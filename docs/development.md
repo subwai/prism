@@ -60,7 +60,7 @@ its own in `Prism`. The end-to-end tests give each launch a temporary profile, a
 app uses any other.
 
 On macOS, `dev` and `start` run the app from `out/development/Prism.app`, a copy of Electron.app
-that `scripts/development-app.ts` renames, gives Prism's icon and the bundle ID
+that a script in `scripts/` renames, gives Prism's icon and the bundle ID
 `com.subwai.prism.development`, so the Dock, the menu bar and Activity Monitor show Prism rather
 than Electron. It is rebuilt when Electron or the icon changes. The main executable inside keeps
 the name `Electron`, because Electron treats any other name as a packaged build. Other platforms,
@@ -114,7 +114,7 @@ external. Native addons need explicit externalization and packaging support.
 ### Calling the file system from the photo worker
 
 The photo worker's file-system calls live in `processes/main/src/photos/worker/disk/`, as plain
-functions named for what they do on disk, such as `readFolder` or `entryOnDisk`. The feature
+functions named for what they do on disk, such as reading a folder or looking at one entry. The feature
 folders, such as `indexer/` and `trash/`, call those functions and never import `node:fs`
 themselves. The worker's [README](../processes/main/src/photos/worker/README.md) has the rest
 of its rules, and where new code goes.
@@ -131,18 +131,15 @@ it, and with its `sql` template where it cannot, such as for `INDEXED BY` or
 Four things to know:
 
 - A query of `entries` that has `library = ?` among its conditions names the index it reads
-  through: `readFrom(scope)` for a folder's entries (`entries_parent`), or `entries_name` for
-  entries by ID. The app never runs `ANALYZE`, so SQLite has no counts to plan with, and it
+  through: `entries_parent` for a folder's entries, through the scope helper in `repositories/queries/`, or `entries_name` for entries by ID. The app never runs `ANALYZE`, so SQLite has no counts to plan with, and it
   takes `entries_kind (library=?)` and reads every entry of the library to find a few: a fifth
   of a second per folder on a library of two million, on the writer's thread, which made a
-  first read of the library take over an hour. A test of the query's plan, as in
-  `contents.test.ts` and `entries.test.ts`, keeps it that way.
+  first read of the library take over an hour. A test of the query's plan, beside the repository's other tests, keeps it that way.
 - Drizzle prepares a statement every time a query runs. A query run once for each entry, as
-  the writes of a library being read are, is built with `preparedOnce` and `sql.placeholder`
-  instead, so it is prepared once per connection.
+  the writes of a library being read are, is built with `sql.placeholder` and the database folder's helper that prepares a query once, so it is prepared once per connection.
 - SQLite uses a partial index, such as `entries_unread`, only for a condition it can tell
   matches the index's own, and a bound parameter hides that. Write those values as literals
-  (`sql.raw`), as `isUnread` in `details.ts` does.
+  (`sql.raw`), as the condition for unread photos does.
 - The query builder's `from` takes a table, not `sql`, while the columns it selects come from
   that table. A query that names its index is written whole with `sql`.
 
@@ -174,8 +171,7 @@ migration's snapshot and writes the next migration as plain SQL. Read it before 
   migration's recursive step went through `entries_kind`, every folder of the library, for each
   folder, and took 17 minutes on 40,000 folders until a `+` on `kind` kept it to
   `entries_parent`. The folders' migration finds each entry's folder by its path in
-  `folders_path` and copies the entries in order of number, which is a test in
-  `folders-migration.test.ts`, and takes 17 seconds on 1.8 million entries, its vacuum
+  `folders_path` and copies the entries in order of number, which a test of that migration checks, and takes 17 seconds on 1.8 million entries, its vacuum
   included. The removed-details migration, which drops the `exif` cache, takes 8 seconds there,
   vacuum included, and leaves the file 44% smaller.
 - A migration that leaves much of the file free, as one that makes `entries` afresh, goes in
@@ -190,7 +186,7 @@ migration's snapshot and writes the next migration as plain SQL. Read it before 
 - Tests see a new migration at once. Vitest keeps each transformed module in
   `node_modules/.vitest-cache` by its source, so `database/migrate.ts`, which lists the folders
   with `import.meta.glob<string>`, would keep the old list. `@prism/vitest-config` leaves modules
-  that use the typed glob out of that cache (`uncached-globs.ts`), as Vitest already does for the
+  that use the typed glob out of that cache, as Vitest already does for the
   untyped one.
 
 The ratings file, `ratings.db`, has migrations of its own, declared in
@@ -354,8 +350,7 @@ up with `defineTestConfig` from `@prism/vitest-config`:
 
 In the renderer, `src/components/__tests__/render.tsx` has two ways to render:
 
-- `renderApp` renders the app's own routes, at the window's size, over `fakeFolder` from
-  `fake-folder.ts`: a fake photos API that lists a folder of generated photos and two videos,
+- `renderApp` renders the app's own routes, at the window's size, over `fakeFolder`, a fake photos API that lists a folder of generated photos and two videos,
   as the worker would. The videos play the end-to-end tests' VP9 clip, as Playwright's Chromium
   cannot play H.264. Use it to test anything the app does once a folder is open, from the
   grid to the viewer, the sidebar and the keys. `saveKeybindings` changes the rules as saving
@@ -365,19 +360,16 @@ In the renderer, `src/components/__tests__/render.tsx` has two ways to render:
   `renderApp` clears it and starts from its `saved` option, as a launch with those saved does.
   The fake folder's thumbnails are cached from the start, but the tests serve no `media:` URLs,
   so the window first fails to load each one, and the fake worker reports it once it is on screen; a file that needs them on a view's
-  first frame mocks `cachedThumbnailURL` with `servedThumbnailURL`, as `folder-peek.test.tsx`
-  does.
+  first frame mocks the cached thumbnail's URL with one the tests serve, with the helper for served thumbnails beside the render module.
 - `renderInLibrary` renders a single component as the library route does, with a fake photo API
   and the keys working.
 
-A test that waits on one of the app's own delays, such as the slideshow's `SLIDE_MS` or the
-pointer's `IDLE_MS`, calls `skippableTimers` and then moves on by that delay with
+A test that waits on one of the app's own delays, such as the slideshow's or the idle pointer's, calls `skippableTimers` and then moves on by that delay with
 `vi.advanceTimersByTimeAsync`, rather than waiting it out. Everything else keeps real time.
 
 Vitest runs a package's component test files side by side, a page each, but a file's tests one
 after another, so a run lasts at least as long as its slowest file. Split a file that grows past
-a few seconds by topic, as the viewer's are, with shared helpers in a module beside them, such
-as `open-video.ts`. A file's first test pays for its page starting up, which on CI can be
+a few seconds by topic, as the viewer's are, with shared helpers in a module beside them. A file's first test pays for its page starting up, which on CI can be
 seconds more than locally; a test that comes to go first in a split can need more time there
 than it ever did.
 
@@ -394,7 +386,7 @@ Run one suite across packages with Vitest's project filter, such as
 `pnpm turbo test:all -- --project '*(component)*'`.
 
 Benchmarks, `*.bench.ts` beside the tests, time work that must fit in a frame, such as applying
-a large library's folder tree (`folder-tree.bench.ts`), with Vitest's `bench` test context.
+a large library's folder tree, with Vitest's `bench` test context.
 `pnpm turbo bench -F @prism/renderer` runs them in Node and in headless Chromium, the renderer's
 own engine. They assert nothing, so they are not part of the checks; run them before and after a
 change and compare.
@@ -436,8 +428,7 @@ end-to-end tests turn every log on in the apps they launch, and print them with 
 output when the run's own `DEBUG` names them.
 
 The end-to-end tests also keep every app's logs, and a Playwright trace with a screenshot and
-the window's DOM after every action, and keep what a test saw only if it fails
-(`e2e/support/evidence.ts`): in `e2e/test-results/`, a folder for each failed test holds each
+the window's DOM after every action, and keep what a test saw only if it fails: in `e2e/test-results/`, a folder for each failed test holds each
 of its apps' trace, `app-1-trace.zip` and so on, the window as the test ended, and the logs from
 when the test began. CI uploads the folder as the `e2e-failures` artifact. Open a trace with
 `pnpm exec playwright-core show-trace <file>` in `e2e`. An app a test closed itself, as
