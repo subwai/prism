@@ -1,3 +1,4 @@
+import { listedIn } from '#photos/worker/__tests__/launches';
 import { openWindow } from '#photos/worker/__tests__/window';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { ALWAYS_VISIBLE } from '#photos/worker/scheduler/scheduler';
@@ -34,7 +35,7 @@ test('a folder with photos and videos takes a photo as its cover', async () => {
   });
   await photos.readFolder('.');
   await photos.readTile('album', ALWAYS_VISIBLE);
-  const { entries } = await photos.listFolder('.');
+  const entries = await listedIn(photos, '.');
   const covers = entries[0]?.summary?.covers ?? [];
   expect(covers.map((cover) => cover.id)).toEqual(
     ['b photo.png', 'a clip.mp4', 'c clip.mp4'].map((name) => path.join('album', name)),

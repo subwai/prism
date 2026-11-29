@@ -12,7 +12,7 @@ afterEach(() => {
 // A reset deletes the files the last results name, so showing one meanwhile would break it. The
 // cached thumbnails on screen stay until their new URLs load.
 test('thumbnail results from the worker are kept only for entries on screen or read', () => {
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   sendThumbnail(api, { entryId: 'a.jpg', status: 'ready', url: 'media://thumbnail/a' });
   expect(library.media.thumbnailResult('a.jpg')).toBeUndefined();
 });
@@ -20,7 +20,7 @@ test('thumbnail results from the worker are kept only for entries on screen or r
 // A tile just off screen whose cached thumbnail failed gets the one made ahead of the scroll. The
 // worker does not send it again once the tile is on screen.
 test('a thumbnail a tile reads is kept while it is off screen', () => {
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   const listener = vi.fn();
   library.media.subscribeThumbnail('a.jpg', listener);
   sendThumbnail(api, { entryId: 'a.jpg', status: 'ready', url: 'media://thumbnail/a' });
@@ -29,7 +29,7 @@ test('a thumbnail a tile reads is kept while it is off screen', () => {
 });
 
 test("a video's still image is taken only once its entry is on screen", async () => {
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   library.media.subscribeThumbnail('clip.webm', () => null);
   sendThumbnail(api, { entryId: 'clip.webm', status: 'still-image-needed' });
   expect(library.media.thumbnailResult('clip.webm')).toBeUndefined();
@@ -44,7 +44,7 @@ test("a video's still image is taken only once its entry is on screen", async ()
 });
 
 test('results no tile reads any more are kept only for the latest entries', () => {
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   library.media.subscribeThumbnail('read.jpg', () => null);
   sendThumbnail(api, { entryId: 'read.jpg', status: 'ready', url: 'media://thumbnail/read' });
   for (let index = 0; index <= 10_000; index += 1) {
@@ -62,7 +62,7 @@ test('results no tile reads any more are kept only for the latest entries', () =
 });
 
 test('refresh forgets the thumbnail results from the worker, under new cached URLs', async () => {
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   library.markEntryOnScreen(photo.id);
   sendThumbnail(api, { entryId: photo.id, status: 'ready', url: 'media://thumbnail/a' });
   expect(library.media.thumbnailResult(photo.id)).toMatchObject({ url: 'media://thumbnail/a' });
@@ -73,7 +73,7 @@ test('refresh forgets the thumbnail results from the worker, under new cached UR
 });
 
 test('takes the still image of a video the system cannot render, and stores it as its thumbnail', async () => {
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   library.markEntryOnScreen('clip.webm');
   sendThumbnail(api, { entryId: 'clip.webm', status: 'still-image-needed' });
   await expect

@@ -144,8 +144,7 @@ whole, dropping what it knew inside a folder that went. Separately, the catalog 
 whose tiles a write changed, or that it marked read, in the library update's tiles. The window
 reads those again by ID and puts them in place of those it knew. So a library's first read, as
 covers pass up, reads only the folders that changed, not every subfolder of the folders holding
-them. A folder's contents that show a tile that changed are read again only when next used; the
-library folder's own contents are always in use.
+them.
 
 The tree is the window's one source of folders: the library layout's and the gallery's loaders,
 and the previews, find the folders from the root down to the open one in it, so a launch shows
@@ -409,10 +408,17 @@ A few rules hold across the API:
 
 - **IDs are opaque** and valid only for the folder session that issued them.
 - **The window reads only the catalog.**
-  - Listing a folder answers its own entries, folders first and then by name, from the
-    [catalog](#catalog) at once, and whether the catalog has read the folder to the end. The
-    worker reads the folder meanwhile, as on show, and the window reads the folder's contents
-    again once the worker tells of the folder in a library update.
+  - The window never asks for a whole folder's entries: a folder's grid or list is a view,
+    which pages. A folder of 1,441 subfolders took about 26 ms to send whole, and one of about
+    7,000 about 110 ms, read again on every change during a walk. What the window asks of one
+    folder is its state or one entry, each a single indexed read of the [catalog](#catalog)
+    that costs the same however much the folder holds:
+    - A folder's state says whether the catalog has read it to the end, or that this session's
+      last read of it failed or found it gone. The library layout's loader waits for the
+      library folder's state, to show the missing-folder screen. The worker reads the folder
+      meanwhile, as on show, and the window reads the state again once the worker tells of the
+      folder in a library update.
+    - One entry, with its rating, by its ID, as the folder preview rates the folder it shows.
   - The sidebar's tree is answered at once too: every folder the catalog knows, or those inside
     some folders.
   - Changes on disk and renames are told once the catalog has them, so what the window reads
@@ -1179,7 +1185,7 @@ which reads every folder of the library in full, those read this session include
 
 A view opens on what the catalog has, never waiting for its folder, and gets a new version as rows
 arrive: a folder read for the first time opens empty and fills in. The indexer remembers which
-reads failed this session, which reads of a folder's contents answer with, and tells the window of
+reads failed this session, which reads of a folder's state answer with, and tells the window of
 each folder whose read failed, read it to the end for the first time, or found other subfolders.
 Changes the watcher sees are written to the catalog in place, and a folder that comes, as one
 moved in does, is read in full. A folder whose rows the catalog could not write is read again when

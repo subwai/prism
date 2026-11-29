@@ -55,7 +55,7 @@ function store(rows: PhotoEntry[], entryId: string, rating: Rating | null) {
 /** A fake library of three photos, which rates each once `answer` lets it through. */
 function rated(answer: () => Promise<unknown>) {
   const rows = threePhotos();
-  const api = fakeAPI([], rows);
+  const api = fakeAPI(rows);
   api.rateEntry.mockImplementation(async (entryId, rating) => {
     await answer();
     return store(rows, entryId, rating);
@@ -85,7 +85,7 @@ test('a digit rates the selection, shown on its card at once, and the same digit
 test('a rating that fails shows on its card until it does, then the old one again', async () => {
   const rows = threePhotos();
   Object.assign(rows[0] ?? photo, { rating: 2 });
-  const api = fakeAPI([], rows);
+  const api = fakeAPI(rows);
   const failed = Promise.withResolvers<null>();
   api.rateEntry.mockImplementation(async () => {
     await failed.promise;
@@ -104,7 +104,7 @@ test('a rating that fails shows on its card until it does, then the old one agai
 
 test('rating keys pressed in a row end on the last, whatever order the answers come in', async () => {
   const rows = threePhotos();
-  const api = fakeAPI([], rows);
+  const api = fakeAPI(rows);
   const answers: (() => void)[] = [];
   api.rateEntry.mockImplementation(async (entryId, rating) => {
     // Written in turn, as the worker writes an entry's ratings, but answered as the test says.

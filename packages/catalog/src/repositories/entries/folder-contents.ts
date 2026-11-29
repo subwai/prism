@@ -28,16 +28,6 @@ function fromFolder(library: number, folderId: string, ...also: SQL[]): SQL {
 /** A folder, as the first group of `entries_parent` has it, which reads them by name. */
 const isFolder = eq(entries.grp, 0);
 
-/** The numbers of the entries directly inside `folderId`, folders first, then by name. */
-export function entriesIn(db: CatalogDatabase, library: number, folderId: string): number[] {
-  return db
-    .all<{ entry: number }>(
-      sql`SELECT ${entries.entry} AS entry ${fromFolder(library, folderId)}
-        ORDER BY ${entries.grp}, ${entries.nameKey}`,
-    )
-    .map((row) => row.entry);
-}
-
 /** The folders directly inside `folderId`, by name. */
 export function subfoldersOf(db: CatalogDatabase, library: number, folderId: string): string[] {
   return db

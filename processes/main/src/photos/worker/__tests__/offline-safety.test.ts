@@ -1,4 +1,4 @@
-import { entriesIn, folder } from '#photos/worker/__tests__/launches';
+import { entriesIn, folder, listedIn } from '#photos/worker/__tests__/launches';
 import { Share, type ShareState } from '#photos/worker/disk/share/share';
 import { hasChanged } from '#photos/worker/indexer/write-changed-entries';
 import { PhotoLibrary } from '#photos/worker/library/library';
@@ -34,7 +34,8 @@ test('a folder read while its share is offline waits for it, and removes nothing
   });
   await expect.poll(() => library.share.state).toBe('offline');
   expect(settled).toBe(false);
-  const { entries, missing } = await library.listFolder('.');
+  const entries = await listedIn(library, '.');
+  const { missing } = await library.folderState('.');
   expect({ ids: entries.map(({ id }) => id), missing }).toEqual({
     ids: ['Trips', 'b.jpg'],
     missing: false,
@@ -48,6 +49,27 @@ test('a folder read while its share is offline waits for it, and removes nothing
   expect((await entriesIn(library, '.')).map(({ id }) => id)).toEqual(['Trips', 'b.jpg']);
 });
 
+test("with its share offline, a folder's state and its entry come from the catalog", async () => {
+  const { library, root, share } = await readLibrary();
+  await library.keepRating('Trips', 3);
+  await rename(root, `${root}-away`);
+  onTestFinished(() => rename(`${root}-away`, root));
+  share.state = 'offline';
+  await library.share.check();
+  library.forget();
+  await expect(library.folderState('.')).resolves.toEqual({
+    error: null,
+    missing: false,
+    read: true,
+  });
+  await expect(library.listedEntry('Trips')).resolves.toMatchObject({
+    id: 'Trips',
+    kind: 'directory',
+    rating: 3,
+  });
+  await expect(library.listedEntry('Gone')).resolves.toBeNull();
+});
+
 test('a library whose share is offline opens from its catalog, and checks every folder once it is back', async () => {
   const { library, root, share } = await readLibrary();
   await rename(root, `${root}-away`);
@@ -55,7 +77,7 @@ test('a library whose share is offline opens from its catalog, and checks every 
   await library.share.check();
   library.forget();
   const checked = library.checkEveryFolder();
-  await expect(library.listFolder('.')).resolves.toMatchObject({ missing: false, read: true });
+  await expect(library.folderState('.')).resolves.toMatchObject({ missing: false, read: true });
   expect((await library.listSubfolders(['.'])).folders).toHaveLength(1);
   // What changed meanwhile, the next check finds.
   await rename(`${root}-away`, root);
@@ -76,7 +98,7 @@ test('a library gone from a share that is there is missing', async () => {
   share.state = 'gone';
   library.forget();
   await library.readFolder('.');
-  await expect(library.listFolder('.')).resolves.toMatchObject({ missing: true });
+  await expect(library.folderState('.')).resolves.toMatchObject({ missing: true });
 });
 
 test('a change the watcher saw just before the share went removes nothing', async () => {

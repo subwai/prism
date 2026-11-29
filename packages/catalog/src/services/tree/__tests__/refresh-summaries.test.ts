@@ -1,6 +1,5 @@
 import { changedAt, entry, openCatalog, openDatabase, type TestCatalog } from '#__tests__/fixtures';
 import { catalogDatabase } from '#database/catalog-database';
-import { entriesByNumber } from '#repositories/entries/entries';
 import {
   coverFiles,
   firstSubfolderCovers,
@@ -8,6 +7,7 @@ import {
   summaryAt,
   tilesAt,
 } from '#repositories/entries/folder-summaries';
+import { entriesByNumber } from '#repositories/entries/photo-entries';
 import { librarySummary } from '#repositories/libraries';
 import { withSummaries } from '#services/tree/read-summaries';
 import { expect, test, vi } from 'vitest';

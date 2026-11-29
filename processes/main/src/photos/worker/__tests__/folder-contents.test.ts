@@ -1,3 +1,4 @@
+import { listedIn } from '#photos/worker/__tests__/launches';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { LIMITS } from '#photos/worker/scheduler/limits';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -32,8 +33,7 @@ test("a folder's contents come from the catalog at once, and the window is sent 
       )
       .catch(() => null);
   }
-  await expect(library.listFolder('.')).resolves.toEqual({
-    entries: [],
+  await expect(library.folderState('.')).resolves.toEqual({
     error: null,
     missing: false,
     read: false,
@@ -42,18 +42,16 @@ test("a folder's contents come from the catalog at once, and the window is sent 
   busy.resolve(null);
   await library.readFolder('.');
   await expect.poll(() => changedFolders).toContain('.');
-  const contents = await library.listFolder('.');
-  expect(contents).toMatchObject({ error: null, read: true });
-  expect(contents.entries.map((entry) => entry.id)).toEqual(['Trips', 'a.jpg']);
+  await expect(library.folderState('.')).resolves.toMatchObject({ error: null, read: true });
+  expect((await listedIn(library, '.')).map((entry) => entry.id)).toEqual(['Trips', 'a.jpg']);
 });
 
 test('a folder that cannot be read says why once the read finds out, and is reported', async () => {
   const { library, changedFolders } = await openLibrary();
-  await expect(library.listFolder('gone')).resolves.toMatchObject({ error: null, read: false });
+  await expect(library.folderState('gone')).resolves.toMatchObject({ error: null, read: false });
   await library.readFolder('gone');
   await expect.poll(() => changedFolders).toEqual(['gone']);
-  await expect(library.listFolder('gone')).resolves.toMatchObject({
-    entries: [],
+  await expect(library.folderState('gone')).resolves.toMatchObject({
     error: expect.stringMatching(/ENOENT/u),
     missing: true,
   });
@@ -66,7 +64,7 @@ test('a folder that cannot be read is reported once, and not read again until as
   await expect.poll(reads).toBe(1);
   // As the window lists it again on hearing of it, which must not read it again.
   for (let again = 0; again < 3; again += 1) {
-    await library.listFolder('gone');
+    await library.folderState('gone');
   }
   // A view of it reads it again, and failing as before changes nothing to tell.
   await library.readFolder('gone');
@@ -76,6 +74,6 @@ test('a folder that cannot be read is reported once, and not read again until as
   expect(reads()).toBe(1);
   // Once forgotten, as a refresh or a change does, listing it reads it again.
   library.forget(['gone']);
-  await library.listFolder('gone');
+  await library.folderState('gone');
   await expect.poll(reads).toBe(2);
 });

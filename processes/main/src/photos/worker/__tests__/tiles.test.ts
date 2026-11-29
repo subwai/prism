@@ -1,3 +1,4 @@
+import { listedIn } from '#photos/worker/__tests__/launches';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { LIMITS } from '#photos/worker/scheduler/limits';
@@ -24,7 +25,7 @@ async function open(root: string) {
 /** The folder's own entries, once read, which must all have been. */
 async function list(library: PhotoLibrary, directoryId: string) {
   expect((await library.readFolder(directoryId)).errors).toEqual([]);
-  return (await library.listFolder(directoryId)).entries;
+  return await listedIn(library, directoryId);
 }
 
 /**

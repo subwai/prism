@@ -2,7 +2,6 @@ import { catalogDatabase } from '#database/catalog-database';
 import { openIndexToWrite } from '#database/photo-index/open';
 import {
   contentsOf,
-  entriesIn,
   foldersIn,
   mediaIn,
   subfoldersOf,
@@ -24,12 +23,11 @@ test("a folder's own entries are found through the index by parent, never by rea
     return prepare(text);
   });
   const db = catalogDatabase(database);
-  entriesIn(db, 1, 'Trips');
   subfoldersOf(db, 1, 'Trips');
   foldersIn(db, 1, 'Trips');
   contentsOf(db, 1, 'Trips');
   mediaIn(db, 1, 'Trips', 4);
-  expect(plans.length).toBeGreaterThanOrEqual(5);
+  expect(plans.length).toBeGreaterThanOrEqual(4);
   for (const plan of plans) {
     // Any other index of the library reads every one of its entries to find the folder's.
     expect(plan).toMatch(/USING (?:COVERING )?INDEX entries_parent \(parent=\?/u);

@@ -3,6 +3,7 @@ import { catalogDatabase } from '#database/catalog-database';
 import { openRatingsToWrite } from '#database/ratings/open';
 import { detailsCount, keepDetailsCount } from '#repositories/details-count';
 import { registerLibrary } from '#repositories/libraries';
+import { rateStored } from '#services/ratings/stored-ratings';
 import { viewSources } from '#services/views/catalog-views';
 import { ViewOrders } from '#services/views/view-orders';
 import { type CatalogWrite, writeCatalog } from '#services/writes/write-catalog';
@@ -68,6 +69,8 @@ function openReader() {
     },
     /** The views whose orders were asked for, by folder, in turn. */
     made: () => made.map(({ directoryId }) => directoryId),
+    /** The ratings file, which keeps the ratings of folders and videos. */
+    ratings: sources.stored,
     reader,
     /** Lets the orders being made go to the reader, and makes the rest at once. */
     async release() {
@@ -107,7 +110,7 @@ test('the window is answered while a view is made again, from the version it rea
   // Nothing the window reads waits for the view being made.
   expect(ids(reader.viewRows('view', first.version, 0, 10))).toEqual(['a', 'b.jpg']);
   expect(reader.viewIndexOf('view', first.version, 'c.jpg')).toBe(-1);
-  expect(ids(reader.entriesIn('.'))).toEqual(['a', 'b.jpg', 'c.jpg']);
+  expect(reader.entryAt('c.jpg')).toMatchObject({ id: 'c.jpg' });
   const { folders } = reader.listSubfolders(['.']);
   expect(folders.flatMap(([, subfolders]) => subfolders.map(([id]) => id))).toEqual(['a']);
 
@@ -277,4 +280,13 @@ test("photos' details coming in make a view by date taken again, the later the l
   expect(made()).toHaveLength(1);
   await vi.advanceTimersByTimeAsync(100);
   expect(made()).toHaveLength(2);
+});
+
+test('one entry is read by its ID, with the rating the ratings file keeps of a folder', () => {
+  const { ratings, reader, write } = openReader();
+  write({ entries: [entry('Trips'), entry('Trips/a.jpg'), entry('Album')], kind: 'list' });
+  rateStored(ratings, 'Trips', 4);
+  expect(reader.entryAt('Trips')).toMatchObject({ id: 'Trips', kind: 'directory', rating: 4 });
+  expect(reader.entryAt('Album')).not.toHaveProperty('rating');
+  expect(reader.entryAt('Gone')).toBeNull();
 });

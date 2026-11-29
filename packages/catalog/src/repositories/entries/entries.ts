@@ -12,7 +12,7 @@ import {
 } from '#repositories/queries/entry-ids';
 import { inScope, readFrom, type Scope } from '#repositories/queries/scope';
 import { isIn, matchAll } from '#repositories/queries/sql-helpers';
-import { isRating, type PhotoEntry, type PhotoExif } from '@prism/shared';
+import type { PhotoEntry } from '@prism/shared';
 import { count, eq, sql } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -138,51 +138,6 @@ export function catalogEntriesAt(
     .map((row) => catalogEntryOf(row));
 }
 
-const entryColumns = {
-  accessedMs: entries.accessedMs,
-  createdMs: entries.createdMs,
-  entry: entries.entry,
-  exif: entries.exif,
-  exifRead: entries.exifRead,
-  inode: entries.inode,
-  kind: entries.kind,
-  modifiedMs: entries.modifiedMs,
-  name: entries.name,
-  parentId: parentPath,
-  rating: entries.rating,
-  size: entries.size,
-};
-
-function entryOf(
-  row: Pick<EntryRow, Exclude<keyof typeof entryColumns, 'parentId'>> & { parentId: string },
-): PhotoEntry {
-  const entry: PhotoEntry = {
-    id: entryId(row.parentId, row.name),
-    kind: kindOf(row.kind),
-    name: row.name,
-    parentId: row.parentId,
-  };
-  if (row.size !== null) {
-    entry.metadata = {
-      accessedMs: row.accessedMs ?? 0,
-      createdMs: row.createdMs ?? 0,
-      modifiedMs: row.modifiedMs ?? 0,
-      size: row.size,
-    };
-    // Names the entry's thumbnail, so the window's request for it needs no look at the catalog.
-    if (row.inode !== null) {
-      entry.metadata.inode = row.inode;
-    }
-  }
-  if (entry.kind === 'image' && row.exifRead !== 0) {
-    entry.exif = row.exif === null ? {} : (JSON.parse(row.exif) as PhotoExif);
-  }
-  if (isRating(row.rating)) {
-    entry.rating = row.rating;
-  }
-  return entry;
-}
-
 /** What the catalog knows of the entries numbered `numbers`, by number, leaving out any gone. */
 export function catalogEntriesByNumber(
   db: CatalogDatabase,
@@ -194,18 +149,6 @@ export function catalogEntriesByNumber(
     .where(isIn(entries.entry, numbers))
     .all();
   return new Map(rows.map(({ entry, ...row }) => [entry, catalogEntryOf(row)]));
-}
-
-/** The entries numbered `numbers`, by number, leaving out any that are gone. */
-export function entriesByNumber(db: CatalogDatabase, numbers: number[]): Map<number, PhotoEntry> {
-  const rows = db.select(entryColumns).from(entries).where(isIn(entries.entry, numbers)).all();
-  return new Map(rows.map((row) => [row.entry, entryOf(row)]));
-}
-
-/** The entries numbered `numbers`, in that order, leaving out any that are gone. */
-export function entriesInOrder(db: CatalogDatabase, numbers: number[]): PhotoEntry[] {
-  const found = entriesByNumber(db, numbers);
-  return numbers.flatMap((entry) => found.get(entry) ?? []);
 }
 
 /** An entry the catalog has, by its ID and its number. */

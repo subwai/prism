@@ -7,35 +7,33 @@ import type { PhotoEntry, SerializedTreeListing } from '@prism/shared';
 import { QueryObserver } from '@tanstack/react-query';
 import { expect, test, vi } from 'vitest';
 
-const contents = (entries: PhotoEntry[]) => ({ entries, error: null, missing: false, read: true });
-
-test('a rating shows at once, then as answered until the rows on screen are read again', async () => {
+test('a rating shows at once, then as answered until the entry on screen is read again', async () => {
   const rated = { ...photo, rating: 4 as const };
-  const { api, library } = fixture([contents([photo]), contents([rated])]);
-  const observer = new QueryObserver(library.queries, library.directoryQuery('.'));
+  const { api, library } = fixture([photo]);
+  // The folder preview watches the entry it rates.
+  const observer = new QueryObserver(library.queries, library.entryQuery(photo.id));
   const stop = observer.subscribe(() => null);
-  await library.directory('.');
+  await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual(photo));
   const shown = () =>
-    shownEntry(library.edits.getSnapshot(), library.peekDirectory('.')?.entries[0] ?? photo);
+    shownEntry(library.edits.getSnapshot(), observer.getCurrentResult().data ?? photo);
   const written = Promise.withResolvers<null>();
   api.rateEntry.mockImplementationOnce(async () => {
     await written.promise;
     return { entry: rated, kind: 'rated' };
   });
-  const secondList = Promise.withResolvers<null>();
-  const list = api.listFolder.getMockImplementation();
-  api.listFolder.mockImplementationOnce(async (id) => {
-    await secondList.promise;
-    return list?.(id) ?? contents([]);
+  const secondRead = Promise.withResolvers<null>();
+  api.getEntry.mockImplementationOnce(async () => {
+    await secondRead.promise;
+    return rated;
   });
   const rating = rateEntry(library, photo.id, 3);
   expect(shown()).toMatchObject({ rating: 3 });
   written.resolve(null);
-  // The worker answers with what the file holds; the folder's contents still have it unrated.
-  await vi.waitFor(() => expect(api.listFolder).toHaveBeenCalledTimes(2));
-  expect(library.peekDirectory('.')?.entries).toEqual([photo]);
+  // The worker answers with what the file holds; the entry as read before still has it unrated.
+  await vi.waitFor(() => expect(api.getEntry).toHaveBeenCalledTimes(2));
+  expect(observer.getCurrentResult().data).toEqual(photo);
   expect(shown()).toMatchObject({ rating: 4 });
-  secondList.resolve(null);
+  secondRead.resolve(null);
   await rating;
   expect(library.edits.getSnapshot().edits.size).toBe(0);
   expect(shown()).toEqual(rated);
@@ -43,7 +41,7 @@ test('a rating shows at once, then as answered until the rows on screen are read
 });
 
 test('a failed rating shows the old one again', async () => {
-  const { library } = fixture([]);
+  const { library } = fixture();
   const rating = rateEntry(library, photo.id, 3);
   expect(shownEntry(library.edits.getSnapshot(), photo)).toMatchObject({ rating: 3 });
   await expect(rating).resolves.toEqual({ error: 'Not rated.', kind: 'failed' });
@@ -51,7 +49,7 @@ test('a failed rating shows the old one again', async () => {
 });
 
 test('a failed rename shows the old name again', async () => {
-  const { library } = fixture([]);
+  const { library } = fixture();
   const renaming = library.rename(photo.id, 'taken.jpg');
   expect(shownEntry(library.edits.getSnapshot(), photo).name).toBe('taken.jpg');
   await expect(renaming).resolves.toEqual({ error: 'Not renamed.', kind: 'failed' });
@@ -66,7 +64,7 @@ test('a failed rename shows the old name again', async () => {
 
 test('a rename shows the new name at once, and on rows of the old ID once done', async () => {
   const renamed = { ...photo, id: 'shore.jpg', name: 'shore.jpg' };
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   const moved = Promise.withResolvers<null>();
   api.renameEntry.mockImplementationOnce(async () => {
     await moved.promise;
@@ -88,7 +86,7 @@ function unread(folders: PhotoEntry[]): SerializedTreeListing {
 }
 
 test('renaming the open folder reloads the view, which follows it', async () => {
-  const { api, library } = fixture([], [child]);
+  const { api, library } = fixture([child]);
   await library.tree.readOnce();
   await library.openGallery(folderSpec(child.id));
   const renamed = { ...child, id: 'Holidays', name: 'Holidays' };
@@ -111,7 +109,7 @@ test('renaming a folder holding the open one keeps the open one where it is, und
     name: 'Bay',
     parentId: child.id,
   };
-  const { api, library } = fixture([], [child, bay]);
+  const { api, library } = fixture([child, bay]);
   await library.tree.readOnce();
   await library.openGallery(folderSpec(bay.id));
   const renamed = { ...child, id: 'Holidays', name: 'Holidays' };

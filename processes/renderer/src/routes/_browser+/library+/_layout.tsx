@@ -26,10 +26,10 @@ import {
 export async function clientLoader() {
   const library = await loadLibrary();
   // Every folder the catalog knows, and those the tree had open, so the tree and the trail to
-  // the open folder show whole on the first frame, however large the library. The root's
-  // contents say whether the folder is there, as far as this session has read it. Both come
-  // from the catalog alone, however slow the disk, or if it is offline.
-  await Promise.all([library.tree.readOnce(), library.directory(library.root.id)]);
+  // the open folder show whole on the first frame, however large the library. The root's state
+  // says whether the folder is there, as far as this session has read it, without its entries.
+  // Both come from the catalog alone, however slow the disk, or if it is offline.
+  await Promise.all([library.tree.readOnce(), library.folderState(library.root.id)]);
   return { library };
 }
 /**
@@ -114,10 +114,10 @@ export default function Library({ loaderData: { library } }: Route.ComponentProp
     <QueryClientProvider client={library.queries}>
       <LibraryContext value={library}>
         <EntryMenu>
-          {/* The loader read the root's contents, which reads of the disk read again. */}
-          <QueryValue query={library.directoryQuery(library.root.id)}>
-            {(contents) =>
-              contents?.missing ? (
+          {/* The loader read the root's state, which reads of the disk read again. */}
+          <QueryValue query={library.folderStateQuery(library.root.id)}>
+            {(state) =>
+              state?.missing ? (
                 <FolderMissing name={library.root.name} />
               ) : (
                 <div className="flex min-h-0 flex-1">

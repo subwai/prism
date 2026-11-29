@@ -89,9 +89,9 @@ export interface ReadError {
 }
 
 /** A folder's entries as the catalog has them. Listing a folder never waits for the disk. */
-export interface FolderContents {
-  entries: PhotoEntry[];
-  /** Whether the catalog has read the whole folder, so `entries` is complete. */
+/** What the catalog knows of a folder as a whole, without what is inside it. */
+export interface FolderState {
+  /** Whether the catalog has read the whole folder. */
   read: boolean;
   /** Why the folder could not be read at all, the last time this session tried. */
   error: string | null;
@@ -228,8 +228,13 @@ export interface PhotosAPI {
    * time the library opens. It names the `session`, as `rememberOpenedFolders` does.
    */
   rememberCurrentFolder: (session: string, folderId: string) => Promise<void>;
-  /** The folder's own entries as the catalog has them, folders first, then by name. */
-  listFolder: (directoryId: string) => Promise<FolderContents>;
+  /**
+   * Whether the folder is there, as far as this session has read it, without its entries. The
+   * worker reads the folder meanwhile, unless this session did.
+   */
+  getFolderState: (directoryId: string) => Promise<FolderState>;
+  /** The entry at `entryId` as the catalog has it, with its rating, or `null` if it has none. */
+  getEntry: (entryId: string) => Promise<PhotoEntry | null>;
   /** Returns the subfolders the catalog knows inside each of `parentIds`. */
   listSubfolders: (parentIds: string[]) => Promise<SerializedTreeListing>;
   /** Returns the folders `folderIds` themselves. The tree calls it when their tiles change. */

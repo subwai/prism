@@ -13,7 +13,7 @@ import type { PhotoEntry } from '@prism/shared';
 import { expect, test, vi } from 'vitest';
 
 test('a rewritten file has its thumbnail sent again, and gets a new original URL', async () => {
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   library.markEntryOnScreen(photo.id);
   sendThumbnail(api, { entryId: photo.id, status: 'ready', url: 'media://thumbnail/a' });
   const video = { ...photo, kind: 'video' as const };
@@ -26,32 +26,23 @@ test('a rewritten file has its thumbnail sent again, and gets a new original URL
   expect(after).toBe('media://original/photo.jpg?v=1');
 });
 
-test('changes read open folders again, which show as they were until then', async () => {
-  const trips: PhotoEntry = { ...child, id: 'Trips', name: 'Trips' };
-  const nested: PhotoEntry = { id: 'Trips/a.jpg', kind: 'image', name: 'a.jpg', parentId: 'Trips' };
+test("changes read a folder's state again, which shows as it was until then", async () => {
   const added: PhotoEntry = { id: 'new.jpg', kind: 'image', name: 'new.jpg', parentId: '.' };
-  const { api, library } = fixture([
-    { entries: [trips, photo], error: null, missing: false, read: true },
-    { entries: [trips, added], error: null, missing: false, read: true },
-  ]);
-  await library.directory('.');
-  const { lost } = library.applyChanges({
-    changed: [changed(added), changed(nested), removed(photo)],
-    everything: false,
-  });
+  const { api, library } = fixture();
+  await library.folderState('.');
+  const gone = { error: 'ENOENT', missing: true, read: false };
+  api.getFolderState.mockResolvedValueOnce(gone);
+  const { lost } = library.applyChanges({ changed: [changed(added)], everything: false });
   expect(lost).toBe(false);
-  expect(library.peekDirectory('.')?.entries.map((entry) => entry.id)).toEqual(['Trips', photo.id]);
-  await library.directory('.');
-  expect(library.peekDirectory('.')?.entries.map((entry) => entry.id)).toEqual([
-    'Trips',
-    'new.jpg',
-  ]);
-  expect(api.listFolder).toHaveBeenCalledTimes(2);
+  const { queryKey } = library.folderStateQuery('.');
+  expect(library.queries.getQueryData(queryKey)).toMatchObject({ missing: false });
+  await expect(library.folderState('.')).resolves.toEqual(gone);
+  expect(api.getFolderState).toHaveBeenCalledTimes(2);
 });
 
 test('only losing the open folder, or too many changes to list, reads the view again', async () => {
   const trips: PhotoEntry = { ...child, id: 'Trips', name: 'Trips' };
-  const { library } = fixture([], [trips]);
+  const { library } = fixture([trips]);
   await library.tree.readOnce();
   await library.openGallery(folderSpec('Trips'));
   expect(library.applyChanges({ changed: [removed(photo)], everything: false }).lost).toBe(false);
@@ -61,15 +52,12 @@ test('only losing the open folder, or too many changes to list, reads the view a
 
 test('an update marks what changed stale before its views take the versions that hold it', async () => {
   const added: PhotoEntry = { id: 'new.jpg', kind: 'image', name: 'new.jpg', parentId: '.' };
-  const { api, library } = fixture(
-    [{ entries: [photo], error: null, missing: false, read: true }],
-    [photo],
-  );
-  await library.directory('.');
+  const { api, library } = fixture([photo]);
+  await library.folderState('.');
   const view = await library.openGallery(folderSpec('.'));
   const seen: (boolean | undefined)[] = [];
   view.subscribe(() => {
-    seen.push(library.queries.getQueryState(library.directoryQuery('.').queryKey)?.isInvalidated);
+    seen.push(library.queries.getQueryState(library.folderStateQuery('.').queryKey)?.isInvalidated);
   });
   sendUpdate(api, {
     changes: { changed: [changed(added)], everything: false },
@@ -81,7 +69,7 @@ test('an update marks what changed stale before its views take the versions that
 
 test('an update that loses the open folder says so, for the router to read it again', () => {
   const trips: PhotoEntry = { ...child, id: 'Trips', name: 'Trips' };
-  const { api, library } = fixture([]);
+  const { api, library } = fixture();
   library.openGallery(folderSpec(trips.id)).catch(() => null);
   const lost = vi.fn();
   library.onLost(lost);
@@ -91,13 +79,15 @@ test('an update that loses the open folder says so, for the router to read it ag
   expect(lost).toHaveBeenCalledOnce();
 });
 
-test('a change reads again the contents of the folders holding it, whose tiles show it, and no others', async () => {
-  const { api, library } = fixture([]);
+test('a change reads again the state and entry of what changed and of the folders holding it, and no others', async () => {
+  const { api, library } = fixture();
   const folders = ['.', 'Trips', 'Trips/Beach', 'Work'];
   for (const id of folders) {
-    await library.directory(id);
+    await library.folderState(id);
+    await library.queries.fetchQuery(library.entryQuery(id));
   }
-  api.listFolder.mockClear();
+  api.getFolderState.mockClear();
+  api.getEntry.mockClear();
   const added: PhotoEntry = {
     id: 'Trips/Beach/new.jpg',
     kind: 'image',
@@ -106,26 +96,25 @@ test('a change reads again the contents of the folders holding it, whose tiles s
   };
   await library.applyChanges({ changed: [changed(added)], everything: false }).read;
   for (const id of folders) {
-    await library.directory(id);
+    await library.folderState(id);
+    await library.queries.fetchQuery(library.entryQuery(id));
   }
-  expect(api.listFolder.mock.calls.map(([id]) => id).toSorted()).toEqual([
-    '.',
-    'Trips',
-    'Trips/Beach',
-  ]);
+  const holding = ['.', 'Trips', 'Trips/Beach'];
+  expect(api.getFolderState.mock.calls.map(([id]) => id).toSorted()).toEqual(holding);
+  expect(api.getEntry.mock.calls.map(([id]) => id).toSorted()).toEqual(holding);
 });
 
-test('folders whose subfolders the worker says changed have their contents and the tree read again', async () => {
-  const { api, library } = fixture([]);
+test('folders whose subfolders the worker says changed have their state and the tree read again', async () => {
+  const { api, library } = fixture();
   for (const id of ['.', 'Work']) {
-    await library.directory(id);
+    await library.folderState(id);
   }
-  api.listFolder.mockClear();
+  api.getFolderState.mockClear();
   api.listSubfolders.mockClear();
   sendUpdate(api, { changes: null, folders: ['Work'], views: [] });
   for (const id of ['.', 'Work']) {
-    await library.directory(id);
+    await library.folderState(id);
   }
-  expect(api.listFolder.mock.calls).toEqual([['Work']]);
+  expect(api.getFolderState.mock.calls).toEqual([['Work']]);
   expect(api.listSubfolders).toHaveBeenCalledWith(['Work']);
 });

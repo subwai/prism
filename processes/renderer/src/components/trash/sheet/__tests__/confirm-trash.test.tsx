@@ -62,7 +62,7 @@ async function renderSheet(trashLocation?: TrashLocation) {
   }
   const onClose = vi.fn();
   const rendered = await renderInLibrary(<Gallery onClose={onClose} />, {
-    api: fakeAPI([]),
+    api: fakeAPI(),
     height: 800,
     ...(trashLocation && { location: 'network' as const }),
     trash,

@@ -166,11 +166,11 @@ test('the opened folder going away lists it as missing, and coming back as there
   await rename(root, moved);
   library.forget();
   await library.readFolder('.');
-  await expect(library.listFolder('.')).resolves.toMatchObject({ entries: [], missing: true });
+  await expect(library.folderState('.')).resolves.toMatchObject({ missing: true });
   await rename(moved, root);
   library.forget();
   await library.readFolder('.');
-  await expect(library.listFolder('.')).resolves.toMatchObject({ error: null, missing: false });
+  await expect(library.folderState('.')).resolves.toMatchObject({ error: null, missing: false });
 });
 
 test('a photo on show that is rewritten is sent as stale, and only then made again', async () => {

@@ -1,3 +1,4 @@
+import { listedIn } from '#photos/worker/__tests__/launches';
 import { renameEntry } from '#photos/worker/edits/rename';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { emptyFilter } from '@prism/shared';
@@ -58,7 +59,7 @@ test('renames a folder, and finds what is inside under its new name', async () =
 test('answers once the catalog lists the entry under its new name, for the window to read', async () => {
   const { library } = await listed();
   await renameEntry(library, PHOTO, 'beach.jpg');
-  const { entries } = await library.listFolder('Trips');
+  const entries = await listedIn(library, 'Trips');
   expect(entries.map(({ name }) => name)).toEqual(['beach.jpg', 'other.jpg']);
 });
 

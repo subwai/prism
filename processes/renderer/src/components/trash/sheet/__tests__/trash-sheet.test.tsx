@@ -77,7 +77,7 @@ function planOf(choices: TrashChoices): TrashPlan {
 }
 
 async function renderSheet() {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const trash = fakeTrashAPI();
   trash.viewTrashPlan.mockImplementation((_viewId, _version, choices) =>
     Promise.resolve(planOf(choices)),

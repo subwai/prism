@@ -6,6 +6,7 @@ import { storeTreeListing } from '#services/tree/tree-listing';
 import type { ViewVersion } from '#services/views/catalog-views';
 import {
   catalogFiles,
+  entriesIn,
   folders,
   heldCalls,
   ids,
@@ -137,7 +138,7 @@ test('an edit is seen by the next read, with no wait for queued writes', async (
 
   // The writer answers an edit once it is committed, and tells the reader first.
   await catalog.call('rate', 'clip.mov', 3);
-  const rows = await catalog.call('entriesIn', '.');
+  const rows = await entriesIn(catalog, '.');
   expect(rows.find((row) => row.id === 'clip.mov')?.rating).toBe(3);
   const refreshed = await catalog.call('refreshView', 'view');
   expect(refreshed?.version).toBeGreaterThan(version);
@@ -149,7 +150,7 @@ test('an edit is seen by the next read, with no wait for queued writes', async (
   expect(filtered.count).toBe(1);
 
   await catalog.call('moveRatings', 'clip.mov', 'renamed.mov');
-  expect((await catalog.call('entriesIn', '.')).find((row) => row.id === 'clip.mov')?.rating).toBe(
+  expect((await entriesIn(catalog, '.')).find((row) => row.id === 'clip.mov')?.rating).toBe(
     undefined,
   );
 });

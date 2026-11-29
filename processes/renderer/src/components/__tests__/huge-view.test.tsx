@@ -59,7 +59,7 @@ async function renderHuge(mode: ViewMode = 'grid') {
 
 /** A view of `HUGE` photos, made as they are read, longer than any element can get. */
 function hugeAPI() {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const opened = api.openView.getMockImplementation();
   api.openView.mockImplementation(async (spec) => ({
     ...(await (opened?.(spec) ?? Promise.reject(new Error('No view.')))),

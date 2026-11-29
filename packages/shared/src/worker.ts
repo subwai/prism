@@ -1,6 +1,6 @@
 import type { Activity } from '#activity';
 import { errorMessage } from '#errors';
-import type { FolderChange, FolderContents, LibraryUpdate, PhotoEntry, ReadError } from '#photos';
+import type { FolderChange, FolderState, LibraryUpdate, PhotoEntry, ReadError } from '#photos';
 import type { Rating } from '#ratings';
 import type { ScreenContents } from '#screen-contents';
 import type { ThumbnailResult, ThumbnailStillImage, ThumbnailUpdate } from '#thumbnails';
@@ -25,7 +25,8 @@ import type { Debugger } from 'obug';
  * hands it when the library opens. The worker checks every argument.
  */
 export interface PhotoWorkerAPI {
-  listFolder: (directoryId: string) => Promise<FolderContents>;
+  getFolderState: (directoryId: string) => Promise<FolderState>;
+  getEntry: (entryId: string) => Promise<PhotoEntry | null>;
   listSubfolders: (parentIds: string[]) => Promise<SerializedTreeListing>;
   listFoldersById: (folderIds: string[]) => Promise<SerializedTreeListing>;
   /** Returns text from `treeListingToText`, as `PhotosAPI.listWholeTree` explains. */
@@ -108,10 +109,7 @@ export type PhotoBackend = PhotoWorkerAPI & {
   saveOpenTrashBatches: () => Promise<void>;
 };
 
-/**
- * The worker asks the main process for a still image of a video, as only the main process can reach
- * the system's tools that render one.
- */
+/** The worker asks the main process for a still image of a video, which only it can render. */
 export interface StillImageRequest {
   kind: 'stillImageRequest';
   stillImage: { id: number; source: string; width: number; height: number };
@@ -133,8 +131,9 @@ export const WINDOW_METHODS: ReadonlySet<string> = new Set([
   'closeView',
   'deleteTrashBatch',
   'emptyPrismTrash',
+  'getEntry',
+  'getFolderState',
   'getTrashLocation',
-  'listFolder',
   'listFoldersById',
   'listSubfolders',
   'listWholeTree',

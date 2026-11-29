@@ -38,7 +38,7 @@ test('steps taken before the last one shows go on from it', async () => {
     <Suspense>
       <Browser />
     </Suspense>,
-    { api: fakeAPI([], entries) },
+    { api: fakeAPI(entries) },
   );
   const selected = screen.getByTestId('selected');
   await expect.element(selected).toHaveTextContent('a.jpg at 0');

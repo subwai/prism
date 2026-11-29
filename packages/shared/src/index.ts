@@ -54,7 +54,7 @@ export type {
   EntryMenuAction,
   FolderChange,
   FolderChanges,
-  FolderContents,
+  FolderState,
   FolderLocation,
   LibraryUpdate,
   MenuPosition,

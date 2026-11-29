@@ -172,7 +172,7 @@ test("the weekly full read reads every folder again, finding each folder's real 
 test('opening a folder reads it once, looking at each entry once', async () => {
   const library = launch(root, catalog, 60_000);
   const calls = await callsOf(root, async () => {
-    await library.listFolder('top-1/sub-0');
+    await library.folderState('top-1/sub-0');
     await library.readFolder('top-1/sub-0');
   });
   expect(calls).toEqual({ lstat: 1, readdir: 1, realpath: 1, stat: PHOTOS_PER_FOLDER });

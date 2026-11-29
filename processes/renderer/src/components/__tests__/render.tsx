@@ -120,7 +120,7 @@ function fakeApp(photos: AppAPI['photos'], trash: AppAPI['trash'], platform = 'd
 export async function renderInLibrary(
   ui: ReactNode,
   {
-    api = fakeAPI([]),
+    api = fakeAPI(),
     trash = fakeTrashAPI(),
     width = 800,
     height = 600,

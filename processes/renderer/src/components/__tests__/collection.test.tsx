@@ -29,7 +29,7 @@ function RootGrid() {
   );
 }
 
-async function renderGrid(api = fakeAPI([], photos)) {
+async function renderGrid(api = fakeAPI(photos)) {
   const rendered = await renderInLibrary(
     <Suspense>
       <RootGrid />
@@ -66,7 +66,7 @@ function pagesRead(api: ReturnType<typeof fakeAPI>) {
 }
 
 test('a large view reads only the rows on screen, which hold their place until read', async () => {
-  const api = fakeAPI([], photos);
+  const api = fakeAPI(photos);
   const held = Promise.withResolvers<null>();
   const answer = api.viewRows.getMockImplementation();
   api.viewRows.mockImplementation(async (...args) => {
@@ -91,7 +91,7 @@ test('filmstrip cards take the size they are given, and change with it', async (
     <Suspense>
       <RootFilmstrip />
     </Suspense>,
-    { api: fakeAPI([], photos) },
+    { api: fakeAPI(photos) },
   );
   const first = screen.getByRole('option', { name: 'IMG_00000.jpg' });
   await expect.poll(() => first.element().getBoundingClientRect().width).toBe(76);
@@ -121,7 +121,7 @@ test('a growing filmstrip keeps the card in its middle there', async () => {
     <Suspense>
       <RootFilmstrip />
     </Suspense>,
-    { api: fakeAPI([], photos) },
+    { api: fakeAPI(photos) },
   );
   const strip = screen.getByRole('listbox', { name: 'Photo filmstrip' }).element();
   await expect.element(screen.getByRole('option', { name: 'IMG_00000.jpg' })).toBeVisible();
@@ -137,7 +137,7 @@ test('a growing filmstrip scrolled to its end stays there', async () => {
     <Suspense>
       <RootFilmstrip />
     </Suspense>,
-    { api: fakeAPI([], photos) },
+    { api: fakeAPI(photos) },
   );
   const strip = screen.getByRole('listbox', { name: 'Photo filmstrip' }).element();
   await expect.element(screen.getByRole('option', { name: 'IMG_00000.jpg' })).toBeVisible();
