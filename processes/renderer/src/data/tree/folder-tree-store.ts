@@ -94,38 +94,15 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
   }
 
   /**
-   * Reads the subfolders of `parentIds` again from the catalog, after changes on disk or the
-   * worker's reads changed them. Past `MAX_FOLDERS_TO_REREAD`, it reads every folder instead.
-   * The tree takes them all at once, in one change. Settles once the tree has them.
+   * Reads `folderIds` again with `read`, `FOLDERS_PER_CALL` at a time, and puts each group in
+   * the tree with `applyGroup`, all at once, in one change. Past `MAX_FOLDERS_TO_REREAD`, it reads
+   * every folder instead. Settles once the tree has them.
    */
-  async function rereadSubfolders(parentIds: Iterable<string>) {
-    const ids = [...new Set(parentIds)];
-    if (ids.length === 0) {
-      return;
-    }
-    if (ids.length > MAX_FOLDERS_TO_REREAD) {
-      await refreshes.run(rereadWholeTree);
-      return;
-    }
-    await refreshes.run(async () => {
-      try {
-        const groups = await readInGroups(ids, (group) => api.listSubfolders(group));
-        let next = state;
-        for (const group of groups) {
-          next = withSubfolders(next, group.ids, group.treeListing);
-        }
-        setState(next);
-      } catch {
-        // The tree shows the folders as it knew them until the next change reads them again.
-      }
-    });
-  }
-
-  /**
-   * Reads the folders at `folderIds` again from the catalog, because their tiles changed, and
-   * puts them in place, all at once, in one change. Settles once the tree has them.
-   */
-  async function refreshFolderTiles(folderIds: Iterable<string>) {
+  async function refreshInGroups(
+    folderIds: Iterable<string>,
+    read: (group: string[]) => Promise<SerializedTreeListing>,
+    applyGroup: (state: TreeState, ids: string[], treeListing: SerializedTreeListing) => TreeState,
+  ) {
     const ids = [...new Set(folderIds)];
     if (ids.length === 0) {
       return;
@@ -136,16 +113,35 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
     }
     await refreshes.run(async () => {
       try {
-        const groups = await readInGroups(ids, (group) => api.listFoldersById(group));
         let next = state;
-        for (const group of groups) {
-          next = withChangedTiles(next, group.treeListing);
+        for (const group of await readInGroups(ids, read)) {
+          next = applyGroup(next, group.ids, group.treeListing);
         }
         setState(next);
       } catch {
-        // The tree shows the tiles as it knew them until the next change reads them again.
+        // The tree shows the folders as it knew them until the next change reads them again.
       }
     });
+  }
+
+  /**
+   * Reads the subfolders of `parentIds` again from the catalog, after changes on disk or the
+   * worker's reads changed them. Settles once the tree has them.
+   */
+  function rereadSubfolders(parentIds: Iterable<string>) {
+    return refreshInGroups(parentIds, (group) => api.listSubfolders(group), withSubfolders);
+  }
+
+  /**
+   * Reads the folders at `folderIds` again from the catalog, because their tiles changed, and
+   * puts them in place. Settles once the tree has them.
+   */
+  function refreshFolderTiles(folderIds: Iterable<string>) {
+    return refreshInGroups(
+      folderIds,
+      (group) => api.listFoldersById(group),
+      (next, _ids, treeListing) => withChangedTiles(next, treeListing),
+    );
   }
 
   return {
