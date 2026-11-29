@@ -68,7 +68,7 @@ test('folders the worker found changed are read again, and a refresh reads them 
   const { api, library } = fixture([], [trips, beach]);
   await library.tree.readOnce();
   sendUpdate(api, { changes: null, folders: ['Trips', 'Trips'], views: [] });
-  expect(api.listSubfolders).toHaveBeenLastCalledWith(['Trips']);
+  await expect.poll(() => api.listSubfolders).toHaveBeenLastCalledWith(['Trips']);
   await library.refresh();
   // Every folder, rather than some.
   expect(api.listWholeTree).toHaveBeenCalledTimes(2);
@@ -141,4 +141,32 @@ test('tiles read while the subfolders they belong to were read land on those sub
   await expect
     .poll(() => subfoldersIn(library.tree.getSnapshot(), '.')[0]?.summary)
     .toMatchObject({ covers: [], hasEntries: true, hasSubfolders: false, read: true });
+});
+
+test('a large refresh reads its folders in calls of 64 and lands complete, in one change', async () => {
+  const folders = Array.from({ length: 150 }, (_folder, index): PhotoEntry => ({
+    ...child,
+    id: `F${index}`,
+    name: `F${index}`,
+    parentId: '.',
+  }));
+  const { api, library } = fixture([], [trips, ...folders]);
+  await library.tree.readOnce();
+  const untouched = subfoldersIn(library.tree.getSnapshot(), '.').find(({ id }) => id === 'Trips');
+  api.listFoldersById.mockImplementation((ids) =>
+    Promise.resolve(
+      treeListingOf(ids.map((id) => [id, '.', id, [true, false, -1, true]] as const)),
+    ),
+  );
+  const changes = vi.fn();
+  library.tree.subscribe(changes);
+  await library.tree.refreshFolderTiles(folders.map(({ id }) => id));
+  expect(api.listFoldersById.mock.calls.map(([ids]) => ids.length)).toEqual([64, 64, 22]);
+  expect(changes).toHaveBeenCalledOnce();
+  const shown = subfoldersIn(library.tree.getSnapshot(), '.');
+  expect(shown.filter(({ summary }) => summary?.read)).toHaveLength(150);
+  // A folder the refresh did not name keeps the very same tile.
+  expect(shown.find(({ id }) => id === 'Trips')).toBe(untouched);
+  await library.tree.rereadSubfolders(folders.map(({ id }) => id));
+  expect(api.listSubfolders.mock.calls.map(([ids]) => ids.length)).toEqual([64, 64, 22]);
 });
