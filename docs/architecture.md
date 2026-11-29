@@ -837,6 +837,13 @@ field in use does, it reads 16 at a time ahead of the background and waits for n
 What it reads goes into the catalog, so a later session carries on where it stopped, and only
 photos that are new, or whose size or modification time changed, are read again.
 
+The reader asks the catalog's writer for about one second's worth of photos at a time, at the
+speed it read the last batch: at least 64, which is what the share's speed gives, and at most
+1024 on a fast disk. Each ask looks through the open views and sends the writes queued so far, so
+asking for 64 at a time on a fast disk meant about 80 asks a second during a first walk, 6% of its
+time. It still hands the scheduler 64 photos at a time, because the scheduler looks through every
+waiting job each time one finishes: handing it 1024 at once halved the rate details were read at.
+
 A photo whose file cannot be looked at or read, while the library's folder can be, is kept as
 unreadable: its `exif_read` column is 2, at the size and modification time it failed at. So it
 counts as done, and is tried again once its file changes, as details read are, or with **Reset
