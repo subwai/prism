@@ -1,13 +1,15 @@
 import { lookAtPhotoFile } from '#photos/worker/disk/media-file';
 import { filesOwnFailures, type Share } from '#photos/worker/disk/share/share';
 import type { Scheduler } from '#photos/worker/scheduler/scheduler';
+import {
+  type BatchTiming,
+  nextBatchSize,
+  PHOTOS_READ_TOGETHER,
+} from '#photos/worker/views/details-batch-size';
 import type { Catalog, PhotoFile, ReadDetails, UnreadableFile, UnreadPhoto } from '@prism/catalog';
 import { readExif } from '@prism/media';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
-
-// Photos asked for at a time; the catalog picks the most wanted first.
-const BATCH = 64;
 
 /**
  * How one step of reading a photo's details ended: `done` with its value, `failed`, or
@@ -85,10 +87,34 @@ export class DetailsReader {
 
   private async run() {
     const { catalog, signal } = this.sources;
+    let last: BatchTiming | null = null;
     while (!signal.aborted) {
       this.woken = Promise.withResolvers();
-      const photos = await catalog.call('photosToRead', BATCH).catch((): UnreadPhoto[] => []);
-      await (photos.length === 0 ? this.woken.promise : this.read(photos));
+      const photos: UnreadPhoto[] = await catalog
+        .call('photosToRead', nextBatchSize(last))
+        .catch((): UnreadPhoto[] => []);
+      if (photos.length === 0) {
+        // A reader woken after a wait starts again from the smallest batch.
+        last = null;
+        await this.woken.promise;
+      } else {
+        const started = performance.now();
+        await this.readInSlices(photos);
+        last = { ms: performance.now() - started, photos: photos.length };
+      }
+    }
+  }
+
+  /**
+   * Reads `photos` a slice at a time, so the scheduler is never handed more than one slice's
+   * jobs: it looks through every waiting job each time one finishes.
+   */
+  private async readInSlices(photos: UnreadPhoto[]) {
+    for (let start = 0; start < photos.length; start += PHOTOS_READ_TOGETHER) {
+      if (this.sources.signal.aborted) {
+        return;
+      }
+      await this.read(photos.slice(start, start + PHOTOS_READ_TOGETHER));
     }
   }
 
