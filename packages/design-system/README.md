@@ -30,48 +30,29 @@ failed; CI uploads the Linux ones it records as the `linux-screenshots` artifact
 
 ## Tokens
 
-Only the semantic palette exists (`--color-*: initial`), so use these instead of raw colours:
+Every token, utility and variant is defined in one place, `src/theme.css`. Read it for the full
+list; its names say what each one is for.
 
-| Kind       | Utilities                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------- |
-| Text       | `text-label`, `-secondary`, `-tertiary`, `-quaternary`, `text-accent`, `text-on-accent`                             |
-| Fills      | `bg-fill`, `bg-fill-strong`, `bg-fill-selected`, `bg-accent`, `bg-accent-hover`                                     |
-| Surfaces   | `bg-surface` (dialogs), `bg-menu`, `bg-hud` (under `material`), `bg-sidebar`                                        |
-| Backdrops  | `bg-content-fade` (beside a sidebar), `bg-window` (full window), `bg-scrim`                                         |
-| Lines      | `border-separator`, `border-edge` (sheets), `border-edge-subtle` (menus)                                            |
-| Status     | `warning`, `warning-fill`, `-border`, `-surface`; `danger`, `danger-fill`, `danger-border`                          |
-| Over media | `text-on-media` with `text-shadow-overlay`, over `to-scrim`                                                         |
-| Type       | `text-3xs` 8px · `2xs` 9 · `xs` 10 · `sm` 11 · `base` 12 (body) · `md` 13 · `lg` 14 · `xl` 15 · `2xl` 24 · `3xl` 34 |
-| Radii      | `rounded-inner`, `-control`, `-field`, `-card`, `-menu`, `-window`, `-icon`                                         |
-| Shadows    | `shadow-raised`, `-button`, `-toast`, `-photo`, `-icon`, `-window`                                                  |
-| Chrome     | `h-titlebar`, `pl-traffic-lights`, `h-statusbar`, `w-sidebar`, `drag`, `no-drag`                                    |
-| Motion     | `ease-jelly`, `animate-spin-once`, `interpolate-size`                                                               |
+Use the named tokens, never raw values. Only the semantic palette exists (`--color-*: initial`),
+so a colour is always a role, such as `text-label-secondary` for quieter text or `bg-fill-selected` for
+a selected row, never a hex value or a Tailwind default colour. Sizes, radii and shadows work the
+same way: `text-base` is body text, and `rounded-control` rounds a button. When a design needs a
+value the theme lacks, add a token to `@theme` in `src/theme.css` rather than repeat a one-off
+value, and add a `@utility` there for a combination used in more than one place.
 
-The type scale is plain sizes, so the names promise no role; `base` is body text.
+A few rules the names don't show:
 
-Utilities for common combinations:
-
-- `material`: a translucent floating surface, with `bg-menu/90` or `bg-hud/80` under it.
-- `focus-ring`: the one focus indicator, which `:focus-visible` uses; controls that draw their
-  own use it too, as with `has-focus-visible:focus-ring`.
-- `icon-xs` · `sm` · `md` · `lg` (12–18px): sizes the icons inside a control, so icons are
-  passed without a `size`. `Button`, `IconButton` and `SegmentedControl` use `icon-md`.
-- `eyebrow`: a small, widely spaced uppercase line over a heading or under a title. Write its
-  text in sentence case; the utility capitalises it.
-- `sheet-large`, `sheet-medium`: `Dialog`'s floating sizes.
-
-Variants: `fullscreen:` (an element the app shows on its own across the screen, marked
-`data-full-screen`), and `picker:`,
-`picker-icon:` and `checkmark:` for the parts of a customizable select.
-
-`Toolbar` is a container, so what sits in it adapts with `@` variants (`@2xl:`, `@3xl:`) to the
-toolbar's own width, which a sidebar beside it changes, not the window's.
+- `focus-ring` is the one focus indicator. Controls that draw their own focus use it too.
+- Icons are passed without a `size`; the control sizes them with an `icon-*` utility.
+- Write `eyebrow` text in sentence case; the utility capitalises it.
+- `Toolbar` is a container, so what sits in it adapts with `@` variants to the toolbar's own
+  width, which a sidebar beside it changes, not the window's.
 
 ## Layout
 
 | Where                     | What it holds                                                                          |
 | ------------------------- | -------------------------------------------------------------------------------------- |
-| `src/theme.css`           | The tokens, utilities and variants above. Every token is defined here, in `@theme`.    |
+| `src/theme.css`           | Every token, utility and variant. Tokens are defined in its `@theme`.                  |
 | `src/components/<group>/` | The components, a folder per group, below. Each group's tests are in its `__tests__/`. |
 | `src/catalog/`            | The View › Design System screen, exported as `@prism/design-system/catalog`.           |
 | `src/*.ts`                | Helpers the components and the app share, such as `tv` and `cn`.                       |
