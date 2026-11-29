@@ -8,6 +8,7 @@
   { "key": "cmd+f", "command": "find" },
   { "key": "cmd+r", "command": "refresh" },
   { "key": "cmd+shift+r", "command": "hardReload" },
+  { "key": "cmd+shift+p", "command": "pauseBackgroundWork" },
   { "key": "cmd+[", "command": "back" },
   { "key": "cmd+]", "command": "forward" },
   { "key": "cmd+up", "command": "up" },

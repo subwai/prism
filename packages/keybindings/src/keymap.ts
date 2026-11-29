@@ -21,6 +21,7 @@ export const COMMANDS = {
   next: 'Show the next photo or video',
   only: 'Keep the selected folders of the plan to move to the Trash, moving only their matches',
   openFolder: 'Open another folder',
+  pauseBackgroundWork: 'Pause background work, or resume it',
   playPause: 'Play or pause the video',
   preview: 'Open or close the preview of the selected item',
   previewCover: "Open or close a preview of the selected folder's cover photo or video",

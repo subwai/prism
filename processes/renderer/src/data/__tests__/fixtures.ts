@@ -92,6 +92,7 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
       Promise.resolve(treeListingToText(tree)),
     ),
     onActivity: vi.fn((_listener: (activity: Activity) => void) => vi.fn()),
+    onBackgroundWorkPaused: vi.fn((_listener: (paused: boolean) => void) => vi.fn()),
     onStale: vi.fn((_listener: (entryIds: string[]) => void) => vi.fn()),
     onThumbnail: vi.fn((_listener: (news: ThumbnailUpdate) => void) => vi.fn()),
     onUpdate: vi.fn((_listener: (update: LibraryUpdate) => void) => vi.fn()),
@@ -115,6 +116,7 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
       });
     }),
     openedFolders: vi.fn(() => Promise.resolve<OpenedFolders>([])),
+    pauseBackgroundWork: vi.fn<PhotosAPI['pauseBackgroundWork']>(() => Promise.resolve()),
     rateEntry: vi.fn((_id: string, _rating: Rating | null) =>
       Promise.resolve<RateResult>({ error: 'Not rated.', kind: 'failed' }),
     ),

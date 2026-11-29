@@ -28,6 +28,22 @@ const staleListeners = new Listeners<string[]>();
 const thumbnailListeners = new Listeners<ThumbnailUpdate>();
 const trashListeners = new Listeners<TrashProgress>();
 const activityListeners = new Listeners<Activity>();
+const backgroundPauseListeners = new Listeners<boolean>();
+/** Whether background work is paused, as main last said; `null` until it has. */
+let backgroundPaused: boolean | null = null;
+
+function receiveBackgroundPaused(paused: boolean) {
+  backgroundPaused = paused;
+  backgroundPauseListeners.tell(paused);
+}
+
+// Main sends each change. Its answer to the question is never older than a change heard before
+// it, as both come over the one channel in order.
+listenOnChannel<boolean>(PHOTO_CHANNELS.backgroundWorkPaused, receiveBackgroundPaused);
+ipcRenderer
+  .invoke(PHOTO_CHANNELS.isBackgroundWorkPaused)
+  .then((paused: boolean) => receiveBackgroundPaused(paused))
+  .catch(() => null);
 /**
  * What the worker last reported it is busy with. It reports again only when that changes, so
  * a new listener is given this at once.
@@ -121,6 +137,12 @@ export const photos: PhotosAPI = {
     }
     return activityListeners.add(listener);
   },
+  onBackgroundWorkPaused: (listener) => {
+    if (backgroundPaused !== null) {
+      listener(backgroundPaused);
+    }
+    return backgroundPauseListeners.add(listener);
+  },
   onStale: (listener) => staleListeners.add(listener),
   onThumbnail: (listener) => thumbnailListeners.add(listener),
   onUpdate: (listener) => updateListeners.add(listener),
@@ -128,6 +150,7 @@ export const photos: PhotosAPI = {
   openFolder: () => ipcRenderer.invoke(PHOTO_CHANNELS.openFolder),
   openView: (spec) => call('openView', spec),
   openedFolders: () => ipcRenderer.invoke(PHOTO_CHANNELS.openedFolders),
+  pauseBackgroundWork: (paused) => ipcRenderer.invoke(PHOTO_CHANNELS.pauseBackgroundWork, paused),
   // Failures are the user's to read, such as a photo on a disk that can't be changed.
   rateEntry: (entryId, rating) =>
     call('rate', entryId, rating).then((entry) => ({ entry, kind: 'rated' as const }), failed),

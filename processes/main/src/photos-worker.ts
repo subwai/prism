@@ -136,6 +136,10 @@ port.on('message', (event) => {
       }
       break;
     }
+    case 'pauseBackgroundWork': {
+      library.scheduler.setPaused('user', message.paused);
+      break;
+    }
     default: {
       library.scheduler.setFocused(message.focused);
     }

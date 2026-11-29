@@ -30,10 +30,12 @@ export type WorkerMessage =
  * - `call`: a call of one of the worker's methods;
  * - `stillImageResponse`: the still image the worker asked for;
  * - `connect`: a window's port, which comes with the message;
- * - `focus`: whether a Prism window is focused.
+ * - `focus`: whether a Prism window is focused;
+ * - `pauseBackgroundWork`: whether the user paused background work.
  */
 export type MainMessage =
   | { kind: 'call'; request: WorkerRequest }
   | StillImageResponse
   | { kind: 'connect' }
-  | { kind: 'focus'; focused: boolean };
+  | { kind: 'focus'; focused: boolean }
+  | { kind: 'pauseBackgroundWork'; paused: boolean };

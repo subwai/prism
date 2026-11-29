@@ -51,6 +51,16 @@ export const FOCUSED_LIMITS: typeof LIMITS = {
 };
 
 /**
+ * `limits` with no room for background work, for while the user has paused it. Work the window
+ * shows and work ahead of its scroll keep their slots.
+ */
+export function withoutBackground(limits: typeof LIMITS): typeof LIMITS {
+  return Object.fromEntries(
+    Object.entries(limits).map(([kind, byPriority]) => [kind, { ...byPriority, background: 0 }]),
+  ) as typeof LIMITS;
+}
+
+/**
  * Background jobs of a kind wait while foreground work of these kinds is waiting or running.
  * Photos' details are not read in the background while thumbnails or originals the window wants
  * are being made.

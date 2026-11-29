@@ -361,7 +361,9 @@ Two files combine into the keymap, as in VS Code. The defaults ship with the app
 after them. For any key the last rule that holds wins, and a command starting with `-` removes
 earlier rules for it. Changes apply when the file is saved.
 
-The renderer resolves every key against the keymap; the menu only shows the keys. A command, from
+The renderer resolves every key against the keymap; the menu only shows the keys, except for the
+few commands the main process carries out itself, Hard Reload and Pause Background Work, whose
+keys the renderer leaves to the menu. A command, from
 a key or the menu, goes first to what has focus and what holds it, then to the fallbacks of the
 frontmost layer (the open sheet, or else the window), so a sheet's keys work wherever focus is
 inside it. Components handle commands on their own element, or for the whole window; `data-keys`
@@ -716,7 +718,8 @@ no event tells of either. The same check says which folder is at the library's p
 watcher follows. Work that fails as if the share went, with an error that says it does not answer
 or that nothing is there, has the share looked at at once.
 
-While it is offline the scheduler starts nothing:
+While it is offline the scheduler starts nothing (see [Pausing background work](#pausing-background-work)
+for the other reason it holds work back):
 
 - Folders' reads and re-checks, tiles, photos' details, thumbnails and conversions wait their turn
   rather than failing, and a job that failed as it went waits again rather than failing. So
@@ -740,10 +743,44 @@ the share is offline in place of an original it could not read.
 Offline, a library of 1,000 photos with a view open used 29 ms of CPU in six seconds; before, its
 details were tried photo by photo and every folder read failed.
 
+### Pausing background work
+
+The user can pause background work, from the status bar's activity popover or **File › Pause
+Background Work**. It is one switch for the whole app, held by the main process, which sends it to
+every library worker and every window as it changes, and to each worker as it opens; a window asks
+for it as it loads. It is not stored, so every launch starts unpaused.
+
+The scheduler holds work back for a set of reasons, and the user's pause and the share being
+offline are two of them, so there is one way work waits, not two:
+
+- **Offline**: no job starts.
+- **Paused by the user**: no job of background priority starts. That stops the launch's check and
+  the weekly full read, which pick up where they stopped, photos' details read in the background,
+  and so the re-sorting of views those details cause. Work on show and ahead of the scroll goes
+  on: thumbnails, the folder the user opens, originals in the viewer and tiles. So do edits, which
+  are not the scheduler's, and the folder watcher's small updates. A job asked again at a higher
+  priority, as details a view sorts by now, is no longer background work and starts.
+
+Jobs already running finish either way. Once a reason goes, the scheduler decides again at once,
+so what waited starts without delay.
+
+The window shows the switch as the main process sends it, not as each library's worker next
+reports, which would lag a quarter of a second and could differ between two windows for a moment.
+The status bar's indicator then shows a pause sign in place of the spinner or the dot, the
+popover's title says **Background work paused**, and the rows of work that waits say **Paused** and
+show dimmed rather than as running, as work with no end in sight must always be plain. The
+popover's **Pause** or **Resume** button shows the change at once, asks the main process as the
+menu item does, and goes back if that fails; the main process then tells every window and rebuilds
+the menu, so they stay in step. The menu item's key is handled by the menu, so the window leaves it
+alone.
+
 ### Activity
 
 The status bar's indicator spins while anything is under way, not only the view's own read, and
-pointing at it lists the work, in words with counts. The worker counts it from what already orders
+pointing at it lists the work, in words with counts, in a popover with the button that pauses
+background work. It is a hint popover, as a tooltip is, but the pointer can move into it: the
+browser keeps it open while the indicator or the popover is hovered, so a click is never needed
+to reach the button. The worker counts it from what already orders
 the work, with no query of its own:
 
 - the scheduler's jobs that run and wait, for each kind of job;

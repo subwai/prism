@@ -3,6 +3,11 @@ import { installDevTools } from '#devtools';
 import { openDefaultKeybindings, openKeybindings, startKeybindings } from '#keybindings';
 import { createMenu } from '#menu';
 import { registerPhotosAPI } from '#photos/main/ipc';
+import {
+  isBackgroundWorkPaused,
+  onBackgroundWorkPaused,
+  pauseBackgroundWork,
+} from '#photos/main/sessions';
 import { keepCachesTidy } from '#photos/main/stale-caches';
 import { upkeepThumbnails } from '#photos/main/thumbnail-directory';
 import { installUpdate, startAutoUpdater, type UpdateState } from '#updater';
@@ -61,7 +66,8 @@ async function startApplication(): Promise<void> {
   registerPhotosAPI();
   keepCachesTidy();
   upkeepThumbnails();
-  // Built again when the keybindings change, and as an update is checked for and downloaded.
+  // Built again when the keybindings change, as an update is checked for and downloaded, and as
+  // background work is paused or resumed.
   let keymap: Keymap | undefined;
   let updateState: UpdateState = 'idle';
   const checkForUpdates = startAutoUpdater((state) => {
@@ -80,9 +86,11 @@ async function startApplication(): Promise<void> {
           openOwn: () => openKeybindings().catch(() => null),
         },
         { check: checkForUpdates, install: installUpdate, state: updateState },
+        { pause: pauseBackgroundWork, paused: isBackgroundWorkPaused() },
       ),
     );
   }
+  onBackgroundWorkPaused(() => setMenu());
   await startKeybindings((state) => {
     keymap = createKeymap(process.platform, state.defaults, state.user);
     setMenu();

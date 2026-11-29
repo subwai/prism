@@ -12,6 +12,8 @@ import {
 
 /** What a row says when its kind of work is not under way. */
 const IDLE = 'Idle';
+/** What a row of work that waits because the user paused background work begins with. */
+const PAUSED = 'Paused';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -30,7 +32,14 @@ function statusRow(label: string, counts: string[]): StatusDetail {
     : { active: false, label, value: IDLE };
 }
 
-function jobsRow(label: string, { running, waiting }: JobCounts) {
+/**
+ * The row for jobs of one kind. While background work is `paused`, jobs that only wait say so
+ * and show dimmed, as nothing of theirs runs; work the window shows still runs while paused.
+ */
+function jobsRow(label: string, { running, waiting }: JobCounts, paused: boolean) {
+  if (paused && running === 0 && waiting > 0) {
+    return { active: false, label, value: [PAUSED, ...counted(waiting, 'waiting')].join(' · ') };
+  }
   return statusRow(label, [...counted(running, 'running'), ...counted(waiting, 'waiting')]);
 }
 
@@ -81,7 +90,8 @@ function lastCheckStatus(check: FolderCheck | null, now: number): Omit<StatusDet
 
 /**
  * The Folders row. In order, it shows the first of these that applies:
- * - the walk under way, and how far it has got;
+ * - the walk under way, and how far it has got, or that it is paused, as every walk is
+ *   background work;
  * - that the share is offline;
  * - folders being read one at a time, outside a walk;
  * - what the last check of every folder left behind.
@@ -90,19 +100,24 @@ function lastCheckStatus(check: FolderCheck | null, now: number): Omit<StatusDet
  */
 function foldersRow(
   { lastCheck, offline, walk }: Activity,
-  jobs: JobCounts,
-  now: number,
+  { jobs, now, paused }: { jobs: JobCounts; now: number; paused: boolean },
 ): StatusDetail {
   const label = 'Folders';
   if (walk) {
     const how = walk.fullRead ? 'Reading all' : 'Checking';
     const counts = `${walk.looked.toLocaleString()} of ${walk.found.toLocaleString()}`;
-    // A walk waits while the share is offline, rather than failing.
+    // A walk waits while the share is offline, rather than failing, and while it is paused.
+    let state = how;
+    if (offline) {
+      state = 'Share offline';
+    } else if (paused) {
+      state = PAUSED;
+    }
     return {
-      active: !offline,
+      active: state === how,
       label,
       progress: walkFraction(walk),
-      value: `${offline ? 'Share offline' : how} · ${counts}`,
+      value: `${state} · ${counts}`,
     };
   }
   const last = lastCheckStatus(lastCheck, now);
@@ -110,7 +125,7 @@ function foldersRow(
     return { ...last, label, value: 'Share offline' };
   }
   if (jobs.running + jobs.waiting > 0) {
-    return { ...jobsRow(label, jobs), progress: last.progress };
+    return { ...jobsRow(label, jobs, paused), progress: last.progress };
   }
   return { ...last, label };
 }
@@ -122,11 +137,22 @@ function foldersRow(
  *
  * Until the catalog has counted the photos, it shows the reading jobs instead. Once counted, the
  * job counts are left out: they count only the photos picked to read next, not all that are left.
- * Like the Folders row, it always has a bar.
+ * Like the Folders row, it always has a bar. While background work is `paused`, it says so,
+ * unless a view needs details now, which are read even then.
  */
-function photoDetailsRow(details: DetailsProgress | null, jobs: JobCounts, left: number | null) {
+function photoDetailsRow({
+  details,
+  jobs,
+  left,
+  paused,
+}: {
+  details: DetailsProgress | null;
+  jobs: JobCounts;
+  left: number | null;
+  paused: boolean;
+}) {
   if (!details) {
-    return { ...jobsRow('Photo details', jobs), progress: 0 };
+    return { ...jobsRow('Photo details', jobs, paused), progress: 0 };
   }
   const { photos, read, unreadable } = details;
   const progress = photos > 0 ? read / photos : 0;
@@ -139,14 +165,15 @@ function photoDetailsRow(details: DetailsProgress | null, jobs: JobCounts, left:
       value: ['All read', ...unreadableCount].join(' · '),
     };
   }
-  const reading = jobs.running + jobs.waiting > 0;
+  const reading = jobs.running > 0 || (!paused && jobs.waiting > 0);
   const counts = `${read.toLocaleString()} of ${photos.toLocaleString()}`;
   const time = reading && left !== null ? [timeLeft(left)] : [];
+  const pausedState = paused && !reading ? [PAUSED] : [];
   return {
     active: reading,
     label: 'Photo details',
     progress,
-    value: [counts, ...unreadableCount, ...time].join(' · '),
+    value: [...pausedState, counts, ...unreadableCount, ...time].join(' · '),
   };
 }
 
@@ -164,15 +191,20 @@ function forgettingDetailsRow({ done, total }: ForgetProgress) {
   };
 }
 
-/**
- * The activity panel's rows: one per kind of work, always in the same order.
- * - `detailsLeft` is how long reading the remaining photos' details will take, if known.
- * - `now` is the time, for saying how long ago the folders were checked.
- */
+/** What the rows are worked out with, besides the worker's activity. */
+export interface RowContext {
+  /** How long reading the remaining photos' details will take, if known. */
+  detailsLeft: number | null;
+  /** The time, for saying how long ago the folders were checked. */
+  now: number;
+  /** Whether the user paused background work, as the main process says. */
+  paused: boolean;
+}
+
+/** The activity panel's rows: one per kind of work, always in the same order. */
 export function activityDetails(
   activity: Activity,
-  detailsLeft: number | null,
-  now: number,
+  { detailsLeft, now, paused }: RowContext,
 ): StatusDetail[] {
   const { details, forgettingDetails, jobs, unsavedEntries, rebuildingTree, rebuildingViews } =
     activity;
@@ -181,7 +213,7 @@ export function activityDetails(
   // job of its own, so those decoding are taken out of the ones reading.
   const reading = Math.max(0, thumbnail.running - decode.running - decode.waiting);
   return [
-    foldersRow(activity, jobs.folder, now),
+    foldersRow(activity, { jobs: jobs.folder, now, paused }),
     statusRow('Thumbnails', [
       ...counted(reading, 'reading'),
       ...counted(decode.running, 'decoding'),
@@ -189,9 +221,14 @@ export function activityDetails(
     ]),
     forgettingDetails
       ? forgettingDetailsRow(forgettingDetails)
-      : photoDetailsRow(details, jobs.details, detailsLeft),
-    jobsRow('Folder covers', jobs.tile),
-    jobsRow('Conversions', jobs.conversion),
+      : photoDetailsRow({
+          details,
+          jobs: jobs.details,
+          left: detailsLeft,
+          paused,
+        }),
+    jobsRow('Folder covers', jobs.tile, paused),
+    jobsRow('Conversions', jobs.conversion, paused),
     statusRow(
       'Catalog writes',
       counted(unsavedEntries, unsavedEntries === 1 ? 'entry' : 'entries'),
@@ -202,4 +239,8 @@ export function activityDetails(
 }
 
 /** The rows before the worker has reported anything. */
-export const IDLE_ROWS: StatusDetail[] = activityDetails(IDLE_ACTIVITY, null, 0);
+export const IDLE_ROWS: StatusDetail[] = activityDetails(IDLE_ACTIVITY, {
+  detailsLeft: null,
+  now: 0,
+  paused: false,
+});
