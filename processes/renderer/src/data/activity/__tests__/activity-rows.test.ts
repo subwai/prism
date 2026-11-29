@@ -219,3 +219,34 @@ test('the photo details row shows how far forgetting every photo’s details has
   expect(rows(forgetting)[2]).toBe('Photo details: Forgetting · 25%');
   expect(activityDetails(forgetting, null, NOW)[2]?.progress).toBe(0.25);
 });
+
+test('while background work is paused, the rows of work that waits say so, dimmed', () => {
+  const details = { photos: 1_746_119, read: 28_096, unreadable: 0 };
+  expect(
+    rows(
+      activity({
+        backgroundPaused: true,
+        details,
+        jobs: { details: { running: 0, waiting: 40 }, tile: { running: 0, waiting: 3 } },
+        walk: { found: 43_112, fullRead: false, looked: 12_340 },
+      }),
+    ),
+  ).toEqual([
+    'Folders: Paused · 12,340 of 43,112 (idle)',
+    'Thumbnails: Idle (idle)',
+    'Photo details: Paused · 28,096 of 1,746,119 (idle)',
+    'Folder covers: Paused · 3 waiting (idle)',
+    'Conversions: Idle (idle)',
+    'Catalog writes: Idle (idle)',
+    'View order: Idle (idle)',
+    'Folder tree: Idle (idle)',
+  ]);
+});
+
+test('while background work is paused, details a view needs now still show as read', () => {
+  const details = { photos: 1_746_119, read: 28_096, unreadable: 0 };
+  const jobs = { details: { running: 16, waiting: 40 } };
+  expect(
+    photoDetails(activity({ backgroundPaused: true, details, jobs }), 3_600_000),
+  ).toMatchObject({ active: true, value: '28,096 of 1,746,119 · about 1 h left' });
+});

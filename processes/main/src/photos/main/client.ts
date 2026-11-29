@@ -93,14 +93,27 @@ export class PhotoBackendClient {
 
   /**
    * Sends the worker whether a Prism window is focused, which makes it read photos' details
-   * faster. It is sent once the folder is open, because the worker reads no messages before.
+   * faster.
    */
   focus(focused: boolean): void {
+    this.sendOnceOpen({ focused, kind: 'focus' });
+  }
+
+  /**
+   * Sends the worker whether the user paused background work. Like `focus`, it is sent once the
+   * folder is open.
+   */
+  pauseBackgroundWork(paused: boolean): void {
+    this.sendOnceOpen({ kind: 'pauseBackgroundWork', paused });
+  }
+
+  /** Sends `message` once the folder is open, because the worker reads no messages before. */
+  private sendOnceOpen(message: MainMessage) {
     this.folder.then(
       () => {
         if (!this.stopped) {
           // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-          this.child.postMessage({ focused, kind: 'focus' } satisfies MainMessage);
+          this.child.postMessage(message);
         }
       },
       () => null,

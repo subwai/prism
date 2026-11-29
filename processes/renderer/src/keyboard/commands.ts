@@ -39,14 +39,16 @@ export function runCommand(command: Command) {
   }
 }
 
-// Keys that something focused already handled are left alone, as is the reload the menu
-// does itself.
+/** Commands the menu carries out itself, in the main process, so their keys are left to it. */
+const MENU_COMMANDS = new Set<Command>(['hardReload', 'pauseBackgroundWork']);
+
+// Keys that something focused already handled are left alone, as are the menu's own commands.
 function runCommandForKey(event: KeyboardEvent) {
   if (event.defaultPrevented || event.isComposing) {
     return;
   }
   const command = commandFor(event);
-  if (command && command !== 'hardReload') {
+  if (command && !MENU_COMMANDS.has(command)) {
     event.preventDefault();
     runCommand(command);
   }

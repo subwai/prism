@@ -12,6 +12,8 @@ import {
 
 /** What a row says when its kind of work is not under way. */
 const IDLE = 'Idle';
+/** What a row of work that waits because the user paused background work begins with. */
+const PAUSED = 'Paused';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -30,7 +32,14 @@ function statusRow(label: string, counts: string[]): StatusDetail {
     : { active: false, label, value: IDLE };
 }
 
-function jobsRow(label: string, { running, waiting }: JobCounts) {
+/**
+ * The row for jobs of one kind. While background work is `paused`, jobs that only wait say so
+ * and show dimmed, as nothing of theirs runs; work the window shows still runs while paused.
+ */
+function jobsRow(label: string, { running, waiting }: JobCounts, paused: boolean) {
+  if (paused && running === 0 && waiting > 0) {
+    return { active: false, label, value: [PAUSED, ...counted(waiting, 'waiting')].join(' · ') };
+  }
   return statusRow(label, [...counted(running, 'running'), ...counted(waiting, 'waiting')]);
 }
 
@@ -81,7 +90,8 @@ function lastCheckStatus(check: FolderCheck | null, now: number): Omit<StatusDet
 
 /**
  * The Folders row. In order, it shows the first of these that applies:
- * - the walk under way, and how far it has got;
+ * - the walk under way, and how far it has got, or that it is paused, as every walk is
+ *   background work;
  * - that the share is offline;
  * - folders being read one at a time, outside a walk;
  * - what the last check of every folder left behind.
@@ -89,7 +99,7 @@ function lastCheckStatus(check: FolderCheck | null, now: number): Omit<StatusDet
  * It always has a progress bar, so the row keeps its height.
  */
 function foldersRow(
-  { lastCheck, offline, walk }: Activity,
+  { backgroundPaused, lastCheck, offline, walk }: Activity,
   jobs: JobCounts,
   now: number,
 ): StatusDetail {
@@ -97,12 +107,18 @@ function foldersRow(
   if (walk) {
     const how = walk.fullRead ? 'Reading all' : 'Checking';
     const counts = `${walk.looked.toLocaleString()} of ${walk.found.toLocaleString()}`;
-    // A walk waits while the share is offline, rather than failing.
+    // A walk waits while the share is offline, rather than failing, and while it is paused.
+    let state = how;
+    if (offline) {
+      state = 'Share offline';
+    } else if (backgroundPaused) {
+      state = PAUSED;
+    }
     return {
-      active: !offline,
+      active: state === how,
       label,
       progress: walkFraction(walk),
-      value: `${offline ? 'Share offline' : how} · ${counts}`,
+      value: `${state} · ${counts}`,
     };
   }
   const last = lastCheckStatus(lastCheck, now);
@@ -110,7 +126,7 @@ function foldersRow(
     return { ...last, label, value: 'Share offline' };
   }
   if (jobs.running + jobs.waiting > 0) {
-    return { ...jobsRow(label, jobs), progress: last.progress };
+    return { ...jobsRow(label, jobs, backgroundPaused), progress: last.progress };
   }
   return { ...last, label };
 }
@@ -122,11 +138,22 @@ function foldersRow(
  *
  * Until the catalog has counted the photos, it shows the reading jobs instead. Once counted, the
  * job counts are left out: they count only the photos picked to read next, not all that are left.
- * Like the Folders row, it always has a bar.
+ * Like the Folders row, it always has a bar. While background work is `paused`, it says so,
+ * unless a view needs details now, which are read even then.
  */
-function photoDetailsRow(details: DetailsProgress | null, jobs: JobCounts, left: number | null) {
+function photoDetailsRow({
+  details,
+  jobs,
+  left,
+  paused,
+}: {
+  details: DetailsProgress | null;
+  jobs: JobCounts;
+  left: number | null;
+  paused: boolean;
+}) {
   if (!details) {
-    return { ...jobsRow('Photo details', jobs), progress: 0 };
+    return { ...jobsRow('Photo details', jobs, paused), progress: 0 };
   }
   const { photos, read, unreadable } = details;
   const progress = photos > 0 ? read / photos : 0;
@@ -139,14 +166,15 @@ function photoDetailsRow(details: DetailsProgress | null, jobs: JobCounts, left:
       value: ['All read', ...unreadableCount].join(' · '),
     };
   }
-  const reading = jobs.running + jobs.waiting > 0;
+  const reading = jobs.running > 0 || (!paused && jobs.waiting > 0);
   const counts = `${read.toLocaleString()} of ${photos.toLocaleString()}`;
   const time = reading && left !== null ? [timeLeft(left)] : [];
+  const pausedState = paused && !reading ? [PAUSED] : [];
   return {
     active: reading,
     label: 'Photo details',
     progress,
-    value: [counts, ...unreadableCount, ...time].join(' · '),
+    value: [...pausedState, counts, ...unreadableCount, ...time].join(' · '),
   };
 }
 
@@ -174,8 +202,15 @@ export function activityDetails(
   detailsLeft: number | null,
   now: number,
 ): StatusDetail[] {
-  const { details, forgettingDetails, jobs, unsavedEntries, rebuildingTree, rebuildingViews } =
-    activity;
+  const {
+    backgroundPaused,
+    details,
+    forgettingDetails,
+    jobs,
+    unsavedEntries,
+    rebuildingTree,
+    rebuildingViews,
+  } = activity;
   const { decode, thumbnail } = jobs;
   // A thumbnail job keeps its place in the read queue while its photo is decoded, which is a
   // job of its own, so those decoding are taken out of the ones reading.
@@ -189,9 +224,14 @@ export function activityDetails(
     ]),
     forgettingDetails
       ? forgettingDetailsRow(forgettingDetails)
-      : photoDetailsRow(details, jobs.details, detailsLeft),
-    jobsRow('Folder covers', jobs.tile),
-    jobsRow('Conversions', jobs.conversion),
+      : photoDetailsRow({
+          details,
+          jobs: jobs.details,
+          left: detailsLeft,
+          paused: backgroundPaused,
+        }),
+    jobsRow('Folder covers', jobs.tile, backgroundPaused),
+    jobsRow('Conversions', jobs.conversion, backgroundPaused),
     statusRow(
       'Catalog writes',
       counted(unsavedEntries, unsavedEntries === 1 ? 'entry' : 'entries'),

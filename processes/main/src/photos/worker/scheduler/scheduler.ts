@@ -6,6 +6,7 @@ import {
   PRIORITIES,
   type PrioritizedJob,
   type Priority,
+  withoutBackground,
 } from '#photos/worker/scheduler/limits';
 import { NoLongerWantedError } from '#photos/worker/scheduler/no-longer-wanted-error';
 import { JOB_KINDS, type JobCounts, type JobKind, Listeners } from '@prism/shared';
@@ -15,6 +16,16 @@ import { JOB_KINDS, type JobCounts, type JobKind, Listeners } from '@prism/share
  * again each time it decides what to start, so a job's priority follows what the window shows.
  */
 export type CurrentPriority = () => Priority | null;
+
+/**
+ * Why the scheduler holds work back. Each reason holds back what it says, and work starts again
+ * once no reason holds it:
+ * - `offline`: the share is offline, so no job starts;
+ * - `user`: the user paused background work, so only jobs of `background` priority wait. A job
+ *   the window comes to need, such as details a view sorts by, is no longer background work, so
+ *   it starts.
+ */
+export type PauseReason = 'offline' | 'user';
 
 /** For work the window waits for, such as a folder it lists or a photo the viewer opens. */
 export const ALWAYS_VISIBLE: CurrentPriority = () => 'visible';
@@ -57,7 +68,7 @@ function prioritized(job: Job): PrioritizedJob {
  * and the limits.
  *
  * Two requests for the same kind and key share one job, so two callers asking for one thumbnail
- * make it once. While the disk is offline nothing starts. A job that `failedOffline` says
+ * make it once. While a `PauseReason` holds, the work it names waits. A job that `failedOffline` says
  * failed because the disk went offline goes back to waiting, so work waits for the disk to
  * return instead of failing over and over.
  */
@@ -67,7 +78,7 @@ export class Scheduler {
   readonly #listeners = new Listeners();
   #isRescheduling = false;
   #focused = false;
-  #paused = false;
+  readonly #pauseReasons = new Set<PauseReason>();
 
   constructor(
     private readonly signal: AbortSignal,
@@ -129,12 +140,22 @@ export class Scheduler {
   }
 
   /**
-   * Sets whether the disk is offline. While it is, no job starts. Work already running carries
-   * on, and waiting jobs keep waiting, or are dropped once nothing wants them.
+   * Adds or takes away a reason to hold work back; see `PauseReason`. Work already running
+   * carries on, and waiting jobs keep waiting, or are dropped once nothing wants them. Once
+   * the reason goes, what waited for it starts at once.
    */
-  setPaused(paused: boolean): void {
-    this.#paused = paused;
+  setPaused(reason: PauseReason, paused: boolean): void {
+    if (paused) {
+      this.#pauseReasons.add(reason);
+    } else {
+      this.#pauseReasons.delete(reason);
+    }
     this.reschedule();
+  }
+
+  /** Whether `reason` holds work back now. */
+  isPaused(reason: PauseReason): boolean {
+    return this.#pauseReasons.has(reason);
   }
 
   /** Calls `listener` whenever jobs may have started, finished or been dropped; see `jobCounts`. */
@@ -194,7 +215,7 @@ export class Scheduler {
 
   /** Starts the waiting jobs the limits let start; see `jobsToStart`. */
   #startWhatMay() {
-    if (this.#paused) {
+    if (this.#pauseReasons.has('offline')) {
       return;
     }
     const waiting = this.#waiting;
@@ -202,13 +223,19 @@ export class Scheduler {
     const starting = jobsToStart(
       waiting.map((job) => prioritized(job)),
       running.map((job) => prioritized(job)),
-      this.#focused ? FOCUSED_LIMITS : LIMITS,
+      this.#limits(),
     ).map((index) => waiting[index] as Job);
     // Taken out of the waiting list first, because work that starts may ask for more work.
     this.#waiting = waiting.filter((job) => !starting.includes(job));
     for (const job of starting) {
       this.#start(job);
     }
+  }
+
+  /** The limits now: higher while a window is focused, and none for background while paused. */
+  #limits() {
+    const limits = this.#focused ? FOCUSED_LIMITS : LIMITS;
+    return this.#pauseReasons.has('user') ? withoutBackground(limits) : limits;
   }
 
   #start(job: Job) {

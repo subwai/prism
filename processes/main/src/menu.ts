@@ -11,12 +11,13 @@ const SEPARATOR = { type: 'separator' } as const;
  * The menu bar, showing the keys `keymap` gives its commands. The renderer handles those keys
  * itself, where it knows what has focus, so the menu only shows them and sends clicks on.
  * It offers to check for an update, shows one being fetched, and once one has downloaded, offers
- * to restart into it.
+ * to restart into it. Its item to pause background work says whether it is paused.
  */
 export function createMenu(
   keymap: Keymap,
   keybindings: { openOwn: () => void; openDefaults: () => void },
   updates: { state: UpdateState; check: () => void; install: () => void },
+  backgroundWork: { paused: boolean; pause: (paused: boolean) => void },
 ) {
   function shortcut(name: Command) {
     const chord = keyFor(keymap, name);
@@ -116,6 +117,13 @@ export function createMenu(
           label: 'Default Keyboard Shortcuts',
         },
         SEPARATOR,
+        {
+          // Handled here rather than in the window, as it pauses every library's work.
+          accelerator: shortcut('pauseBackgroundWork'),
+          click: () => backgroundWork.pause(!backgroundWork.paused),
+          id: 'pause-background-work',
+          label: backgroundWork.paused ? 'Resume Background Work' : 'Pause Background Work',
+        },
         {
           // For changes each launch's check misses, as it reads only folders whose times moved.
           click: (_item, window) => {

@@ -2,7 +2,7 @@ import { photoIndexFile, ratingsFile } from '#photos/main/catalog-files';
 import { PhotoBackendClient } from '#photos/main/client';
 import { thumbnailDirectory } from '#photos/main/thumbnail-directory';
 import type { Command } from '@prism/keybindings';
-import { COMMAND_CHANNEL } from '@prism/shared';
+import { COMMAND_CHANNEL, Listeners } from '@prism/shared';
 import { webContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 
@@ -28,6 +28,31 @@ export function sendFocusToWorkers(now: boolean): void {
   }
 }
 
+/**
+ * Whether the user paused background work, which is sent to every library worker. It is kept
+ * only while the app runs, so every launch starts unpaused.
+ */
+let backgroundPaused = false;
+const backgroundPauseListeners = new Listeners();
+
+export function isBackgroundWorkPaused(): boolean {
+  return backgroundPaused;
+}
+
+/** Pauses or resumes every library's background work, now and as each opens. */
+export function pauseBackgroundWork(paused: boolean): void {
+  backgroundPaused = paused;
+  for (const { client } of sessions.values()) {
+    client.pauseBackgroundWork(paused);
+  }
+  backgroundPauseListeners.tell();
+}
+
+/** Calls `listener` whenever background work is paused or resumed, as the menu shows which. */
+export function onBackgroundWorkPaused(listener: () => void): () => void {
+  return backgroundPauseListeners.add(listener);
+}
+
 export function closeSession(owner: number): void {
   sessions.get(owner)?.client.stop();
   sessions.delete(owner);
@@ -50,6 +75,7 @@ export function openSession(owner: number, root: string, upgrading: () => void):
     root,
   };
   session.client.focus(focused);
+  session.client.pauseBackgroundWork(backgroundPaused);
   session.client.onDetailsForgotten(() => refreshOtherWindows(owner));
   sessions.set(owner, session);
   return session;

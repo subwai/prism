@@ -15,12 +15,13 @@ import {
   closeAllSessions,
   closeSession,
   openSession,
+  pauseBackgroundWork,
   saveOpenTrashBatches,
   sendFocusToWorkers,
   sessionOf,
 } from '#photos/main/sessions';
 import { waitBeforeQuitting } from '#photos/main/wait-before-quitting';
-import { requireOpenedFolders, requireString } from '#photos/validate';
+import { requireBoolean, requireOpenedFolders, requireString } from '#photos/validate';
 import { isRendererURL } from '#renderer-url';
 import { type MenuPosition, PHOTO_CHANNELS, type PhotoRoot } from '@prism/shared';
 import {
@@ -187,6 +188,11 @@ export function registerPhotosAPI(): void {
       );
     },
   );
+  ipcMain.handle(PHOTO_CHANNELS.pauseBackgroundWork, (event, paused: unknown) => {
+    ownerOf(event);
+    requireBoolean(paused);
+    pauseBackgroundWork(paused);
+  });
   ipcMain.handle(PHOTO_CHANNELS.getOriginalURL, async (event, entryId: string) => {
     const session = sessionOf(ownerOf(event));
     if (!session) {

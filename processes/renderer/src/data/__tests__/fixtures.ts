@@ -118,6 +118,7 @@ export function fakeAPI(contents: FolderContents[], listed: PhotoEntry[] = []) {
       });
     }),
     openedFolders: vi.fn(() => Promise.resolve<OpenedFolders>([])),
+    pauseBackgroundWork: vi.fn<PhotosAPI['pauseBackgroundWork']>(() => Promise.resolve()),
     rateEntry: vi.fn((_id: string, _rating: Rating | null) =>
       Promise.resolve<RateResult>({ error: 'Not rated.', kind: 'failed' }),
     ),

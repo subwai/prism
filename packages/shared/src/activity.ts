@@ -93,10 +93,17 @@ export interface Activity {
    * and the window shows what the catalog already has.
    */
   offline: boolean;
+  /**
+   * Whether the user paused background work. While they have, the checks of every folder and
+   * photos' details read in the background wait, and work the window shows still runs. Every
+   * launch starts unpaused.
+   */
+  backgroundPaused: boolean;
 }
 
 /** An activity with nothing running, as for a worker that has not reported yet. */
 export const IDLE_ACTIVITY: Activity = {
+  backgroundPaused: false,
   details: null,
   forgettingDetails: null,
   jobs: Object.fromEntries(JOB_KINDS.map((kind) => [kind, { running: 0, waiting: 0 }])) as Record<

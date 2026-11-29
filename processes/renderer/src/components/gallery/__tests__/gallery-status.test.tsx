@@ -127,3 +127,40 @@ test('while the share is offline, the status says so and the indicator waits rat
   await expect.element(screen.getByText('1,234 photos so far…')).toBeVisible();
   await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
 });
+
+test('clicking the indicator opens a panel whose button pauses background work', async () => {
+  const api = fakeAPI([]);
+  const { screen } = await renderInLibrary(status(1234), { api });
+  sendActivity(api, IDLE_ACTIVITY);
+  await screen.getByRole('button', { name: '1,234 photos' }).click();
+  const pause = screen.getByRole('button', { exact: true, name: 'Pause' });
+  await expect.element(pause).toBeVisible();
+  await pause.click();
+  expect(api.pauseBackgroundWork).toHaveBeenCalledWith(true);
+  // The panel stays open, so the user can resume from it once the worker says it paused.
+  await expect.element(pause).toBeVisible();
+});
+
+test('while background work is paused, the indicator and panel say so, and the button resumes it', async () => {
+  const api = fakeAPI([]);
+  const { screen } = await renderInLibrary(status(1234), { api });
+  sendActivity(api, {
+    ...IDLE_ACTIVITY,
+    backgroundPaused: true,
+    jobs: { ...IDLE_ACTIVITY.jobs, details: { running: 0, waiting: 40 } },
+    walk: { found: 400, fullRead: false, looked: 100 },
+  });
+  const indicator = screen.getByRole('button', { name: 'Paused: 1,234 photos' });
+  await expect.element(indicator).toBeVisible();
+  // It waits rather than spins.
+  await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'false');
+  await indicator.click();
+  const panel = screen.getByRole('button', { exact: true, name: 'Resume' });
+  await expect.element(panel).toBeVisible();
+  const opened = panel.element().closest('[popover="auto"]');
+  expect(opened?.textContent).toContain('Background work paused');
+  expect(opened?.textContent).toContain('FoldersPaused · 100 of 400');
+  expect(opened?.textContent).toContain('Photo detailsPaused · 40 waiting');
+  await panel.click();
+  expect(api.pauseBackgroundWork).toHaveBeenCalledWith(false);
+});

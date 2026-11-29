@@ -26,6 +26,7 @@ test('walks under way that overlap count each folder once, and none is no walk',
   ];
   expect(
     activityOf({
+      backgroundPaused: false,
       catalog: IDLE_CATALOG,
       jobs: IDLE_ACTIVITY.jobs,
       lastCheck: null,
@@ -39,6 +40,7 @@ test('walks under way that overlap count each folder once, and none is no walk',
   });
   expect(
     activityOf({
+      backgroundPaused: false,
       catalog: IDLE_CATALOG,
       jobs: IDLE_ACTIVITY.jobs,
       lastCheck: null,

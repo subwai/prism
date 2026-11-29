@@ -127,6 +127,7 @@ export const photos: PhotosAPI = {
   openFolder: () => ipcRenderer.invoke(PHOTO_CHANNELS.openFolder),
   openView: (spec) => call('openView', spec),
   openedFolders: () => ipcRenderer.invoke(PHOTO_CHANNELS.openedFolders),
+  pauseBackgroundWork: (paused) => ipcRenderer.invoke(PHOTO_CHANNELS.pauseBackgroundWork, paused),
   // Failures are the user's to read, such as a photo on a disk that can't be changed.
   rateEntry: (entryId, rating) =>
     call('rate', entryId, rating).then((entry) => ({ entry, kind: 'rated' as const }), failed),

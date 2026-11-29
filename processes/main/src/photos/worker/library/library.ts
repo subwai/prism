@@ -96,7 +96,7 @@ export class PhotoLibrary {
     this.trashPlans = trashPlans(catalog, this.views);
     // Changes made while the share was offline went unseen, so its return starts a launch's check.
     share.onChange((state) => {
-      scheduler.setPaused(state === 'offline');
+      scheduler.setPaused('offline', state === 'offline');
       if (state === 'online') {
         this.checkEveryFolder().catch(() => null);
       }

@@ -247,6 +247,11 @@ export interface PhotosAPI {
   storeThumbnail: (stillImage: ThumbnailStillImage) => Promise<ThumbnailResult>;
   getOriginalURL: (entryId: string) => Promise<string>;
   /**
+   * Pauses or resumes background work in every open library, as the menu's item does. The
+   * activity each worker reports says which, as `backgroundPaused`.
+   */
+  pauseBackgroundWork: (paused: boolean) => Promise<void>;
+  /**
    * Opens the system's right-click menu for an entry, with actions such as revealing it in
    * Finder. It opens at `position` if given, as for a menu opened from the keyboard, or else at
    * the pointer. Resolves once the menu closes, with the action left for the window, if any.
@@ -272,6 +277,7 @@ export const PHOTO_CHANNELS = {
   getOriginalURL: 'photos:get-original-url',
   openFolder: 'photos:open-folder',
   openedFolders: 'photos:opened-folders',
+  pauseBackgroundWork: 'photos:pause-background-work',
   rememberCurrentFolder: 'photos:remember-current-folder',
   rememberOpenedFolders: 'photos:remember-opened-folders',
   restoreFolder: 'photos:restore-folder',

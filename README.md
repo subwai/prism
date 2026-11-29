@@ -67,6 +67,10 @@ the same menu item becomes **Restart to Update**; either installs it right away.
    a photo another app edited in place, **File › Read Library Again** reads every folder now.
    While Prism works in the background, the dot at the right of the status bar spins; point at
    it to see what it is doing, such as checking folders for changes or reading photos' details.
+   To give the disk or the network a rest, click it and choose **Pause**, or use **File › Pause
+   Background Work** (⇧⌘P): the checks and photo details wait, with a pause sign in place of the
+   dot, while what you look at still loads. **Resume** picks up where it stopped, and every
+   launch starts unpaused.
    If the network share a folder is on goes offline, Prism keeps showing everything it knows of
    it, with the thumbnails it made before, and the status bar says **Share offline**; it catches
    up within seconds of the share coming back.

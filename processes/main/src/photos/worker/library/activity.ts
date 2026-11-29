@@ -17,6 +17,8 @@ export interface ActivityParts {
   catalog: CatalogActivity;
   /** Whether the library's share is offline, which makes the work wait. */
   offline: boolean;
+  /** Whether the user paused background work. */
+  backgroundPaused: boolean;
 }
 
 /**
@@ -26,7 +28,14 @@ export interface ActivityParts {
  * runs, it is the largest, and it holds the other walks' folders. `fullRead` says whether any
  * walk reads every folder in full.
  */
-export function activityOf({ jobs, walks, lastCheck, catalog, offline }: ActivityParts): Activity {
+export function activityOf({
+  jobs,
+  walks,
+  lastCheck,
+  catalog,
+  offline,
+  backgroundPaused,
+}: ActivityParts): Activity {
   const [largest] = walks.toSorted((one, other) => other.found - one.found);
   const walk =
     largest === undefined
@@ -36,7 +45,7 @@ export function activityOf({ jobs, walks, lastCheck, catalog, offline }: Activit
           fullRead: walks.some((each) => each.fullRead),
           looked: largest.looked,
         };
-  return { jobs, lastCheck, offline, walk, ...catalog };
+  return { backgroundPaused, jobs, lastCheck, offline, walk, ...catalog };
 }
 
 /**
@@ -55,6 +64,7 @@ export function libraryActivity(sources: {
   return {
     current: () =>
       activityOf({
+        backgroundPaused: scheduler.isPaused('user'),
         catalog: catalog.activity(),
         jobs: scheduler.jobCounts(),
         lastCheck: checks.lastCheck(),

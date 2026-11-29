@@ -240,9 +240,13 @@
 @utility material {
   @apply shadow-toast border-edge-subtle border backdrop-blur-xl;
 }
+/* A popover's surface, which the browser places, such as a panel opened by a click. */
+@utility popover-surface {
+  @apply material rounded-control bg-menu/90 text-label inset-auto m-0 text-sm whitespace-nowrap;
+}
 /* A hint's surface, as a tooltip shows it: the browser places it, and the pointer passes through. */
 @utility hint {
-  @apply material rounded-control bg-menu/90 text-label pointer-events-none inset-auto m-0 px-2 py-1 text-sm whitespace-nowrap;
+  @apply popover-surface pointer-events-none px-2 py-1;
 }
 /* A thin bar of how far work has got, drawn on a native progress element. */
 @utility progress-bar {

@@ -181,6 +181,10 @@ export function requireString(value: unknown): asserts value is string {
   check(ID, value);
 }
 
+export function requireBoolean(value: unknown): asserts value is boolean {
+  check(boolean(), value);
+}
+
 /** Whether `value`, say as a file kept it, is an ID or name. */
 export function isString(value: unknown): value is string {
   return safeParse(ID, value).success;
