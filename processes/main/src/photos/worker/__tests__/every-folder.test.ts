@@ -1,3 +1,4 @@
+import { listedIn } from '#photos/worker/__tests__/launches';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { Catalog, prepareIndex, prepareRatings } from '@prism/catalog';
 import { treeListingFromText } from '@prism/shared';
@@ -48,7 +49,7 @@ test('each launch reads every folder once, so the catalog learns what changed me
   expect(await folderIds(again)).toEqual(['Album', 'Trips', 'Trips/Beach']);
   await again.checkEveryFolder();
   expect(await folderIds(again)).toEqual(['Album', 'Album/Kids', 'Album/Kids/Party', 'Trips']);
-  await expect(again.listFolder('Album/Kids/Party')).resolves.toMatchObject({ read: true });
+  await expect(again.folderState('Album/Kids/Party')).resolves.toMatchObject({ read: true });
 });
 
 test('a library whose folder is gone opens from its catalog, and reads nothing inside it', async () => {
@@ -67,7 +68,7 @@ test('a library whose folder is gone opens from its catalog, and reads nothing i
   again.onFoldersChanged(({ folders }) => changedFolders.push(...folders));
   await again.checkEveryFolder();
   await expect.poll(() => changedFolders).toEqual(['.']);
-  await expect(again.listFolder('.')).resolves.toMatchObject({ missing: true });
+  await expect(again.folderState('.')).resolves.toMatchObject({ missing: true });
   expect(await folderIds(again)).toEqual(['Trips', 'Trips/Beach']);
 });
 
@@ -96,8 +97,8 @@ test('the first walk reads everything inside a folder the window read before it 
   onTestFinished(() => library.close());
   await library.checkEveryFolder();
   expect(await folderIds(library)).toEqual(['Album', 'Album/Kids', 'Album/Kids/Party']);
-  await expect(library.listFolder('Album/Kids/Party')).resolves.toMatchObject({
-    entries: [expect.objectContaining({ id: 'Album/Kids/Party/a.jpg' })],
-    read: true,
-  });
+  await expect(library.folderState('Album/Kids/Party')).resolves.toMatchObject({ read: true });
+  expect(await listedIn(library, 'Album/Kids/Party')).toEqual([
+    expect.objectContaining({ id: 'Album/Kids/Party/a.jpg' }),
+  ]);
 });

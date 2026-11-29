@@ -1,8 +1,9 @@
 import { type CatalogDatabase, catalogDatabase } from '#database/catalog-database';
 import type { CatalogConnections } from '#database/connections';
-import { catalogEntriesAt, type CatalogEntry, entriesInOrder } from '#repositories/entries/entries';
-import { entriesIn, subfoldersOf } from '#repositories/entries/folder-contents';
+import { catalogEntriesAt, type CatalogEntry } from '#repositories/entries/entries';
+import { subfoldersOf } from '#repositories/entries/folder-contents';
 import type { StoredSummary } from '#repositories/entries/folder-summaries';
+import { entryAt } from '#repositories/entries/photo-entries';
 import {
   folderReadMs,
   type FolderTimes,
@@ -12,7 +13,7 @@ import {
 import { type FullReads, fullReads } from '#repositories/libraries';
 import { isWholeLibrary } from '#repositories/queries/scope';
 import { type StoredRatings, withStoredRatings } from '#services/ratings/stored-ratings';
-import { tileOf, withSummaries } from '#services/tree/read-summaries';
+import { tileOf } from '#services/tree/read-summaries';
 import { listFoldersById, listSubfolders, storedTreeListing } from '#services/tree/tree-listing';
 import {
   CatalogViews,
@@ -35,8 +36,8 @@ import type {
 
 /** What the catalog's reader answers. */
 export interface CatalogReaderAPI {
-  /** The entries directly inside `directoryId`, folders first, then by name. */
-  entriesIn: (directoryId: string) => PhotoEntry[];
+  /** The entry at `entryId`, with its rating, or `null` if the catalog has none. */
+  entryAt: (entryId: string) => PhotoEntry | null;
   /** Whether the catalog has read `directoryId` to the end. */
   isIndexed: (directoryId: string) => boolean;
   /** How `directoryId` was when last read to the end with nothing failing; see `FolderTimes`. */
@@ -86,7 +87,7 @@ export interface CatalogReaderAPI {
 export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAPI>([
   'changed',
   'closeView',
-  'entriesIn',
+  'entryAt',
   'listSubfolders',
   'folderReadMs',
   'folderTimes',
@@ -198,14 +199,9 @@ export class CatalogReader implements CatalogReaderAPI {
     this.#tellOrders();
   }
 
-  entriesIn(directoryId: string): PhotoEntry[] {
-    const found = entriesInOrder(this.#db, entriesIn(this.#db, this.#library, directoryId));
-    return withSummaries(
-      this.#db,
-      this.#library,
-      this.#stored,
-      withStoredRatings(this.#stored, found),
-    );
+  entryAt(entryId: string): PhotoEntry | null {
+    const found = entryAt(this.#db, this.#library, entryId);
+    return found && (withStoredRatings(this.#stored, [found])[0] ?? null);
   }
 
   listSubfolders(parentIds: string[]): SerializedTreeListing {

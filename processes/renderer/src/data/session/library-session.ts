@@ -9,7 +9,6 @@ import {
   type FolderTrail,
   isWithin,
   type KnownFolders,
-  parentIdOf,
   trailIn,
 } from '#data/tree/trails';
 import { foldersInside } from '#data/tree/tree-state';
@@ -19,7 +18,7 @@ import {
   debug,
   findStaleEntryIds,
   type FolderChanges,
-  type FolderContents,
+  type FolderState,
   type LibraryUpdate,
   type PhotoEntry,
   type PhotoRoot,
@@ -79,24 +78,12 @@ export class LibrarySession {
    */
   private applyUpdate({ changes, views, folders = [], tiles = [] }: LibraryUpdate) {
     const lost = changes ? this.applyChanges(changes).lost : false;
-    // The folders holding those whose tiles changed. No folder holds the library's own.
-    const parentsOfTiles = new Set(
-      tiles.filter((id) => id !== this.root.id).map((id) => parentIdOf(id)),
-    );
     this.tree.rereadSubfolders(folders);
     this.tree.refreshFolderTiles(tiles);
-    // Folders whose subfolders changed are read again now. Folders showing a tile that changed
-    // are read again only when next used. Otherwise the library folder's contents, which is always
-    // in use, would be read again for every tile inside it during a library's first read.
+    // A read of a folder that ended may have found it gone, or read it to the end.
     this.queries
       .invalidateQueries({
-        predicate: ({ queryKey }) => isQueryAbout(queryKey, ['directory'], new Set(folders)),
-      })
-      .catch(() => null);
-    this.queries
-      .invalidateQueries({
-        predicate: ({ queryKey }) => isQueryAbout(queryKey, ['directory'], parentsOfTiles),
-        refetchType: 'none',
+        predicate: ({ queryKey }) => isQueryAbout(queryKey, ['folderState'], new Set(folders)),
       })
       .catch(() => null);
     this.views.update(views);
@@ -143,29 +130,38 @@ export class LibrarySession {
   }
 
   /**
-   * A folder's contents as the catalog has them, one level deep, which never waits for the disk.
-   * The worker reads the folder meanwhile, and the contents are read again once that changes them.
+   * Whether a folder is there, as far as this session has read it, from the catalog, which never
+   * waits for the disk. It carries none of the folder's entries, so it costs the same however
+   * many the folder holds. The worker reads the folder meanwhile, and the state is read again once
+   * that ends.
    */
-  directoryQuery(directoryId: string) {
+  folderStateQuery(directoryId: string) {
     return queryOptions({
-      queryFn: async (): Promise<FolderContents> => {
+      queryFn: async (): Promise<FolderState> => {
         try {
-          return await this.api.listFolder(directoryId);
+          return await this.api.getFolderState(directoryId);
         } catch (error) {
-          return { entries: [], error: String(error), missing: false, read: false };
+          return { error: String(error), missing: false, read: false };
         }
       },
-      queryKey: ['directory', directoryId],
+      queryKey: ['folderState', directoryId],
     });
   }
 
-  /** Reads a folder's contents from the catalog, or again if a change or read invalidated it. */
-  directory(directoryId: string) {
-    return fetchLatest(this.queries, this.directoryQuery(directoryId));
+  /** Reads a folder's state from the catalog, or again if a change or read invalidated it. */
+  folderState(directoryId: string) {
+    return fetchLatest(this.queries, this.folderStateQuery(directoryId));
   }
 
-  peekDirectory(directoryId: string) {
-    return this.queries.getQueryData(this.directoryQuery(directoryId).queryKey);
+  /**
+   * One entry as the catalog has it, with its rating, or `null` if it has none, read by its ID
+   * alone, never with the rest of its folder.
+   */
+  entryQuery(entryId: string) {
+    return queryOptions({
+      queryFn: () => this.api.getEntry(entryId).catch(() => null),
+      queryKey: ['entry', entryId],
+    });
   }
 
   /**
@@ -234,14 +230,15 @@ export class LibrarySession {
       ({ id, entry }) => entry === null && open?.some((folder) => folder.id === id),
     );
     this.edits.dropRenamesFrom(changed.flatMap(({ id, entry }) => (entry ? [id] : [])));
-    // The contents of what changed and of the folders holding it, however deep, as their tiles
-    // may show it, and the subfolders of the folders whose contents changed. Views follow the
-    // changes in the worker, which gives them new versions.
+    // The state and entry of what changed and of the folders holding it, however deep, and the
+    // subfolders of the folders whose contents changed. Views follow the changes in the worker,
+    // which gives them new versions.
     const ids = [...new Set(changed.map(({ id }) => id))];
     const read = Promise.all([
       this.queries.invalidateQueries({
-        predicate: ({ queryKey: [kind, folderId] }) =>
-          kind === 'directory' && ids.some((id) => isWithin(this.root.id, String(folderId), id)),
+        predicate: ({ queryKey: [kind, entryId] }) =>
+          (kind === 'folderState' || kind === 'entry') &&
+          ids.some((id) => isWithin(this.root.id, String(entryId), id)),
       }),
       this.tree.rereadSubfolders(
         changed.filter((change) => change.folderContentsChanged).map(({ parentId }) => parentId),

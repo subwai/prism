@@ -4,7 +4,6 @@ import { treeListingOf, treeListingOfFolders } from './tree-listings.ts';
 import {
   type Activity,
   type FolderChange,
-  type FolderContents,
   type LibraryUpdate,
   type OpenedFolders,
   type PhotoEntry,
@@ -57,12 +56,11 @@ function shownBy(spec: ViewSpec, entries: PhotoEntry[]) {
 }
 
 /**
- * The worker's API, answering folder reads with `contents` in order, and views with what of
- * `listed` they show.
+ * The worker's API, answering views with what of `listed` they show, and entries by ID from
+ * `listed`. Every folder is there and read to the end.
  * Views never change unless a test tells them to.
  */
-export function fakeAPI(contents: FolderContents[], listed: PhotoEntry[] = []) {
-  let cursor = 0;
+export function fakeAPI(listed: PhotoEntry[] = []) {
   const views = new Map<string, PhotoEntry[]>();
   const rowsOf = (viewId: string) => views.get(viewId) ?? [];
   // The catalog has read every folder of `listed`, as views show them, and sorts them by name.
@@ -77,16 +75,15 @@ export function fakeAPI(contents: FolderContents[], listed: PhotoEntry[] = []) {
       return Promise.resolve();
     }),
     currentFolder: vi.fn(() => Promise.resolve<string | null>(null)),
+    getEntry: vi.fn<PhotosAPI['getEntry']>((id) =>
+      Promise.resolve(listed.find((entry) => entry.id === id) ?? null),
+    ),
+    getFolderState: vi.fn<PhotosAPI['getFolderState']>(() =>
+      Promise.resolve({ error: null, missing: false, read: true }),
+    ),
     getOriginalURL: vi.fn<PhotosAPI['getOriginalURL']>((id) =>
       Promise.resolve(`media://original/${id}`),
     ),
-    listFolder: vi.fn<PhotosAPI['listFolder']>(() => {
-      const next = contents[cursor];
-      cursor += 1;
-      return Promise.resolve<FolderContents>(
-        next ?? { entries: [], error: null, missing: false, read: true },
-      );
-    }),
     listFoldersById: vi.fn<PhotosAPI['listFoldersById']>((ids) =>
       Promise.resolve(treeListingOfFolders(tree, ids)),
     ),
@@ -201,8 +198,8 @@ export function fakeTrashAPI() {
   } satisfies TrashAPI;
 }
 
-export function fixture(contents: FolderContents[], listed: PhotoEntry[] = []) {
-  const api = fakeAPI(contents, listed);
+export function fixture(listed: PhotoEntry[] = []) {
+  const api = fakeAPI(listed);
   return {
     api,
     library: new LibrarySession(

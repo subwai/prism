@@ -11,7 +11,7 @@ afterEach(() => {
 const beach: PhotoEntry = { id: 'beach.jpg', kind: 'image', name: 'beach.jpg', parentId: '.' };
 
 test('a view reads only the rows asked for', async () => {
-  const { api, library } = fixture([], [photo, child, beach]);
+  const { api, library } = fixture([photo, child, beach]);
   const view = await library.openGallery(folderSpec('.'));
   expect(view.getSnapshot()).toMatchObject({ count: 3, loading: false });
   expect(api.viewRows).not.toHaveBeenCalled();
@@ -23,7 +23,7 @@ test('a view reads only the rows asked for', async () => {
 });
 
 test('going back to a view shows the one kept, and the oldest is let go past a few', async () => {
-  const { api, library } = fixture([], [photo]);
+  const { api, library } = fixture([photo]);
   const grid = await library.openGallery(folderSpec('.'));
   await expect(library.openGallery(folderSpec('.'))).resolves.toBe(grid);
   expect(api.openView).toHaveBeenCalledOnce();
@@ -36,7 +36,7 @@ test('going back to a view shows the one kept, and the oldest is let go past a f
 });
 
 test('a view whose folder could not be read is opened again', async () => {
-  const { api, library } = fixture([], [photo]);
+  const { api, library } = fixture([photo]);
   const failed = await library.openGallery(folderSpec('.'));
   sendViewState(api, { ...failed.getSnapshot(), error: 'Disk disconnected', loading: false });
   await expect(library.openGallery(folderSpec('.'))).resolves.not.toBe(failed);
@@ -45,7 +45,7 @@ test('a view whose folder could not be read is opened again', async () => {
 });
 
 test('a new version reads again the rows on screen, which show meanwhile', async () => {
-  const { api, library } = fixture([], [photo]);
+  const { api, library } = fixture([photo]);
   const view = await library.openGallery(folderSpec('.'));
   // As a page on screen is, asked again at each version the view renders.
   const observer = new QueryObserver(
@@ -77,7 +77,7 @@ test('a new version reads again the rows on screen, which show meanwhile', async
 });
 
 test('a page asked for at a version that has gone is read at the newest', async () => {
-  const { api, library } = fixture([], [photo]);
+  const { api, library } = fixture([photo]);
   const view = await library.openGallery(folderSpec('.'));
   api.viewRows.mockImplementationOnce(() => {
     sendViewState(api, { ...view.getSnapshot(), version: 2 });
@@ -89,7 +89,7 @@ test('a page asked for at a version that has gone is read at the newest', async 
 });
 
 test('a new version leaves where entries were at older ones, which the worker lets go', async () => {
-  const { api, library } = fixture([], [photo]);
+  const { api, library } = fixture([photo]);
   const view = await library.openGallery(folderSpec('.'));
   // As the viewer watches where its photo is, asked at the version it last rendered.
   const observer = new QueryObserver(
@@ -110,7 +110,7 @@ test('a new version leaves where entries were at older ones, which the worker le
 });
 
 test('where an entry is, asked at a version that has gone, is asked at the newest', async () => {
-  const { api, library } = fixture([], [photo]);
+  const { api, library } = fixture([photo]);
   const view = await library.openGallery(folderSpec('.'));
   api.viewIndexOf.mockImplementationOnce(() => {
     sendViewState(api, { ...view.getSnapshot(), version: 2 });
@@ -123,7 +123,7 @@ test('where an entry is, asked at a version that has gone, is asked at the newes
 });
 
 test('finds an entry renamed in this window under its new name', async () => {
-  const { api, library } = fixture([], [beach]);
+  const { api, library } = fixture([beach]);
   const view = await library.openGallery(folderSpec('.'));
   const renamed = { ...beach, id: 'shore.jpg', name: 'shore.jpg' };
   api.renameEntry.mockResolvedValueOnce({
@@ -141,7 +141,7 @@ test('finds an entry renamed in this window under its new name', async () => {
 });
 
 test('a refresh keeps views open: the worker reads their folders again', async () => {
-  const { api, library } = fixture([], [photo]);
+  const { api, library } = fixture([photo]);
   const view = await library.openGallery(folderSpec('.'));
   await library.refresh();
   expect(api.refresh).toHaveBeenCalledOnce();
@@ -150,62 +150,42 @@ test('a refresh keeps views open: the worker reads their folders again', async (
   library.dispose();
 });
 
-test('caches directory reads and re-reads them on refresh, keeping old children meanwhile', async () => {
-  const { api, library } = fixture([
-    { entries: [child], error: null, missing: false, read: true },
-    { entries: [photo], error: null, missing: false, read: true },
-  ]);
-  await Promise.all([library.directory('.'), library.directory('.')]);
-  expect(api.listFolder).toHaveBeenCalledTimes(1);
-  expect(api.listFolder).toHaveBeenCalledWith('.');
+test("caches a folder's state and reads it again on refresh, keeping the old one meanwhile", async () => {
+  const { api, library } = fixture();
+  const unread = { error: null, missing: false, read: false };
+  api.getFolderState.mockResolvedValueOnce(unread);
+  await Promise.all([library.folderState('.'), library.folderState('.')]);
+  expect(api.getFolderState).toHaveBeenCalledTimes(1);
+  expect(api.getFolderState).toHaveBeenCalledWith('.');
   await library.refresh();
   expect(api.refresh).toHaveBeenCalledOnce();
-  expect(library.peekDirectory('.')?.entries).toEqual([child]);
-  await expect(library.directory('.')).resolves.toMatchObject({ entries: [photo] });
-  expect(library.peekDirectory('.')?.entries).toEqual([photo]);
-  expect(api.listFolder).toHaveBeenCalledTimes(2);
+  const { queryKey } = library.folderStateQuery('.');
+  expect(library.queries.getQueryData(queryKey)).toEqual(unread);
+  await expect(library.folderState('.')).resolves.toMatchObject({ read: true });
+  expect(api.getFolderState).toHaveBeenCalledTimes(2);
 });
 
-test('reading many folders keeps the ones read before', async () => {
-  const { api, library } = fixture([]);
-  const folders = Array.from({ length: 70 }, (_entry, index) => ({
-    ...child,
-    id: `Folder ${index}`,
-    name: `Folder ${index}`,
-  }));
-  api.listFolder.mockResolvedValueOnce({
-    entries: folders,
-    error: null,
-    missing: false,
-    read: true,
-  });
-  await library.directory('.');
-  await Promise.all(folders.map((folder) => library.directory(folder.id)));
-  expect(library.peekDirectory('.')?.entries).toHaveLength(70);
-});
-
-test('a rename settles once the folders on screen show the new name', async () => {
+test('a rename settles once what is on screen shows the new name', async () => {
   const renamed = { ...photo, id: 'shore.jpg', name: 'shore.jpg' };
-  const { api, library } = fixture([
-    { entries: [photo], error: null, missing: false, read: true },
-    { entries: [renamed], error: null, missing: false, read: true },
-  ]);
-  // The sidebar watches the folder's contents, as the tree does.
-  const observer = new QueryObserver(library.queries, library.directoryQuery('.'));
+  const { api, library } = fixture([photo]);
+  // As a folder preview watches the entry it rates.
+  const observer = new QueryObserver(library.queries, library.entryQuery(renamed.id));
   const stop = observer.subscribe(() => null);
-  await library.directory('.');
+  await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+  expect(observer.getCurrentResult().data).toBeNull();
+  api.getEntry.mockResolvedValueOnce(renamed);
   api.renameEntry.mockResolvedValueOnce({
     changes: [removed(photo), changed(renamed)],
     entry: renamed,
     kind: 'renamed',
   });
   await library.rename(photo.id, 'shore.jpg');
-  expect(library.peekDirectory('.')?.entries).toEqual([renamed]);
+  expect(observer.getCurrentResult().data).toEqual(renamed);
   stop();
 });
 
 test('a failed rename changes nothing', async () => {
-  const { library } = fixture([]);
+  const { library } = fixture();
   await expect(library.rename(photo.id, 'taken.jpg')).resolves.toEqual({
     error: 'Not renamed.',
     kind: 'failed',
@@ -220,11 +200,12 @@ test("a trail comes from the catalog's folders, with no folder's contents read, 
     name: 'Bay',
     parentId: child.id,
   };
-  const { api, library } = fixture([], [child, bay]);
+  const { api, library } = fixture([child, bay]);
   expect(library.trail(bay.id)).toBeNull();
   await library.tree.readOnce();
   expect(library.trail(bay.id)).toEqual([library.root, child, bay]);
   expect(library.trail(`${child.id}/Gone`)).toBeNull();
-  expect(api.listFolder).not.toHaveBeenCalled();
+  expect(api.getFolderState).not.toHaveBeenCalled();
+  expect(api.getEntry).not.toHaveBeenCalled();
   library.dispose();
 });

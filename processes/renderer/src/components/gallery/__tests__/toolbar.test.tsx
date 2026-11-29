@@ -66,7 +66,7 @@ function Params() {
 }
 
 function renderToolbar(facets = FACETS, options: Parameters<typeof renderInLibrary>[1] = {}) {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   api.viewFacets.mockResolvedValue(facets);
   return renderInLibrary(
     <Suspense>
@@ -215,7 +215,7 @@ test('keys typed before the URL has the text before them are kept', async () => 
 });
 
 test('a suggestion stays highlighted while the view of what is typed counts again', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   // The first view's counts come at once; those of the views typing makes take their time.
   api.viewFacets
     .mockResolvedValueOnce(FACETS)

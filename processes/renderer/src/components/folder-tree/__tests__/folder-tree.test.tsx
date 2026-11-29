@@ -2,12 +2,7 @@ import { fakeFolder } from '#components/__tests__/fake-folder';
 import { renderApp } from '#components/__tests__/render';
 import { changed, sendUpdate } from '#data/__tests__/fixtures';
 import { treeListingOf } from '#data/__tests__/tree-listings';
-import {
-  type FolderContents,
-  type PhotoEntry,
-  type SerializedTreeListing,
-  treeListingToText,
-} from '@prism/shared';
+import { type PhotoEntry, type SerializedTreeListing, treeListingToText } from '@prism/shared';
 import { expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
@@ -36,19 +31,6 @@ const ALBUM_UNREAD: SerializedTreeListing = treeListingOf([
 test('a folder the catalog has not read shows no arrow until it is known to have folders inside', async () => {
   const api = nestedFolder();
   api.listWholeTree.mockResolvedValue(treeListingToText(ALBUM_UNREAD));
-  // The catalog lists Album as it knows it: with nothing inside, as nothing was read there.
-  let albumRead = false;
-  const list = api.listFolder.getMockImplementation();
-  api.listFolder.mockImplementation(async (id) => {
-    const contents = await (list?.(id) ?? Promise.reject(new Error(id)));
-    const at = contents.entries.findIndex((entry) => entry.id === 'Album');
-    const album = contents.entries[at];
-    if (albumRead || !album) {
-      return contents;
-    }
-    const unread = { covers: [], hasEntries: false, hasSubfolders: false, read: false };
-    return { ...contents, entries: contents.entries.with(at, { ...album, summary: unread }) };
-  });
   const { screen } = await renderApp({ api });
   const tree = screen.getByRole('tree', { name: 'Folders' });
   const album = tree.getByRole('treeitem', { name: 'Album' });
@@ -61,7 +43,6 @@ test('a folder the catalog has not read shows no arrow until it is known to have
   // On show and unread, Album has the worker read it in the background, which answers nothing:
   // the worker reports the folder holding it once Album's row has what it found.
   await expect.poll(() => tilesRead(api)).toContain('Album');
-  albumRead = true;
   api.listSubfolders.mockResolvedValue(
     treeListingOf([
       ['Album', '.', 'Album', [true, true, -1, true]],
@@ -84,22 +65,17 @@ test("folders' tiles and tree rows show their covers and arrows from their rows,
   const tile = screen.getByRole('option', { name: 'Trips' });
   await expect.poll(() => tile.element().querySelector('img')).not.toBeNull();
   // Every folder on screen is read to the end and has covers, the root's row too, so none is read
-  // again for its tile, and no folder's contents are asked for but the one the grid shows.
+  // again for its tile, and nothing is asked of any folder but the library's own state.
   const root = tree.getByRole('treeitem', { name: 'Pictures' });
   await expect.poll(() => root.element().querySelector('img')).not.toBeNull();
   expect(tilesRead(api)).toEqual([]);
-  expect(api.listFolder.mock.calls.map(([id]) => id)).not.toContain('Trips');
+  expect(new Set(api.getFolderState.mock.calls.map(([id]) => id))).toEqual(new Set(['.']));
+  expect(api.getEntry).not.toHaveBeenCalled();
 });
 
 test('the tree shows the folders the catalog knows, and opens them without asking the worker', async () => {
   const api = nestedFolder();
   api.openedFolders.mockResolvedValue([['Trips', true]]);
-  // Never read, as folders on a share that takes its time.
-  const { promise: unread } = Promise.withResolvers<FolderContents>();
-  const list = api.listFolder.getMockImplementation();
-  api.listFolder.mockImplementation((id) =>
-    id === '.' ? (list?.(id) ?? Promise.reject(new Error(id))) : unread,
-  );
   const { screen } = await renderApp({ api });
   const tree = screen.getByRole('tree', { name: 'Folders' });
   await expect.element(tree.getByRole('treeitem', { name: 'Beach' })).toBeVisible();
@@ -109,8 +85,8 @@ test('the tree shows the folders the catalog knows, and opens them without askin
   await expect.element(screen.getByRole('heading', { name: 'Album' })).toBeInTheDocument();
   await userEvent.keyboard('{ArrowRight}');
   await expect.element(tree.getByRole('treeitem', { name: 'Kids' })).toBeVisible();
-  expect(api.listFolder.mock.calls.map(([id]) => id)).not.toContain('Album');
-  expect(api.listFolder.mock.calls.map(([id]) => id)).not.toContain('Trips');
+  expect(api.getFolderState.mock.calls.map(([id]) => id)).not.toContain('Album');
+  expect(api.getEntry).not.toHaveBeenCalled();
 });
 
 test('an open folder the catalog has not read is read while on screen, and shows its folders then', async () => {
@@ -125,7 +101,7 @@ test('an open folder the catalog has not read is read while on screen, and shows
   expect(tree.getByRole('treeitem', { name: 'Kids' }).query()).toBeNull();
   sendUpdate(api, { changes: null, folders: ['Album'], views: [] });
   await expect.element(tree.getByRole('treeitem', { name: 'Kids' })).toBeVisible();
-  expect(api.listFolder.mock.calls.map(([id]) => id)).not.toContain('Album');
+  expect(api.getFolderState.mock.calls.map(([id]) => id)).not.toContain('Album');
 });
 
 test('expanding all opens every folder the catalog knows at once, and collapsing closes them', async () => {
@@ -133,11 +109,11 @@ test('expanding all opens every folder the catalog knows at once, and collapsing
   const { screen } = await renderApp({ api });
   const tree = screen.getByRole('tree', { name: 'Folders' });
   await expect.element(tree.getByRole('treeitem', { name: 'Album' })).toBeVisible();
-  const asked = api.listFolder.mock.calls.length;
+  const asked = api.getFolderState.mock.calls.length;
   await screen.getByRole('button', { name: 'Expand all folders' }).click();
   await expect.element(tree.getByRole('treeitem', { name: 'Beach' })).toBeVisible();
   await expect.element(tree.getByRole('treeitem', { name: 'Kids' })).toBeVisible();
-  expect(api.listFolder).toHaveBeenCalledTimes(asked);
+  expect(api.getFolderState).toHaveBeenCalledTimes(asked);
   await screen.getByRole('button', { name: 'Collapse all folders' }).click();
   await expect.element(tree.getByRole('treeitem', { name: 'Kids' })).not.toBeInTheDocument();
   await expect.element(tree.getByRole('treeitem', { name: 'Beach' })).not.toBeInTheDocument();

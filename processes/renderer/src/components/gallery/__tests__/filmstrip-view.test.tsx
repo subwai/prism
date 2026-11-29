@@ -36,7 +36,7 @@ test('the filmstrip shows the first photo while a search leaves the chosen one o
     <Suspense>
       <RootFilmstrip />
     </Suspense>,
-    { api: fakeAPI([], entries) },
+    { api: fakeAPI(entries) },
   );
   const strip = screen.getByRole('listbox', { name: 'Photo filmstrip' });
   await strip.getByRole('option', { name: 'small.jpg' }).click();

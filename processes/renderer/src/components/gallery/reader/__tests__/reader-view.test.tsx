@@ -76,7 +76,7 @@ function gaps(reader: Element) {
 }
 
 test('pages that come into view while turning sit right below each other', async () => {
-  const api = fakeAPI([], entries);
+  const api = fakeAPI(entries);
   api.getOriginalURL.mockResolvedValue(await landscape());
   const { library, screen } = await renderInLibrary(
     <Suspense>
@@ -103,7 +103,7 @@ test('pages that come into view while turning sit right below each other', async
 });
 
 test('pages laid out before the reader has a width open on the first page', async () => {
-  const api = fakeAPI([], entries);
+  const api = fakeAPI(entries);
   api.getOriginalURL.mockResolvedValue(await landscape());
   const onPage = vi.fn<(page: number) => void>();
   const { screen } = await renderInLibrary(

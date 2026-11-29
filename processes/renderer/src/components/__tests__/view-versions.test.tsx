@@ -18,7 +18,7 @@ const photos: PhotoEntry[] = Array.from({ length: 12 }, (_photo, index) => {
 
 /** The worker's API, whose view shows `photos` at version 1 and `next` from version 2 on. */
 function versionedAPI(next: PhotoEntry[]) {
-  const api = fakeAPI([], photos);
+  const api = fakeAPI(photos);
   api.viewRows.mockImplementation((_viewId, version, start, count) =>
     Promise.resolve((version < 2 ? photos : next).slice(start, start + count)),
   );

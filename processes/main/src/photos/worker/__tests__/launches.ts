@@ -1,6 +1,7 @@
 import { readFolder } from '#photos/worker/disk/read-folder';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { prepareIndex, prepareRatings } from '@prism/catalog';
+import { emptyFilter } from '@prism/shared';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -38,12 +39,32 @@ export function listed() {
 }
 
 /**
+ * The entries of `folderId` as the catalog has them now, folders first and then by name, read as
+ * the window reads them: through a view of the folder.
+ */
+export async function listedIn(library: PhotoLibrary, folderId: string) {
+  const { viewId, version, count } = await library.views.open({
+    descending: false,
+    directoryId: folderId,
+    filter: emptyFilter(),
+    recursive: false,
+    search: '',
+    show: 'all',
+    sort: 'name',
+    suggesting: false,
+  });
+  const rows = await library.views.rows(viewId, version, 0, count);
+  await library.views.close(viewId);
+  return rows ?? [];
+}
+
+/**
  * The entries of `folderId` once the catalog holds what its reads wrote, which a launch's walk
  * settles before; it is read first unless this session read it.
  */
 export async function entriesIn(library: PhotoLibrary, folderId: string) {
   await library.readFolder(folderId);
-  return (await library.listFolder(folderId)).entries;
+  return listedIn(library, folderId);
 }
 
 export async function sizeIn(library: PhotoLibrary, id: string) {

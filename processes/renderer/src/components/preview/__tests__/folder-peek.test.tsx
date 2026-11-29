@@ -1,5 +1,7 @@
 import { fakeFolder } from '#components/__tests__/fake-folder';
 import { renderApp } from '#components/__tests__/render';
+import { changed, sendUpdate } from '#data/__tests__/fixtures';
+import type { Rating } from '@prism/shared';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
@@ -13,24 +15,26 @@ vi.mock(import('@prism/shared'), async (importOriginal) => {
 const photo = (name: string, color: string) => ({ color, height: 300, name, width: 400 });
 
 /** A folder with a subfolder inside a subfolder, opened in the grid with the first selected. */
-async function openNestedFolder() {
-  const app = await renderApp({
-    api: fakeFolder([
-      {
-        children: [
-          photo('a.jpg', '#2a5d9f'),
-          photo('b.jpg', '#8a6d2f'),
-          { children: [photo('c.jpg', '#3f8a4f'), photo('d.jpg', '#9f2a5d')], name: 'Beach' },
-        ],
-        name: 'Trips',
-      },
-    ]),
-  });
+async function openNestedFolder(api = nestedFolder()) {
+  const app = await renderApp({ api });
   await app.screen
     .getByRole('listbox', { name: 'Folder contents' })
     .getByRole('option', { name: 'Trips' })
     .click();
   return app;
+}
+
+function nestedFolder() {
+  return fakeFolder([
+    {
+      children: [
+        photo('a.jpg', '#2a5d9f'),
+        photo('b.jpg', '#8a6d2f'),
+        { children: [photo('c.jpg', '#3f8a4f'), photo('d.jpg', '#9f2a5d')], name: 'Beach' },
+      ],
+      name: 'Trips',
+    },
+  ]);
 }
 
 describe('folder cover preview', () => {
@@ -109,5 +113,68 @@ describe('folder preview', () => {
       .element(screen.getByRole('dialog', { name: 'a.jpg' }).getByRole('img'))
       .toBeVisible();
     expect(transitions).toBe(0);
+  });
+});
+
+/** The library, its folder Trips rated `rating` in the catalog, which answers for it alone. */
+async function ratedTrips(rating: Rating) {
+  const api = nestedFolder();
+  const trips = await api.getEntry('Trips');
+  api.getEntry.mockImplementation((id) =>
+    Promise.resolve(id === 'Trips' && trips ? { ...trips, rating } : null),
+  );
+  api.getEntry.mockClear();
+  const app = await openNestedFolder(api);
+  await userEvent.keyboard('[Space]');
+  const stars = app.screen.getByRole('dialog', { name: 'Trips' }).getByRole('group', {
+    name: 'Folder rating',
+  });
+  return { ...app, api, stars, trips };
+}
+
+describe('folder preview rating', () => {
+  test("shows the folder's rating, read by its ID alone, and a chosen one at once until it fails", async () => {
+    const { api, stars } = await ratedTrips(2);
+    await expect
+      .element(stars.getByRole('button', { name: '2 stars' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(api.getEntry.mock.calls.map(([id]) => id)).toEqual(['Trips']);
+    const failed = Promise.withResolvers<null>();
+    api.rateEntry.mockImplementationOnce(async () => {
+      await failed.promise;
+      return { error: 'It is on a disk that can’t be changed.', kind: 'failed' };
+    });
+    await stars.getByRole('button', { name: '4 stars' }).click();
+    await expect
+      .element(stars.getByRole('button', { name: '4 stars' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(api.rateEntry).toHaveBeenLastCalledWith('Trips', 4);
+    failed.resolve(null);
+    await expect
+      .element(stars.getByRole('button', { name: '2 stars' }))
+      .toHaveAttribute('aria-pressed', 'true');
+  });
+
+  test('a rating that took, or a change on disk, reads the folder again', async () => {
+    const { api, stars, trips } = await ratedTrips(2);
+    if (!trips) {
+      throw new Error('Trips is listed');
+    }
+    await expect
+      .element(stars.getByRole('button', { name: '2 stars' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    api.rateEntry.mockResolvedValueOnce({ entry: { ...trips, rating: 3 }, kind: 'rated' });
+    api.getEntry.mockResolvedValueOnce({ ...trips, rating: 3 });
+    await stars.getByRole('button', { name: '3 stars' }).click();
+    await expect.poll(() => api.getEntry.mock.calls.length).toBe(2);
+    await expect
+      .element(stars.getByRole('button', { name: '3 stars' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    // As another app on the same library rates it, and the watcher reports the folder changed.
+    api.getEntry.mockResolvedValueOnce({ ...trips, rating: 5 });
+    sendUpdate(api, { changes: { changed: [changed(trips)], everything: false }, views: [] });
+    await expect
+      .element(stars.getByRole('button', { name: '5 stars' }))
+      .toHaveAttribute('aria-pressed', 'true');
   });
 });

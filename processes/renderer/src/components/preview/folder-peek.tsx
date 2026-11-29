@@ -120,10 +120,10 @@ export function FolderPeek({
   // The folder on screen stays until the requested one can show whole.
   const folder = useDeferredValue(requested);
   const parent = trailIn(library.root, useKnownFolders(library), folder.id)?.at(-2);
-  // The folder itself is rated here, as its parent lists it; the keys rate what is selected
+  // The folder itself is rated here, as the catalog has it; the keys rate what is selected
   // inside it.
-  const { data: siblings } = useQuery(library.directoryQuery(parent?.id ?? library.root.id));
-  const rating = useRating(siblings?.entries.find((entry) => entry.id === folder.id));
+  const { data: folderEntry } = useQuery(library.entryQuery(folder.id));
+  const rating = useRating(folderEntry);
   return (
     <PreviewSheet
       ref={commands}

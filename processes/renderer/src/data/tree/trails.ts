@@ -16,7 +16,7 @@ export interface KnownFolders {
  * The ID of the folder holding `id`, the library's folder `.` for those at the top: IDs are
  * paths from the library's folder, separated however the system separates them.
  */
-export function parentIdOf(id: string): string {
+function parentIdOf(id: string): string {
   const end = Math.max(id.lastIndexOf('/'), id.lastIndexOf('\\'));
   return end === -1 ? '.' : id.slice(0, end);
 }

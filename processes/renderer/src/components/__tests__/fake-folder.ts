@@ -2,7 +2,6 @@ import { cachedThumbnails } from '#components/__tests__/served-thumbnails';
 import { fakeAPI, sendThumbnail } from '#data/__tests__/fixtures';
 import { treeListingOf, treeListingOfFolders } from '#data/__tests__/tree-listings';
 import {
-  type FolderContents,
   type FolderSummary,
   type PhotoEntry,
   type PhotoRoot,
@@ -172,16 +171,8 @@ export function fakeFolder(fakes: FakeEntry[]) {
   }
   const entries = [...found.values()].map(({ entry }) => entry);
   // Views show what of these they hold, as the worker's catalog does once it has read them.
-  const api = fakeAPI([], entries);
+  const api = fakeAPI(entries);
   api.openFolder.mockResolvedValue(ROOT);
-  api.listFolder.mockImplementation((directoryId) =>
-    Promise.resolve<FolderContents>({
-      entries: children.get(directoryId) ?? [],
-      error: null,
-      missing: false,
-      read: true,
-    }),
-  );
   const rootTile = tileOf(children.get(ROOT.id) ?? []);
   api.listSubfolders.mockImplementation(() =>
     Promise.resolve(catalogTreeListing(entries, rootTile)),

@@ -13,7 +13,7 @@ const photo: PhotoEntry = {
 
 /** Shows `photo` on `platform`, where the system cannot read it. */
 async function showUnreadable(platform: string) {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   api.getOriginalURL.mockRejectedValue(new Error(HEIF_CODECS_MISSING_MESSAGE));
   const { screen } = await renderInLibrary(
     <PhotoPeek browsing={{ count: 1, index: 0 }} selected={photo} onClose={() => null} />,
@@ -34,7 +34,7 @@ test('elsewhere, a HEIC photo that cannot be shown says so as any photo does', a
 });
 
 test('while the share is offline, a photo whose original cannot be read says the share is offline', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   api.getOriginalURL.mockRejectedValue(new Error('The share this library is on is offline.'));
   const { screen } = await renderInLibrary(
     <PhotoPeek browsing={{ count: 1, index: 0 }} selected={photo} onClose={() => null} />,

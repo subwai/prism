@@ -12,7 +12,7 @@ const PIXEL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
 test('clicking the photo takes focus from a field, such as the search', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   api.getOriginalURL.mockResolvedValue(PIXEL);
   const { screen } = await renderInLibrary(
     <div className="flex h-screen flex-col">
@@ -32,7 +32,7 @@ test('clicking the photo takes focus from a field, such as the search', async ()
 });
 
 test('full screen covers the window, and Escape brings the viewer back', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   api.getOriginalURL.mockResolvedValue(PIXEL);
   const { screen } = await renderInLibrary(
     <div className="flex h-screen flex-col p-10">

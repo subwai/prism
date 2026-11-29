@@ -69,7 +69,7 @@ async function hintOf(indicator: Locator) {
 }
 
 test('the indicator’s hint says that nothing is running, and the catalog up to date once checked', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const { screen } = await renderInLibrary(status(1234), { api });
   await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'false');
   const hint = await hintOf(screen.getByRole('button', { name: '1,234 photos' }));
@@ -83,7 +83,7 @@ test('the indicator’s hint says that nothing is running, and the catalog up to
 });
 
 test('work in the background keeps the indicator busy, and its hint lists the work', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const { screen } = await renderInLibrary(status(1234), { api });
   sendActivity(api, {
     ...IDLE_ACTIVITY,
@@ -105,7 +105,7 @@ test('work in the background keeps the indicator busy, and its hint lists the wo
 });
 
 test('while the share is offline, the status says so and the indicator waits rather than spins', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const { screen } = await renderInLibrary(
     status(1234, { details: true, loading: true, unread: 5 }),
     {

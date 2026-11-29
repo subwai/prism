@@ -1,11 +1,13 @@
 import { details, entry, openCatalog, openView } from '#__tests__/fixtures';
 import { folders } from '#database/photo-index/schema';
-import { catalogEntriesAt, entriesInOrder, entryNumberOf } from '#repositories/entries/entries';
+import { catalogEntriesAt, entryNumberOf } from '#repositories/entries/entries';
+import { entriesInOrder } from '#repositories/entries/photo-entries';
 import { photosTagged } from '#repositories/entry-tags';
 import { folderTimes, isIndexed } from '#repositories/indexed-folders';
 import { parentKey } from '#repositories/queries/codes';
 import { tileOf } from '#services/tree/read-summaries';
 import { moveInCatalog } from '#services/writes/moves';
+import { entriesIn } from '#threads/__tests__/client-fixtures';
 import { Catalog } from '#threads/client';
 import path from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
@@ -118,16 +120,16 @@ test("the writer moves an entry's kept ratings, and everything's inside it, with
   await catalog.call('rate', 'Trips/Rome/clip.mov', 3);
 
   await expect(catalog.call('move', 'Trips/Rome', 'Trips/Roma')).resolves.toBe(true);
-  const [folder] = await catalog.call('entriesIn', 'Trips');
+  const [folder] = await entriesIn(catalog, 'Trips');
   expect(folder).toMatchObject({ id: 'Trips/Roma', rating: 4 });
-  const [clip] = await catalog.call('entriesIn', 'Trips/Roma');
+  const [clip] = await entriesIn(catalog, 'Trips/Roma');
   expect(clip).toMatchObject({ id: path.join('Trips/Roma', 'clip.mov'), rating: 3 });
   expect(news).toContain('Trips/Roma');
 
   // A move the catalog cannot make still takes the ratings along.
   catalog.write({ entries: [entry('Trips/Rome')], kind: 'list' });
   await expect(catalog.call('move', 'Trips/Roma', 'Trips/Rome')).resolves.toBe(false);
-  const listed = await catalog.call('entriesIn', 'Trips');
+  const listed = await entriesIn(catalog, 'Trips');
   expect(listed.map(({ id, rating }) => [id, rating])).toEqual([
     ['Trips/Roma', undefined],
     ['Trips/Rome', 4],

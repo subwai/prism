@@ -28,14 +28,14 @@ async function shown(api: ReturnType<typeof fakeAPI>) {
 }
 
 test('a thumbnail shows the cached one on its first frame', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
   const image = screen.container.querySelector('img');
   expect(image?.getAttribute('src')).toBe(cachedThumbnailURL('test', entry));
 });
 
 test('a thumbnail that is not cached shows once the worker sends it', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const url = await madeThumbnail();
   const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
   // The tests serve no `media:` URLs, so the cached one fails to load, as one not made yet does.
@@ -46,7 +46,7 @@ test('a thumbnail that is not cached shows once the worker sends it', async () =
 });
 
 test('a thumbnail that could not be made shows as missing', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
   await shown(api);
   sendThumbnail(api, { entryId: entry.id, message: 'Unreadable.', status: 'failed' });
@@ -54,7 +54,7 @@ test('a thumbnail that could not be made shows as missing', async () => {
 });
 
 test('a thumbnail that fails to load is never shown broken', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   // Made, but gone since, as one the cache trimmed.
   const url = 'media://thumbnail/gone.webp';
   const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
@@ -67,7 +67,7 @@ test('a thumbnail that fails to load is never shown broken', async () => {
 // As the grid's overscan rows are after a reset: their cached thumbnails fail, and the worker makes
 // them ahead of the scroll, which it does not send again once they are on screen.
 test('a thumbnail just off screen shows the one made ahead of the scroll', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const url = await madeThumbnail();
   const { screen } = await renderInLibrary(
     <div style={{ paddingTop: '200vh' }}>
@@ -97,7 +97,7 @@ function Toggled() {
 }
 
 test('a thumbnail made this session shows on the first frame of a tile that comes back', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const url = await madeThumbnail();
   const { screen } = await renderInLibrary(<Toggled />, { api });
   await shown(api);

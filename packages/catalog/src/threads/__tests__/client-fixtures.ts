@@ -1,3 +1,4 @@
+import { spec } from '#__tests__/fixtures';
 import type { CatalogFiles } from '#database/connections';
 import { prepareIndex } from '#database/photo-index/open';
 import { prepareRatings } from '#database/ratings/open';
@@ -60,6 +61,15 @@ export function folders(listing: string) {
   );
 }
 
+/** The entries of `directoryId` as the catalog has them, through a view of it by name, as the window reads them. */
+export async function entriesIn(catalog: Catalog, directoryId: string) {
+  const viewId = crypto.randomUUID();
+  const { count, version } = await catalog.call('openView', viewId, spec({ directoryId }));
+  const rows = await catalog.call('viewRows', viewId, version, 0, count);
+  await catalog.call('closeView', viewId);
+  return rows ?? [];
+}
+
 export async function ids(catalog: Catalog, directoryId = '.') {
-  return (await catalog.call('entriesIn', directoryId)).map((row) => row.id);
+  return (await entriesIn(catalog, directoryId)).map((row) => row.id);
 }

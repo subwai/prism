@@ -13,7 +13,7 @@ const beach: PhotoEntry = {
 };
 
 test('the tree reads every folder once a session, with the folders it had open', async () => {
-  const { api, library } = fixture([], [trips, beach]);
+  const { api, library } = fixture([trips, beach]);
   api.openedFolders.mockResolvedValue([['Trips', true]]);
   await Promise.all([library.tree.readOnce(), library.tree.readOnce()]);
   expect(api.listWholeTree).toHaveBeenCalledOnce();
@@ -26,7 +26,7 @@ test('the tree reads every folder once a session, with the folders it had open',
 test('the tree remembers the folders it has open once they stop changing, or the window goes', async () => {
   vi.useFakeTimers();
   try {
-    const { api, library } = fixture([], [trips, beach]);
+    const { api, library } = fixture([trips, beach]);
     await library.tree.readOnce();
     library.tree.setOpened(new Map([['Trips', true]]));
     library.tree.setOpened(new Map([['Trips/Beach', true]]));
@@ -49,7 +49,7 @@ test('the tree remembers the folders it has open once they stop changing, or the
 });
 
 test("changes to folders' contents read the folders in them again, and rewrites do not", async () => {
-  const { api, library } = fixture([], [trips, beach]);
+  const { api, library } = fixture([trips, beach]);
   await library.tree.readOnce();
   const photo: PhotoEntry = { id: 'Trips/a.jpg', kind: 'image', name: 'a.jpg', parentId: 'Trips' };
   const rewrite = changed(photo, { contentChanged: true, folderContentsChanged: false });
@@ -65,7 +65,7 @@ test("changes to folders' contents read the folders in them again, and rewrites 
 });
 
 test('folders the worker found changed are read again, and a refresh reads them all', async () => {
-  const { api, library } = fixture([], [trips, beach]);
+  const { api, library } = fixture([trips, beach]);
   await library.tree.readOnce();
   sendUpdate(api, { changes: null, folders: ['Trips', 'Trips'], views: [] });
   await expect.poll(() => api.listSubfolders).toHaveBeenLastCalledWith(['Trips']);
@@ -74,13 +74,9 @@ test('folders the worker found changed are read again, and a refresh reads them 
   expect(api.listWholeTree).toHaveBeenCalledTimes(2);
 });
 
-test("folders whose tiles changed are read again in place, and folders' contents only when next used", async () => {
-  const { api, library } = fixture([], [trips, beach]);
+test('folders whose tiles changed are read again in place', async () => {
+  const { api, library } = fixture([trips, beach]);
   await library.tree.readOnce();
-  for (const id of ['.', 'Trips']) {
-    await library.directory(id);
-  }
-  api.listFolder.mockClear();
   api.listFoldersById.mockResolvedValueOnce(
     treeListingOf(
       [
@@ -108,16 +104,10 @@ test("folders whose tiles changed are read again in place, and folders' contents
   expect(api.listFoldersById).toHaveBeenCalledWith(['Trips/Beach']);
   expect(api.listSubfolders).not.toHaveBeenCalled();
   expect(library.tree.getSnapshot().root).toMatchObject({ hasEntries: true, read: true });
-  // Trips' contents show Beach's tile, so it is read again once used; the library's is not.
-  expect(api.listFolder).not.toHaveBeenCalled();
-  for (const id of ['.', 'Trips']) {
-    await library.directory(id);
-  }
-  expect(api.listFolder.mock.calls).toEqual([['Trips']]);
 });
 
 test('tiles read while the subfolders they belong to were read land on those subfolders', async () => {
-  const { api, library } = fixture([], [trips]);
+  const { api, library } = fixture([trips]);
   api.listWholeTree.mockResolvedValueOnce(treeListingToText(treeListingOf([])));
   await library.tree.readOnce();
   const unread = treeListingOf([['Trips', '.', 'Trips', [false, false, -1, false]]]);
@@ -150,7 +140,7 @@ test('a large refresh reads its folders in calls of 64 and lands complete, in on
     name: `F${index}`,
     parentId: '.',
   }));
-  const { api, library } = fixture([], [trips, ...folders]);
+  const { api, library } = fixture([trips, ...folders]);
   await library.tree.readOnce();
   const untouched = subfoldersIn(library.tree.getSnapshot(), '.').find(({ id }) => id === 'Trips');
   api.listFoldersById.mockImplementation((ids) =>

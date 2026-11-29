@@ -1,6 +1,6 @@
 import type { CatalogDatabase } from '#database/catalog-database';
-import { entriesByNumber } from '#repositories/entries/entries';
 import { type StoredSummary, tilesAt } from '#repositories/entries/folder-summaries';
+import { entriesByNumber } from '#repositories/entries/photo-entries';
 import { type StoredRatings, withStoredRatings } from '#services/ratings/stored-ratings';
 import type { FolderSummary, PhotoEntry } from '@prism/shared';
 

@@ -1,6 +1,7 @@
 import { changedAt, details, entry, openCatalog } from '#__tests__/fixtures';
 import { countUnread, forgetDetailsBetween } from '#repositories/entries/details';
-import { catalogEntriesAt, entriesInOrder, entryNumberOf } from '#repositories/entries/entries';
+import { catalogEntriesAt, entryNumberOf } from '#repositories/entries/entries';
+import { entriesInOrder } from '#repositories/entries/photo-entries';
 import { photosTagged } from '#repositories/entry-tags';
 import { folderReadMs, folderTimes, isIndexed } from '#repositories/indexed-folders';
 import { fullReads } from '#repositories/libraries';

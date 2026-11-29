@@ -27,7 +27,7 @@ import { Catalog, type ReadDetails, type ViewFileRange } from '@prism/catalog';
 import { closeExifTool, type ListedFile, mediaKind, type ThumbnailSource } from '@prism/media';
 import type {
   FolderChange,
-  FolderContents,
+  FolderState,
   PhotoEntry,
   Rating,
   SerializedTreeListing,
@@ -174,24 +174,26 @@ export class PhotoLibrary {
   }
 
   /**
-   * The folder's own entries as the catalog has them, at once, with whether the catalog has read
-   * the folder to the end, or why the last read of it this session failed. Unless this session
-   * read it or failed to, it is read in the background, and the window is sent what that changes.
+   * Whether the catalog read the folder to the end, or why this session's last read of it failed,
+   * without its entries. Unless this session read it or failed to, it is read in the background.
    */
-  async listFolder(directoryId: string): Promise<FolderContents> {
+  async folderState(directoryId: string): Promise<FolderState> {
     requireString(directoryId);
     this.signal.throwIfAborted();
     const failed = this.indexer.failedRead(directoryId);
-    // Shows nothing, instead of what the catalog last saw. It is read again once forgotten, or by a view.
+    // It is read again once forgotten, or by a view.
     if (failed) {
-      return { entries: [], error: failed.error, missing: failed.missing, read: false };
+      return { error: failed.error, missing: failed.missing, read: false };
     }
     this.readFolder(directoryId).catch(() => null);
-    const [entries, read] = await Promise.all([
-      this.catalog.call('entriesIn', directoryId),
-      this.catalog.call('isIndexed', directoryId),
-    ]);
-    return { entries, error: null, missing: false, read };
+    return { error: null, missing: false, read: await this.catalog.call('isIndexed', directoryId) };
+  }
+
+  /** The entry at `entryId` as the catalog last listed it, with its rating, or `null`. */
+  listedEntry(entryId: string): Promise<PhotoEntry | null> {
+    requireString(entryId);
+    this.signal.throwIfAborted();
+    return this.catalog.call('entryAt', entryId);
   }
 
   /** Reads `directoryId` into the catalog unless this session did, at visible priority; see `Indexer.readIntoCatalog`. */

@@ -1,7 +1,6 @@
 import { entry, openCatalog, openDatabase } from '#__tests__/fixtures';
 import { catalogDatabase } from '#database/catalog-database';
-import { catalogEntriesAt, entriesInOrder } from '#repositories/entries/entries';
-import { entriesIn } from '#repositories/entries/folder-contents';
+import { catalogEntriesAt, catalogEntriesIn } from '#repositories/entries/entries';
 import { folderNumber, foldersInside } from '#repositories/folders';
 import { registerLibrary } from '#repositories/libraries';
 import { nameFold, nameKey, parentKey } from '#repositories/queries/codes';
@@ -173,9 +172,9 @@ test('a folder whose row comes after what is inside it keeps it, as one whose ro
         .map(({ id }) => id)
         .toSorted(),
     ).toEqual(ids);
-    expect(
-      entriesInOrder(catalog.db, entriesIn(catalog.db, catalog.library, 'a/b')).map(({ id }) => id),
-    ).toEqual(['a/b/c.jpg']);
+    expect(catalogEntriesIn(catalog.db, catalog.library, 'a/b').map(({ id }) => id)).toEqual([
+      'a/b/c.jpg',
+    ]);
   }
   expect(folderPaths(laterDatabase)).toEqual(folderPaths(earlierDatabase));
   expectFoldersTrue(laterDatabase);

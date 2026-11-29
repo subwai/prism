@@ -1,12 +1,6 @@
 import type { LibrarySession } from '#data/session/library-session';
 import type { ViewPage } from '#data/views/gallery-view';
-import {
-  type FolderContents,
-  isRating,
-  isRatingFilter,
-  type PhotoEntry,
-  type Rating,
-} from '@prism/shared';
+import { isRating, isRatingFilter, type Rating } from '@prism/shared';
 import type { QueryClient } from '@tanstack/react-query';
 
 export { toggleRating, RATINGS, type Rating } from '@prism/shared';
@@ -52,14 +46,13 @@ export function ratingOf(value: FormDataEntryValue | null): Rating | null {
   return isRating(stars) ? stars : null;
 }
 
-/** Whether a query's data, a view's page or a folder's contents, shows `entryId`, itself or as a folder's cover. */
+/** Whether a query's data, a view's page or one entry, shows `entryId`, itself or as a folder's cover. */
 function showsEntry(key: readonly unknown[], data: unknown, entryId: string): boolean {
-  let entries: PhotoEntry[] | undefined;
-  if (key[0] === 'view' && key[2] === 'page') {
-    entries = (data as ViewPage | undefined)?.rows;
-  } else if (key[0] === 'directory') {
-    entries = (data as FolderContents | undefined)?.entries;
+  if (key[0] === 'entry') {
+    return key[1] === entryId;
   }
+  const entries =
+    key[0] === 'view' && key[2] === 'page' ? (data as ViewPage | undefined)?.rows : undefined;
   return (
     entries?.some(
       (entry) =>
@@ -69,7 +62,7 @@ function showsEntry(key: readonly unknown[], data: unknown, entryId: string): bo
 }
 
 /**
- * Reads again every query that shows `entryId`: views' pages, folders' contents and folders'
+ * Reads again every query that shows `entryId`: views' pages, the entry itself and folders'
  * covers, including pages a newer read stands in for, so none of them shows the entry as it was.
  * Reads already under way are left to finish: the catalog has the rating before the worker answers,
  * so reads answered after that have it too.

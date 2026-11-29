@@ -1,6 +1,7 @@
 import { type CatalogDatabase, catalogDatabase } from '#database/catalog-database';
 import type { CatalogConnections } from '#database/connections';
-import { entriesInOrder, entryNumberOf } from '#repositories/entries/entries';
+import { entryNumberOf } from '#repositories/entries/entries';
+import { entriesInOrder } from '#repositories/entries/photo-entries';
 import type { Scope } from '#repositories/queries/scope';
 import { type StoredRatings, withStoredRatings } from '#services/ratings/stored-ratings';
 import { listViewTrashFiles, planViewTrash } from '#services/trash/view-trash';

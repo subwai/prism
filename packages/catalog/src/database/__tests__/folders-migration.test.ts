@@ -11,8 +11,9 @@ import {
 import { entry, openCatalog } from '#__tests__/fixtures';
 import { catalogDatabase } from '#database/catalog-database';
 import { openIndexToWrite, prepareIndex } from '#database/photo-index/open';
-import { catalogEntriesAt, entriesByNumber, entryNumberOf } from '#repositories/entries/entries';
+import { catalogEntriesAt, entryNumberOf } from '#repositories/entries/entries';
 import { tilesAt } from '#repositories/entries/folder-summaries';
+import { entriesByNumber } from '#repositories/entries/photo-entries';
 import { scopeOrder } from '#repositories/entries/scope-orders';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

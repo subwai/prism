@@ -7,10 +7,9 @@ test('a folder that goes away while open says so, and shows again once it is bac
   const { api, screen } = await renderApp();
   const photo = screen.getByRole('option', { name: 'clip.webm' });
   await expect.element(photo).toBeVisible();
-  const listed = api.listFolder.getMockImplementation();
-  // As the worker lists any folder once nothing is there, and the watcher says so.
-  api.listFolder.mockResolvedValue({
-    entries: [],
+  const listed = api.getFolderState.getMockImplementation();
+  // As the worker says of any folder once nothing is there, and the watcher says so.
+  api.getFolderState.mockResolvedValue({
     error: 'ENOENT: no such file or directory',
     missing: true,
     read: false,
@@ -24,7 +23,7 @@ test('a folder that goes away while open says so, and shows again once it is bac
   expect(screen.getByText(/ENOENT/u).query()).toBeNull();
   await expect(violations(screen.container)).resolves.toEqual([]);
   if (listed) {
-    api.listFolder.mockImplementation(listed);
+    api.getFolderState.mockImplementation(listed);
   }
   sendUpdate(api, { changes: { changed: [], everything: true }, views: [] });
   await expect.element(photo).toBeVisible();
@@ -35,8 +34,7 @@ test('a library opened while its folder is gone shows from the catalog, and says
   const { api, screen } = await renderApp();
   await expect.element(screen.getByRole('option', { name: 'clip.webm' })).toBeVisible();
   // The worker's read of the folder, in the background, finds nothing there, and reports it.
-  api.listFolder.mockResolvedValue({
-    entries: [],
+  api.getFolderState.mockResolvedValue({
     error: 'ENOENT: no such file or directory',
     missing: true,
     read: false,

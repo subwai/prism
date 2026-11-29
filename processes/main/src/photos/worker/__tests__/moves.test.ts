@@ -1,3 +1,4 @@
+import { listedIn } from '#photos/worker/__tests__/launches';
 import type * as ReadFolder from '#photos/worker/disk/read-folder';
 import { readFolder } from '#photos/worker/disk/read-folder';
 import { renameEntry } from '#photos/worker/edits/rename';
@@ -133,8 +134,8 @@ test('a rename the catalog cannot make in place reads what came', async () => {
 
   await renameEntry(library, 'Trips', 'Holidays');
   await library.readFolder('Holidays');
-  const { entries } = await library.listFolder('Holidays');
+  const entries = await listedIn(library, 'Holidays');
   expect(entries.map(({ id }) => id)).toEqual([path.join('Holidays', 'photo.jpg')]);
   expect(listed()).toContain('Holidays');
-  expect((await library.listFolder('.')).entries.map(({ id }) => id)).toEqual(['Holidays']);
+  expect((await listedIn(library, '.')).map(({ id }) => id)).toEqual(['Holidays']);
 });

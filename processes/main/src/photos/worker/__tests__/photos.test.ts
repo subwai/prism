@@ -1,3 +1,4 @@
+import { listedIn } from '#photos/worker/__tests__/launches';
 import { openWindow } from '#photos/worker/__tests__/window';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { Catalog, type CatalogWrite } from '@prism/catalog';
@@ -23,7 +24,7 @@ async function openLibrary(root: string) {
 /** The folder's own entries, once read, which must all have been. */
 async function list(library: PhotoLibrary, directoryId: string) {
   expect((await library.readFolder(directoryId)).errors).toEqual([]);
-  return (await library.listFolder(directoryId)).entries;
+  return await listedIn(library, directoryId);
 }
 
 async function image(file: string, width = 800, height = 600) {
@@ -99,12 +100,11 @@ test('a folder that cannot be read lists nothing, and says why', async () => {
   await expect(library.readFolder('missing')).resolves.toMatchObject({
     errors: [expect.objectContaining({ entryId: 'missing' })],
   });
-  const missing = await library.listFolder('missing');
-  expect(missing.entries).toEqual([]);
+  const missing = await library.folderState('missing');
   expect(missing.error).toMatch(/ENOENT/u);
   expect(missing.missing).toBe(true);
   await library.readFolder('../outside');
-  await expect(library.listFolder('../outside')).resolves.toMatchObject({
+  await expect(library.folderState('../outside')).resolves.toMatchObject({
     error: expect.stringMatching(/outside/u),
     missing: false,
   });
@@ -161,8 +161,9 @@ test('videos are listed, and open as originals', async () => {
   const entries = await list(library, '.');
   expect(Object.fromEntries(entries.map((entry) => [entry.name, entry.kind]))).toEqual({
     'clip.MOV': 'video',
-    'notes.txt': 'file',
   });
+  // Listed too, though no view shows it.
+  await expect(library.listedEntry('notes.txt')).resolves.toMatchObject({ kind: 'file' });
   expect(await library.original('clip.MOV')).toBe(path.join(await realpath(root), 'clip.MOV'));
   await expect(library.original('notes.txt')).rejects.toThrow(/not a supported/u);
 });

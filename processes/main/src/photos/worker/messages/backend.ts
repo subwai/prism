@@ -20,7 +20,7 @@ import {
 } from '@prism/media';
 import type {
   FolderChange,
-  FolderContents,
+  FolderState,
   PhotoBackend,
   PhotoEntry,
   PrismTrash,
@@ -122,8 +122,12 @@ export class WorkerBackend implements PhotoBackend {
     return this.#library.views.close(viewId);
   }
 
-  listFolder(directoryId: string): Promise<FolderContents> {
-    return this.#library.listFolder(directoryId);
+  getFolderState(directoryId: string): Promise<FolderState> {
+    return this.#library.folderState(directoryId);
+  }
+
+  getEntry(entryId: string): Promise<PhotoEntry | null> {
+    return this.#library.listedEntry(entryId);
   }
 
   listSubfolders(parentIds: string[]): Promise<SerializedTreeListing> {

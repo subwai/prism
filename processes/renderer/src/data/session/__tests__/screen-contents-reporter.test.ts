@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 test('what comes on screen together is sent in one message, whole', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const reporter = new ScreenContentsReporter(api);
   reporter.markEntryOnScreen('a.jpg');
   const gone = reporter.markEntryOnScreen('b.jpg');
@@ -37,7 +37,7 @@ test('what comes on screen together is sent in one message, whole', async () => 
 });
 
 test('an entry is on screen until every place that shows it lets it go', () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const reporter = new ScreenContentsReporter(api);
   const tile = reporter.markEntryOnScreen('a.jpg');
   const viewer = reporter.markEntryOnScreen('a.jpg');
@@ -50,7 +50,7 @@ test('an entry is on screen until every place that shows it lets it go', () => {
 });
 
 test('a change that comes back to what was sent sends nothing', async () => {
-  const api = fakeAPI([]);
+  const api = fakeAPI();
   const reporter = new ScreenContentsReporter(api);
   reporter.markEntryOnScreen('a.jpg');
   await vi.runAllTimersAsync();
