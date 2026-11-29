@@ -12,6 +12,13 @@ newcomer must find it, such as a package's entry point or a config file a tool r
 list a folder's files, a package's exports or what uses them; the code and the editor show
 those.
 
+The same rule holds for `docs/`. Those pages describe the organization, the threads, the flows
+and the decisions, not individual files. Name a file or a function there only when there is
+exactly one of it by design and a newcomer must find or use it, such as an entry point, a config
+file a tool reads, or a helper every new query or test must use, or when a decision is about that
+very file. Give such a name a few words on what it is for. Where a passage needs files to explain
+a flow, name the folder or the step instead. Keep every number, reason and decision.
+
 ## Prefer the libraries' own patterns
 
 Before writing custom code, check whether a library we already use solves the problem, and use
