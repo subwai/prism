@@ -739,10 +739,10 @@ details were tried photo by photo and every folder read failed.
 
 ### Pausing background work
 
-The user can pause background work, from the activity panel or **File › Pause Background Work**.
-It is one switch for the whole app, held by the main process, which sends it to every library
-worker as it changes and to each worker as it opens. It is not stored, so every launch starts
-unpaused.
+The user can pause background work, from the status bar's activity popover or **File › Pause
+Background Work**. It is one switch for the whole app, held by the main process, which sends it to
+every library worker and every window as it changes, and to each worker as it opens; a window asks
+for it as it loads. It is not stored, so every launch starts unpaused.
 
 The scheduler holds work back for a set of reasons, and the user's pause and the share being
 offline are two of them, so there is one way work waits, not two:
@@ -758,19 +758,23 @@ offline are two of them, so there is one way work waits, not two:
 Jobs already running finish either way. Once a reason goes, the scheduler decides again at once,
 so what waited starts without delay.
 
-The worker's activity says whether the user paused. The status bar's indicator then shows a pause
-sign in place of the spinner or the dot, the panel's title says **Background work paused**, and
-the rows of work that waits say **Paused** and show dimmed rather than as running, as work with no
-end in sight must always be plain. The panel's **Pause** or **Resume** button asks the main
-process, as the menu item does, and both follow the state the worker reports, so they stay in
-step. The menu item's key is handled by the menu, so the window leaves it alone.
+The window shows the switch as the main process sends it, not as each library's worker next
+reports, which would lag a quarter of a second and could differ between two windows for a moment.
+The status bar's indicator then shows a pause sign in place of the spinner or the dot, the
+popover's title says **Background work paused**, and the rows of work that waits say **Paused** and
+show dimmed rather than as running, as work with no end in sight must always be plain. The
+popover's **Pause** or **Resume** button shows the change at once, asks the main process as the
+menu item does, and goes back if that fails; the main process then tells every window and rebuilds
+the menu, so they stay in step. The menu item's key is handled by the menu, so the window leaves it
+alone.
 
 ### Activity
 
 The status bar's indicator spins while anything is under way, not only the view's own read, and
-pointing at it lists the work, in words with counts, in a hint. Clicking it opens the same list as
-a panel that stays open and takes focus by keyboard, with the button that pauses background work;
-the hint is not shown while the panel is open, as it would cover it. The worker counts it from what already orders
+pointing at it lists the work, in words with counts, in a popover with the button that pauses
+background work. It is a hint popover, as a tooltip is, but the pointer can move into it: the
+browser keeps it open while the indicator or the popover is hovered, so a click is never needed
+to reach the button. The worker counts it from what already orders
 the work, with no query of its own:
 
 - the scheduler's jobs that run and wait, for each kind of job;

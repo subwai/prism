@@ -21,9 +21,9 @@ function activity({
   return { ...IDLE_ACTIVITY, ...rest, jobs: { ...IDLE_ACTIVITY.jobs, ...jobs } };
 }
 
-/** Each row as `label: value`, dimmed rows marked so. */
-function rows(of: Activity) {
-  return activityDetails(of, null, NOW).map(
+/** Each row as `label: value`, dimmed rows marked so; `paused` is whether background work is. */
+function rows(of: Activity, paused = false) {
+  return activityDetails(of, { detailsLeft: null, now: NOW, paused }).map(
     ({ active, label, value }) => `${label}: ${value}${active ? '' : ' (idle)'}`,
   );
 }
@@ -70,23 +70,23 @@ test('every kind of work has its row, in its place, idle or not', () => {
 });
 
 test('the folders row shows how far a walk has got, and keeps its bar without one', () => {
-  const [walking] = activityDetails(
-    activity({ walk: { found: 10, fullRead: true, looked: 2 } }),
-    null,
-    NOW,
-  );
+  const [walking] = activityDetails(activity({ walk: { found: 10, fullRead: true, looked: 2 } }), {
+    detailsLeft: null,
+    now: NOW,
+    paused: false,
+  });
   expect(walking).toMatchObject({ progress: 0.2, value: 'Reading all · 2 of 10' });
-  const [reading] = activityDetails(
-    activity({ jobs: { folder: { running: 1, waiting: 0 } } }),
-    null,
-    NOW,
-  );
+  const [reading] = activityDetails(activity({ jobs: { folder: { running: 1, waiting: 0 } } }), {
+    detailsLeft: null,
+    now: NOW,
+    paused: false,
+  });
   expect(reading).toMatchObject({ progress: 0, value: '1 running' });
 });
 
 /** The folders row of an activity with `fields`. */
 function foldersRow(fields: Parameters<typeof activity>[0]) {
-  return activityDetails(activity(fields), null, NOW)[0];
+  return activityDetails(activity(fields), { detailsLeft: null, now: NOW, paused: false })[0];
 }
 
 /** A look at every folder that ended `minutes` before `NOW`. */
@@ -158,14 +158,14 @@ test('the folders row says the share is offline, with the bar where the walk or 
 test('thumbnails count the photos read, decoded, and waiting for either', () => {
   // A thumbnail's job runs from its read through its decode.
   const jobs = { decode: { running: 8, waiting: 2 }, thumbnail: { running: 26, waiting: 38 } };
-  expect(activityDetails(activity({ jobs }), null, NOW)[1]?.value).toBe(
-    '16 reading · 8 decoding · 40 waiting',
-  );
+  expect(
+    activityDetails(activity({ jobs }), { detailsLeft: null, now: NOW, paused: false })[1]?.value,
+  ).toBe('16 reading · 8 decoding · 40 waiting');
 });
 
 /** The photo details row of `of`, with `left` ms of reading left. */
-function photoDetails(of: Activity, left: number | null) {
-  return activityDetails(of, left, NOW)[2];
+function photoDetails(of: Activity, left: number | null, paused = false) {
+  return activityDetails(of, { detailsLeft: left, now: NOW, paused })[2];
 }
 
 test('the photo details row shows how many of the library’s photos are read, and the time left', () => {
@@ -217,7 +217,9 @@ test('the photo details row shows how far forgetting every photo’s details has
     forgettingDetails: { done: 20_000, total: 80_000 },
   });
   expect(rows(forgetting)[2]).toBe('Photo details: Forgetting · 25%');
-  expect(activityDetails(forgetting, null, NOW)[2]?.progress).toBe(0.25);
+  expect(
+    activityDetails(forgetting, { detailsLeft: null, now: NOW, paused: false })[2]?.progress,
+  ).toBe(0.25);
 });
 
 test('while background work is paused, the rows of work that waits say so, dimmed', () => {
@@ -225,11 +227,11 @@ test('while background work is paused, the rows of work that waits say so, dimme
   expect(
     rows(
       activity({
-        backgroundPaused: true,
         details,
         jobs: { details: { running: 0, waiting: 40 }, tile: { running: 0, waiting: 3 } },
         walk: { found: 43_112, fullRead: false, looked: 12_340 },
       }),
+      true,
     ),
   ).toEqual([
     'Folders: Paused · 12,340 of 43,112 (idle)',
@@ -246,7 +248,8 @@ test('while background work is paused, the rows of work that waits say so, dimme
 test('while background work is paused, details a view needs now still show as read', () => {
   const details = { photos: 1_746_119, read: 28_096, unreadable: 0 };
   const jobs = { details: { running: 16, waiting: 40 } };
-  expect(
-    photoDetails(activity({ backgroundPaused: true, details, jobs }), 3_600_000),
-  ).toMatchObject({ active: true, value: '28,096 of 1,746,119 · about 1 h left' });
+  expect(photoDetails(activity({ details, jobs }), 3_600_000, true)).toMatchObject({
+    active: true,
+    value: '28,096 of 1,746,119 · about 1 h left',
+  });
 });

@@ -246,11 +246,13 @@ export interface PhotosAPI {
   /** Stores a still image the window took of a video as that video's thumbnail. */
   storeThumbnail: (stillImage: ThumbnailStillImage) => Promise<ThumbnailResult>;
   getOriginalURL: (entryId: string) => Promise<string>;
-  /**
-   * Pauses or resumes background work in every open library, as the menu's item does. The
-   * activity each worker reports says which, as `backgroundPaused`.
-   */
+  /** Pauses or resumes background work in every open library, as the menu's item does. */
   pauseBackgroundWork: (paused: boolean) => Promise<void>;
+  /**
+   * Calls `listener` with whether background work is paused, as soon as the main process says,
+   * and again each time it is paused or resumed, from any window or the menu.
+   */
+  onBackgroundWorkPaused: (listener: (paused: boolean) => void) => () => void;
   /**
    * Opens the system's right-click menu for an entry, with actions such as revealing it in
    * Finder. It opens at `position` if given, as for a menu opened from the keyboard, or else at
@@ -272,9 +274,11 @@ export interface PhotosAPI {
  * `worker` when the library opens.
  */
 export const PHOTO_CHANNELS = {
+  backgroundWorkPaused: 'photos:background-work-paused',
   closeFolder: 'photos:close-folder',
   currentFolder: 'photos:current-folder',
   getOriginalURL: 'photos:get-original-url',
+  isBackgroundWorkPaused: 'photos:is-background-work-paused',
   openFolder: 'photos:open-folder',
   openedFolders: 'photos:opened-folders',
   pauseBackgroundWork: 'photos:pause-background-work',

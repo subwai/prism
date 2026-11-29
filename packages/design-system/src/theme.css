@@ -240,7 +240,7 @@
 @utility material {
   @apply shadow-toast border-edge-subtle border backdrop-blur-xl;
 }
-/* A popover's surface, which the browser places, such as a panel opened by a click. */
+/* A popover's surface, which the browser places, such as one the pointer can move into. */
 @utility popover-surface {
   @apply material rounded-control bg-menu/90 text-label inset-auto m-0 text-sm whitespace-nowrap;
 }

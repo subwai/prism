@@ -128,39 +128,61 @@ test('while the share is offline, the status says so and the indicator waits rat
   await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
 });
 
-test('clicking the indicator opens a panel whose button pauses background work', async () => {
+/** Says what the main process says of background work, as it does when it changes. */
+function sendBackgroundPaused(api: ReturnType<typeof fakeAPI>, paused: boolean) {
+  for (const [listener] of api.onBackgroundWorkPaused.mock.calls) {
+    listener(paused);
+  }
+}
+
+/** Opens the indicator's popover, as hovering it would, and returns it. */
+async function openPopover(indicator: Locator) {
+  const popover = await hintOf(indicator);
+  popover?.showPopover();
+  return popover;
+}
+
+test('the popover’s button pauses background work at once, before anything reports it', async () => {
   const api = fakeAPI([]);
   const { screen } = await renderInLibrary(status(1234), { api });
-  sendActivity(api, IDLE_ACTIVITY);
-  await screen.getByRole('button', { name: '1,234 photos' }).click();
-  const pause = screen.getByRole('button', { exact: true, name: 'Pause' });
-  await expect.element(pause).toBeVisible();
-  await pause.click();
+  const popover = await openPopover(screen.getByRole('button', { name: '1,234 photos' }));
+  // The pointer can move into it, which keeps it open, to reach the button.
+  expect(popover && getComputedStyle(popover).pointerEvents).not.toBe('none');
+  await screen.getByRole('button', { exact: true, name: 'Pause' }).click();
   expect(api.pauseBackgroundWork).toHaveBeenCalledWith(true);
-  // The panel stays open, so the user can resume from it once the worker says it paused.
-  await expect.element(pause).toBeVisible();
+  await expect.element(screen.getByRole('button', { exact: true, name: 'Resume' })).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: 'Paused: 1,234 photos' })).toBeVisible();
+  expect(popover?.textContent).toContain('Background work paused');
 });
 
-test('while background work is paused, the indicator and panel say so, and the button resumes it', async () => {
+test('a pause the main process fails to take goes back', async () => {
+  const api = fakeAPI([]);
+  api.pauseBackgroundWork.mockRejectedValue(new Error('No window.'));
+  const { screen } = await renderInLibrary(status(1234), { api });
+  await openPopover(screen.getByRole('button', { name: '1,234 photos' }));
+  await screen.getByRole('button', { exact: true, name: 'Pause' }).click();
+  await expect.element(screen.getByRole('button', { exact: true, name: 'Pause' })).toBeVisible();
+  await expect.element(screen.getByRole('button', { name: '1,234 photos' })).toBeVisible();
+});
+
+test('while the main process says background work is paused, the indicator and rows say so, and the button resumes it', async () => {
   const api = fakeAPI([]);
   const { screen } = await renderInLibrary(status(1234), { api });
   sendActivity(api, {
     ...IDLE_ACTIVITY,
-    backgroundPaused: true,
     jobs: { ...IDLE_ACTIVITY.jobs, details: { running: 0, waiting: 40 } },
     walk: { found: 400, fullRead: false, looked: 100 },
   });
+  sendBackgroundPaused(api, true);
   const indicator = screen.getByRole('button', { name: 'Paused: 1,234 photos' });
   await expect.element(indicator).toBeVisible();
   // It waits rather than spins.
   await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'false');
-  await indicator.click();
-  const panel = screen.getByRole('button', { exact: true, name: 'Resume' });
-  await expect.element(panel).toBeVisible();
-  const opened = panel.element().closest('[popover="auto"]');
-  expect(opened?.textContent).toContain('Background work paused');
-  expect(opened?.textContent).toContain('FoldersPaused · 100 of 400');
-  expect(opened?.textContent).toContain('Photo detailsPaused · 40 waiting');
-  await panel.click();
+  const popover = await openPopover(indicator);
+  expect(popover?.textContent).toContain('Background work paused');
+  expect(popover?.textContent).toContain('FoldersPaused · 100 of 400');
+  expect(popover?.textContent).toContain('Photo detailsPaused · 40 waiting');
+  await screen.getByRole('button', { exact: true, name: 'Resume' }).click();
   expect(api.pauseBackgroundWork).toHaveBeenCalledWith(false);
+  await expect.element(screen.getByRole('button', { exact: true, name: 'Pause' })).toBeVisible();
 });

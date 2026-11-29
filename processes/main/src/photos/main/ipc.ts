@@ -14,6 +14,8 @@ import { perFolderFilesWritten } from '#photos/main/remembered-folders/per-folde
 import {
   closeAllSessions,
   closeSession,
+  isBackgroundWorkPaused,
+  onBackgroundWorkPaused,
   openSession,
   pauseBackgroundWork,
   saveOpenTrashBatches,
@@ -192,6 +194,17 @@ export function registerPhotosAPI(): void {
     ownerOf(event);
     requireBoolean(paused);
     pauseBackgroundWork(paused);
+  });
+  ipcMain.handle(PHOTO_CHANNELS.isBackgroundWorkPaused, (event) => {
+    ownerOf(event);
+    return isBackgroundWorkPaused();
+  });
+  // Main holds the one switch, so every window shows it as it changes, not as each library's
+  // worker next reports.
+  onBackgroundWorkPaused((paused) => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send(PHOTO_CHANNELS.backgroundWorkPaused, paused);
+    }
   });
   ipcMain.handle(PHOTO_CHANNELS.getOriginalURL, async (event, entryId: string) => {
     const session = sessionOf(ownerOf(event));

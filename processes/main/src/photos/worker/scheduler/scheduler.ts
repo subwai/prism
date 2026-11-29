@@ -153,11 +153,6 @@ export class Scheduler {
     this.reschedule();
   }
 
-  /** Whether `reason` holds work back now. */
-  isPaused(reason: PauseReason): boolean {
-    return this.#pauseReasons.has(reason);
-  }
-
   /** Calls `listener` whenever jobs may have started, finished or been dropped; see `jobCounts`. */
   onChange(listener: () => void): () => void {
     return this.#listeners.add(listener);

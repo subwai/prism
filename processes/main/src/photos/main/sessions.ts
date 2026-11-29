@@ -33,7 +33,7 @@ export function sendFocusToWorkers(now: boolean): void {
  * only while the app runs, so every launch starts unpaused.
  */
 let backgroundPaused = false;
-const backgroundPauseListeners = new Listeners();
+const backgroundPauseListeners = new Listeners<boolean>();
 
 export function isBackgroundWorkPaused(): boolean {
   return backgroundPaused;
@@ -45,11 +45,14 @@ export function pauseBackgroundWork(paused: boolean): void {
   for (const { client } of sessions.values()) {
     client.pauseBackgroundWork(paused);
   }
-  backgroundPauseListeners.tell();
+  backgroundPauseListeners.tell(paused);
 }
 
-/** Calls `listener` whenever background work is paused or resumed, as the menu shows which. */
-export function onBackgroundWorkPaused(listener: () => void): () => void {
+/**
+ * Calls `listener` whenever background work is paused or resumed, as the menu and the windows
+ * show which.
+ */
+export function onBackgroundWorkPaused(listener: (paused: boolean) => void): () => void {
   return backgroundPauseListeners.add(listener);
 }
 

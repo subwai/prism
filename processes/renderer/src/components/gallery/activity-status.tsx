@@ -1,11 +1,12 @@
 import { activityDetails, IDLE_ROWS } from '#data/activity/activity-rows';
 import { useActivity, useMinuteClock } from '#data/activity/activity-store';
+import { pauseBackgroundWork, useBackgroundWorkPaused } from '#data/activity/background-work-store';
 import { Button, StatusIndicator } from '@prism/design-system';
 import { Pause, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 /**
- * What the indicator's hint is titled; `checked` is whether the last look at every folder looked
+ * What the indicator's popover is titled; `checked` is whether the last look at every folder looked
  * at them all. A pause comes first, as the user must never wonder why work stopped.
  */
 function titleOf({
@@ -32,12 +33,12 @@ function titleOf({
 }
 
 /**
- * The panel's button that pauses background work in every open library, or resumes it. The
- * menu bar's File menu has the same, and both follow what the worker reports.
+ * The popover's button that pauses background work in every open library, or resumes it. The
+ * menu bar's File menu has the same, and both follow the main process, which holds the switch.
  */
 function PauseButton({ paused }: { paused: boolean }) {
   return (
-    <Button onClick={() => globalThis.app.photos.pauseBackgroundWork(!paused).catch(() => null)}>
+    <Button onClick={() => pauseBackgroundWork(!paused)}>
       {paused ? <Play /> : <Pause />}
       {paused ? 'Resume' : 'Pause'}
     </Button>
@@ -49,17 +50,17 @@ function PauseButton({ paused }: { paused: boolean }) {
  * worker is busy with anything else, which hovering it lists. Only it reads what the worker is
  * busy with, so the gallery does not render again each time that changes. While the share is
  * offline, the work waits for it rather than running, so it does not spin for it. While the user
- * has paused background work, it shows a pause sign instead. Clicking it opens the list as a
- * panel, with a button to pause or resume.
+ * has paused background work, it shows a pause sign instead. Its popover has a button to pause
+ * or resume, and stays open while the pointer is over it.
  */
 export function ActivityStatus({ busy, children }: { busy: boolean; children: ReactNode }) {
   const reported = useActivity();
   const now = useMinuteClock();
+  const paused = useBackgroundWorkPaused();
   const items = reported
-    ? activityDetails(reported.activity, reported.detailsLeft, now)
+    ? activityDetails(reported.activity, { detailsLeft: reported.detailsLeft, now, paused })
     : IDLE_ROWS;
   const offline = reported?.activity.offline ?? false;
-  const paused = reported?.activity.backgroundPaused ?? false;
   const checked = reported?.activity.lastCheck?.complete ?? false;
   const working = items.some((item) => item.active);
   return (

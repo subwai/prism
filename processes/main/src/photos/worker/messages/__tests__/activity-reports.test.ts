@@ -18,7 +18,6 @@ test('activity is sent a while after it changes, once, and not while it stays th
     vi.useRealTimers();
   });
   let now = activityOf({
-    backgroundPaused: false,
     catalog: IDLE_CATALOG,
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
@@ -31,7 +30,6 @@ test('activity is sent a while after it changes, once, and not while it stays th
     (activity) => sent.push(activity),
   );
   now = activityOf({
-    backgroundPaused: false,
     catalog: { ...IDLE_CATALOG, unsavedEntries: 10 },
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
@@ -40,7 +38,6 @@ test('activity is sent a while after it changes, once, and not while it stays th
   });
   reports.changed();
   now = activityOf({
-    backgroundPaused: false,
     catalog: { ...IDLE_CATALOG, unsavedEntries: 20 },
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,

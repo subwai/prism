@@ -90,7 +90,7 @@ async function startApplication(): Promise<void> {
       ),
     );
   }
-  onBackgroundWorkPaused(setMenu);
+  onBackgroundWorkPaused(() => setMenu());
   await startKeybindings((state) => {
     keymap = createKeymap(process.platform, state.defaults, state.user);
     setMenu();

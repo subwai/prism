@@ -84,7 +84,6 @@ test('the user’s pause and the share being offline are two reasons, and work w
   jobs.setPaused('offline', false);
   await expect(shown).resolves.toBe('read');
   expect(jobs.jobCounts().folder).toEqual({ running: 0, waiting: 1 });
-  expect(jobs.isPaused('user')).toBe(true);
   jobs.setPaused('user', false);
   await expect(background).resolves.toBe('read');
 });
