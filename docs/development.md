@@ -114,10 +114,10 @@ external. Native addons need explicit externalization and packaging support.
 ### Calling the file system from the photo worker
 
 The photo worker's file-system calls live in `processes/main/src/photos/worker/disk/`, as plain
-functions named for what they do on disk, such as reading a folder or looking at one entry. The feature
-folders, such as `indexer/` and `trash/`, call those functions and never import `node:fs`
-themselves. The worker's [README](../processes/main/src/photos/worker/README.md) has the rest
-of its rules, and where new code goes.
+functions named for what they do on disk, such as reading a folder or looking at one entry. The
+feature folders, such as `indexer/` and `trash/`, call those functions and never import `node:fs`
+themselves. The worker's [README](../processes/main/src/photos/worker/README.md) has the rest of its
+rules, and where new code goes.
 
 ### Querying the photo index
 
@@ -130,13 +130,17 @@ it, and with its `sql` template where it cannot, such as for `INDEXED BY` or
 `json_group_array`, naming columns through the schema (`${entries.id}`) so they stay checked.
 Four things to know:
 
-- A query of `entries` that has `library = ?` among its conditions names the index it reads
-  through: `entries_parent` for a folder's entries, through the scope helper in `repositories/queries/`, or `entries_name` for entries by ID. The app never runs `ANALYZE`, so SQLite has no counts to plan with, and it
-  takes `entries_kind (library=?)` and reads every entry of the library to find a few: a fifth
-  of a second per folder on a library of two million, on the writer's thread, which made a
-  first read of the library take over an hour. A test of the query's plan, beside the repository's other tests, keeps it that way.
+- A query of `entries` that has `library = ?` among its conditions names the index it reads through:
+  `readFrom(scope)`, which reads a folder's entries through `entries_parent`, or `entries_name` for
+  entries by ID. The app never runs `ANALYZE`, so SQLite has no counts to plan with, and it takes
+  `entries_kind (library=?)` and reads every entry of the library to find a few: a fifth of a second
+  per folder on a library of two million, on the writer's thread, which made a first read of the
+  library take over an hour. A test of the query's plan, beside the repository's other tests, keeps
+  it that way.
 - Drizzle prepares a statement every time a query runs. A query run once for each entry, as
-  the writes of a library being read are, is built with `sql.placeholder` and the database folder's helper that prepares a query once, so it is prepared once per connection.
+  the writes of a library being read are, is built with `preparedOnce` and `sql.placeholder`
+  instead. `preparedOnce` keeps one prepared statement for each connection, so the query is
+  prepared once per connection rather than once per entry.
 - SQLite uses a partial index, such as `entries_unread`, only for a condition it can tell
   matches the index's own, and a bound parameter hides that. Write those values as literals
   (`sql.raw`), as the condition for unread photos does.
@@ -165,15 +169,15 @@ migration's snapshot and writes the next migration as plain SQL. Read it before 
   `pnpm turbo db:generate -- --custom --name <what-it-does>` makes an empty one. Triggers
   are written this way, and so is `WITHOUT ROWID`, added by hand to the tables of the first
   migration.
-- A migration runs on every row of the catalog, which can hold millions from a network share.
-  Time it on a large copy, and check its query plans with `EXPLAIN QUERY PLAN`: SQLite has no
-  statistics on the index, so it can pick an index that makes a join quadratic. The parent-keys
-  migration's recursive step went through `entries_kind`, every folder of the library, for each
-  folder, and took 17 minutes on 40,000 folders until a `+` on `kind` kept it to
-  `entries_parent`. The folders' migration finds each entry's folder by its path in
-  `folders_path` and copies the entries in order of number, which a test of that migration checks, and takes 17 seconds on 1.8 million entries, its vacuum
-  included. The removed-details migration, which drops the `exif` cache, takes 8 seconds there,
-  vacuum included, and leaves the file 44% smaller.
+- A migration runs on every row of the catalog, which can hold millions from a network share. Time
+  it on a large copy, and check its query plans with `EXPLAIN QUERY PLAN`: SQLite has no statistics
+  on the index, so it can pick an index that makes a join quadratic. The parent-keys migration's
+  recursive step went through `entries_kind`, every folder of the library, for each folder, and took
+  17 minutes on 40,000 folders until a `+` on `kind` kept it to `entries_parent`. The folders'
+  migration finds each entry's folder by its path in `folders_path` and copies the entries in order
+  of number, which a test of that migration checks, and takes 17 seconds on 1.8 million entries, its
+  vacuum included. The removed-details migration, which drops the `exif` cache, takes 8 seconds
+  there, vacuum included, and leaves the file 44% smaller.
 - A migration that leaves much of the file free, as one that makes `entries` afresh, goes in
   `VACUUMING` in `database/migrate.ts`, and the file is vacuumed once it is applied: SQLite only
   reuses free pages as rows come, so the file would stay as large as before. `VACUUM` cannot run
@@ -359,19 +363,21 @@ In the renderer, `src/components/__tests__/render.tsx` has two ways to render:
   preferences live in local storage, which every file's page shares, so a file's first
   `renderApp` clears it and starts from its `saved` option, as a launch with those saved does.
   The fake folder's thumbnails are cached from the start, but the tests serve no `media:` URLs,
-  so the window first fails to load each one, and the fake worker reports it once it is on screen; a file that needs them on a view's
-  first frame mocks the cached thumbnail's URL with one the tests serve, with the helper for served thumbnails beside the render module.
+  so the window first fails to load each one, and the fake worker reports it once it is on
+  screen. A file that needs them on a view's first frame mocks the cached thumbnail's URL with
+  `servedThumbnailURL`, which gives a URL the tests do serve.
 - `renderInLibrary` renders a single component as the library route does, with a fake photo API
   and the keys working.
 
-A test that waits on one of the app's own delays, such as the slideshow's or the idle pointer's, calls `skippableTimers` and then moves on by that delay with
-`vi.advanceTimersByTimeAsync`, rather than waiting it out. Everything else keeps real time.
+A test that waits on one of the app's own delays, such as the slideshow's or the idle pointer's,
+calls `skippableTimers` and then moves on by that delay with `vi.advanceTimersByTimeAsync`, rather
+than waiting it out. Everything else keeps real time.
 
-Vitest runs a package's component test files side by side, a page each, but a file's tests one
-after another, so a run lasts at least as long as its slowest file. Split a file that grows past
-a few seconds by topic, as the viewer's are, with shared helpers in a module beside them. A file's first test pays for its page starting up, which on CI can be
-seconds more than locally; a test that comes to go first in a split can need more time there
-than it ever did.
+Vitest runs a package's component test files side by side, a page each, but a file's tests one after
+another, so a run lasts at least as long as its slowest file. Split a file that grows past a few
+seconds by topic, as the viewer's are, with shared helpers in a module beside them. A file's first
+test pays for its page starting up, which on CI can be seconds more than locally; a test that comes
+to go first in a split can need more time there than it ever did.
 
 The fake folder's photos are files in `@prism/test-media`, shared with the end-to-end tests.
 `fakeFolder` can paint a photo of one colour instead, which is quick for a small one, but

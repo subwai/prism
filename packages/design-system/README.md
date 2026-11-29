@@ -33,8 +33,8 @@ failed; CI uploads the Linux ones it records as the `linux-screenshots` artifact
 Every token, utility and variant is defined in one place, `src/theme.css`. Read it for the full
 list; its names say what each one is for.
 
-Use the named tokens, never raw values. Only the semantic palette exists (`--color-*: initial`),
-so a colour is always a role, such as `text-label-secondary` for quieter text or `bg-fill-selected` for
+Use the named tokens, never raw values. Only the semantic palette exists (`--color-*: initial`), so
+a colour is always a role, such as `text-label-secondary` for quieter text or `bg-fill-selected` for
 a selected row, never a hex value or a Tailwind default colour. Sizes, radii and shadows work the
 same way: `text-base` is body text, and `rounded-control` rounds a button. When a design needs a
 value the theme lacks, add a token to `@theme` in `src/theme.css` rather than repeat a one-off
