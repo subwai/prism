@@ -1068,6 +1068,13 @@ The writer works out the tiles a write changes in the same transaction:
    that with the tile, which the tree reads again, as views do with their new versions. Apart from
    that it tells which folders it added folders to or removed them from.
 
+The tree reads those folders again 64 at a time, one call after another, and shows them all in
+one change once the last call answers. The reader answers one call at a time, so the window's
+other reads get their turn between those calls. On a copy of a 43,000-folder catalog, the
+longest tile read while every folder came in went from 30–34 ms to 7 ms. A call's time follows
+the folders it returns, so reading the subfolders of one folder that holds 7,000 still takes
+about 90 ms.
+
 The library's own folder has no row in `entries`, as no folder holds it, so the library's row
 keeps its tile in the same three columns. The writer works it out last, after the folders inside
 it, by the same rule, and tells of the library's folder when its tile changed; every tree listing

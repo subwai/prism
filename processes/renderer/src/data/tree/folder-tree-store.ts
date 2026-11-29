@@ -5,15 +5,44 @@ import {
   withSubfolders,
   withWholeTree,
 } from '#data/tree/tree-state';
-import { type PhotosAPI, treeListingFromText } from '@prism/shared';
+import {
+  OneAfterAnother,
+  type PhotosAPI,
+  type SerializedTreeListing,
+  treeListingFromText,
+} from '@prism/shared';
 
 // Past this many folders changed at once, the tree reads every folder again rather than each one.
 const MAX_FOLDERS_TO_REREAD = 4096;
+
+// The most folders the tree asks the catalog for in one call. The catalog's reader answers one
+// call at a time, so the window's other reads wait while it works on a tree read. Larger
+// refreshes go in calls of this size, one after another, so those reads get their turn between
+// them. Measured on a copy of a 43,000-folder catalog: reading 64 folders' tiles takes about
+// 2 ms, one catalog read's budget, where 4,096 took 70–80 ms. A call's time follows the folders
+// it returns, so reading the subfolders of one folder that holds 7,000 still takes about 90 ms.
+const FOLDERS_PER_CALL = 64;
 
 // How long the tree waits after a folder opens or closes before saving which are open. Opening
 // folder after folder with the arrow keys then saves once, and never inside the keypress's own
 // task. When the window goes away it saves at once (`saveOpenedFoldersNow`).
 const SAVE_OPENED_DELAY_MS = 250;
+
+/**
+ * Reads the listings of `ids`, `FOLDERS_PER_CALL` at a time, each call once the one before it
+ * has answered. Returns each group of ids with its listing.
+ */
+async function readInGroups(
+  ids: string[],
+  read: (group: string[]) => Promise<SerializedTreeListing>,
+) {
+  const groups: { ids: string[]; treeListing: SerializedTreeListing }[] = [];
+  for (let start = 0; start < ids.length; start += FOLDERS_PER_CALL) {
+    const group = ids.slice(start, start + FOLDERS_PER_CALL);
+    groups.push({ ids: group, treeListing: await read(group) });
+  }
+  return groups;
+}
 
 /**
  * The store behind the sidebar's tree, for `useSyncExternalStore`. It holds every folder of the
@@ -29,6 +58,8 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
   let reading: Promise<unknown> | null = null;
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
+  // Refreshes run one after another, so an older one never lands over a newer one.
+  const refreshes = new OneAfterAnother();
 
   /** Every folder. The worker sends them as text, because text crosses processes far quicker. */
   async function readWholeTree() {
@@ -65,7 +96,7 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
   /**
    * Reads the subfolders of `parentIds` again from the catalog, after changes on disk or the
    * worker's reads changed them. Past `MAX_FOLDERS_TO_REREAD`, it reads every folder instead.
-   * Settles once the tree has them.
+   * The tree takes them all at once, in one change. Settles once the tree has them.
    */
   async function rereadSubfolders(parentIds: Iterable<string>) {
     const ids = [...new Set(parentIds)];
@@ -73,20 +104,26 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
       return;
     }
     if (ids.length > MAX_FOLDERS_TO_REREAD) {
-      await rereadWholeTree();
+      await refreshes.run(rereadWholeTree);
       return;
     }
-    try {
-      const treeListing = await api.listSubfolders(ids);
-      setState(withSubfolders(state, ids, treeListing));
-    } catch {
-      // The tree shows the folders as it knew them until the next change reads them again.
-    }
+    await refreshes.run(async () => {
+      try {
+        const groups = await readInGroups(ids, (group) => api.listSubfolders(group));
+        let next = state;
+        for (const group of groups) {
+          next = withSubfolders(next, group.ids, group.treeListing);
+        }
+        setState(next);
+      } catch {
+        // The tree shows the folders as it knew them until the next change reads them again.
+      }
+    });
   }
 
   /**
    * Reads the folders at `folderIds` again from the catalog, because their tiles changed, and
-   * puts them in place. Settles once the tree has them.
+   * puts them in place, all at once, in one change. Settles once the tree has them.
    */
   async function refreshFolderTiles(folderIds: Iterable<string>) {
     const ids = [...new Set(folderIds)];
@@ -94,15 +131,21 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
       return;
     }
     if (ids.length > MAX_FOLDERS_TO_REREAD) {
-      await rereadWholeTree();
+      await refreshes.run(rereadWholeTree);
       return;
     }
-    try {
-      const treeListing = await api.listFoldersById(ids);
-      setState(withChangedTiles(state, treeListing));
-    } catch {
-      // The tree shows the tiles as it knew them until the next change reads them again.
-    }
+    await refreshes.run(async () => {
+      try {
+        const groups = await readInGroups(ids, (group) => api.listFoldersById(group));
+        let next = state;
+        for (const group of groups) {
+          next = withChangedTiles(next, group.treeListing);
+        }
+        setState(next);
+      } catch {
+        // The tree shows the tiles as it knew them until the next change reads them again.
+      }
+    });
   }
 
   return {
