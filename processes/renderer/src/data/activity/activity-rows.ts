@@ -14,8 +14,11 @@ import {
 const IDLE = 'Idle';
 /** What a row of work that waits because the user paused background work begins with. */
 const PAUSED = 'Paused';
-/** What the Photo details row begins with while it waits for a launch's check of every folder. */
-const AFTER_CHECK = 'After the folder check';
+/**
+ * What the Photo details row begins with while it waits for a launch's check of every folder. It is
+ * one short word so the counts after it still fit in the panel.
+ */
+const AFTER_CHECK = 'Queued';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -242,11 +245,6 @@ export function activityDetails(
   const reading = Math.max(0, thumbnail.running - decode.running - decode.waiting);
   return [
     foldersRow(activity, { jobs: jobs.folder, now, paused }),
-    statusRow('Thumbnails', [
-      ...counted(reading, 'reading'),
-      ...counted(decode.running, 'decoding'),
-      ...counted(thumbnail.waiting + decode.waiting, 'waiting'),
-    ]),
     forgettingDetails
       ? forgettingDetailsRow(forgettingDetails)
       : photoDetailsRow({
@@ -256,6 +254,11 @@ export function activityDetails(
           left: detailsLeft,
           paused,
         }),
+    statusRow('Thumbnails', [
+      ...counted(reading, 'reading'),
+      ...counted(decode.running, 'decoding'),
+      ...counted(thumbnail.waiting + decode.waiting, 'waiting'),
+    ]),
     jobsRow('Folder covers', jobs.tile, paused),
     jobsRow('Conversions', jobs.conversion, paused),
     statusRow(

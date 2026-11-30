@@ -820,8 +820,8 @@ and a launch's check among them, so there is one way work waits, not several:
   sets the rest. What waited starts once the check ends, stops or fails. A full read is not held
   this way: it looks at every file, at least 7.5 minutes on the share, and details would wait that
   long. While the share is offline the check waits with all other work and goes on when it is back,
-  so it holds details back only while it makes progress. The Photo details row then says **After the
-  folder check**, dimmed, while no details are being read.
+  so it holds details back only while it makes progress. The Photo details row then says **Queued**,
+  dimmed, while no details are being read.
 
 Jobs already running finish either way. Once a reason goes, the scheduler decides again at once,
 so what waited starts without delay.
