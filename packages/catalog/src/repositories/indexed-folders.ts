@@ -2,7 +2,7 @@ import type { CatalogDatabase } from '#database/catalog-database';
 import { indexedFolders } from '#database/photo-index/schema';
 import { pathRangeInside } from '#repositories/queries/entry-ids';
 import { matchAll } from '#repositories/queries/sql-helpers';
-import { eq, gte, lt, sql } from 'drizzle-orm';
+import { eq, gte, lt, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
@@ -41,6 +41,17 @@ export function isIndexed(db: CatalogDatabase, library: number, directoryId: str
     )
     .all();
   return row !== undefined;
+}
+
+/**
+ * Whether the folder at `folderId`, an ID the query works out, was read to the end, so a query
+ * can say it for each folder it reads. Asking once per folder instead took 9 ms for a folder of
+ * 1,441 subfolders. The table is `WITHOUT ROWID`, kept in the order of its key, which SQLite
+ * names `sqlite_autoindex_indexed_folders_1`, so the search goes straight to the folder's row.
+ */
+export function wasReadToEnd(library: number, folderId: SQLWrapper): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${indexedFolders} INDEXED BY sqlite_autoindex_indexed_folders_1
+    WHERE ${indexedFolders.library} = ${library} AND ${indexedFolders.directoryId} = ${folderId})`;
 }
 
 /**
@@ -121,16 +132,6 @@ export function folderTimes(
     return null;
   }
   return { changedMs, inode, modifiedMs };
-}
-
-/** Every folder of the library read to the end. */
-export function indexedFolderIds(db: CatalogDatabase, library: number): string[] {
-  return db
-    .select({ directoryId: indexedFolders.directoryId })
-    .from(indexedFolders)
-    .where(eq(indexedFolders.library, library))
-    .all()
-    .map((row) => row.directoryId);
 }
 
 /** Forgets that `directoryId`, and every folder inside it, was read to the end. */

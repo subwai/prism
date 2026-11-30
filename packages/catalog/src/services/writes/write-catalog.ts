@@ -1,7 +1,7 @@
 import { type CatalogDatabase, totalChanges } from '#database/catalog-database';
 import { setDetails, setUnreadable, type UnreadableFile } from '#repositories/entries/details';
 import { entryNumberOf, removeEntry } from '#repositories/entries/entries';
-import { saveEntry } from '#repositories/entries/save-entry';
+import { type SavedEntry, saveEntry } from '#repositories/entries/save-entry';
 import { setTags } from '#repositories/entry-tags';
 import {
   type FolderTimes,
@@ -111,24 +111,32 @@ function storeDetails(db: CatalogDatabase, library: number, details: ReadDetails
 }
 
 /**
- * Adds or updates an entry. A file that changed loses its details, as they described what it
- * held before, and one listed as the catalog has it changes no tile. Returns the entry's number
- * if it is a photo left without details.
+ * Adds or updates an entry. A changed file loses its details, as they described what it held
+ * before. Returns the entry's number if it is a photo left without details.
  */
 function listEntry(db: CatalogDatabase, library: number, entry: PhotoEntry, effects: WriteEffects) {
   const row = saveEntry(db, library, entry);
-  if (row.changed) {
-    effects.folders.add(entry.parentId);
-    if (row.kind === KIND_CODES.directory) {
-      // A folder listed for the first time starts with a tile of its own.
-      effects.folders.add(entry.id);
-      effects.subfolders.add(entry.parentId);
-    } else {
-      // Reads list only what is new or changed, so a cover listed has a new thumbnail.
-      effects.rewritten.add(row.entry);
-    }
+  if (row.outcome !== 'unchanged') {
+    noteListed(entry, row, effects);
   }
   return row.kind === KIND_CODES.image && row.exifRead === 0 ? row.entry : undefined;
+}
+
+/** Notes what an entry a save added or changed changes in the tree. */
+function noteListed(entry: PhotoEntry, row: SavedEntry, effects: WriteEffects) {
+  effects.folders.add(entry.parentId);
+  if (row.kind !== KIND_CODES.directory) {
+    // Reads list only what is new or changed, so a cover listed has a new thumbnail.
+    effects.rewritten.add(row.entry);
+    return;
+  }
+  // A new folder starts with a tile of its own, and a changed one has its tile worked out again.
+  effects.folders.add(entry.id);
+  // Only a new folder changes its parent's subfolders. Listing them again for a change of times
+  // took 17 ms for a folder of 1,441 subfolders, and a walk changes most folders' times.
+  if (row.outcome === 'added') {
+    effects.subfolders.add(entry.parentId);
+  }
 }
 
 /** Stores what was read from photos' files. */

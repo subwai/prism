@@ -6,6 +6,7 @@ import { photosTagged } from '#repositories/entry-tags';
 import { folderReadMs, folderTimes, isIndexed } from '#repositories/indexed-folders';
 import { fullReads } from '#repositories/libraries';
 import { detailsQueue, nextUnread } from '#services/details/details-queue';
+import { listSubfolders } from '#services/tree/tree-listing';
 import type { CatalogWrite } from '#services/writes/write-catalog';
 import { expect, test } from 'vitest';
 
@@ -233,4 +234,25 @@ test('a write tells of the folders whose subfolders it added or removed, apart f
   expect(photo).toMatchObject({ folders: [], tiles: ['Trips/Beach', 'Trips', '.'] });
   expect(catalog.write([{ ids: ['Trips/Beach/a.jpg'], kind: 'remove' }]).folders).toEqual([]);
   expect(catalog.write([{ ids: ['Trips/Beach'], kind: 'remove' }]).folders).toEqual(['Trips']);
+});
+
+test("a folder whose times changed leaves its parent's subfolders as they were", () => {
+  const catalog = openCatalog();
+  catalog.write([{ entries: [entry('Trips'), entry('Trips/Beach')], kind: 'list' }]);
+  const touched = entry('Trips/Beach', { metadata: changedAt(2000) });
+  const result = catalog.write([{ entries: [touched], kind: 'list' }]);
+  expect(result).toMatchObject({ changed: true, folders: [] });
+});
+
+test("a folder renamed on disk lists its parent's subfolders again, in name order", () => {
+  const catalog = openCatalog();
+  catalog.write([{ entries: [entry('Trips'), entry('Trips/b'), entry('Trips/c')], kind: 'list' }]);
+  // A read finds the renamed folder as a new one, and the old name gone.
+  const renamed = catalog.write([
+    { entries: [entry('Trips/a')], kind: 'list' },
+    { ids: ['Trips/c'], kind: 'remove' },
+  ]);
+  expect(renamed.folders).toEqual(['Trips']);
+  const [, siblings] = listSubfolders(catalog.db, catalog.library, ['Trips']).folders[0] ?? [];
+  expect(siblings?.map(([id]) => id)).toEqual(['Trips/a', 'Trips/b']);
 });

@@ -6,7 +6,7 @@ import {
   foldersIn,
 } from '#repositories/entries/folder-contents';
 import { coverFiles, type StoredSummary } from '#repositories/entries/folder-summaries';
-import { indexedFolderIds, isIndexed } from '#repositories/indexed-folders';
+import { isIndexed } from '#repositories/indexed-folders';
 import { librarySummary } from '#repositories/libraries';
 import {
   hasStoredTreeListing,
@@ -27,7 +27,6 @@ import {
 
 /**
  * Builds the tree listing of `rows`, folders of `library`, with the library's own folder's tile.
- * `isRead` says whether each folder was read to the end.
  *
  * A folder with no photos of its own shows the covers of a subfolder, so the same set of covers
  * often appears on several folders. Each set goes into `covers` once, and a tile points at it.
@@ -38,7 +37,6 @@ function buildTreeListing(
   db: CatalogDatabase,
   library: number,
   rows: FolderRow[],
-  isRead: (id: string) => boolean,
 ): SerializedTreeListing {
   const root = librarySummary(db, library);
   const shown = new Set([
@@ -75,9 +73,9 @@ function buildTreeListing(
     return packTile({ coversAt: setOf(summary.covers), hasEntries, hasSubfolders, read });
   }
   const folders = new Map<string, TreeFolder[]>();
-  for (const { id, parentId, name, summary } of rows) {
+  for (const { id, parentId, name, read, summary } of rows) {
     const siblings = folders.get(parentId) ?? [];
-    siblings.push([id, name, tileOf(summary, isRead(id))]);
+    siblings.push([id, name, tileOf(summary, read)]);
     folders.set(parentId, siblings);
   }
   // Worked out before `covers` is returned, because it may add the library's own folder's set.
@@ -87,8 +85,7 @@ function buildTreeListing(
 
 /** Every folder of `library`, for the sidebar's tree, with each folder's tile. */
 export function listWholeTree(db: CatalogDatabase, library: number): SerializedTreeListing {
-  const read = new Set(indexedFolderIds(db, library));
-  return buildTreeListing(db, library, everyFolder(db, library), (id) => read.has(id));
+  return buildTreeListing(db, library, everyFolder(db, library));
 }
 
 /** The folders directly inside each of `parentIds`, for the sidebar's tree. */
@@ -98,7 +95,7 @@ export function listSubfolders(
   parentIds: string[],
 ): SerializedTreeListing {
   const rows = parentIds.flatMap((id) => foldersIn(db, library, id));
-  return buildTreeListing(db, library, rows, (id) => isIndexed(db, library, id));
+  return buildTreeListing(db, library, rows);
 }
 
 /**
@@ -111,7 +108,7 @@ export function listFoldersById(
   folderIds: string[],
 ): SerializedTreeListing {
   const rows = foldersAt(db, library, folderIds);
-  return buildTreeListing(db, library, rows, (id) => isIndexed(db, library, id));
+  return buildTreeListing(db, library, rows);
 }
 
 /**

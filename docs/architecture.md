@@ -136,7 +136,10 @@ reads the disk. Three things tell the window which folders' subfolders changed:
 - the indexer, when it finds a folder with other subfolders than the catalog had;
 - the catalog, when a write added folders to a folder or removed them, once its rows are
   committed, since the catalog's reader sees nothing before. These come in a batch every quarter
-  of a second, in the library update's folders;
+  of a second, in the library update's folders. A folder whose row only changed, such as its
+  times during a walk, keeps its place, so its parent's list is not read again: that list took
+  17 ms for a folder of 1,441 subfolders and 85 ms for one of 7,390, and a walk changes most
+  folders' times;
 - changes on disk and renames, once the catalog has them.
 
 The window then reads those folders' subfolders again from the catalog and replaces each list
@@ -144,7 +147,8 @@ whole, dropping what it knew inside a folder that went. Separately, the catalog 
 whose tiles a write changed, or that it marked read, in the library update's tiles. The window
 reads those again by ID and puts them in place of those it knew. So a library's first read, as
 covers pass up, reads only the folders that changed, not every subfolder of the folders holding
-them.
+them. Each folder's row says whether it was read to the end, worked out in the same query as the
+rows rather than asked once per folder, which took half of a list's time.
 
 The tree is the window's one source of folders: the library layout's and the gallery's loaders,
 and the previews, find the folders from the root down to the open one in it, so a launch shows
