@@ -5,9 +5,13 @@ import { mediaOf } from '#data/urls';
 import { useKnownFolders, useLibrary } from '#hooks/use-library';
 import { useViewParams } from '#hooks/use-view-params';
 import type { ViewSpec } from '@prism/shared';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import { Suspense } from 'react';
 
-/** A folder's cover on its own, found among the covers its tile chose it from. */
+/**
+ * A folder's cover on its own. The folder's tile names its covers only by what finds their
+ * thumbnails, so the whole photo, with its details and rating, is read by its ID.
+ */
 function CoverPeek({
   folderId,
   coverId,
@@ -19,7 +23,7 @@ function CoverPeek({
 }) {
   const library = useLibrary();
   const folder = folderAt(useKnownFolders(library).tree, folderId);
-  const cover = folder?.summary?.covers.find((entry) => entry.id === coverId);
+  const { data: cover } = useSuspenseQuery(library.entryQuery(coverId));
   return cover && folder ? (
     <PhotoPeek
       browsing={{ count: 1, index: 0 }}
@@ -52,7 +56,11 @@ export function Preview({
     return null;
   }
   if (cover !== null) {
-    return <CoverPeek folderId={cover} coverId={preview} onClose={closePreview} />;
+    return (
+      <Suspense fallback={null}>
+        <CoverPeek folderId={cover} coverId={preview} onClose={closePreview} />
+      </Suspense>
+    );
   }
   const trail = trailIn(library.root, known, preview);
   const folder = trail?.at(-1);

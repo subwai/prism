@@ -1,7 +1,12 @@
 import { type PendingEdits, shownEntry } from '#data/edits/pending-edits';
 import type { LibrarySession } from '#data/session/library-session';
 import type { KnownFolders } from '#data/tree/trails';
-import { cachedThumbnailURL, type PhotoEntry, type ThumbnailResult } from '@prism/shared';
+import {
+  cachedThumbnailURL,
+  type FolderCover,
+  type PhotoEntry,
+  type ThumbnailResult,
+} from '@prism/shared';
 import { createContext, useContext, useSyncExternalStore } from 'react';
 
 export const LibraryContext = createContext<LibrarySession | null>(null);
@@ -14,7 +19,7 @@ export function useLibrary() {
 }
 
 /** Where `entry`'s thumbnail is if it is cached, which changes as a refresh reads them again. */
-export function useCachedThumbnail(entry: PhotoEntry) {
+export function useCachedThumbnail(entry: PhotoEntry | FolderCover) {
   const library = useLibrary();
   const { media } = library;
   const generation = useSyncExternalStore(media.subscribe, media.getGeneration);

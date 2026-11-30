@@ -1,3 +1,5 @@
+import type { FolderCover } from '#folders';
+
 /**
  * A compact format for the sidebar's folder tree. It uses tuples, arrays of a fixed length whose
  * places stand for fields, rather than objects with named fields, because a library can have
@@ -5,8 +7,8 @@
  */
 
 /**
- * What a folder's cover needs to find its thumbnail in the cache. `inode`, the file's number on
- * its disk, is `null` when the catalog does not know it, as in `PhotoMetadata`.
+ * A `FolderCover` packed as a tuple. `inode`, the file's number on its disk, is `null` when the
+ * catalog does not know it.
  */
 export type TreeFolderCover = [
   id: string,
@@ -29,18 +31,18 @@ export type TreeFolderTile =
 /** Where a tile's covers start in the listing's `covers` when it has none. */
 export const NO_COVERS = -1;
 
-/** A cover's fields, as `packCover` packs them. */
-export interface CoverFields {
-  id: string;
-  kind: 'image' | 'video';
-  size: number;
-  modifiedMs: number;
-  inode: string | null;
+/** Packs a cover into the listing's tuple. `unpackCover` turns it back. */
+export function packCover({ id, kind, metadata }: FolderCover): TreeFolderCover {
+  return [id, kind, metadata.size, metadata.modifiedMs, metadata.inode ?? null];
 }
 
-/** Packs a cover into the listing's tuple. */
-export function packCover({ id, kind, size, modifiedMs, inode }: CoverFields): TreeFolderCover {
-  return [id, kind, size, modifiedMs, inode];
+/** The cover `packCover` packed into `cover`. */
+function unpackCover([id, kind, size, modifiedMs, inode]: TreeFolderCover): FolderCover {
+  const metadata: FolderCover['metadata'] = { modifiedMs, size };
+  if (inode !== null) {
+    metadata.inode = inode;
+  }
+  return { id, kind, metadata };
 }
 
 /** A tile's fields, as `packTile` packs them. */
@@ -68,11 +70,12 @@ export function writeCoverSet(set: TreeFolderCover[]): string {
 }
 
 /** The set of covers that starts at `at` in the listing's `covers`. */
-export function readCoverSet(covers: string, at: number): TreeFolderCover[] {
+export function readCoverSet(covers: string, at: number): FolderCover[] {
   if (at === NO_COVERS) {
     return [];
   }
-  return JSON.parse(covers.slice(at, covers.indexOf('\n', at))) as TreeFolderCover[];
+  const set = JSON.parse(covers.slice(at, covers.indexOf('\n', at))) as TreeFolderCover[];
+  return set.map((cover) => unpackCover(cover));
 }
 
 /** One folder in the tree, listed under the folder that holds it. */

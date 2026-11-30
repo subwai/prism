@@ -16,7 +16,7 @@ test("a large library's tree listing is applied without parsing its covers, then
   parse.mockClear();
   const [first, second] = subfoldersIn(tree, '.');
   expect(first?.summary?.covers).toHaveLength(0);
-  expect(second?.summary?.covers.map((cover) => cover.name)).toEqual([
+  expect(second?.summary?.covers.map((cover) => cover.id.split('/').at(-1))).toEqual([
     'DSC_000004 edited.JPG',
     'DSC_000005 edited.JPG',
     'DSC_000006 edited.JPG',

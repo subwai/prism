@@ -47,6 +47,19 @@ describe('folder cover preview', () => {
     await userEvent.keyboard('{Shift>}[Space]{/Shift}');
     await expect.element(sheet).not.toBeInTheDocument();
   });
+
+  test("shows the whole photo, read by its ID, as a folder's tile keeps only what finds a cover's thumbnail", async () => {
+    const api = nestedFolder();
+    const listed = api.getEntry.getMockImplementation();
+    api.getEntry.mockImplementation(async (id) => {
+      const entry = await listed?.(id);
+      return entry ? { ...entry, exif: { camera: 'Test Camera' } } : null;
+    });
+    const { screen } = await openNestedFolder(api);
+    await userEvent.keyboard('{Shift>}[Space]{/Shift}');
+    const sheet = screen.getByRole('dialog', { name: /^[ab]\.jpg$/u });
+    await expect.element(sheet.getByText(/^Cover of Trips.*Test Camera/u)).toBeVisible();
+  });
 });
 
 describe('folder preview', () => {

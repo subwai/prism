@@ -242,7 +242,8 @@ rating or name replaces the one before, and only the latest settles or drops it,
 pressed in a row end on the last whatever order their answers come in. A rating's answer shows
 until what held the entry (views' pages, folders' contents and folders' covers) is read again
 from the catalog, which has the rating before the worker answers; then the edit goes, and the
-rows show it themselves.
+rows show it themselves. A folder's covers carry no rating, so a cover's preview reads its
+photo by ID, as a query that a rating reads again too.
 
 A rename changes the entry's ID, as IDs are paths, so the window keeps the renames done in this
 session, old IDs to new ones and new names. A row read before the rename keeps its old ID, and
@@ -347,7 +348,12 @@ A folder's tile, in the grid, the filmstrip or the tree, shows what its row says
 holds anything, whether any of it is a folder, and up to four photos and videos as its cover,
 the next whenever one has no thumbnail. The catalog keeps them on the folder's row
 ([Catalog](#catalog)), so a row carries everything its tile needs and a tile never makes a
-second call.
+second call. A cover is only what finds its thumbnail: its ID, kind, size, modified time and
+inode, the same in views' rows as in the tree listing. Covers that were whole photos, with their
+details, made a 256-row page of folders 240–330 KB, nearly three times a page of photos, and
+copying it across the processes took longer than reading it. Without them it is 170–210 KB, most
+of it the covers' IDs, which are paths. A cover's preview reads the whole photo by its ID
+instead.
 
 A folder whose row may not say all of it has the worker read it in the background while it is on
 show. That is a folder the catalog has not read, or one with no photos of its own but folders
@@ -1115,7 +1121,7 @@ is for, the rules each keeps, and where new code goes.
 #### Folders' tiles in the catalog
 
 A tile keeps the covers' numbers rather than copies, so a read looks the covers up by key, with
-their files and ratings as they are now. A folder with no photos or videos of its own borrows the
+their files as they are now. A folder with no photos or videos of its own borrows the
 covers of its first folder by name that has any, own or borrowed. One function makes that choice,
 and everything that needs it calls it.
 

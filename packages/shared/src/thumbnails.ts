@@ -1,3 +1,4 @@
+import type { FolderCover } from '#folders';
 import type { PhotoEntry } from '#photos';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
@@ -14,7 +15,11 @@ import type { PhotoEntry } from '#photos';
  * The URL changes when the file does, and when `generation` goes up, which a refresh does so
  * the window loads every thumbnail again.
  */
-export function cachedThumbnailURL(session: string, entry: PhotoEntry, generation = 0): string {
+export function cachedThumbnailURL(
+  session: string,
+  entry: PhotoEntry | FolderCover,
+  generation = 0,
+): string {
   const { metadata } = entry;
   const query = new URLSearchParams({ generation: String(generation) });
   if (metadata) {

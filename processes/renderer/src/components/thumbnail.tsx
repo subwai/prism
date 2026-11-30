@@ -3,17 +3,18 @@ import { mayTileChange } from '#data/tree/folder-summary';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
 import { useRating } from '#hooks/use-rating';
 import { cn, MediaCaption, RatingBadge } from '@prism/design-system';
-import type { FolderSummary, PhotoEntry } from '@prism/shared';
+import type { FolderCover, FolderSummary, PhotoEntry } from '@prism/shared';
 import { File, Film, Folder, Image, ImageOff, Video } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
 interface ThumbnailImageProps {
-  entry: PhotoEntry;
+  /** A photo or video, or one of a folder's covers. */
+  entry: PhotoEntry | FolderCover;
   iconSize: number;
   /** Whether the tile is on screen, which a thumbnail not cached yet waits for to be made. */
   visible: boolean;
   /** Shown in turn instead, while this one has no thumbnail, as a folder's other covers. */
-  fallbacks?: PhotoEntry[];
+  fallbacks?: FolderCover[];
   placeholder?: ReactNode;
 }
 
@@ -180,7 +181,7 @@ function FolderCoverContents({
  * yet, as for a folder not read or with no photos of its own. While such a tile is on screen,
  * the worker reads the folder in the background, and the cover shows once the row is read again.
  */
-function FolderCover({
+function FolderThumbnail({
   entry,
   compact,
   visible,
@@ -230,7 +231,9 @@ export function Thumbnail({
           : 'aspect-square',
       )}
     >
-      {folder && <FolderCover key={entry.id} entry={entry} compact={compact} visible={visible} />}
+      {folder && (
+        <FolderThumbnail key={entry.id} entry={entry} compact={compact} visible={visible} />
+      )}
       {!folder && (
         <ThumbnailImage
           key={entry.id}
