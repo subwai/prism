@@ -21,8 +21,9 @@ import type { ViewFacets, ViewSpec, ViewState } from '#views';
 import type { Debugger } from 'obug';
 
 /**
- * What the window asks the library's worker directly, over the message port the main process
- * hands it when the library opens. The worker checks every argument.
+ * What the window's page asks the library's worker directly, over the message port the main
+ * process hands it, through the preload, when the library opens. The page may send anything, so
+ * the worker checks every message and every argument.
  */
 export interface PhotoWorkerAPI {
   getFolderState: (directoryId: string) => Promise<FolderState>;

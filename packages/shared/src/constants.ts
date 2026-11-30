@@ -8,6 +8,11 @@ export const COMMAND_CHANNEL = 'app:command';
 export const DEBUG_ARGUMENT = '--prism-debug=';
 /** Passed to the window when the app runs unpackaged, as in development and in the tests. */
 export const DEVELOPMENT_ARGUMENT = '--prism-development';
+/**
+ * The command-line argument that tells the preload the origin of the app's own pages, as in
+ * `--prism-renderer-origin=app://app`. It hands the library worker's port only to that origin.
+ */
+export const RENDERER_ORIGIN_ARGUMENT = '--prism-renderer-origin=';
 
 export const APPEARANCE_CHANNELS = {
   accentColor: 'appearance:accent-color',

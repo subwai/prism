@@ -15,6 +15,7 @@ import path from 'node:path';
 import {
   array,
   boolean,
+  check as checkThat,
   type GenericSchema,
   type InferOutput,
   maxLength,
@@ -55,6 +56,26 @@ const ID = pipe(
   maxLength(MAX_ID_LENGTH, 'Expected a nonempty string.'),
 );
 
+const NOT_IN_LIBRARY = 'Expected an entry inside the library.';
+
+/**
+ * Whether `id` names a place inside the library, as every entry's ID does: `.` for the library's
+ * folder, or a path inside it, written as `path.normalize` writes it. Reading a folder joins its
+ * ID to the library's path, so an ID such as `../other` would read a folder outside it.
+ */
+function isInsideLibrary(id: string): boolean {
+  return (
+    id === '.' ||
+    (!path.isAbsolute(id) &&
+      path.normalize(id) === id &&
+      id !== '..' &&
+      !id.startsWith(`..${path.sep}`))
+  );
+}
+
+/** The ID of an entry or folder the window sent, which must be inside the library. */
+const ENTRY_ID = pipe(ID, checkThat(isInsideLibrary, NOT_IN_LIBRARY));
+
 const FLAG = boolean(INVALID_VIEW);
 
 /** The values a view's filter chooses of one field. */
@@ -78,7 +99,7 @@ const RATING: GenericSchema<unknown, Rating | null> = nullable(
 const VIEW_SPEC: GenericSchema<unknown, ViewSpec> = object(
   {
     descending: FLAG,
-    directoryId: ID,
+    directoryId: ENTRY_ID,
     filter: object(
       {
         camera: FILTER_VALUES,
@@ -132,7 +153,7 @@ const OPENED_FOLDERS: GenericSchema<unknown, OpenedFolders> = pipe(
 
 /** Folders the tree asks about at once, or none for every folder. */
 const FOLDER_IDS = pipe(
-  array(ID),
+  array(ENTRY_ID),
   maxLength(MAX_OPENED_FOLDERS, `Ask about at most ${MAX_OPENED_FOLDERS} folders.`),
 );
 
@@ -153,10 +174,13 @@ const VISIBLE_ROWS = object({ end: COUNT, start: COUNT, viewId: ID }, INVALID_SC
 const SCREEN_CONTENTS: GenericSchema<unknown, ScreenContents> = object(
   {
     foldersToRead: pipe(
-      array(ID, INVALID_SCREEN_CONTENTS),
+      array(ENTRY_ID, INVALID_SCREEN_CONTENTS),
       maxLength(MAX_SHOWN, INVALID_SCREEN_CONTENTS),
     ),
-    shown: pipe(array(ID, INVALID_SCREEN_CONTENTS), maxLength(MAX_SHOWN, INVALID_SCREEN_CONTENTS)),
+    shown: pipe(
+      array(ENTRY_ID, INVALID_SCREEN_CONTENTS),
+      maxLength(MAX_SHOWN, INVALID_SCREEN_CONTENTS),
+    ),
     views: pipe(
       array(VISIBLE_ROWS, INVALID_SCREEN_CONTENTS),
       maxLength(MAX_SCREEN_VIEWS, INVALID_SCREEN_CONTENTS),
@@ -179,6 +203,11 @@ function check<Schema extends GenericSchema>(
 /** Checks an ID or name the window sent, which may be anything. */
 export function requireString(value: unknown): asserts value is string {
   check(ID, value);
+}
+
+/** Checks the ID of an entry or folder the window sent, which must be inside the library. */
+export function requireEntryId(value: unknown): asserts value is string {
+  check(ENTRY_ID, value);
 }
 
 export function requireBoolean(value: unknown): asserts value is boolean {

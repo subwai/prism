@@ -1,4 +1,4 @@
-import { requireString, resolveIn } from '#photos/validate';
+import { requireEntryId, requireString, resolveIn } from '#photos/validate';
 import type { PathChange } from '#photos/worker/changes/describe-changes';
 import { LibraryChanges } from '#photos/worker/changes/library-changes';
 import {
@@ -147,7 +147,7 @@ export class PhotoLibrary {
    * as shown, so it is noted as shown and the watcher reports a change to it.
    */
   async listedFile(entryId: string): Promise<ListedFile | null> {
-    requireString(entryId);
+    requireEntryId(entryId);
     this.signal.throwIfAborted();
     const [known] = await this.catalog.call('catalogEntriesAt', [entryId]);
     if (!known || !mediaKind(entryId) || known.kind === 'directory') {
@@ -171,7 +171,7 @@ export class PhotoLibrary {
    * without its entries. Unless this session read it or failed to, it is read in the background.
    */
   async folderState(directoryId: string): Promise<FolderState> {
-    requireString(directoryId);
+    requireEntryId(directoryId);
     this.signal.throwIfAborted();
     const failed = this.indexer.failedRead(directoryId);
     // It is read again once forgotten, or by a view.
@@ -184,7 +184,7 @@ export class PhotoLibrary {
 
   /** The entry at `entryId` as the catalog last listed it, with its rating, or `null`. */
   listedEntry(entryId: string): Promise<PhotoEntry | null> {
-    requireString(entryId);
+    requireEntryId(entryId);
     this.signal.throwIfAborted();
     return this.catalog.call('entryAt', entryId);
   }

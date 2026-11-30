@@ -1,4 +1,4 @@
-import { requireFolderIds, requireScreenContents, requireString } from '#photos/validate';
+import { requireEntryId, requireFolderIds, requireScreenContents } from '#photos/validate';
 import { rateEntry } from '#photos/worker/edits/rating';
 import { renameEntry } from '#photos/worker/edits/rename';
 import type { PhotoLibrary } from '#photos/worker/library/library';
@@ -89,7 +89,7 @@ export class WorkerBackend implements PhotoBackend {
 
   /** The key of the entry's thumbnail if it is cached; see `findCachedThumbnail`. */
   async cachedThumbnail(entryId: string): Promise<string | null> {
-    requireString(entryId);
+    requireEntryId(entryId);
     return await findCachedThumbnail(this.#library, this.#cache, entryId);
   }
 
@@ -103,7 +103,7 @@ export class WorkerBackend implements PhotoBackend {
     ) {
       throw new Error('Invalid video still image.');
     }
-    requireString(stillImage.entryId);
+    requireEntryId(stillImage.entryId);
     return await storeVideoStillImage(this.#library, this.#cache, stillImage);
   }
 

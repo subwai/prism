@@ -1,8 +1,9 @@
 # @prism/renderer
 
 The window: the React app that shows a library. It is a React Router app in SPA mode, built
-with Vite, and it reaches the rest of Prism only through `globalThis.app`, which the
-[preload](../preload/README.md) gives it. It has no access to Node, Electron or the disk. How
+with Vite, and it reaches the rest of Prism only through `globalThis.app`. The client entry puts
+that together from what the [preload](../preload/README.md) gives it from the main process and the
+page's own calls to the open library's worker, over the port the preload hands it. It has no access to Node, Electron or the disk. How
 it fits into the app is in [docs/architecture.md](../../docs/architecture.md).
 
 ## Layout
@@ -18,7 +19,9 @@ it fits into the app is in [docs/architecture.md](../../docs/architecture.md).
 
 ### Components and data
 
-A library's session lives in `data/session/`, one per open folder. It owns the folder's query
+The page's connection to the library's worker lives in `data/library-worker/`: taking the port
+the preload hands over, calling the worker, and passing on what it sends unasked. A library's
+session lives in `data/session/`, one per open folder. It owns the folder's query
 cache, its views, its tree and its media cache, apart from React and routing, so it is easy to
 test and outlives any one screen. The other folders in `data/` hold the parts a session is made
 of, and the few stores that belong to the window rather than a folder, such as what the main
@@ -55,5 +58,5 @@ rules:
 
 Logic in `data/` gets unit tests (`*.test.ts`). What a component shows gets a component test
 (`*.test.tsx`), which renders it in Chromium inside a library with a fake `globalThis.app`, using
-the helpers in `components/__tests__/`. Each folder keeps its tests in its own `__tests__/`. See
+the helpers in `components/__tests__/`. That fake is the one way to fake the library's worker. Each folder keeps its tests in its own `__tests__/`. See
 AGENTS.md's [Tests](../../AGENTS.md#tests) for when to write which.

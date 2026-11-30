@@ -1,11 +1,16 @@
-import { isRendererURL, rendererURL } from '#renderer-url';
+import { isRendererURL, rendererOrigin, rendererURL } from '#renderer-url';
 import { MAC_BACKGROUND, WINDOW_BACKGROUND } from '#window/background';
 import { watchFullScreen } from '#window/full-screen';
 import { keepWindowState, savedWindowState } from '#window/saved-state';
 // Packaged builds take their icon from electron-builder, and development runs on macOS from a
 // Prism-named copy of Electron.app; elsewhere they run inside the stock Electron.
 import icon from '@prism/brand/icon.png?asset';
-import { APP_NAME, DEBUG_ARGUMENT, DEVELOPMENT_ARGUMENT } from '@prism/shared';
+import {
+  APP_NAME,
+  DEBUG_ARGUMENT,
+  DEVELOPMENT_ARGUMENT,
+  RENDERER_ORIGIN_ARGUMENT,
+} from '@prism/shared';
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, nativeTheme } from 'electron';
 import path from 'node:path';
 
@@ -24,12 +29,13 @@ const MAC_FRAME = {
 } as const satisfies BrowserWindowConstructorOptions;
 
 /**
- * The window's arguments: whether it runs unpackaged, and the logs `DEBUG` turns on, which the
- * sandbox keeps it from reading itself.
+ * The window's arguments: the origin of the app's own pages, whether it runs unpackaged, and the
+ * logs `DEBUG` turns on, which the sandbox keeps it from reading itself.
  */
 function windowArguments() {
   const debug = process.env.DEBUG;
   return [
+    `${RENDERER_ORIGIN_ARGUMENT}${rendererOrigin()}`,
     ...(app.isPackaged ? [] : [DEVELOPMENT_ARGUMENT]),
     ...(debug ? [`${DEBUG_ARGUMENT}${debug}`] : []),
   ];

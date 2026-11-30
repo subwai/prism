@@ -6,9 +6,18 @@ export {
   DEVELOPMENT_ARGUMENT,
   FULL_SCREEN_CHANNELS,
   KEYBINDING_CHANNELS,
+  RENDERER_ORIGIN_ARGUMENT,
   UPDATE_CHANNELS,
 } from '#constants';
-export type { AppAPI, KeybindingsState, UpdateNotice } from '#api';
+export { WORKER_PORT_HANDOFF } from '#api';
+export type {
+  AppAPI,
+  KeybindingsState,
+  MainProcessAPI,
+  PhotosMainAPI,
+  UpdateNotice,
+  WorkerPortHandoff,
+} from '#api';
 export { debug, enableDebug } from '#debug';
 export { errorMessage } from '#errors';
 export { cachedThumbnailURL } from '#thumbnails';

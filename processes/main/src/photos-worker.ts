@@ -7,15 +7,9 @@ import { activityReports } from '#photos/worker/messages/activity-reports';
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { folderChangeReports } from '#photos/worker/messages/folder-change-reports';
 import { readStillImage, receiveStillImage } from '#photos/worker/messages/still-images';
+import { answerWindowCall } from '#photos/worker/messages/window-calls';
 import { Catalog, prepareIndex, prepareRatings } from '@prism/catalog';
-import {
-  debug,
-  serve,
-  WINDOW_METHODS,
-  type WorkerEvent,
-  type WorkerRequest,
-  type WorkerResponse,
-} from '@prism/shared';
+import { debug, serve, type WorkerEvent, type WorkerRequest } from '@prism/shared';
 import type { MessagePortMain } from 'electron';
 import path from 'node:path';
 
@@ -97,23 +91,28 @@ library.onDetailsForgotten(() =>
   port.postMessage({ kind: 'detailsForgotten' } satisfies WorkerMessage),
 );
 
-/** Answers `request` on `target`; `allowed` limits which methods it may call. */
-async function respond(
-  request: WorkerRequest,
-  target: { postMessage: (message: WorkerResponse) => void },
-  allowed?: ReadonlySet<string>,
-): Promise<void> {
+/** Answers the main process's `request`. */
+async function respond(request: WorkerRequest): Promise<void> {
   // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-  target.postMessage(await serve(backend, request, allowed));
+  port.postMessage(await serve(backend, request));
 }
 
-/** The window calls this worker directly over `window`, without the main process. */
+/** Answers what the window sent over `window`, if it is a call; see `answerWindowCall`. */
+async function respondToWindow(window: MessagePortMain, message: unknown): Promise<void> {
+  const response = await answerWindowCall(backend, message);
+  if (response) {
+    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
+    window.postMessage(response);
+  }
+}
+
+/** The window's page calls this worker directly over `window`, without the main process. */
 function connect(window: MessagePortMain) {
   windows.add(window);
   // A window is only sent changes, so it is sent what is under way when it connects.
   // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
   window.postMessage({ activity: activity.last(), kind: 'activity' } satisfies WorkerEvent);
-  window.on('message', (event) => respond(event.data as WorkerRequest, window, WINDOW_METHODS));
+  window.on('message', (event) => respondToWindow(window, event.data));
   window.on('close', () => windows.delete(window));
   window.start();
 }
@@ -122,7 +121,7 @@ port.on('message', (event) => {
   const message = event.data as MainMessage;
   switch (message.kind) {
     case 'call': {
-      respond(message.request, port);
+      respond(message.request);
       break;
     }
     case 'stillImageResponse': {

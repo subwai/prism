@@ -1,3 +1,8 @@
 {
-  "extends": "@prism/typescript-configs/tsconfig.node.json"
+  "extends": "@prism/typescript-configs/tsconfig.node.json",
+  "compilerOptions": {
+    // The preload runs in the window, which has the DOM too: it hands the page a port with
+    // `window.postMessage`.
+    "lib": ["ES2024", "DOM"]
+  }
 }
