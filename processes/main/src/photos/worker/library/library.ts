@@ -12,7 +12,6 @@ import { lookAtMediaFile } from '#photos/worker/disk/media-file';
 import { createShareCheck, Share } from '#photos/worker/disk/share/share';
 import type { FolderRead } from '#photos/worker/indexer/index-run';
 import { Indexer } from '#photos/worker/indexer/indexer';
-import { libraryChecks } from '#photos/worker/indexer/library-checks';
 import { libraryActivity } from '#photos/worker/library/activity';
 import { IN_MEMORY, type LibraryOptions } from '#photos/worker/library/library-options';
 import { readTile } from '#photos/worker/on-screen/read-tile';
@@ -50,7 +49,7 @@ export class PhotoLibrary {
   readonly views: LibraryViews;
   /** Orders every disk read, the library's and the window's; waits while the share is offline. */
   readonly scheduler = new Scheduler(this.signal, (error) => this.share.failedOffline(error));
-  /** Each launch's check of every folder, and full reads of every folder; see `libraryChecks`. */
+  /** Each launch's check of every folder, and full reads of every folder; see `LibraryWalker`. */
   readonly checkEveryFolder: () => Promise<unknown>;
   readonly readEveryFolder: () => Promise<void>;
   /** What the library is busy with, which the status bar shows; see `libraryActivity`. */
@@ -74,9 +73,9 @@ export class PhotoLibrary {
     this.indexer = new Indexer({ catalog, now, resolve, root, scheduler, share, signal });
     const { indexer, shownFiles } = this;
     this.views = new LibraryViews({ catalog, indexer, root, scheduler, share, signal });
-    const checks = libraryChecks({ catalog, indexer, now, scheduler, signal });
-    this.checkEveryFolder = checks.checkEveryFolder;
-    this.readEveryFolder = checks.readEveryFolder;
+    const { walker } = indexer;
+    this.checkEveryFolder = () => walker.checkEveryFolder();
+    this.readEveryFolder = () => walker.readEveryFolder();
     this.changes = new LibraryChanges({
       catalog,
       indexer,
@@ -86,14 +85,13 @@ export class PhotoLibrary {
       signal,
       views: this.views,
     });
-    this.activity = libraryActivity({ catalog, checks, scheduler, share, walks: indexer.walks });
+    this.activity = libraryActivity({ catalog, indexer, scheduler, share });
     this.trashPlans = trashPlans(catalog, this.views);
     // Changes made while the share was offline went unseen, so its return checks every folder.
     share.onChange((state) => {
       scheduler.setPaused('offline', state === 'offline');
       if (state === 'online') {
-        indexer.forget();
-        this.checkEveryFolder().catch(() => null);
+        walker.checkEveryFolderAgain().catch(() => null);
       }
     });
   }

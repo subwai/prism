@@ -3,6 +3,7 @@ import { FolderSync, type FolderSyncSources } from '#photos/worker/indexer/folde
 import { isUnchanged, wasReadSince } from '#photos/worker/indexer/folder-times';
 import { type FoundAs, walkFolders } from '#photos/worker/indexer/folder-walk';
 import type { FolderRead, IndexOptions, IndexRun } from '#photos/worker/indexer/index-run';
+import { LibraryWalker } from '#photos/worker/indexer/library-walker';
 import { trackWalks } from '#photos/worker/indexer/walks';
 import { foldersWrittenBy } from '#photos/worker/indexer/write-changed-entries';
 import type { CurrentPriority, Scheduler } from '#photos/worker/scheduler/scheduler';
@@ -54,9 +55,24 @@ export class Indexer {
   private readonly folderSync: FolderSync;
   /** How far each walk under way has got, which the status bar shows. */
   readonly walks = trackWalks();
+  /** Walks every folder of the library: each launch's check, full reads, and the share's return. */
+  readonly walker: LibraryWalker;
 
   constructor(private readonly sources: IndexerSources) {
     this.folderSync = new FolderSync(sources, this.states);
+    const { catalog, now, root, scheduler, signal } = sources;
+    const storedTimes = (folderId: string) => this.states.timesOf(folderId);
+    this.walker = new LibraryWalker({
+      catalog,
+      isUnchanged: (folderId, priority) =>
+        isUnchanged({ root, scheduler, storedTimes }, folderId, priority),
+      now,
+      read: (folderId, resolving, priority) => this.scheduleRead(folderId, resolving, priority),
+      scheduler,
+      signal,
+      states: this.states,
+      walks: this.walks,
+    });
     // A folder whose rows did not reach the catalog is read again when next asked for.
     sources.catalog.onWriteFailed((writes) => this.forget(foldersWrittenBy(writes)));
   }

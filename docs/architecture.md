@@ -837,7 +837,8 @@ hint's title says the catalog is up to date only after a check that looked at ev
 Walks overlap: a view's walk reads folders the launch's check of every folder walks too, and each
 counts them. So the walks' counts are not added, which would count a folder once per walk and could
 show twice the library; the largest walk, the library's check while one runs, holds the others'
-folders. The library runs one pass over every folder at a time (see [Full reads](#full-reads)).
+folders. The library's walker makes one pass over every folder at a time (see
+[The indexer](#the-indexer)).
 
 #### Counting photos' details
 
@@ -1205,6 +1206,23 @@ closes. That walk and every view's read their own folder in full, as it is on sh
 folders inside it only those that changed. A refresh, a full read and a folder the watcher saw
 come read every folder in full.
 
+The library's own passes over every folder, each launch's check, full reads and the share's
+return, are one **walker** per library, not walks of their own:
+
+- What the indexer knows of each folder this session is one record per folder, never per photo:
+  its state, and the folder times and read time the catalog keeps. A folder is _to check_, _to
+  read_, _checked_ (its times held), _read_ (to the end this session) or _failed_.
+- A pass marks folders due, _to check_ or _to read_, and the walker takes the due ones in turn,
+  shallowest first, 16 at a time through the scheduler, with the library's own folder first and
+  alone. A folder another read got to first is passed over without a call.
+- The walker lists the catalog's folders, with their folder times, once as it starts, and once
+  more each time it runs out, for folders the window's reads wrote meanwhile. A folder a read
+  finds is added as it is found.
+- What the user or the share asks for while it walks changes the pass under way rather than
+  starting another: Read Library Again marks every folder to read, and the share's return marks
+  every folder to check. A read under way of a folder marked again is shared but may miss what
+  changed, so the folder is read once more.
+
 #### Folder times
 
 One `lstat` of each folder compares its modification and change times and its inode with its
@@ -1263,12 +1281,13 @@ which reads every folder of the library in full, those read this session include
   catalog. Noting it changes no row a view shows, so it makes no view again.
 - A start over a week old is too stale to take up, so the read starts afresh.
 - Read Library Again always starts afresh and reads every folder. A launch's check or a full read
-  taken up again that is under way stops, and the new read starts once its walk has, so only one
-  pass walks the share at a time. Both would have left folders unread: the check those whose times
-  didn't move, the taken-up read those read before this launch. Letting them run beside the new
-  read cost the share their reads twice, and the status bar showed the larger walk's count, which
-  fell from 43,431 to 17,050 as the check ended. Stopping them means the count shown belongs to one
-  pass and only goes up, and a call waiting on the check settles once the new read has.
+  taken up again that is under way becomes the new read: the walker marks every folder to read
+  and goes on, so only one pass walks the share at a time. Both would have left folders unread:
+  the check those whose times didn't move, the taken-up read those read before this launch.
+  Letting them run beside the new read cost the share their reads twice, and the status bar showed
+  the larger walk's count, which fell from 43,431 to 17,050 as the check ended. With one walker,
+  the count shown belongs to one pass and only goes up, from nothing as the full read begins, and
+  a call waiting on the check settles once the new read has.
 
 #### What the window sees of the indexer
 
