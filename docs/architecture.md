@@ -1186,6 +1186,11 @@ what differs from what the catalog holds, so reopening a library is a walk of `r
 calls that writes almost nothing, while its views already show it. Views of the same folder share
 one walk, and every walk shares its reads with the others. A folder the window or a tile read
 already read this session is not read again: the walk takes its subfolders from the catalog.
+It does not ask for each skipped folder's subfolders, which came to 3,300 calls a second on the
+window's side of the catalog as a walk skipped a library of 43,000 folders. It lists the folders
+the catalog holds in its scope as it begins, and once more each time it runs out of folders, for
+those other reads wrote meanwhile: one or two lists, and at most one per level of folders when
+another read is reading an empty catalog ahead of it.
 
 Each launch walks the whole library once too, so the catalog catches up with what changed while
 the app was closed, folders gone included; views' reads come first, and it stops as the library
