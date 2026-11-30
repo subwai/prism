@@ -256,7 +256,7 @@ export class WorkerBackend implements PhotoBackend {
     return this.#trash.emptyPrismTrash();
   }
 
-  saveOpenTrashBatches(): Promise<void> {
-    return this.#trash.saveOpenBatches();
+  async saveBeforeQuitting(): Promise<void> {
+    await Promise.all([this.#trash.saveOpenBatches(), this.#library.storeTreeListingNow()]);
   }
 }

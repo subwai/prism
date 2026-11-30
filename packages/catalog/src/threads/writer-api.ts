@@ -59,6 +59,12 @@ export interface CatalogWriterAPI {
    * built now. It is built here rather than on the reader, so the window's reads never wait for it.
    */
   listWholeTree: () => string;
+  /**
+   * Stores the whole tree's listing now if none is stored, rather than once writes go quiet. The
+   * app calls it as it quits: a quit within those seconds of a walk's last write would otherwise
+   * leave the next launch to build the listing, which took 3 s on a cold disk.
+   */
+  storeTreeListingNow: () => void;
 }
 
 /**

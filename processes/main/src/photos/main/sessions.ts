@@ -107,13 +107,13 @@ export function sessionWithId(id: string): Session | undefined {
 }
 
 /**
- * Has each library worker save the records of its runs to Prism's Trash under way, as the app
- * quits, so the Trash shows all they moved; see `saveOpenTrashBatches`. A worker that fails or
- * has not started counts as done.
+ * Has each library worker save what it must before the app quits: the records of its runs to
+ * Prism's Trash under way, so the Trash shows all they moved, and its tree's listing; see
+ * `saveBeforeQuitting`. A worker that fails or has not started counts as done.
  */
-export function saveOpenTrashBatches(): Promise<unknown> {
+export function saveLibrariesBeforeQuitting(): Promise<unknown> {
   return Promise.allSettled(
-    [...sessions.values()].map(({ client }) => client.call('saveOpenTrashBatches')),
+    [...sessions.values()].map(({ client }) => client.call('saveBeforeQuitting')),
   );
 }
 

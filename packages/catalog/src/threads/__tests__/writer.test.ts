@@ -43,6 +43,16 @@ test('the writer makes the tree listing once writes that change it stop for five
   expect(kept()).toBe(true);
 });
 
+test('the writer makes the tree listing at once when asked, as the app quits', () => {
+  const { kept, writer } = openWriter();
+  writer.write([{ entries: [entry('Trips')], kind: 'list' }]);
+  expect(kept()).toBe(false);
+
+  writer.storeTreeListingNow();
+
+  expect(kept()).toBe(true);
+});
+
 test('a writer closed makes no tree listing', () => {
   const { kept, writer } = openWriter();
   writer.write([{ entries: [entry('Trips')], kind: 'list' }]);
