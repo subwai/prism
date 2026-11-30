@@ -1,4 +1,4 @@
-import { type FolderStates, isDue } from '#photos/worker/indexer/folder-states';
+import { type CheckTime, type FolderStates, isDue } from '#photos/worker/indexer/folder-states';
 import type { FolderRead } from '#photos/worker/indexer/index-run';
 import type { WalkLane } from '#photos/worker/indexer/walk-lane';
 import type { CurrentPriority } from '#photos/worker/scheduler/scheduler';
@@ -12,7 +12,6 @@ const READ_AHEAD = 16;
 export interface WalkerSources {
   /** What the indexer knows of each folder. The walker looks at those that are due. */
   states: FolderStates;
-  now: () => number;
   /** Stops the walker, as the library closes. */
   signal: AbortSignal;
   /** Whether `folderId` is on disk as the catalog has it, by one look at its folder times. */
@@ -42,6 +41,8 @@ export interface LaneOwner {
   ended: (complete: boolean, progress: LaneProgress) => void;
   /** Whether it reads every folder in full, which the status bar says. */
   fullRead: boolean;
+  /** When a folder the lane finds unchanged counts as checked; see `CheckTime`. */
+  checkedAt: () => CheckTime;
 }
 
 /** How many folders a lane has looked at, of how many it holds. */
@@ -127,16 +128,20 @@ export class LibraryWalker {
 
   /**
    * Looks at `folderId` as its state says: a folder to check has its times looked at, and is read
-   * if they moved; a folder to read is read. One no longer due is left alone. Returns the read, if
-   * it read the folder.
+   * if they moved, or else counts as checked from `checkedAt`; a folder to read is read. One no
+   * longer due is left alone. Returns the read, if it read the folder.
    */
-  async lookAt(folderId: string, priority: CurrentPriority): Promise<FolderRead | null> {
-    const { now, states } = this.sources;
+  async lookAt(
+    folderId: string,
+    priority: CurrentPriority,
+    checkedAt: CheckTime,
+  ): Promise<FolderRead | null> {
+    const { states } = this.sources;
     if (
       states.stateOf(folderId)?.kind === 'to check' &&
       (await this.sources.isUnchanged(folderId, priority))
     ) {
-      states.markChecked(folderId, now());
+      states.markChecked(folderId, checkedAt);
       return null;
     }
     return isDue(states.stateOf(folderId)) ? this.#read(folderId, priority) : null;
@@ -198,7 +203,7 @@ export class LibraryWalker {
   async #lookInLane({ folderId, lane }: { folderId: string; lane: OpenLane }) {
     let read: FolderRead | null = null;
     try {
-      read = await this.lookAt(folderId, this.#background);
+      read = await this.lookAt(folderId, this.#background, lane.owner.checkedAt());
     } finally {
       lane.underWay -= 1;
       lane.looked += 1;

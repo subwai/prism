@@ -46,7 +46,6 @@ export class Indexer {
     this.walker = new LibraryWalker({
       isUnchanged: (folderId, priority) =>
         isUnchanged({ root, scheduler, storedTimes }, folderId, priority),
-      now,
       read: (folderId, resolving, priority) => this.scheduleRead(folderId, resolving, priority),
       signal,
       states,

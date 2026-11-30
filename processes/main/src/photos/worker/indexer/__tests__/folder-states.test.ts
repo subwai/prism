@@ -32,7 +32,7 @@ test('folders listed are added once, in the state given, with their folder times
 test('a folder to check or to read is due, and one checked, read or failed is not', () => {
   expect(isDue({ kind: 'to check' })).toBe(true);
   expect(isDue({ kind: 'to read' })).toBe(true);
-  expect(isDue({ checkedMs: 1, kind: 'checked' })).toBe(false);
+  expect(isDue({ checkedAt: { ms: 1 }, kind: 'checked' })).toBe(false);
   expect(isDue({ kind: 'read' })).toBe(false);
   expect(isDue({ kind: 'failed', read: FAILED })).toBe(false);
   expect(isDue()).toBe(false);
@@ -40,13 +40,13 @@ test('a folder to check or to read is due, and one checked, read or failed is no
 
 test('a check marks a folder checked, unless it was marked to read or read meanwhile', () => {
   const states = statesOf('Trips', 'Album', 'Kids');
-  states.markChecked('Trips', 5);
-  expect(states.stateOf('Trips')).toEqual({ checkedMs: 5, kind: 'checked' });
+  states.markChecked('Trips', { ms: 5 });
+  expect(states.stateOf('Trips')).toEqual({ checkedAt: { ms: 5 }, kind: 'checked' });
   states.markToRead(['Album']);
-  states.markChecked('Album', 5);
+  states.markChecked('Album', { ms: 5 });
   expect(states.stateOf('Album')).toEqual({ kind: 'to read' });
   states.markRead('Kids', TIMES, 3);
-  states.markChecked('Kids', 5);
+  states.markChecked('Kids', { ms: 5 });
   expect(states.isRead('Kids')).toBe(true);
 });
 
@@ -108,18 +108,20 @@ test('forgetting a folder forgets every folder inside it, and no other', () => {
 test('a move keeps what was known inside the folder under the new IDs, but not failures', () => {
   const states = statesOf();
   states.markRead('Trips', TIMES, 1);
-  states.markChecked('Trips/Beach', 5);
+  states.markChecked('Trips/Beach', { ms: 5 });
   states.markFailed('Trips/Locked', FAILED);
   states.moved('Trips', 'Holidays');
   expect(states.isRead('Holidays')).toBe(true);
-  expect(states.stateOf('Holidays/Beach')).toEqual({ checkedMs: 5, kind: 'checked' });
+  expect(states.stateOf('Holidays/Beach')).toEqual({ checkedAt: { ms: 5 }, kind: 'checked' });
   expect(states.stateOf('Holidays/Locked')).toEqual({ kind: 'to read' });
   expect(states.stateOf('Trips')).toBeUndefined();
 });
 
-test('a folder counts as checked before a time only if its look began before it', () => {
-  expect(wasCheckedBefore({ checkedMs: 5, kind: 'checked' }, 6)).toBe(true);
-  expect(wasCheckedBefore({ checkedMs: 6, kind: 'checked' }, 6)).toBe(false);
+test('a folder counts as checked before a time only if its look counts from before it', () => {
+  expect(wasCheckedBefore({ checkedAt: { ms: 5 }, kind: 'checked' }, 6)).toBe(true);
+  expect(wasCheckedBefore({ checkedAt: { ms: 6 }, kind: 'checked' }, 6)).toBe(false);
+  // A pass still under way checked it, so it is as fresh as the pass.
+  expect(wasCheckedBefore({ checkedAt: { ms: null }, kind: 'checked' }, 6)).toBe(false);
   expect(wasCheckedBefore({ kind: 'read' }, 6)).toBe(false);
   expect(wasCheckedBefore(undefined, 6)).toBe(false);
 });

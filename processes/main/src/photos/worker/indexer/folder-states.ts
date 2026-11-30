@@ -17,9 +17,20 @@ import type { FolderTimes, LastFolderRead } from '@prism/catalog';
 export type FolderState =
   | { kind: 'to check' }
   | { kind: 'to read' }
-  | { kind: 'checked'; checkedMs: number }
+  | { kind: 'checked'; checkedAt: CheckTime }
   | { kind: 'read' }
   | { kind: 'failed'; read: FolderRead };
+
+/**
+ * When a folder found unchanged counts as checked, which tells a view whether to look again:
+ * - for a pass over every folder, when the pass ended, or `null` while it runs, as the pass is
+ *   one look at the library however long it takes. Every folder the pass checks shares one, so
+ *   the pass ending dates them all at once;
+ * - for a view's own look, when that look was.
+ */
+export interface CheckTime {
+  ms: number | null;
+}
 
 // Shared by every folder in them, as a library holds tens of thousands of folders.
 export const TO_CHECK: FolderState = { kind: 'to check' };
@@ -35,9 +46,9 @@ interface KnownFolder {
   readMs: number | null;
 }
 
-/** Whether a folder in `state` was found unchanged, at a look that began before `beforeMs`. */
+/** Whether a folder in `state` was found unchanged by a look that counts from before `beforeMs`. */
 export function wasCheckedBefore(state: FolderState | undefined, beforeMs: number): boolean {
-  return state?.kind === 'checked' && state.checkedMs < beforeMs;
+  return state?.kind === 'checked' && state.checkedAt.ms !== null && state.checkedAt.ms < beforeMs;
 }
 
 /** Whether a folder in `state` is waiting for a walk to look at it. */
@@ -119,14 +130,14 @@ export class FolderStates {
   }
 
   /**
-   * Notes that a look at the folder times of `folderId` at `nowMs` found it unchanged. Only a
-   * folder still waiting for that look, or not known yet, takes it: one marked to read meanwhile
-   * stays so.
+   * Notes that a look at the folder times of `folderId` found it unchanged, counting from
+   * `checkedAt`. Only a folder still waiting for that look, or not known yet, takes it: one marked
+   * to read meanwhile stays so.
    */
-  markChecked(folderId: string, nowMs: number): void {
+  markChecked(folderId: string, checkedAt: CheckTime): void {
     const state = this.stateOf(folderId);
     if (state === undefined || state.kind === 'to check' || state.kind === 'checked') {
-      this.#set(folderId, { checkedMs: nowMs, kind: 'checked' });
+      this.#set(folderId, { checkedAt, kind: 'checked' });
     }
   }
 

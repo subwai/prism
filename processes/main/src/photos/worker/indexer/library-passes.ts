@@ -102,8 +102,10 @@ export class LibraryPasses {
     await this.#startPass();
     const pass = this.#pass as Pass;
     const own = isDue(this.sources.states.stateOf('.'))
-      ? await this.sources.walker.lookAt('.', () =>
-          this.sources.signal.aborted ? null : 'visible',
+      ? await this.sources.walker.lookAt(
+          '.',
+          () => (this.sources.signal.aborted ? null : 'visible'),
+          pass.checkedAt,
         )
       : null;
     if (own?.error || this.sources.signal.aborted) {
@@ -156,7 +158,11 @@ export class LibraryPasses {
     // minutes, so it does not.
     scheduler.setPaused('launch check', kind === 'check');
     const isWalking = this.#pass?.isWalking ?? false;
-    const pass: Pass = { isFresh, isWalking, kind };
+    // The pass under way, if any, ends here, and so dates the folders it checked.
+    if (this.#pass) {
+      this.#pass.checkedAt.ms ??= this.sources.now();
+    }
+    const pass: Pass = { checkedAt: { ms: null }, isFresh, isWalking, kind };
     this.#pass = pass;
     if (isWalking) {
       this.#walk(pass);
@@ -173,6 +179,7 @@ export class LibraryPasses {
     // The library's own folder, read first, is passed over, but counts as looked at.
     const lane = new WalkLane(new Set(['.', ...due]));
     const owner: LaneOwner = {
+      checkedAt: () => pass.checkedAt,
       drained: () => this.#listAgain(pass),
       ended: (complete, progress) => {
         if (this.#pass === pass) {
@@ -206,7 +213,10 @@ export class LibraryPasses {
   #endPass(pass: Pass, complete: boolean, progress: { found: number; looked: number }) {
     const { catalog, now, scheduler } = this.sources;
     const fullRead = pass.kind === 'full read';
-    this.#lastCheck = { complete, endedMs: now(), fullRead, ...progress };
+    const endedMs = now();
+    // Every folder the pass found unchanged counts as checked from now, however long it took.
+    pass.checkedAt.ms = endedMs;
+    this.#lastCheck = { complete, endedMs, fullRead, ...progress };
     if (complete && fullRead) {
       catalog.write({ at: now(), kind: 'finishFullRead' });
     }
