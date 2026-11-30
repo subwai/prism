@@ -1,8 +1,13 @@
 import type { FolderRead } from '#photos/worker/indexer/index-run';
 import { idsWithin, movedId } from '#photos/worker/library/entry-ids';
+import type { FolderTimes, LastFolderRead } from '@prism/catalog';
 
 /**
- * What the indexer knows of a folder this session. A folder it knows nothing of yet has no state.
+ * What the indexer knows of a folder this session:
+ * - `to check`: the catalog may have it wrong, so a walk looks at its folder times, and reads it
+ *   if they moved. A folder the catalog knows is here until a walk gets to it.
+ * - `to read`: a walk reads it in full, as a full read does every folder, or as one the catalog
+ *   kept no folder times of.
  * - `checked`: a look at its folder times found it as the catalog has it, so walks leave it
  *   alone. The window still reads it when it asks for it, as a file rewritten in place does
  *   not move its folder's times.
@@ -10,50 +15,120 @@ import { idsWithin, movedId } from '#photos/worker/library/entry-ids';
  * - `failed`: its last read this session failed.
  */
 export type FolderState =
+  | { kind: 'to check' }
+  | { kind: 'to read' }
   | { kind: 'checked'; checkedMs: number }
   | { kind: 'read' }
   | { kind: 'failed'; read: FolderRead };
 
+// Shared by every folder in them, as a library holds tens of thousands of folders.
+export const TO_CHECK: FolderState = { kind: 'to check' };
+export const TO_READ: FolderState = { kind: 'to read' };
 const READ: FolderState = { kind: 'read' };
 
+/** A folder the indexer knows of. */
+interface KnownFolder {
+  state: FolderState;
+  /** Its folder times as its last complete read found them, or `null` if none did. */
+  times: FolderTimes | null;
+  /** When its last complete read began, or `null` if none did. */
+  readMs: number | null;
+}
+
+/** Whether a folder in `state` is waiting for a walk to look at it. */
+export function isDue(state?: FolderState): boolean {
+  return state?.kind === 'to check' || state?.kind === 'to read';
+}
+
 /**
- * The state of each folder the indexer has looked at this session, and which reads are under way.
- * A folder that changes is forgotten, so the next walk or request looks at it again.
+ * The state of each folder of the library, with what the catalog keeps of its last read, and
+ * which reads are under way. One record per folder, never per photo: 43,000 folders take a few
+ * megabytes.
  */
 export class FolderStates {
-  readonly #states = new Map<string, FolderState>();
+  readonly #folders = new Map<string, KnownFolder>();
   /** Folders whose reads are under way. */
   readonly #reading = new Set<string>();
-  /** Folders forgotten while a read of them was under way. That read must not mark them read. */
-  readonly #forgottenWhileReading = new Set<string>();
+  /** Folders marked again while a read of them was under way. That read must not mark them read. */
+  readonly #changedWhileReading = new Set<string>();
+
+  /** Every folder known, in no set order. */
+  ids(): IterableIterator<string> {
+    return this.#folders.keys();
+  }
+
+  /** How many folders are known. */
+  get size(): number {
+    return this.#folders.size;
+  }
+
+  /**
+   * Adds the folders of `listing`, the catalog's list of folders with their last reads, that are
+   * not known yet, each in the state `stateFor` gives it. Returns the IDs added.
+   */
+  add(listing: LastFolderRead[], stateFor: (lastRead: LastFolderRead) => FolderState): string[] {
+    const added: string[] = [];
+    for (const lastRead of listing) {
+      if (!this.#folders.has(lastRead.folderId)) {
+        const { readMs, times } = lastRead;
+        this.#folders.set(lastRead.folderId, { readMs, state: stateFor(lastRead), times });
+        added.push(lastRead.folderId);
+      }
+    }
+    return added;
+  }
+
+  /** Adds `folderId`, which a read found, as `to read` if it is not known yet. */
+  addFound(folderId: string): boolean {
+    if (this.#folders.has(folderId)) {
+      return false;
+    }
+    this.#folders.set(folderId, { readMs: null, state: TO_READ, times: null });
+    return true;
+  }
 
   /** What is known of `folderId` this session, if anything. */
   stateOf(folderId: string): FolderState | undefined {
-    return this.#states.get(folderId);
+    return this.#folders.get(folderId)?.state;
+  }
+
+  /** The folder times the last complete read of `folderId` found, or `null`. */
+  timesOf(folderId: string): FolderTimes | null {
+    return this.#folders.get(folderId)?.times ?? null;
+  }
+
+  /** When the last complete read of `folderId` began, or `null`. */
+  readMsOf(folderId: string): number | null {
+    return this.#folders.get(folderId)?.readMs ?? null;
   }
 
   /** Whether `folderId` was read to the end this session. */
   isRead(folderId: string): boolean {
-    return this.#states.get(folderId)?.kind === 'read';
+    return this.stateOf(folderId)?.kind === 'read';
   }
 
   /** The failed read of `folderId`, if its last read this session failed. */
   failureOf(folderId: string): FolderRead | undefined {
-    const state = this.#states.get(folderId);
+    const state = this.stateOf(folderId);
     return state?.kind === 'failed' ? state.read : undefined;
   }
 
-  /** Notes that a look at the folder times of `folderId` at `nowMs` found it unchanged. */
+  /**
+   * Notes that a look at the folder times of `folderId` at `nowMs` found it unchanged. Only a
+   * folder still waiting for that look, or not known yet, takes it: one marked to read meanwhile
+   * stays so.
+   */
   markChecked(folderId: string, nowMs: number): void {
-    if (!this.isRead(folderId)) {
-      this.#states.set(folderId, { checkedMs: nowMs, kind: 'checked' });
+    const state = this.stateOf(folderId);
+    if (state === undefined || state.kind === 'to check' || state.kind === 'checked') {
+      this.#set(folderId, { checkedMs: nowMs, kind: 'checked' });
     }
   }
 
   /** Notes that a read of `folderId` starts. */
   startRead(folderId: string): void {
     this.#reading.add(folderId);
-    this.#forgottenWhileReading.delete(folderId);
+    this.#changedWhileReading.delete(folderId);
   }
 
   /** Notes that the read of `folderId` is over, however it ended. */
@@ -62,21 +137,24 @@ export class FolderStates {
   }
 
   /**
-   * Whether `folderId` was forgotten while its read was under way. That read then misses what
+   * Whether `folderId` was marked again while its read was under way. That read then misses what
    * changed, so it is not complete.
    */
   wasForgottenDuringRead(folderId: string): boolean {
-    return this.#forgottenWhileReading.has(folderId);
+    return this.#changedWhileReading.has(folderId);
   }
 
-  /** Notes that a read of `folderId` got to the end, and was not forgotten during it. */
-  markRead(folderId: string): void {
-    this.#states.set(folderId, READ);
+  /**
+   * Notes that a read of `folderId` that began at `readMs` got to the end, and was not marked
+   * again during it, finding `times`.
+   */
+  markRead(folderId: string, times: FolderTimes | null, readMs: number): void {
+    this.#folders.set(folderId, { readMs, state: READ, times });
   }
 
-  /** Notes that the read of `folderId` failed. */
+  /** Notes that the read of `folderId` failed, which forgets its folder times. */
   markFailed(folderId: string, read: FolderRead): void {
-    this.#states.set(folderId, { kind: 'failed', read });
+    this.#folders.set(folderId, { readMs: null, state: { kind: 'failed', read }, times: null });
   }
 
   /**
@@ -87,43 +165,65 @@ export class FolderStates {
     if (this.failureOf(folderId) === undefined) {
       return false;
     }
-    this.#states.delete(folderId);
+    this.#set(folderId, TO_CHECK);
     return true;
   }
 
-  /** Marks folders to be looked at again because they changed; every folder if none are given. */
+  /**
+   * Marks folders to be looked at again because they may have changed; every folder if none are
+   * given. One already marked to read stays so, and one whose last read failed is read.
+   */
   forget(folderIds?: Iterable<string>): void {
-    for (const id of folderIds ? [...folderIds] : this.#known()) {
-      this.#states.delete(id);
-      if (this.#reading.has(id)) {
-        this.#forgottenWhileReading.add(id);
-      }
+    for (const id of folderIds ? [...folderIds] : [...this.#folders.keys()]) {
+      const kind = this.stateOf(id)?.kind;
+      this.#mark(id, kind === 'to read' || kind === 'failed' ? TO_READ : TO_CHECK);
     }
   }
 
-  /** Forgets `folderId` and every folder inside it, which went away with it. */
+  /** Marks folders to be read in full; every folder if none are given. */
+  markToRead(folderIds?: Iterable<string>): void {
+    for (const id of folderIds ? [...folderIds] : [...this.#folders.keys()]) {
+      this.#mark(id, TO_READ);
+    }
+  }
+
+  /** Forgets `folderId` and every folder inside it, which went away with it or changed. */
   forgetInside(folderId: string): void {
-    this.forget(idsWithin(folderId, this.#known()));
+    this.forget(idsWithin(folderId, this.#folders.keys()));
   }
 
   /**
    * Notes that the app moved `from` to `to` together with its rows. What was known inside it still
-   * holds, under the new IDs. Reads under way wrote under the old IDs, so those folders are left
-   * to the next read.
+   * holds, under the new IDs. Reads under way wrote under the old IDs, so those folders are looked
+   * at again.
    */
   moved(from: string, to: string): void {
-    // A failure belongs to the old path, so the moved folder is looked at afresh.
-    const kept = [...this.#states].filter(
-      ([id, state]) => state.kind !== 'failed' && idsWithin(from, [id]).length > 0,
-    );
-    this.forgetInside(from);
-    for (const [id, state] of kept) {
-      this.#states.set(movedId(id, from, to), state);
+    for (const id of idsWithin(from, this.#folders.keys())) {
+      const folder = this.#folders.get(id);
+      this.#folders.delete(id);
+      // A failure belongs to the old path, so the moved folder is looked at afresh.
+      if (folder && folder.state.kind !== 'failed' && !this.#reading.has(id)) {
+        this.#folders.set(movedId(id, from, to), folder);
+      } else {
+        this.#folders.set(movedId(id, from, to), { readMs: null, state: TO_READ, times: null });
+      }
     }
   }
 
-  /** Every folder with a state or a read under way. */
-  #known() {
-    return [...this.#states.keys(), ...this.#reading];
+  /** Puts `folderId` in `state`, noting a read under way of it as no longer complete. */
+  #mark(folderId: string, state: FolderState) {
+    this.#set(folderId, state);
+    if (this.#reading.has(folderId)) {
+      this.#changedWhileReading.add(folderId);
+    }
+  }
+
+  #set(folderId: string, state: FolderState) {
+    const folder = this.#folders.get(folderId);
+    if (folder) {
+      folder.state = state;
+    } else {
+      this.#folders.set(folderId, { readMs: null, state, times: null });
+    }
   }
 }

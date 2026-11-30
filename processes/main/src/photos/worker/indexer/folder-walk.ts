@@ -1,19 +1,14 @@
 import type { FolderRead } from '#photos/worker/indexer/index-run';
+import { depthOf } from '#photos/worker/library/entry-ids';
 import type { CurrentPriority } from '#photos/worker/scheduler/scheduler';
 import type { Scope } from '@prism/catalog';
 import { runAFewAtATime } from '@prism/shared';
-import path from 'node:path';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
 // How many folders a walk hands the scheduler at once. The scheduler then reads them as its
 // folder limits allow.
 const READ_AHEAD = 16;
-
-/** How deep `id` is inside the library, whose own folder is `.`. */
-export function depthOf(id: string): number {
-  return id === '.' ? 0 : id.split(path.sep).length;
-}
 
 /**
  * How a walk found a folder:

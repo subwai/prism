@@ -1,6 +1,5 @@
 import type { Share } from '#photos/worker/disk/share/share';
-import type { LibraryChecks } from '#photos/worker/indexer/library-checks';
-import type { Walks } from '#photos/worker/indexer/walks';
+import type { Indexer } from '#photos/worker/indexer/indexer';
 import type { Scheduler } from '#photos/worker/scheduler/scheduler';
 import type { Catalog, CatalogActivity } from '@prism/catalog';
 import type { Activity, FolderCheck, JobCounts, JobKind, WalkProgress } from '@prism/shared';
@@ -49,24 +48,24 @@ export function activityOf({
 }
 
 /**
- * What a library is busy with, from its `scheduler`, its indexer's `walks`, its `checks` of every
+ * What a library is busy with, from its `scheduler`, its `indexer`'s walks and passes over every
  * folder, its `catalog`, and whether its `share` is offline. `current` works it out now, and
  * `onChange` listeners are called whenever it may have changed.
  */
 export function libraryActivity(sources: {
   catalog: Catalog;
-  checks: LibraryChecks;
+  indexer: Indexer;
   scheduler: Scheduler;
   share: Share;
-  walks: Walks;
 }) {
-  const { catalog, checks, scheduler, share, walks } = sources;
+  const { catalog, indexer, scheduler, share } = sources;
+  const { walker, walks } = indexer;
   return {
     current: () =>
       activityOf({
         catalog: catalog.activity(),
         jobs: scheduler.jobCounts(),
-        lastCheck: checks.lastCheck(),
+        lastCheck: walker.lastCheck(),
         offline: share.state === 'offline',
         waitingForLaunchCheck: scheduler.isPaused('launch check'),
         walks: walks.list(),
@@ -75,7 +74,7 @@ export function libraryActivity(sources: {
       const stops = [
         scheduler.onChange(listener),
         walks.onChange(listener),
-        checks.onChange(listener),
+        walker.onChange(listener),
         catalog.onActivity(listener),
         share.onChange(listener),
       ];

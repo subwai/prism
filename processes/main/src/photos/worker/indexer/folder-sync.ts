@@ -3,12 +3,12 @@ import { readFolder } from '#photos/worker/disk/read-folder';
 import type { Share } from '#photos/worker/disk/share/share';
 import { ShareOfflineError } from '#photos/worker/disk/share/share-offline-error';
 import type { FolderStates } from '#photos/worker/indexer/folder-states';
-import { depthOf } from '#photos/worker/indexer/folder-walk';
 import type { FolderRead } from '#photos/worker/indexer/index-run';
 import {
   type EntriesRead,
   writeChangedEntries,
 } from '#photos/worker/indexer/write-changed-entries';
+import { depthOf } from '#photos/worker/library/entry-ids';
 import type { Catalog, CatalogEntry, CatalogWrite, FolderTimes } from '@prism/catalog';
 import { errorMessage, Listeners, type ReadError } from '@prism/shared';
 import path from 'node:path';
@@ -217,7 +217,7 @@ export class FolderSync {
     }
     this.#write(folderId, { folderId, kind: 'markIndexed' });
     this.#write(folderId, { folderId, kind: 'folder-times', readMs, times });
-    this.states.markRead(folderId);
+    this.states.markRead(folderId, times, readMs);
   }
 
   /** Hands the catalog a write of the rows of `folderId`. */

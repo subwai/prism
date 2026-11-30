@@ -33,6 +33,9 @@ no SQL lives in the worker.
   already resolved or the `Stats` a read returned, instead of looking again. A `disk/` function
   that already fails when nothing is there needs no look before it. A test counts the calls each
   flow makes, per folder and per photo, so a change that adds one shows there.
+- **One walker passes over every folder.** Each library's checks of every folder and its full
+  reads go through the indexer's walker, which marks folders due and takes them in turn. A new
+  kind of pass marks folders due for it; it does not walk the folders itself.
 - **Services read as steps in the app's own words.** A general mechanism, such as a queue or a
   cache with a limit, goes in a module of its own, named for what it is. Those any process can use are in
   `@prism/shared`; see [its README](../../../../../packages/shared/README.md#general-mechanisms).

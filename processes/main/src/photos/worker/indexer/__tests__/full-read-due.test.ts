@@ -1,4 +1,4 @@
-import { fullReadDue } from '#photos/worker/indexer/library-checks';
+import { fullReadDue } from '#photos/worker/indexer/full-read-due';
 import { expect, test } from 'vitest';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
