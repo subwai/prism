@@ -85,7 +85,7 @@ test('the first walk reads everything inside a folder the window read before it 
       // The window reads a folder once the walk has asked the empty catalog what it holds.
       vi.spyOn(catalog, 'call').mockImplementation((async (...args: unknown[]) => {
         const answer = await call(...args);
-        if (args[0] === 'foldersInside') {
+        if (args[0] === 'lastReadsToWalk') {
           await library.readFolder('Album');
         }
         return answer;
@@ -100,6 +100,43 @@ test('the first walk reads everything inside a folder the window read before it 
   await expect(library.folderState('Album/Kids/Party')).resolves.toMatchObject({ read: true });
   expect(await listedIn(library, 'Album/Kids/Party')).toEqual([
     expect.objectContaining({ id: 'Album/Kids/Party/a.jpg' }),
+  ]);
+});
+
+test('a launch’s check asks the catalog nothing for each folder it walks', async () => {
+  const root = await folder('every-folder-');
+  const catalog = await folder('every-folder-catalog-');
+  await mkdir(path.join(root, 'Trips', 'Beach'), { recursive: true });
+  await mkdir(path.join(root, 'Album', 'Kids'), { recursive: true });
+  const first = launch(root, catalog);
+  await first.checkEveryFolder();
+  await first.close();
+
+  const calls: string[] = [];
+  const again = PhotoLibrary.open(root, {
+    connect: (opened, at) => {
+      const connected = Catalog.inProcess(opened, at);
+      const call = connected.call.bind(connected) as (...args: unknown[]) => Promise<unknown>;
+      vi.spyOn(connected, 'call').mockImplementation(((...args: unknown[]) => {
+        calls.push(String(args[0]));
+        return call(...args);
+      }) as typeof connected.call);
+      return connected;
+    },
+    files: {
+      index: prepareIndex(path.join(catalog, 'index.db')),
+      ratings: prepareRatings(path.join(catalog, 'ratings.db')),
+    },
+  });
+  onTestFinished(() => again.close());
+  await again.checkEveryFolder();
+  // Only the library's own folder is read, as no other changed. The list of folders to walk
+  // carries what the catalog kept of each, and is asked for once more as the walk ends.
+  expect(calls.filter((method) => method !== 'photosToRead').toSorted()).toEqual([
+    'folderBeforeRead',
+    'fullReads',
+    'lastReadsToWalk',
+    'lastReadsToWalk',
   ]);
 });
 

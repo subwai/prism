@@ -24,7 +24,7 @@ export function depthOf(id: string): number {
  *   this walk, or another read that wrote it to the catalog meanwhile. It is new to the catalog
  *   (on an empty catalog, every folder is), so it has no folder times.
  */
-type FoundAs = 'own' | 'known' | 'listed';
+export type FoundAs = 'own' | 'known' | 'listed';
 
 export interface FolderWalk {
   scope: Scope;

@@ -1,12 +1,12 @@
 import { FolderSession } from '#photos/worker/indexer/folder-session';
 import { FolderSync, type FolderSyncSources } from '#photos/worker/indexer/folder-sync';
 import { isUnchanged, wasReadSince } from '#photos/worker/indexer/folder-times';
-import { walkFolders } from '#photos/worker/indexer/folder-walk';
+import { type FoundAs, walkFolders } from '#photos/worker/indexer/folder-walk';
 import type { FolderRead, IndexOptions, IndexRun } from '#photos/worker/indexer/index-run';
 import { trackWalks } from '#photos/worker/indexer/walks';
 import { foldersWrittenBy } from '#photos/worker/indexer/write-changed-entries';
 import type { CurrentPriority, Scheduler } from '#photos/worker/scheduler/scheduler';
-import type { Scope } from '@prism/catalog';
+import type { LastFolderRead, Scope } from '@prism/catalog';
 import { errorMessage, type ReadError } from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -14,6 +14,16 @@ import { errorMessage, type ReadError } from '@prism/shared';
 export interface IndexerSources extends FolderSyncSources {
   /** Orders every read of the disk. */
   scheduler: Scheduler;
+}
+
+/** What `Indexer.isReadAlready` asks about a folder a walk found. */
+interface SkipQuestion {
+  folder: string;
+  found: FoundAs;
+  /** What the catalog kept of each folder's last read, as the walk listed them. */
+  lastReads: Map<string, LastFolderRead>;
+  options: IndexOptions;
+  priority: CurrentPriority;
 }
 
 /** What `Indexer.walk` walks, and whom it tells as it goes. */
@@ -88,23 +98,56 @@ export class Indexer {
     return Object.assign(progress, { done, walk: walk.walk });
   }
 
-  /** Walks the folders of `scope`, reading the ones the catalog may have wrong. */
+  /**
+   * Walks the folders of `scope`, reading the ones the catalog may have wrong. What the catalog
+   * keeps of each folder's last read comes with the list of folders to walk, so the walk asks the
+   * catalog nothing more per folder.
+   */
   private async walk({ scope, signal, options, onProgress, onRead }: WalkRequest) {
-    const { fullRead = false, readSince } = options;
-    const { catalog } = this.sources;
+    const lastReads = new Map<string, LastFolderRead>();
     await walkFolders({
-      listKnownFolders: () => catalog.call('foldersInside', scope.directoryId),
+      listKnownFolders: async () => {
+        const listed = await this.sources.catalog.call('lastReadsToWalk', scope.directoryId);
+        for (const lastRead of listed) {
+          lastReads.set(lastRead.folderId, lastRead);
+        }
+        return listed.map((lastRead) => lastRead.folderId);
+      },
       onProgress,
       onRead,
       read: async (folder, found, priority) =>
-        this.session.current.has(folder) ||
-        (readSince !== undefined && (await wasReadSince(catalog, folder, readSince))) ||
-        (!fullRead && found === 'known' && (await isUnchanged(this.sources, folder, priority)))
+        (await this.isReadAlready({ folder, found, lastReads, options, priority }))
           ? this.skipRead(folder)
           : this.scheduleRead(folder, found !== 'listed', priority),
       scope,
       signal,
     });
+  }
+
+  /**
+   * Whether the catalog already has `folder` right, so the walk skips it: this session read it,
+   * a full read taken up again finds it read since it began, or its folder times hold.
+   */
+  private async isReadAlready({
+    folder,
+    found,
+    lastReads,
+    options,
+    priority,
+  }: SkipQuestion): Promise<boolean> {
+    const { fullRead = false, readSince } = options;
+    if (this.session.current.has(folder)) {
+      return true;
+    }
+    if (readSince !== undefined && wasReadSince(lastReads.get(folder), readSince)) {
+      return true;
+    }
+    // A read that failed this session forgot the folder times the walk listed as it began.
+    if (fullRead || found !== 'known' || this.session.failed.has(folder)) {
+      return false;
+    }
+    const storedTimes = (id: string) => lastReads.get(id)?.times ?? null;
+    return await isUnchanged({ ...this.sources, storedTimes }, folder, priority);
   }
 
   /**

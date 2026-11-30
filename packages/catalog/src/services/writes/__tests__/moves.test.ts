@@ -3,7 +3,7 @@ import { folders } from '#database/photo-index/schema';
 import { catalogEntriesAt, entryNumberOf } from '#repositories/entries/entries';
 import { entriesInOrder } from '#repositories/entries/photo-entries';
 import { photosTagged } from '#repositories/entry-tags';
-import { folderTimes, isIndexed } from '#repositories/indexed-folders';
+import { isIndexed, lastFolderRead } from '#repositories/indexed-folders';
 import { parentKey } from '#repositories/queries/codes';
 import { tileOf } from '#services/tree/read-summaries';
 import { moveInCatalog } from '#services/writes/moves';
@@ -59,7 +59,7 @@ test('moves a folder and everything inside it in place, every entry keeping its 
   expect(photo).toMatchObject({ exif: { tags: ['Beach'] }, id: 'Holidays/Roma/a.jpg' });
   expect(photosTagged(db, library, ['Beach'])).toEqual([numbers[1]]);
   // So does what its reads found: the walk at launch need not read it again.
-  expect(folderTimes(db, library, 'Holidays/Roma')).toEqual(TIMES);
+  expect(lastFolderRead(db, library, 'Holidays/Roma').times).toEqual(TIMES);
   expect(isIndexed(db, library, 'Holidays/Roma/Day 1')).toBe(true);
   expect(isIndexed(db, library, 'Trips/Rome')).toBe(false);
   // The folder it went to borrows its covers, and the tree reads every moved folder again.

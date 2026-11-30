@@ -1,5 +1,10 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
-import { folders } from '#database/photo-index/schema';
+import { folders, indexedFolders } from '#database/photo-index/schema';
+import {
+  type LastFolderRead,
+  lastFolderReadOf,
+  type LastFolderReadRow,
+} from '#repositories/indexed-folders';
 import { parentKey } from '#repositories/queries/codes';
 import { folderAndInside, pathRangeInside } from '#repositories/queries/entry-ids';
 import { and, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
@@ -85,6 +90,36 @@ export function foldersInside(db: CatalogDatabase, library: number, directoryId:
     .where(and(eq(folders.library, library), ...range, isNotNull(folders.entry)))
     .all()
     .map((row) => row.path);
+}
+
+/**
+ * The folders the catalog has rows for inside `directoryId`, however deep, each with what it
+ * keeps of its last read; see `LastFolderRead`. One query, rather than one per folder: about
+ * 25 ms for 43,000 folders. It searches `folders` by path, and `indexed_folders` by its key, as
+ * that table is kept in the order of its key, which SQLite names
+ * `sqlite_autoindex_indexed_folders_1`.
+ */
+export function lastReadsOfFoldersInside(
+  db: CatalogDatabase,
+  library: number,
+  directoryId: string,
+): LastFolderRead[] {
+  const { start, end } = pathRangeInside(directoryId);
+  // IDs at the top of the library have no `./` before them.
+  const range =
+    directoryId === '.' ? sql`` : sql`AND ${folders.path} >= ${start} AND ${folders.path} < ${end}`;
+  return db
+    .all<LastFolderReadRow>(
+      sql`SELECT ${folders.path} AS folderId, ${indexedFolders.modifiedMs} AS modifiedMs,
+          ${indexedFolders.changedMs} AS changedMs, ${indexedFolders.inode} AS inode,
+          ${indexedFolders.readMs} AS readMs
+        FROM ${folders} INDEXED BY folders_path
+        LEFT JOIN ${indexedFolders} INDEXED BY sqlite_autoindex_indexed_folders_1
+          ON ${indexedFolders.library} = ${folders.library}
+          AND ${indexedFolders.directoryId} = ${folders.path}
+        WHERE ${folders.library} = ${library} ${range} AND ${folders.entry} IS NOT NULL`,
+    )
+    .map((row) => lastFolderReadOf(row));
 }
 
 /** Deletes every folder of `library`. */

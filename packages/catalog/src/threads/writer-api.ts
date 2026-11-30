@@ -1,7 +1,8 @@
 import type { UnreadPhoto } from '#repositories/entries/details';
-import type { CatalogEntry } from '#repositories/entries/entries';
+import type { LastFolderRead } from '#repositories/indexed-folders';
 import type { PhotoFile } from '#services/details/reusable-details';
 import type { ViewOrder } from '#services/views/catalog-views';
+import type { FolderBeforeRead } from '#services/walks/walk-reads';
 import type { CatalogWrite } from '#services/writes/write-catalog';
 import type { TreeChanges } from '#services/writes/write-result';
 import type { BusyChange } from '#threads/busy-change';
@@ -17,8 +18,13 @@ export interface CatalogWriterAPI {
    * already under way starts over.
    */
   forgetDetails: () => void;
-  foldersInside: (directoryId: string) => string[];
-  catalogEntriesIn: (directoryId: string) => CatalogEntry[];
+  /**
+   * What the catalog keeps of the last reads of `directoryId` and every folder inside it, for a
+   * walk of them; see `lastReadsToWalk`.
+   */
+  lastReadsToWalk: (directoryId: string) => LastFolderRead[];
+  /** What the catalog has of `directoryId` before a read of it; see `FolderBeforeRead`. */
+  folderBeforeRead: (directoryId: string) => FolderBeforeRead;
   photosToRead: (limit: number) => UnreadPhoto[];
   /**
    * Reuses details the catalog already read for `photos`, from before a move or from another

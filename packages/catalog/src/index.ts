@@ -5,7 +5,7 @@ export type { CatalogActivity } from '#threads/busy-change';
 export { Catalog } from '#threads/client';
 export type { CatalogFiles } from '#database/connections';
 export type { UnreadableFile, UnreadPhoto } from '#repositories/entries/details';
-export type { FolderTimes } from '#repositories/indexed-folders';
+export type { FolderTimes, LastFolderRead } from '#repositories/indexed-folders';
 export type { CatalogEntry } from '#repositories/entries/entries';
 export type { FullReads } from '#repositories/libraries';
 export type { Scope } from '#repositories/queries/scope';
