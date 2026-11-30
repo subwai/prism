@@ -1,4 +1,10 @@
-import { type FolderStates, isDue, TO_CHECK, TO_READ } from '#photos/worker/indexer/folder-states';
+import {
+  type FolderStates,
+  isDue,
+  TO_CHECK,
+  TO_READ,
+  wasCheckedBefore,
+} from '#photos/worker/indexer/folder-states';
 import type { FolderRead, IndexOptions, IndexRun } from '#photos/worker/indexer/index-run';
 import type { LibraryWalker } from '#photos/worker/indexer/library-walker';
 import { WalkLane } from '#photos/worker/indexer/walk-lane';
@@ -9,6 +15,14 @@ import path from 'node:path';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
+/**
+ * How long a view that opens trusts a folder found unchanged: after this, it looks at the folder's
+ * times again. The watcher may not hear of what another computer changes on the share, so without
+ * it, a view opened hours after the launch's check would show such changes only at the next
+ * launch. Within it, the views opened around a launch look nothing up again.
+ */
+const RECHECK_AFTER_MS = 10 * 60 * 1000;
+
 /** What a walk of a scope uses. */
 export interface ScopeWalkSources {
   catalog: Catalog;
@@ -18,6 +32,7 @@ export interface ScopeWalkSources {
   walker: LibraryWalker;
   /** Reads a folder on show at once, unless this session read it, once its rows are written. */
   readOnShow: (folderId: string, priority: CurrentPriority) => Promise<FolderRead>;
+  now: () => number;
 }
 
 /** What a walk of a scope asks for. */
@@ -93,14 +108,18 @@ async function listFoldersInScope(
 
 /**
  * Hands the walker the folders inside the scope that are due, as a front lane, and settles once
- * it has looked at them. The catalog's folders in the scope are listed as it begins, and again
+ * it has looked at them. Those found unchanged over `RECHECK_AFTER_MS` ago are due again. The catalog's folders in the scope are listed as it begins, and again
  * as the lane runs dry, for folders other reads wrote meanwhile.
  */
 async function walkInside(
-  { catalog, states, walker }: ScopeWalkSources,
+  { catalog, now, states, walker }: ScopeWalkSources,
   { fullRead = false, scope, signal }: ScopeRequest,
   run: Omit<IndexRun, 'done'>,
 ) {
+  const checkedLongAgo = [...states.ids()].filter(
+    (id) => isInScope(scope, id) && wasCheckedBefore(states.stateOf(id), now() - RECHECK_AFTER_MS),
+  );
+  states.forget(checkedLongAgo);
   const due = [...states.ids()].filter(
     (id) => id !== scope.directoryId && isInScope(scope, id) && isDue(states.stateOf(id)),
   );

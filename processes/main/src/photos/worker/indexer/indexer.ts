@@ -72,11 +72,11 @@ export class Indexer {
    * `walkScope`.
    */
   index(scope: Scope, signal: AbortSignal, options: IndexOptions = {}): IndexRun {
-    const { catalog } = this.sources;
+    const { catalog, now } = this.sources;
     const { states, walker } = this;
     const readOnShow = (folderId: string, priority: CurrentPriority) =>
       this.readIntoCatalog(folderId, priority);
-    return walkScope({ catalog, readOnShow, states, walker }, { ...options, scope, signal });
+    return walkScope({ catalog, now, readOnShow, states, walker }, { ...options, scope, signal });
   }
 
   /**
