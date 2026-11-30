@@ -743,6 +743,8 @@ for the other reason it holds work back):
 
 Once the share is back the scheduler starts what waited, and the library runs a launch's check of
 every folder, joining the one under way if the launch's waited, for what changed meanwhile unseen.
+It looks again at every folder, those read or found unchanged this session too, as the watcher
+saw nothing while the share was gone.
 
 The worker says it is offline in its activity, which the window's status bar shows as **Share
 offline** after the view's count, in place of what the view waits for. The indicator is still

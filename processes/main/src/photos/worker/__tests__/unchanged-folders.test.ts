@@ -9,6 +9,8 @@ import {
 } from '#photos/worker/__tests__/launches';
 import type * as ReadFolder from '#photos/worker/disk/read-folder';
 import { readFolder, readFolderTimes } from '#photos/worker/disk/read-folder';
+import { Share, type ShareState } from '#photos/worker/disk/share/share';
+import { PhotoLibrary } from '#photos/worker/library/library';
 import { chmod, mkdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
@@ -202,4 +204,32 @@ test('a launch leaves unread a folder that cannot be looked at while its parent 
   const later = launch(root, catalog, 2 * DAY_MS);
   await later.checkEveryFolder();
   expect(listed()).toEqual(['.', 'Pictures', 'Pictures/Bababear.']);
+});
+
+test("the share's return looks again at every folder, those read or checked this session too", async () => {
+  const root = await folder('unchanged-');
+  await mkdir(path.join(root, 'Trips', 'Beach'), { recursive: true });
+  const share = { state: 'online' as ShareState };
+  const library = PhotoLibrary.open(root, {
+    share: new Share(() => Promise.resolve({ state: share.state })),
+  });
+  onTestFinished(() => library.close());
+  await library.checkEveryFolder();
+  await library.checkEveryFolder();
+  vi.mocked(readFolderTimes).mockClear();
+  listed();
+
+  share.state = 'offline';
+  await library.share.check();
+  share.state = 'online';
+  await library.share.check();
+  await library.checkEveryFolder();
+  expect(
+    vi
+      .mocked(readFolderTimes)
+      .mock.calls.map(([, id]) => id)
+      .toSorted(),
+  ).toEqual(['Trips', 'Trips/Beach']);
+  // The library's own folder is read in full, as every check's walk reads it.
+  expect(listed()).toEqual(['.']);
 });
