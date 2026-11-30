@@ -127,10 +127,10 @@ test('reading the library again reads every folder, even with a full read to tak
   });
   await again.checkEveryFolder();
   vi.mocked(readFolder).mockImplementation(actual.readFolder);
-  expect(again.readEveryFolder()).toBe(reading);
-  await reading;
-  // The one taken up again, then the new one, which reads every folder.
+  // The check settles once the new read has, which stopped the one taken up again and read
+  // every folder in its place.
   expect(listed()).toEqual(['.', 'Album', 'Album', 'Trips', 'Trips']);
+  await reading;
 });
 
 test('reading the library again reads every folder in full once, however often it is asked', async () => {
@@ -159,4 +159,43 @@ test('reading the library again reads every folder in full once, however often i
   const inEightDays = launch(root, catalog, 8 * DAY_MS);
   await inEightDays.checkEveryFolder();
   expect(listed()).toEqual(['.']);
+});
+
+test('reading the library again during a launch’s check stops the check and reads in its place', async () => {
+  const root = await folder('unchanged-');
+  const catalog = await folder('unchanged-catalog-');
+  await mkdir(path.join(root, 'Album'));
+  await mkdir(path.join(root, 'Trips'));
+  const first = launch(root, catalog);
+  await first.checkEveryFolder();
+  await first.close();
+  await writeFile(path.join(root, 'Trips', 'a.jpg'), 'a');
+  listed();
+
+  const again = launch(root, catalog, DAY_MS);
+  const shown: { fullRead: boolean; looked: number }[] = [];
+  again.activity.onChange(() => {
+    const { walk } = again.activity.current();
+    if (walk) {
+      shown.push({ fullRead: walk.fullRead, looked: walk.looked });
+    }
+  });
+  // Asked for as the check reads the one folder that changed.
+  let reading: Promise<void> | undefined;
+  vi.mocked(readFolder).mockImplementation((at, id, options) => {
+    if (id !== '.') {
+      reading ??= again.readEveryFolder();
+    }
+    return actual.readFolder(at, id, options);
+  });
+  await again.checkEveryFolder();
+  vi.mocked(readFolder).mockImplementation(actual.readFolder);
+  await reading;
+  // The check settles once the full read has. The check's folders, then the full read's, one walk after the other.
+  expect(listed()).toEqual(['.', '.', 'Album', 'Trips', 'Trips']);
+  const firstFullRead = shown.findIndex((each) => each.fullRead);
+  expect(shown.slice(firstFullRead).every((each) => each.fullRead)).toBe(true);
+  const counts = shown.slice(firstFullRead).map((each) => each.looked);
+  expect(counts).toEqual(counts.toSorted((one, other) => one - other));
+  expect(again.activity.current().lastCheck).toMatchObject({ complete: true, fullRead: true });
 });
