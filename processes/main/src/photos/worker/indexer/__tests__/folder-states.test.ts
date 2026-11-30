@@ -79,6 +79,9 @@ test('a folder marked again while it is read is noted, so that read is not compl
   // The next read starts afresh.
   states.startRead('Album');
   expect(states.wasForgottenDuringRead('Album')).toBe(false);
+  // It reads the folder in full already, so marking it to read again leaves it complete.
+  states.markToRead(['Album']);
+  expect(states.wasForgottenDuringRead('Album')).toBe(false);
 });
 
 test('a failure forgets the folder times, and is kept until it is cleared, which says it was there', () => {

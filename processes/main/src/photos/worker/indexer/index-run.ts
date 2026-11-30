@@ -1,8 +1,8 @@
-import type { ReadError, WalkProgress } from '@prism/shared';
+import type { ReadError } from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
-/** A walk that reads the folders a view shows, as it goes. */
+/** The reads of the folders a view shows, as they go. */
 export interface IndexRun {
   /** Settles once every folder of the scope has been read. */
   done: Promise<unknown>;
@@ -10,8 +10,6 @@ export interface IndexRun {
   errors: ReadError[];
   /** Why the scope's own folder could not be read. */
   error: string | null;
-  /** How far the walk has got. */
-  walk: Readonly<WalkProgress>;
 }
 
 /** How a walk reads the folders of its scope. */
@@ -23,12 +21,6 @@ export interface IndexOptions {
    * other way: when it is opened, by a full read, or by the watcher.
    */
   fullRead?: boolean;
-  /**
-   * Skips a folder that the catalog says was last read to the end at or after this time. A full
-   * read that is taken up again uses it to skip the folders read since it began, wherever they
-   * were read.
-   */
-  readSince?: number;
 }
 
 /** A read of one folder: what could not be read, and the folders found inside it. */

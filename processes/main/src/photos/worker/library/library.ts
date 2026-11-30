@@ -49,7 +49,7 @@ export class PhotoLibrary {
   readonly views: LibraryViews;
   /** Orders every disk read, the library's and the window's; waits while the share is offline. */
   readonly scheduler = new Scheduler(this.signal, (error) => this.share.failedOffline(error));
-  /** Each launch's check of every folder, and full reads of every folder; see `LibraryWalker`. */
+  /** Each launch's check of every folder, and full reads of every folder; see `LibraryPasses`. */
   readonly checkEveryFolder: () => Promise<unknown>;
   readonly readEveryFolder: () => Promise<void>;
   /** What the library is busy with, which the status bar shows; see `libraryActivity`. */
@@ -73,9 +73,9 @@ export class PhotoLibrary {
     this.indexer = new Indexer({ catalog, now, resolve, root, scheduler, share, signal });
     const { indexer, shownFiles } = this;
     this.views = new LibraryViews({ catalog, indexer, root, scheduler, share, signal });
-    const { walker } = indexer;
-    this.checkEveryFolder = () => walker.checkEveryFolder();
-    this.readEveryFolder = () => walker.readEveryFolder();
+    const { passes } = indexer;
+    this.checkEveryFolder = () => passes.checkEveryFolder();
+    this.readEveryFolder = () => passes.readEveryFolder();
     this.changes = new LibraryChanges({
       catalog,
       indexer,
@@ -91,7 +91,7 @@ export class PhotoLibrary {
     share.onChange((state) => {
       scheduler.setPaused('offline', state === 'offline');
       if (state === 'online') {
-        walker.checkEveryFolderAgain().catch(() => null);
+        passes.checkEveryFolderAgain().catch(() => null);
       }
     });
   }

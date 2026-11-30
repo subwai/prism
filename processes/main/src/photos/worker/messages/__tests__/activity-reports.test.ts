@@ -23,7 +23,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
     lastCheck: null,
     offline: false,
     waitingForLaunchCheck: false,
-    walks: [],
+    walk: null,
   });
   const sent: Activity[] = [];
   const reports = activityReports(
@@ -36,7 +36,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
     lastCheck: null,
     offline: false,
     waitingForLaunchCheck: false,
-    walks: [],
+    walk: null,
   });
   reports.changed();
   now = activityOf({
@@ -45,7 +45,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
     lastCheck: null,
     offline: false,
     waitingForLaunchCheck: false,
-    walks: [],
+    walk: null,
   });
   reports.changed();
   expect(sent).toEqual([]);

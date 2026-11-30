@@ -5,10 +5,7 @@ import {
   TO_READ,
 } from '#photos/worker/indexer/folder-states';
 import type { FullReadDue } from '#photos/worker/indexer/full-read-due';
-import type { WalkLane } from '#photos/worker/indexer/walk-lane';
-import type { Walks } from '#photos/worker/indexer/walks';
 import type { LastFolderRead } from '@prism/catalog';
-import type { FolderCheck } from '@prism/shared';
 
 /**
  * One pass of the library's walker over every folder:
@@ -19,28 +16,8 @@ export interface Pass {
   kind: 'check' | 'full read';
   /** Whether it is a full read begun afresh this session, which reads every folder. */
   isFresh: boolean;
-  /** The folders it looks at, in turn. */
-  lane: WalkLane;
-  /** How many folders of the lane it has finished looking at. */
-  looked: number;
-  /** Its count in the status bar. */
-  progress: ReturnType<Walks['start']>;
-}
-
-/** How many folders `pass` has looked at, of how many it has found. */
-function progressOf(pass: Pass): { found: number; looked: number } {
-  return { found: pass.lane.size, looked: pass.looked + pass.lane.skipped };
-}
-
-/** Shows in the status bar how far `pass` has got. */
-export function showProgress(pass: Pass): void {
-  const { found, looked } = progressOf(pass);
-  pass.progress.progress(looked, found);
-}
-
-/** How `pass` ended at `endedMs`, for the status bar once no pass is under way. */
-export function lastCheckOf(pass: Pass, complete: boolean, endedMs: number): FolderCheck {
-  return { complete, endedMs, fullRead: pass.kind === 'full read', ...progressOf(pass) };
+  /** Whether the walker walks its lane, once the library's own folder is read. */
+  isWalking: boolean;
 }
 
 /** Whether a folder whose last complete read began at `readMs` was read since `sinceMs`. */

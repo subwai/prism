@@ -1,14 +1,14 @@
 import { FolderStates } from '#photos/worker/indexer/folder-states';
 import { FolderSync, type FolderSyncSources } from '#photos/worker/indexer/folder-sync';
-import { isUnchanged, wasReadSince } from '#photos/worker/indexer/folder-times';
-import { type FoundAs, walkFolders } from '#photos/worker/indexer/folder-walk';
+import { isUnchanged } from '#photos/worker/indexer/folder-times';
 import type { FolderRead, IndexOptions, IndexRun } from '#photos/worker/indexer/index-run';
+import { LibraryPasses } from '#photos/worker/indexer/library-passes';
 import { LibraryWalker } from '#photos/worker/indexer/library-walker';
-import { trackWalks } from '#photos/worker/indexer/walks';
+import { walkScope } from '#photos/worker/indexer/scope-walk';
 import { foldersWrittenBy } from '#photos/worker/indexer/write-changed-entries';
 import type { CurrentPriority, Scheduler } from '#photos/worker/scheduler/scheduler';
-import type { LastFolderRead, Scope } from '@prism/catalog';
-import { errorMessage, type ReadError } from '@prism/shared';
+import type { Scope } from '@prism/catalog';
+import { errorMessage } from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
@@ -17,64 +17,44 @@ export interface IndexerSources extends FolderSyncSources {
   scheduler: Scheduler;
 }
 
-/** What `Indexer.isReadAlready` asks about a folder a walk found. */
-interface SkipQuestion {
-  folder: string;
-  found: FoundAs;
-  /** What the catalog kept of each folder's last read, as the walk listed them. */
-  lastReads: Map<string, LastFolderRead>;
-  options: IndexOptions;
-  priority: CurrentPriority;
-}
-
-/** What `Indexer.walk` walks, and whom it tells as it goes. */
-interface WalkRequest {
-  scope: Scope;
-  /** Stops the walk. */
-  signal: AbortSignal;
-  options: IndexOptions;
-  /** Called with how many folders the walk has looked at, of how many it has found so far. */
-  onProgress: (looked: number, found: number) => void;
-  /** Called with each folder's read as it ends. */
-  onRead: (folder: string, read: FolderRead) => void;
-}
-
 /**
  * Keeps the catalog true to the disk.
- * - Each folder is read once a session, breadth first. Reads run in the background, apart from
- *   the folder a view opens on and the folders on screen.
+ * - What it knows of each folder this session is in its folder states. One walker per library
+ *   looks at the folders due, first those inside what the window shows, then those of the pass
+ *   over every folder under way. Nothing else walks the library's folders.
+ * - Folders the window shows are read at once, apart from the walker.
  * - Only what differs from the catalog is written. Reopening a library the catalog already holds
- *   is then a walk of folder reads and looks at files that writes almost nothing, while its views
+ *   is then a walk of looks at folders' times that writes almost nothing, while its views
  *   already show it.
  * - After that, the watcher keeps the folders read this session up to date.
  */
 export class Indexer {
-  /** What this session knows of each folder: read, checked, or failed. */
+  /** What this session knows of each folder: due, checked, read, or failed. */
   private readonly states = new FolderStates();
   /** Reads one folder at a time from the disk into the catalog. */
   private readonly folderSync: FolderSync;
-  /** How far each walk under way has got, which the status bar shows. */
-  readonly walks = trackWalks();
-  /** Walks every folder of the library: each launch's check, full reads, and the share's return. */
+  /** Looks at the folders due, a few at a time. */
   readonly walker: LibraryWalker;
+  /** Each launch's check of every folder, full reads, and the share's return. */
+  readonly passes: LibraryPasses;
 
   constructor(private readonly sources: IndexerSources) {
     this.folderSync = new FolderSync(sources, this.states);
     const { catalog, now, root, scheduler, signal } = sources;
-    const storedTimes = (folderId: string) => this.states.timesOf(folderId);
+    const { states } = this;
+    const storedTimes = (folderId: string) => states.timesOf(folderId);
     this.walker = new LibraryWalker({
-      catalog,
       isUnchanged: (folderId, priority) =>
         isUnchanged({ root, scheduler, storedTimes }, folderId, priority),
       now,
       read: (folderId, resolving, priority) => this.scheduleRead(folderId, resolving, priority),
-      scheduler,
       signal,
-      states: this.states,
-      walks: this.walks,
+      states,
     });
+    const { walker } = this;
+    this.passes = new LibraryPasses({ catalog, now, scheduler, signal, states, walker });
     // A folder whose rows did not reach the catalog is read again when next asked for.
-    sources.catalog.onWriteFailed((writes) => this.forget(foldersWrittenBy(writes)));
+    catalog.onWriteFailed((writes) => this.forget(foldersWrittenBy(writes)));
   }
 
   /**
@@ -86,108 +66,17 @@ export class Indexer {
     return this.folderSync.onContentsChanged(listener);
   }
 
-  /** Reads the folders of `scope` the catalog may have wrong, until done or `signal` aborts. */
+  /**
+   * Reads the folders of `scope` the catalog may have wrong, until done or `signal` aborts: its
+   * own folder at once, and the folders inside it ahead of the walker's other folders; see
+   * `walkScope`.
+   */
   index(scope: Scope, signal: AbortSignal, options: IndexOptions = {}): IndexRun {
-    const progress = { error: null as string | null, errors: [] as ReadError[], finished: false };
-    const walk = this.walks.start(options.fullRead ?? false);
-    const done = (async () => {
-      try {
-        await this.walk({
-          onProgress: walk.progress,
-          onRead: (folder, read) => {
-            progress.errors.push(...read.errors);
-            if (folder === scope.directoryId) {
-              progress.error = read.error;
-            }
-          },
-          options,
-          scope,
-          signal,
-        });
-      } catch (error) {
-        progress.error ??= errorMessage(error);
-      } finally {
-        progress.finished = true;
-        walk.end();
-      }
-    })();
-    return Object.assign(progress, { done, walk: walk.walk });
-  }
-
-  /**
-   * Walks the folders of `scope`, reading the ones the catalog may have wrong. What the catalog
-   * keeps of each folder's last read comes with the list of folders to walk, so the walk asks the
-   * catalog nothing more per folder.
-   */
-  private async walk({ scope, signal, options, onProgress, onRead }: WalkRequest) {
-    const lastReads = new Map<string, LastFolderRead>();
-    await walkFolders({
-      listKnownFolders: async () => {
-        const listed = await this.sources.catalog.call('lastReadsToWalk', scope.directoryId);
-        for (const lastRead of listed) {
-          lastReads.set(lastRead.folderId, lastRead);
-        }
-        return listed.map((lastRead) => lastRead.folderId);
-      },
-      onProgress,
-      onRead,
-      read: async (folder, found, priority) =>
-        (await this.isReadAlready({ folder, found, lastReads, options, priority }))
-          ? this.skipRead(folder)
-          : this.scheduleRead(folder, found !== 'listed', priority),
-      scope,
-      signal,
-    });
-  }
-
-  /**
-   * Whether the catalog already has `folder` right, so the walk skips it:
-   * - this session read it;
-   * - this session found its folder times unchanged, unless the walk reads every folder in full
-   *   or the folder is the scope's own, which is on screen;
-   * - a full read taken up again finds it read since it began;
-   * - or its folder times hold now.
-   */
-  private async isReadAlready({
-    folder,
-    found,
-    lastReads,
-    options,
-    priority,
-  }: SkipQuestion): Promise<boolean> {
-    const { fullRead = false, readSince } = options;
-    const state = this.states.stateOf(folder);
-    if (state?.kind === 'read') {
-      return true;
-    }
-    // The scope's own folder is on screen, so it is read unless this session read it already.
-    if (state?.kind === 'checked' && !fullRead && found !== 'own') {
-      return true;
-    }
-    if (readSince !== undefined && wasReadSince(lastReads.get(folder), readSince)) {
-      return true;
-    }
-    // A read that failed this session forgot the folder times the walk listed as it began.
-    if (fullRead || found !== 'known' || state?.kind === 'failed') {
-      return false;
-    }
-    const storedTimes = (id: string) => lastReads.get(id)?.times ?? null;
-    if (!(await isUnchanged({ ...this.sources, storedTimes }, folder, priority))) {
-      return false;
-    }
-    // Later walks this session leave it alone, rather than look at its times again.
-    this.states.markChecked(folder, this.sources.now());
-    return true;
-  }
-
-  /**
-   * Skips reading `folderId`, which the catalog already has right, and settles once the rows
-   * another read wrote of it are there. It returns no subfolders: the walk lists them from the
-   * catalog once it runs out of folders.
-   */
-  private async skipRead(folderId: string): Promise<FolderRead> {
-    await this.waitForWrites(folderId);
-    return { error: null, errors: [], missing: false, subfolders: [] };
+    const { catalog } = this.sources;
+    const { states, walker } = this;
+    const readOnShow = (folderId: string, priority: CurrentPriority) =>
+      this.readIntoCatalog(folderId, priority);
+    return walkScope({ catalog, readOnShow, states, walker }, { ...options, scope, signal });
   }
 
   /**
