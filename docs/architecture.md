@@ -814,7 +814,7 @@ hint's title says the catalog is up to date only after a check that looked at ev
 Walks overlap: a view's walk reads folders the launch's check of every folder walks too, and each
 counts them. So the walks' counts are not added, which would count a folder once per walk and could
 show twice the library; the largest walk, the library's check while one runs, holds the others'
-folders.
+folders. The library runs one pass over every folder at a time (see [Full reads](#full-reads)).
 
 #### Counting photos' details
 
@@ -1215,8 +1215,13 @@ which reads every folder of the library in full, those read this session include
   when each folder's last such read began, beside its folder times; its subfolders come from the
   catalog. Noting it changes no row a view shows, so it makes no view again.
 - A start over a week old is too stale to take up, so the read starts afresh.
-- Read Library Again always starts afresh and reads every folder, after one taken up again if it
-  is under way, as that leaves folders read before this launch.
+- Read Library Again always starts afresh and reads every folder. A launch's check or a full read
+  taken up again that is under way stops, and the new read starts once its walk has, so only one
+  pass walks the share at a time. Both would have left folders unread: the check those whose times
+  didn't move, the taken-up read those read before this launch. Letting them run beside the new
+  read cost the share their reads twice, and the status bar showed the larger walk's count, which
+  fell from 43,431 to 17,050 as the check ended. Stopping them means the count shown belongs to one
+  pass and only goes up, and a call waiting on the check settles once the new read has.
 
 #### What the window sees of the indexer
 

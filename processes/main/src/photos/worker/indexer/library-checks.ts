@@ -45,27 +45,45 @@ interface CheckSources {
   signal: AbortSignal;
 }
 
+/** A pass over every folder under way: a launch's check, or a full read. */
+interface Pass {
+  /** Settles once its walk has stopped. */
+  done: Promise<void>;
+  /**
+   * Whether it reads every folder in full from the start, as a full read begun this session
+   * does. Any other pass makes way for a full read the user asks for.
+   */
+  readsEveryFolderAfresh: boolean;
+  /** Stops its walk, as a full read takes over from it. */
+  stopper: AbortController;
+  /** The full read that took over from it, if one did. */
+  takenOverBy?: Promise<void>;
+}
+
 /**
  * The library's passes over every folder: each launch's check, and full reads. Both read in the
- * background, share their reads with the views' reads, and stop when the library closes.
- * `lastCheck` says how the last of either ended, and `onChange` listeners are called when that
- * changes.
+ * background, share their reads with the views' reads, and stop when the library closes. Only one
+ * runs at a time, so the status bar shows one count that only goes up. `lastCheck` says how the
+ * last of either ended, and `onChange` listeners are called when that changes.
  */
 export function libraryChecks({ catalog, indexer, now, signal }: CheckSources) {
-  /** The full read under way, and whether it was taken up again from an earlier launch. */
-  let fullRead: { done: Promise<void>; resumed: boolean } | undefined;
+  let pass: Pass | undefined;
   /** The check of every folder. Another check asked for while one is under way joins it. */
   const everyFolderCheck = new JoinableRun(check);
   let lastCheck: FolderCheck | null = null;
   const listeners = new Listeners();
 
   /**
-   * Looks at every folder as `options` say, records how it ended in `lastCheck`, and settles with
-   * whether it looked at every one.
+   * Looks at every folder as `options` say until done or `stopped`, records how it ended in
+   * `lastCheck`, and settles with whether it looked at every one. A pass stopped for a full read
+   * leaves `lastCheck` to that read.
    */
-  async function lookAtEveryFolder(options?: IndexOptions): Promise<boolean> {
-    const run = indexer.index(EVERY_FOLDER, signal, options);
+  async function lookAtEveryFolder(stopped: AbortSignal, options?: IndexOptions) {
+    const run = indexer.index(EVERY_FOLDER, AbortSignal.any([signal, stopped]), options);
     await run.done;
+    if (stopped.aborted) {
+      return false;
+    }
     const complete = !signal.aborted && run.error === null;
     lastCheck = { ...run.walk, complete, endedMs: now() };
     listeners.tell();
@@ -80,29 +98,34 @@ export function libraryChecks({ catalog, indexer, now, signal }: CheckSources) {
    *   next launch takes it up again from there, however far it got.
    * - A read that gets to the end, its own folder included, is recorded as finished instead.
    */
-  async function readInFull(resumedFrom?: number) {
+  async function readInFull(stopped: AbortSignal, resumedFrom?: number) {
     indexer.forget();
     await catalog.committed(catalog.write({ at: resumedFrom ?? now(), kind: 'startFullRead' }));
-    if (await lookAtEveryFolder({ fullRead: true, readSince: resumedFrom })) {
+    if (await lookAtEveryFolder(stopped, { fullRead: true, readSince: resumedFrom })) {
       await catalog.committed(catalog.write({ at: now(), kind: 'finishFullRead' }));
     }
   }
 
   /**
-   * Starts a full read once `before` settles, and makes it the one under way. It is taken up
-   * again from `resumedFrom` if given, and is a new one otherwise.
+   * Starts `walk` once `before` settles, as the pass under way, and returns it. `walk` stops when
+   * the signal it is given aborts.
    */
-  function startFullRead(resumedFrom?: number, before?: Promise<void>) {
+  function startPass(
+    readsEveryFolderAfresh: boolean,
+    walk: (stopped: AbortSignal) => Promise<unknown>,
+    before?: Promise<void>,
+  ): Pass {
+    const stopper = new AbortController();
     const done = (async () => {
       await before;
-      await readInFull(resumedFrom);
+      await walk(stopper.signal);
     })().finally(() => {
-      if (fullRead?.done === done) {
-        fullRead = undefined;
+      if (pass?.done === done) {
+        pass = undefined;
       }
     });
-    fullRead = { done, resumed: resumedFrom !== undefined };
-    return done;
+    pass = { done, readsEveryFolderAfresh, stopper };
+    return pass;
   }
 
   /**
@@ -110,14 +133,21 @@ export function libraryChecks({ catalog, indexer, now, signal }: CheckSources) {
    * what a folder's times miss; see `FolderTimes`.
    * - While a full read this session began is under way, it settles with that one instead of
    *   starting another.
-   * - A read taken up again from an earlier launch skips folders read before this launch, which
-   *   may hold what the user asked for, so a new read follows it.
+   * - Any other pass under way, a launch's check or a full read taken up again from an earlier
+   *   launch, reads only some folders again. It stops, and the new read starts once its walk has,
+   *   so two passes never walk the share at once.
    */
   function readEveryFolder(): Promise<void> {
-    if (fullRead && !fullRead.resumed) {
-      return fullRead.done;
+    if (pass?.readsEveryFolderAfresh) {
+      return pass.done;
     }
-    return startFullRead(undefined, fullRead?.done);
+    const stopping = pass;
+    stopping?.stopper.abort();
+    const fullRead = startPass(true, (stopped) => readInFull(stopped), stopping?.done);
+    if (stopping) {
+      stopping.takenOverBy = fullRead.done;
+    }
+    return fullRead.done;
   }
 
   /**
@@ -128,26 +158,34 @@ export function libraryChecks({ catalog, indexer, now, signal }: CheckSources) {
    * - About once a week every folder is read, as `readEveryFolder` does, taking up the last full
    *   read if it did not get to the end.
    * - A check asked for while one is under way joins it.
+   * - A full read asked for while it runs takes over, and it settles once that read does.
    */
   function checkEveryFolder(): Promise<unknown> {
     return everyFolderCheck.run();
   }
 
-  async function check(): Promise<unknown> {
+  async function check(): Promise<void> {
     const due = fullReadDue(await catalog.call('fullReads'), now());
     // A full read already asked for reads every folder anyway.
-    if (fullRead) {
-      return fullRead.done;
+    if (pass) {
+      return pass.done;
     }
+    const own = startPassFor(due);
+    await own.done;
+    return own.takenOverBy;
+  }
+
+  /** Starts the pass a launch's check makes when `due` says which full read is due. */
+  function startPassFor(due: FullReadDue): Pass {
     switch (due.kind) {
       case 'none': {
-        return lookAtEveryFolder();
+        return startPass(false, (stopped) => lookAtEveryFolder(stopped));
       }
       case 'resume': {
-        return startFullRead(due.startedMs);
+        return startPass(false, (stopped) => readInFull(stopped, due.startedMs));
       }
       default: {
-        return startFullRead();
+        return startPass(true, (stopped) => readInFull(stopped));
       }
     }
   }
