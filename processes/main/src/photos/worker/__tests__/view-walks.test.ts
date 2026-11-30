@@ -1,14 +1,20 @@
 import { folder, launch, listed, sizeIn } from '#photos/worker/__tests__/launches';
+import { readFolderTimes } from '#photos/worker/disk/read-folder';
 import type { PhotoLibrary } from '#photos/worker/library/library';
 import { emptyFilter } from '@prism/shared';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 
-// Each read of a folder's contents, as it is, so the tests see which happen.
+// Each read of a folder's contents and look at its own times, as they are, so the tests see which
+// happen.
 vi.mock(import('#photos/worker/disk/read-folder'), async (original) => {
   const actual = await original();
-  return { ...actual, readFolder: vi.fn(actual.readFolder) };
+  return {
+    ...actual,
+    readFolder: vi.fn(actual.readFolder),
+    readFolderTimes: vi.fn(actual.readFolderTimes),
+  };
 });
 
 /** Settles once the library next sends the state of a view, `viewId` if given, whose folders are all read. */
@@ -70,4 +76,22 @@ test('a view of every folder reads only those that changed, and a refresh reads 
   await refreshed;
   expect(listed()).toEqual(['.', 'Trips', 'Trips/Beach']);
   expect(await sizeIn(again, 'Trips/a.jpg')).toBe(12);
+});
+
+test("a view opened after a launch's check looks at no folder's times again", async () => {
+  const root = await folder('unchanged-');
+  const catalog = await folder('unchanged-catalog-');
+  await mkdir(path.join(root, 'Trips', 'Beach'), { recursive: true });
+  const first = launch(root, catalog);
+  await first.checkEveryFolder();
+  await first.close();
+
+  const again = launch(root, catalog);
+  await again.checkEveryFolder();
+  listed();
+  vi.mocked(readFolderTimes).mockClear();
+  await view(again, 'Trips', true);
+  // Only its own folder, which is on show, is read.
+  expect(listed()).toEqual(['Trips']);
+  expect(readFolderTimes).not.toHaveBeenCalled();
 });

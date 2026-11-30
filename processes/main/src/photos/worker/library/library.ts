@@ -88,10 +88,11 @@ export class PhotoLibrary {
     });
     this.activity = libraryActivity({ catalog, checks, scheduler, share, walks: indexer.walks });
     this.trashPlans = trashPlans(catalog, this.views);
-    // Changes made while the share was offline went unseen, so its return starts a launch's check.
+    // Changes made while the share was offline went unseen, so its return checks every folder.
     share.onChange((state) => {
       scheduler.setPaused('offline', state === 'offline');
       if (state === 'online') {
+        indexer.forget();
         this.checkEveryFolder().catch(() => null);
       }
     });
