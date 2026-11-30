@@ -14,7 +14,7 @@ export interface WriteEffects {
   rewritten: Set<number>;
   /** Folders newly marked read to the end. */
   read: Set<string>;
-  /** Folders whose subfolders the write added, changed or removed. */
+  /** Folders the write added a subfolder to or removed one from. */
   subfolders: Set<string>;
   /** Rows it changed that no view shows, so views need not be built again for them. */
   unshown: number;

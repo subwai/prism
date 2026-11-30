@@ -1,5 +1,6 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
-import { entries, folders, indexedFolders } from '#database/photo-index/schema';
+import { entries, folders } from '#database/photo-index/schema';
+import { wasReadToEnd } from '#repositories/indexed-folders';
 import { KIND_CODES } from '#repositories/queries/codes';
 import {
   atPlaceholderId,
@@ -139,9 +140,7 @@ export function tilesAt(
     .all<SummaryColumns & { id: string; read: number }>(
       sql`SELECT ${folders.path} AS id, ${entries.hasEntries} AS hasEntries,
         ${entries.hasSubfolders} AS hasSubfolders, ${entries.covers} AS covers,
-        EXISTS (SELECT 1 FROM ${indexedFolders}
-          WHERE ${indexedFolders.library} = ${folders.library}
-            AND ${indexedFolders.directoryId} = ${folders.path}) AS read
+        ${wasReadToEnd(library, folders.path)} AS read
         FROM ${folders} JOIN ${entries} ON ${entries.entry} = ${folders.entry}
         WHERE ${folders.library} = ${library} AND ${isIn(folders.path, folderIds)}`,
     )

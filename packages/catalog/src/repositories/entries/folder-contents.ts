@@ -1,11 +1,12 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { entries, folders } from '#database/photo-index/schema';
 import { type StoredSummary, storedSummary } from '#repositories/entries/folder-summaries';
+import { wasReadToEnd } from '#repositories/indexed-folders';
 import { KIND_CODES } from '#repositories/queries/codes';
-import { atIds, entryId, parentPath } from '#repositories/queries/entry-ids';
+import { atIds, entryId, entryIdIn, parentPath } from '#repositories/queries/entry-ids';
 import { inScope, readFrom, type Scope } from '#repositories/queries/scope';
 import { matchAll } from '#repositories/queries/sql-helpers';
-import { eq, inArray, type SQL, sql } from 'drizzle-orm';
+import { eq, inArray, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
@@ -45,15 +46,22 @@ export interface FolderRow {
   parentId: string;
   name: string;
   summary: StoredSummary | null;
+  /** Whether the folder was read to the end. */
+  read: boolean;
 }
 
-const folderColumns = sql`${entries.name} AS name, ${entries.hasEntries} AS hasEntries,
-  ${entries.hasSubfolders} AS hasSubfolders, ${entries.covers} AS covers`;
+/** The columns of a folder row, for folders in the folder at `parentId`. */
+function folderColumns(library: number, parentId: SQLWrapper | string) {
+  return sql`${entries.name} AS name, ${entries.hasEntries} AS hasEntries,
+    ${entries.hasSubfolders} AS hasSubfolders, ${entries.covers} AS covers,
+    ${wasReadToEnd(library, entryIdIn(parentId))} AS read`;
+}
 
 type FolderColumns = Pick<FolderRow, 'name'> & {
   hasEntries: number | null;
   hasSubfolders: number | null;
   covers: string | null;
+  read: number;
 };
 
 function folderRow(parentId: string, row: FolderColumns): FolderRow {
@@ -61,6 +69,7 @@ function folderRow(parentId: string, row: FolderColumns): FolderRow {
     id: entryId(parentId, row.name),
     name: row.name,
     parentId,
+    read: row.read === 1,
     summary: storedSummary(row),
   };
 }
@@ -69,7 +78,7 @@ function folderRow(parentId: string, row: FolderColumns): FolderRow {
 export function foldersIn(db: CatalogDatabase, library: number, folderId: string): FolderRow[] {
   return db
     .all<FolderColumns>(
-      sql`SELECT ${folderColumns}
+      sql`SELECT ${folderColumns(library, folderId)}
         ${fromFolder(library, folderId, isFolder)}
         ORDER BY ${entries.nameKey}`,
     )
@@ -83,7 +92,7 @@ export function foldersIn(db: CatalogDatabase, library: number, folderId: string
 export function foldersAt(db: CatalogDatabase, library: number, folderIds: string[]): FolderRow[] {
   return db
     .all<FolderColumns & { parentId: string }>(
-      sql`SELECT ${parentPath} AS parentId, ${folderColumns} FROM ${entries} INDEXED BY entries_name
+      sql`SELECT ${parentPath} AS parentId, ${folderColumns(library, parentPath)} FROM ${entries} INDEXED BY entries_name
         WHERE ${matchAll(atIds(library, folderIds), eq(entries.kind, KIND_CODES.directory))}`,
     )
     .map((row) => folderRow(row.parentId, row));
@@ -97,7 +106,7 @@ export function foldersAt(db: CatalogDatabase, library: number, folderIds: strin
 export function everyFolder(db: CatalogDatabase, library: number): FolderRow[] {
   return db
     .all<FolderColumns & { parentId: string }>(
-      sql`SELECT ${folders.path} AS parentId, ${folderColumns}
+      sql`SELECT ${folders.path} AS parentId, ${folderColumns(library, folders.path)}
         FROM ${folders} INDEXED BY folders_key
         JOIN ${entries} INDEXED BY entries_parent
           ON ${entries.parent} = ${folders.folder} AND ${entries.grp} = 0

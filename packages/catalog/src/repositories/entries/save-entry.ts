@@ -9,15 +9,21 @@ import { type Column, type SQL, sql } from 'drizzle-orm';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
-/**
- * An entry as a save left it: whether it is a photo whose details are still to read, and
- * whether the save changed its row, as one listed just as the catalog has it does not.
- */
+/** What a save did to an entry's row. */
+type SaveOutcome =
+  /** The catalog had no row for it, and now has one. */
+  | 'added'
+  /** Its row was there, and the save changed it. */
+  | 'changed'
+  /** Its row was there just as the save listed it, so nothing changed. */
+  | 'unchanged';
+
+/** An entry as a save left it, and whether it is a photo whose details are still to read. */
 export interface SavedEntry {
   entry: number;
   kind: number;
   exifRead: number;
-  changed: boolean;
+  outcome: SaveOutcome;
 }
 
 /** Whether the file a save lists is as it was when its details were read. */
@@ -104,6 +110,8 @@ export function saveEntry(db: CatalogDatabase, library: number, entry: PhotoEntr
   const { metadata } = entry;
   // By its ID's folder and name, which the catalog joins into the ID it reads back.
   const { parentId, name } = placeOf(entry.id);
+  // Looked up first, because the save returns the row whether it added it or changed it.
+  const before = savedRowQuery(db).get({ library, name, parentId });
   const [row] = saveQuery(db).all({
     accessedMs: metadata?.accessedMs ?? null,
     createdMs: metadata?.createdMs ?? null,
@@ -119,12 +127,11 @@ export function saveEntry(db: CatalogDatabase, library: number, entry: PhotoEntr
     size: metadata?.size ?? null,
   });
   if (row) {
-    return { ...row, changed: true };
+    return { ...row, outcome: before ? 'changed' : 'added' };
   }
-  // A save that updates nothing returns nothing.
-  const kept = savedRowQuery(db).get({ library, name, parentId });
-  if (!kept) {
+  // A save that updates nothing returns nothing, so the row is as it was before.
+  if (!before) {
     throw new Error('The catalog returned no row for a save.');
   }
-  return { ...kept, changed: false };
+  return { ...before, outcome: 'unchanged' };
 }

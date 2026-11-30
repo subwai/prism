@@ -1,6 +1,6 @@
 import { entries, folders } from '#database/photo-index/schema';
 import { matchAll } from '#repositories/queries/sql-helpers';
-import { eq, type Placeholder, sql, type SQL } from 'drizzle-orm';
+import { eq, type Placeholder, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import path from 'node:path';
 
 /**
@@ -26,6 +26,11 @@ export function pathRangeInside(folderId: string): { start: string; end: string 
  */
 export function entryId(parentId: string, name: string): string {
   return parentId === '.' ? name : `${parentId}${path.sep}${name}`;
+}
+
+/** `entryId` worked out inside the SQL: the ID of the entry in the folder at `parentId`. */
+export function entryIdIn(parentId: SQLWrapper | string): SQL {
+  return sql`iif(${parentId} = '.', ${entries.name}, ${parentId} || ${path.sep} || ${entries.name})`;
 }
 
 /** The folder the entry at `id` is in, and its name, as the catalog keeps it. */
