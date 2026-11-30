@@ -30,8 +30,8 @@ function rows(of: Activity, paused = false) {
 
 const IDLE_ROWS = [
   'Folders: Not checked yet (idle)',
-  'Thumbnails: Idle (idle)',
   'Photo details: Idle (idle)',
+  'Thumbnails: Idle (idle)',
   'Folder covers: Idle (idle)',
   'Conversions: Idle (idle)',
   'Catalog writes: Idle (idle)',
@@ -59,8 +59,8 @@ test('every kind of work has its row, in its place, idle or not', () => {
   ).toEqual([
     // The walk's reads are the folder lane's, so they are not counted again.
     'Folders: Checking · 12,340 of 43,112',
-    'Thumbnails: Idle (idle)',
     'Photo details: 4 running · 1,203 waiting',
+    'Thumbnails: Idle (idle)',
     'Folder covers: 3 waiting',
     'Conversions: 1 running',
     'Catalog writes: 1 entry',
@@ -159,13 +159,13 @@ test('thumbnails count the photos read, decoded, and waiting for either', () => 
   // A thumbnail's job runs from its read through its decode.
   const jobs = { decode: { running: 8, waiting: 2 }, thumbnail: { running: 26, waiting: 38 } };
   expect(
-    activityDetails(activity({ jobs }), { detailsLeft: null, now: NOW, paused: false })[1]?.value,
+    activityDetails(activity({ jobs }), { detailsLeft: null, now: NOW, paused: false })[2]?.value,
   ).toBe('16 reading · 8 decoding · 40 waiting');
 });
 
 /** The photo details row of `of`, with `left` ms of reading left. */
 function photoDetails(of: Activity, left: number | null, paused = false) {
-  return activityDetails(of, { detailsLeft: left, now: NOW, paused })[2];
+  return activityDetails(of, { detailsLeft: left, now: NOW, paused })[1];
 }
 
 test('the photo details row shows how many of the library’s photos are read, and the time left', () => {
@@ -216,9 +216,9 @@ test('the photo details row shows how far forgetting every photo’s details has
     details: { photos: 10, read: 10, unreadable: 0 },
     forgettingDetails: { done: 20_000, total: 80_000 },
   });
-  expect(rows(forgetting)[2]).toBe('Photo details: Forgetting · 25%');
+  expect(rows(forgetting)[1]).toBe('Photo details: Forgetting · 25%');
   expect(
-    activityDetails(forgetting, { detailsLeft: null, now: NOW, paused: false })[2]?.progress,
+    activityDetails(forgetting, { detailsLeft: null, now: NOW, paused: false })[1]?.progress,
   ).toBe(0.25);
 });
 
@@ -235,8 +235,8 @@ test('while background work is paused, the rows of work that waits say so, dimme
     ),
   ).toEqual([
     'Folders: Paused · 12,340 of 43,112 (idle)',
-    'Thumbnails: Idle (idle)',
     'Photo details: Paused · 28,096 of 1,746,119 (idle)',
+    'Thumbnails: Idle (idle)',
     'Folder covers: Paused · 3 waiting (idle)',
     'Conversions: Idle (idle)',
     'Catalog writes: Idle (idle)',
@@ -259,7 +259,7 @@ test('while photos’ details wait for a launch’s check of every folder, their
   const waiting = { details: { running: 0, waiting: 40 } };
   expect(
     photoDetails(activity({ details, jobs: waiting, waitingForLaunchCheck: true }), 3_600_000),
-  ).toMatchObject({ active: false, value: 'After the folder check · 28,096 of 1,746,119' });
+  ).toMatchObject({ active: false, value: 'Queued · 28,096 of 1,746,119' });
   // Details a view needs now still read during the check, and show as reading.
   const running = { details: { running: 4, waiting: 40 } };
   expect(
