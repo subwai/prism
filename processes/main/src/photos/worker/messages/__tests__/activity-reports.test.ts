@@ -22,6 +22,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
     offline: false,
+    waitingForLaunchCheck: false,
     walks: [],
   });
   const sent: Activity[] = [];
@@ -34,6 +35,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
     offline: false,
+    waitingForLaunchCheck: false,
     walks: [],
   });
   reports.changed();
@@ -42,6 +44,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
     offline: false,
+    waitingForLaunchCheck: false,
     walks: [],
   });
   reports.changed();

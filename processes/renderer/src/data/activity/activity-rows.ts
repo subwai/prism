@@ -14,6 +14,8 @@ import {
 const IDLE = 'Idle';
 /** What a row of work that waits because the user paused background work begins with. */
 const PAUSED = 'Paused';
+/** What the Photo details row begins with while it waits for a launch's check of every folder. */
+const AFTER_CHECK = 'After the folder check';
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -138,14 +140,17 @@ function foldersRow(
  * Until the catalog has counted the photos, it shows the reading jobs instead. Once counted, the
  * job counts are left out: they count only the photos picked to read next, not all that are left.
  * Like the Folders row, it always has a bar. While background work is `paused`, it says so,
- * unless a view needs details now, which are read even then.
+ * unless a view needs details now, which are read even then. While background reads wait for a
+ * launch's check of every folder (`afterCheck`) and no details are being read, it says that.
  */
 function photoDetailsRow({
+  afterCheck,
   details,
   jobs,
   left,
   paused,
 }: {
+  afterCheck: boolean;
   details: DetailsProgress | null;
   jobs: JobCounts;
   left: number | null;
@@ -165,16 +170,39 @@ function photoDetailsRow({
       value: ['All read', ...unreadableCount].join(' · '),
     };
   }
-  const reading = jobs.running > 0 || (!paused && jobs.waiting > 0);
+  const reading = jobs.running > 0 || (!paused && !afterCheck && jobs.waiting > 0);
   const counts = `${read.toLocaleString()} of ${photos.toLocaleString()}`;
   const time = reading && left !== null ? [timeLeft(left)] : [];
-  const pausedState = paused && !reading ? [PAUSED] : [];
   return {
     active: reading,
     label: 'Photo details',
     progress,
-    value: [...pausedState, counts, ...unreadableCount, ...time].join(' · '),
+    value: [
+      ...waitState({ afterCheck, paused, reading }),
+      counts,
+      ...unreadableCount,
+      ...time,
+    ].join(' · '),
   };
+}
+
+/** Why the Photo details row waits, if it waits: the user's pause, or a launch's check. */
+function waitState({
+  afterCheck,
+  paused,
+  reading,
+}: {
+  afterCheck: boolean;
+  paused: boolean;
+  reading: boolean;
+}) {
+  if (reading) {
+    return [];
+  }
+  if (paused) {
+    return [PAUSED];
+  }
+  return afterCheck ? [AFTER_CHECK] : [];
 }
 
 /**
@@ -222,6 +250,7 @@ export function activityDetails(
     forgettingDetails
       ? forgettingDetailsRow(forgettingDetails)
       : photoDetailsRow({
+          afterCheck: activity.waitingForLaunchCheck,
           details,
           jobs: jobs.details,
           left: detailsLeft,

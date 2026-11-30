@@ -754,8 +754,8 @@ Background Work**. It is one switch for the whole app, held by the main process,
 every library worker and every window as it changes, and to each worker as it opens; a window asks
 for it as it loads. It is not stored, so every launch starts unpaused.
 
-The scheduler holds work back for a set of reasons, and the user's pause and the share being
-offline are two of them, so there is one way work waits, not two:
+The scheduler holds work back for a set of reasons, the user's pause, the share being offline
+and a launch's check among them, so there is one way work waits, not several:
 
 - **Offline**: no job starts.
 - **Paused by the user**: no job of background priority starts. That stops the launch's check and
@@ -764,6 +764,17 @@ offline are two of them, so there is one way work waits, not two:
   on: thumbnails, the folder the user opens, originals in the viewer and tiles. So do edits, which
   are not the scheduler's, and the folder watcher's small updates. A job asked again at a higher
   priority, as details a view sorts by now, is no longer background work and starts.
+- **A launch's check is running**: photos' details read in the background and thumbnails ahead of
+  the scroll wait. As under the user's pause, thumbnails on show, details a view needs now, folders
+  the window opens, originals in the viewer and tiles go on. The check is mostly one look at each
+  folder's times, about 43,000 looks on the large share, and only two folders had changed when it
+  was measured. Beside 12 details read at a time it took 41–47 s; with them waiting, 36–41 s. The
+  same lookups alone took 21–36 s that day, at a load average of 5.6–7.7, so the share's own speed
+  sets the rest. What waited starts once the check ends, stops or fails. A full read is not held
+  this way: it looks at every file, at least 7.5 minutes on the share, and details would wait that
+  long. While the share is offline the check waits with all other work and goes on when it is back,
+  so it holds details back only while it makes progress. The Photo details row then says **After the
+  folder check**, dimmed, while no details are being read.
 
 Jobs already running finish either way. Once a reason goes, the scheduler decides again at once,
 so what waited starts without delay.

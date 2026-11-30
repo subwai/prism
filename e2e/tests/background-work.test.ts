@@ -1,6 +1,6 @@
 import { openFolder, test } from '#support/fixtures';
 import { clickMenuItem } from '#support/menus';
-import type { ElectronApplication } from 'playwright-core';
+import type { ElectronApplication, Locator, Page } from 'playwright-core';
 import { describe, expect } from 'vitest';
 
 function menuLabel(app: ElectronApplication, id: string) {
@@ -8,6 +8,27 @@ function menuLabel(app: ElectronApplication, id: string) {
     ({ Menu }, item) => Menu.getApplicationMenu()?.getMenuItemById(item)?.label ?? null,
     id,
   );
+}
+
+/**
+ * Points at `indicator` until the popover it opens shows `inside`. The popover opens once the
+ * pointer has rested on the indicator, and on CI a rest the browser missed left it closed, so
+ * the pointer moves off and back, as a user would.
+ */
+async function pointUntilShown(page: Page, indicator: Locator, inside: Locator) {
+  await expect
+    .poll(
+      async () => {
+        await page.mouse.move(0, 0);
+        await indicator.hover();
+        return inside.waitFor({ timeout: 2000 }).then(
+          () => true,
+          () => false,
+        );
+      },
+      { timeout: 20_000 },
+    )
+    .toBe(true);
 }
 
 // The panel and its button are covered by the renderer's component tests. Only the real app
@@ -26,8 +47,9 @@ describe('pausing background work', () => {
     await paused.waitFor();
     await expect.poll(() => menuLabel(app, 'pause-background-work')).toBe('Resume Background Work');
 
-    await paused.click();
-    await page.getByRole('button', { exact: true, name: 'Resume' }).click();
+    const resume = page.getByRole('button', { exact: true, name: 'Resume' });
+    await pointUntilShown(page, paused, resume);
+    await resume.click();
     await paused.waitFor({ state: 'detached' });
     await expect.poll(() => menuLabel(app, 'pause-background-work')).toBe('Pause Background Work');
   });

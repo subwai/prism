@@ -199,3 +199,37 @@ test('reading the library again during a launch’s check stops the check and re
   expect(counts).toEqual(counts.toSorted((one, other) => one - other));
   expect(again.activity.current().lastCheck).toMatchObject({ complete: true, fullRead: true });
 });
+
+test('a launch’s check that reading the library again stops lets photos’ details go on', async () => {
+  const root = await folder('unchanged-');
+  const catalog = await folder('unchanged-catalog-');
+  await mkdir(path.join(root, 'Album'));
+  const first = launch(root, catalog);
+  await first.checkEveryFolder();
+  await first.close();
+  await writeFile(path.join(root, 'Album', 'a.jpg'), 'a');
+
+  const again = launch(root, catalog, DAY_MS);
+  // Whether details waited for the check, as the check and then the full read walked.
+  const held: { fullRead: boolean; waiting: boolean }[] = [];
+  again.activity.onChange(() => {
+    const { walk, waitingForLaunchCheck } = again.activity.current();
+    if (walk) {
+      held.push({ fullRead: walk.fullRead, waiting: waitingForLaunchCheck });
+    }
+  });
+  // Asked for as the check reads the one folder that changed.
+  let reading: Promise<void> | undefined;
+  vi.mocked(readFolder).mockImplementation((at, id, options) => {
+    if (id !== '.') {
+      reading ??= again.readEveryFolder();
+    }
+    return actual.readFolder(at, id, options);
+  });
+  await again.checkEveryFolder();
+  vi.mocked(readFolder).mockImplementation(actual.readFolder);
+  await reading;
+  expect(held.filter((each) => !each.fullRead).map((each) => each.waiting)).toContain(true);
+  expect(held.filter((each) => each.fullRead).map((each) => each.waiting)).not.toContain(true);
+  expect(again.scheduler.isPaused('launch check')).toBe(false);
+});

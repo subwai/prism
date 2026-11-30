@@ -6,6 +6,7 @@ import {
   PRIORITIES,
   type PrioritizedJob,
   type Priority,
+  withLaunchCheckFirst,
   withoutBackground,
 } from '#photos/worker/scheduler/limits';
 import { NoLongerWantedError } from '#photos/worker/scheduler/no-longer-wanted-error';
@@ -23,9 +24,12 @@ export type CurrentPriority = () => Priority | null;
  * - `offline`: the share is offline, so no job starts;
  * - `user`: the user paused background work, so only jobs of `background` priority wait. A job
  *   the window comes to need, such as details a view sorts by, is no longer background work, so
- *   it starts.
+ *   it starts;
+ * - `launch check`: a launch's check of every folder is running, so photos' details read in the
+ *   background and thumbnails ahead of the scroll wait for it; see `withLaunchCheckFirst`.
+ *   Thumbnails on show and details a view needs now still start.
  */
-export type PauseReason = 'offline' | 'user';
+export type PauseReason = 'offline' | 'user' | 'launch check';
 
 /** For work the window waits for, such as a folder it lists or a photo the viewer opens. */
 export const ALWAYS_VISIBLE: CurrentPriority = () => 'visible';
@@ -153,6 +157,11 @@ export class Scheduler {
     this.reschedule();
   }
 
+  /** Whether `reason` holds work back now; see `setPaused`. */
+  isPaused(reason: PauseReason): boolean {
+    return this.#pauseReasons.has(reason);
+  }
+
   /** Calls `listener` whenever jobs may have started, finished or been dropped; see `jobCounts`. */
   onChange(listener: () => void): () => void {
     return this.#listeners.add(listener);
@@ -227,10 +236,19 @@ export class Scheduler {
     }
   }
 
-  /** The limits now: higher while a window is focused, and none for background while paused. */
+  /**
+   * The limits now: higher while a window is focused, none for background while the user paused
+   * it, and fewer while a launch's check runs.
+   */
   #limits() {
-    const limits = this.#focused ? FOCUSED_LIMITS : LIMITS;
-    return this.#pauseReasons.has('user') ? withoutBackground(limits) : limits;
+    let limits = this.#focused ? FOCUSED_LIMITS : LIMITS;
+    if (this.#pauseReasons.has('user')) {
+      limits = withoutBackground(limits);
+    }
+    if (this.#pauseReasons.has('launch check')) {
+      limits = withLaunchCheckFirst(limits);
+    }
+    return limits;
   }
 
   #start(job: Job) {

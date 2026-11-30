@@ -102,3 +102,31 @@ test('the first walk reads everything inside a folder the window read before it 
     expect.objectContaining({ id: 'Album/Kids/Party/a.jpg' }),
   ]);
 });
+
+/** Every value of whether work waits for a launch's check, as `library`'s activity changed. */
+function launchCheckHolds(library: PhotoLibrary) {
+  const holds: boolean[] = [];
+  const stop = library.activity.onChange(() =>
+    holds.push(library.activity.current().waitingForLaunchCheck),
+  );
+  onTestFinished(stop);
+  return holds;
+}
+
+test('a launch’s check goes ahead of photos’ details until it ends, but a full read does not', async () => {
+  const root = await folder('every-folder-');
+  const catalog = await folder('every-folder-catalog-');
+  await mkdir(path.join(root, 'Album'));
+  // The first launch reads every folder in full, as none was read before.
+  const first = launch(root, catalog);
+  const duringFullRead = launchCheckHolds(first);
+  await first.checkEveryFolder();
+  expect(duringFullRead).not.toContain(true);
+  await first.close();
+
+  const again = launch(root, catalog);
+  const duringCheck = launchCheckHolds(again);
+  await again.checkEveryFolder();
+  expect(duringCheck).toContain(true);
+  expect(again.activity.current().waitingForLaunchCheck).toBe(false);
+});

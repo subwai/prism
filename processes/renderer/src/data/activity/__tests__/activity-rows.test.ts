@@ -253,3 +253,16 @@ test('while background work is paused, details a view needs now still show as re
     value: '28,096 of 1,746,119 · about 1 h left',
   });
 });
+
+test('while photos’ details wait for a launch’s check of every folder, their row says so, dimmed', () => {
+  const details = { photos: 1_746_119, read: 28_096, unreadable: 0 };
+  const waiting = { details: { running: 0, waiting: 40 } };
+  expect(
+    photoDetails(activity({ details, jobs: waiting, waitingForLaunchCheck: true }), 3_600_000),
+  ).toMatchObject({ active: false, value: 'After the folder check · 28,096 of 1,746,119' });
+  // Details a view needs now still read during the check, and show as reading.
+  const running = { details: { running: 4, waiting: 40 } };
+  expect(
+    photoDetails(activity({ details, jobs: running, waitingForLaunchCheck: true }), 3_600_000),
+  ).toMatchObject({ active: true, value: '28,096 of 1,746,119 · about 1 h left' });
+});
