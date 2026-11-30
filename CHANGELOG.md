@@ -1,5 +1,14 @@
 # prism
 
+## 0.17.1
+
+### Patch Changes
+
+- Opening a view of a large library on a network share, such as the filmstrip of everything, no longer looks up every folder again once the launch's check has looked at them, so the share stays free for thumbnails and photos' details. <sub>by [@subwai](https://github.com/subwai) in [#315](https://github.com/subwai/prism/pull/315)</sub>
+- **File › Read Library Again** during the launch's check of every folder now takes over at once, rather than after the check's walk stops, and the folders the check had already looked at are not looked up again. <sub>by [@subwai](https://github.com/subwai) in [#316](https://github.com/subwai/prism/pull/316)</sub>
+- A view of everything inside a folder, such as the filmstrip, looks again for changes made on the share by another computer once ten minutes have passed since Prism last finished looking at those folders, however long that look took. <sub>by [@subwai](https://github.com/subwai) in [#319](https://github.com/subwai/prism/pull/319)</sub>
+- Opening the filmstrip of a large library while **File › Read Library Again** runs no longer looks up every folder on the share just before the full read reads it, and the status bar's count of folders only goes up. <sub>by [@subwai](https://github.com/subwai) in [#318](https://github.com/subwai/prism/pull/318)</sub>
+
 ## 0.17.0
 
 ### Minor Changes
