@@ -74,7 +74,7 @@ export class PhotoLibrary {
     this.indexer = new Indexer({ catalog, now, resolve, root, scheduler, share, signal });
     const { indexer, shownFiles } = this;
     this.views = new LibraryViews({ catalog, indexer, root, scheduler, share, signal });
-    const checks = libraryChecks({ catalog, indexer, now, signal });
+    const checks = libraryChecks({ catalog, indexer, now, scheduler, signal });
     this.checkEveryFolder = checks.checkEveryFolder;
     this.readEveryFolder = checks.readEveryFolder;
     this.changes = new LibraryChanges({

@@ -93,6 +93,11 @@ export interface Activity {
    * and the window shows what the catalog already has.
    */
   offline: boolean;
+  /**
+   * Whether photos' details read in the background and thumbnails ahead of the scroll wait for
+   * a launch's check of every folder, which goes first.
+   */
+  waitingForLaunchCheck: boolean;
 }
 
 /** An activity with nothing running, as for a worker that has not reported yet. */
@@ -108,5 +113,6 @@ export const IDLE_ACTIVITY: Activity = {
   rebuildingTree: false,
   rebuildingViews: false,
   unsavedEntries: 0,
+  waitingForLaunchCheck: false,
   walk: null,
 };

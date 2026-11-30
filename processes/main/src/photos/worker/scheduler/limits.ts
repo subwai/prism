@@ -61,6 +61,23 @@ export function withoutBackground(limits: typeof LIMITS): typeof LIMITS {
 }
 
 /**
+ * `limits` for while a launch's check of every folder runs: photos' details read in the
+ * background and thumbnails ahead of the scroll wait. Thumbnails on show and details a view needs
+ * now keep their slots, as under the user's pause.
+ *
+ * The check looks up the times of every folder, 43,000 on a large share. Measured on such a share
+ * with 12 details read at a time beside it, it took 41–47 s; with them waiting, 36–41 s. The
+ * lookups alone took 21–36 s that day, at a load average of 5.6–7.7.
+ */
+export function withLaunchCheckFirst(limits: typeof LIMITS): typeof LIMITS {
+  return {
+    ...limits,
+    details: { ...limits.details, background: 0 },
+    thumbnail: { ...limits.thumbnail, ahead: 0, background: 0 },
+  };
+}
+
+/**
  * Background jobs of a kind wait while foreground work of these kinds is waiting or running.
  * Photos' details are not read in the background while thumbnails or originals the window wants
  * are being made.

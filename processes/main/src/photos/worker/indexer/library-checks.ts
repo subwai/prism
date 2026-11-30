@@ -1,5 +1,6 @@
 import type { IndexOptions } from '#photos/worker/indexer/index-run';
 import type { Indexer } from '#photos/worker/indexer/indexer';
+import type { Scheduler } from '#photos/worker/scheduler/scheduler';
 import type { Catalog, FullReads } from '@prism/catalog';
 import { type FolderCheck, JoinableRun, Listeners } from '@prism/shared';
 
@@ -41,6 +42,8 @@ interface CheckSources {
   indexer: Indexer;
   /** The time now, which tests set. */
   now: () => number;
+  /** Lets a launch's check go ahead of other disk work. */
+  scheduler: Scheduler;
   /** Stops every read, as the library closes. */
   signal: AbortSignal;
 }
@@ -66,7 +69,7 @@ interface Pass {
  * runs at a time, so the status bar shows one count that only goes up. `lastCheck` says how the
  * last of either ended, and `onChange` listeners are called when that changes.
  */
-export function libraryChecks({ catalog, indexer, now, signal }: CheckSources) {
+export function libraryChecks({ catalog, indexer, now, scheduler, signal }: CheckSources) {
   let pass: Pass | undefined;
   /** The check of every folder. Another check asked for while one is under way joins it. */
   const everyFolderCheck = new JoinableRun(check);
@@ -88,6 +91,22 @@ export function libraryChecks({ catalog, indexer, now, signal }: CheckSources) {
     lastCheck = { ...run.walk, complete, endedMs: now() };
     listeners.tell();
     return complete;
+  }
+
+  /**
+   * Looks at every folder until done or `stopped`, reading only those that changed, ahead of
+   * photos' details read in the background and thumbnails ahead of the scroll. Those start again
+   * once it ends, stops or fails, as when a full read takes over from it. It is mostly one look at
+   * each folder's times, so it does not last long. While the share is offline, it waits with all
+   * other work, and goes on once the share is back.
+   */
+  async function lookAtChangedFolders(stopped: AbortSignal) {
+    scheduler.setPaused('launch check', true);
+    try {
+      return await lookAtEveryFolder(stopped);
+    } finally {
+      scheduler.setPaused('launch check', false);
+    }
   }
 
   /**
@@ -154,7 +173,8 @@ export function libraryChecks({ catalog, indexer, now, signal }: CheckSources) {
    * Looks at every folder the catalog knows, and those found inside them, so the catalog catches
    * up with what changed while the library was closed or its share offline, removed folders
    * included. Settles once every folder has been looked at.
-   * - A folder is read only if it changed since the catalog last read it (see `FolderTimes`).
+   * - A folder is read only if it changed since the catalog last read it (see `FolderTimes`),
+   *   ahead of photos' details read in the background and thumbnails ahead of the scroll.
    * - About once a week every folder is read, as `readEveryFolder` does, taking up the last full
    *   read if it did not get to the end.
    * - A check asked for while one is under way joins it.
@@ -179,7 +199,7 @@ export function libraryChecks({ catalog, indexer, now, signal }: CheckSources) {
   function startPassFor(due: FullReadDue): Pass {
     switch (due.kind) {
       case 'none': {
-        return startPass(false, (stopped) => lookAtEveryFolder(stopped));
+        return startPass(false, (stopped) => lookAtChangedFolders(stopped));
       }
       case 'resume': {
         return startPass(false, (stopped) => readInFull(stopped, due.startedMs));
