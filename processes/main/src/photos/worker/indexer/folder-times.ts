@@ -1,15 +1,19 @@
 import { isNotFoundOrNotAFolder } from '#photos/worker/disk/fs-errors';
 import { readFolderTimes } from '#photos/worker/disk/read-folder';
 import type { CurrentPriority, Scheduler } from '#photos/worker/scheduler/scheduler';
-import type { Catalog, FolderTimes } from '@prism/catalog';
+import type { FolderTimes, LastFolderRead } from '@prism/catalog';
 import path from 'node:path';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
 interface FolderTimesSources {
-  catalog: Catalog;
   root: string;
   scheduler: Scheduler;
+  /**
+   * The folder times the catalog kept of a folder, as the walk listed them as it began; `null`
+   * if it kept none.
+   */
+  storedTimes: (folderId: string) => FolderTimes | null;
 }
 
 /** Whether `left` and `right` say a folder is as it was. */
@@ -22,11 +26,10 @@ function sameFolderTimes(left: FolderTimes, right: FolderTimes) {
 }
 
 /** Whether `folderId` has folder times in the catalog, and is on disk as the folder times say. */
-async function matchesFolderTimes({ catalog, root }: FolderTimesSources, folderId: string) {
-  const [stored, now] = await Promise.all([
-    catalog.call('folderTimes', folderId),
-    readFolderTimes(root, folderId),
-  ]);
+async function matchesFolderTimes({ root, storedTimes }: FolderTimesSources, folderId: string) {
+  // Looked at even without stored times: a folder that can't be looked at is judged by its parent.
+  const now = await readFolderTimes(root, folderId);
+  const stored = storedTimes(folderId);
   return stored !== null && sameFolderTimes(stored, now);
 }
 
@@ -62,14 +65,10 @@ export function isUnchanged(
 }
 
 /**
- * Whether the catalog notes `folderId` was last read to the end, with nothing failing, at or
- * after `sinceMs`, wherever it was read: by the window, a check or a full read.
+ * Whether the catalog notes a folder was last read to the end, with nothing failing, at or after
+ * `sinceMs`, wherever it was read: by the window, a check or a full read.
  */
-export async function wasReadSince(
-  catalog: Catalog,
-  folderId: string,
-  sinceMs: number,
-): Promise<boolean> {
-  const readMs = await catalog.call('folderReadMs', folderId);
+export function wasReadSince(lastRead: LastFolderRead | undefined, sinceMs: number): boolean {
+  const readMs = lastRead?.readMs ?? null;
   return readMs !== null && readMs >= sinceMs;
 }

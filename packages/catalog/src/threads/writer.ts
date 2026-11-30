@@ -2,8 +2,7 @@ import { type CatalogDatabase, catalogDatabase } from '#database/catalog-databas
 import type { CatalogConnections } from '#database/connections';
 import { detailsCount, keepDetailsCount } from '#repositories/details-count';
 import type { UnreadPhoto } from '#repositories/entries/details';
-import { catalogEntriesIn, type CatalogEntry } from '#repositories/entries/entries';
-import { foldersInside } from '#repositories/folders';
+import type { LastFolderRead } from '#repositories/indexed-folders';
 import { registerLibrary } from '#repositories/libraries';
 import {
   detailsQueue,
@@ -19,6 +18,7 @@ import { type PhotoFile, pruneRemovedDetails } from '#services/details/reusable-
 import { moveStored, rateStored, type StoredRatings } from '#services/ratings/stored-ratings';
 import { storeTreeListing, wholeTreeListingText } from '#services/tree/tree-listing';
 import type { ViewOrder } from '#services/views/catalog-views';
+import { type FolderBeforeRead, folderBeforeRead, foldersToWalk } from '#services/walks/walk-reads';
 import { moveInCatalog } from '#services/writes/moves';
 import { pruneCatalog } from '#services/writes/pruning';
 import { type CatalogWrite, writeCatalog } from '#services/writes/write-catalog';
@@ -183,16 +183,16 @@ export class CatalogWriter implements CatalogWriterAPI {
     this.#reportDetails();
   }
 
-  foldersInside(directoryId: string): string[] {
-    return foldersInside(this.#db, this.#library, directoryId);
+  foldersToWalk(directoryId: string): LastFolderRead[] {
+    return foldersToWalk(this.#db, this.#library, directoryId);
   }
 
   library(): number {
     return this.#library;
   }
 
-  catalogEntriesIn(directoryId: string): CatalogEntry[] {
-    return catalogEntriesIn(this.#db, this.#library, directoryId);
+  folderBeforeRead(directoryId: string): FolderBeforeRead {
+    return folderBeforeRead(this.#db, this.#library, directoryId);
   }
 
   move(from: string, to: string): boolean {

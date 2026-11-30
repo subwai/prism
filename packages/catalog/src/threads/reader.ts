@@ -4,12 +4,7 @@ import { catalogEntriesAt, type CatalogEntry } from '#repositories/entries/entri
 import { subfoldersOf } from '#repositories/entries/folder-contents';
 import type { StoredSummary } from '#repositories/entries/folder-summaries';
 import { entryAt } from '#repositories/entries/photo-entries';
-import {
-  folderReadMs,
-  type FolderTimes,
-  folderTimes,
-  isIndexed,
-} from '#repositories/indexed-folders';
+import { isIndexed } from '#repositories/indexed-folders';
 import { type FullReads, fullReads } from '#repositories/libraries';
 import { isWholeLibrary } from '#repositories/queries/scope';
 import { type StoredRatings, withStoredRatings } from '#services/ratings/stored-ratings';
@@ -40,10 +35,6 @@ export interface CatalogReaderAPI {
   entryAt: (entryId: string) => PhotoEntry | null;
   /** Whether the catalog has read `directoryId` to the end. */
   isIndexed: (directoryId: string) => boolean;
-  /** How `directoryId` was when last read to the end with nothing failing; see `FolderTimes`. */
-  folderTimes: (directoryId: string) => FolderTimes | null;
-  /** When the last read of `directoryId` to the end with nothing failing began, if one did. */
-  folderReadMs: (directoryId: string) => number | null;
   /** The walks that read every folder of the library in full; see `FullReads`. */
   fullReads: () => FullReads;
   /** The folders directly inside each of `directoryIds`, in turn, by name. */
@@ -89,8 +80,6 @@ export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAP
   'closeView',
   'entryAt',
   'listSubfolders',
-  'folderReadMs',
-  'folderTimes',
   'listFoldersById',
   'fullReads',
   'isIndexed',
@@ -206,14 +195,6 @@ export class CatalogReader implements CatalogReaderAPI {
 
   listSubfolders(parentIds: string[]): SerializedTreeListing {
     return listSubfolders(this.#db, this.#library, parentIds);
-  }
-
-  folderReadMs(directoryId: string): number | null {
-    return folderReadMs(this.#db, this.#library, directoryId);
-  }
-
-  folderTimes(directoryId: string): FolderTimes | null {
-    return folderTimes(this.#db, this.#library, directoryId);
   }
 
   listFoldersById(folderIds: string[]): SerializedTreeListing {

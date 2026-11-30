@@ -3,7 +3,7 @@ import { countUnread, forgetDetailsBetween } from '#repositories/entries/details
 import { catalogEntriesAt, entryNumberOf } from '#repositories/entries/entries';
 import { entriesInOrder } from '#repositories/entries/photo-entries';
 import { photosTagged } from '#repositories/entry-tags';
-import { folderReadMs, folderTimes, isIndexed } from '#repositories/indexed-folders';
+import { isIndexed, lastFolderRead } from '#repositories/indexed-folders';
 import { fullReads } from '#repositories/libraries';
 import { detailsQueue, nextUnread } from '#services/details/details-queue';
 import { listSubfolders } from '#services/tree/tree-listing';
@@ -52,21 +52,21 @@ test("a folder's times are kept once it is read, until a failed read forgets it"
   catalog.write([{ entries: [entry('trips')], kind: 'list' }]);
   // Only a folder read to the end has one.
   catalog.write([{ folderId: 'trips', kind: 'folder-times', readMs: 1000, times }]);
-  expect(folderTimes(catalog.db, catalog.library, 'trips')).toBeNull();
+  expect(lastFolderRead(catalog.db, catalog.library, 'trips').times).toBeNull();
 
   const read: CatalogWrite[] = [
     { folderId: 'trips', kind: 'markIndexed' },
     { folderId: 'trips', kind: 'folder-times', readMs: 1000, times },
   ];
   expect(catalog.write(read).changed).toBe(true);
-  expect(folderTimes(catalog.db, catalog.library, 'trips')).toEqual(times);
+  expect(lastFolderRead(catalog.db, catalog.library, 'trips').times).toEqual(times);
   // The same folder times again changes no row views show, so they stay as they are.
   expect(
     catalog.write([{ folderId: 'trips', kind: 'folder-times', readMs: 2000, times }]).changed,
   ).toBe(false);
 
   catalog.write([{ folderId: 'trips', kind: 'folder-times', readMs: 3000, times: null }]);
-  expect(folderTimes(catalog.db, catalog.library, 'trips')).toBeNull();
+  expect(lastFolderRead(catalog.db, catalog.library, 'trips').times).toBeNull();
   expect(isIndexed(catalog.db, catalog.library, 'trips')).toBe(true);
   expect(
     catalog.write([{ folderId: 'trips', kind: 'folder-times', readMs: 3000, times: null }]).changed,
@@ -80,14 +80,14 @@ test('a folder keeps when its last read with nothing failing began, which a fail
     { entries: [entry('trips')], kind: 'list' },
     { folderId: 'trips', kind: 'markIndexed' },
   ]);
-  expect(folderReadMs(catalog.db, catalog.library, 'trips')).toBeNull();
+  expect(lastFolderRead(catalog.db, catalog.library, 'trips').readMs).toBeNull();
 
   catalog.write([{ folderId: 'trips', kind: 'folder-times', readMs: 1000, times }]);
-  expect(folderReadMs(catalog.db, catalog.library, 'trips')).toBe(1000);
+  expect(lastFolderRead(catalog.db, catalog.library, 'trips').readMs).toBe(1000);
   catalog.write([{ folderId: 'trips', kind: 'folder-times', readMs: 2000, times }]);
-  expect(folderReadMs(catalog.db, catalog.library, 'trips')).toBe(2000);
+  expect(lastFolderRead(catalog.db, catalog.library, 'trips').readMs).toBe(2000);
   catalog.write([{ folderId: 'trips', kind: 'folder-times', readMs: 3000, times: null }]);
-  expect(folderReadMs(catalog.db, catalog.library, 'trips')).toBe(2000);
+  expect(lastFolderRead(catalog.db, catalog.library, 'trips').readMs).toBe(2000);
 });
 
 test('a library keeps when a full read began, until one gets to the end', () => {

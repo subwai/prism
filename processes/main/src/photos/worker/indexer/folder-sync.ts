@@ -106,12 +106,8 @@ export class FolderSync {
 
   /** What the catalog has of `folderId` now, before the read. */
   async #catalogBefore(folderId: string): Promise<CatalogBefore> {
-    const { catalog } = this.sources;
-    const [contents, isIndexed] = await Promise.all([
-      catalog.call('catalogEntriesIn', folderId),
-      catalog.call('isIndexed', folderId),
-    ]);
-    const known = new Map(contents.map((entry) => [entry.id, entry]));
+    const { entries, isIndexed } = await this.sources.catalog.call('folderBeforeRead', folderId);
+    const known = new Map(entries.map((entry) => [entry.id, entry]));
     const subfolders = new Set(
       [...known.values()].filter((entry) => entry.kind === 'directory').map((entry) => entry.id),
     );

@@ -1205,6 +1205,16 @@ for, as every folder is on an empty catalog.
 On a share of 43,000 folders and 1.9 million files, that makes a launch's walk of an unchanged
 library 43,000 `lstat` calls instead of a `realpath`, a `readdir` and a `stat` of every entry.
 
+The walk gets each folder's folder times, and when its last read began (see
+[Full reads](#full-reads)), with the list of folders it walks: one call to the catalog's writer, a
+query of `folders` joined with `indexed_folders` that takes about 25 ms for 43,000 folders, and
+about 55 ms with the trip to the writer and back. It then asks the catalog nothing more per
+folder, but for the contents of each folder it reads, as asking for each folder's times took up
+to 27,000 calls in 5 s from the window's side of the catalog. The list holds a few short fields
+per folder of the scope, never per photo: about 6 MB for 44,000 folders, kept until the walk
+ends. A folder whose read failed this session is read again rather than judged by the times
+listed before it failed.
+
 The folder's own row, which the read of its parent's contents writes, is no record of its folder
 times: it can be written after the folder changed and before it is read.
 

@@ -18,6 +18,38 @@ export interface FolderTimes {
 }
 
 /**
+ * What the catalog keeps of the last read of a folder that got to the end with nothing failing,
+ * which a walk compares the folder against.
+ */
+export interface LastFolderRead {
+  folderId: string;
+  /** How the folder was as that read began; `null` if there was no such read. */
+  times: FolderTimes | null;
+  /** When that read began; `null` if there was no such read. */
+  readMs: number | null;
+}
+
+/** The columns `lastFolderReadOf` turns into a `LastFolderRead`. */
+export interface LastFolderReadRow {
+  folderId: string;
+  modifiedMs: number | null;
+  changedMs: number | null;
+  inode: string | null;
+  readMs: number | null;
+}
+
+/** A row of the folder's kept times and read time as a `LastFolderRead`. */
+export function lastFolderReadOf(row: LastFolderReadRow): LastFolderRead {
+  const { changedMs, folderId, inode, modifiedMs, readMs } = row;
+  // Kept or forgotten together, so one missing is all missing.
+  const times =
+    changedMs === null || inode === null || modifiedMs === null
+      ? null
+      : { changedMs, inode, modifiedMs };
+  return { folderId, readMs, times };
+}
+
+/**
  * Notes that `directoryId` was read to the end, so its rows are all it holds. Returns whether it
  * was not noted already.
  */
@@ -93,45 +125,32 @@ export function markRead(db: CatalogDatabase, library: number, directoryId: stri
     .run();
 }
 
-/** When the last read of `directoryId` to the end with nothing failing began, if one did. */
-export function folderReadMs(
+/** What the catalog keeps of the last read of `directoryId`; see `LastFolderRead`. */
+export function lastFolderRead(
   db: CatalogDatabase,
   library: number,
   directoryId: string,
-): number | null {
-  const [row] = db
-    .select({ readMs: indexedFolders.readMs })
-    .from(indexedFolders)
-    .where(
-      matchAll(eq(indexedFolders.library, library), eq(indexedFolders.directoryId, directoryId)),
-    )
-    .all();
-  return row?.readMs ?? null;
-}
-
-/** How `directoryId` was when last read to the end with nothing failing, if it was. */
-export function folderTimes(
-  db: CatalogDatabase,
-  library: number,
-  directoryId: string,
-): FolderTimes | null {
+): LastFolderRead {
   const [row] = db
     .select({
       changedMs: indexedFolders.changedMs,
       inode: indexedFolders.inode,
       modifiedMs: indexedFolders.modifiedMs,
+      readMs: indexedFolders.readMs,
     })
     .from(indexedFolders)
     .where(
       matchAll(eq(indexedFolders.library, library), eq(indexedFolders.directoryId, directoryId)),
     )
     .all();
-  const { changedMs = null, inode = null, modifiedMs = null } = row ?? {};
-  // Kept or forgotten together, so one missing is all missing.
-  if (changedMs === null || inode === null || modifiedMs === null) {
-    return null;
-  }
-  return { changedMs, inode, modifiedMs };
+  return lastFolderReadOf({
+    changedMs: null,
+    inode: null,
+    modifiedMs: null,
+    readMs: null,
+    ...row,
+    folderId: directoryId,
+  });
 }
 
 /** Forgets that `directoryId`, and every folder inside it, was read to the end. */
