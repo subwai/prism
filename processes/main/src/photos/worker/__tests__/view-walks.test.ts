@@ -1,4 +1,5 @@
 import { folder, launch, listed, sizeIn } from '#photos/worker/__tests__/launches';
+import type * as ReadFolder from '#photos/worker/disk/read-folder';
 import { readFolderTimes } from '#photos/worker/disk/read-folder';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { prepareIndex, prepareRatings } from '@prism/catalog';
@@ -17,6 +18,8 @@ vi.mock(import('#photos/worker/disk/read-folder'), async (original) => {
     readFolderTimes: vi.fn(actual.readFolderTimes),
   };
 });
+
+const actual = await vi.importActual<typeof ReadFolder>('#photos/worker/disk/read-folder');
 
 /** Settles once the library next sends the state of a view, `viewId` if given, whose folders are all read. */
 function viewRead(library: PhotoLibrary, viewId?: string) {
@@ -140,6 +143,41 @@ test('a view looks again at the times of folders found unchanged over ten minute
   await library.views.close(early);
 
   clock.nowMs += 2 * 60 * 1000;
+  await view(library, 'Trips', true);
+  expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toEqual(['Trips/Beach']);
+});
+
+test('a view opened right after a slow check looks nothing up, as the ten minutes count from its end', async () => {
+  const root = await folder('unchanged-');
+  const catalog = await folder('unchanged-catalog-');
+  await mkdir(path.join(root, 'Trips', 'Beach'), { recursive: true });
+  const first = launch(root, catalog);
+  await first.checkEveryFolder();
+  await first.close();
+
+  // A slow share: each look at a folder's times takes twenty minutes.
+  const clock = { nowMs: Date.now() };
+  const files = {
+    index: prepareIndex(path.join(catalog, 'index.db')),
+    ratings: prepareRatings(path.join(catalog, 'ratings.db')),
+  };
+  const library = PhotoLibrary.open(root, { files, now: () => clock.nowMs });
+  onTestFinished(() => library.close());
+  vi.mocked(readFolderTimes).mockImplementation((at, id) => {
+    clock.nowMs += 20 * 60 * 1000;
+    return actual.readFolderTimes(at, id);
+  });
+  onTestFinished(() => {
+    vi.mocked(readFolderTimes).mockImplementation(actual.readFolderTimes);
+  });
+  await library.checkEveryFolder();
+  vi.mocked(readFolderTimes).mockClear();
+
+  const early = await view(library, 'Trips', true);
+  expect(readFolderTimes).not.toHaveBeenCalled();
+  await library.views.close(early);
+
+  clock.nowMs += 11 * 60 * 1000;
   await view(library, 'Trips', true);
   expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toEqual(['Trips/Beach']);
 });

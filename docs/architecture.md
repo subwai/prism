@@ -1245,7 +1245,10 @@ once. A folder a read finds is added to each lane it belongs in. There are two k
   9,000 of them just before the full read read them. A folder found unchanged over 10 minutes
   before is due again for a view that opens: the watcher may not hear of what another computer
   changes on the share, and a view opened hours later would otherwise show it only at the next
-  launch. A view's lane lists the catalog's folders in its
+  launch. The 10 minutes count from when the pass that checked the folder ended, and a folder a
+  pass still under way checked counts as fresh: a check of every folder took 32 minutes on a slow
+  share, and counted from each folder's own look, a filmstrip opened just after it began to look
+  up 29,573 of them again. A folder a view's own lane checked counts from that look. A view's lane lists the catalog's folders in its
   scope as it begins, and once more as it runs dry, for folders the window's reads wrote meanwhile.
 - **The library lane**: the pass over every folder under way, if any (see below).
 

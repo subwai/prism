@@ -16,8 +16,8 @@ import path from 'node:path';
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
 /**
- * How long a view that opens trusts a folder found unchanged: after this, it looks at the folder's
- * times again. The watcher may not hear of what another computer changes on the share, so without
+ * How long a view that opens trusts a folder found unchanged, counted from when the pass that
+ * checked it ended (see `CheckTime`): after this, it looks at the folder's times again. The watcher may not hear of what another computer changes on the share, so without
  * it, a view opened hours after the launch's check would show such changes only at the next
  * launch. Within it, the views opened around a launch look nothing up again.
  */
@@ -127,6 +127,8 @@ async function walkInside(
   walker.addFrontLane(
     new WalkLane(due),
     {
+      // A view's own look counts from when it was.
+      checkedAt: () => ({ ms: now() }),
       drained: async () => {
         await catalog.committed();
         return listFoldersInScope({ catalog, states }, { fullRead, scope });

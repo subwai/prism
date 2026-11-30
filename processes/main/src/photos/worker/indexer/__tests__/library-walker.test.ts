@@ -24,7 +24,6 @@ function walkerOf(ids: string[], subfolders: Record<string, string[]> = {}) {
       order.push(folderId);
       return Promise.resolve(true);
     },
-    now: () => 5,
     read: (folderId): Promise<FolderRead> => {
       order.push(`read ${folderId}`);
       states.markRead(folderId, TIMES, 5);
@@ -41,6 +40,7 @@ function walkerOf(ids: string[], subfolders: Record<string, string[]> = {}) {
 function ownerOf(holds: (id: string) => boolean = () => true) {
   const ended = Promise.withResolvers<{ complete: boolean; progress: LaneProgress }>();
   const owner: LaneOwner = {
+    checkedAt: () => ({ ms: 5 }),
     drained: () => Promise.resolve([]),
     ended: (complete, progress) => ended.resolve({ complete, progress }),
     fullRead: false,

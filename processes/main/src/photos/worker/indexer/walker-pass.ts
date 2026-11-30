@@ -1,4 +1,5 @@
 import {
+  type CheckTime,
   type FolderState,
   type FolderStates,
   TO_CHECK,
@@ -18,6 +19,11 @@ export interface Pass {
   isFresh: boolean;
   /** Whether the walker walks its lane, once the library's own folder is read. */
   isWalking: boolean;
+  /**
+   * When the folders it finds unchanged count as checked: `null` while it runs, and when it ended
+   * once it has, for all of them at once.
+   */
+  checkedAt: CheckTime;
 }
 
 /** Whether a folder whose last complete read began at `readMs` was read since `sinceMs`. */
@@ -37,7 +43,7 @@ function stateOnLaunch(due: FullReadDue, { readMs }: LastFolderRead): FolderStat
     }
     case 'resume': {
       return isReadSince(readMs, due.startedMs)
-        ? { checkedMs: readMs ?? 0, kind: 'checked' }
+        ? { checkedAt: { ms: readMs }, kind: 'checked' }
         : TO_READ;
     }
     default: {

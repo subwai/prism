@@ -27,6 +27,8 @@ interface WalkerOptions {
   onRead?: (folderId: string) => void;
   /** Folders whose reads fail. */
   failing?: string[];
+  /** Folders whose looks at their times answer only once the promise given settles. */
+  slow?: Record<string, Promise<null>>;
 }
 
 /** The passes of a walker over `TREE`, with a catalog, a disk and a scheduler that note what they are asked. */
@@ -36,6 +38,7 @@ function passesOf({
   fullReads = { lastMs: NOW, startedMs: null },
   onRead,
   failing = [],
+  slow = {},
 }: WalkerOptions = {}) {
   const states = new FolderStates();
   const looked: string[] = [];
@@ -57,11 +60,11 @@ function passesOf({
   } as unknown as Scheduler;
   const { signal } = new AbortController();
   const walker = new LibraryWalker({
-    isUnchanged: (folderId) => {
+    isUnchanged: async (folderId) => {
       looked.push(folderId);
-      return Promise.resolve(!changed.includes(folderId));
+      await slow[folderId];
+      return !changed.includes(folderId);
     },
-    now: () => NOW,
     read: (folderId): Promise<FolderRead> => {
       onRead?.(folderId);
       read.push(folderId);
@@ -177,4 +180,17 @@ test('nothing inside a library whose own folder cannot be read is looked at', as
   expect(read).toEqual(['.']);
   expect(looked).toEqual([]);
   expect(passes.lastCheck()).toMatchObject({ complete: false });
+});
+
+test('folders a pass finds unchanged count as fresh while it runs, and as checked when it ended', async () => {
+  const beach = Promise.withResolvers<null>();
+  const { passes, states } = passesOf({ slow: { 'Trips/Beach': beach.promise } });
+  const checking = passes.checkEveryFolder();
+  await expect
+    .poll(() => states.stateOf('Album'))
+    .toEqual({ checkedAt: { ms: null }, kind: 'checked' });
+  beach.resolve(null);
+  await checking;
+  expect(states.stateOf('Album')).toEqual({ checkedAt: { ms: NOW }, kind: 'checked' });
+  expect(states.stateOf('Trips/Beach')).toEqual({ checkedAt: { ms: NOW }, kind: 'checked' });
 });
