@@ -1,4 +1,4 @@
-import { requireRating, requireString } from '#photos/validate';
+import { requireEntryId, requireRating } from '#photos/validate';
 import { writeRatingIntoFile } from '#photos/worker/disk/rating-file';
 import { ENTRY_GONE } from '#photos/worker/disk/refusal-messages';
 import type { PhotoLibrary } from '#photos/worker/library/library';
@@ -81,7 +81,7 @@ async function applyRating(request: RatingRequest): Promise<PhotoEntry> {
  */
 export function rateEntry(request: RatingRequest): Promise<PhotoEntry> {
   const { entryId, stars } = request;
-  requireString(entryId);
+  requireEntryId(entryId);
   requireRating(stars);
   if (path.normalize(entryId) === '.') {
     return Promise.reject(new Error('The open folder can’t be rated here.'));

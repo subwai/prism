@@ -19,7 +19,10 @@ export interface UpdateNotice {
   warning: boolean;
 }
 
-/** Everything the window can ask of the app, which the preload script puts on `window.app`. */
+/**
+ * Everything the window can ask of the app, on `globalThis.app`. The page builds it from the
+ * preload's `MainProcessAPI` and its own calls to the open library's worker.
+ */
 export interface AppAPI {
   appearance: {
     /**
@@ -73,3 +76,43 @@ export interface AppAPI {
   /** Moving a view's matches to the Trash, through the open library's worker, as with `photos`. */
   trash: TrashAPI;
 }
+
+/**
+ * What the preload gives the page, on `globalThis.mainProcess`: everything in `AppAPI` that the
+ * main process answers. The page calls the library's worker itself, so the worker's answers reach
+ * it without a copy through the preload.
+ */
+export type MainProcessAPI = Omit<AppAPI, 'photos' | 'trash'> & { photos: PhotosMainAPI };
+
+/**
+ * The part of `PhotosAPI` that the main process answers, which the preload gives the page: picking
+ * and remembering folders, menus, original files and pausing background work. The page asks the
+ * library's worker everything else itself.
+ */
+export type PhotosMainAPI = Pick<
+  PhotosAPI,
+  | 'closeFolder'
+  | 'currentFolder'
+  | 'getOriginalURL'
+  | 'onBackgroundWorkPaused'
+  | 'onUpgrading'
+  | 'openFolder'
+  | 'openedFolders'
+  | 'pauseBackgroundWork'
+  | 'rememberCurrentFolder'
+  | 'rememberOpenedFolders'
+  | 'restoreFolder'
+  | 'showEntryMenu'
+>;
+
+/**
+ * What the preload posts to the page, with `window.postMessage`, along with the port to the
+ * library's worker. The page takes one port per library session, as each opening of a library
+ * starts a new one.
+ */
+export interface WorkerPortHandoff {
+  kind: typeof WORKER_PORT_HANDOFF;
+  /** The ID of the library session the port belongs to, as `PhotoRoot.session` gives it. */
+  session: string;
+}
+export const WORKER_PORT_HANDOFF = 'prism:library-worker-port';

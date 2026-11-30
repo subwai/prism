@@ -1,8 +1,11 @@
+import { appAPI } from '#data/app-api';
 import { enableDebug } from '@prism/shared';
 import { startTransition, StrictMode } from 'react';
 import { hydrateRoot } from 'react-dom/client';
 import { HydratedRouter } from 'react-router/dom';
 
+// Before anything renders, as the app's data and components ask `globalThis.app`.
+globalThis.app = appAPI(globalThis.mainProcess, globalThis);
 enableDebug(globalThis.app.debug);
 
 // Router updates apply at once rather than as transitions: what a view shows, such as the

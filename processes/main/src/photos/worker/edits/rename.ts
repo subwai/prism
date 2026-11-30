@@ -1,4 +1,4 @@
-import { requireString } from '#photos/validate';
+import { requireEntryId } from '#photos/validate';
 import { ENTRY_GONE, NAME_TOO_LONG } from '#photos/worker/disk/refusal-messages';
 import { renameInFolder } from '#photos/worker/disk/rename-in-folder';
 import type { PhotoLibrary } from '#photos/worker/library/library';
@@ -37,7 +37,7 @@ export async function renameEntry(
   entryId: string,
   name: string,
 ): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
-  requireString(entryId);
+  requireEntryId(entryId);
   requireName(name);
   if (path.normalize(entryId) === '.') {
     throw new Error('The open folder can’t be renamed here.');

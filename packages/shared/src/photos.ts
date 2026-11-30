@@ -160,7 +160,11 @@ export type RenameResult =
 /** What the window gets back from rating an entry: the entry with its new rating, or why it failed. */
 export type RateResult = { kind: 'rated'; entry: PhotoEntry } | { kind: 'failed'; error: string };
 
-/** What the window can ask about the open library. */
+/**
+ * What the window can ask about the open library. The page builds it from two parts: the calls
+ * to the main process, `PhotosMainAPI`, which the preload gives it, and the rest, which it makes
+ * itself to the library's worker, over the port the preload hands it as the library opens.
+ */
 export interface PhotosAPI {
   /**
    * Opens a view: a folder's entries, or everything inside it, sorted and filtered as `spec`
@@ -276,7 +280,7 @@ export interface PhotosAPI {
 /**
  * The channels on which the window asks the main process. For everything else about the open
  * library, the window asks the library's worker directly, over the message port that arrives on
- * `worker` when the library opens.
+ * `worker` when the library opens, with the ID of the library's session.
  */
 export const PHOTO_CHANNELS = {
   backgroundWorkPaused: 'photos:background-work-paused',

@@ -103,11 +103,12 @@ test('a folder that cannot be read lists nothing, and says why', async () => {
   const missing = await library.folderState('missing');
   expect(missing.error).toMatch(/ENOENT/u);
   expect(missing.missing).toBe(true);
-  await library.readFolder('../outside');
-  await expect(library.folderState('../outside')).resolves.toMatchObject({
-    error: expect.stringMatching(/outside/u),
-    missing: false,
+  await expect(library.readFolder('../outside')).resolves.toMatchObject({
+    errors: [expect.objectContaining({ message: expect.stringMatching(/outside/u) })],
   });
+  await expect(library.folderState('../outside')).rejects.toThrow(
+    'Expected an entry inside the library.',
+  );
 });
 
 test('filesystem access rejects traversal and symlinks outside the selected root', async () => {

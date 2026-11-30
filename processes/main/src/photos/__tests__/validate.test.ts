@@ -1,4 +1,5 @@
 import {
+  requireEntryId,
   requireFolderIds,
   requireScreenContents,
   requireString,
@@ -82,4 +83,23 @@ test('what the window has on show is IDs and the rows of its views', () => {
     }),
   ).toThrow('Invalid view.');
   expect(() => requireScreenContents({ shown: [], views: [] })).toThrow('Invalid screen contents.');
+});
+
+test('takes IDs of entries inside the library, written as the worker writes them', () => {
+  for (const id of ['.', 'photo.jpg', 'Trips/Beach/photo.jpg', 'name..with dots', '..hidden']) {
+    expect(() => requireEntryId(id)).not.toThrow();
+  }
+});
+
+test.each([
+  ['the folder above', '..'],
+  ['a folder beside the library', '../other'],
+  ['a way out partway through', 'Trips/../../other'],
+  ['a way round', './photo.jpg'],
+  ['an absolute path', '/etc'],
+  ['a doubled separator', 'Trips//photo.jpg'],
+  ['nothing', ''],
+  ['a number', 7],
+])('refuses an entry ID that is %s', (_name, id) => {
+  expect(() => requireEntryId(id)).toThrow();
 });

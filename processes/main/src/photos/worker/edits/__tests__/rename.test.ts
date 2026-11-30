@@ -133,6 +133,6 @@ test('refuses the open folder, and entries outside it', async () => {
     'The open folder can’t be renamed here.',
   );
   await expect(renameEntry(library, '../outside.jpg', 'inside.jpg')).rejects.toThrow(
-    'Entry is outside the selected folder.',
+    'Expected an entry inside the library.',
   );
 });

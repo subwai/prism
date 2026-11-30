@@ -1,8 +1,7 @@
 import { listenOnChannel } from '#ipc-listeners';
-import { photos, trash } from '#photos';
+import { photos } from '#photos';
 import type { Command } from '@prism/keybindings';
 import {
-  type AppAPI,
   APPEARANCE_CHANNELS,
   COMMAND_CHANNEL,
   DEBUG_ARGUMENT,
@@ -11,6 +10,7 @@ import {
   FULL_SCREEN_CHANNELS,
   KEYBINDING_CHANNELS,
   type KeybindingsState,
+  type MainProcessAPI,
   UPDATE_CHANNELS,
   type UpdateNotice,
 } from '@prism/shared';
@@ -23,7 +23,7 @@ const debug =
     ?.slice(DEBUG_ARGUMENT.length) ?? '';
 enableDebug(debug);
 
-const api: AppAPI = {
+const api: MainProcessAPI = {
   appearance: {
     getAccentColor: () => ipcRenderer.invoke(APPEARANCE_CHANNELS.accentColor),
     onAccentColorChange: (listener) =>
@@ -44,7 +44,6 @@ const api: AppAPI = {
   onCommand: (listener) => listenOnChannel<Command>(COMMAND_CHANNEL, listener),
   photos,
   platform: process.platform,
-  trash,
   updates: {
     install: () => ipcRenderer.invoke(UPDATE_CHANNELS.install),
     onNotice: (listener) => listenOnChannel<UpdateNotice>(UPDATE_CHANNELS.notice, listener),
@@ -68,4 +67,5 @@ const api: AppAPI = {
   },
 };
 
-contextBridge.exposeInMainWorld('app', api);
+// The page adds its own calls to the open library's worker, and keeps the whole as `globalThis.app`.
+contextBridge.exposeInMainWorld('mainProcess', api);

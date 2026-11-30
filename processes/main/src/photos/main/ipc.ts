@@ -46,13 +46,13 @@ function sendUpgrading(window: WebContents, upgrading: boolean) {
 }
 
 /**
- * Opens `root` for the window asking, and gives it a port to call the library worker on; the
- * port arrives before the folder does.
+ * Opens `root` for the window asking, and gives it a port to call the library worker on, with
+ * the session's ID; the port arrives before the folder does.
  */
 async function open(event: IpcMainInvokeEvent, owner: number, root: string) {
   const { client, id } = openSession(owner, root, () => sendUpgrading(event.sender, true));
   const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));
-  event.sender.postMessage(PHOTO_CHANNELS.worker, null, [await client.connect()]);
+  event.sender.postMessage(PHOTO_CHANNELS.worker, id, [await client.connect()]);
   return { ...folder, session: id } satisfies PhotoRoot;
 }
 

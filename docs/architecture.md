@@ -16,9 +16,38 @@
 
 ## Processes and security
 
-The renderer runs sandboxed with context isolation and Node integration disabled. Add privileged
-operations as explicit methods in `AppAPI` and the preload bridge, with corresponding
-main-process IPC handlers.
+The renderer runs sandboxed with context isolation and Node integration disabled. Its page sets a
+Content Security Policy, in the root route: scripts, styles and data come only from the app itself,
+inline ones included, images only from
+the app, `media:` URLs and `blob:`, and video only from `media:` URLs. Nothing in
+the window renders a file's name or details as HTML: React writes them as text.
+
+The page reaches the rest of the app in two ways:
+
+- **The main process,** through the preload bridge, `globalThis.mainProcess`: folder dialogs,
+  menus, settings, updates and the other privileged operations. Add one as an explicit method in
+  `MainProcessAPI`, with its IPC handler in the main process, which checks what the window sent.
+- **The open library's worker,** straight over a `MessagePort`; see [Photo API](#photo-api).
+
+The page puts the two together as `globalThis.app`, typed `AppAPI`, which the rest of the window
+uses. Component tests set a fake `globalThis.app` instead, so they fake the worker at that one
+place.
+
+**Handing the page the worker's port.** It follows Electron's pattern for a page with context
+isolation. Main sends the preload the port with the library session's ID, and the preload posts
+both to the page with `window.postMessage`, addressed to the app's own origin, which main passes
+it as an argument. The page takes a port only from a message its own window posted from its own
+origin, which no frame or other page can send, and only one port per library session. Each
+opening of a library, the same one again or another, is a new session with a new port, which
+replaces the last; a worker that stops closes its port, which fails the calls still waiting. A
+library's opening resolves only once its port has arrived, so no call goes out before.
+
+**The page can send the worker anything,** so the worker checks every message itself. A message
+that isn't a call goes unanswered. A call may name only the window's methods, and each method
+checks its arguments before it does anything, so a wrong type or shape fails that call and the
+worker carries on. Every entry or folder ID must name a place inside the library, written as the
+worker writes IDs: `.` or a normalized relative path, never `..` or an absolute path. A unit test
+sends the worker unknown methods, malformed arguments and paths outside the library.
 
 The production renderer loads from a local `app:` protocol. Its handler serves assets and falls
 back to the SPA shell for page URLs, so browser-history routes and refreshes work. No HTTP server
@@ -51,7 +80,7 @@ return must stay the same, as a ref callback must.
 
 ### Routes and state
 
-Route modules stay thin, loading and changing data through the preload bridge. The view's state,
+Route modules stay thin, loading and changing data through `globalThis.app`. The view's state,
 such as the folder, search, sort and preview, lives in the URL, so Back closes a preview and
 every view can be linked to. Router updates apply at once rather than as transitions (the
 renderer's client entry sets this), so the previewed photo follows every key press; views that
@@ -388,12 +417,22 @@ renderer, with no Tailwind or PostCSS config file. The theme's tokens live in
 
 ## Photo API
 
-`window.app.photos` exposes folder browsing and on-demand thumbnails, and `window.app.trash`
-planning and running moves to the Trash, over the same connection to the library worker; their
-types are in `@prism/shared`. Each open folder has its own utility process, the **library
-worker**, which stops with its window. Opening a folder gives the window a `MessagePort` to that
-process, so folders' contents, thumbnails, renames and change events go straight between them,
-and the worker checks every argument it receives.
+`globalThis.app.photos` exposes folder browsing and on-demand thumbnails, and
+`globalThis.app.trash` planning and running moves to the Trash, over the same connection to the
+library worker; their types are in `@prism/shared`. Each open folder has its own utility process,
+the **library worker**, which stops with its window. Opening a folder gives the window's page a
+`MessagePort` to that process, through the preload (see
+[Processes and security](#processes-and-security)), so folders' contents, thumbnails, renames and
+change events go straight between the page and the worker, and the worker checks every message
+and argument it receives. The page makes the calls itself, with the same `WorkerClient` the main
+process uses and the worker's `PhotoWorkerAPI` types. The preload holds only the main process's
+part of the photo API: picking and remembering folders, menus and original files.
+
+The port used to end in the preload, which passed every answer on to the page through the
+`contextBridge`. That copied each answer once more, walking every object, on top of the copy
+between processes: a page of 256 folders took 2.5 ms to cross with the catalog's own read taken
+out, and 1.6 ms with the port in the page; a page of photos 1.1 ms and 0.7 ms. Answers stay plain
+objects.
 
 The worker brings the catalog's tables up to date before it says it is ready, and says first when
 it has migrations to apply. Main gives a worker 15 seconds to start, except one upgrading, which
@@ -814,8 +853,7 @@ the work, with no query of its own:
 
 Each of those tells as it changes. The worker then sends the window its activity a quarter of a
 second later, and only if it differs from the last, so nothing is sent while nothing changes, and
-tells it again to each window that connects. The preload keeps the last one for the window's
-listeners, and the window reads it as an external store in the indicator alone, so the gallery
+tells it again to each window that connects. The page keeps the last one for its listeners, and the window reads it as an external store in the indicator alone, so the gallery
 does not render again each time it changes. The words are the window's.
 
 Once no walk is under way, the folders row says how up to date the folders are, from how the
