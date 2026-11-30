@@ -1,8 +1,9 @@
 import type { App } from 'electron';
 
 // Longest a quit waits. The files are a few kilobytes on the local disk, written in milliseconds,
-// and the workers save their Trash runs' records in about as long, so this is only reached if a
-// disk or a share is stuck, and the app still quits soon after.
+// and the workers save their Trash runs' records in about as long. A worker that must build its
+// tree's listing takes about a third of a second for 44,000 folders, as a walk leaves the disk
+// warm. So this is only reached if a disk or a share is stuck, and the app still quits soon after.
 const MAX_WAIT_MS = 2000;
 
 /** What a quit waits for, and what it does last. */

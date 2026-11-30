@@ -83,17 +83,20 @@ export class CatalogWriter implements CatalogWriterAPI {
    */
   #storeTreeListingLater() {
     clearTimeout(this.#storeTimer);
-    this.#storeTimer = setTimeout(() => {
-      this.#emit({ activity: 'rebuildingTree', busy: true, kind: 'busy' });
-      try {
-        storeTreeListing(this.#db, this.#library);
-      } catch {
-        // Without a stored listing, the tree is built from the folders' rows on each read, which
-        // is slow but still correct.
-      } finally {
-        this.#emit({ activity: 'rebuildingTree', busy: false, kind: 'busy' });
-      }
-    }, TREE_LISTING_QUIET_MS);
+    this.#storeTimer = setTimeout(() => this.storeTreeListingNow(), TREE_LISTING_QUIET_MS);
+  }
+
+  storeTreeListingNow(): void {
+    clearTimeout(this.#storeTimer);
+    this.#emit({ activity: 'rebuildingTree', busy: true, kind: 'busy' });
+    try {
+      storeTreeListing(this.#db, this.#library);
+    } catch {
+      // Without a stored listing, the tree is built from the folders' rows on each read, which
+      // is slow but still correct.
+    } finally {
+      this.#emit({ activity: 'rebuildingTree', busy: false, kind: 'busy' });
+    }
   }
 
   /** Stops the pending tree listing store and forget batch, as the catalog closes. */

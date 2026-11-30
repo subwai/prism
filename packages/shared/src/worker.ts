@@ -105,8 +105,8 @@ export type PhotoBackend = PhotoWorkerAPI & {
    * own catalog writer. Resolves once that write is in.
    */
   forgetDetails: () => Promise<void>;
-  /** As the app quits, saves the manifests of runs to Prism's Trash under way, then each item. */
-  saveOpenTrashBatches: () => Promise<void>;
+  /** As the app quits, saves Trash runs' manifests under way and stores the tree's listing. */
+  saveBeforeQuitting: () => Promise<void>;
 };
 
 /** The worker asks the main process for a still image of a video, which only it can render. */

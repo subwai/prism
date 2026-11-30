@@ -1144,6 +1144,10 @@ spread through the whole of `entries`. That took four seconds from a cold disk f
   its thumbnail. Photos' details and a library read again as the catalog has it leave it.
 - The writer makes it again once such writes stop for five seconds, and as the catalog opens
   without one, so the reader only reads it.
+- As the app quits, each library worker has its writer make it at once, in the same wait of at
+  most 2 s that the per-folder files get. A quit 1.6 s after a walk of 43,000 folders ended had
+  lost it to the five seconds, so the next launch built it, 3 s from a cold disk, and the tree
+  took 4.7 s to show rather than 1.2 s.
 - The window asks the reader for the one kept, and without one the writer, which makes it from
   the folders' rows. The reader answers the window's reads one at a time, and a launch's first
   read of the library's folder waited behind making it, a third of a second for 44,000 folders

@@ -18,7 +18,7 @@ import {
   onBackgroundWorkPaused,
   openSession,
   pauseBackgroundWork,
-  saveOpenTrashBatches,
+  saveLibrariesBeforeQuitting,
   sendFocusToWorkers,
   sessionOf,
 } from '#photos/main/sessions';
@@ -220,9 +220,10 @@ export function registerPhotosAPI(): void {
   // workers see as a moment out of focus. That stops nothing already running.
   app.on('browser-window-focus', () => sendFocusToWorkers(true));
   app.on('browser-window-blur', () => sendFocusToWorkers(false));
-  // Each worker saves its Trash runs' records before it is stopped, in the same wait.
+  // Each worker saves its Trash runs' records and its tree's listing before it is stopped, in the
+  // same wait.
   waitBeforeQuitting(app, {
-    pending: () => Promise.all([perFolderFilesWritten(), saveOpenTrashBatches()]),
+    pending: () => Promise.all([perFolderFilesWritten(), saveLibrariesBeforeQuitting()]),
     stop: closeAllSessions,
   });
 }

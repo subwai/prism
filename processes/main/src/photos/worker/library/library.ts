@@ -86,13 +86,7 @@ export class PhotoLibrary {
       signal,
       views: this.views,
     });
-    this.activity = libraryActivity({
-      catalog,
-      checks,
-      scheduler,
-      share,
-      walks: indexer.walks,
-    });
+    this.activity = libraryActivity({ catalog, checks, scheduler, share, walks: indexer.walks });
     this.trashPlans = trashPlans(catalog, this.views);
     // Changes made while the share was offline went unseen, so its return starts a launch's check.
     share.onChange((state) => {
@@ -117,12 +111,12 @@ export class PhotoLibrary {
     });
   }
 
-  /** Calls `listener` with folders whose subfolders or tiles changed, as reads or the catalog found. */
   /** Hears that a forget of every photo's details is done; see `Catalog.onDetailsForgotten`. */
   onDetailsForgotten(listener: () => void): () => void {
     return this.catalog.onDetailsForgotten(listener);
   }
 
+  /** Calls `listener` with folders whose subfolders or tiles changed, as reads or the catalog found. */
   onFoldersChanged(listener: Parameters<Catalog['onFoldersChanged']>[0]): () => void {
     const stops = [
       this.indexer.onContentsChanged((folderId) => listener({ folders: [folderId], tiles: [] })),
@@ -290,6 +284,11 @@ export class PhotoLibrary {
       // count of them doesn't hear, so a refresh counts them again.
       this.catalog.call('countDetails').catch(() => null);
     }
+  }
+
+  /** Stores the tree's listing now, as the app quits; see `storeTreeListingNow`. */
+  storeTreeListingNow(): Promise<void> {
+    return this.catalog.call('storeTreeListingNow');
   }
 
   async close(): Promise<void> {
