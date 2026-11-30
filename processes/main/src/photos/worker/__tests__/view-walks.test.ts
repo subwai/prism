@@ -1,10 +1,11 @@
 import { folder, launch, listed, sizeIn } from '#photos/worker/__tests__/launches';
 import { readFolderTimes } from '#photos/worker/disk/read-folder';
-import type { PhotoLibrary } from '#photos/worker/library/library';
+import { PhotoLibrary } from '#photos/worker/library/library';
+import { prepareIndex, prepareRatings } from '@prism/catalog';
 import { emptyFilter } from '@prism/shared';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 // Each read of a folder's contents and look at its own times, as they are, so the tests see which
 // happen.
@@ -112,4 +113,33 @@ test("a view opened during a full read looks up no folder's times, and reads eac
   await Promise.all([again.readEveryFolder(), view(again, '.', true)]);
   expect(readFolderTimes).not.toHaveBeenCalled();
   expect(listed()).toEqual(['.', 'Album', 'Trips', 'Trips/Beach']);
+});
+
+test('a view looks again at the times of folders found unchanged over ten minutes ago', async () => {
+  const root = await folder('unchanged-');
+  const catalog = await folder('unchanged-catalog-');
+  await mkdir(path.join(root, 'Trips', 'Beach'), { recursive: true });
+  const first = launch(root, catalog);
+  await first.checkEveryFolder();
+  await first.close();
+
+  // The next launch's check finds every folder unchanged.
+  const clock = { nowMs: Date.now() };
+  const files = {
+    index: prepareIndex(path.join(catalog, 'index.db')),
+    ratings: prepareRatings(path.join(catalog, 'ratings.db')),
+  };
+  const library = PhotoLibrary.open(root, { files, now: () => clock.nowMs });
+  onTestFinished(() => library.close());
+  await library.checkEveryFolder();
+  vi.mocked(readFolderTimes).mockClear();
+
+  clock.nowMs += 9 * 60 * 1000;
+  const early = await view(library, 'Trips', true);
+  expect(readFolderTimes).not.toHaveBeenCalled();
+  await library.views.close(early);
+
+  clock.nowMs += 2 * 60 * 1000;
+  await view(library, 'Trips', true);
+  expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toEqual(['Trips/Beach']);
 });

@@ -35,6 +35,11 @@ interface KnownFolder {
   readMs: number | null;
 }
 
+/** Whether a folder in `state` was found unchanged, at a look that began before `beforeMs`. */
+export function wasCheckedBefore(state: FolderState | undefined, beforeMs: number): boolean {
+  return state?.kind === 'checked' && state.checkedMs < beforeMs;
+}
+
 /** Whether a folder in `state` is waiting for a walk to look at it. */
 export function isDue(state?: FolderState): boolean {
   return state?.kind === 'to check' || state?.kind === 'to read';

@@ -1,4 +1,4 @@
-import { FolderStates, isDue } from '#photos/worker/indexer/folder-states';
+import { FolderStates, isDue, wasCheckedBefore } from '#photos/worker/indexer/folder-states';
 import type { FolderRead } from '#photos/worker/indexer/index-run';
 import type { FolderTimes } from '@prism/catalog';
 import { expect, test } from 'vitest';
@@ -115,4 +115,11 @@ test('a move keeps what was known inside the folder under the new IDs, but not f
   expect(states.stateOf('Holidays/Beach')).toEqual({ checkedMs: 5, kind: 'checked' });
   expect(states.stateOf('Holidays/Locked')).toEqual({ kind: 'to read' });
   expect(states.stateOf('Trips')).toBeUndefined();
+});
+
+test('a folder counts as checked before a time only if its look began before it', () => {
+  expect(wasCheckedBefore({ checkedMs: 5, kind: 'checked' }, 6)).toBe(true);
+  expect(wasCheckedBefore({ checkedMs: 6, kind: 'checked' }, 6)).toBe(false);
+  expect(wasCheckedBefore({ kind: 'read' }, 6)).toBe(false);
+  expect(wasCheckedBefore(undefined, 6)).toBe(false);
 });

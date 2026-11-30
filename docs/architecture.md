@@ -1201,10 +1201,13 @@ once. A folder a read finds is added to each lane it belongs in. There are two k
 - **Front lanes**, taken first, newest first: the folders inside a view of everything in a folder,
   such as the filmstrip's, and those inside a folder the watcher saw come or a refresh reads again.
   The folder the view opens on is read at once, as on show, apart from the walker, and its lane
-  is the folders inside it that are due. A view that opens after the launch's check has looked at
-  every folder has none, so it looks nothing up: before, opening the filmstrip of a library of
-  43,000 folders looked them all up again, and one opened during a full read looked up 9,000 of
-  them just before the full read read them. A view's lane lists the catalog's folders in its
+  is the folders inside it that are due. A view that opens soon after the launch's check has
+  looked at every folder has none, so it looks nothing up: before, opening the filmstrip of a
+  library of 43,000 folders looked them all up again, and one opened during a full read looked up
+  9,000 of them just before the full read read them. A folder found unchanged over 10 minutes
+  before is due again for a view that opens: the watcher may not hear of what another computer
+  changes on the share, and a view opened hours later would otherwise show it only at the next
+  launch. A view's lane lists the catalog's folders in its
   scope as it begins, and once more as it runs dry, for folders the window's reads wrote meanwhile.
 - **The library lane**: the pass over every folder under way, if any (see below).
 
