@@ -1,6 +1,6 @@
 import { decodeImage } from '#data/media/decode-image';
 import type { LibrarySession } from '#data/session/library-session';
-import { cachedThumbnailURL, type PhotoEntry } from '@prism/shared';
+import { cachedThumbnailURL, type FolderCover, type PhotoEntry } from '@prism/shared';
 
 /**
  * How long a view waits for the cached thumbnails it opens with, which arrive well within it;
@@ -12,7 +12,7 @@ const BUDGET_MS = 250;
  * Decodes `entry`'s cached thumbnail, and returns whether it has one. One not cached is not
  * waited for: the worker makes it once the view shows the entry, and it appears when sent.
  */
-function decodeThumbnail(library: LibrarySession, entry: PhotoEntry) {
+function decodeThumbnail(library: LibrarySession, entry: PhotoEntry | FolderCover) {
   const cached = cachedThumbnailURL(library.root.session, entry, library.media.getGeneration());
   return decodeImage(cached).then(
     () => true,

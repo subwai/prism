@@ -1,7 +1,7 @@
 import { changedAt, entry, openCatalog, openDatabase, type TestCatalog } from '#__tests__/fixtures';
 import { catalogDatabase } from '#database/catalog-database';
 import {
-  coverFiles,
+  coversByNumber,
   firstSubfolderCovers,
   storeSummary,
   summaryAt,
@@ -14,7 +14,7 @@ import { expect, test, vi } from 'vitest';
 
 /** The tile a read gives the folder `id`, its covers by ID. */
 function tileOf(catalog: TestCatalog, id: string) {
-  const [found] = withSummaries(catalog.db, catalog.library, catalog.stored, [entry(id)]);
+  const [found] = withSummaries(catalog.db, catalog.library, [entry(id)]);
   const summary = found?.summary;
   return summary && { ...summary, covers: summary.covers.map((cover) => cover.id) };
 }
@@ -67,17 +67,24 @@ test("a folder's tile says what it holds, and its own photos and videos, photos 
   expect(tileOf(catalog, 'Trip')).toMatchObject({ hasSubfolders: false });
 });
 
-test('a cover shows its file as it is now, and its rating', () => {
+test('a cover names its file as it is now, and holds only what finds its thumbnail', () => {
   const catalog = openCatalog();
   catalog.write([{ entries: [entry('Trip'), entry('Trip/a.jpg')], kind: 'list' }]);
   catalog.write([
     {
-      entries: [entry('Trip/a.jpg', { metadata: { ...changedAt(2000), inode: '7' } })],
+      entries: [
+        entry('Trip/a.jpg', {
+          exif: { camera: 'Test Camera' },
+          metadata: { ...changedAt(2000), inode: '7' },
+        }),
+      ],
       kind: 'list',
     },
   ]);
-  const [found] = withSummaries(catalog.db, catalog.library, catalog.stored, [entry('Trip')]);
-  expect(found?.summary?.covers[0]?.metadata).toMatchObject({ inode: '7', modifiedMs: 2000 });
+  const [found] = withSummaries(catalog.db, catalog.library, [entry('Trip')]);
+  expect(found?.summary?.covers).toEqual([
+    { id: 'Trip/a.jpg', kind: 'image', metadata: { inode: '7', modifiedMs: 2000, size: 50 } },
+  ]);
 });
 
 test('a folder with no photos of its own borrows those of the first folder inside it with any, however deep', () => {
@@ -189,7 +196,7 @@ test('the queries behind tiles each read through an index, never the whole libra
   storeSummary(db, 1, 'Trips', { covers: [], hasEntries: false, hasSubfolders: false });
   firstSubfolderCovers(db, 1, 'Trips');
   tilesAt(db, 1, ['Trips']);
-  coverFiles(db, [1, 2]);
+  coversByNumber(db, [1, 2]);
   // A query Drizzle runs from `sql` is prepared twice, so plans repeat.
   const used = new Set(plans);
   for (const index of [

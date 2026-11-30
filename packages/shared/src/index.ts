@@ -15,7 +15,7 @@ export { cachedThumbnailURL } from '#thumbnails';
 export type { ThumbnailStillImage, ThumbnailUpdate, ThumbnailResult } from '#thumbnails';
 export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
 export { PHOTO_CHANNELS, findStaleEntryIds } from '#photos';
-export type { FolderSummary, OpenedFolders } from '#folders';
+export type { FolderCover, FolderSummary, OpenedFolders } from '#folders';
 export {
   writeCoverSet,
   NO_COVERS,

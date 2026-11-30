@@ -5,7 +5,7 @@ import {
   foldersAt,
   foldersIn,
 } from '#repositories/entries/folder-contents';
-import { coverFiles, type StoredSummary } from '#repositories/entries/folder-summaries';
+import { coversByNumber, type StoredSummary } from '#repositories/entries/folder-summaries';
 import { isIndexed } from '#repositories/indexed-folders';
 import { librarySummary } from '#repositories/libraries';
 import {
@@ -43,7 +43,7 @@ function buildTreeListing(
     ...rows.flatMap((row) => row.summary?.covers ?? []),
     ...(root?.covers ?? []),
   ]);
-  const files = new Map(coverFiles(db, [...shown]).map((file) => [file.entry, file]));
+  const byNumber = coversByNumber(db, [...shown]);
   let covers = '';
   const sets = new Map<string, number>();
   function setOf(numbers: number[]) {
@@ -56,10 +56,8 @@ function buildTreeListing(
       at = covers.length;
       sets.set(key, at);
       const set = numbers.flatMap((entry): TreeFolderCover[] => {
-        const file = files.get(entry);
-        return file
-          ? [packCover({ ...file, modifiedMs: file.modifiedMs ?? 0, size: file.size ?? 0 })]
-          : [];
+        const cover = byNumber.get(entry);
+        return cover ? [packCover(cover)] : [];
       });
       covers += writeCoverSet(set);
     }

@@ -208,7 +208,7 @@ export class CatalogViews {
     found.view.shown = shown;
     found.view.usedAt = performance.now();
     const { db, library, stored } = this.sources;
-    return withSummaries(db, library, stored, withStoredRatings(stored, entriesInOrder(db, shown)));
+    return withSummaries(db, library, withStoredRatings(stored, entriesInOrder(db, shown)));
   }
 
   /**

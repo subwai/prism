@@ -1,4 +1,4 @@
-import type { PhotoEntry } from '#photos';
+import type { PhotoMetadata } from '#photos';
 
 /**
  * The folders the user opened or closed by hand in the sidebar's tree, by ID. The tree restores
@@ -15,7 +15,19 @@ export interface FolderSummary {
    * thumbnail, the next one takes its place. They come from the folder itself or, if it has no
    * photos of its own, from the first folder inside it, by name, that has some.
    */
-  covers: PhotoEntry[];
+  covers: FolderCover[];
   /** Whether the catalog has read the whole folder, so this summary is final. */
   read: boolean;
+}
+
+/**
+ * One of a folder's covers: only what finds its thumbnail in the cache. A folder's tile needs
+ * no more, and leaving out the rest, such as the photo's details, makes a page of folders a
+ * third smaller. Read the whole photo by its `id` when it is needed, as a cover's preview does.
+ */
+export interface FolderCover {
+  id: string;
+  kind: 'image' | 'video';
+  /** What the cache names its thumbnail by, as in `PhotoMetadata`. */
+  metadata: Pick<PhotoMetadata, 'size' | 'modifiedMs' | 'inode'>;
 }

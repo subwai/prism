@@ -10,6 +10,7 @@ import {
   placeOf,
 } from '#repositories/queries/entry-ids';
 import { isIn, parseNumbers } from '#repositories/queries/sql-helpers';
+import type { FolderCover } from '@prism/shared';
 import { sql } from 'drizzle-orm';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
@@ -147,19 +148,13 @@ export function tilesAt(
     .map((row) => ({ id: row.id, read: row.read === 1, summary: storedSummary(row) }));
 }
 
-/** What names a cover's thumbnail, as the sidebar's tree shows it. */
-export interface CoverFile {
-  entry: number;
-  id: string;
-  kind: 'image' | 'video';
-  size: number | null;
-  modifiedMs: number | null;
-  inode: string | null;
-}
-
-/** The files numbered `covers`, in any order, leaving out any that are gone. */
-export function coverFiles(db: CatalogDatabase, covers: number[]): CoverFile[] {
-  return db
+/**
+ * The covers numbered `numbers`, by number, leaving out any that are gone. Only what finds a
+ * cover's thumbnail is read: reading whole photos, with their details, made a page of folders
+ * three times the size of a page of photos.
+ */
+export function coversByNumber(db: CatalogDatabase, numbers: number[]): Map<number, FolderCover> {
+  const rows = db
     .select({
       entry: entries.entry,
       inode: entries.inode,
@@ -170,14 +165,19 @@ export function coverFiles(db: CatalogDatabase, covers: number[]): CoverFile[] {
       size: entries.size,
     })
     .from(entries)
-    .where(isIn(entries.entry, covers))
-    .all()
-    .map((row) => ({
-      entry: row.entry,
-      id: entryId(row.parentId, row.name),
-      inode: row.inode,
-      kind: row.kind === KIND_CODES.video ? 'video' : 'image',
-      modifiedMs: row.modifiedMs,
-      size: row.size,
-    }));
+    .where(isIn(entries.entry, numbers))
+    .all();
+  return new Map(
+    rows.map((row) => {
+      const metadata: FolderCover['metadata'] = {
+        modifiedMs: row.modifiedMs ?? 0,
+        size: row.size ?? 0,
+      };
+      if (row.inode !== null) {
+        metadata.inode = row.inode;
+      }
+      const kind = row.kind === KIND_CODES.video ? 'video' : 'image';
+      return [row.entry, { id: entryId(row.parentId, row.name), kind, metadata }];
+    }),
+  );
 }

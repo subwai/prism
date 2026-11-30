@@ -2,12 +2,13 @@ import { cachedThumbnails } from '#components/__tests__/served-thumbnails';
 import { fakeAPI, sendThumbnail } from '#data/__tests__/fixtures';
 import { treeListingOf, treeListingOfFolders } from '#data/__tests__/tree-listings';
 import {
+  type FolderCover,
   type FolderSummary,
+  packCover,
   type PhotoEntry,
   type PhotoRoot,
   type SerializedTreeListing,
   type ThumbnailResult,
-  type TreeFolderCover,
   treeListingToText,
 } from '@prism/shared';
 // Six seconds of a silent VP9 test pattern, shared with the end-to-end tests, which play it in
@@ -49,6 +50,12 @@ function kindOf(fake: FakeEntry): PhotoEntry['kind'] {
   return 'video' in fake ? 'video' : 'image';
 }
 
+/** A photo or video as a folder's cover. The fake folder's files have no size or time. */
+function coverOf(entry: PhotoEntry): FolderCover {
+  const kind = entry.kind === 'video' ? 'video' : 'image';
+  return { id: entry.id, kind, metadata: { modifiedMs: 0, size: 0 } };
+}
+
 /**
  * The tile of a folder holding `listed`, as the catalog keeps it: its own photos and videos,
  * photos first, or those of the first folder inside it with any.
@@ -60,7 +67,10 @@ function tileOf(listed: PhotoEntry[]): FolderSummary {
   );
   const lent = listed.find((entry) => (entry.summary?.covers.length ?? 0) > 0);
   return {
-    covers: own.length > 0 ? own.slice(0, 4) : (lent?.summary?.covers ?? []),
+    covers:
+      own.length > 0
+        ? own.slice(0, 4).map((entry) => coverOf(entry))
+        : (lent?.summary?.covers ?? []),
     hasEntries: listed.length > 0,
     hasSubfolders: listed.some((entry) => entry.kind === 'directory'),
     read: true,
@@ -71,13 +81,7 @@ function tileOf(listed: PhotoEntry[]): FolderSummary {
 function catalogTreeListing(entries: PhotoEntry[], root: FolderSummary): SerializedTreeListing {
   const folders = entries.filter((entry) => entry.kind === 'directory');
   const covers = [...folders.map((folder) => folder.summary), root].map((summary) =>
-    (summary?.covers ?? []).map((cover): TreeFolderCover => [
-      cover.id,
-      cover.kind === 'video' ? 'video' : 'image',
-      0,
-      0,
-      null,
-    ]),
+    (summary?.covers ?? []).map((cover) => packCover(cover)),
   );
   return treeListingOf(
     folders.map((folder, at) => [
