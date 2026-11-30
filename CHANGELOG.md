@@ -1,5 +1,20 @@
 # prism
 
+## 0.17.0
+
+### Minor Changes
+
+- You can pause background work, such as the checks of every folder and reading photos' details, from the list that pointing at the status bar's indicator shows, or with **File › Pause Background Work** (⇧⌘P). What you look at still loads while paused, the status bar shows a pause sign, and every launch starts unpaused. <sub>by [@subwai](https://github.com/subwai) in [#306](https://github.com/subwai/prism/pull/306)</sub>
+
+### Patch Changes
+
+- The first read of a large library on a fast disk leaves the catalog less busy, as Prism asks for photos whose details to read in larger batches, a few times a second instead of about 80. <sub>by [@subwai](https://github.com/subwai) in [#304](https://github.com/subwai/prism/pull/304)</sub>
+- Each launch's check of every folder now goes ahead of reading photos' details in the background and making thumbnails ahead of the scroll, so it no longer competes with them for the share. Thumbnails of what you look at, and details a view needs now, still come first. While details wait, the activity list says they come after the folder check. <sub>by [@subwai](https://github.com/subwai) in [#310](https://github.com/subwai/prism/pull/310)</sub>
+- A large library's folder tree and folder previews stay quicker while Prism reads the library, as the window no longer asks for every entry of the library folder, or of a previewed folder's parent, just to say whether the folder is there or show its rating. <sub>by [@subwai](https://github.com/subwai) in [#305](https://github.com/subwai/prism/pull/305)</sub>
+- Prism stays quicker to answer while it reads a library for the first time, as the folder tree now asks the catalog for changed folders in small groups, so the window's other reads no longer wait behind one large tree read. <sub>by [@subwai](https://github.com/subwai) in [#302](https://github.com/subwai/prism/pull/302)</sub>
+- Walking the library now gets every folder's stored times with its list of folders, rather than asking the catalog folder by folder, so a launch's check, a full read taken up again and the whole-library filmstrip no longer slow the window's reads of the catalog. <sub>by [@subwai](https://github.com/subwai) in [#313](https://github.com/subwai/prism/pull/313)</sub>
+- Walking the library no longer asks the catalog about each folder it skips, which could take thousands of calls a second away from the window's own reads of the catalog while a full read or the whole-library filmstrip ran. <sub>by [@subwai](https://github.com/subwai) in [#312](https://github.com/subwai/prism/pull/312)</sub>
+
 ## 0.16.1
 
 ### Patch Changes
