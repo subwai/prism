@@ -807,8 +807,7 @@ to reach the button. The worker counts it from what already orders
 the work, with no query of its own:
 
 - the scheduler's jobs that run and wait, for each kind of job;
-- the walk of folders under way that has found the most: how many folders it has looked at of how
-  many it has found;
+- the library's walker: how many folders it has looked at of how many it has found;
 - what the catalog is busy with besides answering calls: the entries queued or sent to the writer
   and not yet written, how many photos have their details read, and whether the reader's views'
   thread is rebuilding views, or the writer the tree listing, which each tells as it starts and
@@ -834,11 +833,10 @@ check got to. The worker sends only when the end time is new, so the window puts
 words itself, against a clock that moves on once a minute, which only the indicator reads. The
 hint's title says the catalog is up to date only after a check that looked at every folder.
 
-Walks overlap: a view's walk reads folders the launch's check of every folder walks too, and each
-counts them. So the walks' counts are not added, which would count a folder once per walk and could
-show twice the library; the largest walk, the library's check while one runs, holds the others'
-folders. The library's walker makes one pass over every folder at a time (see
-[The indexer](#the-indexer)).
+The walk shown is the library's walker's: the pass over every folder while one runs, which holds
+every other lane's folders, else its front lanes together. One walker looks at each folder once,
+so the count only goes up; when walks of their own overlapped, the status bar showed the largest,
+which fell from 43,431 to 17,050 as a check ended (see [The indexer](#the-indexer)).
 
 #### Counting photos' details
 
@@ -1181,44 +1179,51 @@ spread through the whole of `entries`. That took four seconds from a cold disk f
 
 ### The indexer
 
-The indexer keeps the catalog true to the disk. It reads each folder once a session, breadth first
-and up to 16 at a time through the [scheduler](#disk-work): a scope's own folder first and alone,
-as on show, and if it can be read, the rest as a re-check in the background. Nothing inside a
-folder that cannot be read is tried, so an offline share costs one failed read. It writes only
-what differs from what the catalog holds, so reopening a library is a walk of `readdir` and `stat`
-calls that writes almost nothing, while its views already show it. Views of the same folder share
-one walk, and every walk shares its reads with the others. A folder the window or a tile read
-already read this session is not read again: the walk takes its subfolders from the catalog.
-Nor is a folder whose times a walk found unchanged this session looked at again by a later walk
-that reads only what changed: once the launch's check has looked at a library of 43,000 folders,
-opening the filmstrip of the whole library looked them all up again, and one opened during a full
-read looked up 9,000 of them just before the full read read them. The window still reads such a
-folder when it opens it, as a file rewritten in place moves no folder's times.
-It does not ask for each skipped folder's subfolders, which came to 3,300 calls a second on the
-window's side of the catalog as a walk skipped a library of 43,000 folders. It lists the folders
-the catalog holds in its scope as it begins, and once more each time it runs out of folders, for
-those other reads wrote meanwhile: one or two lists, and at most one per level of folders when
-another read is reading an empty catalog ahead of it.
+The indexer keeps the catalog true to the disk. It writes only what differs from what the catalog
+holds, so reopening a library is a walk of looks at folders' times that writes almost nothing,
+while its views already show it. Nothing inside a folder that cannot be read is tried, so an
+offline share costs one failed read.
 
-Each launch walks the whole library once too, so the catalog catches up with what changed while
-the app was closed, folders gone included; views' reads come first, and it stops as the library
-closes. That walk and every view's read their own folder in full, as it is on show, but of the
-folders inside it only those that changed. A refresh, a full read and a folder the watcher saw
-come read every folder in full.
+**Folder states.** What the indexer knows of each folder this session is one record per folder,
+never per photo: its state, and the folder times and read time the catalog keeps. A folder is _to
+check_, _to read_, _checked_ (its times held), _read_ (to the end this session) or _failed_. On a
+library of 43,457 folders the records take 16.4 MB, about 380 bytes a folder. Each walk used to
+hold a list of 15.6 MB of its own while it ran, so a launch's check and the filmstrip of the whole
+library together held 31 MB.
 
-The library's own passes over every folder, each launch's check, full reads and the share's
-return, are one **walker** per library, not walks of their own:
+**One walker.** Nothing walks the library's folders but one walker per library. Whatever needs
+folders looked at marks them due, _to check_ or _to read_, and hands the walker a **lane** of
+them. The walker takes the due folders in turn, shallowest first, 16 at a time through the
+[scheduler](#disk-work), in the background, so the user's pause holds them. A folder another read
+got to first, or that another lane holds too, is passed over without a call, so each is looked at
+once. A folder a read finds is added to each lane it belongs in. There are two kinds of lane:
 
-- What the indexer knows of each folder this session is one record per folder, never per photo:
-  its state, and the folder times and read time the catalog keeps. A folder is _to check_, _to
-  read_, _checked_ (its times held), _read_ (to the end this session) or _failed_.
-- A pass marks folders due, _to check_ or _to read_, and the walker takes the due ones in turn,
-  shallowest first, 16 at a time through the scheduler, with the library's own folder first and
-  alone. A folder another read got to first is passed over without a call.
-- The walker lists the catalog's folders, with their folder times, once as it starts, and once
-  more each time it runs out, for folders the window's reads wrote meanwhile. A folder a read
-  finds is added as it is found.
-- What the user or the share asks for while it walks changes the pass under way rather than
+- **Front lanes**, taken first, newest first: the folders inside a view of everything in a folder,
+  such as the filmstrip's, and those inside a folder the watcher saw come or a refresh reads again.
+  The folder the view opens on is read at once, as on show, apart from the walker, and its lane
+  is the folders inside it that are due. A view that opens after the launch's check has looked at
+  every folder has none, so it looks nothing up: before, opening the filmstrip of a library of
+  43,000 folders looked them all up again, and one opened during a full read looked up 9,000 of
+  them just before the full read read them. A view's lane lists the catalog's folders in its
+  scope as it begins, and once more as it runs dry, for folders the window's reads wrote meanwhile.
+- **The library lane**: the pass over every folder under way, if any (see below).
+
+A folder the window or a tile read already read this session is not read again. A folder found
+unchanged this session is not looked at again by a walk, but the window still reads it when it
+opens it, as a file rewritten in place moves no folder's times. No walk asks the catalog anything
+per folder: asking for each skipped folder's subfolders came to 3,300 calls a second on the
+window's side of the catalog as a walk skipped a library of 43,000 folders.
+
+**Passes over every folder.** Each launch makes one pass over the whole library, so the catalog
+catches up with what changed while the app was closed, folders gone included, and it stops as the
+library closes. A pass reads the library's own folder in full first and alone, as on show, and
+then hands the walker the rest as the library lane:
+
+- A check marks every folder _to check_, so of the folders inside, only those that changed are
+  read. A refresh, a full read and a folder the watcher saw come read every folder in full.
+- A pass lists the catalog's folders, with their folder times, once as it starts, and once more
+  each time its lane runs out, for folders the window's reads wrote meanwhile.
+- What the user or the share asks for while a pass runs changes the pass under way rather than
   starting another: Read Library Again marks every folder to read, and the share's return marks
   every folder to check. A read under way of a folder marked again is shared but may miss what
   changed, so the folder is read once more.

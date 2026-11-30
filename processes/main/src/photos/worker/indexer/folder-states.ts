@@ -180,10 +180,15 @@ export class FolderStates {
     }
   }
 
-  /** Marks folders to be read in full; every folder if none are given. */
+  /**
+   * Marks folders to be read in full; every folder if none are given. A read under way of one
+   * already marked so reads it in full, so it still counts.
+   */
   markToRead(folderIds?: Iterable<string>): void {
     for (const id of folderIds ? [...folderIds] : [...this.#folders.keys()]) {
-      this.#mark(id, TO_READ);
+      if (this.stateOf(id)?.kind !== 'to read') {
+        this.#mark(id, TO_READ);
+      }
     }
   }
 

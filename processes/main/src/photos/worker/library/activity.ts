@@ -8,8 +8,8 @@ import type { Activity, FolderCheck, JobCounts, JobKind, WalkProgress } from '@p
 export interface ActivityParts {
   /** The scheduler's job counts. */
   jobs: Record<JobKind, JobCounts>;
-  /** The folder walks under way. */
-  walks: readonly WalkProgress[];
+  /** How far the library's walker has got, while it walks. */
+  walk: WalkProgress | null;
   /** How the library's last pass over every folder ended. */
   lastCheck: FolderCheck | null;
   /** What the catalog is busy with. */
@@ -20,35 +20,13 @@ export interface ActivityParts {
   waitingForLaunchCheck: boolean;
 }
 
-/**
- * What the library is busy with, for the status bar. Only the walk that has found the most
- * folders is shown. Walks overlap, such as a view's walk of a folder the library's check is also
- * walking, so adding their counts would count a folder once per walk. While the library's check
- * runs, it is the largest, and it holds the other walks' folders. `fullRead` says whether any
- * walk reads every folder in full.
- */
-export function activityOf({
-  jobs,
-  walks,
-  lastCheck,
-  catalog,
-  offline,
-  waitingForLaunchCheck,
-}: ActivityParts): Activity {
-  const [largest] = walks.toSorted((one, other) => other.found - one.found);
-  const walk =
-    largest === undefined
-      ? null
-      : {
-          found: largest.found,
-          fullRead: walks.some((each) => each.fullRead),
-          looked: largest.looked,
-        };
-  return { jobs, lastCheck, offline, waitingForLaunchCheck, walk, ...catalog };
+/** What the library is busy with, for the status bar. */
+export function activityOf({ catalog, ...parts }: ActivityParts): Activity {
+  return { ...parts, ...catalog };
 }
 
 /**
- * What a library is busy with, from its `scheduler`, its `indexer`'s walks and passes over every
+ * What a library is busy with, from its `scheduler`, its `indexer`'s walker and passes over every
  * folder, its `catalog`, and whether its `share` is offline. `current` works it out now, and
  * `onChange` listeners are called whenever it may have changed.
  */
@@ -59,22 +37,22 @@ export function libraryActivity(sources: {
   share: Share;
 }) {
   const { catalog, indexer, scheduler, share } = sources;
-  const { walker, walks } = indexer;
+  const { passes, walker } = indexer;
   return {
     current: () =>
       activityOf({
         catalog: catalog.activity(),
         jobs: scheduler.jobCounts(),
-        lastCheck: walker.lastCheck(),
+        lastCheck: passes.lastCheck(),
         offline: share.state === 'offline',
         waitingForLaunchCheck: scheduler.isPaused('launch check'),
-        walks: walks.list(),
+        walk: walker.progress(),
       }),
     onChange(listener: () => void): () => void {
       const stops = [
         scheduler.onChange(listener),
-        walks.onChange(listener),
-        walker.onChange(listener),
+        walker.onProgress(listener),
+        passes.onChange(listener),
         catalog.onActivity(listener),
         share.onChange(listener),
       ];

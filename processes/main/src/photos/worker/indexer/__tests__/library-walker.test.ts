@@ -1,185 +1,123 @@
 import { FolderStates } from '#photos/worker/indexer/folder-states';
 import type { FolderRead } from '#photos/worker/indexer/index-run';
-import { LibraryWalker } from '#photos/worker/indexer/library-walker';
-import { trackWalks } from '#photos/worker/indexer/walks';
-import type { Scheduler } from '#photos/worker/scheduler/scheduler';
-import type { Catalog, CatalogWrite, FolderTimes, FullReads } from '@prism/catalog';
+import {
+  type LaneOwner,
+  type LaneProgress,
+  LibraryWalker,
+} from '#photos/worker/indexer/library-walker';
+import { WalkLane } from '#photos/worker/indexer/walk-lane';
+import type { FolderTimes } from '@prism/catalog';
 import { expect, test } from 'vitest';
 
 const TIMES: FolderTimes = { changedMs: 1, inode: '7', modifiedMs: 1 };
-const NOW = 100;
 
-/** The folders of a small library, each with its subfolders. */
-const TREE: Record<string, string[]> = {
-  '.': ['Album', 'Trips'],
-  Album: [],
-  Trips: ['Trips/Beach'],
-  'Trips/Beach': [],
-};
-
-interface WalkerOptions {
-  /** The folders the catalog knows, each with when its last complete read began. */
-  known?: Record<string, number>;
-  /** The folders whose times moved since the catalog read them. */
-  changed?: string[];
-  fullReads?: FullReads;
-  /** Called as each read starts. */
-  onRead?: (folderId: string) => void;
-  /** Folders whose reads fail. */
-  failing?: string[];
-}
-
-/** A walker over `TREE` with a catalog, a disk and a scheduler that note what they are asked. */
-function walkerOf({
-  known = { '.': 1, Album: 1, Trips: 1, 'Trips/Beach': 1 },
-  changed = [],
-  fullReads = { lastMs: NOW, startedMs: null },
-  onRead,
-  failing = [],
-}: WalkerOptions = {}) {
+/** A walker over folders each to check, whose reads finish when `release` says. */
+function walkerOf(ids: string[], subfolders: Record<string, string[]> = {}) {
   const states = new FolderStates();
-  const looked: string[] = [];
-  const read: string[] = [];
-  const writes: CatalogWrite['kind'][] = [];
-  const paused: boolean[] = [];
-  const catalog = {
-    call: (method: string) =>
-      Promise.resolve(
-        method === 'fullReads'
-          ? fullReads
-          : Object.entries(known).map(([folderId, readMs]) => ({ folderId, readMs, times: TIMES })),
-      ),
-    committed: () => Promise.resolve(),
-    write: (write: CatalogWrite) => writes.push(write.kind),
-  } as unknown as Catalog;
-  const scheduler = {
-    setPaused: (_reason: string, isPaused: boolean) => paused.push(isPaused),
-  } as unknown as Scheduler;
-  const walks = trackWalks();
-  const counts: number[] = [];
-  walks.onChange(() => counts.push(...walks.list().map((walk) => walk.looked)));
+  states.add(
+    ids.map((folderId) => ({ folderId, readMs: 1, times: TIMES })),
+    () => ({ kind: 'to check' }),
+  );
+  const order: string[] = [];
   const walker = new LibraryWalker({
-    catalog,
     isUnchanged: (folderId) => {
-      looked.push(folderId);
-      return Promise.resolve(!changed.includes(folderId));
+      order.push(folderId);
+      return Promise.resolve(true);
     },
-    now: () => NOW,
+    now: () => 5,
     read: (folderId): Promise<FolderRead> => {
-      onRead?.(folderId);
-      read.push(folderId);
-      if (failing.includes(folderId)) {
-        const failure = { error: 'EACCES', errors: [], missing: false, subfolders: [] };
-        states.markFailed(folderId, failure);
-        return Promise.resolve(failure);
-      }
-      states.markRead(folderId, TIMES, NOW);
-      return Promise.resolve({
-        error: null,
-        errors: [],
-        missing: false,
-        subfolders: TREE[folderId] ?? [],
-      });
+      order.push(`read ${folderId}`);
+      states.markRead(folderId, TIMES, 5);
+      const found = subfolders[folderId] ?? [];
+      return Promise.resolve({ error: null, errors: [], missing: false, subfolders: found });
     },
-    scheduler,
     signal: new AbortController().signal,
     states,
-    walks,
   });
-  return { counts, looked, paused, read, states, walker, writes };
+  return { order, states, walker };
 }
 
-test("a check looks at each folder's times, and reads its own folder and those that changed", async () => {
-  const { looked, paused, read, walker } = walkerOf({ changed: ['Trips'] });
-  await walker.checkEveryFolder();
-  expect(looked.toSorted()).toEqual(['Album', 'Trips', 'Trips/Beach']);
-  expect(read.toSorted()).toEqual(['.', 'Trips']);
-  expect(paused).toEqual([true, false]);
-  expect(walker.lastCheck()).toMatchObject({
-    complete: true,
-    found: 4,
+/** A lane owner that notes how its lane ended. */
+function ownerOf(holds: (id: string) => boolean = () => true) {
+  const ended = Promise.withResolvers<{ complete: boolean; progress: LaneProgress }>();
+  const owner: LaneOwner = {
+    drained: () => Promise.resolve([]),
+    ended: (complete, progress) => ended.resolve({ complete, progress }),
     fullRead: false,
-    looked: 4,
-  });
+    holds,
+    looked: () => null,
+  };
+  return { ended: ended.promise, owner };
+}
+
+test("a front lane's folders go before the library lane's that wait", async () => {
+  // More than the walker hands the scheduler at once, so some wait.
+  const many = Array.from({ length: 20 }, (_none, at) => `L${String(at).padStart(2, '0')}`);
+  const { order, walker } = walkerOf([...many, 'F1', 'F2']);
+  const library = ownerOf();
+  const front = ownerOf();
+  walker.setLibraryLane(new WalkLane(many), library.owner);
+  walker.addFrontLane(new WalkLane(['F1', 'F2']), front.owner, new AbortController().signal);
+  await Promise.all([library.ended, front.ended]);
+  expect(order.slice(16, 18)).toEqual(['F1', 'F2']);
+  expect(order.slice(18)).toEqual(['L16', 'L17', 'L18', 'L19']);
 });
 
-test('a folder a read finds that the catalog did not know is read without a look at its times', async () => {
-  const { looked, read, walker } = walkerOf({
-    changed: ['Trips'],
-    known: { '.': 1, Album: 1, Trips: 1 },
-  });
-  await walker.checkEveryFolder();
-  expect(looked).not.toContain('Trips/Beach');
-  expect(read).toContain('Trips/Beach');
+test('a folder two lanes hold is looked at once, and each lane counts it', async () => {
+  const { order, walker } = walkerOf(['A', 'B']);
+  const library = ownerOf();
+  const front = ownerOf();
+  walker.setLibraryLane(new WalkLane(['A', 'B']), library.owner);
+  walker.addFrontLane(new WalkLane(['A']), front.owner, new AbortController().signal);
+  const [libraryEnd, frontEnd] = await Promise.all([library.ended, front.ended]);
+  expect(order).toEqual(['A', 'B']);
+  expect(frontEnd).toEqual({ complete: true, progress: { found: 1, looked: 1 } });
+  expect(libraryEnd).toEqual({ complete: true, progress: { found: 2, looked: 2 } });
 });
 
-test('a second check this session leaves the folders the first looked at', async () => {
-  const { looked, read, walker } = walkerOf();
-  await walker.checkEveryFolder();
-  looked.length = 0;
-  read.length = 0;
-  await walker.checkEveryFolder();
-  expect(looked).toEqual([]);
-  expect(read).toEqual(['.']);
+test('a folder a read finds goes to each lane that holds it', async () => {
+  const { order, states, walker } = walkerOf(['Trips', 'Album'], { Trips: ['Trips/Beach'] });
+  states.markToRead(['Trips']);
+  const front = ownerOf((id) => id.startsWith('Trips'));
+  walker.addFrontLane(new WalkLane(['Trips']), front.owner, new AbortController().signal);
+  expect(await front.ended).toMatchObject({ progress: { found: 2, looked: 2 } });
+  expect(order).toEqual(['read Trips', 'read Trips/Beach']);
 });
 
-test('reading the library again during a check turns it into a full read, with one count that only goes up', async () => {
-  let reading: Promise<void> | undefined;
-  const asked = { readAgain: () => Promise.resolve() };
-  const result = walkerOf({
-    onRead: (folderId) => {
-      if (folderId === '.') {
-        reading ??= asked.readAgain();
-      }
-    },
-  });
-  asked.readAgain = () => result.walker.readEveryFolder();
-  await result.walker.checkEveryFolder();
-  await reading;
-  expect(result.read.toSorted()).toEqual(['.', '.', 'Album', 'Trips', 'Trips/Beach']);
-  expect(result.looked).toEqual([]);
-  expect(result.writes).toEqual(['startFullRead', 'finishFullRead']);
-  expect(result.paused.at(-1)).toBe(false);
-  // The full read's count starts from nothing and only goes up.
-  const fullReadCounts = result.counts.slice(result.counts.lastIndexOf(0));
-  expect(fullReadCounts).toEqual(fullReadCounts.toSorted((one, other) => one - other));
-  expect(result.walker.lastCheck()).toMatchObject({ complete: true, fullRead: true, looked: 4 });
+test('a lane whose signal aborts ends, not complete, and the others go on', async () => {
+  const { walker } = walkerOf(['A', 'B']);
+  const stop = new AbortController();
+  stop.abort();
+  const front = ownerOf();
+  const library = ownerOf();
+  walker.addFrontLane(new WalkLane(['A']), front.owner, stop.signal);
+  walker.setLibraryLane(new WalkLane(['A', 'B']), library.owner);
+  expect(await front.ended).toMatchObject({ complete: false });
+  expect(await library.ended).toMatchObject({ complete: true });
 });
 
-test('a full read is asked for once however often, and a check asked meanwhile joins it', async () => {
-  const { read, walker } = walkerOf();
-  const reading = walker.readEveryFolder();
-  expect(walker.readEveryFolder()).toBe(reading);
-  expect(walker.checkEveryFolder()).toBe(reading);
-  await reading;
-  expect(read.toSorted()).toEqual(['.', 'Album', 'Trips', 'Trips/Beach']);
+test('a lane asks its owner for more as it runs dry, and walks what it is given', async () => {
+  const { order, walker } = walkerOf(['A', 'B']);
+  let asked = 0;
+  const { ended, owner } = ownerOf();
+  owner.drained = () => {
+    asked += 1;
+    return Promise.resolve(asked === 1 ? ['B'] : []);
+  };
+  walker.setLibraryLane(new WalkLane(['A']), owner);
+  await ended;
+  expect(order).toEqual(['A', 'B']);
+  expect(asked).toBe(2);
 });
 
-test('a full read the library closed during is taken up, leaving the folders read since it began', async () => {
-  const { looked, read, walker, writes } = walkerOf({
-    fullReads: { lastMs: null, startedMs: 50 },
-    known: { '.': 60, Album: 10, Trips: 60, 'Trips/Beach': 10 },
-  });
-  await walker.checkEveryFolder();
-  expect(looked).toEqual([]);
-  expect(read.toSorted()).toEqual(['Album', 'Trips/Beach']);
-  expect(writes).toEqual(['startFullRead', 'finishFullRead']);
-});
-
-test("the share's return looks again at every folder, those read or checked this session too", async () => {
-  const { looked, read, walker } = walkerOf({ changed: ['Album'] });
-  await walker.checkEveryFolder();
-  looked.length = 0;
-  read.length = 0;
-  await walker.checkEveryFolderAgain();
-  expect(looked.toSorted()).toEqual(['Album', 'Trips', 'Trips/Beach']);
-  expect(read.toSorted()).toEqual(['.', 'Album']);
-});
-
-test('nothing inside a library whose own folder cannot be read is looked at', async () => {
-  const { looked, read, walker } = walkerOf({ failing: ['.'] });
-  await walker.checkEveryFolder();
-  expect(read).toEqual(['.']);
-  expect(looked).toEqual([]);
-  expect(walker.lastCheck()).toMatchObject({ complete: false });
+test('the walk shown is the library lane while there is one, else the front lanes together', () => {
+  const { walker } = walkerOf(['A', 'B', 'C']);
+  expect(walker.progress()).toBeNull();
+  const stop = new AbortController();
+  walker.addFrontLane(new WalkLane(['A']), ownerOf().owner, stop.signal);
+  walker.addFrontLane(new WalkLane(['B']), ownerOf().owner, stop.signal);
+  expect(walker.progress()).toMatchObject({ found: 2 });
+  walker.setLibraryLane(new WalkLane(['A', 'B', 'C']), ownerOf().owner);
+  expect(walker.progress()).toMatchObject({ found: 3 });
+  stop.abort();
 });

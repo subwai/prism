@@ -33,14 +33,19 @@ export class WalkLane {
    * as another read got to them first, are passed over and counted.
    */
   takeNext(isWanted: (folderId: string) => boolean): string | null {
-    while (this.#next < this.#ids.length) {
-      const id = this.#ids[this.#next] as string;
+    if (this.isDone(isWanted)) {
+      return null;
+    }
+    this.#next += 1;
+    return this.#ids[this.#next - 1] as string;
+  }
+
+  /** Whether no folder `isWanted` still wants is left, passing over those it no longer wants. */
+  isDone(isWanted: (folderId: string) => boolean): boolean {
+    while (this.#next < this.#ids.length && !isWanted(this.#ids[this.#next] as string)) {
       this.#next += 1;
-      if (isWanted(id)) {
-        return id;
-      }
       this.#skipped += 1;
     }
-    return null;
+    return this.#next >= this.#ids.length;
   }
 }

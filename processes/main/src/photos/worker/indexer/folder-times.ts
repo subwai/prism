@@ -1,7 +1,7 @@
 import { isNotFoundOrNotAFolder } from '#photos/worker/disk/fs-errors';
 import { readFolderTimes } from '#photos/worker/disk/read-folder';
 import type { CurrentPriority, Scheduler } from '#photos/worker/scheduler/scheduler';
-import type { FolderTimes, LastFolderRead } from '@prism/catalog';
+import type { FolderTimes } from '@prism/catalog';
 import path from 'node:path';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
@@ -62,13 +62,4 @@ export function isUnchanged(
       }
     })
     .catch(() => false);
-}
-
-/**
- * Whether the catalog notes a folder was last read to the end, with nothing failing, at or after
- * `sinceMs`, wherever it was read: by the window, a check or a full read.
- */
-export function wasReadSince(lastRead: LastFolderRead | undefined, sinceMs: number): boolean {
-  const readMs = lastRead?.readMs ?? null;
-  return readMs !== null && readMs >= sinceMs;
 }

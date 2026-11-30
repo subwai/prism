@@ -17,37 +17,17 @@ const IDLE_CATALOG: CatalogActivity = {
   unsavedEntries: 0,
 };
 
-test('walks under way that overlap count each folder once, and none is no walk', () => {
-  // The launch's check of every folder, and a view's walk of some of the same folders.
-  const walks = [
-    { found: 3, fullRead: true, looked: 1 },
-    { found: 43_398, fullRead: false, looked: 20_136 },
-    { found: 1200, fullRead: false, looked: 900 },
-  ];
-  expect(
-    activityOf({
-      catalog: IDLE_CATALOG,
-      jobs: IDLE_ACTIVITY.jobs,
-      lastCheck: null,
-      offline: false,
-      waitingForLaunchCheck: false,
-      walks,
-    }).walk,
-  ).toEqual({
-    found: 43_398,
-    fullRead: true,
-    looked: 20_136,
-  });
-  expect(
-    activityOf({
-      catalog: IDLE_CATALOG,
-      jobs: IDLE_ACTIVITY.jobs,
-      lastCheck: null,
-      offline: false,
-      waitingForLaunchCheck: false,
-      walks: [],
-    }),
-  ).toEqual(IDLE_ACTIVITY);
+test("the walker's one count is the walk shown, and none is no walk", () => {
+  const parts = {
+    catalog: IDLE_CATALOG,
+    jobs: IDLE_ACTIVITY.jobs,
+    lastCheck: null,
+    offline: false,
+    waitingForLaunchCheck: false,
+  };
+  const walk = { found: 43_398, fullRead: true, looked: 20_136 };
+  expect(activityOf({ ...parts, walk }).walk).toEqual(walk);
+  expect(activityOf({ ...parts, walk: null })).toEqual(IDLE_ACTIVITY);
 });
 
 test('the scheduler counts the jobs of each kind that run and wait, and reports when they change', async () => {

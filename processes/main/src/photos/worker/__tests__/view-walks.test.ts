@@ -95,3 +95,21 @@ test("a view opened after a launch's check looks at no folder's times again", as
   expect(listed()).toEqual(['Trips']);
   expect(readFolderTimes).not.toHaveBeenCalled();
 });
+
+test("a view opened during a full read looks up no folder's times, and reads each folder once", async () => {
+  const root = await folder('unchanged-');
+  const catalog = await folder('unchanged-catalog-');
+  await mkdir(path.join(root, 'Trips', 'Beach'), { recursive: true });
+  await mkdir(path.join(root, 'Album'));
+  const first = launch(root, catalog);
+  await first.checkEveryFolder();
+  await first.close();
+
+  const again = launch(root, catalog);
+  await again.checkEveryFolder();
+  listed();
+  vi.mocked(readFolderTimes).mockClear();
+  await Promise.all([again.readEveryFolder(), view(again, '.', true)]);
+  expect(readFolderTimes).not.toHaveBeenCalled();
+  expect(listed()).toEqual(['.', 'Album', 'Trips', 'Trips/Beach']);
+});
