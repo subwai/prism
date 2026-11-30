@@ -2,7 +2,7 @@ import { isNotFoundOrNotAFolder } from '#photos/worker/disk/fs-errors';
 import { readFolder } from '#photos/worker/disk/read-folder';
 import type { Share } from '#photos/worker/disk/share/share';
 import { ShareOfflineError } from '#photos/worker/disk/share/share-offline-error';
-import type { FolderSession } from '#photos/worker/indexer/folder-session';
+import type { FolderStates } from '#photos/worker/indexer/folder-states';
 import { depthOf } from '#photos/worker/indexer/folder-walk';
 import type { FolderRead } from '#photos/worker/indexer/index-run';
 import {
@@ -67,8 +67,8 @@ export class FolderSync {
 
   constructor(
     private readonly sources: FolderSyncSources,
-    /** Which folders this session read, is reading, or failed to; the `Indexer`'s. */
-    private readonly session: FolderSession,
+    /** What the indexer knows of each folder this session; the `Indexer`'s. */
+    private readonly states: FolderStates,
   ) {}
 
   /** Calls `listener` with each folder whose contents a read changed; see `Indexer.onContentsChanged`. */
@@ -91,7 +91,6 @@ export class FolderSync {
     if (depthOf(folderId) > MAX_DEPTH) {
       return this.#recordFailure(start, { errors: [], subfolders: [] }, new Error(TOO_DEEP));
     }
-    this.session.stale.delete(folderId);
     const before = await this.#catalogBefore(folderId);
     const read = await this.#readEntries(folderId, resolving, before.known);
     switch (read.outcome.kind) {
@@ -158,10 +157,10 @@ export class FolderSync {
       subfolders: found.subfolders,
     };
     // Reported when it starts failing, or fails differently, so the window lists it again.
-    if (this.session.failed.get(folderId)?.error !== message) {
+    if (this.states.failureOf(folderId)?.error !== message) {
       this.#reportContentsChanged(folderId);
     }
-    this.session.failed.set(folderId, read);
+    this.states.markFailed(folderId, read);
     this.#write(folderId, { folderId, kind: 'folder-times', readMs, times: null });
     return read;
   }
@@ -183,16 +182,16 @@ export class FolderSync {
     const { folderId } = start;
     // If the folder changed again while we read it, this read is incomplete, so the next read
     // finishes the job.
-    const complete = !this.session.stale.has(folderId);
+    const complete = !this.states.wasForgottenDuringRead(folderId);
     // A read that finds less than the catalog has may come from a volume that went away during the
     // read, or from the empty folder an unmounted volume leaves behind.
     if (complete && before.known.size > 0 && !(await this.sources.share.isVolumeThere())) {
       throw new ShareOfflineError();
     }
+    const wasFailed = this.states.clearFailure(folderId);
     if (complete) {
       this.#markRead(start, before.known, times);
     }
-    const wasFailed = this.session.failed.delete(folderId);
     // The subfolders differ from the ones the catalog had: there is one it did not have, or,
     // once the read is complete, there are fewer.
     const contentsChanged =
@@ -218,7 +217,7 @@ export class FolderSync {
     }
     this.#write(folderId, { folderId, kind: 'markIndexed' });
     this.#write(folderId, { folderId, kind: 'folder-times', readMs, times });
-    this.session.current.add(folderId);
+    this.states.markRead(folderId);
   }
 
   /** Hands the catalog a write of the rows of `folderId`. */

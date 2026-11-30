@@ -1,4 +1,4 @@
-import { FolderSession } from '#photos/worker/indexer/folder-session';
+import { FolderStates } from '#photos/worker/indexer/folder-states';
 import { FolderSync, type FolderSyncSources } from '#photos/worker/indexer/folder-sync';
 import { isUnchanged, wasReadSince } from '#photos/worker/indexer/folder-times';
 import { type FoundAs, walkFolders } from '#photos/worker/indexer/folder-walk';
@@ -48,15 +48,15 @@ interface WalkRequest {
  * - After that, the watcher keeps the folders read this session up to date.
  */
 export class Indexer {
-  /** Which folders this session read, is reading, or failed to. */
-  private readonly session = new FolderSession();
+  /** What this session knows of each folder: read, checked, or failed. */
+  private readonly states = new FolderStates();
   /** Reads one folder at a time from the disk into the catalog. */
   private readonly folderSync: FolderSync;
   /** How far each walk under way has got, which the status bar shows. */
   readonly walks = trackWalks();
 
   constructor(private readonly sources: IndexerSources) {
-    this.folderSync = new FolderSync(sources, this.session);
+    this.folderSync = new FolderSync(sources, this.states);
     // A folder whose rows did not reach the catalog is read again when next asked for.
     sources.catalog.onWriteFailed((writes) => this.forget(foldersWrittenBy(writes)));
   }
@@ -125,8 +125,12 @@ export class Indexer {
   }
 
   /**
-   * Whether the catalog already has `folder` right, so the walk skips it: this session read it,
-   * a full read taken up again finds it read since it began, or its folder times hold.
+   * Whether the catalog already has `folder` right, so the walk skips it:
+   * - this session read it;
+   * - this session found its folder times unchanged, unless the walk reads every folder in full
+   *   or the folder is the scope's own, which is on screen;
+   * - a full read taken up again finds it read since it began;
+   * - or its folder times hold now.
    */
   private async isReadAlready({
     folder,
@@ -136,18 +140,28 @@ export class Indexer {
     priority,
   }: SkipQuestion): Promise<boolean> {
     const { fullRead = false, readSince } = options;
-    if (this.session.current.has(folder)) {
+    const state = this.states.stateOf(folder);
+    if (state?.kind === 'read') {
+      return true;
+    }
+    // The scope's own folder is on screen, so it is read unless this session read it already.
+    if (state?.kind === 'checked' && !fullRead && found !== 'own') {
       return true;
     }
     if (readSince !== undefined && wasReadSince(lastReads.get(folder), readSince)) {
       return true;
     }
     // A read that failed this session forgot the folder times the walk listed as it began.
-    if (fullRead || found !== 'known' || this.session.failed.has(folder)) {
+    if (fullRead || found !== 'known' || state?.kind === 'failed') {
       return false;
     }
     const storedTimes = (id: string) => lastReads.get(id)?.times ?? null;
-    return await isUnchanged({ ...this.sources, storedTimes }, folder, priority);
+    if (!(await isUnchanged({ ...this.sources, storedTimes }, folder, priority))) {
+      return false;
+    }
+    // Later walks this session leave it alone, rather than look at its times again.
+    this.states.markChecked(folder, this.sources.now());
+    return true;
   }
 
   /**
@@ -173,7 +187,7 @@ export class Indexer {
 
   /** The failed read of `folderId`, if its last read this session failed. */
   failedRead(folderId: string): FolderRead | undefined {
-    return this.session.failed.get(folderId);
+    return this.states.failureOf(folderId);
   }
 
   /** Settles once the rows of `folderId` written so far are in the catalog. */
@@ -191,17 +205,17 @@ export class Indexer {
     resolving: boolean,
     priority: CurrentPriority,
   ): Promise<FolderRead> {
-    if (this.session.current.has(folderId)) {
+    if (this.states.isRead(folderId)) {
       // Its subfolders are already in the catalog, and the window reads them from there.
       return Promise.resolve({ error: null, errors: [], missing: false, subfolders: [] });
     }
     return this.sources.scheduler
       .run('folder', `read ${folderId}`, priority, async () => {
-        this.session.reading.add(folderId);
+        this.states.startRead(folderId);
         try {
           return await this.folderSync.readFromDisk(folderId, resolving);
         } finally {
-          this.session.reading.delete(folderId);
+          this.states.endRead(folderId);
         }
       })
       .catch((error: unknown): FolderRead => {
@@ -217,16 +231,16 @@ export class Indexer {
 
   /** Marks folders to be read again because they changed; every folder if none are given. */
   forget(folderIds?: Iterable<string>): void {
-    this.session.forget(folderIds);
+    this.states.forget(folderIds);
   }
 
   /** Forgets `folderId` and every folder inside it, which went away with it. */
   forgetInside(folderId: string): void {
-    this.session.forgetInside(folderId);
+    this.states.forgetInside(folderId);
   }
 
-  /** Notes that the app moved `from` to `to` with its rows; see `FolderSession.moved`. */
+  /** Notes that the app moved `from` to `to` with its rows; see `FolderStates.moved`. */
   moved(from: string, to: string): void {
-    this.session.moved(from, to);
+    this.states.moved(from, to);
   }
 }

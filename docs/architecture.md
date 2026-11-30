@@ -1186,6 +1186,11 @@ what differs from what the catalog holds, so reopening a library is a walk of `r
 calls that writes almost nothing, while its views already show it. Views of the same folder share
 one walk, and every walk shares its reads with the others. A folder the window or a tile read
 already read this session is not read again: the walk takes its subfolders from the catalog.
+Nor is a folder whose times a walk found unchanged this session looked at again by a later walk
+that reads only what changed: once the launch's check has looked at a library of 43,000 folders,
+opening the filmstrip of the whole library looked them all up again, and one opened during a full
+read looked up 9,000 of them just before the full read read them. The window still reads such a
+folder when it opens it, as a file rewritten in place moves no folder's times.
 It does not ask for each skipped folder's subfolders, which came to 3,300 calls a second on the
 window's side of the catalog as a walk skipped a library of 43,000 folders. It lists the folders
 the catalog holds in its scope as it begins, and once more each time it runs out of folders, for
