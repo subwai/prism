@@ -107,7 +107,7 @@ export class Indexer {
     const lastReads = new Map<string, LastFolderRead>();
     await walkFolders({
       listKnownFolders: async () => {
-        const listed = await this.sources.catalog.call('foldersToWalk', scope.directoryId);
+        const listed = await this.sources.catalog.call('lastReadsToWalk', scope.directoryId);
         for (const lastRead of listed) {
           lastReads.set(lastRead.folderId, lastRead);
         }

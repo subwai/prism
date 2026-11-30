@@ -18,7 +18,11 @@ import { type PhotoFile, pruneRemovedDetails } from '#services/details/reusable-
 import { moveStored, rateStored, type StoredRatings } from '#services/ratings/stored-ratings';
 import { storeTreeListing, wholeTreeListingText } from '#services/tree/tree-listing';
 import type { ViewOrder } from '#services/views/catalog-views';
-import { type FolderBeforeRead, folderBeforeRead, foldersToWalk } from '#services/walks/walk-reads';
+import {
+  type FolderBeforeRead,
+  folderBeforeRead,
+  lastReadsToWalk,
+} from '#services/walks/walk-reads';
 import { moveInCatalog } from '#services/writes/moves';
 import { pruneCatalog } from '#services/writes/pruning';
 import { type CatalogWrite, writeCatalog } from '#services/writes/write-catalog';
@@ -183,8 +187,8 @@ export class CatalogWriter implements CatalogWriterAPI {
     this.#reportDetails();
   }
 
-  foldersToWalk(directoryId: string): LastFolderRead[] {
-    return foldersToWalk(this.#db, this.#library, directoryId);
+  lastReadsToWalk(directoryId: string): LastFolderRead[] {
+    return lastReadsToWalk(this.#db, this.#library, directoryId);
   }
 
   library(): number {

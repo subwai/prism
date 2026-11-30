@@ -20,9 +20,9 @@ export interface CatalogWriterAPI {
   forgetDetails: () => void;
   /**
    * What the catalog keeps of the last reads of `directoryId` and every folder inside it, for a
-   * walk of them; see `foldersToWalk`.
+   * walk of them; see `lastReadsToWalk`.
    */
-  foldersToWalk: (directoryId: string) => LastFolderRead[];
+  lastReadsToWalk: (directoryId: string) => LastFolderRead[];
   /** What the catalog has of `directoryId` before a read of it; see `FolderBeforeRead`. */
   folderBeforeRead: (directoryId: string) => FolderBeforeRead;
   photosToRead: (limit: number) => UnreadPhoto[];

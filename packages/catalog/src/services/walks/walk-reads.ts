@@ -7,7 +7,7 @@ import { isIndexed, lastFolderRead, type LastFolderRead } from '#repositories/in
  * What the catalog keeps of the last reads of `directoryId` and every folder it has inside it,
  * which a walk of them compares each folder against, so it asks nothing more per folder.
  */
-export function foldersToWalk(
+export function lastReadsToWalk(
   db: CatalogDatabase,
   library: number,
   directoryId: string,

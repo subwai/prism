@@ -85,7 +85,7 @@ test('the first walk reads everything inside a folder the window read before it 
       // The window reads a folder once the walk has asked the empty catalog what it holds.
       vi.spyOn(catalog, 'call').mockImplementation((async (...args: unknown[]) => {
         const answer = await call(...args);
-        if (args[0] === 'foldersToWalk') {
+        if (args[0] === 'lastReadsToWalk') {
           await library.readFolder('Album');
         }
         return answer;
@@ -134,9 +134,9 @@ test('a launch’s check asks the catalog nothing for each folder it walks', asy
   // carries what the catalog kept of each, and is asked for once more as the walk ends.
   expect(calls.filter((method) => method !== 'photosToRead').toSorted()).toEqual([
     'folderBeforeRead',
-    'foldersToWalk',
-    'foldersToWalk',
     'fullReads',
+    'lastReadsToWalk',
+    'lastReadsToWalk',
   ]);
 });
 
