@@ -17,9 +17,10 @@ import path from 'node:path';
 
 /**
  * How long a view that opens trusts a folder found unchanged, counted from when the pass that
- * checked it ended (see `CheckTime`): after this, it looks at the folder's times again. The watcher may not hear of what another computer changes on the share, so without
- * it, a view opened hours after the launch's check would show such changes only at the next
- * launch. Within it, the views opened around a launch look nothing up again.
+ * checked it ended (see `CheckTime`): after this, it looks at the folder's times again. The
+ * watcher may not hear of what another computer changes on the share, so without it, a view
+ * opened hours after the launch's check would show such changes only at the next launch. Within
+ * it, the views opened around a launch look nothing up again.
  */
 const RECHECK_AFTER_MS = 10 * 60 * 1000;
 
@@ -80,7 +81,7 @@ export function walkScope(sources: ScopeWalkSources, request: ScopeRequest): Ind
   return Object.assign(run, { done });
 }
 
-/** Reads the scope's own folder, on show, after marking every folder of it to read for a refresh. */
+/** Reads the scope's own folder, on show, after marking all its folders to read for a refresh. */
 async function readOwnFolder({ readOnShow, states }: ScopeWalkSources, request: ScopeRequest) {
   const { fullRead = false, scope, signal } = request;
   if (fullRead) {
@@ -108,8 +109,9 @@ async function listFoldersInScope(
 
 /**
  * Hands the walker the folders inside the scope that are due, as a front lane, and settles once
- * it has looked at them. Those found unchanged over `RECHECK_AFTER_MS` ago are due again. The catalog's folders in the scope are listed as it begins, and again
- * as the lane runs dry, for folders other reads wrote meanwhile.
+ * it has looked at them. Those found unchanged over `RECHECK_AFTER_MS` ago are due again. The
+ * catalog's folders in the scope are listed as it begins, and again as the lane runs dry, for
+ * folders other reads wrote meanwhile.
  */
 async function walkInside(
   { catalog, now, states, walker }: ScopeWalkSources,
