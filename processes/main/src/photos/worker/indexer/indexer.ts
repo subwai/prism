@@ -92,18 +92,15 @@ export class Indexer {
   private async walk({ scope, signal, options, onProgress, onRead }: WalkRequest) {
     const { fullRead = false, readSince } = options;
     const { catalog } = this.sources;
-    const knownFolders = scope.recursive
-      ? await catalog.call('foldersInside', scope.directoryId)
-      : [];
     await walkFolders({
-      knownFolders,
+      listKnownFolders: () => catalog.call('foldersInside', scope.directoryId),
       onProgress,
       onRead,
       read: async (folder, found, priority) =>
         this.session.current.has(folder) ||
         (readSince !== undefined && (await wasReadSince(catalog, folder, readSince))) ||
         (!fullRead && found === 'known' && (await isUnchanged(this.sources, folder, priority)))
-          ? this.readThisSession(folder)
+          ? this.skipRead(folder)
           : this.scheduleRead(folder, found !== 'listed', priority),
       scope,
       signal,
@@ -111,14 +108,13 @@ export class Indexer {
   }
 
   /**
-   * The read of `folderId` that this session made before the walk got to it. Its subfolders come
-   * from the catalog, because the walk may have started before that read wrote them, as on an
-   * empty catalog.
+   * Skips reading `folderId`, which the catalog already has right, and settles once the rows
+   * another read wrote of it are there. It returns no subfolders: the walk lists them from the
+   * catalog once it runs out of folders.
    */
-  private async readThisSession(folderId: string): Promise<FolderRead> {
+  private async skipRead(folderId: string): Promise<FolderRead> {
     await this.waitForWrites(folderId);
-    const subfolders = await this.sources.catalog.call('subfolderIds', [folderId]);
-    return { error: null, errors: [], missing: false, subfolders };
+    return { error: null, errors: [], missing: false, subfolders: [] };
   }
 
   /**
