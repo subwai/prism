@@ -92,7 +92,8 @@ export function foldersIn(db: CatalogDatabase, library: number, folderId: string
 export function foldersAt(db: CatalogDatabase, library: number, folderIds: string[]): FolderRow[] {
   return db
     .all<FolderColumns & { parentId: string }>(
-      sql`SELECT ${parentPath} AS parentId, ${folderColumns(library, parentPath)} FROM ${entries} INDEXED BY entries_name
+      sql`SELECT ${parentPath} AS parentId, ${folderColumns(library, parentPath)}
+        FROM ${entries} INDEXED BY entries_name
         WHERE ${matchAll(atIds(library, folderIds), eq(entries.kind, KIND_CODES.directory))}`,
     )
     .map((row) => folderRow(row.parentId, row));
