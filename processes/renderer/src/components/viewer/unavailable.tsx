@@ -1,20 +1,32 @@
+import { PreviewImage } from '#components/viewer/preview-image';
 import { useShareOffline } from '#data/activity/activity-store';
-import { EmptyState } from '@prism/design-system';
+import { Banner, EmptyState } from '@prism/design-system';
 
 /**
- * Why the original cannot be shown, which counts as shown once it is on screen. While the share
- * is offline, that is why, whatever the original: the worker does not look for one then.
+ * Why the original cannot be shown, over its `preview` (a thumbnail URL) when there is one, so
+ * the picture stays where it was while loading; without one, the reason fills the viewer. It
+ * counts as shown once it is on screen. While the share is offline, that is why, whatever the
+ * original: the worker does not look for one then.
  */
 export function Unavailable({
+  preview,
   title,
   description,
   onShown,
 }: {
+  preview?: string | null;
   title: string;
   description: string;
   onShown?: () => void;
 }) {
   const offline = useShareOffline();
+  const reason = offline
+    ? {
+        description:
+          'This original is on a share Prism can’t reach. It shows once the share is back.',
+        title: 'The share is offline',
+      }
+    : { description, title };
   return (
     <div
       ref={(node) => {
@@ -24,15 +36,24 @@ export function Unavailable({
       }}
       className="contents"
     >
-      {offline ? (
-        <EmptyState
-          className="absolute inset-0"
-          title="The share is offline"
-          description="This original is on a share Prism can’t reach. It shows once the share is back."
-        />
-      ) : (
-        <EmptyState className="absolute inset-0" title={title} description={description} />
-      )}
+      <PreviewImage
+        src={preview}
+        fallback={
+          <EmptyState
+            className="absolute inset-0"
+            title={reason.title}
+            description={reason.description}
+          />
+        }
+      >
+        {/* Below the viewer's toolbar, which floats at the top, and clear of a video's
+            controls at the bottom. */}
+        <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center px-5 *:pointer-events-auto">
+          <Banner placement="floating">
+            <strong className="font-medium">{reason.title}</strong> {reason.description}
+          </Banner>
+        </div>
+      </PreviewImage>
     </div>
   );
 }

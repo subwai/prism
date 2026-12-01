@@ -833,8 +833,10 @@ saw nothing while the share was gone.
 The worker says it is offline in its activity, which the window's status bar shows as **Share
 offline** after the view's count, in place of what the view waits for. The indicator is still
 rather than spinning, and its hint is titled **Share offline · showing the catalog**. Only the
-parts that show this read it, so nothing else renders again as the work changes. The viewer says
-the share is offline in place of an original it could not read.
+parts that show this read it, so nothing else renders again as the work changes. When the viewer
+cannot read an original, it keeps the thumbnail on screen and says over it that the share is
+offline; only with no thumbnail does the message take its place. A failed original is remembered
+until the entry changes on disk, so it is not read again by itself once the share is back.
 
 Offline, a library of 1,000 photos with a view open used 29 ms of CPU in six seconds; before, its
 details were tried photo by photo and every folder read failed.

@@ -1,4 +1,5 @@
 import { PhotoZoom, ZoomedPhoto, zoomToFit } from '#components/viewer/photo-zoom';
+import { PreviewImage } from '#components/viewer/preview-image';
 import { Unavailable } from '#components/viewer/unavailable';
 import { OriginalVideo } from '#components/viewer/video/original-video';
 import { setViewerPreferences, useViewerPreferences } from '#data/preferences/viewer-preferences';
@@ -7,7 +8,7 @@ import { runCommand, useCommands } from '#keyboard/commands';
 import { cn, LoadingState } from '@prism/design-system';
 import { HEIF_CODECS_MISSING_MESSAGE, isHeif, type PhotoEntry } from '@prism/shared';
 import { useQuery } from '@tanstack/react-query';
-import { type CSSProperties, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactZoomPanPinchContentRef } from 'react-zoom-pan-pinch';
 
 // A codec is the part of the system that decodes an image format.
@@ -29,14 +30,8 @@ function OriginalPhoto({
   const zoom = useRef<ReactZoomPanPinchContentRef>(null);
   const thumbnail = useThumbnailResult(entry.id);
   const cached = useCachedThumbnail(entry);
-  // The thumbnail made this session, or else the cached one, until it fails to load.
-  const [uncached, setUncached] = useState(false);
-  let placeholder = thumbnail?.status === 'ready' ? thumbnail.url : null;
-  if (!placeholder && !uncached) {
-    placeholder = cached;
-  }
-  // The placeholder's width over its height, once it has loaded.
-  const [ratio, setRatio] = useState<number>();
+  // The thumbnail made this session, or else the cached one.
+  const placeholder = thumbnail?.status === 'ready' ? thumbnail.url : cached;
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const failed = status === 'error' || url === null;
   /** Between fit and actual size, zooming in around `point` when there is one. */
@@ -60,34 +55,15 @@ function OriginalPhoto({
         When the viewer opens, the grid thumbnail stands in, scaled up, until the original has
         decoded.
       */}
-      {status === 'loading' &&
-        !failed &&
-        (placeholder ? (
-          <span className="group-fullscreen:p-0 @container-size absolute inset-0 flex items-center justify-center p-5">
-            <img
-              ref={(node) => {
-                // A thumbnail the browser already decoded has its size before its load event.
-                if (node?.complete && node.naturalWidth > 0) {
-                  setRatio(node.naturalWidth / node.naturalHeight);
-                }
-              }}
-              src={placeholder}
-              alt=""
-              // Sized to the picture once its shape is known, so it casts the photo's shadow.
-              style={{ '--ratio': ratio } as CSSProperties}
-              className={cn('contain-media shadow-photo', !ratio && 'invisible')}
-              draggable={false}
-              onLoad={(event) =>
-                setRatio(event.currentTarget.naturalWidth / event.currentTarget.naturalHeight)
-              }
-              onError={() => setUncached(true)}
-            />
-          </span>
-        ) : (
-          <LoadingState label="Loading photo…" className="absolute inset-0" />
-        ))}
+      {status === 'loading' && !failed && (
+        <PreviewImage
+          src={placeholder}
+          fallback={<LoadingState label="Loading photo…" className="absolute inset-0" />}
+        />
+      )}
       {failed ? (
         <Unavailable
+          preview={placeholder}
           title="Unable to display this photo"
           description={
             // Windows reads HEIF only with codecs from the Store, which are often missing.
