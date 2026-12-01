@@ -12,6 +12,7 @@ function status(
   return (
     <GalleryStatus
       mode="filmstrip"
+      trail={[{ id: '.', name: 'Pictures' }]}
       pending={false}
       state={{ count, loading, unread, unsupported }}
       details={details}

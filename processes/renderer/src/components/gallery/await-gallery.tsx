@@ -66,6 +66,7 @@ function LoadingGallery({ mode, trail: loaded }: { mode: ViewMode; trail: Folder
         <Spinner size={20} label="Loading folder" />
       </div>
       <GalleryStatus
+        trail={trail}
         pending
         mode={mode}
         state={NOTHING_YET}

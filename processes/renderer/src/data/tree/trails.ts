@@ -67,3 +67,12 @@ export function isWithin(rootId: string, folderId: string, id: string): boolean 
   const separator = id[folderId.length];
   return id.startsWith(folderId) && (separator === '/' || separator === '\\');
 }
+
+/**
+ * The folders of `inner` below the last folder of `outer`: the way down from an open folder to a
+ * folder inside it. Empty if `inner` does not pass through that folder.
+ */
+export function trailBelow(outer: FolderTrail, inner: FolderTrail): FolderTrail {
+  const last = outer.length - 1;
+  return inner[last]?.id === outer[last]?.id ? inner.slice(outer.length) : [];
+}

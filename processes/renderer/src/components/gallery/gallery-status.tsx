@@ -1,6 +1,8 @@
 import { ActivityStatus } from '#components/gallery/activity-status';
+import { PhotoPath } from '#components/gallery/photo-path';
 import { useShareOffline } from '#data/activity/activity-store';
 import { PAGE_WIDTH, THUMBNAIL_SIZE, type ViewMode } from '#data/entries';
+import type { FolderTrail } from '#data/tree/trails';
 import { useRating } from '#hooks/use-rating';
 import { useShortcutLabel } from '#keyboard/shortcuts';
 import { Slider, StarRating, StatusBar } from '@prism/design-system';
@@ -44,6 +46,7 @@ function statusText(
 
 export function GalleryStatus({
   mode,
+  trail,
   pending,
   state,
   details = false,
@@ -52,6 +55,8 @@ export function GalleryStatus({
   onSize,
 }: {
   mode: ViewMode;
+  /** The open folder's trail, from the library's folder down. */
+  trail: FolderTrail;
   /** A navigation or refresh is loading the next view. */
   pending: boolean;
   state: Pick<ViewState, 'count' | 'loading' | 'unread' | 'unsupported'>;
@@ -77,7 +82,11 @@ export function GalleryStatus({
   }
   return (
     <StatusBar>
-      <span className="truncate">{selected?.name ?? hint}</span>
+      {selected ? (
+        <PhotoPath mode={mode} trail={trail} entry={selected} />
+      ) : (
+        <span className="truncate">{hint}</span>
+      )}
       {/* The filmstrip's viewer rates what it shows already. */}
       {selected && mode === 'grid' && (
         <StarRating

@@ -1,3 +1,4 @@
+import { cn } from '#cn';
 import { ChevronRight } from 'lucide-react';
 
 export interface Crumb {
@@ -5,20 +6,28 @@ export interface Crumb {
   label: string;
 }
 
-/** Path of locations; the last one is current. Scrolls rather than wraps when long. */
+/**
+ * Path of locations; the last one is current. Scrolls rather than wraps when long. Its text is
+ * the toolbar's size; `className` can set a smaller one, such as the status bar's.
+ */
 export function Breadcrumbs({
   label,
   items,
   onSelect,
+  className,
 }: {
   label: string;
   items: Crumb[];
   onSelect: (index: number) => void;
+  className?: string;
 }) {
   return (
     <nav
       aria-label={label}
-      className="text-md flex min-w-0 flex-1 scrollbar-none items-center overflow-auto"
+      className={cn(
+        'text-md flex min-w-0 flex-1 scrollbar-none items-center overflow-auto',
+        className,
+      )}
     >
       {items.map((item, index) => (
         <span key={item.key} className="text-label-quaternary flex shrink-0 items-center gap-0.5">
