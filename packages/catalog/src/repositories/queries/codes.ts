@@ -10,6 +10,13 @@ export const KIND_CODES: Record<PhotoEntry['kind'], number> = {
 };
 
 /**
+ * The kinds whose details the details reader reads: photos, and videos, whose only detail is
+ * the rating they keep in their file. The partial indexes `entries_unread` and
+ * `entries_unreadable` hold these kinds.
+ */
+export const KINDS_WITH_DETAILS = [KIND_CODES.image, KIND_CODES.video];
+
+/**
  * How far a photo's `exif_read` says its details got: still to read, read, or tried and found
  * unreadable, as when the file cannot be opened. Read and unreadable both hold only while the
  * file keeps the size and modification time they were found at.

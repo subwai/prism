@@ -88,15 +88,15 @@ export const entries = sqliteTable(
     modifiedMs: real('modified_ms'),
     accessedMs: real('accessed_ms'),
     /**
-     * 1 once the photo's details were read, while it had this size and time, and 2 if they could
-     * not be read from it then; see `DETAILS_CODES`.
+     * 1 once the photo's or video's details were read, while it had this size and time, and 2 if
+     * they could not be read from it then; see `DETAILS_CODES`.
      */
     exifRead: integer('exif_read').notNull().default(0),
     takenMs: real('taken_ms'),
     camera: text('camera'),
     lens: text('lens'),
     exif: text('exif'),
-    /** A photo's rating, read from its file with its details; see `keepsRatingInFile`. */
+    /** A photo's or video's rating, read from its file with its details; see `keepsRatingInFile`. */
     rating: integer('rating'),
     /**
      * The file's inode, which names its thumbnail, `'0'` where the disk reports none; `NULL`
@@ -131,13 +131,14 @@ export const entries = sqliteTable(
       table.kind,
     ),
     index('entries_kind').on(table.library, table.kind),
+    // The photos and videos whose details are still to read; see `KINDS_WITH_DETAILS`.
     index('entries_unread')
       .on(table.library, table.entry)
-      .where(sql`${table.kind} = 1 AND ${table.exifRead} = 0`),
-    // The few photos whose details could not be read, which the details row counts.
+      .where(sql`${table.kind} IN (1, 2) AND ${table.exifRead} = 0`),
+    // The few photos and videos whose details could not be read, which the details row counts.
     index('entries_unreadable')
       .on(table.library)
-      .where(sql`${table.kind} = 1 AND ${table.exifRead} = 2`),
+      .where(sql`${table.kind} IN (1, 2) AND ${table.exifRead} = 2`),
     index('entries_camera')
       .on(table.library, table.camera)
       .where(sql`${table.camera} IS NOT NULL`),

@@ -113,17 +113,17 @@ test("the writer moves an entry's kept ratings, and everything's inside it, with
   const news: string[] = [];
   catalog.onFoldersChanged((told) => news.push(...told.folders));
   catalog.write({
-    entries: [entry('Trips'), entry('Trips/Rome'), entry('Trips/Rome/clip.mov', { kind: 'video' })],
+    entries: [entry('Trips'), entry('Trips/Rome'), entry('Trips/Rome/Day one')],
     kind: 'list',
   });
   await catalog.call('rate', 'Trips/Rome', 4);
-  await catalog.call('rate', 'Trips/Rome/clip.mov', 3);
+  await catalog.call('rate', 'Trips/Rome/Day one', 3);
 
   await expect(catalog.call('move', 'Trips/Rome', 'Trips/Roma')).resolves.toBe(true);
   const [folder] = await entriesIn(catalog, 'Trips');
   expect(folder).toMatchObject({ id: 'Trips/Roma', rating: 4 });
-  const [clip] = await entriesIn(catalog, 'Trips/Roma');
-  expect(clip).toMatchObject({ id: path.join('Trips/Roma', 'clip.mov'), rating: 3 });
+  const [day] = await entriesIn(catalog, 'Trips/Roma');
+  expect(day).toMatchObject({ id: path.join('Trips/Roma', 'Day one'), rating: 3 });
   expect(news).toContain('Trips/Roma');
 
   // A move the catalog cannot make still takes the ratings along.

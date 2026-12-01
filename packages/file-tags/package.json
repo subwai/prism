@@ -1,0 +1,23 @@
+{
+  "name": "@prism/file-tags",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./src/*.ts"
+  },
+  "exports": "./src/index.ts",
+  "scripts": {
+    "check": "tsc",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:ui": "vitest watch --ui"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@vitest/ui": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -9,11 +9,14 @@ import {
   thumbnailKey,
 } from '@prism/media';
 import { emptyFilter, type ViewSpec } from '@prism/shared';
-import { mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { expect, onTestFinished, test } from 'vitest';
+
+const require = createRequire(import.meta.url);
 
 async function listed() {
   const root = await mkdtemp(path.join(tmpdir(), 'photo-rating-'));
@@ -22,7 +25,8 @@ async function listed() {
   await sharp({ create: { background: 'red', channels: 3, height: 8, width: 8 } })
     .jpeg()
     .toFile(path.join(root, 'beach.jpg'));
-  await writeFile(path.join(root, 'clip.mp4'), 'video');
+  await copyFile(require.resolve('@prism/test-media/clip.mp4'), path.join(root, 'clip.mp4'));
+  await copyFile(require.resolve('@prism/test-media/clip.webm'), path.join(root, 'clip.webm'));
   const library = PhotoLibrary.open(await realpath(root));
   onTestFinished(() => library.close());
   await library.readFolder('.');
@@ -71,11 +75,54 @@ test('a photo is rated in its own file, keeping its thumbnail', async () => {
   expect((await readExif(file)).rating).toBeUndefined();
 });
 
-test('folders and videos are rated in the ratings file, which a rename carries along', async () => {
+test('a video is rated in its own file, keeping its thumbnail', async () => {
+  const { cache, library, root } = await listed();
+  const file = path.join(root, 'clip.mp4');
+  // A video's thumbnail is made from a still image of its opening frame.
+  const before = { file, info: await stat(file) };
+  const still = await sharp({ create: { background: 'blue', channels: 3, height: 8, width: 8 } })
+    .png()
+    .toBuffer();
+  await generateThumbnail(cache, {
+    key: thumbnailKey(before, true),
+    signal: new AbortController().signal,
+    source: before,
+    stillImage: () => Promise.resolve(still),
+  });
+
+  const entry = await rateEntry({ cache, entryId: 'clip.mp4', library, stars: 2 });
+  expect(entry).toMatchObject({ id: 'clip.mp4', rating: 2 });
+  expect((await readExif(file)).rating).toBe(2);
+  const after = thumbnailKey({ file, info: await stat(file) }, true);
+  await expect(hasThumbnail(cache, after)).resolves.toBe(true);
+  await expect(library.describeChanges([{ id: 'clip.mp4', parentId: '.' }])).resolves.toEqual([]);
+  expect(await ratings(library, { filter: { ...emptyFilter(), rating: ['max2'] } })).toEqual({
+    'clip.mp4': 2,
+  });
+});
+
+test('a WebM video is rated in its own file too', async () => {
+  const { cache, library, root } = await listed();
+  await expect(
+    rateEntry({ cache, entryId: 'clip.webm', library, stars: 4 }),
+  ).resolves.toMatchObject({ rating: 4 });
+  expect((await readExif(path.join(root, 'clip.webm'))).rating).toBe(4);
+  expect(await ratings(library)).toMatchObject({ 'clip.webm': 4 });
+});
+
+test('a video whose file can’t keep a rating is refused one, as a photo would be', async () => {
+  const { cache, library, root } = await listed();
+  await writeFile(path.join(root, 'broken.mp4'), 'not a video');
+  await library.readFolder('.');
+  await expect(rateEntry({ cache, entryId: 'broken.mp4', library, stars: 4 })).rejects.toThrow(
+    /could not be rated/u,
+  );
+  expect((await ratings(library))['broken.mp4']).toBeUndefined();
+});
+
+test('folders are rated in the ratings file, which a rename carries along', async () => {
   const { cache, library } = await listed();
   await rateEntry({ cache, entryId: 'Trips', library, stars: 5 });
-  await rateEntry({ cache, entryId: 'clip.mp4', library, stars: 2 });
-  expect(await ratings(library)).toEqual({ Trips: 5, 'beach.jpg': undefined, 'clip.mp4': 2 });
   expect(await ratings(library, { filter: { ...emptyFilter(), rating: ['min3'] } })).toEqual({
     Trips: 5,
   });

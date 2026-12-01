@@ -1,11 +1,11 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { entries } from '#database/photo-index/schema';
-import { DETAILS_CODES, KIND_CODES } from '#repositories/queries/codes';
+import { DETAILS_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
 import { atPlaceholderId, entryId, parentPath, placeOf } from '#repositories/queries/entry-ids';
 import { inScope, readFrom, type Scope } from '#repositories/queries/scope';
 import { isIn, matchAll } from '#repositories/queries/sql-helpers';
 import type { PhotoExif } from '@prism/shared';
-import { eq, gt, lte, ne, sql } from 'drizzle-orm';
+import { eq, gt, inArray, lte, ne, sql } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
@@ -30,11 +30,14 @@ export interface UnreadableFile {
 }
 
 /**
- * A photo whose details have yet to be read. Its values are literals, as SQLite reads a
- * partial index such as `entries_unread` only for a condition it can tell implies the index's.
+ * A photo or video whose details have yet to be read. Its values are literals, as SQLite reads
+ * a partial index such as `entries_unread` only for a condition it can tell implies the index's.
  */
-const isUnread = sql`${entries.kind} = ${sql.raw(String(KIND_CODES.image))}
+const isUnread = sql`${entries.kind} IN (${sql.raw(KINDS_WITH_DETAILS.join(', '))})
   AND ${entries.exifRead} = ${sql.raw(String(DETAILS_CODES.unread))}`;
+
+/** A photo or video, whose details are read. */
+const hasDetails = inArray(entries.kind, KINDS_WITH_DETAILS);
 
 /**
  * A file with the size and modification time of the placeholders, which its details were read at.
@@ -53,7 +56,7 @@ const setDetailsQuery = preparedOnce((db) =>
       rating: sql.placeholder('rating'),
       takenMs: sql.placeholder('takenMs'),
     })
-    .where(matchAll(atPlaceholderId, eq(entries.kind, KIND_CODES.image), isAsRead))
+    .where(matchAll(atPlaceholderId, hasDetails, isAsRead))
     .prepare(),
 );
 
@@ -108,12 +111,7 @@ const detailsAtQuery = preparedOnce((db) =>
     .select({ exif: entries.exif })
     .from(entries)
     .where(
-      matchAll(
-        atPlaceholderId,
-        eq(entries.kind, KIND_CODES.image),
-        eq(entries.exifRead, DETAILS_CODES.read),
-        isAsRead,
-      ),
+      matchAll(atPlaceholderId, hasDetails, eq(entries.exifRead, DETAILS_CODES.read), isAsRead),
     )
     .prepare(),
 );

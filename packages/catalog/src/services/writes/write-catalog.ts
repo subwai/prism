@@ -11,7 +11,7 @@ import {
   unmarkIndexedInside,
 } from '#repositories/indexed-folders';
 import { markFullRead, markFullReadStarted } from '#repositories/libraries';
-import { KIND_CODES } from '#repositories/queries/codes';
+import { KIND_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
 import { forgetNextBatch, startForgettingDetails } from '#services/details/forget-details';
 import {
   findReusableDetails,
@@ -112,14 +112,14 @@ function storeDetails(db: CatalogDatabase, library: number, details: ReadDetails
 
 /**
  * Adds or updates an entry. A changed file loses its details, as they described what it held
- * before. Returns the entry's number if it is a photo left without details.
+ * before. Returns the entry's number if it is a photo or video left without details.
  */
 function listEntry(db: CatalogDatabase, library: number, entry: PhotoEntry, effects: WriteEffects) {
   const row = saveEntry(db, library, entry);
   if (row.outcome !== 'unchanged') {
     noteListed(entry, row, effects);
   }
-  return row.kind === KIND_CODES.image && row.exifRead === 0 ? row.entry : undefined;
+  return KINDS_WITH_DETAILS.includes(row.kind) && row.exifRead === 0 ? row.entry : undefined;
 }
 
 /** Notes what an entry a save added or changed changes in the tree. */

@@ -109,12 +109,16 @@ camera settings and tags. Prism reads each photo's camera data once and keeps it
 filtering a folder by it is quick the next time. If a tool edits photos without changing their
 modified time, **File › Reset Photo Details** reads them all again.
 
-Photos keep their rating in the file itself, as XMP's `xmp:Rating`, which Lightroom, Bridge and
-Windows Explorer read and write too, so a rating travels with the photo. Rating a photo rewrites
-its file, so its modified time changes. Folders and videos have nowhere to keep one, so Prism
-keeps theirs itself, by where they are: renaming them in Prism keeps their rating, but moving or
-renaming them in another app loses it. Ratings photos had before you updated Prism show once
-**File › Reset Photo Details** has read them again.
+Photos and videos keep their rating in the file itself, so a rating travels with the file, and
+one another app saves shows in Prism. Photos keep it as XMP's `xmp:Rating`, which Lightroom, Bridge
+and Windows Explorer read and write too. MP4, MOV and M4V videos keep it in XMP as well, and as the
+rating Windows Explorer shows; WebM videos keep it as their `RATING` tag. A video's keywords, from
+XMP or Windows' categories, are searched like a photo's tags. Rating a photo or video changes its
+file, so its modified time changes; rating a video changes only a few KB of it, however large it
+is. Folders have nowhere to keep one, so Prism keeps theirs itself, by where they are: renaming
+them in Prism keeps their rating, but moving or renaming them in another app loses it. Ratings
+photos had before you updated Prism show once **File › Reset Photo Details** has read them again.
+Ratings given to videos before they were kept in the file are no longer shown.
 
 ## Clearing out what you don't want
 
@@ -156,8 +160,8 @@ Where it goes is always said on the button, in the sheet and in the message afte
   says so in red first, and won't start until you tick **I understand these can't be
   recovered**. There's no Undo.
 
-Ratings come back with what you put back: photos carry theirs in the file, and Prism keeps the
-ones it holds for folders and videos at the paths they came from.
+Ratings come back with what you put back: photos and videos carry theirs in the file, and Prism
+keeps the ones it holds for folders at the paths they came from.
 
 ## Keyboard shortcuts
 

@@ -1,3 +1,5 @@
+import { mediaKind } from '#kinds';
+import { writeFileTags } from '@prism/file-tags';
 import { isRating, type Rating } from '@prism/shared';
 import { ExifTool } from 'exiftool-vendored';
 import path from 'node:path';
@@ -48,11 +50,22 @@ export async function readRating(file: string): Promise<Rating | undefined> {
 }
 
 /**
+ * Writes `rating` into the photo or video `file`, or with `null` removes it. A video's goes in
+ * with `@prism/file-tags`, which changes only a few KB of it and never moves its frames; see
+ * `writePhotoRating` for a photo's.
+ */
+export function writeRating(file: string, rating: Rating | null): Promise<void> {
+  return mediaKind(file) === 'video'
+    ? writeFileTags(file, { rating })
+    : writePhotoRating(file, rating);
+}
+
+/**
  * Writes `rating` into the photo `file`'s XMP, as `xmp:Rating`, or with `null` removes it.
  * Ratings Windows wrote in EXIF go, so no other app finds an old one there. The file is
  * rewritten in place, keeping its inode, Finder tags and creation date.
  */
-export async function writeRating(file: string, rating: Rating | null): Promise<void> {
+async function writePhotoRating(file: string, rating: Rating | null): Promise<void> {
   await exiftool().write(
     file,
     {},

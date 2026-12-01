@@ -3,7 +3,9 @@
 What Prism knows about photo and video files: which files the library shows, how to read their
 details and ratings, how to turn a format Chromium can't show into one it can, and the cache of
 thumbnails. It runs in the main process and the photo workers, never in the window, as it uses
-Node, sharp and ExifTool. How it fits into the app is in
+Node, sharp and ExifTool. Videos' ratings and keywords are read and written by
+`@prism/file-tags`, a package of its own the downloader copies, never by ExifTool. How it fits
+into the app is in
 [docs/architecture.md](../../docs/architecture.md).
 
 ## Layout

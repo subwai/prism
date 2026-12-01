@@ -2,13 +2,17 @@ import { createShareCheck, Share } from '#photos/worker/disk/share/share';
 import { Scheduler } from '#photos/worker/scheduler/scheduler';
 import { DetailsReader } from '#photos/worker/views/details-reader';
 import type { Catalog, CatalogWrite, UnreadPhoto } from '@prism/catalog';
+import { closeExifTool, writeRating } from '@prism/media';
 import { execFileSync } from 'node:child_process';
 import { getEventListeners } from 'node:events';
-import { mkdir, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, open, rm, stat, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { expect, onTestFinished, test } from 'vitest';
+import { afterAll, expect, onTestFinished, test } from 'vitest';
+
+afterAll(() => closeExifTool());
 
 /** A photo the catalog wants read, listed at this size and time. */
 function unread(id: string, entry = 1): UnreadPhoto {
@@ -89,6 +93,18 @@ async function library() {
   onTestFinished(() => rm(root, { force: true, recursive: true }));
   return root;
 }
+
+test("a video's details are the rating it keeps in its file", async () => {
+  const root = await library();
+  const file = path.join(root, 'clip.mp4');
+  await copyFile(createRequire(import.meta.url).resolve('@prism/test-media/clip.mp4'), file);
+  await writeRating(file, 4);
+  const { size, mtimeMs } = await stat(file);
+  const { done } = detailsReader(root, [{ ...unread('clip.mp4'), modifiedMs: mtimeMs, size }]);
+  const { written } = await done();
+  const stored = written.flatMap((write) => (write.kind === 'storeDetails' ? write.details : []));
+  expect(stored).toEqual([expect.objectContaining({ exif: { rating: 4 }, id: 'clip.mp4' })]);
+});
 
 test('photos whose files cannot be read are kept as unreadable, at the file as listed', async () => {
   const root = await library();

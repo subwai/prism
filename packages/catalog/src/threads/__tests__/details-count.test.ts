@@ -49,7 +49,7 @@ function openWriter(database = openDatabase()) {
   return { told, unread, writer };
 }
 
-test('the writer counts the photos whose details are read as writes add, read, change and remove them', () => {
+test('the writer counts the photos and videos whose details are read as writes add, read, change and remove them', () => {
   const { told, writer } = openWriter();
   expect(told).toEqual([{ photos: 0, read: 0, unreadable: 0 }]);
   writer.write([
@@ -64,14 +64,15 @@ test('the writer counts the photos whose details are read as writes add, read, c
       kind: 'list',
     },
   ]);
-  expect(told.at(-1)).toEqual({ photos: 3, read: 0, unreadable: 0 });
+  // Videos count too, as their ratings are read with the details.
+  expect(told.at(-1)).toEqual({ photos: 4, read: 0, unreadable: 0 });
   writer.write([
     { details: [details('Trips/a.jpg', {}), details('Trips/b.jpg', {})], kind: 'storeDetails' },
   ]);
-  expect(told.at(-1)).toEqual({ photos: 3, read: 2, unreadable: 0 });
+  expect(told.at(-1)).toEqual({ photos: 4, read: 2, unreadable: 0 });
   // A file that changed loses its details.
   writer.write([{ entries: [entry('Trips/a.jpg', { metadata: changedAt(2000) })], kind: 'list' }]);
-  expect(told.at(-1)).toEqual({ photos: 3, read: 1, unreadable: 0 });
+  expect(told.at(-1)).toEqual({ photos: 4, read: 1, unreadable: 0 });
   writer.write([{ ids: ['Trips'], kind: 'remove' }]);
   expect(told.at(-1)).toEqual({ photos: 0, read: 0, unreadable: 0 });
 });
@@ -180,12 +181,12 @@ test('each write the writer tells of says how many photos still lack details, fo
   const { unread, writer } = openWriter();
   writer.write([
     {
-      entries: [entry('a.jpg'), entry('b.jpg'), entry('clip.mov', { kind: 'video' })],
+      entries: [entry('a.jpg'), entry('b.jpg'), entry('trips')],
       kind: 'list',
     },
   ]);
   writer.write([{ details: [details('a.jpg', {})], kind: 'storeDetails' }]);
   writer.write([{ files: [unreadable('b.jpg')], kind: 'markUnreadable' }]);
-  writer.rate('clip.mov', 3);
+  writer.rate('trips', 3);
   expect(unread).toEqual([2, 1, 0, 0]);
 });

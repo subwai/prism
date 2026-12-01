@@ -11,8 +11,9 @@ import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
  */
 
 /**
- * The ratings of entries that keep none in a file of their own, such as folders and videos, by
- * absolute path, across libraries. Photos keep theirs in their files; see `keepsRatingInFile`.
+ * The ratings of entries that keep none in a file of their own, which are folders, by absolute
+ * path, across libraries. Photos and videos keep theirs in their files; see `keepsRatingInFile`.
+ * Rows of videos, which were kept here until December 2026, count for nothing.
  */
 export const ratings = sqliteTable('ratings', {
   path: text('path').primaryKey(),

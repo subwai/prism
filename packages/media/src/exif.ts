@@ -1,7 +1,8 @@
 import { holdsJpegDetails } from '#jpeg-segments';
-import { mediaType } from '#kinds';
+import { mediaKind, mediaType } from '#kinds';
 import { ratingFrom, readRating, readsRatingWithExifr } from '#ratings';
 import { readFirstBytes } from '#read-first-bytes';
+import { readFileTags, TagsError } from '@prism/file-tags';
 import type { PhotoExif } from '@prism/shared';
 import exifr, { type Exifr } from 'exifr';
 
@@ -167,11 +168,32 @@ async function exifOf(file: string): Promise<PhotoExif> {
 }
 
 /**
- * The EXIF details of the photo `file`, with the rating it keeps in XMP. A file the parser
- * cannot read, such as one in a format without EXIF, has none; a failure to read the file at
- * all rejects, so it is tried again later.
+ * A video's details: the rating and keywords it keeps in its own file, read by
+ * `@prism/file-tags` with a few small reads that never reach its frames. A video laid out
+ * otherwise than its format allows has none, as a photo that can't be parsed has none; a failure
+ * to read the file at all rejects, so it is tried again later.
+ */
+async function videoExif(file: string): Promise<PhotoExif> {
+  try {
+    const tags = await readFileTags(file);
+    return exifFrom({ Keywords: tags.keywords, Rating: tags.rating });
+  } catch (error) {
+    if (error instanceof TagsError) {
+      return {};
+    }
+    throw error;
+  }
+}
+
+/**
+ * The EXIF details of the photo `file`, with the rating it keeps in XMP, or a video's tags. A
+ * file the parser cannot read, such as one in a format without EXIF, has none; a failure to read
+ * the file at all rejects, so it is tried again later.
  */
 export async function readExif(file: string): Promise<PhotoExif> {
+  if (mediaKind(file) === 'video') {
+    return videoExif(file);
+  }
   const exif = await exifOf(file);
   if (readsRatingWithExifr(file)) {
     return exif;

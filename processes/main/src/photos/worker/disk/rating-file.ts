@@ -6,13 +6,13 @@ import { stat } from 'node:fs/promises';
 
 const FAILURE_MESSAGES = refusalMessages('change');
 
-/** The photo file's size and times, from just before and just after its rating was written. */
+/** The photo or video file's size and times, from just before and just after its rating was written. */
 export interface RatingRewrite {
   before: Stats;
   after: Stats;
 }
 
-/** Writes `stars` into the photo at `file`, saying why in words if the system refuses. */
+/** Writes `stars` into the photo or video at `file`, saying why in words if the system refuses. */
 async function writeRatingOrExplain(file: string, stars: Rating | null) {
   try {
     await writeRating(file, stars);
@@ -25,7 +25,7 @@ async function writeRatingOrExplain(file: string, stars: Rating | null) {
 }
 
 /**
- * Writes `stars` into the photo at `file`, or with `null` takes its rating out. Returns the file
+ * Writes `stars` into the photo or video at `file`, or with `null` takes its rating out. Returns the file
  * as it was before and after, which name its thumbnail before and after the rewrite.
  */
 export async function writeRatingIntoFile(

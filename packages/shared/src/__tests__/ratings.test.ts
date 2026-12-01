@@ -1,4 +1,4 @@
-import { passesRatingFilter } from '#ratings';
+import { keepsRatingInFile, passesRatingFilter } from '#ratings';
 import { expect, test } from 'vitest';
 
 test('a rating filter lets through at least or at most its stars, or what has none', () => {
@@ -10,4 +10,10 @@ test('a rating filter lets through at least or at most its stars, or what has no
   expect(passesRatingFilter('max2')).toBe(false);
   expect(passesRatingFilter('unrated')).toBe(true);
   expect(passesRatingFilter('unrated', 1)).toBe(false);
+});
+
+test('photos and videos keep their ratings in their files, and folders in the app', () => {
+  expect(keepsRatingInFile({ kind: 'image' })).toBe(true);
+  expect(keepsRatingInFile({ kind: 'video' })).toBe(true);
+  expect(keepsRatingInFile({ kind: 'directory' })).toBe(false);
 });
