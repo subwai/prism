@@ -1,0 +1,28 @@
+{
+  // Stands alone, with no shared config, so the package can be copied into another repository.
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "include": ["${configDir}/**/*.ts"],
+  "exclude": ["${configDir}/node_modules"],
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["ES2024"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    // Node runs it as it is, stripping the types, so it uses no TypeScript-only syntax.
+    "erasableSyntaxOnly": true,
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "rootDir": "${configDir}",
+    "types": ["node"],
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true
+  }
+}

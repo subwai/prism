@@ -980,15 +980,15 @@ are removed once nothing has written to them for a month.
 
 Photos' EXIF details are read in the background, every photo once, so filters and the sort by
 date taken cover the whole library. Videos are read in the same pass, through the same jobs, for
-the rating they keep in XMP, their only detail; below, a photo stands for both. ExifTool reads a
-video with `-fast`, which reads the boxes around its frames and skips over the frames: on the
-share a video took about 190 ms alone, and 90–155 ms each with two at once, as the share's load
-varied. ExifTool reads with two processes, so the 86,000 videos of a large library add two to four
-hours of background reading, spread among 1.75 million photos, of which about one in twenty is a
-video. Every video was still unread when videos joined the pass, so the migration that added them
-only made again the two partial indexes of unread and unreadable rows and the trigger that keeps
-removed rows' details, which took 4 s on an 890 MB catalog. Photos are read: those on screen
-first, then the rest of the view used last,
+the rating and keywords they keep in their files, their only details; below, a photo stands for
+both. `@prism/file-tags` reads a video's box or element headers, 64 KB at a time, and the tags
+they lead to, and never its frames: on the share a video took about 86 ms alone and 24 ms each
+with four at once, against 190 ms for ExifTool, so the 86,000 videos of a large library add about
+half an hour to two hours of background reading, spread among 1.75 million photos, of which about
+one in twenty is a video. Every video was still unread when videos joined the pass, so the
+migration that added them only made again the two partial indexes of unread and unreadable rows
+and the trigger that keeps removed rows' details, which took 4 s on an 890 MB catalog. Photos are
+read: those on screen first, then the rest of the view used last,
 in its order, then the rest of the library. The details reader reads through the
 [scheduler](#disk-work) in the background, 12 at a time while Prism is the focused app and four
 otherwise, and makes way while thumbnails or conversions the window wants are being made. While a
@@ -1498,27 +1498,42 @@ first, past five million entries in all; the one opening is never pruned.
 
 An entry is rated from one to five stars, kept where it travels with the entry if it can be;
 `@prism/shared` says which kinds can keep it in their file. Photos and videos keep theirs in their
-files, as XMP's `xmp:Rating`, written by [ExifTool](https://exiftool.org) through
-`exiftool-vendored` in the media package. It rewrites the file in place, keeping its inode, Finder
-tags and creation date, and removes the ratings Windows writes in EXIF, so no app finds an old
-one. ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the
-app's archive, and the main bundle leaves the package external so it finds them. A photo's rating
-is read with the rest of its details: by exifr for JPEG, PNG and TIFF, and by ExifTool for the
-formats exifr reads no XMP from, such as HEIC, AVIF and WebP. A video's rating is its only detail,
-read by ExifTool in the same background pass; see [Reading photos' details](#reading-photos-details).
-It goes into `entries.rating`, cleared as the file changes like the details, so a rating another
-app saves is read again with the file.
+files, and the media package's `writeRating` writes either.
 
-ExifTool writes the videos built on Apple's QuickTime format (MP4, MOV and M4V) but not WebM. A
-rating it cannot write fails as any failed write does: the stars revert and the window says why.
-To change a video's metadata ExifTool writes the whole file again, and keeping it in place copies
-it twice: a 1 GiB MP4 took 4–6 s on a local disk, against 1.4 s for a rewrite that replaces the
-file, and needs room for a second copy while it is written. On a network share that can take
-minutes, so ratings are written by ExifTool processes of their own, up to four at once, apart from
-the two that read details, so a long rewrite holds up neither the details reader nor another
-entry's rating. ExifTool's usual limit of 30 s per task would stop such a rewrite partway, and
-stopping it while it copies the new file over the old one leaves the file half written, so a
-write may take hours, and closing the library waits for one under way.
+A photo's rating is XMP's `xmp:Rating`, written by [ExifTool](https://exiftool.org) through
+`exiftool-vendored`. It rewrites the file in place, keeping its inode, Finder tags and creation
+date, and removes the ratings Windows writes in EXIF and XMP, so no app finds an old one. ExifTool
+is a Perl script, with a build of its own on Windows; both are unpacked from the app's archive,
+and the main bundle leaves the package external so it finds them. A photo's rating is read with
+the rest of its details: by exifr for JPEG, PNG and TIFF, and by ExifTool for the formats exifr
+reads no XMP from, such as HEIC, AVIF and WebP.
+
+A video's rating and keywords are read and written by `@prism/file-tags`, a package of plain
+TypeScript with no dependencies, which the downloader copies so that both apps tag videos the same
+way; its README says what it writes where. It never uses ExifTool, which writes a whole video again
+to change its tags, and copies it twice to keep it in place: a 1 GB MP4 took 4–6 s on a local
+disk, and on a network share it would send four times the file across the network and need room
+for a second copy. The package changes a few KB instead, rewriting tags at their own length or
+appending them at the end of the file, and never moves the frames, which a video's index points at
+by their place in the file. It writes what replaces a box or element before it turns the old one
+into a `free` box or a `Void` element, so a write that stops partway leaves a video that plays.
+Rating a 1 GB MP4 took 5–16 ms on a local disk and a 1 GB WebM 2–12 ms; an MP4's first rating may
+copy its `moov` box, a few KB to a few MB, to the end of the file, once. A video it can't write
+safely, such as one whose box sizes don't add up, fails as any failed write does: the stars revert
+and the window says why.
+
+- **MP4, MOV, M4V:** `xmp:Rating` in XMP, in a top-level `uuid` box or `moov/udta/XMP_`, and
+  Windows' `WM/SharedUserRating` in the Xtra box, which Explorer shows as the video's stars.
+  Rating takes out `MicrosoftPhoto:Rating`, ExifTool's `XMP-microsoft:RatingPercent`, which the
+  downloader writes to mark a site's rating. Keywords are read from XMP's `dc:subject` and the
+  Xtra box's `WM/Category`.
+- **WebM:** the Matroska SimpleTags `RATING` and `RATING_SOURCE`, the mark of a site's rating,
+  which rating takes out, in the Tag for the whole file.
+
+A video's rating and keywords are its only details, read in the same background pass as photos';
+see [Reading photos' details](#reading-photos-details). The rating goes into `entries.rating`,
+cleared as the file changes like the details, so a rating another app saves is read again with the
+file.
 
 Folders have no file to keep a rating in, so the app keeps theirs itself, in `ratings.db` beside
 the index, by absolute path. Until December 2026 it kept videos' ratings too; those rows count for
@@ -1530,9 +1545,9 @@ and covers carry these ratings, and views filter and count by them. A rename in 
 ratings of what it renames, and everything inside a folder; a move in another app leaves them
 behind.
 
-Rating a photo writes its file, reads its details again and stores both, and notes the rewrite as
-seen, so the watcher's report of it reads nothing again; its thumbnail is copied to the new file's
-key, as its pixels are the same. Ratings of the same entry wait for the one before. The window
+Rating a photo or video writes its file, reads its details again and stores both, and notes the
+rewrite as seen, so the watcher's report of it reads nothing again; its thumbnail, a video's made
+from its opening frame, is copied to the new file's key, as its pixels are the same. Ratings of the same entry wait for the one before. The window
 rates through the library's `clientAction` with a fetcher per entry, which says why a rating did
 not take. It shows the chosen stars at once as a [pending edit](#pending-edits), then as answered
 until what showed the entry is read again.

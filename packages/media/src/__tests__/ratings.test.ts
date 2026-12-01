@@ -1,6 +1,7 @@
 import { readExif } from '#exif';
 import { closeExifTool, ratingFrom, writeRating } from '#ratings';
-import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
+import { TagsError } from '@prism/file-tags';
+import { copyFile, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -51,21 +52,26 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
   },
 );
 
-test('a rating written into an MP4 video is read back as its details, and taken away again', async () => {
-  const file = path.join(await folder(), 'clip.mp4');
-  await copyFile(require.resolve('@prism/test-media/clip.mp4'), file);
-  const before = await stat(file);
-  await expect(readExif(file)).resolves.toEqual({});
-  await writeRating(file, 3);
-  await expect(readExif(file)).resolves.toEqual({ rating: 3 });
-  expect((await stat(file)).ino).toBe(before.ino);
-  await writeRating(file, null);
-  await expect(readExif(file)).resolves.toEqual({});
-});
+test.each([
+  ['MP4', 'clip.mp4', require.resolve('@prism/test-media/clip.mp4')],
+  ['WebM', 'clip.webm', require.resolve('@prism/test-media/clip.webm')],
+])(
+  'a rating written into a %s video is read back as its details, and taken away again',
+  async (_format, name, fixture) => {
+    const file = path.join(await folder(), name);
+    await copyFile(fixture, file);
+    const before = await stat(file);
+    await writeRating(file, 3);
+    await expect(readExif(file)).resolves.toEqual({ rating: 3 });
+    expect((await stat(file)).ino).toBe(before.ino);
+    await writeRating(file, null);
+    await expect(readExif(file)).resolves.toEqual({});
+  },
+);
 
-test('a video in a format ExifTool cannot write, such as WebM, is refused a rating', async () => {
-  const file = path.join(await folder(), 'clip.webm');
-  await copyFile(require.resolve('@prism/test-media/clip.webm'), file);
-  await expect(writeRating(file, 3)).rejects.toThrow(/WEBM/u);
+test('a video that isn’t laid out as its format says has no details, and is refused a rating', async () => {
+  const file = path.join(await folder(), 'broken.mp4');
+  await writeFile(file, 'not a video');
   await expect(readExif(file)).resolves.toEqual({});
+  await expect(writeRating(file, 3)).rejects.toThrow(TagsError);
 });

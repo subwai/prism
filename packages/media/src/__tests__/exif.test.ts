@@ -1,5 +1,7 @@
 import { exifFrom, readExif } from '#exif';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { writeKeywords, writeRating } from '@prism/file-tags';
+import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -86,4 +88,12 @@ test('a JPEG longer than its first bytes is read from them', async () => {
       .toBuffer(),
   );
   expect(await readExif(file)).toEqual({ camera: 'Canon EOS R5' });
+});
+
+test('a video’s details are the rating and keywords it keeps in its file', async () => {
+  const file = path.join(await fixture(), 'clip.mp4');
+  await copyFile(createRequire(import.meta.url).resolve('@prism/test-media/clip.mp4'), file);
+  await writeRating(file, 5);
+  await writeKeywords(file, ['Beach', 'beach', 'sea']);
+  await expect(readExif(file)).resolves.toEqual({ rating: 5, tags: ['Beach', 'sea'] });
 });

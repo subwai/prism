@@ -9,7 +9,7 @@ import {
   thumbnailKey,
 } from '@prism/media';
 import { emptyFilter, type ViewSpec } from '@prism/shared';
-import { copyFile, mkdir, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -101,12 +101,23 @@ test('a video is rated in its own file, keeping its thumbnail', async () => {
   });
 });
 
-test('a video in a format that cannot keep a rating is refused one, as a photo would be', async () => {
-  const { cache, library } = await listed();
-  await expect(rateEntry({ cache, entryId: 'clip.webm', library, stars: 4 })).rejects.toThrow(
+test('a WebM video is rated in its own file too', async () => {
+  const { cache, library, root } = await listed();
+  await expect(
+    rateEntry({ cache, entryId: 'clip.webm', library, stars: 4 }),
+  ).resolves.toMatchObject({ rating: 4 });
+  expect((await readExif(path.join(root, 'clip.webm'))).rating).toBe(4);
+  expect(await ratings(library)).toMatchObject({ 'clip.webm': 4 });
+});
+
+test('a video whose file can’t keep a rating is refused one, as a photo would be', async () => {
+  const { cache, library, root } = await listed();
+  await writeFile(path.join(root, 'broken.mp4'), 'not a video');
+  await library.readFolder('.');
+  await expect(rateEntry({ cache, entryId: 'broken.mp4', library, stars: 4 })).rejects.toThrow(
     /could not be rated/u,
   );
-  expect(await ratings(library)).toMatchObject({ 'clip.webm': undefined });
+  expect((await ratings(library))['broken.mp4']).toBeUndefined();
 });
 
 test('folders are rated in the ratings file, which a rename carries along', async () => {

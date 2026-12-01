@@ -18,6 +18,7 @@
     "test:ui": "vitest watch --ui"
   },
   "dependencies": {
+    "@prism/file-tags": "workspace:*",
     "@prism/shared": "workspace:*",
     "@prism/windows-imaging": "workspace:*",
     "drizzle-orm": "catalog:",

@@ -1,0 +1,77 @@
+# file-tags
+
+Reads and writes the rating and keywords that videos keep in their own files: MP4, MOV and M4V,
+and WebM and MKV. It is plain TypeScript with no dependencies but Node's own modules, and runs in
+Node as it is, which strips the types.
+
+**Prism holds the source of truth.** This folder is copied verbatim into the downloader
+repository, so that both apps read and write tags in exactly the same way. It is not published.
+Change it in Prism, with its tests, and copy it over again; never edit the copy. It depends on
+nothing else in either repository, including its `tsconfig.json` and `vitest.config.ts`.
+
+## API
+
+Everything is exported from `src/index.ts`.
+
+| Export                               | What it does                                                                                                                     |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| `readFileTags(file)`                 | Resolves with `{ rating?, isRatedBySite, keywords }`.                                                                            |
+| `writeRating(file, rating, source?)` | Sets `rating`, 1 to 5, or takes it out with `null`, then reads it back to check. `source` is `'user'` (the default) or `'site'`. |
+| `writeKeywords(file, keywords)`      | Sets an MP4, MOV or M4V file's categories. WebM and MKV are refused.                                                             |
+| `hasTagsInFile(file)`                | Whether the file's extension is one of those above.                                                                              |
+| `TagsError`                          | What a file laid out otherwise than its format allows is refused with. Nothing in it was changed.                                |
+| `Stars`, `RatingSource`, `FileTags`  | The types of the above.                                                                                                          |
+
+A file that can't be read rejects with the system's error instead, such as `ENOENT`.
+
+## What is read and written
+
+**MP4, MOV and M4V**, laid out as ISO-BMFF boxes:
+
+| Tag                                                                | Where                                                                        | Read            | Written                                                        |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------- |
+| `xmp:Rating`                                                       | XMP, in a top-level `uuid` box (Adobe, ExifTool) or `moov/udta/XMP_` (Apple) | the rating      | the stars, or taken out                                        |
+| `MicrosoftPhoto:Rating` (ExifTool's `XMP-microsoft:RatingPercent`) | XMP                                                                          | `isRatedBySite` | the percentage for a site's rating; taken out for the person's |
+| `WM/SharedUserRating`                                              | Windows' Xtra box, `moov/udta/Xtra`                                          | no              | the percentage, or taken out                                   |
+| `dc:subject`                                                       | XMP                                                                          | keywords        | no                                                             |
+| `WM/Category`                                                      | Xtra box                                                                     | keywords        | by `writeKeywords`                                             |
+
+The percentage is Windows': 1, 25, 50, 75 and 99 for one to five stars.
+
+**WebM and MKV**, laid out as Matroska's EBML elements: the SimpleTags `RATING`, the stars as
+"1" to "5", and `RATING_SOURCE`, `site` for a site's rating, in the `Tag` whose `Targets` have
+`TargetTypeValue` 50, the whole file. A decimal `RATING` such as "3.5" is read rounded. The
+person's rating takes `RATING_SOURCE` out.
+
+## How a write keeps the video safe
+
+- **Frames never move.** A video's index points at its frames by their place in the file, so an
+  edit only rewrites tags at their own length, or appends new ones at the end of the file. A
+  `moov` box that must grow is copied whole to the end, and the old one turned into a `free` box.
+- **New before old.** What replaces a box or element is written first, and the old one is turned
+  into a `free` box or a `Void` element only after, so a write that stops partway leaves a file
+  that plays, with its old tags or its new ones. Each write waits for the disk before the next.
+- **In place.** The file is opened and written where it is, so it keeps its inode, Finder tags
+  and creation date. A write changes a few KB at most and never truncates the file.
+- **Refuse rather than guess.** A box or element whose size doesn't fit, a box that runs to the
+  end of the file when something must be appended, a Matroska Segment of unknown size with no
+  room for its tags, and tags checked by a CRC-32 are refused with a `TagsError`, before anything
+  is written.
+
+## Layout
+
+One module per format, each a general mechanism that knows nothing of ratings, and a module per
+container on top of them:
+
+| Module              | What it is                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------ |
+| `iso-bmff.ts`       | Reads and writes ISO-BMFF boxes.                                                     |
+| `ebml.ts`           | Reads and writes EBML elements and their variable-length numbers.                    |
+| `xmp-packet.ts`     | Reads and edits properties of an XMP packet as text, keeping its length.             |
+| `xtra-box.ts`       | Reads and writes the entries of Windows' Xtra box.                                   |
+| `windowed-file.ts`  | Reads a file 64 KB at a time, so headers next to each other cost one read.           |
+| `quicktime-tags.ts` | Where an MP4's tags are, and how an edit is written.                                 |
+| `matroska-*.ts`     | Where a Matroska file's tags are, where a new Tags goes, and how an edit is written. |
+
+Tests are in `src/__tests__`, with their fixture videos in `src/__tests__/fixtures`. Where
+ffmpeg is installed, they also check that every video still decodes after a write.
