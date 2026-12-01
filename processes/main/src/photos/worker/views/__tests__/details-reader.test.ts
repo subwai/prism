@@ -104,6 +104,19 @@ test('photos whose files cannot be read are kept as unreadable, at the file as l
   expect(marked).toContainEqual({ id: 'folder.jpg', modifiedMs: 1000, size: 50 });
 });
 
+test('a file changed since its folder was read is stored as listed, to be read again', async () => {
+  const root = await library();
+  // Listed at 50 bytes; it holds more now, as after an edit the folder's read did not see.
+  await writeFile(path.join(root, 'a.jpg'), 'edited since its folder was read');
+  const { done } = detailsReader(root, [unread('a.jpg')]);
+  const { written } = await done();
+  const stored = written.flatMap((write) => (write.kind === 'storeDetails' ? write.details : []));
+  // The catalog stores details only against the size and time it lists. The next read of the
+  // folder lists the new ones, which marks the details unread again; the catalog's own tests show
+  // that ("a file read again after it changed drops its details and tags").
+  expect(stored).toEqual([expect.objectContaining({ id: 'a.jpg', modifiedMs: 1000, size: 50 })]);
+});
+
 test('photos of a library whose folder cannot be reached are only skipped for now', async () => {
   const { done } = detailsReader(path.join(await library(), 'offline'));
   const { skipped, written } = await done();

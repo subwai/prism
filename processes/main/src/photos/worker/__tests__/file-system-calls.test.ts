@@ -145,8 +145,8 @@ test('the first launch reads each folder once and looks at each entry once', () 
   expect(firstLaunch).toEqual({ lstat: FOLDERS, readdir: FOLDERS, realpath: 1, stat: ENTRIES });
 });
 
-test("reading a photo's details looks at its file, then opens it", () => {
-  expect(details).toEqual({ open: PHOTOS, stat: PHOTOS });
+test("reading a photo's details opens its file once, taking its size and time from the catalog", () => {
+  expect(details).toEqual({ open: PHOTOS });
 });
 
 test("a launch's quick check looks at each folder's times, and reads only the library's own", async () => {

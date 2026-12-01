@@ -1001,6 +1001,21 @@ for that many more and leaves them out. The details are written a photo at a tim
 catalog's client sends its queued writes together. Details the catalog kept of the same file are
 found by the file as its folder's read listed it, before any disk work, with one ask per batch.
 
+A photo takes as few calls to the share as it can, because the share's speed, not the CPU or the
+network's bandwidth, limits how fast details are read. Its size and modification time come from
+the catalog, as its folder's read listed them, rather than from a look at the file; only a file
+that read could not look at is looked at now. A JPEG is opened and its first 128 KB read in one
+call, and its details are parsed from those bytes when they reach its image data, as they do for
+almost every JPEG; the file is closed without waiting. Given a path, exifr opens the file, looks up
+its size, reads 64 KB, often 64 KB more, and closes it, each call waiting for the last. A JPEG
+whose details run past 128 KB, and every other format, is read by exifr from its path. So memory
+holds at most 128 KB for each photo being read.
+
+A file changed after its folder was read has the details of its new contents stored against its
+old size and time. The next read of its folder lists the new ones, which marks the details unread,
+so it is read again: on launch for a folder whose times moved, at once for a change the watcher
+sees, and at the weekly full read otherwise.
+
 A photo whose file cannot be looked at or read, while the library's folder can be, is kept as
 unreadable: its `exif_read` column is 2, at the size and modification time the catalog lists. So it
 counts as done, and is tried again once its file changes, as details read are, or with **Reset
