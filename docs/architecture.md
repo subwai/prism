@@ -992,8 +992,17 @@ asking for 64 at a time on a fast disk meant about 80 asks a second during a fir
 time. It still hands the scheduler 64 photos at a time, because the scheduler looks through every
 waiting job each time one finishes: handing it 1024 at once halved the rate details were read at.
 
+Each photo is one job of the scheduler, from its file to its details in the catalog, and the next
+photo starts as soon as any finishes, so a slow file holds up only its own slot. The reader used to
+read 64 photos as a slice, looking at all of them and then reading all of them, each step waiting
+for the slowest file; on the share, a photo at a time read 13% more photos a second at 12 at once
+and 28% more at four. The photos being read are still unread in the catalog, so the reader asks it
+for that many more and leaves them out. The details are written a photo at a time, and the
+catalog's client sends its queued writes together. Details the catalog kept of the same file are
+found by the file as its folder's read listed it, before any disk work, with one ask per batch.
+
 A photo whose file cannot be looked at or read, while the library's folder can be, is kept as
-unreadable: its `exif_read` column is 2, at the size and modification time it failed at. So it
+unreadable: its `exif_read` column is 2, at the size and modification time the catalog lists. So it
 counts as done, and is tried again once its file changes, as details read are, or with **Reset
 Photo Details**. It leaves nothing in `removed_details`, so a file moved is tried again.
 

@@ -6,31 +6,12 @@ import {
   nextBatchSize,
   PHOTOS_READ_TOGETHER,
 } from '#photos/worker/views/details-batch-size';
-import type { Catalog, PhotoFile, ReadDetails, UnreadableFile, UnreadPhoto } from '@prism/catalog';
+import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
 import { readExif } from '@prism/media';
+import { runAFewAtATime } from '@prism/shared';
+import path from 'node:path';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
-
-/**
- * How one step of reading a photo's details ended: `done` with its value, `failed`, or
- * `notTried` when the library closed first or the step was not needed.
- */
-type Attempt<Value> =
-  | { kind: 'done'; value: Value }
-  | { kind: 'failed'; failure: Failure }
-  | { kind: 'notTried' };
-
-const NOT_TRIED = { kind: 'notTried' } as const;
-
-/** The value of an attempt that is done, as a list of one, or an empty list. */
-function valuesDone<Value>(attempt: Attempt<Value>): Value[] {
-  return attempt.kind === 'done' ? [attempt.value] : [];
-}
-
-/** The failure of an attempt that failed, as a list of one, or an empty list. */
-function failuresOf(attempt: Attempt<unknown>): Failure[] {
-  return attempt.kind === 'failed' ? [attempt.failure] : [];
-}
 
 export interface DetailsReaderSources {
   root: string;
@@ -47,6 +28,30 @@ export interface DetailsReaderSources {
   share: Share;
 }
 
+/** When the catalog was last asked for photos to read, and how many it gave. */
+interface LastAsk {
+  atMs: number;
+  photos: number;
+}
+
+/**
+ * The photo's file as its folder's read listed it, or `null` if that read could not look at it.
+ * The catalog finds details it kept of the same file by these values.
+ */
+function fileAsListed(root: string, photo: UnreadPhoto): PhotoFile | null {
+  const { id, size, modifiedMs } = photo;
+  if (size === null || modifiedMs === null) {
+    return null;
+  }
+  return { file: path.join(root, id), id, inode: photo.inode ?? '0', modifiedMs, size };
+}
+
+/** Reads the details of `photo` from its file in `root`, with the file's size and time now. */
+async function readDetailsFromDisk(root: string, photo: UnreadPhoto): Promise<ReadDetails> {
+  const file = await lookAtPhotoFile(root, photo.id);
+  return { ...file, exif: await readExif(file.file) };
+}
+
 /**
  * Reads photos' details into the catalog, every photo once, so filters and the sort by date
  * taken cover the whole library.
@@ -57,11 +62,23 @@ export interface DetailsReaderSources {
  * - Photos whose files change are read again, and so are those that could not be read.
  * - What it read, or could not read, stays in the catalog, so a later session carries on where
  *   this one stopped.
+ *
+ * Each photo is one job of the scheduler, from its file to its details in the catalog, so a slow
+ * file holds up only its own slot. Reading photos a slice at a time, each slice waiting for its
+ * slowest file, read 56 photos a second on the share where reading them one by one read 68–71.
  */
 export class DetailsReader {
   private urgent = false;
   private woken = Promise.withResolvers<null>();
   private started = false;
+  /** Photos taken from the catalog that wait for their turn to start. */
+  #waiting: UnreadPhoto[] = [];
+  /**
+   * The entries of the photos being read. The catalog lists them as unread until their details
+   * are stored, so they are left out when it is asked for more.
+   */
+  readonly #reading = new Set<number>();
+  #lastAsk: LastAsk | null = null;
 
   constructor(private readonly sources: DetailsReaderSources) {}
 
@@ -87,36 +104,21 @@ export class DetailsReader {
     this.wake();
   }
 
-  private async run() {
-    const { catalog, signal } = this.sources;
-    let last: BatchTiming | null = null;
-    while (!signal.aborted) {
-      this.woken = Promise.withResolvers();
-      const photos: UnreadPhoto[] = await catalog
-        .call('photosToRead', nextBatchSize(last))
-        .catch((): UnreadPhoto[] => []);
-      if (photos.length === 0) {
-        // A reader woken after a wait starts again from the smallest batch.
-        last = null;
-        await this.woken.promise;
-      } else {
-        const started = performance.now();
-        await this.readInSlices(photos);
-        last = { ms: performance.now() - started, photos: photos.length };
-      }
-    }
-  }
-
   /**
-   * Reads `photos` a slice at a time, so the scheduler is never handed more than one slice's
-   * jobs: it looks through every waiting job each time one finishes.
+   * Reads photos until none are left, then waits to be woken. The scheduler is handed at most
+   * `PHOTOS_READ_TOGETHER` at a time: it looks through every waiting job each time one finishes.
    */
-  private async readInSlices(photos: UnreadPhoto[]) {
-    for (let start = 0; start < photos.length; start += PHOTOS_READ_TOGETHER) {
-      if (this.sources.signal.aborted) {
-        return;
-      }
-      await this.read(photos.slice(start, start + PHOTOS_READ_TOGETHER));
+  private async run() {
+    while (!this.sources.signal.aborted) {
+      this.woken = Promise.withResolvers();
+      await runAFewAtATime({
+        limit: PHOTOS_READ_TOGETHER,
+        run: (photo) => this.#readPhoto(photo),
+        takeNext: () => this.#takeNextPhoto(),
+      });
+      // A reader woken after a wait starts again from the smallest batch.
+      this.#lastAsk = null;
+      await this.woken.promise;
     }
   }
 
@@ -128,118 +130,97 @@ export class DetailsReader {
     return this.urgent ? 'ahead' : 'background';
   };
 
-  /**
-   * Reads the details of `photos`. Each step runs in the scheduler, and a photo that fails a
-   * step is noted with its file as it was then.
-   */
-  private async read(photos: UnreadPhoto[]) {
-    const looks = await this.#lookAtPhotos(photos);
-    const files = looks.map((result) => (result.kind === 'done' ? result.value : undefined));
-    const toRead = await this.#detailsToRead(files.filter((file) => file !== undefined));
-    const reads = await this.#readDetailsOf(photos, files, toRead);
-    this.#storeDetails(reads.flatMap((read) => valuesDone(read)));
-    await this.#recordFailures([...looks, ...reads].flatMap((step) => failuresOf(step)));
-  }
-
-  /** Looks at each photo's file on disk, for its size, times and inode. */
-  #lookAtPhotos(photos: UnreadPhoto[]) {
-    const { root } = this.sources;
-    return Promise.all(
-      photos.map((photo) =>
-        this.#attempt('look', photo, photo, () => lookAtPhotoFile(root, photo.id)),
-      ),
-    );
-  }
-
-  /** Reads the details of each photo whose file was found and is in `toRead`. */
-  #readDetailsOf(
-    photos: UnreadPhoto[],
-    files: (PhotoFile | undefined)[],
-    toRead: Set<string>,
-  ): Promise<Attempt<ReadDetails>[]> {
-    return Promise.all(
-      photos.map((photo, index) => {
-        const file = files[index];
-        return file && toRead.has(file.id) ? this.#readDetails(photo, file) : NOT_TRIED;
-      }),
-    );
+  /** The next photo to read, or `null` once there is none, asking the catalog for more. */
+  async #takeNextPhoto(): Promise<UnreadPhoto | null> {
+    if (this.#waiting.length === 0) {
+      this.#waiting = await this.#photosToRead();
+    }
+    const photo = this.#waiting.shift();
+    if (!photo || this.sources.signal.aborted) {
+      return null;
+    }
+    this.#reading.add(photo.entry);
+    return photo;
   }
 
   /**
-   * Runs `task`, one step of reading `photo`'s details, in the scheduler. If it fails, the
-   * failure is returned with `file`, the file as it was then. A step dropped because the library
-   * closes counts as not tried.
+   * The next photos whose details must be read from their files, about a second's worth, or none
+   * if every photo is read or being read. The catalog fills in the details it kept of the rest.
    */
-  async #attempt<Result>(
-    step: string,
-    photo: UnreadPhoto,
-    file: UnreadableFile,
-    task: () => Promise<Result>,
-  ): Promise<Attempt<Result>> {
+  async #photosToRead(): Promise<UnreadPhoto[]> {
+    const { catalog, signal } = this.sources;
+    while (!signal.aborted) {
+      const wanted = nextBatchSize(this.#lastBatch());
+      const listed = await catalog
+        .call('photosToRead', wanted + this.#reading.size)
+        .catch((): UnreadPhoto[] => []);
+      const photos = listed.filter((photo) => !this.#reading.has(photo.entry));
+      this.#lastAsk = { atMs: performance.now(), photos: photos.length };
+      if (photos.length === 0) {
+        return [];
+      }
+      const toRead = await this.#detailsToRead(photos);
+      if (toRead.length > 0) {
+        return toRead;
+      }
+    }
+    return [];
+  }
+
+  /** How the last batch went: its photos, and the time since it was asked for. */
+  #lastBatch(): BatchTiming | null {
+    const last = this.#lastAsk;
+    return last && { ms: performance.now() - last.atMs, photos: last.photos };
+  }
+
+  /**
+   * Of `photos`, those whose details must be read from the file. The catalog reuses the details
+   * it kept of the rest, as from a removed row or another library holding the same file, found by
+   * the file as its folder's read listed it.
+   */
+  async #detailsToRead(photos: UnreadPhoto[]): Promise<UnreadPhoto[]> {
+    const { catalog, root } = this.sources;
+    const listed = photos.map((photo) => fileAsListed(root, photo));
+    const known = listed.filter((file) => file !== null);
+    const toRead = new Set(
+      await catalog.call('reuseDetails', known).catch(() => known.map(({ id }) => id)),
+    );
+    return photos.filter((photo, index) => !listed[index] || toRead.has(photo.id));
+  }
+
+  /**
+   * Reads `photo`'s details from its file into the catalog, as one job of the scheduler. A photo
+   * whose job is dropped because the library closes is left for the next session.
+   */
+  async #readPhoto(photo: UnreadPhoto): Promise<void> {
+    const { catalog, root, scheduler, signal } = this.sources;
     try {
-      const value = await this.sources.scheduler.run(
-        'details',
-        `${step} ${photo.id}`,
-        this.priority,
-        task,
+      const details = await scheduler.run('details', photo.id, this.priority, () =>
+        readDetailsFromDisk(root, photo),
       );
-      return { kind: 'done', value };
+      catalog.write({ details: [details], kind: 'storeDetails' });
     } catch (error) {
-      return this.sources.signal.aborted
-        ? NOT_TRIED
-        : { failure: { entry: photo.entry, error, file }, kind: 'failed' };
+      if (!signal.aborted) {
+        await this.#recordFailure(photo, error);
+      }
+    } finally {
+      this.#reading.delete(photo.entry);
     }
   }
 
   /**
-   * Of `files`, the IDs of those whose details must be read from the file. The catalog reuses the
-   * details it kept of the rest, as from a removed row or another library holding the same file.
+   * Records that `photo`'s details could not be read. A failure the catalog records as
+   * unreadable counts as done until the file changes. Any other, such as a failure because the
+   * share went offline, skips the photo for this session, to be tried again in the next.
    */
-  async #detailsToRead(files: PhotoFile[]): Promise<Set<string>> {
-    const toRead = await this.sources.catalog.call('reuseDetails', files).catch((): string[] => []);
-    return new Set(toRead);
-  }
-
-  /** Reads the details of `photo` from its `file`. */
-  #readDetails(photo: UnreadPhoto, file: PhotoFile) {
-    return this.#attempt('exif', photo, file, async (): Promise<ReadDetails> => ({
-      ...file,
-      exif: await readExif(file.file),
-    }));
-  }
-
-  #storeDetails(details: ReadDetails[]) {
-    if (details.length > 0) {
-      this.sources.catalog.write({ details, kind: 'storeDetails' });
-    }
-  }
-
-  /**
-   * Records the photos whose details could not be read. Failures the catalog records as
-   * unreadable count as done until their files change. The rest, such as failures because the
-   * share went offline, are skipped for this session and tried again in the next.
-   */
-  async #recordFailures(failed: Failure[]) {
+  async #recordFailure(photo: UnreadPhoto, error: unknown) {
     const { catalog, share } = this.sources;
-    const unreadable = new Set(await filesOwnFailures(share, failed));
-    if (unreadable.size > 0) {
-      catalog.write({ files: [...unreadable].map(({ file }) => file), kind: 'markUnreadable' });
-    }
-    const skipped = failed.filter((failure) => !unreadable.has(failure));
-    if (skipped.length > 0) {
-      await catalog
-        .call(
-          'skip',
-          skipped.map(({ entry }) => entry),
-        )
-        .catch(() => null);
+    const [isFilesOwn] = await filesOwnFailures(share, [{ error }]);
+    if (isFilesOwn) {
+      const { id, modifiedMs, size } = photo;
+      catalog.write({ files: [{ id, modifiedMs, size }], kind: 'markUnreadable' });
+    } else {
+      await catalog.call('skip', [photo.entry]).catch(() => null);
     }
   }
-}
-
-/** A photo whose details could not be read, with its file as it was then, and why. */
-interface Failure {
-  entry: number;
-  file: UnreadableFile;
-  error: unknown;
 }

@@ -9,12 +9,17 @@ import { eq, gt, lte, ne, sql } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
-/** A photo whose details are wanted, with the size and modification time the catalog lists. */
+/**
+ * A photo whose details are wanted, with its file as the catalog lists it. Each value is `null`
+ * where its folder's read could not look at the file.
+ */
 export interface UnreadPhoto {
   entry: number;
   id: string;
   size: number | null;
   modifiedMs: number | null;
+  /** The file's inode, as `inodeOf` spells it, which finds the details of a removed row. */
+  inode: string | null;
 }
 
 /** A photo whose details could not be read, while its file had this size and modification time. */
@@ -141,6 +146,7 @@ export function countUnread(db: CatalogDatabase, library: number, scope: Scope):
 
 const unreadColumns = {
   entry: entries.entry,
+  inode: entries.inode,
   modifiedMs: entries.modifiedMs,
   name: entries.name,
   parentId: parentPath,
@@ -175,7 +181,7 @@ export function unreadAfter(
   return db
     .all<UnreadRow>(sql`
       SELECT ${entries.entry} AS entry, ${parentPath} AS parentId, ${entries.name} AS name,
-        ${entries.size} AS size, ${entries.modifiedMs} AS modifiedMs
+        ${entries.size} AS size, ${entries.modifiedMs} AS modifiedMs, ${entries.inode} AS inode
       FROM ${entries} INDEXED BY entries_unread
       WHERE ${matchAll(eq(entries.library, library), isUnread, gt(entries.entry, after))}
       ORDER BY ${entries.entry} LIMIT ${limit}`)
