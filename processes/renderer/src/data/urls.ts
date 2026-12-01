@@ -51,7 +51,10 @@ const ENTRY_KINDS: Record<ViewMode, Record<ViewDepth, ViewEntryKinds>> = {
   reader: { deep: 'images', direct: 'images' },
 };
 
-/** What the view of `directoryId` in `mode` shows, as the URL's depth, search, sort and filters say. */
+/**
+ * What the view of `directoryId` in `mode` shows, as the URL's depth, search, sort and filters
+ * say.
+ */
 export function viewSpec(params: URLSearchParams, mode: ViewMode, directoryId: string): ViewSpec {
   const depth = viewDepth(params);
   return {

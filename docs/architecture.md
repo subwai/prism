@@ -125,9 +125,9 @@ What the window remembers outside the URL:
   the same way.
 - **The last view.** The URL is lost when the app quits, so the gallery's loader also remembers
   the view it opens, in the main process: its mode, depth and sort for whichever folder opens
-  next, and its folder by the open folder's path. Opening a folder, or reopening the last one on launch,
-  reads both before its first frame and starts from that view. The window sends the mode, depth
-  and sort only when they change.
+  next, and its folder by the open folder's path. Opening a folder, or reopening the last one on
+  launch, reads both before its first frame and starts from that view. The window sends the mode,
+  depth and sort only when they change.
 
   Decided 2026-11-30: the mode and sort moved out of local storage, which had been chosen so the
   first frame had them at once. Chromium writes local storage to disk a while after a change,
@@ -160,8 +160,8 @@ for the rows, every one on show.
 The window sends the opened folders a quarter of a second after the last change, so opening
 folder after folder sends them once, and never in the click's own task. It sends any still
 waiting as it closes (`pagehide`). The main process writes the per-folder files, and the last
-view's mode, depth and sort, one at a time, and waits for them as the app quits (`will-quit`), at most
-2 s, so quitting at once loses none.
+view's mode, depth and sort, one at a time, and waits for them as the app quits (`will-quit`), at
+most 2 s, so quitting at once loses none.
 The library layout's loader reads them before its first frame, with every folder the catalog
 knows (see [The sidebar's tree](#the-sidebars-tree)), so the tree shows whole at once.
 
@@ -1364,7 +1364,8 @@ them. The walker takes the due folders in turn, shallowest first, 16 at a time t
 got to first, or that another lane holds too, is passed over without a call, so each is looked at
 once. A folder a read finds is added to each lane it belongs in. There are two kinds of lane:
 
-- **Front lanes**, taken first, newest first: the folders inside a deep view of a folder, and those inside a folder the watcher saw come or a refresh reads again.
+- **Front lanes**, taken first, newest first: the folders inside a deep view of a folder, and
+  those inside a folder the watcher saw come or a refresh reads again.
   The folder the view opens on is read at once, as on show, apart from the walker, and its lane
   is the folders inside it that are due. A view that opens soon after the launch's check has
   looked at every folder has none, so it looks nothing up: before, opening the filmstrip of a

@@ -47,9 +47,9 @@ function sendView(library: LibrarySession, view: ViewPreferences) {
 }
 
 /**
- * Remembers the view the gallery shows: its mode, depth and sort for whichever folder opens next, and
- * its folder for the next time its library opens. The main process keeps both, and a quit waits
- * for them to be written.
+ * Remembers the view the gallery shows: its mode, depth and sort for whichever folder opens
+ * next, and its folder for the next time its library opens. The main process keeps both, and a
+ * quit waits for them to be written.
  */
 export function rememberView({ library, mode, params, directoryId }: ShownView) {
   sendView(library, {
@@ -108,8 +108,8 @@ async function lastViewPreferences(library: LibrarySession): Promise<ViewPrefere
 }
 
 /**
- * Where `library` opens: in the mode, depth and sort folders were last viewed with, on the folder last
- * shown inside it. The gallery's loader falls back to the top if that folder has gone.
+ * Where `library` opens: in the mode, depth and sort folders were last viewed with, on the folder
+ * last shown inside it. The gallery's loader falls back to the top if that folder has gone.
  */
 export async function openingURL(library: LibrarySession) {
   const [{ depth, descending, mode, sort }, folder] = await Promise.all([
