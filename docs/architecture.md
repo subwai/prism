@@ -16,11 +16,40 @@
 
 ## Processes and security
 
-The renderer runs sandboxed with context isolation and Node integration disabled. Its page sets a
-Content Security Policy, in the root route: scripts, styles and data come only from the app itself,
-inline ones included, images only from
-the app, `media:` URLs and `blob:`, and video only from `media:` URLs. Nothing in
+The renderer runs sandboxed with context isolation and Node integration disabled. Nothing in
 the window renders a file's name or details as HTML: React writes them as text.
+
+**Content Security Policy.** The page sets a Content Security Policy (CSP), the browser's list of
+where a page may load things from, as a meta tag in the root route. The policy is built in one
+place in the renderer's `data/` folder. In the built app, served from `app://app`:
+
+- **Scripts** come only from the app's own files, plus the few inline scripts React Router writes
+  into the page to start the app. Those are allowed by their SHA-256 hashes, not with
+  `'unsafe-inline'`, so a script added to the page some other way can't run. React Router writes
+  them only as it builds the page, after the root route has rendered the policy, so its
+  `buildEnd` hook in `react-router.config.ts` hashes them and writes the hashes into the built
+  page's policy. Without that step the page allows no inline scripts and fails to start, so a
+  missed step shows at once.
+- **Styles** come from the app's own stylesheets and from inline styles (`'unsafe-inline'`).
+  Tailwind's output is a file, and React, Base UI and the virtualized lists set inline styles
+  through an element's `style` property, which a CSP doesn't restrict. But react-zoom-pan-pinch,
+  the viewer's zoom, adds its own stylesheet to the page as a `<style>` element when it loads,
+  which a CSP does restrict. Its text is fixed inside the library, so allowing it by hash would
+  break silently whenever the library changed. Inline styles can't run code, so allowing them
+  costs little.
+- **Images** come from the app, `media:` URLs and `blob:`. Thumbnails and originals use
+  `media:`. Vite keeps assets as files rather than `data:` URLs, which the policy doesn't allow.
+  **Video** comes only from `media:` URLs.
+- **Connections** go only to the app itself. The library's worker is reached over a
+  `MessagePort`, which a CSP doesn't cover.
+- **Everything else** comes from the app itself, and the page allows no plugins (`object-src`),
+  no `<base>` tag and no form posts elsewhere.
+
+Under Vite's development server the policy also allows inline scripts, which Vite adds for Fast
+Refresh, and WebSockets to `localhost`, which carry its updates.
+
+Every end-to-end test fails if the window logs that the policy blocked something, since only the
+built app runs under the built policy.
 
 The page reaches the rest of the app in two ways:
 

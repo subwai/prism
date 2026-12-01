@@ -1,4 +1,5 @@
 import { endTest, startRecording, startTest } from './evidence.ts';
+import { checkPolicyViolations, watchPolicyViolations } from './policy-violations.ts';
 import { startTraceView } from './trace.ts';
 import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -144,6 +145,7 @@ async function launch(onCleanup: OnCleanup, profile?: string) {
     await startRecording(app);
     await checkAppUsesProfile(app, userData);
     const page = await app.firstWindow();
+    watchPolicyViolations(app, page);
     await page.waitForLoadState('domcontentloaded');
     await rememberOriginals(app);
   } catch (error) {
@@ -195,7 +197,10 @@ export const test = base
   .extend('page', async ({ app, task }, { onCleanup }) => {
     const page = await app.firstWindow();
     await startTest(app);
-    onCleanup(() => endTest(app, task));
+    onCleanup(async () => {
+      await endTest(app, task);
+      checkPolicyViolations(app);
+    });
     if (inject('traceView')) {
       onCleanup(startTraceView(app, page, task));
     }
@@ -229,6 +234,7 @@ export async function relaunch(
       onFinished(async ({ task }) => {
         await endTest(again, task);
         await close();
+        checkPolicyViolations(again);
       }),
     userData,
   );
