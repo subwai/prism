@@ -13,14 +13,26 @@ nothing else in either repository, including its `tsconfig.json` and `vitest.con
 
 Everything is exported from `src/index.ts`.
 
-| Export                               | What it does                                                                                                                     |
-| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `readFileTags(file)`                 | Resolves with `{ rating?, isRatedBySite, keywords }`.                                                                            |
-| `writeRating(file, rating, source?)` | Sets `rating`, 1 to 5, or takes it out with `null`, then reads it back to check. `source` is `'user'` (the default) or `'site'`. |
-| `writeKeywords(file, keywords)`      | Sets an MP4, MOV or M4V file's categories. WebM and MKV are refused.                                                             |
-| `hasTagsInFile(file)`                | Whether the file's extension is one of those above.                                                                              |
-| `TagsError`                          | What a file laid out otherwise than its format allows is refused with. Nothing in it was changed.                                |
-| `Stars`, `RatingSource`, `FileTags`  | The types of the above.                                                                                                          |
+| Export                                                 | What it does                                                                                   |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `readFileTags(file)`                                   | Resolves with `{ rating?, isRatedBySite, keywords }`.                                          |
+| `writeFileTags(file, { rating?, source?, keywords? })` | Makes every change given in one edit, then reads the tags back to check them.                  |
+| `hasTagsInFile(file)`                                  | Whether the file's extension is one of those below.                                            |
+| `TagsError`                                            | What changes or files it can't write safely are refused with. Nothing in the file was changed. |
+| `Stars`, `RatingSource`, `FileTags`, `TagChanges`      | The types of the above.                                                                        |
+
+`writeFileTags` leaves what a call leaves out as it is:
+
+- `rating` is 1 to 5, or `null` to take the rating out.
+- `source` is `'user'`, the default, or `'site'`, which marks the rating as a site's. A source
+  goes with a rating, so `TagChanges` doesn't allow one on its own, and a call that gives one
+  anyway, from JavaScript or through a cast, is refused.
+- `keywords` replaces the keywords, or takes them out with `[]`. Only MP4, MOV and M4V files take
+  keywords: a WebM or MKV file given any is refused, along with the rest of the call.
+
+What the file already holds is not written again, so a call that changes nothing writes nothing,
+and its modification time stays as it was. Giving the rating and keywords in one call writes them
+in one edit: at most one copy of `moov`, and one read back.
 
 A file that can't be read rejects with the system's error instead, such as `ENOENT`.
 
@@ -34,7 +46,7 @@ A file that can't be read rejects with the system's error instead, such as `ENOE
 | `MicrosoftPhoto:Rating` (ExifTool's `XMP-microsoft:RatingPercent`) | XMP                                                                          | `isRatedBySite` | the percentage for a site's rating; taken out for the person's |
 | `WM/SharedUserRating`                                              | Windows' Xtra box, `moov/udta/Xtra`                                          | no              | the percentage, or taken out                                   |
 | `dc:subject`                                                       | XMP                                                                          | keywords        | no                                                             |
-| `WM/Category`                                                      | Xtra box                                                                     | keywords        | by `writeKeywords`                                             |
+| `WM/Category`                                                      | Xtra box                                                                     | keywords        | by `keywords`                                                  |
 
 The percentage is Windows': 1, 25, 50, 75 and 99 for one to five stars.
 

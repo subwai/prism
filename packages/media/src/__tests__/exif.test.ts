@@ -1,5 +1,5 @@
 import { exifFrom, readExif } from '#exif';
-import { writeKeywords, writeRating } from '@prism/file-tags';
+import { writeFileTags } from '@prism/file-tags';
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -93,7 +93,6 @@ test('a JPEG longer than its first bytes is read from them', async () => {
 test('a video’s details are the rating and keywords it keeps in its file', async () => {
   const file = path.join(await fixture(), 'clip.mp4');
   await copyFile(createRequire(import.meta.url).resolve('@prism/test-media/clip.mp4'), file);
-  await writeRating(file, 5);
-  await writeKeywords(file, ['Beach', 'beach', 'sea']);
+  await writeFileTags(file, { keywords: ['Beach', 'beach', 'sea'], rating: 5 });
   await expect(readExif(file)).resolves.toEqual({ rating: 5, tags: ['Beach', 'sea'] });
 });

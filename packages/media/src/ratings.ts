@@ -1,5 +1,5 @@
 import { mediaKind } from '#kinds';
-import { writeRating as writeRatingIntoVideo } from '@prism/file-tags';
+import { writeFileTags } from '@prism/file-tags';
 import { isRating, type Rating } from '@prism/shared';
 import { ExifTool } from 'exiftool-vendored';
 import path from 'node:path';
@@ -56,7 +56,7 @@ export async function readRating(file: string): Promise<Rating | undefined> {
  */
 export function writeRating(file: string, rating: Rating | null): Promise<void> {
   return mediaKind(file) === 'video'
-    ? writeRatingIntoVideo(file, rating)
+    ? writeFileTags(file, { rating })
     : writePhotoRating(file, rating);
 }
 

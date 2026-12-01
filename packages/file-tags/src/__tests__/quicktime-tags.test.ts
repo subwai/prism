@@ -1,4 +1,4 @@
-import { readFileTags, TagsError, writeKeywords, writeRating } from '#index';
+import { readFileTags, TagsError, writeFileTags } from '#index';
 import { encodeBox, parseBoxes } from '#iso-bmff';
 import { readQuickTimeTags } from '#quicktime-tags';
 import { WindowedFile } from '#windowed-file';
@@ -66,7 +66,7 @@ async function tagsOf(file: string) {
 test('the test clip is rated in its file, with only its tags changed, and still plays', async () => {
   const file = await copyOfFixture('clip.mp4');
   const before = await bytesOf(file);
-  await writeRating(file, 4);
+  await writeFileTags(file, { rating: 4 });
   await expect(readFileTags(file)).resolves.toEqual({
     isRatedBySite: false,
     keywords: [],
@@ -85,14 +85,14 @@ test('the test clip is rated in its file, with only its tags changed, and still 
 
   // Rated again, everything fits where it is.
   const rated = await bytesOf(file);
-  await writeRating(file, null);
+  await writeFileTags(file, { rating: null });
   const unrated = await bytesOf(file);
   expect(unrated.length).toBe(rated.length);
   await expect(readFileTags(file)).resolves.toEqual({ isRatedBySite: false, keywords: [] });
   expect(readNumber((await tagsOf(file)).xtra, SHARED_USER_RATING)).toBeUndefined();
 
   // Rated once more, its Xtra box goes back in the space it left.
-  await writeRating(file, 2);
+  await writeFileTags(file, { rating: 2 });
   expect((await bytesOf(file)).length).toBe(rated.length);
   await expect(readFileTags(file)).resolves.toMatchObject({ rating: 2 });
   if (hasFfmpeg) {
@@ -105,7 +105,7 @@ test('XMP after the frames, with room, is rewritten where it is', async () => {
   const uuid = encodeBox('uuid', encodePacketWithRoom(RATED_PACKET), XMP_UUID);
   const before = quickTimeFile({ top: [encodeBox('mdat', FRAMES), uuid], udta: [xtra] });
   const file = await fileOf('after.mp4', before);
-  await writeRating(file, 5);
+  await writeFileTags(file, { rating: 5 });
   const after = await bytesOf(file);
   expect(after.length).toBe(before.length);
   expect(keepsFrames(before, after)).toBe(true);
@@ -119,7 +119,7 @@ test('XMP only in moov/udta/XMP_ is read, and rewritten there when it fits', asy
   const before = quickTimeFile({ udta: [xmp, xtra] });
   const file = await fileOf('apple.mov', before);
   expect((await readFileTags(file)).rating).toBe(2);
-  await writeRating(file, 3);
+  await writeFileTags(file, { rating: 3 });
   const after = await bytesOf(file);
   expect(after.length).toBe(before.length);
   expect(topTypes(after)).toEqual(['ftyp', 'moov', 'mdat']);
@@ -130,7 +130,7 @@ test('a udta box that must grow moves moov to the end, leaving the frames where 
   const xmp = encodeBox('XMP_', Buffer.from(RATED_PACKET));
   const before = quickTimeFile({ udta: [xmp] });
   const file = await fileOf('grow.m4v', before);
-  await writeRating(file, 1);
+  await writeFileTags(file, { rating: 1 });
   const after = await bytesOf(file);
   expect(topTypes(after)).toEqual(['ftyp', 'free', 'mdat', 'moov']);
   expect(keepsFrames(before, after)).toBe(true);
@@ -142,7 +142,7 @@ test('a file with no XMP gains a uuid box at its end', async () => {
   const xtra = encodeBox('Xtra', encodeXtra(withNumber([], SHARED_USER_RATING, 1)));
   const before = quickTimeFile({ udta: [xtra] });
   const file = await fileOf('plain.mp4', before);
-  await writeRating(file, 2);
+  await writeFileTags(file, { rating: 2 });
   const after = await bytesOf(file);
   expect(topTypes(after)).toEqual(['ftyp', 'moov', 'mdat', 'uuid']);
   expect(changedBytes(before, after)).toBeLessThanOrEqual(8);
@@ -158,7 +158,7 @@ test('XMP with too little room is written anew at the end, and the old box freed
   );
   const before = quickTimeFile({ top: [uuid, encodeBox('mdat', FRAMES)], udta: [xtra] });
   const file = await fileOf('tight.mp4', before);
-  await writeRating(file, 4);
+  await writeFileTags(file, { rating: 4 });
   const after = await bytesOf(file);
   expect(topTypes(after)).toEqual(['ftyp', 'moov', 'free', 'mdat', 'uuid']);
   expect(keepsFrames(before, after)).toBe(true);
@@ -172,7 +172,7 @@ test('frames with a 64-bit size are kept as they are', async () => {
   header.writeBigUInt64BE(BigInt(16 + FRAMES.length), 8);
   const before = quickTimeFile({ top: [header, FRAMES] });
   const file = await fileOf('long.mp4', before);
-  await writeRating(file, 3);
+  await writeFileTags(file, { rating: 3 });
   const after = await bytesOf(file);
   expect(keepsFrames(before, after)).toBe(true);
   expect((await readFileTags(file)).rating).toBe(3);
@@ -183,7 +183,7 @@ test('frames that run to the end of the file leave nowhere to add a box, so noth
   const before = quickTimeFile({ top: [toEnd] });
   const file = await fileOf('open-ended.mp4', before);
   expect((await readFileTags(file)).rating).toBeUndefined();
-  await expect(writeRating(file, 3)).rejects.toThrow(TagsError);
+  await expect(writeFileTags(file, { rating: 3 })).rejects.toThrow(TagsError);
   expect(await bytesOf(file)).toEqual(before);
 });
 
@@ -192,18 +192,18 @@ test('a malformed file is refused, and left as it was', async () => {
   before.writeUInt32BE(1_000_000, before.indexOf('mdat') - 4);
   const file = await fileOf('broken.mp4', before);
   await expect(readFileTags(file)).rejects.toThrow(TagsError);
-  await expect(writeRating(file, 3)).rejects.toThrow(TagsError);
+  await expect(writeFileTags(file, { rating: 3 })).rejects.toThrow(TagsError);
   expect(await bytesOf(file)).toEqual(before);
   const noMoov = await fileOf('no-moov.mp4', encodeBox('mdat', FRAMES));
-  await expect(writeRating(noMoov, 3)).rejects.toThrow(TagsError);
+  await expect(writeFileTags(noMoov, { rating: 3 })).rejects.toThrow(TagsError);
 });
 
 test('a site’s rating is marked, and the person’s rating takes the mark out', async () => {
   const file = await copyOfFixture('clip.mp4');
-  await writeRating(file, 3, 'site');
+  await writeFileTags(file, { rating: 3, source: 'site' });
   await expect(readFileTags(file)).resolves.toMatchObject({ isRatedBySite: true, rating: 3 });
   expect(readValue((await tagsOf(file)).packet ?? '', RATING_PERCENT)).toBe('50');
-  await writeRating(file, 3);
+  await writeFileTags(file, { rating: 3 });
   const { packet } = await tagsOf(file);
   expect(readValue(packet ?? '', RATING_PERCENT)).toBeUndefined();
   expect(readValue(packet ?? '', RATING)).toBe('3');
@@ -228,7 +228,7 @@ test('keywords are read from dc:subject and the categories, and the categories w
     keywords: ['Beach', 'sea', 'Summer holidays'],
   });
   // Fewer categories fit where the old ones were, with a `free` box after them.
-  await writeKeywords(file, ['sea']);
+  await writeFileTags(file, { keywords: ['sea'] });
   expect((await bytesOf(file)).length).toBe(before.length);
   await expect(readFileTags(file)).resolves.toMatchObject({ keywords: ['Beach', 'sea'] });
 });

@@ -135,6 +135,17 @@ function editedTags(tags: Buffer, changes: MatroskaChanges): Buffer | null {
   return childrenWith(data, IDS.tag).length > 0 ? data : null;
 }
 
+/**
+ * Of `changes`, those the whole-file Tag in Tags data `tags` doesn't already match, so an edit
+ * that changes nothing writes nothing.
+ */
+function changesNeeded(tags: Buffer, changes: MatroskaChanges): MatroskaChanges {
+  const current = wholeFileValues(tags);
+  return Object.fromEntries(
+    Object.entries(changes).filter(([name, value]) => current.get(name) !== (value ?? undefined)),
+  );
+}
+
 /** The write that puts Tags with data `tags` where the old Tags was, if it fits there. */
 async function writeInPlace(file: WindowedFile, layout: MatroskaLayout, tags: Buffer) {
   if (!layout.tags) {
@@ -159,12 +170,13 @@ async function planWrites(
     refuse('The file’s Tags has no size, so where it ends is unknown.');
   }
   const oldData = tags ? await readData(file, tags) : Buffer.alloc(0);
-  const newData = editedTags(oldData, changes);
+  const needed = changesNeeded(oldData, changes);
+  if (Object.keys(needed).length === 0) {
+    return [];
+  }
+  const newData = editedTags(oldData, needed);
   if (!newData) {
     return tags ? writesForRemoval(file, layout, tags) : [];
-  }
-  if (newData.equals(oldData)) {
-    return [];
   }
   const inPlace = await writeInPlace(file, layout, newData);
   return inPlace ? [inPlace] : writesForNewPlace(file, layout, newData);

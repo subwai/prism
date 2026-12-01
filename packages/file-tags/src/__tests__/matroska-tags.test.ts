@@ -1,5 +1,5 @@
 import { encodeElement, encodeId, encodeUnsigned, encodeVoid, parseElements, VOID_ID } from '#ebml';
-import { readFileTags, TagsError, writeRating } from '#index';
+import { readFileTags, TagsError, writeFileTags } from '#index';
 import {
   bytesOf,
   changedBytes,
@@ -123,7 +123,7 @@ function ffprobeTags(file: string): Record<string, string> {
 test('the test clip’s Tags, too big for where it is, goes at the end, and it still plays', async () => {
   const file = await copyOfFixture('clip.webm');
   const before = await bytesOf(file);
-  await writeRating(file, 3);
+  await writeFileTags(file, { rating: 3 });
   const after = await bytesOf(file);
   expect(after.length).toBeGreaterThan(before.length);
   // The SeekHead and the Void after it, 161 bytes, the Segment's size, and the old Tags' header,
@@ -141,11 +141,11 @@ test('the test clip’s Tags, too big for where it is, goes at the end, and it s
     expect(decodesCleanly(file)).toBe(true);
   }
 
-  await writeRating(file, 5, 'site');
+  await writeFileTags(file, { rating: 5, source: 'site' });
   await expect(readFileTags(file)).resolves.toMatchObject({ isRatedBySite: true, rating: 5 });
-  await writeRating(file, 2);
+  await writeFileTags(file, { rating: 2 });
   await expect(readFileTags(file)).resolves.toMatchObject({ isRatedBySite: false, rating: 2 });
-  await writeRating(file, null);
+  await writeFileTags(file, { rating: null });
   await expect(readFileTags(file)).resolves.toEqual({ isRatedBySite: false, keywords: [] });
   if (hasFfmpeg) {
     expect(ffprobeTags(file)).not.toHaveProperty('RATING');
@@ -160,7 +160,7 @@ test('Tags with room after them is rewritten where it is, keeping its other tags
     seek: [ID.info, ID.tags],
   });
   const file = await fileOf('room.webm', before);
-  await writeRating(file, 4, 'site');
+  await writeFileTags(file, { rating: 4, source: 'site' });
   const after = await bytesOf(file);
   expect(after.length).toBe(before.length);
   expect(keepsFrames(before, after)).toBe(true);
@@ -172,7 +172,7 @@ test('with no room anywhere else, Tags goes at the end of the Segment, which gro
   // The Void leaves the SeekHead room to grow, but not room for Tags too.
   const before = matroskaFile({ children: [encodeVoid(16), INFO, CLUSTER], seek: [ID.info] });
   const file = await fileOf('append.mkv', before);
-  await writeRating(file, 2);
+  await writeFileTags(file, { rating: 2 });
   const after = await bytesOf(file);
   expect(after.length).toBeGreaterThan(before.length);
   expect(keepsFrames(before, after)).toBe(true);
@@ -188,7 +188,7 @@ test('Tags at the end with too little room is written anew, and the old one void
     seek: [ID.info, ID.tags],
   });
   const file = await fileOf('tight.mkv', before);
-  await writeRating(file, 5, 'site');
+  await writeFileTags(file, { rating: 5, source: 'site' });
   const after = await bytesOf(file);
   expect(keepsFrames(before, after)).toBe(true);
   const oldTags = before.lastIndexOf(tags);
@@ -199,7 +199,7 @@ test('Tags at the end with too little room is written anew, and the old one void
 test('a file with no SeekHead gets its Tags in a Void before the frames', async () => {
   const before = matroskaFile({ children: [INFO, encodeVoid(80), CLUSTER] });
   const file = await fileOf('no-seekhead.webm', before);
-  await writeRating(file, 4);
+  await writeFileTags(file, { rating: 4 });
   const after = await bytesOf(file);
   expect(after.length).toBe(before.length);
   expect(keepsFrames(before, after)).toBe(true);
@@ -210,7 +210,7 @@ test('a recording of unknown size with no room is refused, and left as it was', 
   const before = matroskaFile({ children: [INFO, CLUSTER], hasUnknownSize: true, seek: [ID.info] });
   const file = await fileOf('recording.webm', before);
   await expect(readFileTags(file)).resolves.toEqual({ isRatedBySite: false, keywords: [] });
-  await expect(writeRating(file, 3)).rejects.toThrow(TagsError);
+  await expect(writeFileTags(file, { rating: 3 })).rejects.toThrow(TagsError);
   expect(await bytesOf(file)).toEqual(before);
 });
 
@@ -218,7 +218,7 @@ test('a Segment checked by a CRC-32 is refused, and left as it was', async () =>
   const crc = encodeElement(ID.crc32, Buffer.alloc(4));
   const before = matroskaFile({ children: [crc, INFO, encodeVoid(80), CLUSTER] });
   const file = await fileOf('checked.mkv', before);
-  await expect(writeRating(file, 3)).rejects.toThrow(TagsError);
+  await expect(writeFileTags(file, { rating: 3 })).rejects.toThrow(TagsError);
   expect(await bytesOf(file)).toEqual(before);
 });
 
@@ -239,7 +239,7 @@ test('a malformed file is refused, and left as it was', async () => {
   const before = matroskaFile({ children: [INFO, encodeVoid(80), CLUSTER] });
   before.writeUInt8(0x10, before.indexOf(INFO) + 4);
   const file = await fileOf('broken.webm', before);
-  await expect(writeRating(file, 3)).rejects.toThrow(TagsError);
+  await expect(writeFileTags(file, { rating: 3 })).rejects.toThrow(TagsError);
   expect(await bytesOf(file)).toEqual(before);
   const notMatroska = await fileOf('not.webm', Buffer.from('just some bytes'));
   await expect(readFileTags(notMatroska)).rejects.toThrow(TagsError);
@@ -248,13 +248,13 @@ test('a malformed file is refused, and left as it was', async () => {
 test('with room in the Void after the SeekHead, Tags goes there and the file keeps its length', async () => {
   const before = matroskaFile({ children: [encodeVoid(200), INFO, CLUSTER], seek: [ID.info] });
   const file = await fileOf('void.webm', before);
-  await writeRating(file, 1);
+  await writeFileTags(file, { rating: 1 });
   const after = await bytesOf(file);
   expect(after.length).toBe(before.length);
   expect(keepsFrames(before, after)).toBe(true);
   await expect(readFileTags(file)).resolves.toMatchObject({ rating: 1 });
   // The SeekHead now points at Tags, which a player finds there.
-  await writeRating(file, 2);
+  await writeFileTags(file, { rating: 2 });
   expect((await bytesOf(file)).length).toBe(before.length);
   await expect(readFileTags(file)).resolves.toMatchObject({ rating: 2 });
 });

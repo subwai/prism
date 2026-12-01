@@ -119,73 +119,116 @@ export function readFileTags(file: string): Promise<FileTags> {
   );
 }
 
+/** A change of rating: the stars, or `null` to take the rating out, and who gave them. */
+interface RatingChange {
+  rating: Stars | null;
+  /** `'site'` marks a site's rating as one; the person's, the default, takes the mark out. */
+  source?: RatingSource;
+}
+
+/** No change of rating, which leaves the rating, and whose it is, as they are. */
+interface NoRatingChange {
+  rating?: undefined;
+  /** A source with no rating would mark a rating that may not be there, so it can't be given. */
+  source?: undefined;
+}
+
 /**
- * The edit of an MP4, MOV or M4V file's tags that rates it `rating`, or unrates it with `null`:
- * `xmp:Rating`, and `WM/SharedUserRating` as Windows' percentage, which Explorer shows as its
- * stars. `MicrosoftPhoto:Rating`, the percentage, marks a site's rating, so the person's takes it out.
+ * What `writeFileTags` changes. What is left out is left as it is; `rating: null` takes the
+ * rating out, and `keywords: []` the keywords.
  */
-function quickTimeRating(rating: Stars | null, source: RatingSource): QuickTimeEdit {
-  const percent = rating === null ? null : percentOf(rating);
+export type TagChanges = (RatingChange | NoRatingChange) & {
+  /** The keywords, which only MP4, MOV and M4V files can be given. */
+  keywords?: string[];
+};
+
+/** The Xtra box's `WM/SharedUserRating` for `rating`, or `undefined` to leave it as it is. */
+function percentFor(rating: Stars | null | undefined): number | null | undefined {
+  return rating === undefined || rating === null ? rating : percentOf(rating);
+}
+
+/**
+ * The edit of an MP4, MOV or M4V file's tags that makes `changes`:
+ * - a rating sets `xmp:Rating`, and `WM/SharedUserRating` as Windows' percentage, which Explorer
+ *   shows as its stars; `MicrosoftPhoto:Rating`, the percentage, marks a site's rating, so the
+ *   person's takes it out;
+ * - keywords set the Xtra box's `WM/Category`, which Explorer shows; XMP's `dc:subject` is left
+ *   as it is.
+ */
+function quickTimeEdit({ rating, source, keywords }: TagChanges): QuickTimeEdit {
+  const percent = percentFor(rating);
   return {
-    xmp: (packet) =>
-      withValue(
-        withValue(packet, RATING, rating),
-        RATING_PERCENT,
-        source === 'site' ? percent : null,
-      ),
-    xtra: (entries) => withNumber(entries, SHARED_USER_RATING, percent),
+    xmp: (packet) => {
+      if (rating === undefined) {
+        return packet;
+      }
+      const rated = withValue(packet, RATING, rating);
+      return withValue(rated, RATING_PERCENT, source === 'site' ? (percent ?? null) : null);
+    },
+    xtra: (entries) => {
+      const rated =
+        percent === undefined ? entries : withNumber(entries, SHARED_USER_RATING, percent);
+      return keywords === undefined ? rated : withStrings(rated, CATEGORY, onceEach(keywords));
+    },
   };
 }
 
 /**
- * The changes to a WebM or Matroska file's whole-file Tag that rate it `rating`, or unrate it
- * with `null`: `RATING`, as the stars' digit, and `RATING_SOURCE`, `site` for a site's rating,
- * which the person's takes out.
+ * The changes to a WebM or Matroska file's whole-file Tag that a rating makes: `RATING`, as the
+ * stars' digit, and `RATING_SOURCE`, `site` for a site's rating, which the person's takes out.
  */
-function matroskaRating(rating: Stars | null, source: RatingSource): MatroskaChanges {
+function matroskaChanges({ rating, source }: TagChanges): MatroskaChanges {
+  if (rating === undefined) {
+    return {};
+  }
   return {
     [MATROSKA_RATING]: rating === null ? null : String(rating),
     [MATROSKA_RATING_SOURCE]: rating !== null && source === 'site' ? 'site' : null,
   };
 }
 
-/**
- * Rates `file` `rating`, or unrates it with `null`, writing a few KB in place or at its end and
- * never moving its frames, then reads the rating back to check it. A site's rating is marked as
- * one; the person's rating takes the mark out. Rejects with a `TagsError`, having changed
- * nothing, for a file whose tags can't be written safely.
- */
-export async function writeRating(
-  file: string,
-  rating: Stars | null,
-  source: RatingSource = 'user',
-): Promise<void> {
-  const layout = layoutOf(file);
-  await withFile(file, 'r+', (opened) =>
-    layout === 'quicktime'
-      ? editQuickTimeTags(opened, quickTimeRating(rating, source))
-      : editMatroskaTags(opened, matroskaRating(rating, source)),
-  );
+/** Refuses `changes` this package can't make to a file laid out as `layout`. */
+function refuseImpossible(layout: Layout, changes: TagChanges) {
+  if (changes.source !== undefined && changes.rating === undefined) {
+    refuse('A rating’s source was given without a rating.');
+  }
+  if (changes.keywords !== undefined && layout === 'matroska') {
+    refuse('Keywords can’t be written into a WebM or Matroska file.');
+  }
+}
+
+/** Checks that `file` now holds what `changes` wrote. */
+async function checkWritten(file: string, { rating, source, keywords }: TagChanges) {
   const written = await readFileTags(file);
-  const isRatedBySite = rating !== null && source === 'site';
-  if (written.rating !== (rating ?? undefined) || written.isRatedBySite !== isRatedBySite) {
-    throw new TagsError('The rating didn’t read back as it was written.');
+  const isRatingRight =
+    rating === undefined ||
+    (written.rating === (rating ?? undefined) &&
+      written.isRatedBySite === (rating !== null && source === 'site'));
+  const kept = new Set(written.keywords.map((keyword) => keyword.toLocaleLowerCase()));
+  const areKeywordsRight = (keywords ?? []).every((keyword) =>
+    kept.has(keyword.trim().toLocaleLowerCase()),
+  );
+  if (!isRatingRight || !areKeywordsRight) {
+    throw new TagsError('The tags didn’t read back as they were written.');
   }
 }
 
 /**
- * Keeps `keywords` as an MP4, MOV or M4V file's categories, in the Xtra box's `WM/Category`,
- * which Windows Explorer shows, or takes them out if there are none. XMP's `dc:subject` is left
- * as it is. WebM and Matroska files are refused: this package writes no keywords into them.
+ * Makes `changes` to `file`'s tags, all in one edit, writing a few KB in place or at its end and
+ * never moving its frames, then reads them back to check them. What the file already holds is not
+ * written again, so a call that changes nothing writes nothing. Rejects with a `TagsError`, having
+ * changed nothing, for changes it can't make or a file whose tags can't be written safely.
  */
-export async function writeKeywords(file: string, keywords: string[]): Promise<void> {
-  if (layoutOf(file) !== 'quicktime') {
-    refuse('Keywords can’t be written into a WebM or Matroska file.');
+export async function writeFileTags(file: string, changes: TagChanges): Promise<void> {
+  const layout = layoutOf(file);
+  refuseImpossible(layout, changes);
+  if (changes.rating === undefined && changes.keywords === undefined) {
+    return;
   }
   await withFile(file, 'r+', (opened) =>
-    editQuickTimeTags(opened, {
-      xmp: (packet) => packet,
-      xtra: (entries) => withStrings(entries, CATEGORY, onceEach(keywords)),
-    }),
+    layout === 'quicktime'
+      ? editQuickTimeTags(opened, quickTimeEdit(changes))
+      : editMatroskaTags(opened, matroskaChanges(changes)),
   );
+  await checkWritten(file, changes);
 }

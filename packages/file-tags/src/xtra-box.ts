@@ -101,12 +101,21 @@ function encodeEntry(name: string, values: { type: number; bytes: Buffer }[]): X
 
 /** `entries` with the entry named `name` replaced by `entry`, or with `null` taken out. */
 function withEntry(entries: XtraEntry[], name: string, entry: XtraEntry | null): XtraEntry[] {
-  const others = entries.filter((each) => each.name !== name);
-  return entry ? [...others, entry] : others;
+  if (!entry) {
+    return entries.filter((each) => each.name !== name);
+  }
+  // In its old place, so the other entries keep theirs.
+  const isThere = entries.some((each) => each.name === name);
+  return isThere ? entries.map((each) => (each.name === name ? entry : each)) : [...entries, entry];
 }
 
 /** `entries` with the entry named `name` holding the number `value`, or taken out with `null`. */
 export function withNumber(entries: XtraEntry[], name: string, value: number | null) {
+  // Entries that already say so come back as they are, so an edit that changes nothing writes
+  // nothing.
+  if (readNumber(entries, name) === (value ?? undefined)) {
+    return entries;
+  }
   if (value === null) {
     return withEntry(entries, name, null);
   }
@@ -117,6 +126,9 @@ export function withNumber(entries: XtraEntry[], name: string, value: number | n
 
 /** `entries` with the entry named `name` holding `values`, or taken out if there are none. */
 export function withStrings(entries: XtraEntry[], name: string, values: string[]) {
+  if (readStrings(entries, name).join('\0') === values.join('\0')) {
+    return entries;
+  }
   if (values.length === 0) {
     return withEntry(entries, name, null);
   }

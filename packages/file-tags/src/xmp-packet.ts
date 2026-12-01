@@ -172,9 +172,13 @@ function insertAt(packet: string, match: RegExpExecArray | RegExpMatchArray, tex
 
 /**
  * `packet` with `property` set to `value`, or with `null` taken out. `value` is a number, so it
- * needs no escaping.
+ * needs no escaping. A packet that already says so comes back as it is, so an edit that changes
+ * nothing writes nothing.
  */
 export function withValue(packet: string, property: Property, value: number | null): string {
+  if (readValue(packet, property) === (value === null ? undefined : String(value))) {
+    return packet;
+  }
   return value === null
     ? withoutProperty(packet, property)
     : withProperty(packet, property, String(value));
