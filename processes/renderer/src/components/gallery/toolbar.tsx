@@ -40,9 +40,9 @@ const SORT_LABELS: Record<SortOrder, string> = {
 
 /**
  * The view's toolbar: history, where the folder is, how it sorts, search and filters, the view,
- * and whether it takes in the folder's subfolders. It reads and changes the view through the URL; filters offer what the worker's `view`
- * holds, `null` while it loads. `refreshes` counts refreshes, and each one spins the refresh
- * icon once.
+ * and whether it takes in the folder's subfolders. It reads and changes the view through the
+ * URL; filters offer what the worker's `view` holds, `null` while it loads. `refreshes` counts
+ * refreshes, and each one spins the refresh icon once.
  */
 export function Toolbar({
   trail,
@@ -159,7 +159,7 @@ export function Toolbar({
         ]}
       />
       <SegmentedControl
-        label="Folders shown"
+        label="Subfolders"
         value={view.depth}
         onChange={(depth) => view.setDepth(depth)}
         segments={[
