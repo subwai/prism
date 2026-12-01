@@ -18,7 +18,9 @@ import {
 
 /**
  * The view a plan to move the matches of `spec` to the Trash is of: everything inside its
- * folder, folders included, filtered the same way, so it matches as the view does.
+ * folder, folders included, filtered the same way, so it matches as the view does. It is deep
+ * whatever the view's depth: whether a rated photo inside a matching folder is a conflict
+ * depends on whether it matches on its own. How far the plan reaches goes in its choices.
  */
 export function trashSpecOf(spec: ViewSpec): ViewSpec {
   return {

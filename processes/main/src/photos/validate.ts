@@ -125,25 +125,23 @@ const VIEW_SPEC: GenericSchema<unknown, ViewSpec> = object(
   INVALID_VIEW,
 );
 
-const KEEP_OR_TRASH = ['keep', 'trash'] as const;
+const KEEP_OR_TRASH = picklist(['keep', 'trash'], INVALID_VIEW);
+const TRASH_DECISION = picklist(['keep', 'only', 'rescue', 'trash'], INVALID_VIEW);
 
 /** What the person chose in a plan to move entries to the Trash; typed as `TrashChoices` too. */
 const TRASH_CHOICES: GenericSchema<unknown, TrashChoices> = object(
   {
-    decisions: record(
-      ID,
-      picklist(['keep', 'only', 'rescue', 'trash'], INVALID_VIEW),
-      INVALID_VIEW,
-    ),
+    decisions: record(ID, TRASH_DECISION, INVALID_VIEW),
     defaults: object(
       {
         conflict: picklist(['keep', 'rescue', 'trash'], INVALID_VIEW),
-        empty: picklist(KEEP_OR_TRASH, INVALID_VIEW),
-        inside: picklist(KEEP_OR_TRASH, INVALID_VIEW),
-        leftover: picklist(KEEP_OR_TRASH, INVALID_VIEW),
+        empty: KEEP_OR_TRASH,
+        inside: KEEP_OR_TRASH,
+        leftover: KEEP_OR_TRASH,
       },
       INVALID_VIEW,
     ),
+    depth: picklist(VIEW_DEPTHS, INVALID_VIEW),
   },
   INVALID_VIEW,
 );

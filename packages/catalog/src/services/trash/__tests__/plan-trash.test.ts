@@ -1,5 +1,5 @@
 import { plan, rowAt, rowsOf, tree } from '#services/trash/__tests__/trash-fixtures';
-import { expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
 test('matching photos and videos go, grouped by their folders in order', () => {
   const result = plan(
@@ -233,4 +233,40 @@ test('a plan is of the inside of its folder, which never goes itself', () => {
   const result = plan(tree('a', 'a/b', 'a/b/x.jpg ★1 !', 'a/y.jpg ★1 !'), {}, 'a');
   expect(rowsOf(result)).toEqual([['a', ['a/b trash', 'a/y.jpg trash']]]);
   expect(result.targets).toEqual(['a/b', 'a/y.jpg']);
+});
+
+describe('a plan of the folder itself', () => {
+  const entries = tree(
+    'a',
+    'bad ★1 !',
+    'top.jpg ★1 !',
+    'keep.jpg',
+    'a/one.jpg ★1 !',
+    'a/only.jpg ★1 !',
+    'bad/same.jpg ★1 !',
+    'bad/higher.jpg ★4',
+  );
+
+  test('leaves its folders that do not match as they are, matches inside and all', () => {
+    const result = plan(entries, { depth: 'direct' });
+    expect(rowsOf(result)).toEqual([
+      ['.', ['bad trash', 'top.jpg trash']],
+      ['bad', ['bad/higher.jpg keep']],
+    ]);
+    expect(result.targets).toEqual(['bad/same.jpg', 'top.jpg']);
+    // Made deep, the folder everything inside is leaving goes too.
+    expect(rowsOf(plan(entries, { depth: 'deep' }))[0]).toEqual([
+      '.',
+      ['a trash', 'bad trash', 'top.jpg trash'],
+    ]);
+  });
+
+  test('judges a folder that matches as a deep plan does', () => {
+    const direct = plan(entries, { depth: 'direct' });
+    // A photo that matches on its own goes with its folder, rather than being a conflict.
+    expect(rowAt(direct, 'bad/same.jpg')).toBeUndefined();
+    expect(rowAt(direct, 'bad/higher.jpg')).toEqual(
+      rowAt(plan(entries, { depth: 'deep' }), 'bad/higher.jpg'),
+    );
+  });
 });

@@ -87,7 +87,7 @@ function Plan({
   onClose: () => void;
 }) {
   const state = useViewState(view);
-  const plan = usePlanState();
+  const plan = usePlanState(spec.recursive ? 'deep' : 'direct');
   const { data, isPlaceholderData } = useQuery(view.trashPlanQuery(state.version, plan.choices));
   if (!data) {
     return <LoadingState label="Working out what goes…" />;

@@ -1608,12 +1608,21 @@ field lists them under **At least** and **At most**, with **Unrated** apart.
 
 ## Moving to the Trash
 
-What a search or filter finds inside a folder, at every depth, can be moved to the Trash at once.
-What matches is what a view of everything inside the folder, folders included, shows with the
-same search and filters. So matching follows the views' own filtering rather than rules of its
-own: a rating or a search can match a folder, and camera, lens, tag and format filters match none.
-The catalog turns that view into a plan, from every entry inside the folder and both places
-ratings are kept.
+What a search or filter finds in a folder can be moved to the Trash at once, as deep as the
+gallery looks ([Depth](#depth)): with subfolders included, everything inside the folder at every
+depth; with this folder only, what is directly in it. What matches is what a view of everything
+inside the folder, folders included, shows with the same search and filters. So matching follows
+the views' own filtering rather than rules of its own: a rating or a search can match a folder,
+and camera, lens, tag and format filters match none. The catalog turns that view into a plan, from
+every entry inside the folder and both places ratings are kept.
+
+Decided 2026-12-01: the plan follows the gallery's depth. The view it is made from stays deep
+either way, as whether a rated photo inside a matching folder is a conflict depends on whether it
+matches on its own. The depth goes with the plan's choices instead, so a run plans again as far as
+the sheet showed. A plan of the folder itself leaves the folders directly in it that do not match
+as they are, matches inside and all; one that matches goes whole, as in a deep plan. Folders match
+by their own rating and name at either depth, though a deep grid shows no folders: rating a folder
+is how one goes whole.
 
 ### The plan
 

@@ -59,8 +59,11 @@ export function TrashExplainer({
         title="What goes"
         note={`${countedNoun(counts.matches, 'match', 'matches')} in this plan: ${countsLabel(data.totals)} to the Trash.`}
       >
-        Everything inside “{folderName}”, at any depth, that matches {filters}, as the gallery would
-        show it with the same search and filters. Folders match by their own rating and name.
+        {choices.depth === 'deep'
+          ? `Everything inside “${folderName}”, at any depth,`
+          : `What is directly in “${folderName}”`}{' '}
+        that matches {filters}, as the gallery would show it with the same search and filters.
+        Folders match by their own rating and name.
       </Section>
       <Section
         title="A folder that matches goes whole"

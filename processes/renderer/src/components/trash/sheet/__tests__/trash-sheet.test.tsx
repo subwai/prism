@@ -111,7 +111,7 @@ async function renderSheet() {
 }
 
 test('the sheet lists what goes under each folder, from a view of everything inside it', async () => {
-  const { screen, api } = await renderSheet();
+  const { screen, api, lastChoices } = await renderSheet();
   await expect
     .element(screen.getByRole('heading', { name: /≤ 2 stars in “Pictures”/u }))
     .toBeVisible();
@@ -122,6 +122,8 @@ test('the sheet lists what goes under each folder, from a view of everything ins
   expect(api.openView).toHaveBeenCalledWith(
     expect.objectContaining({ recursive: true, show: 'all' }),
   );
+  // Its view is deep whatever the gallery's, but the plan reaches only as far as the gallery.
+  expect(lastChoices()?.depth).toBe('direct');
 });
 
 test('each row is decided in one click, and resetting by the defaults takes it back', async () => {

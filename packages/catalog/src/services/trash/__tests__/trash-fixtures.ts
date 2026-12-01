@@ -44,13 +44,16 @@ export function tree(...specs: string[]): PlanEntry[] {
 
 export function plan(
   entries: PlanEntry[],
-  choices: { decisions?: TrashChoices['decisions']; defaults?: Partial<TrashDefaults> } = {},
+  choices: Partial<Pick<TrashChoices, 'decisions' | 'depth'>> & {
+    defaults?: Partial<TrashDefaults>;
+  } = {},
   folderId = '.',
 ) {
   const none = defaultTrashChoices();
   return planTrash(folderId, entries, {
     decisions: choices.decisions ?? {},
     defaults: { ...none.defaults, ...choices.defaults },
+    depth: choices.depth ?? none.depth,
   });
 }
 
