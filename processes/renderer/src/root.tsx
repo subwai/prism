@@ -1,4 +1,5 @@
 import { loadAccentColor } from '#data/accent-color';
+import { contentSecurityPolicy } from '#data/content-security-policy';
 import { UPGRADING_LABEL, useCatalogUpgrading } from '#data/notices/catalog-upgrade';
 import { startCommands } from '#keyboard/commands';
 import { loadKeymap } from '#keyboard/keymap';
@@ -25,7 +26,7 @@ export function Layout({ children }: { children: ReactNode }): JSX.Element {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta
           httpEquiv="Content-Security-Policy"
-          content="default-src 'self'; img-src 'self' media: blob:; media-src media:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:* ws://127.0.0.1:*"
+          content={contentSecurityPolicy({ isDevelopment: import.meta.env.DEV })}
         />
         <Meta />
         <Links />

@@ -28,6 +28,8 @@ the window as it ended, and the app's logs.
   passes `--mode headed`, under Xvfb on Linux, for the full-screen tests.
 - **Every app a test launches closes,** through the fixtures' cleanup. No `e2e-profile` process
   should outlive a run.
+- **A test fails if the window's Content Security Policy blocks anything** while it runs. Only
+  the built app runs under that policy, so only these tests can catch a change that breaks it.
 - **Each app has a profile of its own,** never the developer's or the installed app's data.
 - **Tests that go full screen** need the display to themselves, so list their file in `ALONE` in
   `vitest.config.ts`, which runs those one at a time after the rest.
