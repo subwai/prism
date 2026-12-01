@@ -141,7 +141,8 @@ function Row({
     // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       data-selected={selected || undefined}
-      // Shift and Command pick rows rather than extend a text selection; dragging still selects text.
+      // Shift and Command pick rows rather than extend a text selection; dragging still selects
+      // text.
       onMouseDown={(event) => {
         if (event.shiftKey || event.metaKey || event.ctrlKey) {
           event.preventDefault();

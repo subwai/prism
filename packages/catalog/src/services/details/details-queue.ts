@@ -16,7 +16,9 @@ export interface DetailsQueue {
   skipped: Set<number>;
 }
 
-/** A view's order, and how far the details queue has looked through it for photos without details. */
+/**
+ * A view's order, and how far the details queue has looked through it for photos without details.
+ */
 export interface QueuedView extends ViewOrder {
   cursor: number;
 }

@@ -35,8 +35,8 @@ export function treeListingOf(
 }
 
 /**
- * The tree listing of a large library on a share, as the catalog sends it, as large as a real one of
- * 43,000 folders: 44,000 folders, by year, event and day, with names and IDs as long as its, and
+ * The tree listing of a large library on a share, as the catalog sends it, as large as a real one
+ * of 43,000 folders: 44,000 folders, by year, event and day, with names and IDs as long as its, and
  * nearly every one with three or four covers of its own, 145,000 in all, 20 MB of text.
  */
 export function largeTreeListingText(): string {

@@ -36,7 +36,10 @@ export interface LibraryChangeSources {
  * the catalog's rows along with the files.
  */
 export class LibraryChanges {
-  /** The moves the app is making, one after another, which the watcher's reports wait for; see `move`. */
+  /**
+   * The moves the app is making, one after another, which the watcher's reports wait for; see
+   * `move`.
+   */
   private readonly moves = new OneAfterAnother();
 
   constructor(private readonly sources: LibraryChangeSources) {}
@@ -64,7 +67,8 @@ export class LibraryChanges {
       shown: shownFiles,
     });
     // Paths the watcher saw just before the volume went away cannot be looked at, and that says
-    // nothing about whether they are gone. When it comes back, that is sent as a change to everything.
+    // nothing about whether they are gone. When it comes back, that is sent as a change to
+    // everything.
     if (observed.some(({ entry }) => entry === null) && !(await share.isVolumeThere())) {
       return [];
     }

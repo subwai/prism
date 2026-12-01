@@ -9,7 +9,9 @@ export interface TreeState {
    * Folders opened (`true`) or closed by hand. The rest are open if they hold the current folder.
    */
   opened: ReadonlyMap<string, boolean>;
-  /** The tile of the library's own folder, which no folder holds. None until the catalog is read. */
+  /**
+   * The tile of the library's own folder, which no folder holds. None until the catalog is read.
+   */
   root?: FolderSummary;
 }
 
@@ -91,7 +93,9 @@ export function foldersWithSubfolders(state: TreeState, rootId: string): string[
   return foldersInside(state, rootId).filter((id) => state.children.has(id));
 }
 
-/** The folders the tree knows inside `id`, however deep: its own first, then down a level at a time. */
+/**
+ * The folders the tree knows inside `id`, however deep: its own first, then down a level at a time.
+ */
 export function foldersInside(state: TreeState, id: string): string[] {
   const found: string[] = [];
   let level = [id];

@@ -94,7 +94,9 @@ export function DecideView({
         choices={plan.choices}
         onChange={(next) => plan.setChoices(next)}
       />
-      {/* Starts where the folders' chevrons do, so the button that collapses them all sits above. */}
+      {/*
+        Starts where the folders' chevrons do, so the button that collapses them all sits above.
+      */}
       <div className="border-separator flex flex-wrap items-center gap-3 border-y py-2.5 pr-5 pl-3">
         {allCollapsed ? (
           <IconButton label="Expand every folder" onClick={() => plan.setCollapsed(new Set())}>

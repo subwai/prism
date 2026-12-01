@@ -41,7 +41,9 @@ export interface DetailsReaderSources {
    * thumbnails and originals the window wants, and at `ahead` priority while a view needs them.
    */
   scheduler: Scheduler;
-  /** Whether the library's folder can be reached, which decides whether a failure is the file's own. */
+  /**
+   * Whether the library's folder can be reached, which decides whether a failure is the file's own.
+   */
   share: Share;
 }
 

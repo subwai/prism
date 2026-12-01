@@ -21,7 +21,10 @@ vi.mock(import('#photos/worker/disk/read-folder'), async (original) => {
 
 const actual = await vi.importActual<typeof ReadFolder>('#photos/worker/disk/read-folder');
 
-/** Settles once the library next sends the state of a view, `viewId` if given, whose folders are all read. */
+/**
+ * Settles once the library next sends the state of a view, `viewId` if given, whose folders are all
+ * read.
+ */
 function viewRead(library: PhotoLibrary, viewId?: string) {
   return new Promise<void>((resolve) => {
     const stop = library.views.onNewVersion((state) => {

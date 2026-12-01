@@ -52,7 +52,9 @@ export function shouldRevalidate({
     : currentUrl.searchParams.get('folder') !== nextUrl.searchParams.get('folder');
 }
 
-/** Renames an entry. A renamed open folder reloads the view, which then follows it to its new name. */
+/**
+ * Renames an entry. A renamed open folder reloads the view, which then follows it to its new name.
+ */
 async function renameEntry(form: FormData) {
   const result = await requireLibrary().rename(
     String(form.get('entryId')),

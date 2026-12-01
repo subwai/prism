@@ -39,7 +39,9 @@ export interface AheadSources {
     end: number,
     limit: number,
   ) => Promise<ViewFileRange | null>;
-  /** Makes the thumbnail of `entryId`, named `key` as listed, at `priority`, unless it is cached. */
+  /**
+   * Makes the thumbnail of `entryId`, named `key` as listed, at `priority`, unless it is cached.
+   */
   makeThumbnail: (
     entryId: string,
     key: string,

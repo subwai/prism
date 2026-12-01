@@ -72,8 +72,8 @@ function prioritized(job: Job): PrioritizedJob {
  * and the limits.
  *
  * Two requests for the same kind and key share one job, so two callers asking for one thumbnail
- * make it once. While a `PauseReason` holds, the work it names waits. A job that `failedOffline` says
- * failed because the disk went offline goes back to waiting, so work waits for the disk to
+ * make it once. While a `PauseReason` holds, the work it names waits. A job that `failedOffline`
+ * says failed because the disk went offline goes back to waiting, so work waits for the disk to
  * return instead of failing over and over.
  */
 export class Scheduler {

@@ -98,7 +98,9 @@ export class TrashRuns {
     return result;
   }
 
-  /** Puts back what the last run moved, then shows what came back, whether it still shows or not. */
+  /**
+   * Puts back what the last run moved, then shows what came back, whether it still shows or not.
+   */
   async undo(runId: string) {
     const ran = this.state.undoable;
     const undone = await this.api.undoTrash(runId);

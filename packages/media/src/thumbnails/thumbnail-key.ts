@@ -27,7 +27,9 @@ export interface ListedFile {
   modifiedMs: number;
 }
 
-/** A file's inode as thumbnails' names and the catalog spell it: `'0'` where the disk reports none. */
+/**
+ * A file's inode as thumbnails' names and the catalog spell it: `'0'` where the disk reports none.
+ */
 export function inodeOf(info: Pick<Stats, 'ino'>): string {
   return String(info.ino);
 }

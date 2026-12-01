@@ -12,7 +12,9 @@ export interface TrashDestination {
   put: (file: string) => Promise<string>;
   /** The batch of Prism's Trash they go into, or `null` for the system's, or for none. */
   batch: string | null;
-  /** Records what went so far, and from then on each as it goes; see `PrismTrashBatch.keepSaved`. */
+  /**
+   * Records what went so far, and from then on each as it goes; see `PrismTrashBatch.keepSaved`.
+   */
   keepSaved: () => Promise<void>;
 }
 

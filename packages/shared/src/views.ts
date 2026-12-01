@@ -70,7 +70,9 @@ export interface ViewSpec {
   /** Matches entries whose names, or photos' tags, contain it, ignoring case. */
   search: string;
   filter: PhotoFilter;
-  /** Whether the search field is open. Its suggestions need photos' details, so they are read soon. */
+  /**
+   * Whether the search field is open. Its suggestions need photos' details, so they are read soon.
+   */
   suggesting: boolean;
 }
 

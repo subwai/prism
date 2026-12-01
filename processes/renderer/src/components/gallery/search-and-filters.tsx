@@ -51,10 +51,10 @@ function useTypedSearch(search: string, setSearch: (search: string) => void) {
 }
 
 /**
- * The view's search, which also filters by format, rating, camera, lens and tag: it suggests the values
- * the folder's photos have, counted by the worker, and a chosen one becomes a chip. The worker
- * reads photos' EXIF details soon while the field is in use, so it has values to suggest, and
- * counts them again as it does. Until the view has loaded, there is nothing to suggest.
+ * The view's search, which also filters by format, rating, camera, lens and tag: it suggests the
+ * values the folder's photos have, counted by the worker, and a chosen one becomes a chip. The
+ * worker reads photos' EXIF details soon while the field is in use, so it has values to suggest,
+ * and counts them again as it does. Until the view has loaded, there is nothing to suggest.
  */
 export function SearchAndFilters({ gallery }: { gallery: GalleryView | null }) {
   const shortcut = useShortcut();

@@ -43,7 +43,9 @@ export function writeStoredTreeListing(
     .run();
 }
 
-/** Deletes the stored tree listing of `library`. Called when a write changes what the tree shows. */
+/**
+ * Deletes the stored tree listing of `library`. Called when a write changes what the tree shows.
+ */
 export function deleteStoredTreeListing(db: CatalogDatabase, library: number): void {
   db.delete(treeListings).where(eq(treeListings.library, library)).run();
 }

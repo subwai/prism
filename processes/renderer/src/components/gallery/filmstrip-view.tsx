@@ -17,7 +17,8 @@ const STRIP_CHROME = 20;
 /**
  * Every photo and video in a folder and the folders inside it, one at a time in the viewer
  * above a strip of them all. The viewer shows the selection, or the first until one is chosen
- * and while a search or filter leaves the chosen one out. Dragging the strip's top edge grows its thumbnails, and the viewer gives up the room.
+ * and while a search or filter leaves the chosen one out. Dragging the strip's top edge grows its
+ * thumbnails, and the viewer gives up the room.
  */
 export function FilmstripView({ data }: { data: GalleryData }) {
   const { view } = data;

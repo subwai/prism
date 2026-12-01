@@ -44,7 +44,10 @@ class ListedFolderSummary implements FolderSummary {
   }
 }
 
-/** The summary of `tile`, whose covers are in `covers`; none while the catalog has yet to work it out. */
+/**
+ * The summary of `tile`, whose covers are in `covers`; none while the catalog has yet to work it
+ * out.
+ */
 function listedFolderSummary(tile: TreeFolderTile, covers: string): FolderSummary | undefined {
   if (!tile) {
     return undefined;

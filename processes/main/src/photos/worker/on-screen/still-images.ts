@@ -6,7 +6,10 @@ export class StillImageNeededError extends Error {
   override name = 'StillImageNeededError';
 }
 
-/** For videos the system cannot render a still image of: fails, so the window takes the still image instead. */
+/**
+ * For videos the system cannot render a still image of: fails, so the window takes the still image
+ * instead.
+ */
 export const askWindowForStillImage: StillImageReader = () =>
   Promise.reject(
     new StillImageNeededError('The system cannot render a still image of this video.'),

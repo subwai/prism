@@ -105,9 +105,9 @@ export const entries = sqliteTable(
      */
     inode: text('inode'),
     /**
-     * A folder's tile, kept by the writer as what is inside changes; see `repositories/entries/folder-summaries.ts`.
-     * `NULL` on every row until the writer works it out, as on rows a build before them wrote,
-     * where `[]` and 0 say the folder has none.
+     * A folder's tile, kept by the writer as what is inside changes; see
+     * `repositories/entries/folder-summaries.ts`. `NULL` on every row until the writer works it
+     * out, as on rows a build before them wrote, where `[]` and 0 say the folder has none.
      */
     hasEntries: integer('has_entries'),
     hasSubfolders: integer('has_subfolders'),

@@ -44,7 +44,10 @@ const MOUNT_POINTS: Partial<Record<NodeJS.Platform, RegExp>> = {
 /** How often the folder is checked while `Share.watch` runs. */
 const CHECK_MS = 3000;
 
-/** A share that is mounted but not answering can take a minute to fail a check; past this, it is offline. */
+/**
+ * A share that is mounted but not answering can take a minute to fail a check; past this, it is
+ * offline.
+ */
 const CHECK_TIMEOUT_MS = 5000;
 
 /**

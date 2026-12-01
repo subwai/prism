@@ -71,7 +71,10 @@ export class FolderSync {
     private readonly states: FolderStates,
   ) {}
 
-  /** Calls `listener` with each folder whose contents a read changed; see `Indexer.onContentsChanged`. */
+  /**
+   * Calls `listener` with each folder whose contents a read changed; see
+   * `Indexer.onContentsChanged`.
+   */
   onContentsChanged(listener: (folderId: string) => void): () => void {
     return this.#contentsChangedListeners.add(listener);
   }

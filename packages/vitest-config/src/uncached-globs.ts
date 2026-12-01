@@ -8,7 +8,9 @@ import type { Plugin } from 'vitest/config';
 // `import.meta.glob<string>(`, which the catalog and the thumbnail index use.
 const TYPED_GLOB = /import\.meta\.glob\s*</u;
 
-/** Keeps modules that use the typed `import.meta.glob<…>(` out of Vitest's cache, as the untyped. */
+/**
+ * Keeps modules that use the typed `import.meta.glob<…>(` out of Vitest's cache, as the untyped.
+ */
 export function uncachedGlobs(): Plugin {
   return {
     configureVitest({ defineCacheKeyGenerator }) {

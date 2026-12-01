@@ -14,9 +14,9 @@ const WRITE_CHUNK = 256;
  * - The inode counts, so a catalog from before inodes were kept learns each one as its folder
  *   is read.
  * - An entry that was listed but could not be looked at says nothing new about one the catalog
- *   knows, so the catalog keeps its size and times, and with them its details. That happens to names
- *   SMB can't look up (see disk/read-folder.ts), and when the volume goes away partway through
- *   a read.
+ *   knows, so the catalog keeps its size and times, and with them its details. That happens to
+ *   names SMB can't look up (see disk/read-folder.ts), and when the volume goes away partway
+ *   through a read.
  */
 export function hasChanged(known: CatalogEntry | undefined, entry: PhotoEntry) {
   if (!entry.metadata && known?.kind === entry.kind) {
@@ -96,7 +96,9 @@ export async function writeChangedEntries(
   return { errors, outcome: { kind: 'read', times }, subfolders };
 }
 
-/** The folders whose rows `writes` would have changed. They must be read again if the writes failed. */
+/**
+ * The folders whose rows `writes` would have changed. They must be read again if the writes failed.
+ */
 export function foldersWrittenBy(writes: CatalogWrite[]): string[] {
   return writes.flatMap((write) => {
     switch (write.kind) {

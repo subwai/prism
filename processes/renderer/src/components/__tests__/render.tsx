@@ -113,9 +113,10 @@ function fakeApp(photos: AppAPI['photos'], trash: AppAPI['trash'], platform = 'd
 
 /**
  * Renders `ui` as the library route does, `width` by `height` pixels, in a library of the photos
- * `api` lists, on a disk of `location`, with the keys working as they do in the app on `platform`. A `loader` runs on
- * every navigation, as the app's routes do, so changes to the URL can be made to wait on it, and
- * what it returns is the route's `useLoaderData`. Returns the library with the screen.
+ * `api` lists, on a disk of `location`, with the keys working as they do in the app on `platform`.
+ * A `loader` runs on every navigation, as the app's routes do, so changes to the URL can be made to
+ * wait on it, and what it returns is the route's `useLoaderData`. Returns the library with the
+ * screen.
  */
 export async function renderInLibrary(
   ui: ReactNode,
@@ -242,8 +243,8 @@ let started = false;
  * The window keeps its preferences in local storage, which every file's page shares, so a
  * file's first render starts from `saved` alone, as a launch with them saved does: each is the
  * JSON a store keeps under its key. Later renders keep the sizes the file's tests set, but open
- * photos fitted and videos unmuted at full volume. Returns the screen, the API to check what was asked of it,
- * and `navigate` to go back and forward.
+ * photos fitted and videos unmuted at full volume. Returns the screen, the API to check what was
+ * asked of it, and `navigate` to go back and forward.
  */
 export async function renderApp({
   api = fakeFolder(PHOTOS),

@@ -34,7 +34,10 @@ export function isInsideAny(row: TreeRow, folders: (id: string) => boolean) {
   return false;
 }
 
-/** The folders that start open: the root and those holding the current folder, at the end of `trail`. */
+/**
+ * The folders that start open: the root and those holding the current folder, at the end of
+ * `trail`.
+ */
 export function ancestorsOf(root: PhotoFolder, trail: FolderTrail): Set<string> {
   return new Set([root.id, ...trail.slice(0, -1).map((folder) => folder.id)]);
 }
