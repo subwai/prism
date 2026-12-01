@@ -1,4 +1,4 @@
-import type { RenameFailure } from '#data/edits/pending-edits';
+import type { RenamedEntry, RenameFailure } from '#data/edits/pending-edits';
 import { Button, Dialog, DialogFooter, DialogTitle, TextField } from '@prism/design-system';
 import type { PhotoEntry } from '@prism/shared';
 import { useId } from 'react';
@@ -24,7 +24,7 @@ export function RenameDialog({
   onSent,
   onClose,
 }: {
-  entry: PhotoEntry;
+  entry: RenamedEntry;
   failure?: RenameFailure;
   onSent: () => void;
   onClose: () => void;
@@ -42,7 +42,10 @@ export function RenameDialog({
       <fetcher.Form method="post" action="/library" className="contents" onSubmit={onSent}>
         <DialogTitle id={titleId}>Rename “{entry.name}”</DialogTitle>
         <input type="hidden" name="intent" value="rename" />
+        {/* The entry as it shows now, for a dialog of its own if the rename fails. */}
         <input type="hidden" name="entryId" value={entry.id} />
+        <input type="hidden" name="entryName" value={entry.name} />
+        <input type="hidden" name="entryKind" value={entry.kind} />
         <TextField
           label="Name"
           name="name"

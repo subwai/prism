@@ -285,7 +285,9 @@ until a change on disk says something took the old ID again.
 
 The rename dialog goes as soon as it is sent. A rename that fails is kept as a failure until
 seen, and the entry menu shows a dialog for each, with what was typed and why, even if another
-rename was started meanwhile.
+rename was started meanwhile. Failures are kept per rename, not per entry, and each carries the
+entry as it showed when the rename was asked, so two renames of one entry that both fail each
+say why, under the name each was asked of. The dialog sends that entry with its form for this.
 
 ### Search and filters
 

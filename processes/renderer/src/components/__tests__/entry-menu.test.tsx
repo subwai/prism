@@ -154,6 +154,37 @@ describe('renaming', () => {
     expect(second.getByRole('alert').query()).toBeNull();
   });
 
+  test('two renames of one photo that both fail each say why, under the name each was asked of', async () => {
+    const { api, dialog, screen } = await renderRenaming();
+    const answers = [Promise.withResolvers<null>(), Promise.withResolvers<null>()];
+    let asked = 0;
+    api.renameEntry.mockImplementation(async (_entryId, name) => {
+      const answered = answers[asked];
+      asked += 1;
+      await answered?.promise;
+      return { error: `“${name}” can’t be used.`, kind: 'failed' };
+    });
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('sunset.jpg');
+    await dialog.getByRole('button', { name: 'Rename' }).click();
+    // Renamed again under the name it shows while the first is under way.
+    await screen.getByRole('option', { name: 'sunset.jpg' }).click({ button: 'right' });
+    const second = screen.getByRole('dialog', { name: 'Rename “sunset.jpg”' });
+    await second.getByRole('textbox', { name: 'Name' }).fill('dunes.jpg');
+    await second.getByRole('button', { name: 'Rename' }).click();
+    await expect.element(screen.getByRole('option', { name: 'dunes.jpg' })).toBeVisible();
+    // The first fails while the second is under way, which still shows.
+    answers[0]?.resolve(null);
+    const first = screen.getByRole('dialog', { name: 'Rename “landscape.jpg”' });
+    await expect.element(first.getByRole('alert')).toHaveTextContent('“sunset.jpg” can’t be used.');
+    await expect.element(screen.getByRole('option', { name: 'dunes.jpg' })).toBeVisible();
+    // Then the second fails too, which keeps the first's error and shows the old name again.
+    answers[1]?.resolve(null);
+    const again = screen.getByRole('dialog', { name: 'Rename “sunset.jpg”' });
+    await expect.element(again.getByRole('alert')).toHaveTextContent('“dunes.jpg” can’t be used.');
+    await expect.element(first.getByRole('alert')).toHaveTextContent('“sunset.jpg” can’t be used.');
+    await expect.element(screen.getByRole('option', { name: 'landscape.jpg' })).toBeVisible();
+  });
+
   test('Escape closes the dialog as soon as it opens, renaming nothing', async () => {
     const { api, dialog } = await renderRenaming();
     await userEvent.keyboard('{Escape}');

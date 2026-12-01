@@ -50,15 +50,16 @@ test('a failed rating shows the old one again', async () => {
 
 test('a failed rename shows the old name again', async () => {
   const { library } = fixture();
-  const renaming = library.rename(photo.id, 'taken.jpg');
+  const renaming = library.rename(photo, 'taken.jpg');
   expect(shownEntry(library.edits.getSnapshot(), photo).name).toBe('taken.jpg');
   await expect(renaming).resolves.toEqual({ error: 'Not renamed.', kind: 'failed' });
   expect(shownEntry(library.edits.getSnapshot(), photo)).toBe(photo);
   // Kept to say why until it is seen, whatever the window shows meanwhile.
-  expect(library.edits.getSnapshot().failures).toEqual(
-    new Map([[photo.id, { error: 'Not renamed.', name: 'taken.jpg' }]]),
-  );
-  library.edits.dismiss(photo.id);
+  const { failures } = library.edits.getSnapshot();
+  expect([...failures.values()]).toEqual([
+    { entry: photo, error: 'Not renamed.', name: 'taken.jpg' },
+  ]);
+  library.edits.dismiss([...failures.keys()][0] ?? 0);
   expect(library.edits.getSnapshot().failures.size).toBe(0);
 });
 
@@ -70,7 +71,7 @@ test('a rename shows the new name at once, and on rows of the old ID once done',
     await moved.promise;
     return { changes: [removed(photo), changed(renamed)], entry: renamed, kind: 'renamed' };
   });
-  const renaming = library.rename(photo.id, 'shore.jpg');
+  const renaming = library.rename(photo, 'shore.jpg');
   expect(shownEntry(library.edits.getSnapshot(), photo)).toEqual({ ...photo, name: 'shore.jpg' });
   moved.resolve(null);
   await renaming;
@@ -97,7 +98,7 @@ test('renaming the open folder reloads the view, which follows it', async () => 
   });
   // The worker answers once the catalog lists the folder under its new name.
   api.listSubfolders.mockResolvedValueOnce(unread([renamed]));
-  await expect(library.rename(child.id, 'Holidays')).resolves.toMatchObject({ lost: true });
+  await expect(library.rename(child, 'Holidays')).resolves.toMatchObject({ lost: true });
   expect(library.trail(child.id)).toEqual([library.root, renamed]);
   library.dispose();
 });
@@ -123,7 +124,7 @@ test('renaming a folder holding the open one keeps the open one where it is, und
   api.listSubfolders.mockResolvedValueOnce(
     unread([{ ...bay, id: 'Holidays/Bay', parentId: 'Holidays' }]),
   );
-  await expect(library.rename(child.id, 'Holidays')).resolves.toMatchObject({ lost: true });
+  await expect(library.rename(child, 'Holidays')).resolves.toMatchObject({ lost: true });
   expect(api.listSubfolders.mock.lastCall?.[0].toSorted()).toEqual(['Holidays', 'Holidays/Bay']);
   expect(library.trail(bay.id)?.map(({ id, name }) => [id, name])).toEqual([
     ['.', 'Pictures'],

@@ -13,6 +13,7 @@ import { useFolderChanges } from '#hooks/use-folder-changes';
 import { LibraryContext, useKnownFolders } from '#hooks/use-library';
 import type { Route } from '#types/routes/_browser+/library+/+types/_layout';
 import { EmptyState } from '@prism/design-system';
+import { isEntryKind } from '@prism/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
   Outlet,
@@ -54,10 +55,13 @@ export function shouldRevalidate({
 
 /** Renames an entry. A renamed open folder reloads the view, which then follows it to its new name. */
 async function renameEntry(form: FormData) {
-  const result = await requireLibrary().rename(
-    String(form.get('entryId')),
-    String(form.get('name')).trim(),
-  );
+  const kind = form.get('entryKind');
+  // The rename dialog always sends one; this tells TypeScript which.
+  if (!isEntryKind(kind)) {
+    throw new Error(`Unknown kind of entry: ${String(kind)}`);
+  }
+  const entry = { id: String(form.get('entryId')), kind, name: String(form.get('entryName')) };
+  const result = await requireLibrary().rename(entry, String(form.get('name')).trim());
   return result.kind === 'failed' ? result : { refreshed: result.lost, renamed: result.entry };
 }
 

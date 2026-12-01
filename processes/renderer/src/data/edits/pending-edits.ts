@@ -29,15 +29,21 @@ export interface PendingEdits {
   /** The names entries renamed in this window took, by their new IDs. */
   readonly names: ReadonlyMap<string, string>;
   /**
-   * Renames that failed and have not been seen yet, by the ID they were asked of, so the window
-   * says why whatever it shows meanwhile.
+   * Renames that failed and have not been seen yet, each by its own edit, so the window says why
+   * for every one, even when another rename of the same entry was asked for meanwhile.
    */
-  readonly failures: ReadonlyMap<string, RenameFailure>;
+  readonly failures: ReadonlyMap<number, RenameFailure>;
 }
 
-/** A rename that failed: the name asked for, and why. */
+/** The entry a rename was asked of, as the window showed it then. */
+export type RenamedEntry = Pick<PhotoEntry, 'id' | 'kind' | 'name'>;
+
+/** A rename that failed. */
 export interface RenameFailure {
+  entry: RenamedEntry;
+  /** The name asked for. */
   name: string;
+  /** Why it failed. */
   error: string;
 }
 
@@ -144,11 +150,11 @@ export function createPendingEdits() {
     /** Where `id` is now, following each rename that moved it. */
     currentIdOf: (id: string) => followRenames(snapshot.renames, id),
 
-    /** Notes that the failure of renaming `id` has been seen. */
-    dismiss(id: string) {
-      if (snapshot.failures.has(id)) {
+    /** Notes that the failure of rename `edit` has been seen. */
+    dismiss(edit: number) {
+      if (snapshot.failures.has(edit)) {
         const failures = new Map(snapshot.failures);
-        failures.delete(id);
+        failures.delete(edit);
         publish({ ...snapshot, failures });
       }
     },
@@ -167,9 +173,9 @@ export function createPendingEdits() {
       }
     },
 
-    /** Notes that renaming `id` to `name` failed, as `error` says, until `dismiss`. */
-    failed(id: string, name: string, error: string) {
-      publish({ ...snapshot, failures: new Map([...snapshot.failures, [id, { error, name }]]) });
+    /** Notes that rename `edit` failed, until `dismiss`. */
+    failed(edit: number, failure: RenameFailure) {
+      publish({ ...snapshot, failures: new Map([...snapshot.failures, [edit, failure]]) });
     },
 
     getSnapshot: (): PendingEdits => snapshot,
