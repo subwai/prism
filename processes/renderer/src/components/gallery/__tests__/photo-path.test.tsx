@@ -11,7 +11,8 @@ test('the status bar shows the selected photo’s path from the open folder, and
   ]);
   const { screen } = await renderApp({ api });
   await screen.getByRole('option', { name: '2024' }).dblClick();
-  // The filmstrip takes in subfolders, so it shows photos from deep inside the open folder.
+  // Taking in subfolders, the filmstrip shows photos from deep inside the open folder.
+  await screen.getByRole('button', { name: 'Include subfolders' }).click();
   await screen.getByRole('button', { name: 'Filmstrip view' }).click();
   await screen
     .getByRole('listbox', { name: 'Photo filmstrip' })

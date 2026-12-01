@@ -1,4 +1,5 @@
 import {
+  isViewPreferences,
   requireEntryId,
   requireFolderIds,
   requireScreenContents,
@@ -102,4 +103,11 @@ test.each([
   ['a number', 7],
 ])('refuses an entry ID that is %s', (_name, id) => {
   expect(() => requireEntryId(id)).toThrow();
+});
+
+test('how folders are viewed has a depth', () => {
+  const view = { descending: false, mode: 'filmstrip', sort: 'taken' };
+  expect(isViewPreferences({ ...view, depth: 'deep' })).toBe(true);
+  expect(isViewPreferences(view)).toBe(false);
+  expect(isViewPreferences({ ...view, depth: 'sideways' })).toBe(false);
 });

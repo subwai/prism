@@ -124,10 +124,10 @@ What the window remembers outside the URL:
   next launch, so a view's first frame has them. Whether videos play muted, and how loud, is kept
   the same way.
 - **The last view.** The URL is lost when the app quits, so the gallery's loader also remembers
-  the view it opens, in the main process: its mode and sort for whichever folder opens next, and
-  its folder by the open folder's path. Opening a folder, or reopening the last one on launch,
-  reads both before its first frame and starts from that view. The window sends the mode and
-  sort only when they change.
+  the view it opens, in the main process: its mode, depth and sort for whichever folder opens
+  next, and its folder by the open folder's path. Opening a folder, or reopening the last one on
+  launch, reads both before its first frame and starts from that view. The window sends the mode,
+  depth and sort only when they change.
 
   Decided 2026-11-30: the mode and sort moved out of local storage, which had been chosen so the
   first frame had them at once. Chromium writes local storage to disk a while after a change,
@@ -160,8 +160,8 @@ for the rows, every one on show.
 The window sends the opened folders a quarter of a second after the last change, so opening
 folder after folder sends them once, and never in the click's own task. It sends any still
 waiting as it closes (`pagehide`). The main process writes the per-folder files, and the last
-view's mode and sort, one at a time, and waits for them as the app quits (`will-quit`), at most
-2 s, so quitting at once loses none.
+view's mode, depth and sort, one at a time, and waits for them as the app quits (`will-quit`), at
+most 2 s, so quitting at once loses none.
 The library layout's loader reads them before its first frame, with every folder the catalog
 knows (see [The sidebar's tree](#the-sidebars-tree)), so the tree shows whole at once.
 
@@ -239,7 +239,7 @@ or feature. See [`processes/renderer/README.md`](../processes/renderer/README.md
 ### Data
 
 Components never load data in effects. A gallery shows a **view** the worker holds of the
-library: a folder's entries, or for the filmstrip everything inside it, in order and filtered by
+library: a folder's entries, or everything inside it, in order and filtered by
 the search and filters. The window never holds a view's entries, only the pages of it on screen,
 so a library of a million photos costs it what a screenful does. Route `clientLoader`s open the
 view and read its first page, and the folders the tree shows. The window follows the view's
@@ -331,6 +331,38 @@ seen, and the entry menu shows a dialog for each, with what was typed and why, e
 rename was started meanwhile. Failures are kept per rename, not per entry, and each carries the
 entry as it showed when the rename was asked, so two renames of one entry that both fail each
 say why, under the name each was asked of. The dialog sends that entry with its form for this.
+
+### Depth
+
+Whether a view takes in its folder's subfolders is its own choice, apart from its mode: the
+toolbar's two buttons, **This folder only** and **Include subfolders**, the View menu's
+**Toggle Subfolders**, and Cmd-Shift-G. It lives in the URL as `depth=deep`, the way the sort
+does, and a URL without it is direct. The window works out the view's `recursive` and `show` from
+the depth and the mode in one place, its URL helpers:
+
+| Mode      | Direct                                  | Deep                                     |
+| --------- | --------------------------------------- | ---------------------------------------- |
+| Grid      | the folder's photos, videos and folders | every photo and video inside, no folders |
+| Filmstrip | the folder's photos and videos          | every photo and video inside             |
+| Reader    | the folder's photos                     | every photo inside                       |
+
+Decided 2026-12-01:
+
+- A deep grid shows no folder tiles: everything inside is already there, so a tile would only lead
+  to some of it again. Its entries are the deep filmstrip's.
+- One depth for every mode. It is remembered with the mode and sort as the last view, and carries
+  over to the next folder and the next mode.
+- Direct is the default everywhere, also on the first launch after the update, though the
+  filmstrip had always been deep. Remembered views from before have no depth, and read as direct.
+
+The catalog reads each scope's order once, a folder's own entries or everything inside it, in
+each sort, and a view filters that order to the kinds it shows ([Catalog](#catalog)). So the depth
+adds no query: a deep grid or reader shares the deep filmstrip's order, and a direct filmstrip the
+grid's. On a read-only copy of a 1.89 million-entry, 44,000-folder catalog, at a load average of
+about 4.5, reading the whole library's order took 0.47–0.57 s by name or date taken and 1.1–1.2 s
+by date changed, as before, and filtering it to a deep grid's 1.84 million photos and videos or a
+deep reader's 1.75 million photos took 16–18 ms, a 7 MB order each. A test checks the query plan
+of every sort of a folder, a folder's tree and the whole library.
 
 ### Search and filters
 
@@ -809,7 +841,7 @@ catalog keeps it on the row, and a photo's or video's for its own.
 
 - The covers of the folders within 500 rows of those on show are made in every view.
 - The photos and videos are made only in a view of fewer than 1,000 rows (everything directly in
-  the folder for the grid, and everything inside it for the filmstrip), and then all of them.
+  the folder, or everything inside it in a deep view), and then all of them.
 
 The worker reads the rows from the catalog's reader, which names each thumbnail from the folder's
 contents, so those cached already cost a look in the local cache and no work. A small view is read
@@ -1332,8 +1364,8 @@ them. The walker takes the due folders in turn, shallowest first, 16 at a time t
 got to first, or that another lane holds too, is passed over without a call, so each is looked at
 once. A folder a read finds is added to each lane it belongs in. There are two kinds of lane:
 
-- **Front lanes**, taken first, newest first: the folders inside a view of everything in a folder,
-  such as the filmstrip's, and those inside a folder the watcher saw come or a refresh reads again.
+- **Front lanes**, taken first, newest first: the folders inside a deep view of a folder, and
+  those inside a folder the watcher saw come or a refresh reads again.
   The folder the view opens on is read at once, as on show, apart from the walker, and its lane
   is the folders inside it that are due. A view that opens soon after the launch's check has
   looked at every folder has none, so it looks nothing up: before, opening the filmstrip of a

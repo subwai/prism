@@ -8,9 +8,17 @@ export type SortOrder = (typeof SORT_ORDERS)[number];
 export const VIEW_MODES = ['grid', 'filmstrip', 'reader'] as const;
 export type ViewMode = (typeof VIEW_MODES)[number];
 
+/**
+ * How deep a view looks into its folder: `direct` for what is in the folder itself, `deep` for
+ * every photo and video inside it, however deep. A view is direct unless asked otherwise.
+ */
+export const VIEW_DEPTHS = ['direct', 'deep'] as const;
+export type ViewDepth = (typeof VIEW_DEPTHS)[number];
+
 /** How folders were last viewed, which the next folder to open is viewed with. */
 export interface ViewPreferences {
   mode: ViewMode;
+  depth: ViewDepth;
   sort: SortOrder;
   descending: boolean;
 }
@@ -69,8 +77,9 @@ export interface FilterChoice {
 /**
  * What a view shows: the entries of a folder, or with `recursive`, everything inside it, sorted
  * and filtered by a search and filters. `show` says which kinds of entries: all of them for the
- * grid, photos and videos for the filmstrip, and photos for the reader. A view never changes
- * what it shows; the window opens another view instead.
+ * grid of a folder's own entries, photos and videos for a deep grid and the filmstrip, and
+ * photos for the reader. A view never changes what it shows; the window opens another view
+ * instead.
  */
 export interface ViewSpec {
   directoryId: string;

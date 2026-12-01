@@ -23,6 +23,8 @@ import {
   ArrowUp,
   ArrowUpAZ,
   BookOpen,
+  Folder,
+  FolderTree,
   GalleryHorizontalEnd,
   Grid2X2,
   RefreshCw,
@@ -37,10 +39,10 @@ const SORT_LABELS: Record<SortOrder, string> = {
 };
 
 /**
- * The view's toolbar: history, where the folder is, how it sorts, search and filters, and the
- * view. It reads and changes the view through the URL; filters offer what the worker's `view`
- * holds, `null` while it loads. `refreshes` counts refreshes, and each one spins the refresh
- * icon once.
+ * The view's toolbar: history, where the folder is, how it sorts, search and filters, the view,
+ * and whether it takes in the folder's subfolders. It reads and changes the view through the
+ * URL; filters offer what the worker's `view` holds, `null` while it loads. `refreshes` counts
+ * refreshes, and each one spins the refresh icon once.
  */
 export function Toolbar({
   trail,
@@ -146,15 +148,34 @@ export function Toolbar({
             icon: <GalleryHorizontalEnd />,
             label: 'Filmstrip view',
             shortcut: shortcut('toggleView'),
-            title: 'Filmstrip · includes subfolders',
             value: 'filmstrip',
           },
           {
             icon: <BookOpen />,
             label: 'Reader view',
             shortcut: shortcut('toggleView'),
-            title: 'Reader · photos in this folder only',
             value: 'reader',
+          },
+        ]}
+      />
+      <SegmentedControl
+        label="Subfolders"
+        value={view.depth}
+        onChange={(depth) => view.setDepth(depth)}
+        segments={[
+          {
+            icon: <Folder />,
+            label: 'This folder only',
+            shortcut: shortcut('toggleDepth'),
+            title: 'This folder only: what is in it, not in its subfolders',
+            value: 'direct',
+          },
+          {
+            icon: <FolderTree />,
+            label: 'Include subfolders',
+            shortcut: shortcut('toggleDepth'),
+            title: 'Include subfolders: every photo and video inside, however deep',
+            value: 'deep',
           },
         ]}
       />

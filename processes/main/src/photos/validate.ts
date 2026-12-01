@@ -7,6 +7,7 @@ import {
   type ScreenContents,
   SORT_ORDERS,
   type TrashChoices,
+  VIEW_DEPTHS,
   VIEW_ENTRY_KINDS,
   VIEW_MODES,
   type ViewPreferences,
@@ -98,6 +99,8 @@ const RATING: GenericSchema<unknown, Rating | null> = nullable(
   picklist(RATINGS, 'Rate it from one to five stars.'),
 );
 
+const SORT_ORDER = picklist(SORT_ORDERS, INVALID_VIEW);
+
 /** What a view the window opens shows; typed as `ViewSpec`, so the two cannot drift apart. */
 const VIEW_SPEC: GenericSchema<unknown, ViewSpec> = object(
   {
@@ -116,7 +119,7 @@ const VIEW_SPEC: GenericSchema<unknown, ViewSpec> = object(
     recursive: FLAG,
     search: pipe(string(INVALID_VIEW), maxLength(MAX_SEARCH_LENGTH, INVALID_VIEW)),
     show: picklist(VIEW_ENTRY_KINDS, INVALID_VIEW),
-    sort: picklist(SORT_ORDERS, INVALID_VIEW),
+    sort: SORT_ORDER,
     suggesting: FLAG,
   },
   INVALID_VIEW,
@@ -156,7 +159,7 @@ const OPENED_FOLDERS: GenericSchema<unknown, OpenedFolders> = pipe(
 
 /** How folders are viewed, with nothing else in it, as it is written to a file as it is. */
 const VIEW_PREFERENCES: GenericSchema<unknown, ViewPreferences> = strictObject(
-  { descending: FLAG, mode: picklist(VIEW_MODES, INVALID_VIEW), sort: picklist(SORT_ORDERS) },
+  { depth: picklist(VIEW_DEPTHS), descending: FLAG, mode: picklist(VIEW_MODES), sort: SORT_ORDER },
   INVALID_VIEW,
 );
 

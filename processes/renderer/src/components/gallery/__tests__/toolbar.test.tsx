@@ -271,3 +271,19 @@ test('moving matches to the Trash is offered once a search or filter applies to 
   await trash.click();
   await expect.poll(() => output.element().textContent).toContain('trash=1');
 });
+
+test('the subfolders switch puts the depth in the URL, and takes it out again', async () => {
+  const { screen } = await renderToolbar();
+  const params = screen.getByTestId('params');
+  const direct = screen.getByRole('button', { name: 'This folder only' });
+  const deep = screen.getByRole('button', { name: 'Include subfolders' });
+  await expect.element(direct).toHaveAttribute('aria-pressed', 'true');
+
+  await deep.click();
+  await expect.element(params).toHaveTextContent('depth=deep');
+  await expect.element(deep).toHaveAttribute('aria-pressed', 'true');
+
+  await direct.click();
+  await expect.element(params).not.toHaveTextContent('depth');
+  await expect.element(direct).toHaveAttribute('aria-pressed', 'true');
+});
