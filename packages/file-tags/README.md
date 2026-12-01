@@ -7,7 +7,10 @@ Node as it is, which strips the types.
 **Prism holds the source of truth.** This folder is copied verbatim into the downloader
 repository, so that both apps read and write tags in exactly the same way. It is not published.
 Change it in Prism, with its tests, and copy it over again; never edit the copy. It depends on
-nothing else in either repository, including its `tsconfig.json` and `vitest.config.ts`.
+nothing else in either repository, including its `tsconfig.json` and `vitest.config.ts`. It
+carries its own `.oxlintrc.json` and `.oxfmtrc.json`, Prism's rules less React's, so both
+repositories lint and format it alike. oxlint takes the nested config in place of the root's,
+and allows `options` only at the root, so Prism's `denyWarnings` comes from there.
 
 ## API
 

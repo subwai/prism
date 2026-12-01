@@ -1,0 +1,9 @@
+{
+  "semi": true,
+  "singleQuote": true,
+  "sortImports": {
+    "groups": ["import"],
+    "newlinesBetween": false
+  },
+  "sortPackageJson": true
+}
