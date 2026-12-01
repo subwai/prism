@@ -1,4 +1,9 @@
-import { cappedScroll, MAX_SCROLL_SIZE, wheelDistance } from '#components/collection/capped-scroll';
+import {
+  cappedScroll,
+  keyDistance,
+  MAX_SCROLL_SIZE,
+  wheelDistance,
+} from '#components/capped-scroll/capped-scroll';
 import { describe, expect, test } from 'vitest';
 
 /** Cards of the filmstrip's default size, with the gap after each. */
@@ -93,5 +98,25 @@ describe('a wheel', () => {
     const from = scroll.toShown(80_000_000);
     const distance = wheelDistance({ deltaMode: 0, deltaX: 0, deltaY: 3 }, false, VIEWPORT);
     expect(scroll.toShown(80_000_000 + distance) - from).toBeLessThan(1);
+  });
+});
+
+/** How far `key` scrolls a list 800 px tall. */
+const press = (key: string, shiftKey = false) => keyDistance({ key, shiftKey }, 800);
+
+describe('a key', () => {
+  test('scrolls a line with the arrows, and most of a screen with Page Up, Page Down and Space', () => {
+    expect(press('ArrowDown')).toBe(40);
+    expect(press('ArrowUp')).toBe(-40);
+    expect(press('PageDown')).toBe(700);
+    expect(press('PageUp')).toBe(-700);
+    expect(press(' ')).toBe(700);
+    expect(press(' ', true)).toBe(-700);
+  });
+
+  test('that goes to an end, or does not scroll, has no distance', () => {
+    for (const key of ['Home', 'End', 'ArrowLeft', 'a']) {
+      expect(press(key)).toBeNull();
+    }
   });
 });

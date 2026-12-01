@@ -1,16 +1,17 @@
 import { renderInLibrary } from '#components/__tests__/render';
 import { Collection } from '#components/collection/collection';
+import { Pages } from '#components/gallery/reader/pages';
 import { fakeAPI, sendViewState } from '#data/__tests__/fixtures';
 import type { ViewMode } from '#data/entries';
 import { folderSpec } from '#data/urls';
 import { useLibrary } from '#hooks/use-library';
 import type { PhotoEntry } from '@prism/shared';
 import { Suspense, use, useState } from 'react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
-// Views longer than Chromium lets an element get, which the collection's scroller is capped
-// short of.
+// Views longer than Chromium lets an element get, which the collection's and the reader's
+// scrollers are capped short of.
 
 const HUGE = 2_000_000;
 const hugeName = (index: number) => `IMG_${String(index).padStart(7, '0')}.jpg`;
@@ -197,4 +198,80 @@ test('a grid of two million entries stays where it is as more arrive', async () 
     .element(screen.getByRole('option').first())
     .toHaveAttribute('aria-setsize', `${HUGE * 2}`);
   expect(shown && shownWhole(list, shown)).toBe(true);
+});
+
+/** The reader's pages of the root's photos, each page at most 600 px wide. */
+function RootPages() {
+  const library = useLibrary();
+  const view = use(library.view({ ...folderSpec('.'), show: 'images' }));
+  return <Pages view={view} width={600} onPage={vi.fn()} />;
+}
+
+async function renderHugeReader() {
+  const { screen } = await renderInLibrary(
+    <Suspense>
+      <RootPages />
+    </Suspense>,
+    { api: hugeAPI(), height: 600 },
+  );
+  const pages = screen.getByRole('region', { name: 'Pages' });
+  await expect.element(pages).toHaveFocus();
+  return { reader: pages.element() as HTMLElement, screen };
+}
+
+/** The page the reader's counter says is at the top, counting from 1. */
+function pageShown(reader: HTMLElement) {
+  const counter = reader.parentElement?.textContent?.match(/(?<page>\d+) \/ 2,000,000/u);
+  return Number(counter?.groups?.page ?? Number.NaN);
+}
+
+/** Where page `index`, counting from 0, starts below the top of the reader, in pixels. */
+function belowTop(reader: HTMLElement, index: number) {
+  const page = reader.querySelector(`[data-index="${index}"]`)?.getBoundingClientRect().top;
+  return Math.round((page ?? Number.NaN) - reader.getBoundingClientRect().top);
+}
+
+/** Scrolls the reader's scrollbar to its middle, and waits for the pages there. */
+async function scrollToMiddle(reader: HTMLElement) {
+  reader.scrollTop = (reader.scrollHeight - reader.clientHeight) / 2;
+  await expect.poll(() => Math.abs(pageShown(reader) - HUGE / 2)).toBeLessThan(HUGE / 4);
+}
+
+describe('a reader of two million pages', () => {
+  test('scrolls to its end, and to its middle, though its scroller is capped', async () => {
+    const { reader } = await renderHugeReader();
+    // Chromium stops an element growing at 16,777,216 px.
+    expect(reader.scrollHeight).toBeLessThan(16_777_216);
+    reader.scrollTo({ top: reader.scrollHeight });
+    await expect.poll(() => pageShown(reader)).toBe(HUGE);
+    await scrollToMiddle(reader);
+  });
+
+  test('turns to the next page and lands on it, far past where its scroller ends', async () => {
+    const { reader } = await renderHugeReader();
+    await scrollToMiddle(reader);
+    const page = pageShown(reader);
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(() => pageShown(reader)).toBe(page + 1);
+    await expect.poll(() => belowTop(reader, page)).toBe(0);
+    // From a page turned to, the next turn goes on rather than landing where it is.
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(() => pageShown(reader)).toBe(page + 2);
+    await expect.poll(() => belowTop(reader, page + 1)).toBe(0);
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect.poll(() => pageShown(reader)).toBe(page + 1);
+  });
+
+  test('moves by as much as a key or wheel scrolls, not as much more as its scroller is short', async () => {
+    const { reader } = await renderHugeReader();
+    await scrollToMiddle(reader);
+    const index = pageShown(reader);
+    const before = belowTop(reader, index);
+    // A line, as the browser scrolls one with Down.
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.poll(() => belowTop(reader, index)).toBe(before - 40);
+    // oxlint-disable-next-line id-length -- Vitest's wheel takes x and y.
+    await userEvent.wheel(reader, { delta: { y: 300 } });
+    await expect.poll(() => belowTop(reader, index)).toBe(before - 340);
+  });
 });

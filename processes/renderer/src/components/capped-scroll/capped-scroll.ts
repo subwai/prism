@@ -64,6 +64,42 @@ export function wheelDistance(wheel: Wheel, horizontal: boolean, viewport: numbe
   return wheel.deltaMode === DELTA_PAGE ? delta * viewport : delta;
 }
 
+/** How much of the viewport a page key scrolls, as Chromium pages. */
+const PAGE_FRACTION = 0.875;
+
+/** What a key press says of how far to scroll, as a `KeyboardEvent` has it. */
+export type ScrollKey = Pick<KeyboardEvent, 'key' | 'shiftKey'>;
+
+/**
+ * How many pixels `key` scrolls a list down through a `viewport` that tall, as the browser
+ * scrolls one: a line for the arrows, most of a screen for Page Up and Down and Space. Null for
+ * keys that don't scroll by a distance, which Home and End don't: they go to the ends, which a
+ * capped scroller reaches exactly.
+ */
+export function keyDistance({ key, shiftKey }: ScrollKey, viewport: number): number | null {
+  const page = viewport * PAGE_FRACTION;
+  switch (key) {
+    case 'ArrowDown': {
+      return LINE_SIZE;
+    }
+    case 'ArrowUp': {
+      return -LINE_SIZE;
+    }
+    case 'PageDown': {
+      return page;
+    }
+    case 'PageUp': {
+      return -page;
+    }
+    case ' ': {
+      return shiftKey ? -page : page;
+    }
+    default: {
+      return null;
+    }
+  }
+}
+
 // Keep in sync with the filmstrip's px-1.5, which the grid has across, not down.
 const STRIP_PADDING = 12;
 
@@ -80,4 +116,59 @@ export function scrollOf(virtualizer: ListVirtualizer) {
     (virtualizer.scrollRect?.[horizontal ? 'width' : 'height'] ?? 0) -
     (horizontal ? STRIP_PADDING : 0);
   return { ...cappedScroll(virtualizer.getTotalSize(), viewport), viewport };
+}
+
+/**
+ * Where an item scrolls to: its start to the top of the list, or, with `auto`, by as little as
+ * shows it whole.
+ */
+export type ScrollAlign = 'start' | 'auto';
+
+/**
+ * Scrolls `virtualizer`'s scroller to where `full`, an offset into the whole list, falls in it.
+ * Returns where the scroller was and where it is now, across or down as the list runs.
+ */
+export function scrollScroller(virtualizer: ListVirtualizer, full: number) {
+  const node = virtualizer.scrollElement;
+  if (!node) {
+    return null;
+  }
+  const { horizontal } = virtualizer.options;
+  const offsetOf = () => (horizontal ? node.scrollLeft : node.scrollTop);
+  const before = offsetOf();
+  node.scrollTo({ [horizontal ? 'left' : 'top']: scrollOf(virtualizer).toShown(full) });
+  return { after: offsetOf(), before };
+}
+
+/** Where an item is to be scrolled to, and where the list is now, in the whole list. */
+interface ItemScroll {
+  index: number;
+  align: ScrollAlign;
+  offset: number;
+}
+
+/**
+ * The offset into the whole list that shows the item at `index` as `align` says, from where
+ * the list is at `offset`, or null if it shows already, or is not laid out.
+ */
+export function offsetToShow(virtualizer: ListVirtualizer, { index, align, offset }: ItemScroll) {
+  // Asking for the total size lays the items out again first, if their sizes changed.
+  const last = Math.max(0, virtualizer.getTotalSize() - scrollOf(virtualizer).viewport);
+  const item = virtualizer.measurementsCache[index];
+  if (!item) {
+    return null;
+  }
+  const { count, paddingEnd, scrollPaddingStart } = virtualizer.options;
+  const { viewport } = scrollOf(virtualizer);
+  const start = item.start - scrollPaddingStart;
+  // The last item shows the padding after it too.
+  const end = index === count - 1 ? item.end + paddingEnd : item.end;
+  const clamp = (target: number) => Math.min(Math.max(0, target), last);
+  if (align === 'start' || start < offset) {
+    return clamp(start);
+  }
+  if (end > offset + viewport) {
+    return clamp(end - viewport);
+  }
+  return null;
 }
