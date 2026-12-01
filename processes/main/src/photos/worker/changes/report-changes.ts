@@ -58,7 +58,9 @@ async function sendChanges(
   }
 }
 
-/** Batches are sent in the order they came, each after the one before. A worker serves one library. */
+/**
+ * Batches are sent in the order they came, each after the one before. A worker serves one library.
+ */
 const batchesInTurn = new OneAfterAnother();
 
 /** Sends the windows a batch of changes, after the batches before it. */

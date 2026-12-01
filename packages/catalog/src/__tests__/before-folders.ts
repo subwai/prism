@@ -47,7 +47,9 @@ export function beforeFolders(file: string) {
  */
 export const MIGRATION_TESTS_TIMEOUT_MS = 60_000;
 
-/** The IDs of a library shaped as one on disk, a few thousand of them, deepest five folders down. */
+/**
+ * The IDs of a library shaped as one on disk, a few thousand of them, deepest five folders down.
+ */
 export function libraryIds() {
   const ids: string[] = ['notes.txt', 'Ö 10.jpg', 'IMG_9.JPG', 'img_10.jpg'];
   for (const year of ['2019', '2020', '2021', 'Äldre']) {
@@ -75,7 +77,9 @@ export function libraryIds() {
   return ids;
 }
 
-/** Writes `ids` into `library` as builds before the folders' migration did, a tile on each folder. */
+/**
+ * Writes `ids` into `library` as builds before the folders' migration did, a tile on each folder.
+ */
 export function writeBeforeFolders(database: DatabaseSync, library: number, ids: string[]) {
   const insert = database.prepare(`INSERT INTO items (library, id, parent_id, name, name_key,
     name_fold, kind, grp, size, modified_ms, exif_read, exif, rating, inode, has_entries,

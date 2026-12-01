@@ -29,7 +29,9 @@ interface CollectionProps {
   view: GalleryView;
   selectedId: string | null;
   onSelect: (entry: PhotoEntry) => void;
-  /** Left out where nothing opens, as in the filmstrip, whose viewer already shows the selection. */
+  /**
+   * Left out where nothing opens, as in the filmstrip, whose viewer already shows the selection.
+   */
   onOpen?: (entry: PhotoEntry) => void;
   /** Left out where there is no preview, which only the grid has. */
   onPreview?: (entry: PhotoEntry) => void;

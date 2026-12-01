@@ -57,7 +57,9 @@ export function formatSize(bytes: number) {
   return `${(bytes / 1024 ** unit).toFixed(1)} ${['B', 'KB', 'MB', 'GB'][unit]}`;
 }
 
-/** How a photo was taken, as a camera shows it: "Canon EOS R5 · 50 mm · ƒ/2.8 · 1/250 s · ISO 400". */
+/**
+ * How a photo was taken, as a camera shows it: "Canon EOS R5 · 50 mm · ƒ/2.8 · 1/250 s · ISO 400".
+ */
 export function describeExif({ camera, focalLength, aperture, exposureSeconds, iso }: PhotoExif) {
   let exposure: string | undefined;
   if (exposureSeconds !== undefined) {

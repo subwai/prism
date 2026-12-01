@@ -176,7 +176,9 @@ export function unmarkIndexedInside(
     .run();
 }
 
-/** Moves what is noted of `from`, and every folder inside it, to `to`, as it was renamed or moved. */
+/**
+ * Moves what is noted of `from`, and every folder inside it, to `to`, as it was renamed or moved.
+ */
 export function moveIndexed(db: CatalogDatabase, library: number, from: string, to: string): void {
   const { start, end } = pathRangeInside(from);
   const inLibrary = eq(indexedFolders.library, library);

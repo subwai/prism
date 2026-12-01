@@ -31,7 +31,9 @@ export interface UnreadableFile {
 const isUnread = sql`${entries.kind} = ${sql.raw(String(KIND_CODES.image))}
   AND ${entries.exifRead} = ${sql.raw(String(DETAILS_CODES.unread))}`;
 
-/** A file with the size and modification time of the placeholders, which its details were read at. */
+/**
+ * A file with the size and modification time of the placeholders, which its details were read at.
+ */
 const isAsRead = sql`${entries.size} IS ${sql.placeholder('size')}
   AND ${entries.modifiedMs} IS ${sql.placeholder('modifiedMs')}`;
 
@@ -161,7 +163,9 @@ export function unreadPhotosOf(db: CatalogDatabase, numbers: number[]): UnreadPh
     .map((row) => unreadPhoto(row));
 }
 
-/** Up to `limit` photos of the library whose details have yet to be read, numbered after `after`. */
+/**
+ * Up to `limit` photos of the library whose details have yet to be read, numbered after `after`.
+ */
 export function unreadAfter(
   db: CatalogDatabase,
   library: number,

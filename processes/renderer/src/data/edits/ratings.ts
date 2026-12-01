@@ -46,7 +46,10 @@ export function ratingOf(value: FormDataEntryValue | null): Rating | null {
   return isRating(stars) ? stars : null;
 }
 
-/** Whether a query's data, a view's page or one entry, shows `entryId`, itself or as a folder's cover. */
+/**
+ * Whether a query's data, a view's page or one entry, shows `entryId`, itself or as a folder's
+ * cover.
+ */
 function showsEntry(key: readonly unknown[], data: unknown, entryId: string): boolean {
   if (key[0] === 'entry') {
     return key[1] === entryId;

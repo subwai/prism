@@ -27,7 +27,10 @@ const STAT_BATCH = 64;
  */
 const fileCalls = pLimit(INDEX_CONCURRENCY);
 
-/** What `readFolder` yields: an entry, an entry that could not be read, or, last, the folder's times. */
+/**
+ * What `readFolder` yields: an entry, an entry that could not be read, or, last, the folder's
+ * times.
+ */
 export type FolderReadPart =
   | { kind: 'entry'; entry: PhotoEntry }
   | { kind: 'error'; error: ReadError }
@@ -55,7 +58,10 @@ export function metadataOf(info: Stats): PhotoMetadata {
   };
 }
 
-/** The times of the folder at `directory` as it is on disk now; see `FolderTimes`. A link has its own. */
+/**
+ * The times of the folder at `directory` as it is on disk now; see `FolderTimes`. A link has its
+ * own.
+ */
 async function readFolderTimesAt(directory: string): Promise<FolderTimes> {
   const info = await fileCalls(() => lstat(directory));
   return { changedMs: info.ctimeMs, inode: inodeOf(info), modifiedMs: info.mtimeMs };

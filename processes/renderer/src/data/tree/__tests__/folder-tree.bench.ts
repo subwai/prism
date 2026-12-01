@@ -8,8 +8,8 @@ import { test } from 'vitest';
 const root: PhotoFolder = { id: '.', name: 'Pictures' };
 const deepest = 'Photos 2029/39 Event/2019-05-35 Holiday trip';
 
-// What the window does with a large library's tree listing as it reads it, in the one task that ends
-// with the tree on screen: run with `vitest bench`.
+// What the window does with a large library's tree listing as it reads it, in the one task that
+// ends with the tree on screen: run with `vitest bench`.
 test("a large library's tree listing", async ({ bench }) => {
   const text = largeTreeListingText();
   const treeListing = treeListingFromText(text);

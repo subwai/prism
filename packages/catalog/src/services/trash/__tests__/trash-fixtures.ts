@@ -18,7 +18,8 @@ const KINDS: Record<string, PhotoEntry['kind']> = {
 
 /**
  * Entries at `ids`, each a folder if it has no extension, a photo or video by its extension, and
- * a file otherwise, as AppleDouble files are. `★n` after an ID rates it, and `!` marks it as matching.
+ * a file otherwise, as AppleDouble files are. `★n` after an ID rates it, and `!` marks it as
+ * matching.
  */
 export function tree(...specs: string[]): PlanEntry[] {
   return specs.map((described) => {

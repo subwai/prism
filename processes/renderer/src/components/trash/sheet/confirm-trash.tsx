@@ -8,9 +8,9 @@ import { useState, useSyncExternalStore } from 'react';
 import { useFetcher } from 'react-router';
 
 /**
- * Moves what the plan shows to the Trash, or deletes it for good where `trashLocation` says so, through
- * the library's action, showing how far it has got. Once it has run, the sheet closes and the
- * toast says what it did; if it could not start, as when the folder changed since, it says why
+ * Moves what the plan shows to the Trash, or deletes it for good where `trashLocation` says so,
+ * through the library's action, showing how far it has got. Once it has run, the sheet closes and
+ * the toast says what it did; if it could not start, as when the folder changed since, it says why
  * here. It waits for a plan of every rating, made of the choices as they are, which `ready`
  * says, and to delete for good, for the person to tick that they understand.
  */

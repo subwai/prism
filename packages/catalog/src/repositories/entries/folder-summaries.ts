@@ -105,9 +105,9 @@ export function storeSummary(
 /**
  * The covers of the first folder directly inside `folderId`, by name, with any, as stored; none
  * if no folder inside has stored any, a tile not yet worked out counting as none. Read through
- * `entries_folders_with_covers`, which holds only folders with covers, in order by name, so it stops at the
- * first. The partial index's condition is written as literals, as a bound parameter would hide it
- * from SQLite.
+ * `entries_folders_with_covers`, which holds only folders with covers, in order by name, so it
+ * stops at the first. The partial index's condition is written as literals, as a bound parameter
+ * would hide it from SQLite.
  */
 export function firstSubfolderCovers(
   db: CatalogDatabase,

@@ -16,6 +16,8 @@ export function needsConversion(name: string): boolean {
   return isHeif(name) || /\.tiff?$/iu.test(name);
 }
 
-/** Shown on Windows when a HEIF photo can't be decoded, as the codecs come from the Microsoft Store. */
+/**
+ * Shown on Windows when a HEIF photo can't be decoded, as the codecs come from the Microsoft Store.
+ */
 export const HEIF_CODECS_MISSING_MESSAGE =
   'Install HEIF Image Extensions and HEVC Video Extensions from the Microsoft Store to show HEIC photos.';

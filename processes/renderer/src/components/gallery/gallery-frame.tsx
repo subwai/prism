@@ -44,10 +44,10 @@ export function EmptyCollection({ loading }: { loading: boolean }) {
 }
 
 /**
- * What the grid, the filmstrip and the reader share around their own contents: the toolbar, problems
- * reading the folder, the status bar, in the grid the preview the URL names, and the window's
- * commands for moving around and refreshing. The filmstrip and the reader show photos large
- * already, so they have no preview.
+ * What the grid, the filmstrip and the reader share around their own contents: the toolbar,
+ * problems reading the folder, the status bar, in the grid the preview the URL names, and the
+ * window's commands for moving around and refreshing. The filmstrip and the reader show photos
+ * large already, so they have no preview.
  */
 export function GalleryFrame({
   data,

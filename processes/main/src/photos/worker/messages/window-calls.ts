@@ -25,7 +25,9 @@ const MAX_METHOD_LENGTH = 64;
 /** The arguments of a call, which each method checks itself. */
 const ARGUMENTS = pipe(array(unknown()), maxLength(MAX_ARGUMENTS));
 
-/** A call the window sends, typed as `WorkerRequest` too. Its arguments are each method's to check. */
+/**
+ * A call the window sends, typed as `WorkerRequest` too. Its arguments are each method's to check.
+ */
 const WORKER_REQUEST: GenericSchema<unknown, WorkerRequest> = object({
   args: ARGUMENTS,
   id: pipe(number(), safeInteger()),

@@ -34,7 +34,9 @@ class NewerIndexError extends Error {
   override name = 'NewerIndexError';
 }
 
-/** A migration's folder name: when it was made, then what it does, such as `20261113_thumbnails`. */
+/**
+ * A migration's folder name: when it was made, then what it does, such as `20261113_thumbnails`.
+ */
 function nameOf(file: string) {
   return file.split('/').at(-2) ?? file;
 }

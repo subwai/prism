@@ -36,7 +36,9 @@ export function openWindow(
   function show(shown: string[]) {
     return backend.reportScreenContents({ foldersToRead: [], shown, views: [] });
   }
-  /** Shows only `entryId`, afresh, and resolves with the result the worker sends for its thumbnail. */
+  /**
+   * Shows only `entryId`, afresh, and resolves with the result the worker sends for its thumbnail.
+   */
   async function thumbnail(entryId: string) {
     await show([]);
     const result = nextThumbnailResult(entryId);

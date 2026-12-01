@@ -12,7 +12,9 @@ export interface OpenView {
   run: IndexRun;
 }
 
-/** A read of a scope's folders, shared by the views of that scope, and stopped once none is open. */
+/**
+ * A read of a scope's folders, shared by the views of that scope, and stopped once none is open.
+ */
 export interface SharedIndexRun {
   run: IndexRun;
   controller: AbortController;

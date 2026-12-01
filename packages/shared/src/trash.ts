@@ -107,7 +107,9 @@ export interface TrashPlan {
   rescued: TrashCounts;
 }
 
-/** An entry that a plan sends to the Trash or moves out of its folder, as the list of them shows it. */
+/**
+ * An entry that a plan sends to the Trash or moves out of its folder, as the list of them shows it.
+ */
 export interface TrashFile {
   entry: TrashEntry;
   /** For a sidecar file, the name of the photo or video it belongs to. */

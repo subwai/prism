@@ -11,7 +11,10 @@ const READ_AHEAD = 16;
 export interface TileSources {
   catalog: Catalog;
   indexer: Indexer;
-  /** The priority of the folder reads. They carry on in the background once the tile leaves the screen. */
+  /**
+   * The priority of the folder reads. They carry on in the background once the tile leaves the
+   * screen.
+   */
   priority: CurrentPriority;
 }
 

@@ -56,7 +56,10 @@ function OriginalPhoto({
       className={cn('absolute inset-0', !fit && 'cursor-grab active:cursor-grabbing')}
       onDoubleClick={(event) => (event.altKey ? toggleFit(event) : runCommand('fullScreen'))}
     >
-      {/* When the viewer opens, the grid thumbnail stands in, scaled up, until the original has decoded. */}
+      {/*
+        When the viewer opens, the grid thumbnail stands in, scaled up, until the original has
+        decoded.
+      */}
       {status === 'loading' &&
         !failed &&
         (placeholder ? (

@@ -31,7 +31,10 @@ interface WalkerOptions {
   slow?: Record<string, Promise<null>>;
 }
 
-/** The passes of a walker over `TREE`, with a catalog, a disk and a scheduler that note what they are asked. */
+/**
+ * The passes of a walker over `TREE`, with a catalog, a disk and a scheduler that note what they
+ * are asked.
+ */
 function passesOf({
   known = { '.': 1, Album: 1, Trips: 1, 'Trips/Beach': 1 },
   changed = [],

@@ -18,7 +18,9 @@ async function madeThumbnail() {
 
 const entry = { ...photo, metadata: { accessedMs: 0, createdMs: 0, modifiedMs: 2, size: 1 } };
 
-/** Waits for the window to say it shows `entry`, as a tile whose cached thumbnail is missing does. */
+/**
+ * Waits for the window to say it shows `entry`, as a tile whose cached thumbnail is missing does.
+ */
 async function shown(api: ReturnType<typeof fakeAPI>) {
   await expect
     .poll(() =>

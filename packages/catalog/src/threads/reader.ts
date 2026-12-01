@@ -57,7 +57,9 @@ export interface CatalogReaderAPI {
   refreshView: (viewId: string) => Promise<ViewVersion | null>;
   viewRows: (viewId: string, version: number, start: number, count: number) => PhotoEntry[] | null;
   viewIndexOf: (viewId: string, version: number, entryId: string) => number | null;
-  /** Entries of a view as their files were listed, with folders' covers; see `CatalogViews.files`. */
+  /**
+   * Entries of a view as their files were listed, with folders' covers; see `CatalogViews.files`.
+   */
   viewFiles: (viewId: string, start: number, end: number, limit: number) => ViewFileRange | null;
   /** Facets: what the view's scope (its folders) holds of each filter value, with counts. */
   viewFacets: (viewId: string) => Promise<ViewFacets | null>;

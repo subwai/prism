@@ -1,7 +1,9 @@
 import type { Dirent } from 'node:fs';
 import path from 'node:path';
 
-/** A file type the library shows: as what, served as which media type, and from whose still images. */
+/**
+ * A file type the library shows: as what, served as which media type, and from whose still images.
+ */
 interface Format {
   kind: 'image' | 'video';
   type: string;

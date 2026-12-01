@@ -67,5 +67,6 @@ const api: MainProcessAPI = {
   },
 };
 
-// The page adds its own calls to the open library's worker, and keeps the whole as `globalThis.app`.
+// The page adds its own calls to the open library's worker, and keeps the whole as
+// `globalThis.app`.
 contextBridge.exposeInMainWorld('mainProcess', api);

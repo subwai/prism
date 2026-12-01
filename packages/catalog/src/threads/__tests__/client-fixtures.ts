@@ -61,7 +61,10 @@ export function folders(listing: string) {
   );
 }
 
-/** The entries of `directoryId` as the catalog has them, through a view of it by name, as the window reads them. */
+/**
+ * The entries of `directoryId` as the catalog has them, through a view of it by name, as the window
+ * reads them.
+ */
 export async function entriesIn(catalog: Catalog, directoryId: string) {
   const viewId = crypto.randomUUID();
   const { count, version } = await catalog.call('openView', viewId, spec({ directoryId }));

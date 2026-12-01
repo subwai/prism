@@ -151,7 +151,9 @@ export class MediaCache {
     this.originals.wake(entryId);
   }
 
-  /** A still image taken here, for a video the system's thumbnailer cannot read, cached for good. */
+  /**
+   * A still image taken here, for a video the system's thumbnailer cannot read, cached for good.
+   */
   private async captureThumbnail(entryId: string): Promise<ThumbnailResult> {
     const image = await captureStillImage(await this.originalURL(entryId));
     return this.api.storeThumbnail({ entryId, image });

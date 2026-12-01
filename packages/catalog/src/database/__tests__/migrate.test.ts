@@ -151,8 +151,8 @@ test('an index another worker is upgrading and vacuuming is waited for and kept,
   writeBeforeFolders(old, 1, ids);
   old.close();
   const before = await stat(file);
-  // Another open library's photo worker, upgrading the index for longer than a connection waits for a lock,
-  // then vacuuming it, as `migrateIndex` does.
+  // Another open library's photo worker, upgrading the index for longer than a connection waits for
+  // a lock, then vacuuming it, as `migrateIndex` does.
   const other = new Worker(
     `const { DatabaseSync } = require('node:sqlite');
     const { parentPort, workerData } = require('node:worker_threads');

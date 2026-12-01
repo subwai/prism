@@ -23,7 +23,8 @@ export interface ViewThread {
  * under them, no more often than they can be (see `rebuildDelay`). Each waits once, however often
  * it is asked for, and one is made at a time, the most recently used first, so a view just opened
  * goes next. A view that only photos' details came in for since, and whose order reads none of
- * them, keeps its order and only counts again. Each new version is passed to `reportVersion` as well as answered.
+ * them, keeps its order and only counts again. Each new version is passed to `reportVersion` as
+ * well as answered.
  */
 export class ViewQueue {
   /**

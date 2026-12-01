@@ -48,7 +48,8 @@ export function keepDetailsCount(db: CatalogDatabase, library: number): void {
           unreadable = unreadable - ${unreadable('old')} + ${unreadable('new')};
       END`,
     'DELETE FROM details_count',
-    // Through `entries_kind`, `entries_unread` and `entries_unreadable`, which each hold what they count.
+    // Through `entries_kind`, `entries_unread` and `entries_unreadable`, which each hold what they
+    // count.
     `INSERT INTO details_count SELECT
       (SELECT count(*) FROM entries WHERE ${photo}),
       (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unread}),
