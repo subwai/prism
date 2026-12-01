@@ -47,3 +47,43 @@ test('photos are read with the keywords editors write in XMP', async () => {
     tags: ['sunset', 'beach', 'family'],
   });
 });
+
+/** `jpeg` with segments of other software's data, about 64 KB each, before its details. */
+function withDataFirst(jpeg: Buffer, segments: number) {
+  const filler = Buffer.alloc(2 + 65_535);
+  filler[0] = 0xff;
+  filler[1] = 0xef;
+  filler.writeUInt16BE(65_535, 2);
+  return Buffer.concat([
+    jpeg.subarray(0, 2),
+    ...Array.from({ length: segments }, () => filler),
+    jpeg.subarray(2),
+  ]);
+}
+
+test('a JPEG whose details are past its first bytes is still read', async () => {
+  const root = await fixture();
+  const file = path.join(root, 'late.jpg');
+  const jpeg = await sharp({ create: { background: 'red', channels: 3, height: 8, width: 8 } })
+    .jpeg()
+    .withExif({ IFD0: { Make: 'Canon', Model: 'EOS R5' } })
+    .toBuffer();
+  await writeFile(file, withDataFirst(jpeg, 2));
+  expect(await readExif(file)).toEqual({ camera: 'Canon EOS R5' });
+});
+
+test('a JPEG longer than its first bytes is read from them', async () => {
+  const root = await fixture();
+  const file = path.join(root, 'large.jpg');
+  const noise = Buffer.from(
+    Array.from({ length: 400 * 400 * 3 }, (_unused, index) => (index * 7919) % 251),
+  );
+  await writeFile(
+    file,
+    await sharp(noise, { raw: { channels: 3, height: 400, width: 400 } })
+      .jpeg({ quality: 100 })
+      .withExif({ IFD0: { Make: 'Canon', Model: 'EOS R5' } })
+      .toBuffer(),
+  );
+  expect(await readExif(file)).toEqual({ camera: 'Canon EOS R5' });
+});

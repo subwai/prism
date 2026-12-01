@@ -1,4 +1,7 @@
+import { holdsJpegDetails } from '#jpeg-segments';
+import { mediaType } from '#kinds';
 import { ratingFrom, readRating, readsRatingWithExifr } from '#ratings';
+import { readFirstBytes } from '#read-first-bytes';
 import type { PhotoExif } from '@prism/shared';
 import exifr, { type Exifr } from 'exifr';
 
@@ -118,8 +121,14 @@ export function exifFrom(fields?: Fields): PhotoExif {
   ) as PhotoExif;
 }
 
-/** What exifr reads of the photo `file`; see `readExif`. */
-async function parseExif(file: string): Promise<PhotoExif> {
+/**
+ * How much of a JPEG is read at first. On a large library on a share, exifr read 64 KB and then
+ * 64 KB more of 396 photos in 400, and none needed more than 128 KB.
+ */
+const JPEG_START_BYTES = 128 * 1024;
+
+/** What exifr reads of the photo `file`, from its path or from bytes already read; see `readExif`. */
+async function parseExif(file: string | Buffer): Promise<PhotoExif> {
   // `exifr.parse` leaves the file open when a file fails to parse, and the background reads
   // go through every photo of a library, so the reader is closed here whatever happens. Its
   // types leave out the file it reads, and declare the class as an instance.
@@ -142,12 +151,28 @@ async function parseExif(file: string): Promise<PhotoExif> {
 }
 
 /**
+ * What exifr reads of the photo `file`. A JPEG's details are read from its first bytes, read with
+ * one call, when those hold every segment before its image data, as they do for almost every JPEG.
+ * Given the path, exifr opens the file, looks up its size, reads 64 KB, often 64 KB more, and
+ * waits for the file to close: five calls one after another, each a trip across a network share.
+ * Any other photo, and a JPEG whose details run past its first bytes, is read by exifr from its path.
+ */
+async function exifOf(file: string): Promise<PhotoExif> {
+  if (mediaType(file) !== 'image/jpeg') {
+    return parseExif(file);
+  }
+  const start = await readFirstBytes(file, JPEG_START_BYTES);
+  const holdsDetails = start.isWholeFile || holdsJpegDetails(start.bytes);
+  return parseExif(holdsDetails ? start.bytes : file);
+}
+
+/**
  * The EXIF details of the photo `file`, with the rating it keeps in XMP. A file the parser
  * cannot read, such as one in a format without EXIF, has none; a failure to read the file at
  * all rejects, so it is tried again later.
  */
 export async function readExif(file: string): Promise<PhotoExif> {
-  const exif = await parseExif(file);
+  const exif = await exifOf(file);
   if (readsRatingWithExifr(file)) {
     return exif;
   }
