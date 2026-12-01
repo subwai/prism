@@ -77,7 +77,8 @@ the same menu item becomes **Restart to Update**; either installs it right away.
 2. **Browse** in the grid, which shows the folder's own photos and subfolders, or press ⌘G to
    switch to the filmstrip, which also includes everything in its subfolders, and again for the
    reader, which shows the folder's photos one below the other: scroll through them, or turn a
-   page with Left and Right.
+   page with Left and Right. The status bar shows where the selected photo is, from the open
+   folder down; click a folder on that path to open it.
 3. **Preview** with Space to take a quick look at a photo or peek inside a folder, or with
    Shift-Space to see a folder's cover, and press **Enter** to open it.
 4. **Manage files** from the right-click menu: rename them, reveal them in Finder, File

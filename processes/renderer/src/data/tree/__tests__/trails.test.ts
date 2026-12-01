@@ -1,5 +1,5 @@
 import { createPendingEdits } from '#data/edits/pending-edits';
-import { folderAt, trailIn } from '#data/tree/trails';
+import { folderAt, trailBelow, trailIn } from '#data/tree/trails';
 import { EMPTY_TREE, type TreeState } from '#data/tree/tree-state';
 import type { PhotoEntry, PhotoRoot } from '@prism/shared';
 import { expect, test } from 'vitest';
@@ -88,4 +88,13 @@ test('a folder renamed here shows its new name in trails before the tree is read
     'Holidays',
     'Rome',
   ]);
+});
+
+test('the trail below an open folder is the way down to a folder inside it', () => {
+  expect(trailBelow([root, trips], [root, trips, rome, day])).toEqual([rome, day]);
+  expect(trailBelow([root], [root, trips])).toEqual([trips]);
+  expect(trailBelow([root, trips], [root, trips])).toEqual([]);
+  // Not inside it at all.
+  expect(trailBelow([root, trips, rome], [root, trips])).toEqual([]);
+  expect(trailBelow([root, folder('Other', '.')], [root, trips, rome])).toEqual([]);
 });

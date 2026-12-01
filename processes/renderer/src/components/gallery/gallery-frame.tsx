@@ -118,6 +118,7 @@ export function GalleryFrame({
         {children}
       </div>
       <GalleryStatus
+        trail={trail}
         pending={pending}
         mode={mode}
         state={state}
