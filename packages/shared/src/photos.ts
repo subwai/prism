@@ -4,7 +4,7 @@ import type { Rating } from '#ratings';
 import type { ScreenContents } from '#screen-contents';
 import type { ThumbnailResult, ThumbnailStillImage, ThumbnailUpdate } from '#thumbnails';
 import type { SerializedTreeListing } from '#tree-listing';
-import type { ViewFacets, ViewSpec, ViewState } from '#views';
+import type { ViewFacets, ViewPreferences, ViewSpec, ViewState } from '#views';
 
 /** A file or folder in the library, as the window shows it. */
 export interface PhotoEntry {
@@ -232,6 +232,10 @@ export interface PhotosAPI {
    * time the library opens. It names the `session`, as `rememberOpenedFolders` does.
    */
   rememberCurrentFolder: (session: string, folderId: string) => Promise<void>;
+  /** How folders were last viewed, in any library, if it remembers. */
+  viewPreferences: () => Promise<ViewPreferences | null>;
+  /** Remembers how folders are viewed, for whichever folder opens next, after a launch too. */
+  rememberViewPreferences: (preferences: ViewPreferences) => Promise<void>;
   /**
    * Whether the folder is there, as far as this session has read it, without its entries. The
    * worker reads the folder meanwhile, unless this session did.
@@ -276,25 +280,3 @@ export interface PhotosAPI {
    */
   rateEntry: (entryId: string, rating: Rating | null) => Promise<RateResult>;
 }
-
-/**
- * The channels on which the window asks the main process. For everything else about the open
- * library, the window asks the library's worker directly, over the message port that arrives on
- * `worker` when the library opens, with the ID of the library's session.
- */
-export const PHOTO_CHANNELS = {
-  backgroundWorkPaused: 'photos:background-work-paused',
-  closeFolder: 'photos:close-folder',
-  currentFolder: 'photos:current-folder',
-  getOriginalURL: 'photos:get-original-url',
-  isBackgroundWorkPaused: 'photos:is-background-work-paused',
-  openFolder: 'photos:open-folder',
-  openedFolders: 'photos:opened-folders',
-  pauseBackgroundWork: 'photos:pause-background-work',
-  rememberCurrentFolder: 'photos:remember-current-folder',
-  rememberOpenedFolders: 'photos:remember-opened-folders',
-  restoreFolder: 'photos:restore-folder',
-  showEntryMenu: 'photos:show-entry-menu',
-  upgrading: 'photos:upgrading',
-  worker: 'photos:worker',
-} as const;

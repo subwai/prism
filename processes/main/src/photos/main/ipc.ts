@@ -1,16 +1,11 @@
 import type { PhotoBackendClient } from '#photos/main/client';
 import { popUpEntryMenu } from '#photos/main/entry-menu';
 import { originalURL, registerMediaProtocol } from '#photos/main/media-protocol/media-protocol';
-import {
-  currentFolder,
-  rememberCurrentFolder,
-} from '#photos/main/remembered-folders/current-folder';
-import { lastFolder, rememberFolder } from '#photos/main/remembered-folders/last-folder';
-import {
-  openedFolders,
-  rememberOpenedFolders,
-} from '#photos/main/remembered-folders/opened-folders';
-import { perFolderFilesWritten } from '#photos/main/remembered-folders/per-folder-file';
+import { currentFolder, rememberCurrentFolder } from '#photos/main/remembered/current-folder';
+import { lastFolder, rememberFolder } from '#photos/main/remembered/last-folder';
+import { openedFolders, rememberOpenedFolders } from '#photos/main/remembered/opened-folders';
+import { rememberedFilesWritten } from '#photos/main/remembered/remembered-file';
+import { rememberViewPreferences, viewPreferences } from '#photos/main/remembered/view-preferences';
 import {
   closeAllSessions,
   closeSession,
@@ -23,7 +18,12 @@ import {
   sessionOf,
 } from '#photos/main/sessions';
 import { waitBeforeQuitting } from '#photos/main/wait-before-quitting';
-import { requireBoolean, requireOpenedFolders, requireString } from '#photos/validate';
+import {
+  isViewPreferences,
+  requireBoolean,
+  requireOpenedFolders,
+  requireString,
+} from '#photos/validate';
 import { isRendererURL } from '#renderer-url';
 import { type MenuPosition, PHOTO_CHANNELS, type PhotoRoot } from '@prism/shared';
 import {
@@ -173,6 +173,17 @@ export function registerPhotosAPI(): void {
       }
     },
   );
+  ipcMain.handle(PHOTO_CHANNELS.viewPreferences, (event) => {
+    ownerOf(event);
+    return viewPreferences();
+  });
+  ipcMain.handle(PHOTO_CHANNELS.rememberViewPreferences, async (event, preferences: unknown) => {
+    ownerOf(event);
+    if (!isViewPreferences(preferences)) {
+      throw new Error('Invalid view preferences.');
+    }
+    await rememberViewPreferences(preferences);
+  });
   ipcMain.handle(
     PHOTO_CHANNELS.showEntryMenu,
     (event, entryId: string, position?: MenuPosition) => {
@@ -223,7 +234,7 @@ export function registerPhotosAPI(): void {
   // Each worker saves its Trash runs' records and its tree's listing before it is stopped, in the
   // same wait.
   waitBeforeQuitting(app, {
-    pending: () => Promise.all([perFolderFilesWritten(), saveLibrariesBeforeQuitting()]),
+    pending: () => Promise.all([rememberedFilesWritten(), saveLibrariesBeforeQuitting()]),
     stop: closeAllSessions,
   });
 }

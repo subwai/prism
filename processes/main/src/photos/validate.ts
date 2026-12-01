@@ -8,6 +8,8 @@ import {
   SORT_ORDERS,
   type TrashChoices,
   VIEW_ENTRY_KINDS,
+  VIEW_MODES,
+  type ViewPreferences,
   type ViewSpec,
 } from '@prism/shared';
 import { realpath } from 'node:fs/promises';
@@ -30,6 +32,7 @@ import {
   record,
   safeInteger,
   safeParse,
+  strictObject,
   string,
   tuple,
 } from 'valibot';
@@ -149,6 +152,12 @@ const OPENED_FOLDER = tuple([ID, boolean()]);
 const OPENED_FOLDERS: GenericSchema<unknown, OpenedFolders> = pipe(
   array(OPENED_FOLDER),
   maxLength(MAX_OPENED_FOLDERS, `Remember at most ${MAX_OPENED_FOLDERS} folders.`),
+);
+
+/** How folders are viewed, with nothing else in it, as it is written to a file as it is. */
+const VIEW_PREFERENCES: GenericSchema<unknown, ViewPreferences> = strictObject(
+  { descending: FLAG, mode: picklist(VIEW_MODES, INVALID_VIEW), sort: picklist(SORT_ORDERS) },
+  INVALID_VIEW,
 );
 
 /** Folders the tree asks about at once, or none for every folder. */
@@ -275,6 +284,11 @@ export function requireFolderIds(value: unknown): asserts value is string[] {
 /** Whether `value`, say as a file kept it, is the folders the tree opened or closed by hand. */
 export function isOpenedFolders(value: unknown): value is OpenedFolders {
   return safeParse(OPENED_FOLDERS, value).success;
+}
+
+/** Whether `value`, as the window sent it or a file kept it, is how folders are viewed. */
+export function isViewPreferences(value: unknown): value is ViewPreferences {
+  return safeParse(VIEW_PREFERENCES, value).success;
 }
 
 /** Checks a range of a view's rows the window asks for, of at most `MAX_VIEW_ROWS`. */
