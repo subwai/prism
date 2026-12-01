@@ -140,11 +140,18 @@ export function scrollScroller(virtualizer: ListVirtualizer, full: number) {
   return { after: offsetOf(), before };
 }
 
+/** Where an item is to be scrolled to, and where the list is now, in the whole list. */
+interface ItemScroll {
+  index: number;
+  align: ScrollAlign;
+  offset: number;
+}
+
 /**
- * The offset into the whole list that shows the item at `index` as `align` says, or null if it
- * shows already, or is not laid out.
+ * The offset into the whole list that shows the item at `index` as `align` says, from where
+ * the list is at `offset`, or null if it shows already, or is not laid out.
  */
-export function offsetToShow(virtualizer: ListVirtualizer, index: number, align: ScrollAlign) {
+export function offsetToShow(virtualizer: ListVirtualizer, { index, align, offset }: ItemScroll) {
   // Asking for the total size lays the items out again first, if their sizes changed.
   const last = Math.max(0, virtualizer.getTotalSize() - scrollOf(virtualizer).viewport);
   const item = virtualizer.measurementsCache[index];
@@ -153,7 +160,6 @@ export function offsetToShow(virtualizer: ListVirtualizer, index: number, align:
   }
   const { count, paddingEnd, scrollPaddingStart } = virtualizer.options;
   const { viewport } = scrollOf(virtualizer);
-  const offset = virtualizer.scrollOffset ?? 0;
   const start = item.start - scrollPaddingStart;
   // The last item shows the padding after it too.
   const end = index === count - 1 ? item.end + paddingEnd : item.end;

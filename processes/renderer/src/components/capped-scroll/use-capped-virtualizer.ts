@@ -60,6 +60,30 @@ export function useCappedVirtualizer(options: CappedVirtualizerOptions) {
   // The item a smooth scroll under way heads for.
   const scrollingTo = useRef<number | null>(null);
 
+  /** Where the list is in the whole list, with the scroller at `shown`. */
+  const fullOffset = useCallback((instance: ListVirtualizer, shown: number) => {
+    const scroll = scrollOf(instance);
+    const last = written.current;
+    const kept = last && scroll.size < instance.getTotalSize() && last.shown === shown;
+    return kept ? last.full : scroll.toFull(shown);
+  }, []);
+
+  /**
+   * Where the list is now, in the whole list: read from the scroller, as the virtualizer hears
+   * of a scroll only at the next frame, and a key pressed before then would scroll from where
+   * the list was.
+   */
+  const offsetNow = useCallback(
+    (instance: ListVirtualizer) => {
+      const node = instance.scrollElement;
+      if (!node) {
+        return instance.scrollOffset ?? 0;
+      }
+      return fullOffset(instance, instance.options.horizontal ? node.scrollLeft : node.scrollTop);
+    },
+    [fullOffset],
+  );
+
   /** Scrolls the list to `full`, noting where that put the scroller. Returns whether it moved. */
   const moveTo = useCallback((instance: ListVirtualizer, full: number) => {
     const scrolled = scrollScroller(instance, full);
@@ -86,12 +110,9 @@ export function useCappedVirtualizer(options: CappedVirtualizerOptions) {
         }
       };
       reportOffset.current = report;
-      return observeElementOffset(instance, (offset, isScrolling) => {
-        const scroll = scrollOf(instance);
-        const last = written.current;
-        const kept = last && scroll.size < instance.getTotalSize() && last.shown === offset;
-        report(kept ? last.full : scroll.toFull(offset), isScrolling);
-      });
+      return observeElementOffset(instance, (offset, isScrolling) =>
+        report(fullOffset(instance, offset), isScrolling),
+      );
     },
     // The virtualizer scrolls by itself only to keep what is on screen in place as items above
     // it take their measured sizes. Every other scroll goes through this hook.
@@ -164,11 +185,11 @@ export function useCappedVirtualizer(options: CappedVirtualizerOptions) {
         return false;
       }
       stopSmoothScroll();
-      const from = virtualizer.scrollOffset ?? 0;
+      const from = offsetNow(virtualizer);
       jumpTo(Math.min(Math.max(0, from + distance), total - scroll.viewport), true);
       return true;
     },
-    [virtualizer, jumpTo, stopSmoothScroll],
+    [virtualizer, jumpTo, stopSmoothScroll, offsetNow],
   );
 
   /**
@@ -201,7 +222,8 @@ export function useCappedVirtualizer(options: CappedVirtualizerOptions) {
   const scrollToIndex = useCallback(
     (index: number, { align, smooth = false }: { align: ScrollAlign; smooth?: boolean }) => {
       stopSmoothScroll();
-      const target = offsetToShow(virtualizer, index, align);
+      const from = offsetNow(virtualizer);
+      const target = offsetToShow(virtualizer, { align, index, offset: from });
       if (target === null) {
         return;
       }
@@ -211,11 +233,10 @@ export function useCappedVirtualizer(options: CappedVirtualizerOptions) {
       }
       virtualizer.shouldAdjustScrollPositionOnItemSizeChange = () => false;
       scrollingTo.current = index;
-      const from = virtualizer.scrollOffset ?? 0;
       const start = performance.now();
       const frame = (now: number) => {
         const progress = Math.min(1, (now - start) / SMOOTH_SCROLL_MS);
-        const to = offsetToShow(virtualizer, index, align) ?? target;
+        const to = offsetToShow(virtualizer, { align, index, offset: from }) ?? target;
         jumpTo(from + (to - from) * easeOut(progress), progress < 1);
         if (progress === 1) {
           stopSmoothScroll();
@@ -225,7 +246,7 @@ export function useCappedVirtualizer(options: CappedVirtualizerOptions) {
       };
       smoothScroll.current = requestAnimationFrame(frame);
     },
-    [virtualizer, jumpTo, stopSmoothScroll],
+    [virtualizer, jumpTo, stopSmoothScroll, offsetNow],
   );
 
   /** The item a smooth scroll under way heads for, or null if none is. */
