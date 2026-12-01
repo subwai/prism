@@ -62,3 +62,29 @@ test('stops taking items once takeNext returns undefined, and waits for those ru
   expect(count).toBe(3);
   expect(finished).toBe(3);
 });
+
+test('waits for a takeNext that answers later, while the items running carry on', async () => {
+  const items = [1, 2, 3];
+  let running = 0;
+  let mostRunning = 0;
+  const finished: number[] = [];
+  await runAFewAtATime({
+    limit: 2,
+    run: async (item: number) => {
+      running += 1;
+      mostRunning = Math.max(mostRunning, running);
+      await new Promise((resolve) => {
+        setTimeout(resolve, 20);
+      });
+      running -= 1;
+      finished.push(item);
+    },
+    // Answers a moment later, as an ask of a database does.
+    takeNext: async () => {
+      await settle();
+      return items.shift() ?? null;
+    },
+  });
+  expect(finished).toEqual([1, 2, 3]);
+  expect(mostRunning).toBe(2);
+});

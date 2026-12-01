@@ -2,8 +2,9 @@ import { createShareCheck, Share } from '#photos/worker/disk/share/share';
 import { Scheduler } from '#photos/worker/scheduler/scheduler';
 import { DetailsReader } from '#photos/worker/views/details-reader';
 import type { Catalog, CatalogWrite, UnreadPhoto } from '@prism/catalog';
+import { execFileSync } from 'node:child_process';
 import { getEventListeners } from 'node:events';
-import { mkdir, mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,44 +12,76 @@ import { expect, onTestFinished, test } from 'vitest';
 
 /** A photo the catalog wants read, listed at this size and time. */
 function unread(id: string, entry = 1): UnreadPhoto {
-  return { entry, id, modifiedMs: 1000, size: 50 };
+  return { entry, id, inode: null, modifiedMs: 1000, size: 50 };
+}
+
+/** The IDs of the photos a write settles: their details stored, or marked unreadable. */
+function idsSettledBy(write: CatalogWrite): string[] {
+  switch (write.kind) {
+    case 'storeDetails': {
+      return write.details.map(({ id }) => id);
+    }
+    case 'markUnreadable': {
+      return write.files.map(({ id }) => id);
+    }
+    default: {
+      return [];
+    }
+  }
 }
 
 /**
- * A details reader of the library at `root`, over a catalog that wants `photos` read once, then
- * nothing, which notes what it is sent.
+ * A details reader of the library at `root`, over a catalog that lists `photos` as unread until
+ * the reader stores them, marks them unreadable or skips them, and notes what it is sent.
  */
 function detailsReader(root = '/nowhere', photos = [unread('a.jpg')]) {
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
-  let asked = 0;
   const written: CatalogWrite[] = [];
   const skipped: number[][] = [];
+  const settled = new Set<number>();
+  const settle = (ids: string[]) => {
+    for (const photo of photos.filter(({ id }) => ids.includes(id))) {
+      settled.add(photo.entry);
+    }
+  };
   const catalog = {
     call(method: string, ...args: unknown[]) {
-      asked += method === 'photosToRead' ? 1 : 0;
-      if (method === 'skip') {
-        skipped.push(args[0] as number[]);
+      switch (method) {
+        case 'photosToRead': {
+          const limit = args[0] as number;
+          return Promise.resolve(photos.filter(({ entry }) => !settled.has(entry)).slice(0, limit));
+        }
+        case 'reuseDetails': {
+          return Promise.resolve((args[0] as { id: string }[]).map(({ id }) => id));
+        }
+        case 'skip': {
+          skipped.push(args[0] as number[]);
+          for (const entry of args[0] as number[]) {
+            settled.add(entry);
+          }
+          return Promise.resolve();
+        }
+        default: {
+          return Promise.resolve();
+        }
       }
-      if (method === 'reuseDetails') {
-        return Promise.resolve((args[0] as { id: string }[]).map(({ id }) => id));
-      }
-      return Promise.resolve(method === 'photosToRead' && asked === 1 ? photos : []);
     },
     write(write: CatalogWrite) {
       written.push(write);
+      settle(idsSettledBy(write));
     },
   } as unknown as Catalog;
   const scheduler = new Scheduler(controller.signal);
   const share = new Share(createShareCheck(root));
   const reader = new DetailsReader({ catalog, root, scheduler, share, signal: controller.signal });
   reader.start();
-  /** Waits for the details reader to have asked for photos again, having done with the first. */
+  /** Waits for every photo to be stored, marked unreadable or skipped. */
   const done = async () => {
-    await expect.poll(() => asked, { timeout: 5000 }).toBeGreaterThan(1);
+    await expect.poll(() => settled.size, { timeout: 5000 }).toBe(photos.length);
     return { skipped, written };
   };
-  return { controller, done, reader, scheduler };
+  return { controller, done, reader, scheduler, written };
 }
 
 async function library() {
@@ -57,21 +90,18 @@ async function library() {
   return root;
 }
 
-test('photos whose files cannot be read are kept as unreadable, at the file as it failed', async () => {
+test('photos whose files cannot be read are kept as unreadable, at the file as listed', async () => {
   const root = await library();
   // Looked at, but not read, as a folder named like a photo.
   await mkdir(path.join(root, 'folder.jpg'));
-  const looked = await stat(path.join(root, 'folder.jpg'));
   const { done } = detailsReader(root, [unread('gone.jpg', 1), unread('folder.jpg', 2)]);
   const { skipped, written } = await done();
   expect(skipped).toEqual([]);
   const marked = written.flatMap((write) => (write.kind === 'markUnreadable' ? write.files : []));
   expect(marked).toHaveLength(2);
-  // Gone, it is kept as listed; there, at the size and time it was looked at with.
-  expect(marked).toContainEqual(expect.objectContaining({ id: 'gone.jpg', modifiedMs: 1000 }));
-  expect(marked).toContainEqual(
-    expect.objectContaining({ id: 'folder.jpg', modifiedMs: looked.mtimeMs, size: looked.size }),
-  );
+  // At the size and time the catalog lists, which are what it stores them against.
+  expect(marked).toContainEqual({ id: 'gone.jpg', modifiedMs: 1000, size: 50 });
+  expect(marked).toContainEqual({ id: 'folder.jpg', modifiedMs: 1000, size: 50 });
 });
 
 test('photos of a library whose folder cannot be reached are only skipped for now', async () => {
@@ -79,6 +109,46 @@ test('photos of a library whose folder cannot be reached are only skipped for no
   const { skipped, written } = await done();
   expect(written.some((write) => write.kind === 'markUnreadable')).toBe(false);
   expect(skipped).toEqual([[1]]);
+});
+
+// Windows keeps its named pipes apart from the file system.
+test.skipIf(process.platform === 'win32')('a photo slow to read holds up only itself', async () => {
+  const root = await library();
+  // A named pipe, which no read gets past until something writes to it, as a share's stalled file.
+  const slow = path.join(root, 'slow.jpg');
+  execFileSync('mkfifo', [slow]);
+  // Opening the pipe to read and write, then closing it, lets its read through. That open never
+  // waits, so it is also done however the test ends, leaving no read waiting on the pipe.
+  const letThrough = async () => {
+    await (await open(slow, 'r+')).close();
+  };
+  onTestFinished(letThrough);
+  await writeFile(path.join(root, 'a.jpg'), 'not a photo');
+  await writeFile(path.join(root, 'b.jpg'), 'not a photo');
+  const photos = [unread('slow.jpg', 1), unread('a.jpg', 2), unread('b.jpg', 3)];
+  const { done, written } = detailsReader(root, photos);
+  const settledIds = () => written.flatMap((write) => idsSettledBy(write));
+  await expect
+    .poll(settledIds, { timeout: 5000 })
+    .toEqual(expect.arrayContaining(['a.jpg', 'b.jpg']));
+  expect(settledIds()).not.toContain('slow.jpg');
+
+  await letThrough();
+  await done();
+  expect(settledIds().toSorted()).toEqual(['a.jpg', 'b.jpg', 'slow.jpg']);
+});
+
+test('a photo being read is not read again while the catalog still lists it', async () => {
+  const root = await library();
+  const ids = Array.from({ length: 100 }, (_unused, index) => `${index}.jpg`);
+  await Promise.all(ids.map((id) => writeFile(path.join(root, id), 'not a photo')));
+  const { done } = detailsReader(
+    root,
+    ids.map((id, index) => unread(id, index + 1)),
+  );
+  const { written } = await done();
+  const stored = written.flatMap((write) => idsSettledBy(write));
+  expect(stored.toSorted()).toEqual(ids.toSorted());
 });
 
 test('waiting for thumbnails to make way leaves no listeners behind', async () => {

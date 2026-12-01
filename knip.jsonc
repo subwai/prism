@@ -1,5 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
+  // A test of the photo worker makes a named pipe with the system's own `mkfifo`.
+  "ignoreBinaries": ["mkfifo"],
   "workspaces": {
     ".": {
       // electron-builder ships the root package's dependencies with the app, and the bundled main
