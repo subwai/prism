@@ -379,25 +379,40 @@ The tree, grid, filmstrip, and reader are virtualized.
   offset so the card in the middle stays there, or the strip stays at whichever end it was
   scrolled to, since a fixed offset would land somewhere else in the list at the new size.
 
-Chromium stops an element growing at 16,777,216 px, short of a whole-library filmstrip or a grid
-of a big enough folder, and TanStack Virtual has no answer for it yet (TanStack/virtual#616). So
-the grid's and filmstrip's scroller is capped at 15,000,000 px, and an offset into it maps onto
-the whole list in proportion, with both ends exact, as react-virtualized does. The mapping lives
-in one module named for the scroll cap.
+Chromium stops an element growing at 16,777,216 px, short of a whole-library filmstrip, a grid
+of a big enough folder, or a reader of a few thousand pages, and TanStack Virtual has no answer
+for it yet (TanStack/virtual#616). So the grid's, the filmstrip's and the reader's scrollers are
+capped at 15,000,000 px, and an offset into one maps onto the whole list in proportion, with both
+ends exact, as react-virtualized does. All three use one hook that wraps the virtualizer for it,
+in the components' capped-scroll folder, beside the mapping itself.
 
-The virtualizer keeps to offsets into the whole list. The grid's layout hook gives it an
-`observeElementOffset` and `scrollToFn` that map to and from the scroller's, places each row less
-how far the scroller is short of the whole list, and scrolls to a row itself, since
-`scrollToIndex` stops at the scroller's end. A list that fits keeps its offsets as they are; one
-over the cap moves by more than a pixel for each pixel the scrollbar is dragged, and keeps its
-place in the whole list as it grows or shrinks.
+The virtualizer keeps to offsets into the whole list. The hook gives it an `observeElementOffset`
+and `scrollToFn` that map to and from the scroller's, and draws each item less how far the
+scroller is short of the whole list. A list that fits keeps its offsets as they are; one over the
+cap moves by more than a pixel for each pixel the scrollbar is dragged, and keeps its place in the
+whole list as it grows or shrinks.
 
-A wheel or trackpad scrolls a list over the cap by its own pixels instead. The layout hook takes
-the wheel event, moves the virtualizer's offset by the event's distance along the list (the grid
-down, the filmstrip across), scrolls the scroller to where that falls in it, and tells the
-virtualizer the offset at once. A move smaller than one of the scroller's pixels scrolls nothing,
-so the virtualizer keeps that offset for as long as the scroller stays on the pixel the wheel left
-it at. The browser still scrolls a list that fits.
+The virtualizer's own `scrollToIndex` and `scrollBy` stop at the scroller's end, so the hook
+scrolls a list itself:
+
+- **By its own pixels.** A wheel or trackpad, and in the reader the arrow keys, Page Up, Page Down
+  and Space, move a list over the cap by their own distance: the hook moves the virtualizer's
+  offset, scrolls the scroller to where that falls in it, and tells the virtualizer at once. A
+  move smaller than one of the scroller's pixels scrolls nothing, so the virtualizer keeps that
+  offset for as long as the scroller stays on the pixel it was left at. The browser still scrolls
+  a list that fits.
+- **To an item.** Selecting a card scrolls it into view, and turning a page scrolls it to the
+  top, smoothly, heading each frame for where the page is now, so it lands on it as pages above
+  take their sizes on the way. The virtualizer's own corrections for those sizes wait while it
+  does, or they would count twice.
+- **Never said to be scrolling.** The hook tells the virtualizer a list over the cap is at rest:
+  while scrolling, the virtualizer takes an offset past the scroller's end for a bounce past it
+  and holds back its corrections, which then landed on top of a page turn. So the hook draws the
+  list again itself as its offset changes, and the reader asks the hook, not the virtualizer,
+  which page a turn still heads for.
+
+The reader lays out no pages until it has a width: pages of no height all fit on screen, and a
+reader of a whole library rendered every one of its pages at once.
 
 A gallery's loader waits up to 100 ms for its view's first page and the cached thumbnails it opens
 with; the rest appear as the worker makes them.

@@ -1,66 +1,26 @@
+import { type ListVirtualizer, scrollOf } from '#components/capped-scroll/capped-scroll';
 import { QueryValue } from '#components/query-value';
 import { Unavailable } from '#components/viewer/unavailable';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
 import { cn } from '@prism/design-system';
 import type { PhotoEntry } from '@prism/shared';
-import { elementScroll, type Virtualizer, type VirtualizerOptions } from '@tanstack/react-virtual';
 import { useState } from 'react';
 
 // A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
 // stays light.
-
-/** How long turning a page scrolls for: brisker than Chromium's own smooth scrolling. */
-const TURN_MS = 250;
-
-/** The frame each reader is waiting on while it turns a page. */
-const turns = new WeakMap<Element, number>();
-
-/**
- * Scrolls smoothly on a short ease-out curve of its own, as the virtualizer's smooth scrolling
- * example does, since `scrollTo` has no say over how long its own animation takes. Scrolling
- * that is not smooth goes straight there.
- */
-export const scrollPages: VirtualizerOptions<HTMLElement, Element>['scrollToFn'] = (
-  offset,
-  options,
-  instance,
-) => {
-  const element = instance.scrollElement;
-  if (!element) {
-    return;
-  }
-  cancelAnimationFrame(turns.get(element) ?? 0);
-  if (options.behavior !== 'smooth') {
-    elementScroll(offset, options, instance);
-    return;
-  }
-  const from = element.scrollTop;
-  const to = offset + (options.adjustments ?? 0);
-  const start = performance.now();
-  function frame(now: number) {
-    if (!element) {
-      return;
-    }
-    const progress = Math.min(1, (now - start) / TURN_MS);
-    element.scrollTop = from + (to - from) * (1 - (1 - progress) ** 3);
-    if (progress < 1) {
-      turns.set(element, requestAnimationFrame(frame));
-    }
-  }
-  turns.set(element, requestAnimationFrame(frame));
-};
 
 /**
  * The page at the top of the reader, or the last once it has scrolled to the end. Unscrolled,
  * the first is at the top, however tall the pages are: before they have heights they all fit,
  * which would otherwise count as the end.
  */
-export function pageAt(virtualizer: Virtualizer<HTMLElement, Element>) {
+export function pageAt(virtualizer: ListVirtualizer) {
   const offset = virtualizer.scrollOffset ?? 0;
   if (offset === 0) {
     return 0;
   }
-  if (virtualizer.isAtEnd(1)) {
+  // At the end of the whole list, which a capped scroller is shorter than.
+  if (offset >= virtualizer.getTotalSize() - scrollOf(virtualizer).viewport - 1) {
     return virtualizer.options.count - 1;
   }
   return virtualizer.getVirtualItemForOffset(offset + 1)?.index ?? 0;

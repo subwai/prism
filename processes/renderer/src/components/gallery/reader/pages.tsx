@@ -1,6 +1,8 @@
+import { keyDistance, type ListVirtualizer } from '#components/capped-scroll/capped-scroll';
+import { useCappedVirtualizer } from '#components/capped-scroll/use-capped-virtualizer';
 import { useEntryMenu, useEntryMenuBelow, useRenameEntry } from '#components/entry-menu';
 import { pageToTurnTo } from '#components/gallery/reader/page-turns';
-import { Page, pageAt, scrollPages } from '#components/gallery/reader/reader-page';
+import { Page, pageAt } from '#components/gallery/reader/reader-page';
 import { useFullScreen } from '#components/viewer/use-full-screen';
 import { useIdlePointer } from '#components/viewer/use-idle-pointer';
 import { useSlideshowTimer } from '#components/viewer/use-slideshow-timer';
@@ -11,7 +13,6 @@ import { useViewEntries, useViewState } from '#hooks/use-view';
 import { useViewParams } from '#hooks/use-view-params';
 import { useCommands } from '#keyboard/commands';
 import { FloatingControls, mergeRefs, Placeholder } from '@prism/design-system';
-import { useVirtualizer, type Virtualizer } from '@tanstack/react-virtual';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
@@ -24,12 +25,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
  *
  * While turning, the virtualizer ignores pages resizing far from the one it turns to,
  * and their observer does not report them again, so they would keep their estimated
- * height and leave a gap. Sizing the rendered pages whenever scrolling rests catches
- * them up. `measureElement` would skip them too for as long as the virtualizer counts
- * its smooth scroll as under way, which on a slow machine outlasts the scroll events,
- * so they are sized directly.
+ * height and leave a gap. Sizing the rendered pages directly whenever scrolling rests
+ * catches them up.
  */
-function resizeRenderedPages(instance: Virtualizer<HTMLElement, Element>) {
+function resizeRenderedPages(instance: ListVirtualizer) {
   for (const node of instance.elementsCache.values()) {
     if (node.isConnected) {
       instance.resizeItem(
@@ -65,24 +64,23 @@ export function Pages({
   const scroller = useRef<HTMLElement | null>(null);
   const [available, setAvailable] = useState(0);
   const column = Math.min(width, available);
-  // A page turned to while the last turn still scrolls, so quick presses each turn one more.
-  const turning = useRef<number | null>(null);
   const { count } = useViewState(view);
-  const virtualizer = useVirtualizer({
-    count,
-    // As tall as `--aspect-page` until measured.
-    estimateSize: () => column * Math.SQRT2,
-    getScrollElement: () => scroller.current,
-    onChange(instance) {
-      if (!instance.isScrolling) {
-        turning.current = null;
-        resizeRenderedPages(instance);
-      }
-      onPage(pageAt(instance));
-    },
-    overscan: 2,
-    scrollToFn: scrollPages,
-  });
+  const { virtualizer, measure, scrollBy, scrollToIndex, scrollingTo, shift, size, wheel } =
+    useCappedVirtualizer({
+      // None until the column has a width: pages of no height would all fit on screen, and a
+      // reader of a whole library would render every one of its million pages at once.
+      count: column > 0 ? count : 0,
+      // As tall as `--aspect-page` until measured.
+      estimateSize: () => column * Math.SQRT2,
+      getScrollElement: () => scroller.current,
+      onChange(instance) {
+        if (!instance.isScrolling) {
+          resizeRenderedPages(instance);
+        }
+        onPage(pageAt(instance));
+      },
+      overscan: 2,
+    });
   const page = pageAt(virtualizer);
   const items = virtualizer.getVirtualItems();
   const at = useViewEntries(
@@ -111,10 +109,11 @@ export function Pages({
   // scrolling, as when the window settles its width mid-turn; the page being turned to goes to
   // the top instead, or the turn would be lost.
   useEffect(() => {
-    const top = turning.current ?? pageAt(virtualizer);
-    virtualizer.measure();
-    virtualizer.scrollToIndex(top, { align: 'start' });
-  }, [virtualizer, column]);
+    const top = scrollingTo() ?? pageAt(virtualizer);
+    measure();
+    scrollToIndex(top, { align: 'start' });
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new width is what makes them stale.
+  }, [virtualizer, measure, scrollToIndex, scrollingTo, column]);
   function turn(direction: 1 | -1) {
     const scrollOffset = virtualizer.scrollOffset ?? 0;
     const next = pageToTurnTo({
@@ -122,13 +121,28 @@ export function Pages({
       direction,
       pageAtTop: virtualizer.getVirtualItemForOffset(scrollOffset + 1),
       scrollOffset,
-      turningTo: turning.current,
+      // Quick presses each turn one more, from the page the last turn still heads for.
+      turningTo: scrollingTo(),
     });
-    turning.current = next;
-    virtualizer.scrollToIndex(next, {
+    scrollToIndex(next, {
       align: 'start',
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+      smooth: !matchMedia('(prefers-reduced-motion: reduce)').matches,
     });
+  }
+  // The keys that scroll by a distance move a list over the cap by its own pixels, as the
+  // browser moves one that fits, rather than by as many more as its scroller is short.
+  function scrollWithKey(event: React.KeyboardEvent) {
+    const distance = keyDistance(event.nativeEvent, virtualizer.scrollRect?.height ?? 0);
+    if (
+      distance !== null &&
+      !event.defaultPrevented &&
+      !event.altKey &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      scrollBy(distance)
+    ) {
+      event.preventDefault();
+    }
   }
   const { slideshow, setSlideshow } = useViewParams();
   const playing = slideshow && count > 1;
@@ -175,6 +189,7 @@ export function Pages({
     () => mergeRefs(fullScreenRef, idleRef, commands),
     [fullScreenRef, idleRef, commands],
   );
+  const scrollerRef = useMemo(() => mergeRefs(attach, wheel), [attach, wheel]);
   // While focus is inside, turning pages is announced, since nothing focused moves to say so.
   const [focused, setFocused] = useState(false);
   return (
@@ -196,12 +211,13 @@ export function Pages({
           viewer does. */}
       {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
       <section
-        ref={attach}
+        ref={scrollerRef}
         className="relative min-h-0 flex-1 scrollbar-gutter-stable overflow-auto focus-visible:outline-none"
         aria-label="Pages"
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
         onDoubleClick={fullScreenPages}
+        onKeyDown={scrollWithKey}
       >
         <ViewerAnnouncement
           focused={focused}
@@ -210,7 +226,7 @@ export function Pages({
           index={page}
           count={count}
         />
-        <div className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+        <div className="relative w-full" style={{ height: size }}>
           {items.map((item) => {
             const entry = at(item.index);
             return (
@@ -220,7 +236,7 @@ export function Pages({
                 ref={virtualizer.measureElement}
                 data-index={item.index}
                 className="absolute top-0 left-0 w-full"
-                style={{ transform: `translateY(${item.start}px)` }}
+                style={{ transform: `translateY(${item.start - shift}px)` }}
                 onContextMenu={(event) => entry && showEntryMenu(event, entry)}
               >
                 <div className="mx-auto" style={{ maxWidth: width }}>
