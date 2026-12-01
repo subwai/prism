@@ -131,7 +131,7 @@ test('finds an entry renamed in this window under its new name', async () => {
     entry: renamed,
     kind: 'renamed',
   });
-  await library.rename(beach.id, 'shore.jpg');
+  await library.rename(beach, 'shore.jpg');
   api.viewIndexOf.mockImplementation((_viewId, _version, id) =>
     Promise.resolve(id === 'shore.jpg' ? 0 : -1),
   );
@@ -179,14 +179,14 @@ test('a rename settles once what is on screen shows the new name', async () => {
     entry: renamed,
     kind: 'renamed',
   });
-  await library.rename(photo.id, 'shore.jpg');
+  await library.rename(photo, 'shore.jpg');
   expect(observer.getCurrentResult().data).toEqual(renamed);
   stop();
 });
 
 test('a failed rename changes nothing', async () => {
   const { library } = fixture();
-  await expect(library.rename(photo.id, 'taken.jpg')).resolves.toEqual({
+  await expect(library.rename(photo, 'taken.jpg')).resolves.toEqual({
     error: 'Not renamed.',
     kind: 'failed',
   });

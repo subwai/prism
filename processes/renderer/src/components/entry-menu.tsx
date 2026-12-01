@@ -49,13 +49,7 @@ export function EntryMenu({ children }: { children: ReactNode }) {
   const library = useLibrary();
   // Keyed per rename, so each one starts with a fresh form.
   const [renaming, setRenaming] = useState<{ entry: PhotoEntry; key: number } | null>(null);
-  // The entries renames were sent for, by ID, to ask again for any that fails.
-  const [sent, setSent] = useState<ReadonlyMap<string, PhotoEntry>>(new Map());
   const { failures } = usePendingEdits();
-  const send = (entry: PhotoEntry) => {
-    setSent((previous) => new Map([...previous, [entry.id, entry]]));
-    setRenaming(null);
-  };
   const rename = (entry: PhotoEntry) => {
     // The open folder itself is renamed from its parent instead, as its menu says.
     if (entry.id !== library.root.id) {
@@ -94,24 +88,21 @@ export function EntryMenu({ children }: { children: ReactNode }) {
         <RenameDialog
           key={renaming.key}
           entry={renaming.entry}
-          onSent={() => send(renaming.entry)}
+          onSent={() => setRenaming(null)}
           onClose={() => setRenaming(null)}
         />
       )}
       {/* Each rename that failed says why, even if another was started meanwhile. */}
-      {[...failures].map(([id, failure]) => {
-        const entry = sent.get(id);
-        const seen = () => library.edits.dismiss(id);
+      {[...failures].map(([edit, failure]) => {
+        const seen = () => library.edits.dismiss(edit);
         return (
-          entry && (
-            <RenameDialog
-              key={`failed:${id}`}
-              entry={entry}
-              failure={failure}
-              onSent={seen}
-              onClose={seen}
-            />
-          )
+          <RenameDialog
+            key={`failed:${edit}`}
+            entry={failure.entry}
+            failure={failure}
+            onSent={seen}
+            onClose={seen}
+          />
         );
       })}
     </EntryMenuContext>

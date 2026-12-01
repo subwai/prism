@@ -1,4 +1,4 @@
-import { createPendingEdits } from '#data/edits/pending-edits';
+import { createPendingEdits, type RenamedEntry } from '#data/edits/pending-edits';
 import { movedId } from '#data/edits/renames';
 import { MediaCache } from '#data/media/media-cache';
 import { createQueryClient, fetchLatest, isQueryAbout } from '#data/session/queries';
@@ -251,15 +251,15 @@ export class LibrarySession {
    * Renames an entry, which shows at once as a pending edit, until the folders on screen and
    * the tree, read again from the catalog, show it under its new name. `lost` is true if the
    * open view must be read again, as its folder or one holding it was renamed; the edits'
-   * renames then lead to it. A failure stays in the edits' `failures` until seen, whatever
-   * shows meanwhile.
+   * renames then lead to it. A failure stays in the edits' `failures` until seen, with `entry`
+   * as it showed when asked, whatever shows meanwhile.
    */
-  rename(entryId: string, name: string) {
-    const id = this.edits.currentIdOf(entryId);
+  rename(entry: RenamedEntry, name: string) {
+    const id = this.edits.currentIdOf(entry.id);
     return this.edits.run(id, 'name', name, async (edit) => {
       const result = await this.api.renameEntry(id, name);
       if (result.kind === 'failed') {
-        this.edits.failed(entryId, name, result.error);
+        this.edits.failed(edit, { entry, error: result.error, name });
         return result;
       }
       this.media.forgetContents(findStaleEntryIds(result.changes));
