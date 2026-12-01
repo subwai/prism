@@ -13,4 +13,17 @@ describe('view mode', () => {
     await toggle();
     await page.getByRole('listbox', { name: 'Folder contents' }).waitFor();
   });
+
+  // A native menu item, which only the real app has.
+  test('the View menu includes subfolders, and leaves them out again', async ({ app, page }) => {
+    await openFolder(page);
+    const toggle = () => clickMenuItem(app, 'toggle-depth');
+    const deep = page.getByRole('button', { name: 'Include subfolders' });
+    await expect(toggle()).resolves.toBe(
+      process.platform === 'darwin' ? 'Cmd+Shift+G' : 'Ctrl+Shift+G',
+    );
+    await expect.poll(() => deep.getAttribute('aria-pressed')).toBe('true');
+    await toggle();
+    await expect.poll(() => deep.getAttribute('aria-pressed')).toBe('false');
+  });
 });

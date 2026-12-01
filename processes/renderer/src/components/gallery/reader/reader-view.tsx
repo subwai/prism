@@ -5,9 +5,9 @@ import { useViewEntries, useViewState } from '#hooks/use-view';
 import { useState } from 'react';
 
 /**
- * A folder's photos, not its videos or what is in its folders, one below the other to read
- * through as a comic or a scanned book, with no selection: the status bar names the page at
- * the top.
+ * A folder's photos, or with subfolders included every photo inside it, but no videos, one
+ * below the other to read through as a comic or a scanned book, with no selection: the status
+ * bar names the page at the top.
  */
 export function ReaderView({ data }: { data: GalleryData }) {
   const { view } = data;

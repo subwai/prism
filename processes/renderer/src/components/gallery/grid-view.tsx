@@ -13,8 +13,8 @@ import type { PhotoEntry } from '@prism/shared';
 import { useState } from 'react';
 
 /**
- * A folder's photos, videos and subfolders as a grid. Photos and folders open as previews, and
- * so do folders' covers.
+ * A folder's photos, videos and subfolders as a grid, or with subfolders included, every photo
+ * and video inside it. Photos and folders open as previews, and so do folders' covers.
  */
 export function GridView({ data }: { data: GalleryData }) {
   const library = useLibrary();

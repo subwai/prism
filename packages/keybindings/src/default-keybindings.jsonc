@@ -13,6 +13,7 @@
   { "key": "cmd+]", "command": "forward" },
   { "key": "cmd+up", "command": "up" },
   { "key": "cmd+g", "command": "toggleView" },
+  { "key": "cmd+shift+g", "command": "toggleDepth" },
   { "key": "cmd+shift+f", "command": "fullScreen" },
 
   // Bare keys get around: Space previews, Left and Right browse and Enter opens. Shift with

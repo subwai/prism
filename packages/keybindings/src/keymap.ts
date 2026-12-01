@@ -39,6 +39,8 @@ export const COMMANDS = {
   seekForward: 'Skip the video forward 5 seconds',
   selectAll: 'Select every row the plan to move to the Trash shows',
   slideshow: 'Start or stop the slideshow',
+  toggleDepth:
+    "Switch between the current folder's own photos and videos, and every one inside it, however deep",
   toggleView: 'Switch to the next view: the grid, the filmstrip or the reader',
   trash: 'Trash the selected rows of the plan to move to the Trash',
   undo: 'Put back what the last move to the Trash moved',

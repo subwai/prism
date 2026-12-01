@@ -21,7 +21,8 @@ Point Prism at a folder and browse it straight from disk: no importing, no libra
 nothing uploaded anywhere.
 
 - 🗂️ **Your folders, as they are.** A sidebar of folders with covers, a grid of what's inside,
-  a filmstrip that runs through every subfolder too, and a reader for comics and scanned books.
+  a filmstrip, and a reader for comics and scanned books, each of one folder or of everything in
+  its subfolders too.
 - 🎞️ **Photos and videos.** Common photo formats, iPhone HEIC photos included, and videos
   side by side, with playback built in.
 - ⚡ **Quick with big folders.** Thumbnails are made on demand and kept, and Prism remembers
@@ -75,10 +76,11 @@ the same menu item becomes **Restart to Update**; either installs it right away.
    it, with the thumbnails it made before, and the status bar says **Share offline**; it catches
    up within seconds of the share coming back.
 2. **Browse** in the grid, which shows the folder's own photos and subfolders, or press ⌘G to
-   switch to the filmstrip, which also includes everything in its subfolders, and again for the
-   reader, which shows the folder's photos one below the other: scroll through them, or turn a
-   page with Left and Right. The status bar shows where the selected photo is, from the open
-   folder down; click a folder on that path to open it.
+   switch to the filmstrip, and again for the reader, which shows the folder's photos one below
+   the other: scroll through them, or turn a page with Left and Right. **Include subfolders** in
+   the toolbar, or ⇧⌘G, shows every photo and video inside the folder, however deep, in any of
+   them; **This folder only** goes back. The status bar shows where the selected photo is, from
+   the open folder down; click a folder on that path to open it.
 3. **Preview** with Space to take a quick look at a photo or peek inside a folder, or with
    Shift-Space to see a folder's cover, and press **Enter** to open it.
 4. **Manage files** from the right-click menu: rename them, reveal them in Finder, File

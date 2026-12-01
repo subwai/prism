@@ -16,7 +16,9 @@ test('lists sort naturally by name, folders first, leaving the source as it was'
 });
 
 test('each mode shows what it shows of the folder, as the URL sorts and filters it', () => {
-  const params = new URLSearchParams('sort=taken&order=desc&q=beach&camera=Canon&suggest=1');
+  const params = new URLSearchParams(
+    'depth=deep&sort=taken&order=desc&q=beach&camera=Canon&suggest=1',
+  );
   expect(viewSpec(params, 'filmstrip', 'Trips')).toEqual({
     descending: true,
     directoryId: 'Trips',

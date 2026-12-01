@@ -1,6 +1,7 @@
 import type { SortOrder } from '#data/entries';
 import { FILTER_FIELDS, type PhotoFilter, photoFilter, SUGGESTING } from '#data/filters';
-import { sortOrder } from '#data/urls';
+import { sortOrder, viewDepth } from '#data/urls';
+import type { ViewDepth } from '@prism/shared';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 /** The search parameter that holds what the view is filtered to. */
@@ -100,6 +101,8 @@ export function useViewParams() {
     },
     /** The folder whose cover the preview shows, if it shows one. */
     cover,
+    /** How deep the view looks into its folder. */
+    depth: viewDepth(params),
     descending: params.get('order') === 'desc',
     /** What the view is filtered to. */
     filter: photoFilter(params),
@@ -119,6 +122,8 @@ export function useViewParams() {
     params,
     preview,
     search: params.get(SEARCH) ?? '',
+    /** Shows what is in the folder itself, or with `deep`, every photo and video inside it. */
+    setDepth: (depth: ViewDepth) => update({ depth: depth === 'deep' ? 'deep' : null }),
     /** Filters the view to the photos `filter` lets through. */
     setFilter: (filter: PhotoFilter) =>
       update(Object.fromEntries(FILTER_FIELDS.map((field) => [field, filter[field]]))),
@@ -137,6 +142,8 @@ export function useViewParams() {
     },
     /** Whether the search field is in use, so it suggests filters. */
     suggesting: params.has(SUGGESTING),
+    /** Switches between what is in the folder itself and everything inside it. */
+    toggleDepth: () => update({ depth: viewDepth(params) === 'deep' ? null : 'deep' }),
     toggleOrder: () => update({ order: params.get('order') === 'desc' ? 'asc' : 'desc' }),
     /** Whether the plan to move the view's matches to the Trash is open. */
     trash,

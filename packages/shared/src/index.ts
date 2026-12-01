@@ -100,6 +100,7 @@ export {
   needsExif,
   isTrashPlanView,
   SORT_ORDERS,
+  VIEW_DEPTHS,
   VIEW_ENTRY_KINDS,
   VIEW_MODES,
 } from '#views';
@@ -108,6 +109,7 @@ export type {
   FilterField,
   PhotoFilter,
   SortOrder,
+  ViewDepth,
   ViewFacets,
   ViewEntryKinds,
   ViewMode,

@@ -32,17 +32,17 @@ async function readJSON(file: string): Promise<unknown> {
 }
 
 /**
- * One value the app remembers, in `name` in the user data folder. What it read is checked with
- * `check`, as the file may hold anything; losing it only starts over from the defaults.
+ * One value the app remembers, in `name` in the user data folder. What it read goes through
+ * `parse`, which returns it as this version keeps it, or nothing, as the file may hold anything;
+ * losing it only starts over from the defaults.
  */
-export function rememberedFile<Value>(name: string, check: (value: unknown) => value is Value) {
+export function rememberedFile<Value>(name: string, parse: (value: unknown) => Value | undefined) {
   const file = () => userDataFile(name);
   return {
     /** What was remembered, if anything. */
     async read(): Promise<Value | undefined> {
       await writes.done();
-      const value = await readJSON(file());
-      return check(value) ? value : undefined;
+      return parse(await readJSON(file()));
     },
     /** Remembers `value` for the next launch. */
     write(value: Value): Promise<void> {

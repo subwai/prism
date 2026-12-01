@@ -1,10 +1,17 @@
 import type { SortOrder, ViewMode } from '#data/entries';
 import { photoFilter, SUGGESTING } from '#data/filters';
-import { emptyFilter, SORT_ORDERS, type ViewEntryKinds, type ViewSpec } from '@prism/shared';
+import {
+  emptyFilter,
+  SORT_ORDERS,
+  type ViewDepth,
+  type ViewEntryKinds,
+  type ViewSpec,
+} from '@prism/shared';
 
 /**
- * The view of a folder in `mode`. It keeps how the current view sorts, from `search`, and
- * leaves behind what belonged to the folder it leaves: its search, preview and slideshow.
+ * The view of a folder in `mode`. It keeps how deep the current view looks and how it sorts,
+ * from `search`, and leaves behind what belonged to the folder it leaves: its search, preview
+ * and slideshow.
  */
 export function folderURL(mode: ViewMode, directoryId: string, search = '') {
   const params = new URLSearchParams(search);
@@ -25,25 +32,35 @@ export function sortOrder(params: URLSearchParams): SortOrder {
   return isSortOrder(value) ? value : 'name';
 }
 
-// What each mode shows: the grid folders too, the filmstrip photos and videos, the reader photos.
-const ENTRY_KINDS_BY_MODE: Record<ViewMode, ViewEntryKinds> = {
-  filmstrip: 'media',
-  grid: 'all',
-  reader: 'images',
-};
+/**
+ * How deep the URL has the view look into its folder: at what is in it, unless it says to take
+ * in everything inside it, however deep.
+ */
+export function viewDepth(params: URLSearchParams): ViewDepth {
+  return params.get('depth') === 'deep' ? 'deep' : 'direct';
+}
 
 /**
- * What the view of `directoryId` in `mode` shows, as the URL's search, sort and filters say.
- * The filmstrip shows everything inside the folder, however deep.
+ * Which entries a view shows, by its mode and depth: the filmstrip photos and videos, and the
+ * reader photos. The grid shows folders too, but not in a deep view: everything inside is
+ * already there, so a folder's tile would only lead to some of it again.
  */
+const ENTRY_KINDS: Record<ViewMode, Record<ViewDepth, ViewEntryKinds>> = {
+  filmstrip: { deep: 'media', direct: 'media' },
+  grid: { deep: 'media', direct: 'all' },
+  reader: { deep: 'images', direct: 'images' },
+};
+
+/** What the view of `directoryId` in `mode` shows, as the URL's depth, search, sort and filters say. */
 export function viewSpec(params: URLSearchParams, mode: ViewMode, directoryId: string): ViewSpec {
+  const depth = viewDepth(params);
   return {
     descending: params.get('order') === 'desc',
     directoryId,
     filter: photoFilter(params),
-    recursive: mode === 'filmstrip',
+    recursive: depth === 'deep',
     search: params.get('q') ?? '',
-    show: ENTRY_KINDS_BY_MODE[mode],
+    show: ENTRY_KINDS[mode][depth],
     sort: sortOrder(params),
     suggesting: params.has(SUGGESTING),
   };

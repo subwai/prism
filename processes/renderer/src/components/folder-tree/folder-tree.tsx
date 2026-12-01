@@ -56,7 +56,7 @@ export function FolderTree({
   const container = useRef<HTMLDivElement>(null);
   const treeId = useId();
   const current = trail.at(-1)?.id;
-  const { openPreview } = useViewParams();
+  const { depth, openPreview } = useViewParams();
   const showEntryMenuBelow = useEntryMenuBelow();
   const rename = useRenameEntry();
   const tree = useTreeRows(root, trail);
@@ -188,7 +188,8 @@ export function FolderTree({
       </SidebarTitleBar>
       <SidebarHeading
         accessory={
-          <Badge>{mode === 'filmstrip' ? 'All photos' : LOCATION_LABELS[root.location]}</Badge>
+          // A deep view shows every photo inside the folder chosen here.
+          <Badge>{depth === 'deep' ? 'All photos' : LOCATION_LABELS[root.location]}</Badge>
         }
       >
         Folders

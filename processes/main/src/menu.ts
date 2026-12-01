@@ -190,6 +190,8 @@ export function createMenu(
         { accelerator: shortcut('hardReload'), label: 'Hard Reload', role: 'forceReload' },
         SEPARATOR,
         { ...command('Switch View', 'toggleView'), id: 'toggle-view' },
+        // Between the folder's own photos and videos and everything inside it.
+        { ...command('Toggle Subfolders', 'toggleDepth'), id: 'toggle-depth' },
         SEPARATOR,
         command('Slideshow', 'slideshow'),
         SEPARATOR,

@@ -67,7 +67,7 @@ export function GalleryFrame({
   const pending = useNavigation().state !== 'idle';
   const trail = useShownTrail(data.trail);
   const navigation = useGalleryNavigation(mode, trail);
-  const { trash, closeTrash } = useViewParams();
+  const { trash, closeTrash, toggleDepth } = useViewParams();
   const thumbnailSize = useLayoutPreference('thumbnailSize');
   const pageWidth = useLayoutPreference('pageWidth');
   const [size, setSize] = mode === 'reader' ? pageWidth : thumbnailSize;
@@ -84,6 +84,7 @@ export function GalleryFrame({
     back: navigation.back,
     forward: navigation.forward,
     refresh,
+    toggleDepth,
     toggleView: () =>
       navigation.switchView(
         VIEW_MODES[(VIEW_MODES.indexOf(mode) + 1) % VIEW_MODES.length] ?? 'grid',
