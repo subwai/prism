@@ -124,9 +124,19 @@ What the window remembers outside the URL:
   next launch, so a view's first frame has them. Whether videos play muted, and how loud, is kept
   the same way.
 - **The last view.** The URL is lost when the app quits, so the gallery's loader also remembers
-  the view it opens: its mode and sort in local storage, for whichever folder opens next, and its
-  folder in the main process, by the open folder's path. Opening a folder, or reopening the last
-  one on launch, starts from that view.
+  the view it opens, in the main process: its mode and sort for whichever folder opens next, and
+  its folder by the open folder's path. Opening a folder, or reopening the last one on launch,
+  reads both before its first frame and starts from that view. The window sends the mode and
+  sort only when they change.
+
+  Decided 2026-11-30: the mode and sort moved out of local storage, which had been chosen so the
+  first frame had them at once. Chromium writes local storage to disk a while after a change,
+  and about one quit in forty lost a change made just before it, even when Electron quit
+  normally. The main process writes them with the per-folder files, which a quit waits for, and
+  the first frame still has them, as the loader that picks the opening URL reads them. Versions
+  that kept them in local storage have them moved to the main process once, the first time a
+  library opens, unless it already has some.
+
 - **The open folder.** The main process finds a folder's canonical path once, as it is picked,
   and goes by it after that, in the remembered last folder too. So a launch reopens the folder,
   and its worker its catalog, without looking at the disk, even if the folder is gone or on a
@@ -149,8 +159,9 @@ for the rows, every one on show.
 
 The window sends the opened folders a quarter of a second after the last change, so opening
 folder after folder sends them once, and never in the click's own task. It sends any still
-waiting as it closes (`pagehide`). The main process writes the per-folder files one at a time,
-and waits for them as the app quits (`will-quit`), at most 2 s, so quitting at once loses none.
+waiting as it closes (`pagehide`). The main process writes the per-folder files, and the last
+view's mode and sort, one at a time, and waits for them as the app quits (`will-quit`), at most
+2 s, so quitting at once loses none.
 The library layout's loader reads them before its first frame, with every folder the catalog
 knows (see [The sidebar's tree](#the-sidebars-tree)), so the tree shows whole at once.
 

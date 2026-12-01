@@ -1,9 +1,6 @@
-import type { PhotoEntry, PhotoExif } from '@prism/shared';
+import type { PhotoEntry, PhotoExif, ViewMode } from '@prism/shared';
 
-export type { SortOrder } from '@prism/shared';
-/** The ways to view a folder, in the order the View menu's switch steps through them. */
-export const VIEW_MODES = ['grid', 'filmstrip', 'reader'] as const;
-export type ViewMode = (typeof VIEW_MODES)[number];
+export { type SortOrder, VIEW_MODES, type ViewMode } from '@prism/shared';
 
 /**
  * Thumbnail sizes a view opens with, and that its slider or the filmstrip's edge goes back to

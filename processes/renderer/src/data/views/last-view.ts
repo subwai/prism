@@ -1,28 +1,22 @@
-import { type SortOrder, VIEW_MODES, type ViewMode } from '#data/entries';
-import { createStoredPreferences, isBoolean } from '#data/preferences/stored-preferences';
+import type { ViewMode } from '#data/entries';
 import type { LibrarySession } from '#data/session/library-session';
 import { sortOrder } from '#data/urls';
-import { SORT_ORDERS } from '@prism/shared';
+import { SORT_ORDERS, VIEW_MODES, type ViewPreferences } from '@prism/shared';
+
+/** How folders are viewed until the user picks otherwise. */
+const DEFAULT_VIEW: ViewPreferences = { descending: false, mode: 'grid', sort: 'name' };
 
 /**
- * How folders were last viewed, which a folder opens with, after a launch too. While one is open,
- * the URL holds them instead.
+ * Where versions before the main process kept them stored the view preferences in local storage.
+ * They are moved to the main process once, the first time a library opens.
  */
-interface ViewPreferences {
-  mode: ViewMode;
-  sort: SortOrder;
-  descending: boolean;
-}
+const OLD_STORAGE_KEY = 'view-preferences';
 
-const store = createStoredPreferences<ViewPreferences>(
-  'view-preferences',
-  { descending: false, mode: 'grid', sort: 'name' },
-  {
-    descending: isBoolean,
-    mode: (value) => VIEW_MODES.some((mode) => mode === value),
-    sort: (value) => SORT_ORDERS.some((order) => order === value),
-  },
-);
+/**
+ * The view preferences last sent to the main process, as JSON, so it is sent only changes. The
+ * gallery's loader remembers the view on every navigation.
+ */
+let sentView: string | null = null;
 
 /** The folder each library last sent the main process, so it sends only changes. */
 const rememberedFolders = new WeakMap<LibrarySession, string>();
@@ -36,12 +30,24 @@ interface ShownView {
   directoryId: string;
 }
 
+/** Sends `view` to the main process, unless it was the last one sent. */
+function sendView(library: LibrarySession, view: ViewPreferences) {
+  const json = JSON.stringify(view);
+  if (json === sentView) {
+    return Promise.resolve();
+  }
+  sentView = json;
+  // Losing it only opens the next folder in the view before.
+  return library.api.rememberViewPreferences(view).catch(() => null);
+}
+
 /**
  * Remembers the view the gallery shows: its mode and sort for whichever folder opens next, and
- * its folder for the next time its library opens.
+ * its folder for the next time its library opens. The main process keeps both, and a quit waits
+ * for them to be written.
  */
 export function rememberView({ library, mode, params, directoryId }: ShownView) {
-  store.set({ descending: params.get('order') === 'desc', mode, sort: sortOrder(params) });
+  sendView(library, { descending: params.get('order') === 'desc', mode, sort: sortOrder(params) });
   if (rememberedFolders.get(library) !== directoryId) {
     rememberedFolders.set(library, directoryId);
     // Losing it only opens the folder at its top.
@@ -49,14 +55,56 @@ export function rememberView({ library, mode, params, directoryId }: ShownView) 
   }
 }
 
+/** The view preferences an earlier version kept in local storage, if it kept any. */
+function oldStoredView(): ViewPreferences | null {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object') {
+      return null;
+    }
+    const { descending, mode, sort } = saved as Partial<Record<keyof ViewPreferences, unknown>>;
+    return {
+      descending: typeof descending === 'boolean' ? descending : DEFAULT_VIEW.descending,
+      mode: VIEW_MODES.find((known) => known === mode) ?? DEFAULT_VIEW.mode,
+      sort: SORT_ORDERS.find((known) => known === sort) ?? DEFAULT_VIEW.sort,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * How folders were last viewed. The main process keeps it; what an earlier version kept in local
+ * storage moves there the first time, and leaves local storage once the main process has it.
+ */
+async function lastViewPreferences(library: LibrarySession): Promise<ViewPreferences> {
+  const kept = await library.api.viewPreferences().catch(() => null);
+  const old = oldStoredView();
+  if (old) {
+    if (!kept) {
+      await sendView(library, old);
+    }
+    try {
+      localStorage.removeItem(OLD_STORAGE_KEY);
+    } catch {
+      // Left there, it is only read again, and never wins over what the main process keeps.
+    }
+  }
+  const view = kept ?? old ?? DEFAULT_VIEW;
+  sentView = JSON.stringify(view);
+  return view;
+}
+
 /**
  * Where `library` opens: in the mode and sort folders were last viewed with, on the folder last
  * shown inside it. The gallery's loader falls back to the top if that folder has gone.
  */
 export async function openingURL(library: LibrarySession) {
-  const { descending, mode, sort } = store.current();
+  const [{ descending, mode, sort }, folder] = await Promise.all([
+    lastViewPreferences(library),
+    library.api.currentFolder().catch(() => null),
+  ]);
   const params = new URLSearchParams();
-  const folder = await library.api.currentFolder().catch(() => null);
   if (folder) {
     params.set('folder', folder);
   }

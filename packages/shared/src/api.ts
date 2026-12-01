@@ -101,8 +101,10 @@ export type PhotosMainAPI = Pick<
   | 'pauseBackgroundWork'
   | 'rememberCurrentFolder'
   | 'rememberOpenedFolders'
+  | 'rememberViewPreferences'
   | 'restoreFolder'
   | 'showEntryMenu'
+  | 'viewPreferences'
 >;
 
 /**

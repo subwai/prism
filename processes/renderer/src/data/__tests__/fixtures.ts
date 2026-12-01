@@ -29,6 +29,7 @@ import {
   treeListingToText,
   type ViewEntryKinds,
   type ViewFacets,
+  type ViewPreferences,
   type ViewSpec,
   type ViewState,
 } from '@prism/shared';
@@ -68,6 +69,8 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
   const tree = treeListingOf(
     folders.map((folder) => [folder.id, folder.parentId, folder.name, null]),
   );
+  // Kept as the main process keeps them, for as long as the fake library is used.
+  let viewPreferences: ViewPreferences | null = null;
   return {
     closeFolder: vi.fn(() => Promise.resolve()),
     closeView: vi.fn((viewId: string) => {
@@ -123,6 +126,10 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
     refresh: vi.fn(() => Promise.resolve()),
     rememberCurrentFolder: vi.fn((_session: string, _folderId: string) => Promise.resolve()),
     rememberOpenedFolders: vi.fn((_session: string, _folders: OpenedFolders) => Promise.resolve()),
+    rememberViewPreferences: vi.fn((preferences: ViewPreferences) => {
+      viewPreferences = preferences;
+      return Promise.resolve();
+    }),
     renameEntry: vi.fn((_id: string, _name: string) =>
       Promise.resolve<RenameResult>({ error: 'Not renamed.', kind: 'failed' }),
     ),
@@ -142,6 +149,7 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
     viewIndexOf: vi.fn((viewId: string, _version: number, entryId: string) =>
       Promise.resolve<number | null>(rowsOf(viewId).findIndex((entry) => entry.id === entryId)),
     ),
+    viewPreferences: vi.fn(() => Promise.resolve(viewPreferences)),
     viewRows: vi.fn((viewId: string, _version: number, start: number, count: number) =>
       Promise.resolve<PhotoEntry[] | null>(rowsOf(viewId).slice(start, start + count)),
     ),

@@ -4,6 +4,17 @@ import type { PhotoEntry } from '#photos';
 export const SORT_ORDERS = ['name', 'taken', 'modified', 'created', 'size'] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
 
+/** The ways to view a folder, in the order the View menu's switch steps through them. */
+export const VIEW_MODES = ['grid', 'filmstrip', 'reader'] as const;
+export type ViewMode = (typeof VIEW_MODES)[number];
+
+/** How folders were last viewed, which the next folder to open is viewed with. */
+export interface ViewPreferences {
+  mode: ViewMode;
+  sort: SortOrder;
+  descending: boolean;
+}
+
 /**
  * Which kinds of entries a view includes: `all` for folders, photos and videos; `media` for
  * photos and videos; `images` for photos only.

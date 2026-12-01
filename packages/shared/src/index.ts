@@ -23,7 +23,8 @@ export { errorMessage } from '#errors';
 export { cachedThumbnailURL } from '#thumbnails';
 export type { ThumbnailStillImage, ThumbnailUpdate, ThumbnailResult } from '#thumbnails';
 export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
-export { PHOTO_CHANNELS, findStaleEntryIds } from '#photos';
+export { findStaleEntryIds } from '#photos';
+export { PHOTO_CHANNELS } from '#photo-channels';
 export { isEntryKind } from '#entry-kinds';
 export type { FolderCover, FolderSummary, OpenedFolders } from '#folders';
 export {
@@ -100,6 +101,7 @@ export {
   isTrashPlanView,
   SORT_ORDERS,
   VIEW_ENTRY_KINDS,
+  VIEW_MODES,
 } from '#views';
 export type {
   FilterChoice,
@@ -108,6 +110,8 @@ export type {
   SortOrder,
   ViewFacets,
   ViewEntryKinds,
+  ViewMode,
+  ViewPreferences,
   ViewSpec,
   ViewState,
 } from '#views';
