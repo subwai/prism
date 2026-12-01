@@ -1,5 +1,13 @@
 # prism
 
+## 0.17.2
+
+### Patch Changes
+
+- Renaming the folder you're in now shows its new name in the folder path and the folder preview at once, and its old name again if the rename fails. <sub>by [@subwai](https://github.com/subwai) in [#327](https://github.com/subwai/prism/pull/327)</sub>
+- In the background activity list, Photo details now sits right under Folders, and while it waits for the folder check it says "Queued", so its counts no longer get cut off. <sub>by [@subwai](https://github.com/subwai) in [#323](https://github.com/subwai/prism/pull/323)</sub>
+- Renaming the same photo or folder twice in a row no longer loses the first rename's error: if both fail, each says why, under the name it was asked of. <sub>by [@subwai](https://github.com/subwai) in [#326](https://github.com/subwai/prism/pull/326)</sub>
+
 ## 0.17.1
 
 ### Patch Changes
