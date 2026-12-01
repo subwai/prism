@@ -24,6 +24,16 @@ import type {
 interface Planning {
   children: Map<string, PlanEntry[]>;
   choices: TrashChoices;
+  /** The folder whose matches are planned. */
+  folderId: string;
+}
+
+/**
+ * Whether `folder`, which does not match, is left as it is, matches inside it and all: a plan of
+ * the folder's own matches judges only what is directly in it.
+ */
+function isOutOfReach(planning: Planning, folder: PlanEntry) {
+  return planning.choices.depth === 'direct' && folder.parentId === planning.folderId;
 }
 
 /** Inside a matching folder, whose contents go with it. */
@@ -223,8 +233,11 @@ function nonMatchingOutcome(planning: Planning, folder: PlanEntry, reason: Reaso
 function folderOutcome(planning: Planning, folder: PlanEntry, context: Context): Outcome {
   const { region, reason } = context;
   if (!region) {
-    return folder.matches
-      ? matchingOutcome(planning, folder, reason)
+    if (folder.matches) {
+      return matchingOutcome(planning, folder, reason);
+    }
+    return isOutOfReach(planning, folder)
+      ? keepInPlace()
       : nonMatchingOutcome(planning, folder, reason);
   }
   if (region.hidesRows || !isConflict(folder)) {
@@ -257,7 +270,7 @@ export function planTrash(
   entries: PlanEntry[],
   choices: TrashChoices,
 ): TrashPlan {
-  const planning: Planning = { children: childrenOf(entries), choices };
+  const planning: Planning = { children: childrenOf(entries), choices, folderId };
   const root: TrashEntry = {
     id: folderId,
     kind: 'directory',

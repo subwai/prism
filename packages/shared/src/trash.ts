@@ -1,6 +1,6 @@
 import type { PhotoEntry, PhotoExif } from '#photos';
 import type { Rating } from '#ratings';
-import type { PhotoFilter } from '#views';
+import type { PhotoFilter, ViewDepth } from '#views';
 
 /** An entry as a plan to move a view's matches to the Trash shows it. */
 export interface TrashEntry {
@@ -52,8 +52,16 @@ export interface TrashDefaults {
   leftover: 'keep' | 'trash';
 }
 
-/** What the user decided: defaults by reason, and decisions about single rows, by entry ID. */
+/**
+ * What the user decided: how far the plan reaches, defaults by reason, and decisions about single
+ * rows, by entry ID.
+ */
 export interface TrashChoices {
+  /**
+   * As the view the plan is made from: `direct` for the matches in the folder itself, `deep` for
+   * every match inside it, however deep.
+   */
+  depth: ViewDepth;
   defaults: TrashDefaults;
   decisions: Record<string, TrashDecision>;
 }
@@ -129,10 +137,11 @@ export interface TrashFileList {
 }
 
 /** Keeps everything that needs a look, and sends folders left empty to the Trash. */
-export function defaultTrashChoices(): TrashChoices {
+export function defaultTrashChoices(depth: ViewDepth = 'deep'): TrashChoices {
   return {
     decisions: {},
     defaults: { conflict: 'keep', empty: 'trash', inside: 'keep', leftover: 'keep' },
+    depth,
   };
 }
 
