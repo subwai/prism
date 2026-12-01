@@ -1,4 +1,6 @@
 import {
+  clearedDirectory,
+  clearThumbnailCache,
   hasThumbnail,
   pruneThumbnails,
   type ThumbnailCache,
@@ -134,4 +136,30 @@ test('a thumbnail shown without a look at its file is marked used only if the in
   markUsed(cache, keyOf('ff'));
   await pruneThumbnails(cache);
   expect(indexed(cache)).toEqual([first]);
+});
+
+// Thumbnails go on being made while the cache is cleared, so files land in folders being deleted.
+test('clearing the cache deletes and forgets every thumbnail, while new ones are still being written', async () => {
+  const cache = thumbnailCache(await fixture());
+  for (let at = 0; at < 256; at += 1) {
+    const key = keyOf(at.toString(16).padStart(2, '0'));
+    await put(thumbnailFile(cache.directory, key), 10);
+    recordThumbnail(cache.index, { key, size: 10, usedMs: at });
+  }
+  const cleared = new AbortController();
+  const writing = (async () => {
+    for (let at = 0; !cleared.signal.aborted; at += 1) {
+      const file = thumbnailFile(cache.directory, keyOf((at % 256).toString(16).padStart(2, '0')));
+      // A write can lose its folder to the clearing, as the app's own writes can.
+      await mkdir(path.dirname(file), { recursive: true })
+        .then(() => writeFile(file, 'x'))
+        .catch(() => null);
+    }
+  })();
+
+  await clearThumbnailCache(cache).finally(() => cleared.abort());
+  await writing;
+
+  expect(indexed(cache)).toEqual([]);
+  expect(await exists(clearedDirectory(cache))).toBe(false);
 });

@@ -11,7 +11,7 @@ export { isIgnored, listable, mediaKind, mediaType, PRISM_TRASH, systemRendersVi
 export { closeExifTool, writeRating } from '#ratings';
 export {
   carryThumbnail,
-  forgetCachedThumbnails,
+  clearThumbnailCache,
   hasThumbnail,
   pruneThumbnails,
   type ThumbnailCache,

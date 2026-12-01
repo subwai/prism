@@ -1,13 +1,12 @@
 import type { Command } from '@prism/keybindings';
 import {
-  forgetCachedThumbnails,
+  clearThumbnailCache,
   type ThumbnailCache,
   thumbnailCache,
   upkeepThumbnailCache,
 } from '@prism/media';
 import { COMMAND_CHANNEL } from '@prism/shared';
 import { app, type BrowserWindow } from 'electron';
-import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
 /**
@@ -45,11 +44,10 @@ export function upkeepThumbnails(): void {
 
 /**
  * Deletes every cached thumbnail, and forgets them in the index, then has `window` refresh so it
- * asks for new ones. Thumbnails being written meanwhile land in a recreated folder.
+ * asks for new ones. Thumbnails being written meanwhile land in a new folder.
  */
 export async function resetThumbnailCache(window: BrowserWindow): Promise<void> {
-  await rm(thumbnailDirectory(), { force: true, recursive: true });
-  forgetCachedThumbnails(mainThumbnailCache());
+  await clearThumbnailCache(mainThumbnailCache());
   if (!window.isDestroyed()) {
     window.webContents.send(COMMAND_CHANNEL, 'refresh' satisfies Command);
   }
