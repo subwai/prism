@@ -8,6 +8,7 @@ import { VIEW_MODES, type ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
 import { useLayoutPreference } from '#data/preferences/layout-preferences';
 import type { GalleryData } from '#data/route-loaders';
+import { useShownTrail } from '#hooks/use-library';
 import { useViewState } from '#hooks/use-view';
 import { useViewParams } from '#hooks/use-view-params';
 import { useGlobalCommands } from '#keyboard/commands';
@@ -64,13 +65,14 @@ export function GalleryFrame({
   const submit = useSubmit();
   const location = useLocation();
   const pending = useNavigation().state !== 'idle';
-  const navigation = useGalleryNavigation(mode, data.trail);
+  const trail = useShownTrail(data.trail);
+  const navigation = useGalleryNavigation(mode, trail);
   const { trash, closeTrash } = useViewParams();
   const thumbnailSize = useLayoutPreference('thumbnailSize');
   const pageWidth = useLayoutPreference('pageWidth');
   const [size, setSize] = mode === 'reader' ? pageWidth : thumbnailSize;
   const [refreshes, setRefreshes] = useState(0);
-  const folder = data.trail.at(-1) ?? data.trail[0];
+  const folder = trail.at(-1) ?? trail[0];
   function refresh() {
     setRefreshes((previous) => previous + 1);
     submit(
@@ -100,7 +102,7 @@ export function GalleryFrame({
       {/* The breadcrumbs show where this is; the heading lets screen readers jump to it. */}
       <h1 className="sr-only">{folder.name}</h1>
       <Toolbar
-        trail={data.trail}
+        trail={trail}
         mode={mode}
         view={data.view}
         refreshes={refreshes}

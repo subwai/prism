@@ -185,6 +185,29 @@ describe('renaming', () => {
     await expect.element(screen.getByRole('option', { name: 'landscape.jpg' })).toBeVisible();
   });
 
+  test('renaming the open folder shows its new name in its path at once, and the old one if it fails', async () => {
+    const api = fakeFolder([{ children: PHOTOS, name: 'Trips' }]);
+    api.showEntryMenu.mockResolvedValue('rename');
+    const failing = Promise.withResolvers<null>();
+    api.renameEntry.mockImplementation(async () => {
+      await failing.promise;
+      return { error: 'The name “Holidays” is already taken.', kind: 'failed' };
+    });
+    const { screen } = await renderApp({ api });
+    await screen.getByRole('option', { name: 'Trips' }).dblClick();
+    const path = screen.getByRole('navigation', { name: 'Folder path' });
+    await expect.element(path.getByRole('button', { name: 'Trips' })).toBeVisible();
+    await screen.getByRole('treeitem', { name: 'Trips' }).click({ button: 'right' });
+    const dialog = screen.getByRole('dialog', { name: 'Rename “Trips”' });
+    await dialog.getByRole('textbox', { name: 'Name' }).fill('Holidays');
+    await dialog.getByRole('button', { name: 'Rename' }).click();
+    await expect.element(path.getByRole('button', { name: 'Holidays' })).toBeVisible();
+    await expect.element(screen.getByRole('heading', { name: 'Holidays' })).toBeInTheDocument();
+    failing.resolve(null);
+    await expect.element(path.getByRole('button', { name: 'Trips' })).toBeVisible();
+    await expect.element(screen.getByRole('heading', { name: 'Trips' })).toBeInTheDocument();
+  });
+
   test('Escape closes the dialog as soon as it opens, renaming nothing', async () => {
     const { api, dialog } = await renderRenaming();
     await userEvent.keyboard('{Escape}');

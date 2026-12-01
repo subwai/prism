@@ -291,7 +291,10 @@ renaming a file on a network share can take seconds. The library session's pendi
 each edit under way by its entry's ID, and every place that shows an entry lays them over the row
 it has: the grid, filmstrip and reader as they read a view's rows, the status bar and viewer
 through the entries those give them, and the folder tree's rows and the folder preview's stars as
-they read one entry or its rating. Components read them with `useSyncExternalStore`, so the same
+they read one entry or its rating. Trails to a folder, which the breadcrumbs, the gallery's
+heading and the folder preview's title show, lay them over each folder too, so renaming the open
+folder or one above it shows at once there. A gallery's loader reads its trail once, to know
+which folder to open, so the gallery reads it again for the names it shows. Components read them with `useSyncExternalStore`, so the same
 edit shows the same everywhere, and nothing patches views' pages or folders' contents by hand.
 
 An edit's answer takes its place, a failure drops it, so the row shows what it had, and the
