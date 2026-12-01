@@ -12,8 +12,10 @@ function menuLabel(app: ElectronApplication, id: string) {
 
 /**
  * Points at `indicator` until the popover it opens shows `inside`. The popover opens once the
- * pointer has rested on the indicator, and on CI a rest the browser missed left it closed, so
- * the pointer moves off and back, as a user would.
+ * pointer has rested on the indicator for half a second. On CI, the apps of tests running
+ * alongside share one virtual display, and a window of theirs that opens over this one makes
+ * the browser see the pointer leave, so the popover stays closed. As a user would, the pointer
+ * then moves off and back.
  */
 async function pointUntilShown(page: Page, indicator: Locator, inside: Locator) {
   await expect
