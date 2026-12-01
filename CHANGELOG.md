@@ -1,5 +1,19 @@
 # prism
 
+## 0.18.0
+
+### Minor Changes
+
+- The status bar shows where the selected photo is, from the open folder down, and clicking a <sub>by [@subwai](https://github.com/subwai) in [#344](https://github.com/subwai/prism/pull/344)</sub>
+  folder on that path opens it.
+- Moving matches to the Trash now reaches as deep as the gallery shows: with **This folder only**, only what is directly in the folder; with **Include subfolders**, everything inside it. A folder that matches still goes whole either way. <sub>by [@subwai](https://github.com/subwai) in [#348](https://github.com/subwai/prism/pull/348)</sub>
+- Videos keep their rating in the file itself, as photos do: MP4, MOV and M4V videos in XMP and as the rating Windows Explorer shows, and WebM videos as their `RATING` tag. Ratings and keywords saved in other apps show in Prism, and rating a video changes only a few KB of it, however large it is. Ratings given to videos before this are no longer shown. <sub>by [@subwai](https://github.com/subwai) in [#342](https://github.com/subwai/prism/pull/342)</sub>
+- Any view can now include subfolders, or show only the folder itself: use the new buttons beside the view buttons, View › Toggle Subfolders, or ⇧⌘G. A grid that includes subfolders shows every photo and video inside, without folder tiles. The choice is remembered and carries over between folders and views. Views start with the folder itself, the filmstrip too, which used to always include subfolders. <sub>by [@subwai](https://github.com/subwai) in [#346](https://github.com/subwai/prism/pull/346)</sub>
+
+### Patch Changes
+
+- The reader now reaches every page of a folder too long for the window to scroll whole, and its arrow keys, wheel and page turns move by their own distance there. <sub>by [@subwai](https://github.com/subwai) in [#343](https://github.com/subwai/prism/pull/343)</sub>
+
 ## 0.17.3
 
 ### Patch Changes
