@@ -66,3 +66,26 @@ test('a folder inside one renamed here is found under its new name, by its old I
   });
   expect(folderAt(known.tree, rome.id)).toBeUndefined();
 });
+
+test('a folder being renamed shows its new name in trails at once, and its old one if it fails', async () => {
+  const edits = createPendingEdits();
+  const tree = treeOf([trips, rome]);
+  const failing = Promise.withResolvers<null>();
+  const renaming = edits.run(trips.id, 'name', 'Holidays', () => failing.promise);
+  const names = () =>
+    trailIn(root, { edits: edits.getSnapshot(), tree }, rome.id)?.map(({ name }) => name);
+  expect(names()).toEqual(['Pictures', 'Holidays', 'Rome']);
+  failing.reject(new Error('Not renamed.'));
+  await expect(renaming).rejects.toThrow('Not renamed.');
+  expect(names()).toEqual(['Pictures', 'Trips', 'Rome']);
+});
+
+test('a folder renamed here shows its new name in trails before the tree is read again', () => {
+  // The tree still has the folder under its old ID.
+  const known = { edits: renamedTrips(), tree: treeOf([trips, rome]) };
+  expect(trailIn(root, known, rome.id)?.map(({ name }) => name)).toEqual([
+    'Pictures',
+    'Holidays',
+    'Rome',
+  ]);
+});

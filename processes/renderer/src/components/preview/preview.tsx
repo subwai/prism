@@ -1,5 +1,6 @@
 import { FolderPeek } from '#components/preview/folder-peek';
 import { MediaPeek, PhotoPeek } from '#components/preview/photo-peek';
+import { shownEntry } from '#data/edits/pending-edits';
 import { folderAt, trailIn } from '#data/tree/trails';
 import { mediaOf } from '#data/urls';
 import { useKnownFolders, useLibrary } from '#hooks/use-library';
@@ -22,13 +23,14 @@ function CoverPeek({
   onClose: () => void;
 }) {
   const library = useLibrary();
-  const folder = folderAt(useKnownFolders(library).tree, folderId);
+  const { edits, tree } = useKnownFolders(library);
+  const folder = folderAt(tree, folderId);
   const { data: cover } = useSuspenseQuery(library.entryQuery(coverId));
   return cover && folder ? (
     <PhotoPeek
       browsing={{ count: 1, index: 0 }}
       selected={cover}
-      coverOf={folder.name}
+      coverOf={shownEntry(edits, folder).name}
       onClose={onClose}
     />
   ) : null;

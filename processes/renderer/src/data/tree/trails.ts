@@ -1,4 +1,4 @@
-import type { PendingEdits } from '#data/edits/pending-edits';
+import { type PendingEdits, shownEntry } from '#data/edits/pending-edits';
 import { followRenames } from '#data/edits/renames';
 import { subfoldersIn, type TreeState } from '#data/tree/tree-state';
 import type { PhotoEntry, PhotoFolder, PhotoRoot } from '@prism/shared';
@@ -31,22 +31,26 @@ export function folderAt(tree: TreeState, id: string): PhotoEntry | undefined {
 }
 
 function trailTo(root: PhotoRoot, known: KnownFolders, id: string): FolderTrail | null {
+  const passed = new Set<string>();
   const trail: PhotoFolder[] = [];
   for (let current = id; current !== root.id;) {
     const folder = folderAt(known.tree, current);
     // However deep, a trail passes each folder once at most.
-    if (!folder || trail.includes(folder)) {
+    if (!folder || passed.has(folder.id)) {
       return null;
     }
-    trail.push(folder);
+    passed.add(folder.id);
+    trail.push(shownEntry(known.edits, folder));
     current = folder.parentId;
   }
   return [root, ...trail.toReversed()];
 }
 
 /**
- * The folders from `root` down to `id`, or `null` if it is not a known folder. A folder renamed
- * in this window, or one inside it, is found under its new name.
+ * The folders from `root` down to `id`, or `null` if it is not a known folder, each as the
+ * window shows it: a folder being renamed shows its new name at once, and its old one again if
+ * the rename fails. A folder renamed in this window, or one inside it, is found under its new
+ * name.
  */
 export function trailIn(root: PhotoRoot, known: KnownFolders, id: string): FolderTrail | null {
   return trailTo(root, known, followRenames(known.edits.renames, id)) ?? trailTo(root, known, id);

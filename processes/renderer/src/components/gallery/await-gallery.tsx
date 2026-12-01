@@ -5,6 +5,7 @@ import type { ViewMode } from '#data/entries';
 import { useLayoutPreference } from '#data/preferences/layout-preferences';
 import type { GalleryData } from '#data/route-loaders';
 import type { FolderTrail } from '#data/tree/trails';
+import { useShownTrail } from '#hooks/use-library';
 import { useGlobalCommands } from '#keyboard/commands';
 import { Spinner } from '@prism/design-system';
 import { type ReactNode, Suspense, useDeferredValue } from 'react';
@@ -50,7 +51,8 @@ export function AwaitGallery({
 }
 
 /** The toolbar and status bar a view will have, around a spinner where its contents go. */
-function LoadingGallery({ mode, trail }: { mode: ViewMode; trail: FolderTrail }) {
+function LoadingGallery({ mode, trail: loaded }: { mode: ViewMode; trail: FolderTrail }) {
+  const trail = useShownTrail(loaded);
   const navigation = useGalleryNavigation(mode, trail);
   const thumbnailSize = useLayoutPreference('thumbnailSize');
   const pageWidth = useLayoutPreference('pageWidth');

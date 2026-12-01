@@ -1,6 +1,6 @@
 import { type PendingEdits, shownEntry } from '#data/edits/pending-edits';
 import type { LibrarySession } from '#data/session/library-session';
-import type { KnownFolders } from '#data/tree/trails';
+import { type FolderTrail, type KnownFolders, trailIn } from '#data/tree/trails';
 import {
   cachedThumbnailURL,
   type FolderCover,
@@ -53,6 +53,16 @@ export function useKnownFolders({ tree, edits }: LibrarySession): KnownFolders {
     edits: useSyncExternalStore(edits.subscribe, edits.getSnapshot),
     tree: useSyncExternalStore(tree.subscribe, tree.getSnapshot),
   };
+}
+
+/**
+ * `trail`, which a route loader read once, as the window shows it now: a folder in it being
+ * renamed shows its new name at once, and its old one again if the rename fails.
+ */
+export function useShownTrail(trail: FolderTrail): FolderTrail {
+  const library = useLibrary();
+  const known = useKnownFolders(library);
+  return trailIn(library.root, known, trail.at(-1)?.id ?? library.root.id) ?? trail;
 }
 
 /** `entry` as the window shows it, with the edits under way and the renames done here. */
