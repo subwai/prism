@@ -107,9 +107,11 @@ export function Pages({
     };
   }, []);
   // Pages laid out at the old width keep its height until the virtualizer forgets it; the
-  // page at the top stays there.
+  // page at the top stays there. This scroll is instant, so it stops a page turn still
+  // scrolling, as when the window settles its width mid-turn; the page being turned to goes to
+  // the top instead, or the turn would be lost.
   useEffect(() => {
-    const top = pageAt(virtualizer);
+    const top = turning.current ?? pageAt(virtualizer);
     virtualizer.measure();
     virtualizer.scrollToIndex(top, { align: 'start' });
   }, [virtualizer, column]);
