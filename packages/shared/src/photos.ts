@@ -17,8 +17,8 @@ export interface PhotoEntry {
   /** Missing until the catalog has read the photo's details. */
   exif?: PhotoExif;
   /**
-   * The stars it is rated, if any. A photo keeps its rating in its own file, so it is known once
-   * the catalog has read the photo's details. Anything else keeps its rating in the app; see
+   * The stars it is rated, if any. A photo or video keeps its rating in its own file, so it is
+   * known once the catalog has read its details. A folder keeps its rating in the app; see
    * `keepsRatingInFile`.
    */
   rating?: Rating;

@@ -1,5 +1,5 @@
 import type { CatalogDatabase } from '#database/catalog-database';
-import { DETAILS_CODES, KIND_CODES } from '#repositories/queries/codes';
+import { DETAILS_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
 import type { DetailsProgress } from '@prism/shared';
 import { sql } from 'drizzle-orm';
 
@@ -14,11 +14,12 @@ import { sql } from 'drizzle-orm';
  * thread forgetting every photo's details, after which this counts again.
  */
 export function keepDetailsCount(db: CatalogDatabase, library: number): void {
-  // Triggers take no parameters, so the library's number and the kind of a photo are written in.
+  // Triggers take no parameters, so the library's number and the kinds with details are written
+  // in. Videos count with photos, as their ratings are read with the photos' details.
   const number = Math.trunc(library);
-  const photo = `library = ${number} AND kind = ${KIND_CODES.image}`;
-  const ours = (row: 'old' | 'new') =>
-    `(${row}.library = ${number} AND ${row}.kind = ${KIND_CODES.image})`;
+  const kinds = KINDS_WITH_DETAILS.join(', ');
+  const photo = `library = ${number} AND kind IN (${kinds})`;
+  const ours = (row: 'old' | 'new') => `(${row}.library = ${number} AND ${row}.kind IN (${kinds}))`;
   const reads = (row: 'old' | 'new', code: number) =>
     `(${ours(row)} AND ${row}.exif_read = ${code})`;
   const unread = (row: 'old' | 'new') => reads(row, DETAILS_CODES.unread);

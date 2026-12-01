@@ -39,7 +39,7 @@ function keptInside({ db, root }: StoredRatings): Map<string, Rating> {
 
 /**
  * `entries` with the ratings the ratings file keeps of those that keep none in a file of their
- * own, such as folders and videos.
+ * own, which are folders.
  */
 export function withStoredRatings(stored: StoredRatings, entries: PhotoEntry[]): PhotoEntry[] {
   const unrated = entries.filter((entry) => !keepsRatingInFile(entry));

@@ -1,6 +1,7 @@
 import { readExif } from '#exif';
 import { closeExifTool, ratingFrom, writeRating } from '#ratings';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -8,10 +9,16 @@ import { afterAll, expect, onTestFinished, test } from 'vitest';
 
 afterAll(() => closeExifTool());
 
-async function photo(name: string) {
+const require = createRequire(import.meta.url);
+
+async function folder() {
   const root = await mkdtemp(path.join(tmpdir(), 'photo-ratings-'));
   onTestFinished(() => rm(root, { force: true, recursive: true }));
-  const file = path.join(root, name);
+  return root;
+}
+
+async function photo(name: string) {
+  const file = path.join(await folder(), name);
   const image = sharp({ create: { background: 'red', channels: 3, height: 8, width: 8 } });
   await image.toFormat(path.extname(name).slice(1) as 'jpeg').toFile(file);
   return file;
@@ -43,3 +50,22 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
     expect((await readExif(file)).rating).toBeUndefined();
   },
 );
+
+test('a rating written into an MP4 video is read back as its details, and taken away again', async () => {
+  const file = path.join(await folder(), 'clip.mp4');
+  await copyFile(require.resolve('@prism/test-media/clip.mp4'), file);
+  const before = await stat(file);
+  await expect(readExif(file)).resolves.toEqual({});
+  await writeRating(file, 3);
+  await expect(readExif(file)).resolves.toEqual({ rating: 3 });
+  expect((await stat(file)).ino).toBe(before.ino);
+  await writeRating(file, null);
+  await expect(readExif(file)).resolves.toEqual({});
+});
+
+test('a video in a format ExifTool cannot write, such as WebM, is refused a rating', async () => {
+  const file = path.join(await folder(), 'clip.webm');
+  await copyFile(require.resolve('@prism/test-media/clip.webm'), file);
+  await expect(writeRating(file, 3)).rejects.toThrow(/WEBM/u);
+  await expect(readExif(file)).resolves.toEqual({});
+});

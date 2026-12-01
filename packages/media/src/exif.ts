@@ -1,5 +1,5 @@
 import { holdsJpegDetails } from '#jpeg-segments';
-import { mediaType } from '#kinds';
+import { mediaKind, mediaType } from '#kinds';
 import { ratingFrom, readRating, readsRatingWithExifr } from '#ratings';
 import { readFirstBytes } from '#read-first-bytes';
 import type { PhotoExif } from '@prism/shared';
@@ -167,11 +167,23 @@ async function exifOf(file: string): Promise<PhotoExif> {
 }
 
 /**
- * The EXIF details of the photo `file`, with the rating it keeps in XMP. A file the parser
- * cannot read, such as one in a format without EXIF, has none; a failure to read the file at
- * all rejects, so it is tried again later.
+ * A video's details, which are only the rating it keeps in XMP, as exifr reads no videos. A
+ * failure to read the file rejects, so it is tried again later.
+ */
+async function videoExif(file: string): Promise<PhotoExif> {
+  const rating = await readRating(file);
+  return rating ? { rating } : {};
+}
+
+/**
+ * The EXIF details of the photo `file`, with the rating it keeps in XMP, or a video's rating. A
+ * file the parser cannot read, such as one in a format without EXIF, has none; a failure to read
+ * the file at all rejects, so it is tried again later.
  */
 export async function readExif(file: string): Promise<PhotoExif> {
+  if (mediaKind(file) === 'video') {
+    return videoExif(file);
+  }
   const exif = await exifOf(file);
   if (readsRatingWithExifr(file)) {
     return exif;

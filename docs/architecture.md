@@ -979,7 +979,16 @@ are removed once nothing has written to them for a month.
 ### Reading photos' details
 
 Photos' EXIF details are read in the background, every photo once, so filters and the sort by
-date taken cover the whole library: those on screen first, then the rest of the view used last,
+date taken cover the whole library. Videos are read in the same pass, through the same jobs, for
+the rating they keep in XMP, their only detail; below, a photo stands for both. ExifTool reads a
+video with `-fast`, which reads the boxes around its frames and skips over the frames: on the
+share a video took about 190 ms alone, and 90–155 ms each with two at once, as the share's load
+varied. ExifTool reads with two processes, so the 86,000 videos of a large library add two to four
+hours of background reading, spread among 1.75 million photos, of which about one in twenty is a
+video. Every video was still unread when videos joined the pass, so the migration that added them
+only made again the two partial indexes of unread and unreadable rows and the trigger that keeps
+removed rows' details, which took 4 s on an 890 MB catalog. Photos are read: those on screen
+first, then the rest of the view used last,
 in its order, then the rest of the library. The details reader reads through the
 [scheduler](#disk-work) in the background, 12 at a time while Prism is the focused app and four
 otherwise, and makes way while thumbnails or conversions the window wants are being made. While a
@@ -1488,18 +1497,32 @@ first, past five million entries in all; the one opening is never pruned.
 ## Ratings
 
 An entry is rated from one to five stars, kept where it travels with the entry if it can be;
-`@prism/shared` says which kinds can keep it in their file. Photos keep theirs in their files, as
-XMP's `xmp:Rating`, written by [ExifTool](https://exiftool.org) through `exiftool-vendored` in the
-media package. It rewrites the file in place, keeping its inode, Finder tags and creation date,
-and removes the ratings Windows writes in EXIF, so no app finds an old one. ExifTool is a Perl
-script, with a build of its own on Windows; both are unpacked from the app's archive, and the main
-bundle leaves the package external so it finds them. A photo's rating is read with the rest of its
-details: by exifr for JPEG, PNG and TIFF, and by ExifTool for the formats exifr reads no XMP from,
-such as HEIC, AVIF and WebP. It goes into `entries.rating`, cleared as the file changes like the
-details.
+`@prism/shared` says which kinds can keep it in their file. Photos and videos keep theirs in their
+files, as XMP's `xmp:Rating`, written by [ExifTool](https://exiftool.org) through
+`exiftool-vendored` in the media package. It rewrites the file in place, keeping its inode, Finder
+tags and creation date, and removes the ratings Windows writes in EXIF, so no app finds an old
+one. ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the
+app's archive, and the main bundle leaves the package external so it finds them. A photo's rating
+is read with the rest of its details: by exifr for JPEG, PNG and TIFF, and by ExifTool for the
+formats exifr reads no XMP from, such as HEIC, AVIF and WebP. A video's rating is its only detail,
+read by ExifTool in the same background pass; see [Reading photos' details](#reading-photos-details).
+It goes into `entries.rating`, cleared as the file changes like the details, so a rating another
+app saves is read again with the file.
 
-Folders have no file to keep a rating in, and videos are left out of the photos' details, so the
-app keeps theirs itself, in `ratings.db` beside the index, by absolute path. Unlike the index it is
+ExifTool writes the videos built on Apple's QuickTime format (MP4, MOV and M4V) but not WebM. A
+rating it cannot write fails as any failed write does: the stars revert and the window says why.
+To change a video's metadata ExifTool writes the whole file again, and keeping it in place copies
+it twice: a 1 GiB MP4 took 4–6 s on a local disk, against 1.4 s for a rewrite that replaces the
+file, and needs room for a second copy while it is written. On a network share that can take
+minutes, so ratings are written by ExifTool processes of their own, up to four at once, apart from
+the two that read details, so a long rewrite holds up neither the details reader nor another
+entry's rating. ExifTool's usual limit of 30 s per task would stop such a rewrite partway, and
+stopping it while it copies the new file over the old one leaves the file half written, so a
+write may take hours, and closing the library waits for one under way.
+
+Folders have no file to keep a rating in, so the app keeps theirs itself, in `ratings.db` beside
+the index, by absolute path. Until December 2026 it kept videos' ratings too; those rows count for
+nothing now, as a video's rating comes only from its file. Unlike the index it is
 the only copy of what it holds, so it is never started afresh: a file that cannot be opened, or
 that a newer build migrated, leaves this session's ratings in memory. The catalog's reader and
 writer each open it beside the index, and a catalog service joins the two: rows, folders' contents

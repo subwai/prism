@@ -137,9 +137,9 @@ test('an edit is seen by the next read, with no wait for queued writes', async (
   const { version } = await catalog.call('openView', 'view', spec());
 
   // The writer answers an edit once it is committed, and tells the reader first.
-  await catalog.call('rate', 'clip.mov', 3);
+  await catalog.call('rate', 'trips', 3);
   const rows = await entriesIn(catalog, '.');
-  expect(rows.find((row) => row.id === 'clip.mov')?.rating).toBe(3);
+  expect(rows.find((row) => row.id === 'trips')?.rating).toBe(3);
   const refreshed = await catalog.call('refreshView', 'view');
   expect(refreshed?.version).toBeGreaterThan(version);
   const filtered = await catalog.call(

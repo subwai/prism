@@ -8,7 +8,7 @@ export function photoIndexFile(): string {
 }
 
 /**
- * Where every library worker keeps the ratings of folders and videos, which photos keep in
+ * Where every library worker keeps the ratings of folders, as photos and videos keep theirs in
  * their own files. Unlike the index, it is no cache.
  */
 export function ratingsFile(): string {

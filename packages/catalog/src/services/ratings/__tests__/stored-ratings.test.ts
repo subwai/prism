@@ -25,17 +25,23 @@ function ratedLibrary() {
       kind: 'list',
     },
     {
-      details: [details('beach.jpg', { rating: 5 }), details('dunes.jpg', { rating: 2 })],
+      details: [
+        details('beach.jpg', { rating: 5 }),
+        details('dunes.jpg', { rating: 2 }),
+        details('clip.mov', { rating: 3 }),
+      ],
       kind: 'storeDetails',
     },
   ]);
   rateStored(catalog.stored, 'trips', 4);
-  rateStored(catalog.stored, 'clip.mov', 3);
+  // Before videos kept their ratings in their files, the ratings file kept them. Such a rating
+  // counts for nothing now.
+  rateStored(catalog.stored, 'clip.mov', 1);
   catalog.touch();
   return catalog;
 }
 
-test('rows carry ratings, photos from their files and the rest from the ratings file', () => {
+test('rows carry ratings, photos and videos from their files and folders from the ratings file', () => {
   const catalog = ratedLibrary();
   const views = catalog.views();
   const { version } = views.openNow('view', spec());
@@ -122,18 +128,18 @@ test('a kept rating goes when it is taken away', () => {
 
 test('kept ratings follow a rename, with everything inside a folder', () => {
   const catalog = ratedLibrary();
-  catalog.write([{ entries: [entry('trips/old.mov', { kind: 'video' })], kind: 'list' }]);
-  rateStored(catalog.stored, 'trips/old.mov', 1);
+  catalog.write([{ entries: [entry('trips/day one')], kind: 'list' }]);
+  rateStored(catalog.stored, 'trips/day one', 1);
   moveStored(catalog.stored, 'trips', 'travel');
   catalog.write([
     { ids: ['trips'], kind: 'remove' },
-    { entries: [entry('travel'), entry('travel/old.mov', { kind: 'video' })], kind: 'list' },
+    { entries: [entry('travel'), entry('travel/day one')], kind: 'list' },
   ]);
   expect(openView(catalog, { ...filtered({ rating: ['min1'] }), recursive: true })).toEqual([
     'travel',
+    'travel/day one',
     'beach.jpg',
     'clip.mov',
     'dunes.jpg',
-    'travel/old.mov',
   ]);
 });

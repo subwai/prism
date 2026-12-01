@@ -19,11 +19,11 @@ export function toggleRating(current: Rating | undefined, chosen: Rating): Ratin
 
 /**
  * Whether `entry` keeps its rating in its own file, as XMP's `xmp:Rating`, which Lightroom,
- * Bridge and Windows Explorer read too. Photos do. Folders have no file to keep it in, and
- * videos keep theirs in the app, along with everything else.
+ * Bridge and Windows Explorer read too. Photos and videos do. Folders have no file to keep it
+ * in, so the app keeps theirs.
  */
 export function keepsRatingInFile(entry: Pick<PhotoEntry, 'kind'>): boolean {
-  return entry.kind === 'image';
+  return entry.kind === 'image' || entry.kind === 'video';
 }
 
 /**

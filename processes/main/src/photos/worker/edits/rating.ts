@@ -15,7 +15,7 @@ import path from 'node:path';
 export interface RatingRequest {
   /** The library the entry is in. */
   library: PhotoLibrary;
-  /** The thumbnail cache, where a photo's thumbnail carries over to its rewritten file. */
+  /** The thumbnail cache, where a photo's or video's thumbnail carries over to its rewritten file. */
   cache: ThumbnailCache;
   entryId: string;
   /** The rating to give it, or `null` to take its rating away. */
@@ -36,20 +36,22 @@ function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry {
 }
 
 /**
- * Rates the photo `entry` in its own file. Its pixels stay as they were, so its thumbnail
- * carries over to the file as rewritten, and the library notes the rewrite as seen.
+ * Rates the photo or video `entry` in its own file. Its pixels and frames stay as they were, so
+ * its thumbnail, a video's from its opening frame, carries over to the file as rewritten, and the
+ * library notes the rewrite as seen.
  */
-async function ratePhoto(
+async function rateInFile(
   { library, cache, stars }: RatingRequest,
   entry: PhotoEntry,
 ): Promise<PhotoEntry> {
   const file = await library.resolve(entry.id);
   const { before, after } = await writeRatingIntoFile(file, stars);
   const exif = await readExif(file);
+  const isVideo = entry.kind === 'video';
   await carryThumbnail(
     cache,
-    thumbnailKey({ file, info: before }, false),
-    thumbnailKey({ file, info: after }, false),
+    thumbnailKey({ file, info: before }, isVideo),
+    thumbnailKey({ file, info: after }, isVideo),
   ).catch(() => null);
   const now = (await library.entryAt(entry.id, entry.parentId)) ?? entry;
   library.storeRewrite(now, after, {
@@ -68,16 +70,16 @@ async function applyRating(request: RatingRequest): Promise<PhotoEntry> {
     throw new Error(ENTRY_GONE);
   }
   if (keepsRatingInFile(entry)) {
-    return ratePhoto(request, entry);
+    return rateInFile(request, entry);
   }
   await library.keepRating(entryId, stars);
   return withRating(entry, stars);
 }
 
 /**
- * Rates an entry of its library, or with `null` takes its rating away: a photo's is written
- * into its file, and anything else's, such as a folder's or a video's, kept in the ratings
- * file. Resolves with the entry as rated, which the window shows at once.
+ * Rates an entry of its library, or with `null` takes its rating away: a photo's or video's is
+ * written into its file, and a folder's kept in the ratings file. Resolves with the entry as
+ * rated, which the window shows at once.
  */
 export function rateEntry(request: RatingRequest): Promise<PhotoEntry> {
   const { entryId, stars } = request;

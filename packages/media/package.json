@@ -27,6 +27,7 @@
     "sharp": "catalog:"
   },
   "devDependencies": {
+    "@prism/test-media": "workspace:*",
     "@prism/typescript-configs": "workspace:*",
     "@prism/vitest-config": "workspace:*",
     "@types/node": "catalog:",
