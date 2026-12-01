@@ -89,6 +89,12 @@ export function Feedback() {
           Some folders could not be read.
         </Banner>
       </div>
+      <div className="rounded-card bg-fill flex justify-center p-4">
+        <Banner placement="floating">
+          <strong className="font-medium">The share is offline</strong> It shows once the share is
+          back.
+        </Banner>
+      </div>
       <ul className="rounded-card inset-ring-edge overflow-hidden inset-ring">
         <ListRow icon={<FileWarning className="text-warning" />} title="Trips/IMG_2041.HEIC">
           The file could not be decoded.

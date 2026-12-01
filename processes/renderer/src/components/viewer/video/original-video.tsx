@@ -97,6 +97,7 @@ export function OriginalVideo({
   if (status === 'error' || url === null) {
     return (
       <Unavailable
+        preview={poster}
         title="Unable to play this video"
         description="The original may be missing or use a format that cannot be played."
         onShown={onShown}
