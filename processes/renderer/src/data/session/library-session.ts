@@ -69,6 +69,7 @@ export class LibrarySession {
         this.media.receiveThumbnail(update).catch(() => null);
       }),
       api.onUpdate((update) => this.applyUpdate(update)),
+      api.onActivity(({ offline }) => this.media.followShareOffline(offline)),
     ];
   }
 

@@ -22,6 +22,8 @@ export class MediaCache {
   private readonly originals: RequestQueue;
   /** How often each entry's contents changed on disk, so its original's URL changes too. */
   private readonly revisions = new Map<string, number>();
+  /** Whether the share was offline at the worker's last report. */
+  private wasShareOffline = false;
   /**
    * Object URLs of the still images videos start on. Past `MAX_OPENING_STILL_IMAGES`, the one taken
    * longest ago is dropped, and a URL dropped or replaced is revoked to free its image.
@@ -190,6 +192,23 @@ export class MediaCache {
         ),
       queryKey: originalKey(entry.id),
     });
+  }
+
+  /**
+   * Once the share is back online, reads again the originals that could not be read while it was
+   * gone: those on screen at once, the rest when next shown. Only originals still cached are
+   * touched, once per reconnect, so this costs at most what the cache holds.
+   */
+  followShareOffline(isOffline: boolean) {
+    if (this.wasShareOffline && !isOffline) {
+      this.queries
+        .invalidateQueries({
+          predicate: ({ state }) => state.data === null,
+          queryKey: ['original'],
+        })
+        .catch(() => null);
+    }
+    this.wasShareOffline = isOffline;
   }
 
   /** A video that cannot be read here still plays, or fails, in the viewer, which says so. */

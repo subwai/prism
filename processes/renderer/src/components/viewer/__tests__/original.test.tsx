@@ -125,3 +125,20 @@ test('a video that cannot be played keeps its thumbnail, with the reason over it
   await expect.poll(() => previewOf(screen, url)).not.toBeNull();
   await expect.element(previewOf(screen, url)).toBeVisible();
 });
+
+test('a photo that failed while the share was offline shows once the share is back', async () => {
+  const api = fakeAPI();
+  api.getOriginalURL.mockRejectedValue(new Error('The share this library is on is offline.'));
+  const { screen } = await renderInLibrary(
+    <PhotoPeek browsing={{ count: 1, index: 0 }} selected={photo} onClose={() => null} />,
+    { api },
+  );
+  // Sent once the reason listens, as the worker's bridge says it again to a new listener.
+  await expect.element(screen.getByText('Unable to display this photo')).toBeVisible();
+  sendActivity(api, { ...IDLE_ACTIVITY, offline: true });
+  await expect.element(screen.getByText('The share is offline')).toBeVisible();
+  api.getOriginalURL.mockResolvedValue(await madeThumbnail());
+  sendActivity(api, { ...IDLE_ACTIVITY, offline: false });
+  await expect.element(screen.getByRole('img', { name: photo.name })).toBeVisible();
+  expect(screen.getByText('Unable to display this photo').query()).toBeNull();
+});

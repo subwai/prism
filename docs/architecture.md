@@ -835,8 +835,9 @@ offline** after the view's count, in place of what the view waits for. The indic
 rather than spinning, and its hint is titled **Share offline · showing the catalog**. Only the
 parts that show this read it, so nothing else renders again as the work changes. When the viewer
 cannot read an original, it keeps the thumbnail on screen and says over it that the share is
-offline; only with no thumbnail does the message take its place. A failed original is remembered
-until the entry changes on disk, so it is not read again by itself once the share is back.
+offline; only with no thumbnail does the message take its place. Once the share is back, the
+originals that could not be read are read again: the one on screen at once, the rest when next
+shown. Only those still cached are touched, once per reconnect, so this is no retry loop.
 
 Offline, a library of 1,000 photos with a view open used 29 ms of CPU in six seconds; before, its
 details were tried photo by photo and every folder read failed.
