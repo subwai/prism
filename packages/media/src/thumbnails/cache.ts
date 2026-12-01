@@ -254,8 +254,27 @@ function countWrittenBytes(cache: ThumbnailCache, bytes: number) {
     });
 }
 
-/** Forgets every thumbnail, for a cache folder deleted as a whole. */
-export function forgetCachedThumbnails(cache: ThumbnailCache): void {
+/** Where `clearThumbnailCache` moves the cache folder to delete it. */
+export function clearedDirectory(cache: ThumbnailCache): string {
+  return `${cache.directory}.cleared`;
+}
+
+/**
+ * Deletes every cached thumbnail, and forgets them in the index. Thumbnails are still being
+ * made meanwhile, and deleting the folder where they land failed with ENOTEMPTY ("directory not
+ * empty") as a new one arrived. So the folder is first moved aside in one step, and new
+ * thumbnails start a fresh one, as they make their subfolder when it is missing. A copy left
+ * by an earlier clear that did not finish goes first, and the cache's upkeep removes one too.
+ */
+export async function clearThumbnailCache(cache: ThumbnailCache): Promise<void> {
+  const aside = clearedDirectory(cache);
+  await rm(aside, { force: true, recursive: true });
+  await rename(cache.directory, aside).catch((error: unknown) => {
+    if (!isMissing(error)) {
+      throw error;
+    }
+  });
   cache.used.clear();
   forgetAllThumbnails(cache.index);
+  await rm(aside, { force: true, recursive: true });
 }

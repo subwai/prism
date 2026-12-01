@@ -141,7 +141,9 @@ export function createMenu(
         {
           click: (_item, window) => {
             if (window instanceof BrowserWindow) {
-              resetThumbnailCache(window).catch(() => null);
+              resetThumbnailCache(window).catch((error: unknown) =>
+                process.emitWarning(`Resetting the thumbnail cache failed: ${String(error)}`),
+              );
             }
           },
           id: 'reset-thumbnail-cache',

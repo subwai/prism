@@ -1,4 +1,4 @@
-import { moveIntoSubfolder, type ThumbnailCache } from '#thumbnails/cache';
+import { clearedDirectory, moveIntoSubfolder, type ThumbnailCache } from '#thumbnails/cache';
 import {
   type IndexedThumbnail,
   isRebuilt,
@@ -6,7 +6,7 @@ import {
   recordFound,
   transaction,
 } from '#thumbnails/thumbnail-index/queries';
-import { readdir, stat } from 'node:fs/promises';
+import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 // `stat` reads what the disk records of a file: its size, its times and its number on the disk.
@@ -42,14 +42,16 @@ async function thumbnailsIn(cache: ThumbnailCache, name: string): Promise<Indexe
 }
 
 /**
- * Brings the cache folder and its index up to date, in the background, once a launch: moves
- * the thumbnails earlier versions kept in the folder itself into their subfolders, and, if the
- * index has never been made from the folder, as when its file was lost, makes it. Thumbnails
+ * Brings the cache folder and its index up to date, in the background, once a launch: removes
+ * what a clear that the app quit during left behind, moves the thumbnails earlier versions kept
+ * in the folder itself into their subfolders, and, if the index has never been made from the
+ * folder, as when its file was lost, makes it. Thumbnails
  * are shown meanwhile: `hasThumbnail` looks in the folder itself too until this is done, and
  * moves what it finds there. A thumbnail's file time stands for its last use, as it did before
  * the index, so the order pruning takes them in carries over.
  */
 export async function upkeepThumbnailCache(cache: ThumbnailCache): Promise<void> {
+  await rm(clearedDirectory(cache), { force: true, recursive: true });
   const rebuilt = isRebuilt(cache.index);
   let batch: IndexedThumbnail[] = [];
   for (const name of await readdir(cache.directory).catch(() => [])) {
