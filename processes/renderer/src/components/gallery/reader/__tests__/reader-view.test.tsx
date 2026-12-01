@@ -102,6 +102,39 @@ test('pages that come into view while turning sit right below each other', async
   }
 });
 
+/** `RootPages` whose width the test sets with `setWidth`, as resizing the window does. */
+function ResizablePages({ onReady }: { onReady: (setWidth: (width: number) => void) => void }) {
+  const [width, setWidth] = useState(800);
+  onReady(setWidth);
+  return <RootPages width={width} />;
+}
+
+test('a page turn lands even if the reader changes width while it scrolls', async () => {
+  const api = fakeAPI(entries);
+  api.getOriginalURL.mockResolvedValue(await landscape());
+  // How to set the reader's width, once its pages render.
+  const resize: { to?: (width: number) => void } = {};
+  const { screen } = await renderInLibrary(
+    <Suspense>
+      <ResizablePages
+        onReady={(setWidth) => {
+          resize.to = setWidth;
+        }}
+      />
+    </Suspense>,
+    { api },
+  );
+  const reader = screen.getByRole('region', { name: 'Pages' });
+  await expect.element(reader).toHaveFocus();
+  const counter = screen.getByText(/^\d+ \/ 10$/u);
+  await expect.element(counter).toHaveTextContent('1 / 10');
+  await userEvent.keyboard('{ArrowRight}');
+  // While the turn still scrolls, as the window settling its width on a busy machine does.
+  resize.to?.(700);
+  await expect.element(counter).toHaveTextContent('2 / 10');
+  await expect.poll(() => belowTop(reader.element() as HTMLElement, 1)).toBe(0);
+});
+
 test('pages laid out before the reader has a width open on the first page', async () => {
   const api = fakeAPI(entries);
   api.getOriginalURL.mockResolvedValue(await landscape());
