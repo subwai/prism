@@ -24,25 +24,30 @@ export function useBrowsing(
   const { count } = useViewState(view);
   // The entries either side are read ahead, so stepping to them shows them at once.
   useViewEntries(view, index - 1, index + 2);
-  // Where the last step went from `index`. A step that comes before that one shows, as the arrow
-  // keys can in a busy window, goes on from there rather than from what is still on screen.
-  const last = useRef<{ from: number; to: number } | null>(null);
+  // The steps taken faster than they show, as the arrow keys can in a busy window: every
+  // position they went from or to, and where the last one went. While one of those positions
+  // is shown, the next step goes on from where the last one went, not from what is on screen.
+  // An earlier step can show before a later one, so what is shown may be any of them.
+  const steps = useRef<{ passed: Set<number>; to: number } | null>(null);
   return {
     count,
     index,
     step(offset, wrap = false) {
-      const from = last.current?.from === index ? last.current.to : index;
-      const next = wrap ? (((from + offset) % count) + count) % count : from + offset;
+      const last = steps.current;
+      const isAhead = last && last.to !== index && last.passed.has(index);
+      const chain = isAhead ? last : { passed: new Set([index]), to: index };
+      const next = wrap ? (((chain.to + offset) % count) + count) % count : chain.to + offset;
       if (next < 0 || next >= count) {
         return;
       }
-      const step = { from: index, to: next };
-      last.current = step;
+      chain.passed.add(next);
+      chain.to = next;
+      steps.current = chain;
       view
         .entry(next)
         .then((entry) => {
           // Only the latest step selects, should an earlier one's entry take longer to read.
-          if (entry && last.current === step) {
+          if (entry && steps.current === chain && chain.to === next) {
             view.rememberIndex(entry.id, next);
             onSelect(entry);
           }
