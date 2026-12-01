@@ -1,5 +1,14 @@
 # prism
 
+## 0.17.3
+
+### Patch Changes
+
+- A photo or video that couldn't be shown while the share was offline now shows once the share is back, without reopening it. <sub>by [@subwai](https://github.com/subwai) in [#341](https://github.com/subwai/prism/pull/341)</sub>
+- The sidebar's folder tree no longer sometimes shows only the library's folder after launch, with nothing inside it until the app was reloaded. A folder opened by hand while the tree was catching up with the catalog also stays open now. <sub>by [@subwai](https://github.com/subwai) in [#337](https://github.com/subwai/prism/pull/337)</sub>
+- The "Updating the catalog…" screen no longer flashes scrollbars while its label shimmers. <sub>by [@subwai](https://github.com/subwai) in [#340](https://github.com/subwai/prism/pull/340)</sub>
+- When the viewer can't show a photo or video, such as when the share is offline or the file is missing, it keeps showing the thumbnail and says why over it, instead of replacing the picture with a message. <sub>by [@subwai](https://github.com/subwai) in [#339](https://github.com/subwai/prism/pull/339)</sub>
+
 ## 0.17.2
 
 ### Patch Changes
