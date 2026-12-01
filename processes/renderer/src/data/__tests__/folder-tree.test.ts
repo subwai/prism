@@ -160,3 +160,26 @@ test('a large refresh reads its folders in calls of 64 and lands complete, in on
   await library.tree.rereadSubfolders(folders.map(({ id }) => id));
   expect(api.listSubfolders.mock.calls.map(([ids]) => ids.length)).toEqual([64, 64, 22]);
 });
+
+test('folders read again while the whole tree is read at launch keep the whole tree', async () => {
+  const { api, library } = fixture([trips, beach]);
+  // The worker reports a changed folder before the window's first read of every folder is in,
+  // and that folder's subfolders answer only after it.
+  const wholeTree = Promise.withResolvers<string>();
+  const subfolders = Promise.withResolvers<SerializedTreeListing>();
+  const fullText = await api.listWholeTree();
+  api.listWholeTree.mockReturnValueOnce(wholeTree.promise);
+  api.listSubfolders.mockReturnValueOnce(subfolders.promise);
+  const reading = library.tree.readOnce();
+  sendUpdate(api, { changes: null, folders: ['Trips'], views: [] });
+  await expect.poll(() => api.listSubfolders).toHaveBeenCalledWith(['Trips']);
+  wholeTree.resolve(fullText);
+  await reading;
+  subfolders.resolve(treeListingOf([['Trips/Beach', 'Trips', 'Beach', null]]));
+  await expect
+    .poll(() => subfoldersIn(library.tree.getSnapshot(), 'Trips').map((folder) => folder.id))
+    .toEqual(['Trips/Beach']);
+  expect(subfoldersIn(library.tree.getSnapshot(), '.').map((folder) => folder.id)).toEqual([
+    'Trips',
+  ]);
+});

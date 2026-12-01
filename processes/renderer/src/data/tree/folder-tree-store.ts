@@ -113,8 +113,12 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
     }
     await refreshes.run(async () => {
       try {
+        const groups = await readInGroups(ids, read);
+        // Applied to the state as it is once the reads are in, not as it was when they started.
+        // The whole tree read at launch, or a folder opened by hand, may have landed meanwhile,
+        // and an older copy would put back a tree without them.
         let next = state;
-        for (const group of await readInGroups(ids, read)) {
+        for (const group of groups) {
           next = applyGroup(next, group.ids, group.treeListing);
         }
         setState(next);
