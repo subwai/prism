@@ -178,15 +178,19 @@ test('the photo details row shows how many of the library’s photos are read, a
   });
   expect(photoDetails(activity({ details, jobs: lane }), null)).toMatchObject({
     active: true,
+    note: '',
     progress: details.read / details.photos,
     value: '28,096 of 1,746,119',
   });
+  // The time left goes under the bar, as it doesn't fit beside the counts.
   expect(photoDetails(activity({ details, jobs: lane }), 23 * 3_600_000)).toMatchObject({
-    value: '28,096 of 1,746,119 · about 23 h left',
+    note: 'about 23 h left',
+    value: '28,096 of 1,746,119',
   });
   // Paused, it keeps its count, dimmed, with no time left.
   expect(photoDetails(activity({ details }), 23 * 3_600_000)).toMatchObject({
     active: false,
+    note: '',
     value: '28,096 of 1,746,119',
   });
   expect(
@@ -198,14 +202,14 @@ test('the photo details row shows how many of the library’s photos are read, a
   });
 });
 
-test('the photo details row says how many photos’ details could not be read, which count as read', () => {
+test('once all are read, the photo details row says how many photos’ details could not be read', () => {
   const lane = { details: { running: 4, waiting: 40 } };
   expect(
     photoDetails(
       activity({ details: { photos: 40, read: 12, unreadable: 3 }, jobs: lane }),
       60_000,
     ),
-  ).toMatchObject({ value: '12 of 40 · 3 unreadable · about 1 min left' });
+  ).toMatchObject({ note: 'about 1 min left', value: '12 of 40' });
   expect(
     photoDetails(activity({ details: { photos: 1200, read: 1200, unreadable: 1100 } }), null),
   ).toMatchObject({ active: false, progress: 1, value: 'All read · 1,100 unreadable' });
@@ -250,7 +254,8 @@ test('while background work is paused, details a view needs now still show as re
   const jobs = { details: { running: 16, waiting: 40 } };
   expect(photoDetails(activity({ details, jobs }), 3_600_000, true)).toMatchObject({
     active: true,
-    value: '28,096 of 1,746,119 · about 1 h left',
+    note: 'about 1 h left',
+    value: '28,096 of 1,746,119',
   });
 });
 
@@ -264,5 +269,5 @@ test('while photos’ details wait for a launch’s check of every folder, their
   const running = { details: { running: 4, waiting: 40 } };
   expect(
     photoDetails(activity({ details, jobs: running, waitingForLaunchCheck: true }), 3_600_000),
-  ).toMatchObject({ active: true, value: '28,096 of 1,746,119 · about 1 h left' });
+  ).toMatchObject({ active: true, note: 'about 1 h left', value: '28,096 of 1,746,119' });
 });

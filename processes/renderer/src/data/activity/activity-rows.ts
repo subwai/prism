@@ -137,8 +137,10 @@ function foldersRow(
 
 /**
  * The Photo details row: how many of the library's photos have their details read, of how many.
- * Photos whose details could not be read count as read, and the row says how many there are.
- * While reading, it also says the time left, `left` ms.
+ * Photos whose details could not be read count as read; once all are read, the row says how many
+ * there are. While reading, its note under the bar says the time left, `left` ms. The note is on
+ * its own line because the counts and the time left together don't fit beside the label. The
+ * row always has a note, empty when there's nothing to say, so the rows below it never move.
  *
  * Until the catalog has counted the photos, it shows the reading jobs instead. Once counted, the
  * job counts are left out: they count only the photos picked to read next, not all that are left.
@@ -160,32 +162,27 @@ function photoDetailsRow({
   paused: boolean;
 }) {
   if (!details) {
-    return { ...jobsRow('Photo details', jobs, paused), progress: 0 };
+    return { ...jobsRow('Photo details', jobs, paused), note: '', progress: 0 };
   }
   const { photos, read, unreadable } = details;
   const progress = photos > 0 ? read / photos : 0;
-  const unreadableCount = counted(unreadable, 'unreadable');
   if (read >= photos) {
     return {
       active: false,
       label: 'Photo details',
+      note: '',
       progress,
-      value: ['All read', ...unreadableCount].join(' · '),
+      value: ['All read', ...counted(unreadable, 'unreadable')].join(' · '),
     };
   }
   const reading = jobs.running > 0 || (!paused && !afterCheck && jobs.waiting > 0);
   const counts = `${read.toLocaleString()} of ${photos.toLocaleString()}`;
-  const time = reading && left !== null ? [timeLeft(left)] : [];
   return {
     active: reading,
     label: 'Photo details',
+    note: reading && left !== null ? timeLeft(left) : '',
     progress,
-    value: [
-      ...waitState({ afterCheck, paused, reading }),
-      counts,
-      ...unreadableCount,
-      ...time,
-    ].join(' · '),
+    value: [...waitState({ afterCheck, paused, reading }), counts].join(' · '),
   };
 }
 
@@ -217,6 +214,7 @@ function forgettingDetailsRow({ done, total }: ForgetProgress) {
   return {
     active: true,
     label: 'Photo details',
+    note: '',
     progress,
     value: `Forgetting · ${Math.round(progress * 100)}%`,
   };
