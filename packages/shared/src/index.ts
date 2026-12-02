@@ -96,6 +96,7 @@ export {
   EXIF_FIELDS,
   FILTER_FIELDS,
   FORMAT_LABELS,
+  MAX_SEARCH_LENGTH,
   MAX_VIEW_ROWS,
   needsDetails,
   needsExif,

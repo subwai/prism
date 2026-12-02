@@ -2,6 +2,7 @@ import type { SortOrder, ViewMode } from '#data/entries';
 import { photoFilter, SUGGESTING } from '#data/filters';
 import {
   emptyFilter,
+  MAX_SEARCH_LENGTH,
   SORT_ORDERS,
   type ViewDepth,
   type ViewEntryKinds,
@@ -20,6 +21,15 @@ export function folderURL(mode: ViewMode, directoryId: string, search = '') {
     params.delete(name);
   }
   return `/library/${mode}?${params}`;
+}
+
+/**
+ * What the URL has the view search for. A longer search than the main process takes, as pasting
+ * a photo's whole details gives, is cut to its first `MAX_SEARCH_LENGTH` characters rather than
+ * failing the view.
+ */
+export function searchText(params: URLSearchParams): string {
+  return (params.get('q') ?? '').slice(0, MAX_SEARCH_LENGTH);
 }
 
 function isSortOrder(value: string | null): value is SortOrder {
@@ -62,7 +72,7 @@ export function viewSpec(params: URLSearchParams, mode: ViewMode, directoryId: s
     directoryId,
     filter: photoFilter(params),
     recursive: depth === 'deep',
-    search: params.get('q') ?? '',
+    search: searchText(params),
     show: ENTRY_KINDS[mode][depth],
     sort: sortOrder(params),
     suggesting: params.has(SUGGESTING),

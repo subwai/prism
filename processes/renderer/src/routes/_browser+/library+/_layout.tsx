@@ -12,10 +12,11 @@ import { openingURL } from '#data/views/last-view';
 import { useFolderChanges } from '#hooks/use-folder-changes';
 import { LibraryContext, useKnownFolders } from '#hooks/use-library';
 import type { Route } from '#types/routes/_browser+/library+/+types/_layout';
-import { EmptyState } from '@prism/design-system';
+import { Button, EmptyState } from '@prism/design-system';
 import { isEntryKind } from '@prism/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
+  Link,
   Outlet,
   redirect,
   type ShouldRevalidateFunctionArgs,
@@ -151,13 +152,29 @@ export default function Library({ loaderData: { library } }: Route.ComponentProp
   );
 }
 
+/**
+ * What shows when the library or its view fails to load. It takes the place of the whole
+ * library, folder tree and toolbar too, so it offers its own ways out: back to where the user
+ * was, or to the top of the library in the same mode.
+ */
 export function ErrorBoundary() {
   const error = useRouteError();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const mode = VIEW_MODES.find((view) => pathname.endsWith(`/${view}`)) ?? 'grid';
   return (
     <main className="flex flex-1 flex-col">
       <EmptyState
         title="Unable to read this folder"
         description={error instanceof Error ? error.message : 'Choose another folder to continue.'}
+        action={
+          <>
+            <Button onClick={() => navigate(-1)}>Go Back</Button>
+            <Button variant="primary" render={<Link to={`/library/${mode}`} />}>
+              Show Library
+            </Button>
+          </>
+        }
       />
     </main>
   );
