@@ -1,5 +1,17 @@
 # prism
 
+## 0.19.0
+
+### Minor Changes
+
+- The viewer has an **Info** panel, in a preview and in the filmstrip: press ⌘I, choose **View › Show/Hide Info** or click **ⓘ** to see everything a photo's or video's file holds beside it, from its EXIF, XMP and IPTC data to the camera's own notes and a video's tracks. Filter the fields by name or value, and copy what the panel shows. <sub>by [@subwai](https://github.com/subwai) in [#354](https://github.com/subwai/prism/pull/354)</sub>
+
+### Patch Changes
+
+- Pasting a very long search, such as a photo's whole Info panel, no longer fails the view with "Invalid view.": the search uses its first 1,024 characters. If a view does fail to open, its error now offers **Go Back** and **Show Library**, so you're never stuck on it. <sub>by [@subwai](https://github.com/subwai) in [#355](https://github.com/subwai/prism/pull/355)</sub>
+- The activity panel's Photo details row is no longer cut off: the time left now sits on its own line under the bar, and the count of unreadable photos shows once every photo is read. <sub>by [@subwai](https://github.com/subwai) in [#351](https://github.com/subwai/prism/pull/351)</sub>
+- The viewer's and reader's toolbars now fade in and out smoothly, instead of their frosted background snapping on at the end. <sub>by [@subwai](https://github.com/subwai) in [#353](https://github.com/subwai/prism/pull/353)</sub>
+
 ## 0.18.0
 
 ### Minor Changes
