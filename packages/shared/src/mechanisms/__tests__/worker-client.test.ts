@@ -1,4 +1,4 @@
-import { serve } from '#worker';
+import { serve } from '#mechanisms/worker-client';
 import { expect, test } from 'vitest';
 
 const api = {

@@ -1,10 +1,12 @@
 import { useEntryMenu, useEntryMenuBelow, useRenameEntry } from '#components/entry-menu';
+import { InfoPanel } from '#components/viewer/info-panel';
 import { Original } from '#components/viewer/original';
 import { useFullScreen } from '#components/viewer/use-full-screen';
 import { useIdlePointer } from '#components/viewer/use-idle-pointer';
 import { useSlideshowTimer } from '#components/viewer/use-slideshow-timer';
 import { ViewerAnnouncement } from '#components/viewer/viewer-announcement';
 import { ViewerToolbar } from '#components/viewer/viewer-toolbar';
+import { toggleInfo, useViewerPreferences } from '#data/preferences/viewer-preferences';
 import type { Browsing } from '#hooks/use-browsing';
 import { useRating } from '#hooks/use-rating';
 import { useViewParams } from '#hooks/use-view-params';
@@ -60,6 +62,7 @@ export function ImageViewer({
   const playing = active && slideshow && count > 1;
   useSlideshowTimer(playing, selected, advance);
   const rating = useRating(selected);
+  const { showInfo } = useViewerPreferences();
   const commands = useCommands(
     {
       ...rating.commands,
@@ -67,6 +70,7 @@ export function ImageViewer({
       contextMenu: () =>
         shown && showEntryMenuBelow(shown, () => section.current?.querySelector('img, video')),
       fullScreen: toggleFullScreen,
+      info: toggleInfo,
       next: () => move(1),
       previous: () => move(-1),
       rename: () => selected && rename(selected),
@@ -76,71 +80,77 @@ export function ImageViewer({
   const ref = mergeRefs(section, fullScreenRef, idleRef, commands);
 
   return (
-    // Focusable so the keymap's viewer keys, such as Left and Right, work once it has focus.
-    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
-    <section
-      ref={ref}
-      className="group fullscreen:bg-black fullscreen:fixed relative flex min-h-0 flex-1 flex-col focus-visible:outline-none data-idle:cursor-none data-idle:**:cursor-none"
-      aria-label="Image preview"
-      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-      tabIndex={0}
-      data-autofocus={autoFocus || undefined}
-      data-keys="viewerFocus"
-      data-layer-keys="viewerShown"
-      onFocus={() => setFocused(true)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) {
-          setFocused(false);
-        }
-      }}
-    >
-      <ViewerAnnouncement
-        focused={focused}
-        playing={slideshow}
-        entry={selected}
-        index={index}
-        count={count}
-      />
-      {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
-      <div
-        className="relative min-h-0 flex-1"
-        onContextMenu={(event) => shown && showEntryMenu(event, shown)}
+    // The Info panel sits beside the viewer rather than in it, so full screen shows the photo
+    // alone, and typing in its filter never browses with the viewer's arrow keys.
+    <div className="flex min-h-0 flex-1">
+      {/* Focusable so the keymap's viewer keys, such as Left and Right, work once it has focus. */}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+      <section
+        ref={ref}
+        className="group fullscreen:bg-black fullscreen:fixed relative flex min-h-0 min-w-0 flex-1 flex-col focus-visible:outline-none data-idle:cursor-none data-idle:**:cursor-none"
+        aria-label="Image preview"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        tabIndex={0}
+        data-autofocus={autoFocus || undefined}
+        data-keys="viewerFocus"
+        data-layer-keys="viewerShown"
+        onFocus={() => setFocused(true)}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setFocused(false);
+          }
+        }}
       >
-        {shown ? (
-          [leaving, shown].map(
-            (entry) =>
-              entry && (
-                <div
-                  key={entry.id}
-                  className={cn('contents', leaving && entry !== leaving && 'invisible')}
-                  inert={entry === leaving}
-                >
-                  <Original
-                    entry={entry}
-                    active={active && entry !== leaving}
-                    onFinished={playing && entry !== leaving ? advance : undefined}
-                    onShown={entry === leaving ? undefined : () => setSettled(entry)}
-                  />
-                </div>
-              ),
-          )
-        ) : (
-          <EmptyState className="absolute inset-0" description="Your photos will appear here" />
-        )}
-      </div>
-      {/* Controls stay out of the way until the pointer or focus is over the photo, and in full
-          screen or with `autoHide` while the pointer rests. Browsing sits at the top, leaving the bottom to a
-          video's own controls. */}
-      <FloatingControls position="top">
-        <ViewerToolbar
+        <ViewerAnnouncement
+          focused={focused}
+          playing={slideshow}
+          entry={selected}
           index={index}
           count={count}
-          actualSize={shown?.kind === 'video' ? 'unavailable' : 'available'}
-          fullScreen={fullScreen}
-          onFullScreen={toggleFullScreen}
-          rating={selected ? rating : undefined}
         />
-      </FloatingControls>
-    </section>
+        {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions */}
+        <div
+          className="relative min-h-0 flex-1"
+          onContextMenu={(event) => shown && showEntryMenu(event, shown)}
+        >
+          {shown ? (
+            [leaving, shown].map(
+              (entry) =>
+                entry && (
+                  <div
+                    key={entry.id}
+                    className={cn('contents', leaving && entry !== leaving && 'invisible')}
+                    inert={entry === leaving}
+                  >
+                    <Original
+                      entry={entry}
+                      active={active && entry !== leaving}
+                      onFinished={playing && entry !== leaving ? advance : undefined}
+                      onShown={entry === leaving ? undefined : () => setSettled(entry)}
+                    />
+                  </div>
+                ),
+            )
+          ) : (
+            <EmptyState className="absolute inset-0" description="Your photos will appear here" />
+          )}
+        </div>
+        {/* Controls stay out of the way until the pointer or focus is over the photo, and in full
+          screen or with `autoHide` while the pointer rests. Browsing sits at the top, leaving the bottom to a
+          video's own controls. */}
+        <FloatingControls position="top">
+          <ViewerToolbar
+            index={index}
+            count={count}
+            actualSize={shown?.kind === 'video' ? 'unavailable' : 'available'}
+            fullScreen={fullScreen}
+            onFullScreen={toggleFullScreen}
+            rating={selected ? rating : undefined}
+            showInfo={showInfo}
+          />
+        </FloatingControls>
+      </section>
+      {showInfo && shown && <InfoPanel entry={shown} />}
+    </div>
   );
 }

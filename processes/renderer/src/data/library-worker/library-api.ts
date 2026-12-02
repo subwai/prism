@@ -53,6 +53,11 @@ export function photosAPI(main: PhotosMainAPI, worker: LibraryWorker): PhotosAPI
       worker
         .call('rate', entryId, rating)
         .then((entry) => ({ entry, kind: 'rated' as const }), failed),
+    // Failures are the user's to read, such as the share being offline.
+    readFileInfo: (entryId) =>
+      worker
+        .call('readFileInfo', entryId)
+        .then((groups) => ({ groups, kind: 'read' as const }), failed),
     refresh: () => worker.call('refresh'),
     // Failures are the user's to read, such as a name already taken, so they come back as values.
     renameEntry: (entryId, name) =>

@@ -20,6 +20,7 @@ export type {
 } from '#api';
 export { debug, enableDebug } from '#debug';
 export { errorMessage } from '#errors';
+export type { FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
 export { cachedThumbnailURL } from '#thumbnails';
 export type { ThumbnailStillImage, ThumbnailUpdate, ThumbnailResult } from '#thumbnails';
 export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
@@ -144,13 +145,17 @@ export type {
   TrashUndoSummary,
   TrashUndoResult,
 } from '#trash';
-export { serve, WorkerClient, WINDOW_METHODS } from '#worker';
+export { WINDOW_METHODS } from '#worker';
 export type {
   StillImageRequest,
   StillImageResponse,
   PhotoBackend,
   PhotoWorkerAPI,
   WorkerEvent,
-  WorkerRequest,
-  WorkerResponse,
 } from '#worker';
+export {
+  serve,
+  WorkerClient,
+  type WorkerRequest,
+  type WorkerResponse,
+} from '#mechanisms/worker-client';

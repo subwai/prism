@@ -1,4 +1,5 @@
 import type { Activity } from '#activity';
+import type { FileInfoResult } from '#file-info';
 import type { FolderSummary, OpenedFolders } from '#folders';
 import type { Rating } from '#ratings';
 import type { ScreenContents } from '#screen-contents';
@@ -279,4 +280,9 @@ export interface PhotosAPI {
    * file; anything else's is kept by the app.
    */
   rateEntry: (entryId: string, rating: Rating | null) => Promise<RateResult>;
+  /**
+   * Reads every field the photo or video `entryId` holds in its file, for the viewer's Info
+   * panel. It reads the file itself, so it fails while the share is offline.
+   */
+  readFileInfo: (entryId: string) => Promise<FileInfoResult>;
 }

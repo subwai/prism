@@ -3,6 +3,7 @@ import {
   Buttons,
   Feedback,
   Fields,
+  Inspectors,
   Media,
   Overlays,
   Sidebars,
@@ -43,6 +44,7 @@ export default function DesignSystem() {
         <Feedback />
         <Media />
         <Overlays />
+        <Inspectors />
       </main>
     </Window>
   );

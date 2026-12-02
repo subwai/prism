@@ -10,7 +10,7 @@ import {
   IconButton,
   StarRating,
 } from '@prism/design-system';
-import { ChevronLeft, ChevronRight, Maximize2, Minimize2, Pause, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Info, Maximize2, Minimize2, Pause, Play } from 'lucide-react';
 
 /**
  * Browsing, the slideshow, zoom and full screen, whose buttons run the commands their keys do,
@@ -24,6 +24,7 @@ export function ViewerToolbar({
   fullScreen,
   onFullScreen,
   rating,
+  showInfo,
 }: {
   /** What the controls browse, as their labels name it. */
   item?: 'photo' | 'page';
@@ -38,6 +39,8 @@ export function ViewerToolbar({
   onFullScreen: () => void;
   /** The rating of what is shown, to change with its stars; left out where nothing is rated. */
   rating?: { rating: Rating | undefined; choose: (stars: Rating) => void; error?: string };
+  /** Whether the Info panel shows, which its button toggles; left out where there is none. */
+  showInfo?: boolean;
 }) {
   const shortcut = useShortcut();
   const { slideshow } = useViewParams();
@@ -91,6 +94,16 @@ export function ViewerToolbar({
           onClick={() => runCommand('actualSize')}
         >
           {fit ? <Maximize2 /> : <Minimize2 />}
+        </IconButton>
+      )}
+      {showInfo !== undefined && (
+        <IconButton
+          label={showInfo ? 'Hide info' : 'Show info'}
+          shortcut={shortcut('info')}
+          pressed={showInfo}
+          onClick={() => runCommand('info')}
+        >
+          <Info />
         </IconButton>
       )}
       <FullScreenButton fullScreen={fullScreen} onToggle={onFullScreen} />

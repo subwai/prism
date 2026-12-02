@@ -1,6 +1,7 @@
 import { requireEntryId, requireFolderIds, requireScreenContents } from '#photos/validate';
 import { rateEntry } from '#photos/worker/edits/rating';
 import { renameEntry } from '#photos/worker/edits/rename';
+import { fileInfoOf } from '#photos/worker/info/file-info';
 import type { PhotoLibrary } from '#photos/worker/library/library';
 import {
   findCachedThumbnail,
@@ -19,6 +20,7 @@ import {
   thumbnailCache,
 } from '@prism/media';
 import type {
+  FileInfoGroup,
   FolderChange,
   FolderState,
   PhotoBackend,
@@ -154,6 +156,10 @@ export class WorkerBackend implements PhotoBackend {
 
   rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
     return rateEntry({ cache: this.#cache, entryId, library: this.#library, stars: rating });
+  }
+
+  readFileInfo(entryId: string): Promise<FileInfoGroup[]> {
+    return fileInfoOf(this.#library, entryId);
   }
 
   /**

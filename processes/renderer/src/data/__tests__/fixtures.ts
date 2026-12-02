@@ -3,6 +3,7 @@ import { LibrarySession } from '#data/session/library-session';
 import { treeListingOf, treeListingOfFolders } from './tree-listings.ts';
 import {
   type Activity,
+  type FileInfoResult,
   type FolderChange,
   type LibraryUpdate,
   type OpenedFolders,
@@ -122,6 +123,9 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
     pauseBackgroundWork: vi.fn<PhotosAPI['pauseBackgroundWork']>(() => Promise.resolve()),
     rateEntry: vi.fn((_id: string, _rating: Rating | null) =>
       Promise.resolve<RateResult>({ error: 'Not rated.', kind: 'failed' }),
+    ),
+    readFileInfo: vi.fn<PhotosAPI['readFileInfo']>(() =>
+      Promise.resolve<FileInfoResult>({ groups: [], kind: 'read' }),
     ),
     refresh: vi.fn(() => Promise.resolve()),
     rememberCurrentFolder: vi.fn((_session: string, _folderId: string) => Promise.resolve()),

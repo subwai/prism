@@ -10,22 +10,33 @@ export interface ViewerPreferences {
   fit: boolean;
   /** Kept across reloads and launches, as is the volume. */
   muted: boolean;
+  /**
+   * Whether the Info panel shows beside the photo or video, in the filmstrip and the preview
+   * alike. Kept across reloads and launches.
+   */
+  showInfo: boolean;
   /** From 0 to 1, which muting leaves as it was, to come back to. */
   volume: number;
 }
 
 const store = createStoredPreferences<ViewerPreferences>(
   'viewer-preferences',
-  { fit: true, muted: false, volume: 1 },
+  { fit: true, muted: false, showInfo: false, volume: 1 },
   {
     fit: () => false,
     muted: isBoolean,
+    showInfo: isBoolean,
     volume: (value) => typeof value === 'number' && value >= 0 && value <= 1,
   },
 );
 
 export function setViewerPreferences(changes: Partial<ViewerPreferences>) {
   store.set(changes);
+}
+
+/** Shows the Info panel, or hides it. */
+export function toggleInfo() {
+  setViewerPreferences({ showInfo: !store.current().showInfo });
 }
 
 /** Whether videos play silently: muted, or turned all the way down. */

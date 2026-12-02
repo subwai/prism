@@ -1140,6 +1140,28 @@ a file fails to parse. A photo's tags merge the keywords Windows writes in EXIF 
 editors such as Lightroom in XMP (`dc:subject`) and older tools in IPTC, once each whatever their
 case; exifr cannot pick fields from XMP, so it reads that segment whole.
 
+### Reading a file's info
+
+The viewer's Info panel shows everything a photo's or video's file holds, which the catalog does
+not keep: the catalog's rows carry only what tiles, sorting and filters need, and a few hundred
+fields for each of two million photos would grow it many times over. So the panel reads the file
+when it shows a photo, with ExifTool, grouped by where each field is (`-G1`), and the summary at
+its top shows what the catalog has meanwhile, offline too.
+
+- **It reads the file at once, not through the scheduler.** It is one read the user asks for, of
+  the photo on screen, like opening its original. While the share is offline it fails at once,
+  as an original does, and the panel says so; it is read again once the share is back.
+- **ExifTool runs a process of its own for it,** apart from the two that read and write ratings.
+  The background reads of photos' details use those for HEIC, AVIF and WebP, and on a share can
+  keep both busy for seconds, which the panel would otherwise wait behind.
+- **It reads the whole file** (no `-fast`), as some cameras keep data after the image in a JPEG.
+  The viewer has just read the same file to show it.
+- **Videos are read with ExifTool too.** It only reads them; their ratings and keywords are still
+  written only by `@prism/file-tags`.
+- **The window reads one file at a time,** and drops a read whose photo was browsed past before
+  its turn, so holding an arrow key with the panel open reads only the photo it stops on. What it
+  read is kept with the session's other queries, and read again when the file changes or is rated.
+
 ### Catalog
 
 The catalog is every entry of every library the app has read, a row each in `entries`, so a view

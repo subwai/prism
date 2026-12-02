@@ -14,6 +14,7 @@ const SECTIONS = [
   'Sidebar',
   'Feedback',
   'Media',
+  'Inspector',
 ];
 
 /** Opens the catalog with the theme's own accent, so screenshots match on any system. */
