@@ -85,9 +85,8 @@ describe.skipIf(!inject('headed'))('full screen', () => {
     await openPhoto(page);
     const viewer = page.getByRole('region', { name: 'Image preview' });
     const controls = page.getByRole('group', { name: 'Photo controls' });
-    // The controls fade as a whole, around the toolbar.
-    const opacity = () =>
-      controls.locator('..').evaluate((element) => getComputedStyle(element).opacity);
+    // The toolbar fades itself, so its blur stays on as it fades.
+    const opacity = () => controls.evaluate((element) => getComputedStyle(element).opacity);
     const idle = () => viewer.evaluate((element) => element.dataset.idle ?? null);
     await page.getByRole('button', { name: 'Full screen' }).click();
     await expect.poll(() => fullScreenElement(page), TRANSITION).toBe('Image preview');
