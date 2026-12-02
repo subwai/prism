@@ -16,6 +16,7 @@ export const COMMANDS = {
   forward: 'Go forward',
   fullScreen: 'Show the photo, video or reader full screen, or leave full screen',
   hardReload: 'Reload the window, ignoring its cache',
+  info: 'Show or hide the Info panel, with everything the photo or video file holds',
   keep: 'Keep the selected rows of the plan to move to the Trash',
   mute: 'Mute or unmute the video',
   next: 'Show the next photo or video',

@@ -1,5 +1,6 @@
 import { readExif } from '#exif';
-import { closeExifTool, ratingFrom, writeRating } from '#ratings';
+import { closeExifTool } from '#exiftool';
+import { ratingFrom, writeRating } from '#ratings';
 import { TagsError } from '@prism/file-tags';
 import { copyFile, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';

@@ -253,7 +253,7 @@ export async function renderApp({
 } = {}) {
   if (started) {
     // Kept for as long as the window is open, which for a test is its whole file.
-    setViewerPreferences({ fit: true, muted: false, volume: 1 });
+    setViewerPreferences({ fit: true, muted: false, showInfo: false, volume: 1 });
   } else {
     started = true;
     localStorage.clear();

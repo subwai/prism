@@ -47,11 +47,11 @@ export function ratingOf(value: FormDataEntryValue | null): Rating | null {
 }
 
 /**
- * Whether a query's data, a view's page or one entry, shows `entryId`, itself or as a folder's
- * cover.
+ * Whether a query's data, a view's page, one entry or its file's info, shows `entryId`, itself or
+ * as a folder's cover.
  */
 function showsEntry(key: readonly unknown[], data: unknown, entryId: string): boolean {
-  if (key[0] === 'entry') {
+  if (key[0] === 'entry' || key[0] === 'fileInfo') {
     return key[1] === entryId;
   }
   const entries =
@@ -65,8 +65,8 @@ function showsEntry(key: readonly unknown[], data: unknown, entryId: string): bo
 }
 
 /**
- * Reads again every query that shows `entryId`: views' pages, the entry itself and folders'
- * covers, including pages a newer read stands in for, so none of them shows the entry as it was.
+ * Reads again every query that shows `entryId`: views' pages, the entry itself, its file's info
+ * and folders' covers, including pages a newer read stands in for, so none of them shows the entry as it was.
  * Reads already under way are left to finish: the catalog has the rating before the worker answers,
  * so reads answered after that have it too.
  */

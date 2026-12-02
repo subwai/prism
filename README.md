@@ -32,8 +32,8 @@ nothing uploaded anywhere.
   refresh, including while Prism was closed.
 - 🗑️ **Clear out in bulk.** Rate as you go, then move everything rated two stars or less to the
   Trash in one go, with a look at what's rated higher first, and Undo.
-- 🔍 **Look closer.** Pinch or ⌘-scroll to zoom, drag to pan, run a slideshow, or show a photo
-  full screen.
+- 🔍 **Look closer.** Pinch or ⌘-scroll to zoom, drag to pan, run a slideshow, show a photo
+  full screen, or see everything its file says about it.
 - ⌨️ **Made for the keyboard.** Every action has a shortcut, and you can change them all.
 - ♿ **Accessible.** Works with screen readers, and follows your system's accent colour,
   Increase Contrast and Reduce Transparency settings.
@@ -89,6 +89,13 @@ the same menu item becomes **Restart to Update**; either installs it right away.
    selected or shown in a preview or the viewer, use **File › Rating**, or click its stars in
    the status bar, the viewer or a folder's preview. Choosing the same rating again, or pressing
    **0**, takes it away.
+6. **See a photo's info** with ⌘I, **View › Show/Hide Info** or the **ⓘ** button in the
+   viewer, in a preview or the filmstrip. A panel beside the photo or video shows what Prism
+   knows of it, then everything its file holds: its EXIF, XMP and IPTC data, the camera's own
+   notes, a video's tracks, and what the disk says of the file. Type in its filter to find a
+   field by name or value, and copy what it shows with the button at its top. The panel stays
+   open as you browse, and Prism remembers whether it was open. While a network share is offline,
+   only what Prism already knows shows.
 
 Use the sliders to size thumbnails, folder covers and the reader's pages; double-click a slider
 to reset it. Prism remembers these sizes, and the widths of the sidebar and filmstrip, the next

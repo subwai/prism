@@ -1,5 +1,6 @@
 import { createPendingEdits, type RenamedEntry } from '#data/edits/pending-edits';
 import { movedId } from '#data/edits/renames';
+import { FileInfoReads } from '#data/media/file-info-reads';
 import { MediaCache } from '#data/media/media-cache';
 import { createQueryClient, fetchLatest, isQueryAbout } from '#data/session/queries';
 import { ScreenContentsReporter } from '#data/session/screen-contents-reporter';
@@ -42,6 +43,8 @@ export class LibrarySession {
   /** What the window has on screen, which the worker orders its reads of the disk by. */
   readonly screenContents: ScreenContentsReporter;
   readonly media: MediaCache;
+  /** What the Info panel has read of photos' and videos' files. */
+  readonly fileInfo: FileInfoReads;
   /** The library's folders and which the sidebar's tree has open. */
   readonly tree: FolderTreeStore;
   readonly edits = createPendingEdits();
@@ -58,6 +61,7 @@ export class LibrarySession {
   ) {
     this.screenContents = new ScreenContentsReporter(api);
     this.media = new MediaCache(api, this.queries, (id) => this.screenContents.isEntryOnScreen(id));
+    this.fileInfo = new FileInfoReads(api, this.queries);
     this.tree = createFolderTreeStore(root.session, api);
     this.views = new KeptViews(api, this.queries, {
       currentIdOf: (id) => this.edits.currentIdOf(id),
@@ -288,6 +292,7 @@ export class LibrarySession {
       stop();
     }
     this.screenContents.close();
+    this.fileInfo.close();
     this.views.clear();
     this.media.clear();
     this.queries.clear();

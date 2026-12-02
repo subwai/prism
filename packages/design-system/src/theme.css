@@ -127,6 +127,8 @@
   --spacing-traffic-lights: 78px;
   --spacing-statusbar: 36px;
   --spacing-sidebar: 232px;
+  /* A panel of details beside what it describes, such as the viewer's Info panel. */
+  --spacing-inspector: 300px;
 
   --shadow-raised: 0 1px 2px #0004;
   --shadow-button: 0 1px 2px #0004, inset 0 1px #ffffff40;

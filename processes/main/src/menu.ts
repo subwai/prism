@@ -194,6 +194,7 @@ export function createMenu(
         { ...command('Toggle Subfolders', 'toggleDepth'), id: 'toggle-depth' },
         SEPARATOR,
         command('Slideshow', 'slideshow'),
+        command('Show/Hide Info', 'info'),
         SEPARATOR,
         command('Play/Pause Video', 'playPause'),
         command('Skip Back 5 Seconds', 'seekBackward'),
