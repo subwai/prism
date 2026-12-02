@@ -1,8 +1,11 @@
 import { tv } from '#cn';
 import type { ReactNode } from 'react';
 
+// The toolbar fades, not this wrapper. A toolbar's blur only sees what is behind it while none
+// of its ancestors is see-through, so fading the wrapper left the toolbar unblurred until the
+// fade ended, and the blur then snapped on.
 const floatingControls = tv({
-  base: 'pointer-events-none absolute inset-x-0 flex justify-center opacity-0 transition-opacity *:pointer-events-auto group-focus-within:opacity-100 group-hover:opacity-100 group-data-idle:opacity-0!',
+  base: 'pointer-events-none absolute inset-x-0 flex justify-center *:pointer-events-auto *:opacity-0 *:transition-opacity group-focus-within:*:opacity-100 group-hover:*:opacity-100 group-data-idle:*:opacity-0!',
   variants: {
     position: { bottom: 'bottom-4', top: 'top-4' },
   },

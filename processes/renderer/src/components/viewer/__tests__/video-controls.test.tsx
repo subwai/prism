@@ -67,11 +67,8 @@ describe('video viewer', () => {
     const viewer = screen.getByRole('region', { name: 'Image preview' });
     const playback = screen.getByRole('group', { name: 'Video controls' });
     const toolbars = [screen.getByRole('group', { name: 'Photo controls' }), playback];
-    // Each toolbar fades as a whole, around it.
-    const opacities = () =>
-      toolbars.map(
-        (toolbar) => getComputedStyle(toolbar.element().parentElement as Element).opacity,
-      );
+    // Each toolbar fades itself, so its blur stays on as it fades.
+    const opacities = () => toolbars.map((toolbar) => getComputedStyle(toolbar.element()).opacity);
     skippableTimers();
     await userEvent.hover(video);
     await expect.poll(opacities).toEqual(['1', '1']);
