@@ -115,7 +115,13 @@ export function Feedback() {
                 value: 'Checking · 1,240 of 43,112',
               },
               { active: true, label: 'Thumbnails', value: '16 reading' },
-              { active: false, label: 'Photo details', value: 'Idle' },
+              {
+                active: true,
+                label: 'Photo details',
+                note: 'about 2 h left',
+                progress: 0.19,
+                value: '345,135 of 1,836,087',
+              },
             ],
             title: 'Working in the background',
           }}

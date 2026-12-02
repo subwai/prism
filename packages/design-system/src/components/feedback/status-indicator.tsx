@@ -11,6 +11,11 @@ export interface StatusDetail {
   active: boolean;
   /** How far it has got, from 0 to 1, as a bar under the row. */
   progress?: number;
+  /**
+   * A short line under the bar, such as how long is left, for what does not fit beside the label.
+   * A row that only sometimes has one gives `''` when it has none, so its height stays the same.
+   */
+  note?: string;
 }
 
 /** What a status's hint and panel show. */
@@ -30,7 +35,7 @@ function Details({ title, items, action }: StatusDetails) {
         {action}
       </div>
       <ul className="flex flex-col gap-1.5">
-        {items.map(({ active, label, progress, value }) => (
+        {items.map(({ active, label, note, progress, value }) => (
           <li key={label} className={cn('flex flex-col gap-1', !active && 'text-label-tertiary')}>
             <span className="flex items-baseline justify-between gap-4">
               <span>{label}</span>
@@ -40,6 +45,11 @@ function Details({ title, items, action }: StatusDetails) {
             </span>
             {progress !== undefined && (
               <progress className="progress-bar" value={progress} aria-label={label} />
+            )}
+            {note !== undefined && (
+              <span className={cn('min-h-lh self-end text-xs', active && 'text-label-secondary')}>
+                {note}
+              </span>
             )}
           </li>
         ))}
