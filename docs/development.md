@@ -281,7 +281,9 @@ Adapted from
 - `@prism/file-tags` is the exception: it is copied verbatim into the downloader repository, so
   it has its own `tsconfig.json` and `vitest.config.ts`, depends on no other workspace, and uses
   only TypeScript that Node runs by stripping the types (`erasableSyntaxOnly`), with `#*`
-  pointing straight at `./src/*.ts`. See its README.
+  pointing straight at `./src/*.ts`. Its test task's settings sit in the root `turbo.jsonc`,
+  for the same reason. Its playback tests need ffmpeg and fail without it on CI, so the Checks
+  workflow installs it on the Linux and Windows runners that run them. See its README.
 - Package-local aliases use native `package.json` `imports`, with `#*` pointing to source. No
   TypeScript `paths` or Vite alias table is needed.
 - Shared packages export source through `exports` and are bundled into consumers, so there is

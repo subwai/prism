@@ -1,4 +1,4 @@
-import { readFileTags, TagsError, writeFileTags } from '#index';
+import { readFileTags, type TagChanges, TagsError, writeFileTags } from '#index';
 import { encodeBox, parseBoxes } from '#iso-bmff';
 import { readQuickTimeTags } from '#quicktime-tags';
 import { WindowedFile } from '#windowed-file';
@@ -17,8 +17,9 @@ import {
   copyOfFixture,
   decodesCleanly,
   fileOf,
+  frameChecksums,
   FRAMES,
-  hasFfmpeg,
+  playbackTest,
 } from './files.ts';
 import { open } from 'node:fs/promises';
 import { expect, test } from 'vitest';
@@ -63,7 +64,7 @@ async function tagsOf(file: string) {
   }
 }
 
-test('the test clip is rated in its file, with only its tags changed, and still plays', async () => {
+test('the test clip is rated in its file, with only its tags changed', async () => {
   const file = await copyOfFixture('clip.mp4');
   const before = await bytesOf(file);
   await writeFileTags(file, { rating: 4 });
@@ -79,9 +80,6 @@ test('the test clip is rated in its file, with only its tags changed, and still 
   expect(changedBytes(before, after)).toBeLessThanOrEqual(4);
   const { xtra } = await tagsOf(file);
   expect(readNumber(xtra, SHARED_USER_RATING)).toBe(75);
-  if (hasFfmpeg) {
-    expect(decodesCleanly(file)).toBe(true);
-  }
 
   // Rated again, everything fits where it is.
   const rated = await bytesOf(file);
@@ -95,10 +93,26 @@ test('the test clip is rated in its file, with only its tags changed, and still 
   await writeFileTags(file, { rating: 2 });
   expect((await bytesOf(file)).length).toBe(rated.length);
   await expect(readFileTags(file)).resolves.toMatchObject({ rating: 2 });
-  if (hasFfmpeg) {
-    expect(decodesCleanly(file)).toBe(true);
-  }
 });
+
+playbackTest(
+  'the test clip keeps its frames, and still plays, through every kind of write',
+  async () => {
+    const file = await copyOfFixture('clip.mp4');
+    const frames = frameChecksums(file);
+    const writes: TagChanges[] = [
+      { rating: 4 },
+      { rating: null },
+      { rating: 2, source: 'site' },
+      { keywords: ['Beach', 'Summer'] },
+    ];
+    for (const changes of writes) {
+      await writeFileTags(file, changes);
+      expect(frameChecksums(file)).toEqual(frames);
+      expect(decodesCleanly(file)).toBe(true);
+    }
+  },
+);
 
 test('XMP after the frames, with room, is rewritten where it is', async () => {
   const xtra = encodeBox('Xtra', encodeXtra(withNumber([], SHARED_USER_RATING, 25)));

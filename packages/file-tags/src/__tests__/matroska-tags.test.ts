@@ -1,13 +1,14 @@
 import { encodeElement, encodeId, encodeUnsigned, encodeVoid, parseElements, VOID_ID } from '#ebml';
-import { readFileTags, TagsError, writeFileTags } from '#index';
+import { readFileTags, type TagChanges, TagsError, writeFileTags } from '#index';
 import {
   bytesOf,
   changedBytes,
   copyOfFixture,
   decodesCleanly,
   fileOf,
+  frameChecksums,
   FRAMES,
-  hasFfmpeg,
+  playbackTest,
 } from './files.ts';
 import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
@@ -120,7 +121,7 @@ function ffprobeTags(file: string): Record<string, string> {
   );
 }
 
-test('the test clip’s Tags, too big for where it is, goes at the end, and it still plays', async () => {
+test('the test clip’s Tags, too big for where it is, goes at the end', async () => {
   const file = await copyOfFixture('clip.webm');
   const before = await bytesOf(file);
   await writeFileTags(file, { rating: 3 });
@@ -136,10 +137,6 @@ test('the test clip’s Tags, too big for where it is, goes at the end, and it s
     keywords: [],
     rating: 3,
   });
-  if (hasFfmpeg) {
-    expect(ffprobeTags(file)).toMatchObject({ RATING: '3' });
-    expect(decodesCleanly(file)).toBe(true);
-  }
 
   await writeFileTags(file, { rating: 5, source: 'site' });
   await expect(readFileTags(file)).resolves.toMatchObject({ isRatedBySite: true, rating: 5 });
@@ -147,11 +144,27 @@ test('the test clip’s Tags, too big for where it is, goes at the end, and it s
   await expect(readFileTags(file)).resolves.toMatchObject({ isRatedBySite: false, rating: 2 });
   await writeFileTags(file, { rating: null });
   await expect(readFileTags(file)).resolves.toEqual({ isRatedBySite: false, keywords: [] });
-  if (hasFfmpeg) {
-    expect(ffprobeTags(file)).not.toHaveProperty('RATING');
-    expect(decodesCleanly(file)).toBe(true);
-  }
 });
+
+playbackTest(
+  'the test clip keeps its frames, still plays, and shows players its rating',
+  async () => {
+    const file = await copyOfFixture('clip.webm');
+    const frames = frameChecksums(file);
+    const writes: [TagChanges, string | undefined, string | undefined][] = [
+      [{ rating: 3 }, '3', undefined],
+      [{ rating: 5, source: 'site' }, '5', 'site'],
+      [{ rating: null }, undefined, undefined],
+    ];
+    for (const [changes, rating, source] of writes) {
+      await writeFileTags(file, changes);
+      expect(frameChecksums(file)).toEqual(frames);
+      expect(decodesCleanly(file)).toBe(true);
+      const { RATING, RATING_SOURCE } = ffprobeTags(file);
+      expect({ rating: RATING, source: RATING_SOURCE }).toEqual({ rating, source });
+    }
+  },
+);
 
 test('Tags with room after them is rewritten where it is, keeping its other tags', async () => {
   const tags = tagsOf({ RATING: '1', TITLE: 'Beach' });
