@@ -1,6 +1,6 @@
 import type { SortOrder } from '#data/entries';
 import { FILTER_FIELDS, type PhotoFilter, photoFilter, SUGGESTING } from '#data/filters';
-import { sortOrder, viewDepth } from '#data/urls';
+import { searchText, sortOrder, viewDepth } from '#data/urls';
 import type { ViewDepth } from '@prism/shared';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -121,7 +121,7 @@ export function useViewParams() {
     },
     params,
     preview,
-    search: params.get(SEARCH) ?? '',
+    search: searchText(params),
     /** Shows what is in the folder itself, or with `deep`, every photo and video inside it. */
     setDepth: (depth: ViewDepth) => update({ depth: depth === 'deep' ? 'deep' : null }),
     /** Filters the view to the photos `filter` lets through. */

@@ -1,4 +1,5 @@
 import { folderURL, viewDepth, viewSpec } from '#data/urls';
+import { MAX_SEARCH_LENGTH } from '@prism/shared';
 import { describe, expect, test } from 'vitest';
 
 /** What a view of `Trips` in `mode` shows, with `query` as the URL's search. */
@@ -12,6 +13,13 @@ describe('a view', () => {
     expect(viewDepth(new URLSearchParams(''))).toBe('direct');
     expect(viewDepth(new URLSearchParams('depth=deep'))).toBe('deep');
     expect(viewDepth(new URLSearchParams('depth=sideways'))).toBe('direct');
+  });
+
+  test("cuts a search longer than the main process takes, so the view doesn't fail", () => {
+    const pasted = 'x'.repeat(MAX_SEARCH_LENGTH + 500);
+    const params = new URLSearchParams([['q', pasted]]);
+    expect(viewSpec(params, 'grid', 'Trips').search).toBe(pasted.slice(0, MAX_SEARCH_LENGTH));
+    expect(viewSpec(new URLSearchParams('q=Beach'), 'grid', 'Trips').search).toBe('Beach');
   });
 
   test('looks only at its folder, whatever its mode, until made deep', () => {

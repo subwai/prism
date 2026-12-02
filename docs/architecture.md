@@ -573,7 +573,9 @@ A few rules hold across the API:
     folder itself is missing, the library layout shows that in place of the tree and the gallery,
     until the watcher's checks find it back and read it again.
 - **Galleries are views.** The window opens a view of a folder, or of everything inside it,
-  sorted, searched and filtered in the worker. It then asks the view for:
+  sorted, searched and filtered in the worker. A search holds at most 1,024 characters: main
+  turns down a longer one, so the window cuts what the URL holds to that rather than fail the
+  view. It then asks the view for:
   - up to 1024 of its rows at a version;
   - where one entry is in it;
   - counts of what to filter by;

@@ -1,4 +1,5 @@
 import {
+  MAX_SEARCH_LENGTH,
   MAX_VIEW_ROWS,
   type OpenedFolders,
   type Rating,
@@ -41,9 +42,8 @@ import {
 // `tuple` checks an array of a fixed length, whose places stand for fields.
 
 const MAX_ID_LENGTH = 32_768;
-// Values a view's filter may choose of each field, and characters its search may hold.
+// Values a view's filter may choose of each field.
 const MAX_FILTER_VALUES = 256;
-const MAX_SEARCH_LENGTH = 1024;
 // Folders the tree may remember opening or closing, more than any tree has on screen.
 const MAX_OPENED_FOLDERS = 65_536;
 const INVALID_VIEW = 'Invalid view.';

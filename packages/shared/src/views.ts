@@ -144,5 +144,11 @@ export function isTrashPlanView({
   return recursive && show === 'all';
 }
 
+/**
+ * The most characters a view's search may hold. The main process turns down a longer one, so the
+ * window cuts what the URL holds to it, as a long paste could hold more.
+ */
+export const MAX_SEARCH_LENGTH = 1024;
+
 /** The most rows one `viewRows` call returns. */
 export const MAX_VIEW_ROWS = 1024;
