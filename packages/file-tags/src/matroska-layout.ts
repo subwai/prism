@@ -28,6 +28,8 @@ export const MATROSKA_IDS = {
 const IDS = MATROSKA_IDS;
 /** How many of the Segment's first elements are read, looking for the SeekHead and Tags. */
 const MAX_FIRST_ELEMENTS = 256;
+/** How many Voids in a row count as room after an element, which keeps a read bounded. */
+const MAX_VOIDS_IN_A_ROW = 16;
 /** The largest SeekHead or Tags element read. */
 const MAX_ELEMENT_BYTES = 1024 * 1024;
 
@@ -83,23 +85,34 @@ export function seekPositions(data: Buffer): Map<number, number> {
   return positions;
 }
 
-/** The element after `element`, if it is a Void, whose space `element` can grow into. */
-async function voidAfter(file: WindowedFile, element: Element, segment: Element) {
-  if (element.end >= segment.end) {
+/** The element at `position` in the Segment, if it is a Void. */
+async function voidAt(file: WindowedFile, position: number, segment: Element) {
+  if (position >= segment.end) {
     return null;
   }
-  const next = await readElement(file, element.end, segment.end);
-  return next.id === VOID_ID ? next : null;
+  const element = await readElement(file, position, segment.end);
+  return element.id === VOID_ID ? element : null;
 }
 
-/** The space from `element`'s start to the end of the Void after it, if there is one. */
+/**
+ * The space from `element`'s start to the end of the Voids right after it, which it can grow
+ * into. An edit can leave several Voids in a row, such as a SeekHead's leftover room and the
+ * Tags taken out after it, so they all count.
+ */
 export async function spaceOf(
   file: WindowedFile,
   layout: MatroskaLayout,
   element: Element,
 ): Promise<Space> {
-  const after = await voidAfter(file, element, layout.segment);
-  return { end: after?.end ?? element.end, start: element.start };
+  let { end } = element;
+  for (let count = 0; count < MAX_VOIDS_IN_A_ROW; count += 1) {
+    const after = await voidAt(file, end, layout.segment);
+    if (!after) {
+      break;
+    }
+    ({ end } = after);
+  }
+  return { end, start: element.start };
 }
 
 /** The Segment's elements before its first Cluster, stopping at one whose size is unknown. */

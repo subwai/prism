@@ -19,6 +19,13 @@
     "test": {
       "dependsOn": ["transit"],
     },
+    // On CI, file-tags' tests fail rather than skip without ffmpeg, so they read `CI`, and a
+    // result cached without it isn't replayed there. Set here, not in the package's own
+    // `turbo.jsonc`, because the package is copied as it is into a repository without Turborepo.
+    "@prism/file-tags#test": {
+      "dependsOn": ["transit"],
+      "env": ["CI"],
+    },
     "transit": {
       "dependsOn": ["^transit"],
     },

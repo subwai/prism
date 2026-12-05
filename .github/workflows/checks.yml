@@ -37,6 +37,9 @@ jobs:
           workspaces: packages/trash
           shared-key: trash
           save-if: false
+      # file-tags' tests check with ffmpeg and ffprobe that a video still plays after a write, and
+      # fail on CI without them.
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       # Formatting, Knip and boundaries read the whole repository, so they always run.
       - run: pnpm turbo format:check knip
       # Imports stay inside their package, or go through a declared dependency.
@@ -104,6 +107,7 @@ jobs:
 
   # The native addons on Windows: the Windows imaging addon, which builds on Windows only, and
   # whose tests decode photos with the runner's own codecs, and the Trash addon's Recycle Bin.
+  # And file-tags, whose writes Windows Explorer reads, on Windows' own file system.
   # The runner has Rust, and no HEIF codec, which the tests expect.
   windows:
     runs-on: windows-latest
@@ -139,6 +143,8 @@ jobs:
             packages/trash
           shared-key: windows-imaging
           save-if: false
+      # ffmpeg and ffprobe, for file-tags' checks that a video still plays after a write.
+      - run: choco install ffmpeg --yes --no-progress
       # In bash, which reads `$AFFECTED` from the environment, as PowerShell would not.
-      - run: pnpm turbo test -F @prism/windows-imaging -F @prism/trash $AFFECTED
+      - run: pnpm turbo test -F @prism/windows-imaging -F @prism/trash -F @prism/file-tags $AFFECTED
         shell: bash
