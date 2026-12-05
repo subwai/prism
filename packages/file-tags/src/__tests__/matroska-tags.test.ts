@@ -271,3 +271,17 @@ test('with room in the Void after the SeekHead, Tags goes there and the file kee
   expect((await bytesOf(file)).length).toBe(before.length);
   await expect(readFileTags(file)).resolves.toMatchObject({ rating: 2 });
 });
+
+test('a rating taken out leaves its room after the SeekHead, where the next one goes', async () => {
+  const before = matroskaFile({ children: [encodeVoid(200), INFO, CLUSTER], seek: [ID.info] });
+  const file = await fileOf('again.webm', before);
+  await writeFileTags(file, { rating: 4 });
+  // Taking it out leaves Voids in a row: the SeekHead's leftover room, the old Tags, and the
+  // room after it, which together are the room the next Tags goes in.
+  await writeFileTags(file, { rating: null });
+  await writeFileTags(file, { rating: 2, source: 'site' });
+  const after = await bytesOf(file);
+  expect(after.length).toBe(before.length);
+  expect(keepsFrames(before, after)).toBe(true);
+  await expect(readFileTags(file)).resolves.toMatchObject({ isRatedBySite: true, rating: 2 });
+});

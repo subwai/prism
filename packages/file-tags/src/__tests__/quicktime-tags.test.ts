@@ -210,6 +210,11 @@ test('a malformed file is refused, and left as it was', async () => {
   expect(await bytesOf(file)).toEqual(before);
   const noMoov = await fileOf('no-moov.mp4', encodeBox('mdat', FRAMES));
   await expect(writeFileTags(noMoov, { rating: 3 })).rejects.toThrow(TagsError);
+  // A download that failed can leave a web page saved under a video's name.
+  const page = Buffer.from('<!doctype html><html lang=en><head><title>Not found</title></head>');
+  const webPage = await fileOf('page.mp4', page);
+  await expect(writeFileTags(webPage, { rating: 3 })).rejects.toThrow(TagsError);
+  expect(await bytesOf(webPage)).toEqual(page);
 });
 
 test('a site’s rating is marked, and the person’s rating takes the mark out', async () => {

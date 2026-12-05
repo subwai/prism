@@ -98,10 +98,13 @@ async function writesAfterSeekHead(file: WindowedFile, layout: MatroskaLayout, t
   if (!newSeekHead || !newTags) {
     return null;
   }
-  // Tags goes in first, inside what is still the old Void's data, past its header of at most 9
-  // bytes, and the SeekHead after it. A Tags that would start in that header goes in together.
+  // Tags goes in first, inside what is still Void data, past a Void header of at most 9 bytes,
+  // and the SeekHead after it. The space can be several Voids in a row, left by earlier edits,
+  // so one Void is first written over all of them: then nothing Tags is written over is read.
+  // A Tags that would start in that header goes in together with the SeekHead.
   if (tagsStart >= seekHead.end + 9) {
     return [
+      { bytes: voidHeader(space.end - seekHead.end), position: seekHead.end },
       { bytes: newTags, position: tagsStart },
       { bytes: newSeekHead, position: space.start },
     ];
