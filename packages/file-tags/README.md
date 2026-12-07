@@ -88,5 +88,12 @@ container on top of them:
 | `quicktime-tags.ts` | Where an MP4's tags are, and how an edit is written.                                 |
 | `matroska-*.ts`     | Where a Matroska file's tags are, where a new Tags goes, and how an edit is written. |
 
-Tests are in `src/__tests__`, with their fixture videos in `src/__tests__/fixtures`. Where
-ffmpeg is installed, they also check that every video still decodes after a write.
+## Tests
+
+Tests are in `src/__tests__`, with their fixture videos in `src/__tests__/fixtures`. Most build
+the boxes or elements of a file in the test itself, so each layout is shown byte by byte.
+
+The playback tests write to the fixtures and check with ffmpeg, a test-only tool the package never
+uses, that each frame's checksum is unchanged and every frame still decodes, and with ffprobe
+that players see a WebM file's rating. Without ffmpeg and ffprobe they are reported as skipped,
+except where `CI` is set, where they fail, so a CI runner that lacks ffmpeg can't hide them.

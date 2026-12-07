@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 
 /** Frames that stand in for a video's: what no write may change. */
 export const FRAMES = Buffer.from(Array.from({ length: 4096 }, (_unused, index) => index % 251));
@@ -39,16 +39,59 @@ export function changedBytes(before: Buffer, after: Buffer): number {
   return changed;
 }
 
-/** Whether ffmpeg is installed, to check that a video still plays after a write. */
-export const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+/** Whether ffmpeg and ffprobe are installed, which check that a video still plays. */
+const hasFfmpeg = ['ffmpeg', 'ffprobe'].every((tool) => spawnSync(tool, ['-version']).status === 0);
+
+/** Whether this run is on CI, where the playback checks must run. */
+const isCI = Boolean(process.env.CI);
 
 /**
- * Whether ffmpeg decodes every frame of `file` without an error, as a player would play it.
- * Only run where ffmpeg is installed: see `hasFfmpeg`.
+ * A test that checks with ffmpeg that a video still plays after a write. Where ffmpeg isn't
+ * installed it is reported as skipped, except on CI, where it fails instead: a check that went
+ * missing there would go unnoticed.
  */
+export function playbackTest(name: string, body: () => Promise<void>): void {
+  test.skipIf(!hasFfmpeg && !isCI)(name, async () => {
+    expect(hasFfmpeg, 'ffmpeg and ffprobe must be installed on CI').toBe(true);
+    await body();
+  });
+}
+
+/** Whether ffmpeg decodes every frame of `file` without an error, as a player would play it. */
 export function decodesCleanly(file: string): boolean {
   const run = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-f', 'null', '-']);
   return run.status === 0 && run.stderr.toString().trim() === '';
+}
+
+/**
+ * A checksum of each frame of every stream of `file`, as ffmpeg reads them without decoding,
+ * which a write that changes only tags must leave as they were.
+ */
+export function frameChecksums(file: string): string[] {
+  const run = spawnSync('ffmpeg', [
+    '-v',
+    'error',
+    '-nostdin',
+    '-i',
+    file,
+    '-map',
+    '0',
+    '-c',
+    'copy',
+    '-f',
+    'framemd5',
+    '-',
+  ]);
+  // Lines starting with `#` describe the streams, and name the file.
+  const checksums = run.stdout
+    .toString()
+    .split('\n')
+    .filter((line) => line !== '' && !line.startsWith('#'));
+  // Otherwise two failed reads would compare as equal.
+  if (run.status !== 0 || checksums.length === 0) {
+    throw new Error(`ffmpeg couldn’t read the frames of ${file}: ${run.stderr.toString()}`);
+  }
+  return checksums;
 }
 
 /** The bytes of `file`. */
