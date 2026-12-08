@@ -1195,7 +1195,9 @@ The viewer's Info panel shows everything a photo's or video's file holds, which 
 not keep: the catalog's rows carry only what tiles, sorting and filters need, and a few hundred
 fields for each of two million photos would grow it many times over. So the panel reads the file
 when it shows a photo, with ExifTool, grouped by where each field is (`-G1`), and the summary at
-its top shows what the catalog has meanwhile, offline too.
+its top shows what the catalog has meanwhile, offline too. So does a section of what the site the
+file was saved from counted of it, with how long ago, for a file that has
+[site counts](#site-counts); its age moves on once a minute while the panel stays open.
 
 - **It reads the file at once, not through the scheduler.** It is one read the user asks for, of
   the photo on screen, like opening its original. While the share is offline it fails at once,
