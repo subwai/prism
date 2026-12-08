@@ -94,6 +94,23 @@ export function frameChecksums(file: string): string[] {
   return checksums;
 }
 
+/** The file's global tags as ffprobe reads them, which is how players see them. */
+export function ffprobeTags(file: string): Record<string, string> {
+  const run = spawnSync('ffprobe', [
+    '-v',
+    'error',
+    '-show_entries',
+    'format_tags',
+    '-of',
+    'json',
+    file,
+  ]);
+  return (
+    (JSON.parse(run.stdout.toString()) as { format?: { tags?: Record<string, string> } }).format
+      ?.tags ?? {}
+  );
+}
+
 /** The bytes of `file`. */
 export function bytesOf(file: string): Promise<Buffer> {
   return readFile(file);

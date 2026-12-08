@@ -278,8 +278,8 @@ Adapted from
 - Shared configs live in `@prism/typescript-configs`. Main and preload use `NodeNext`; the
   renderer uses `Preserve`/`Bundler`. Each workspace checks independently; the root config
   checks build tooling.
-- `@prism/file-tags` is the exception: it is copied verbatim into the downloader repository, so
-  it has its own `tsconfig.json` and `vitest.config.ts`, depends on no other workspace, and uses
+- `@prism/file-tags` is the exception: it is meant to be copied and reused as it is, so it has
+  its own `tsconfig.json` and `vitest.config.ts`, depends on no other workspace, and uses
   only TypeScript that Node runs by stripping the types (`erasableSyntaxOnly`), with `#*`
   pointing straight at `./src/*.ts`. Its test task's settings sit in the root `turbo.jsonc`,
   for the same reason. Its playback tests need ffmpeg and fail without it on CI, so the Checks

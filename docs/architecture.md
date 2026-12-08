@@ -1580,8 +1580,8 @@ the rest of its details: by exifr for JPEG, PNG and TIFF, and by ExifTool for th
 reads no XMP from, such as HEIC, AVIF and WebP.
 
 A video's rating and keywords are read and written by `@prism/file-tags`, a package of plain
-TypeScript with no dependencies, which the downloader copies so that both apps tag videos the same
-way; its README says what it writes where. It never uses ExifTool, which writes a whole video again
+TypeScript that depends on nothing else in the repository, so it can be copied and reused as it
+is; its README says what it writes where. It never uses ExifTool, which writes a whole video again
 to change its tags, and copies it twice to keep it in place: a 1 GB MP4 took 4–6 s on a local
 disk, and on a network share it would send four times the file across the network and need room
 for a second copy. The package changes a few KB instead, rewriting tags at their own length or
@@ -1596,7 +1596,7 @@ and the window says why.
 - **MP4, MOV, M4V:** `xmp:Rating` in XMP, in a top-level `uuid` box or `moov/udta/XMP_`, and
   Windows' `WM/SharedUserRating` in the Xtra box, which Explorer shows as the video's stars.
   Rating takes out `MicrosoftPhoto:Rating`, ExifTool's `XMP-microsoft:RatingPercent`, which the
-  downloader writes to mark a site's rating. Keywords are read from XMP's `dc:subject` and the
+  marks a rating as a site's. Keywords are read from XMP's `dc:subject` and the
   Xtra box's `WM/Category`.
 - **WebM:** the Matroska SimpleTags `RATING` and `RATING_SOURCE`, the mark of a site's rating,
   which rating takes out, in the Tag for the whole file.

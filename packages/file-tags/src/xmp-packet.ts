@@ -15,12 +15,14 @@ const NAMESPACES = {
   dc: ['http://purl.org/dc/elements/1.1/'],
   // Windows and ExifTool write it without the final slash, and some apps with it.
   microsoftPhoto: ['http://ns.microsoft.com/photo/1.0', 'http://ns.microsoft.com/photo/1.0/'],
+  // Prism's own, for what a site counted of a file, which whatever saved it may write.
+  prismSite: ['https://github.com/subwai/prism/ns/site/1.0/'],
   xmp: ['http://ns.adobe.com/xap/1.0/'],
 } as const;
 type Namespace = keyof typeof NAMESPACES;
 
 /** A property: its namespace, the prefix to bind it to if the packet has none, and its name. */
-interface Property {
+export interface Property {
   namespace: Namespace;
   prefix: string;
   name: string;
@@ -37,6 +39,18 @@ export const RATING_PERCENT: Property = {
   namespace: 'microsoftPhoto',
   prefix: 'MicrosoftPhoto',
 };
+/** A property of what a site counted, such as `prismSite:LikeCount`. */
+function siteProperty(name: string): Property {
+  return { name, namespace: 'prismSite', prefix: 'prismSite' };
+}
+
+/** How many liked, disliked and viewed a file on its site, the share who liked it, and when. */
+export const SITE_LIKE_COUNT = siteProperty('LikeCount');
+export const SITE_DISLIKE_COUNT = siteProperty('DislikeCount');
+export const SITE_VIEW_COUNT = siteProperty('ViewCount');
+export const SITE_APPROVAL_PERCENT = siteProperty('ApprovalPercent');
+export const SITE_COUNTED_AT = siteProperty('CountedAt');
+
 /** `dc:subject`, the keywords. */
 const SUBJECT: Property = { name: 'subject', namespace: 'dc', prefix: 'dc' };
 
@@ -171,11 +185,15 @@ function insertAt(packet: string, match: RegExpExecArray | RegExpMatchArray, tex
 }
 
 /**
- * `packet` with `property` set to `value`, or with `null` taken out. `value` is a number, so it
- * needs no escaping. A packet that already says so comes back as it is, so an edit that changes
- * nothing writes nothing.
+ * `packet` with `property` set to `value`, or with `null` taken out. `value` is a number or a
+ * date, which needs no escaping. A packet that already says so comes back as it is, so an edit
+ * that changes nothing writes nothing.
  */
-export function withValue(packet: string, property: Property, value: number | null): string {
+export function withValue(
+  packet: string,
+  property: Property,
+  value: number | string | null,
+): string {
   if (readValue(packet, property) === (value === null ? undefined : String(value))) {
     return packet;
   }

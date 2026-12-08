@@ -1,28 +1,26 @@
 # file-tags
 
-Reads and writes the rating and keywords that videos keep in their own files: MP4, MOV and M4V,
-and WebM and MKV. It is plain TypeScript with no dependencies but Node's own modules, and runs in
+Reads and writes the rating, keywords and site counts that videos keep in their own files: MP4,
+MOV and M4V, and WebM and MKV. It is plain TypeScript with no dependencies but Node's own modules, and runs in
 Node as it is, which strips the types.
 
-**Prism holds the source of truth.** This folder is copied verbatim into the downloader
-repository, so that both apps read and write tags in exactly the same way. It is not published.
-Change it in Prism, with its tests, and copy it over again; never edit the copy. It depends on
-nothing else in either repository, including its `tsconfig.json` and `vitest.config.ts`. It
-carries its own `.oxlintrc.json` and `.oxfmtrc.json`, Prism's rules less React's, so both
-repositories lint and format it alike. oxlint takes the nested config in place of the root's,
+**It stands on its own.** It depends on nothing else in the repository, including its
+`tsconfig.json` and `vitest.config.ts`, and uses Node's built-ins only, so that it can be copied
+and reused as it is. It is not published. It carries its own `.oxlintrc.json` and
+`.oxfmtrc.json`, Prism's rules less React's, so a copy lints and formats it alike. oxlint takes the nested config in place of the root's,
 and allows `options` only at the root, so Prism's `denyWarnings` comes from there.
 
 ## API
 
 Everything is exported from `src/index.ts`.
 
-| Export                                                 | What it does                                                                                   |
-| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `readFileTags(file)`                                   | Resolves with `{ rating?, isRatedBySite, keywords }`.                                          |
-| `writeFileTags(file, { rating?, source?, keywords? })` | Makes every change given in one edit, then reads the tags back to check them.                  |
-| `hasTagsInFile(file)`                                  | Whether the file's extension is one of those below.                                            |
-| `TagsError`                                            | What changes or files it can't write safely are refused with. Nothing in the file was changed. |
-| `Stars`, `RatingSource`, `FileTags`, `TagChanges`      | The types of the above.                                                                        |
+| Export                                                              | What it does                                                                                   |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                             |
+| `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                  |
+| `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                            |
+| `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed. |
+| `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                        |
 
 `writeFileTags` leaves what a call leaves out as it is:
 
@@ -32,6 +30,15 @@ Everything is exported from `src/index.ts`.
   anyway, from JavaScript or through a cast, is refused.
 - `keywords` replaces the keywords, or takes them out with `[]`. Only MP4, MOV and M4V files take
   keywords: a WebM or MKV file given any is refused, along with the rest of the call.
+- `siteCounts` is what the site a file came from counted of it:
+  `{ likeCount?, dislikeCount?, viewCount?, approvalPercent?, countedAt }`. It replaces the whole
+  set, so a count left out is taken out of the file, and `null` takes them all out. Ratings and
+  keywords never change them. The counts are whole numbers of 0 or more, `approvalPercent` the
+  share of votes that were likes, from 0 to 100, and `countedAt` a valid `Date`, kept to the
+  second. Anything else is refused, along with the rest of the call.
+
+`readFileTags` gives `siteCounts` only when the file says when they were counted; a value that
+doesn't parse is left out rather than failing the read.
 
 What the file already holds is not written again, so a call that changes nothing writes nothing,
 and its modification time stays as it was. Giving the rating and keywords in one call writes them
@@ -50,13 +57,23 @@ A file that can't be read rejects with the system's error instead, such as `ENOE
 | `WM/SharedUserRating`                                              | Windows' Xtra box, `moov/udta/Xtra`                                          | no              | the percentage, or taken out                                   |
 | `dc:subject`                                                       | XMP                                                                          | keywords        | no                                                             |
 | `WM/Category`                                                      | Xtra box                                                                     | keywords        | by `keywords`                                                  |
+| `prismSite:LikeCount`, `DislikeCount`, `ViewCount`                 | XMP                                                                          | `siteCounts`    | by `siteCounts`, in plain digits                               |
+| `prismSite:ApprovalPercent`                                        | XMP                                                                          | `siteCounts`    | by `siteCounts`, a decimal with a `.` point                    |
+| `prismSite:CountedAt`                                              | XMP                                                                          | `siteCounts`    | by `siteCounts`, as `2026-12-05T14:03:00Z`                     |
 
 The percentage is Windows': 1, 25, 50, 75 and 99 for one to five stars.
+
+`prismSite` is Prism's own namespace, `https://github.com/subwai/prism/ns/site/1.0/`, for tags
+that whatever saved a file from a site may write, in photos as well as videos. It is read under any prefix bound to it, as
+XMP requires, and `CountedAt` both as ISO 8601 and in ExifTool's form, `2026:12:05 14:03:00Z`.
+Both are in UTC.
 
 **WebM and MKV**, laid out as Matroska's EBML elements: the SimpleTags `RATING`, the stars as
 "1" to "5", and `RATING_SOURCE`, `site` for a site's rating, in the `Tag` whose `Targets` have
 `TargetTypeValue` 50, the whole file. A decimal `RATING` such as "3.5" is read rounded. The
-person's rating takes `RATING_SOURCE` out.
+person's rating takes `RATING_SOURCE` out. The site counts are SimpleTags of the same `Tag`:
+`SITE_LIKE_COUNT`, `SITE_DISLIKE_COUNT`, `SITE_VIEW_COUNT` and `SITE_APPROVAL_PERCENT`, written as
+in XMP, and `SITE_COUNTED_AT` in Matroska's date form, UTC `2026-12-05 14:03:00`.
 
 ## How a write keeps the video safe
 
@@ -84,6 +101,7 @@ container on top of them:
 | `ebml.ts`           | Reads and writes EBML elements and their variable-length numbers.                    |
 | `xmp-packet.ts`     | Reads and edits properties of an XMP packet as text, keeping its length.             |
 | `xtra-box.ts`       | Reads and writes the entries of Windows' Xtra box.                                   |
+| `site-counts.ts`    | Checks a site's counts, and turns them into each format's tags and back.             |
 | `windowed-file.ts`  | Reads a file 64 KB at a time, so headers next to each other cost one read.           |
 | `quicktime-tags.ts` | Where an MP4's tags are, and how an edit is written.                                 |
 | `matroska-*.ts`     | Where a Matroska file's tags are, where a new Tags goes, and how an edit is written. |
@@ -95,5 +113,7 @@ the boxes or elements of a file in the test itself, so each layout is shown byte
 
 The playback tests write to the fixtures and check with ffmpeg, a test-only tool the package never
 uses, that each frame's checksum is unchanged and every frame still decodes, and with ffprobe
-that players see a WebM file's rating. Without ffmpeg and ffprobe they are reported as skipped,
+that players see a WebM file's rating and site counts. That ExifTool reads the site counts in an
+MP4 file is checked in `@prism/media`'s tests, which have ExifTool, since this package can't
+depend on it. Without ffmpeg and ffprobe they are reported as skipped,
 except where `CI` is set, where they fail, so a CI runner that lacks ffmpeg can't hide them.
