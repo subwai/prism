@@ -1,10 +1,14 @@
 import { ratingFilterLabel } from '#data/edits/ratings';
+import { formatSiteCount, siteCountMinimumLabel } from '#data/site-counts';
 import {
   FILTER_FIELDS,
   type FilterField,
   FORMAT_LABELS,
+  isSiteCount,
   type PhotoEntry,
   type PhotoFilter,
+  type SiteCount,
+  siteCountOf,
   type TrashChoices,
   type TrashCounts,
   type TrashDecision,
@@ -33,10 +37,21 @@ export function trashSpecOf(spec: ViewSpec): ViewSpec {
   };
 }
 
+/** A filter's value as a plan's title names it: `≤ 2 stars`, `10,000+ views`, `X100V`. */
+function describeFilterValue(field: FilterField, value: string): string {
+  if (field === 'rating') {
+    return ratingFilterLabel(value);
+  }
+  if (isSiteCount(field)) {
+    return siteCountMinimumLabel(field, value);
+  }
+  return value;
+}
+
 /** What filters `spec`, as a plan's title names it: `“beach”, ≤ 2 stars, X100V`. */
 export function describeFilters({ search, filter }: Pick<ViewSpec, 'filter' | 'search'>): string {
   const values = FILTER_FIELDS.flatMap((field) =>
-    filter[field].map((value) => (field === 'rating' ? ratingFilterLabel(value) : value)),
+    filter[field].map((value) => describeFilterValue(field, value)),
   );
   const text = search.trim();
   return (text ? [`“${text}”`, ...values] : values).join(', ');
@@ -130,18 +145,29 @@ export interface FilteredValue {
   text: string;
 }
 
+/** What a site counted of `entry`, as `12,000 views`, or `undefined` if it has no such count. */
+function siteCountText(entry: TrashEntry, count: SiteCount): string | undefined {
+  const value = siteCountOf(entry.exif?.siteCounts, count);
+  return value === undefined ? undefined : formatSiteCount(count, value);
+}
+
 /**
  * The values `entry` has of the fields `filter` filters by, so a list of what goes shows how each
- * entry stands against it: its stars, or that it has none, its format, camera and lens, and of
- * its tags, those the filter asks for. A field it has no value of says so only for its rating.
+ * entry stands against it: its stars, or that it has none, its format, camera and lens, of its
+ * tags those the filter asks for, and what a site counted of it. A field it has no value of says
+ * so only for its rating.
  */
 export function filteredValues(entry: TrashEntry, filter: PhotoFilter): FilteredValue[] {
   const values: Record<FilterField, (string | undefined)[]> = {
+    approval: [siteCountText(entry, 'approval')],
     camera: [entry.exif?.camera],
     format: [FORMAT_LABELS[entry.kind]],
     lens: [entry.exif?.lens],
+    likes: [siteCountText(entry, 'likes')],
+    likesPerView: [siteCountText(entry, 'likesPerView')],
     rating: [entry.rating === undefined ? 'Unrated' : '★'.repeat(entry.rating)],
     tag: (entry.exif?.tags ?? []).filter((tag) => filter.tag.includes(tag)),
+    views: [siteCountText(entry, 'views')],
   };
   return FILTER_FIELDS.filter((field) => filter[field].length > 0).flatMap((field) =>
     values[field].flatMap((text) => (text === undefined ? [] : [{ field, text }])),

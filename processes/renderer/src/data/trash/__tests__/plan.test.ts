@@ -98,7 +98,7 @@ const ids = (rows: TrashRow[]) => rows.map((each) => each.entry.id);
 
 test('a plan is of everything inside the folder, folders included, filtered as the view is', () => {
   const spec = viewSpec(
-    new URLSearchParams('rating=max2&q=beach&order=desc&sort=size'),
+    new URLSearchParams('rating=max2&q=beach&order=desc&sort=size&views=10000&likesPerView=0.05'),
     'grid',
     'Trips',
   );
@@ -110,7 +110,7 @@ test('a plan is of everything inside the folder, folders included, filtered as t
     show: 'all',
     sort: 'name',
   });
-  expect(describeFilters(spec)).toBe('“beach”, ≤ 2 stars');
+  expect(describeFilters(spec)).toBe('“beach”, ≤ 2 stars, ≥ 10,000 views, ≥ 5 likes per 100 views');
 });
 
 test('what goes shows its values of the fields the filter uses, tags only those asked for', () => {
@@ -132,6 +132,10 @@ test('what goes shows its values of the fields the filter uses, tags only those 
   ).toEqual([
     { field: 'rating', text: 'Unrated' },
     { field: 'camera', text: 'X100V' },
+  ]);
+  const counted = { ...entry, exif: { siteCounts: { likeCount: 90, viewCount: 2000 } } };
+  expect(filteredValues(counted, filterOf({ approval: ['90'], likesPerView: ['0.01'] }))).toEqual([
+    { field: 'likesPerView', text: '4.5 likes per 100 views' },
   ]);
 });
 
@@ -202,6 +206,10 @@ test('the sheet offers what the gallery’s search does, counted among its rows'
     'Camera',
     'Lens',
     'Tag',
+    'Likes',
+    'Views',
+    'Approval',
+    'Likes per View',
     'Why',
     'Folder',
   ]);

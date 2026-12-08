@@ -2,10 +2,12 @@ import type { CatalogDatabase } from '#database/catalog-database';
 import { largestEntryNumber } from '#repositories/entries/entries';
 import { entriesNamed, entriesWithValues, entryRatings } from '#repositories/entries/filters';
 import type { ScopeOrder } from '#repositories/entries/scope-orders';
+import { entriesWithAtLeast } from '#repositories/entries/site-counts';
 import { allTags, photosTagged } from '#repositories/entry-tags';
 import { KIND_CODES } from '#repositories/queries/codes';
 import type { Scope } from '#repositories/queries/scope';
 import { storedEntryRatings, type StoredRatings } from '#services/ratings/stored-ratings';
+import { entrySetOf } from '#services/views/entry-set';
 import {
   FILTER_FIELDS,
   FORMAT_LABELS,
@@ -13,6 +15,7 @@ import {
   type PhotoEntry,
   type RatingFilter,
   RATINGS,
+  SITE_COUNTS,
   type ViewEntryKinds,
   type ViewSpec,
 } from '@prism/shared';
@@ -30,15 +33,6 @@ const SHOWN: Record<ViewEntryKinds, Kind[]> = {
 const FORMAT_KINDS = new Map(
   Object.entries(FORMAT_LABELS).map(([kind, format]) => [format, kind as Kind]),
 );
-
-/** A set of entry numbers as a byte per number, as views test thousands at a time. */
-function setOf(numbers: Iterable<number>, size: number) {
-  const set = new Uint8Array(size + 1);
-  for (const entry of numbers) {
-    set[entry] = 1;
-  }
-  return set;
-}
 
 /**
  * The entries a rating filter lets through, each of `values` letting through what it passes:
@@ -106,18 +100,25 @@ export function filterSets(
   }
   for (const field of ['camera', 'lens'] as const) {
     if (filter[field].length > 0) {
-      sets.push(setOf(entriesWithValues(db, library, scope, field, filter[field]), size));
+      sets.push(entrySetOf(entriesWithValues(db, library, scope, field, filter[field]), size));
     }
   }
   if (filter.tag.length > 0) {
-    sets.push(setOf(photosTagged(db, library, filter.tag), size));
+    sets.push(entrySetOf(photosTagged(db, library, filter.tag), size));
+  }
+  for (const count of SITE_COUNTS) {
+    if (filter[count].length > 0) {
+      // An entry with any one of the minimums passes, so with at least the lowest.
+      const minimum = Math.min(...filter[count].map(Number));
+      sets.push(entrySetOf(entriesWithAtLeast(db, library, scope, { count, minimum }), size));
+    }
   }
   const text = search.trim().toLocaleLowerCase();
   if (text) {
     // A search matches photos' tags as well as names.
     const tags = allTags(db, library).filter((tag) => tag.toLocaleLowerCase().includes(text));
     const withTags = tags.length > 0 ? photosTagged(db, library, tags) : [];
-    sets.push(setOf([...entriesNamed(db, library, scope, text), ...withTags], size));
+    sets.push(entrySetOf([...entriesNamed(db, library, scope, text), ...withTags], size));
   }
   return sets;
 }
@@ -134,10 +135,11 @@ function inEvery(sets: Uint8Array[], entry: number) {
 
 /**
  * The entries of `order` a view shows: those of the kinds it shows, in every one of `sets`.
- * Folders come first either way, so a descending view reverses each group on its own.
+ * Folders come first either way, and entries without what the order sorts by last, so a
+ * descending view reverses the folders and the entries between on their own.
  */
 export function applyFilters(
-  { entries, kinds }: ScopeOrder,
+  { entries, kinds, withoutValue }: ScopeOrder,
   shown: Uint8Array,
   sets: Uint8Array[],
   descending: boolean,
@@ -145,6 +147,8 @@ export function applyFilters(
   const made = new Int32Array(entries.length);
   let count = 0;
   let folders = 0;
+  const firstWithoutValue = entries.length - withoutValue;
+  let shownWithoutValue = 0;
   // A plain loop: this runs over every entry of a scope, up to millions, each time a view is
   // made, and an iterator's pair and a callback per entry more than double its time.
   for (let index = 0; index < entries.length; index += 1) {
@@ -158,11 +162,14 @@ export function applyFilters(
     if (kind === KIND_CODES.directory) {
       folders += 1;
     }
+    if (index >= firstWithoutValue) {
+      shownWithoutValue += 1;
+    }
   }
   const result = made.subarray(0, count);
   if (descending) {
     result.subarray(0, folders).reverse();
-    result.subarray(folders).reverse();
+    result.subarray(folders, count - shownWithoutValue).reverse();
   }
   return result;
 }

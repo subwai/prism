@@ -1,7 +1,12 @@
-import { type PrismTrashManifest, unlistedFiles } from '#photos/worker/disk/trash/batch-manifest';
+import {
+  type PrismTrashManifest,
+  readManifest,
+  unlistedFiles,
+} from '#photos/worker/disk/trash/batch-manifest';
 import { PrismTrashBatch } from '#photos/worker/disk/trash/prism-trash-batch';
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { putBackBatch } from '#photos/worker/trash/undo';
+import { emptyFilter } from '@prism/shared';
 import {
   lstat,
   mkdir,
@@ -99,4 +104,22 @@ test('files inside an item the manifest lists are not items of their own', () =>
       [path.join('Photos', 'Trips')],
     ),
   ).toEqual([path.join('Photos', 'Trips 2', 'b.jpg'), 'c.jpg']);
+});
+
+test('a view recorded before a filter field existed reads as not filtering by it', async () => {
+  const made = await mkdtemp(path.join(tmpdir(), 'prism-batch-'));
+  const dir = await realpath(made);
+  onTestFinished(() => rm(dir, { force: true, recursive: true }));
+  const filter = { camera: [], format: [], lens: [], rating: ['max2'], tag: [] };
+  await writeFile(
+    path.join(dir, 'manifest.json'),
+    JSON.stringify({
+      items: [],
+      library: '/x',
+      trashedAt: '',
+      version: 1,
+      view: { filter, folder: '.', search: '' },
+    }),
+  );
+  expect((await readManifest(dir)).view?.filter).toEqual({ ...emptyFilter(), rating: ['max2'] });
 });

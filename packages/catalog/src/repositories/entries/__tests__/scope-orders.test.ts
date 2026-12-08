@@ -1,7 +1,7 @@
 import { catalogDatabase } from '#database/catalog-database';
 import { openIndexToWrite } from '#database/photo-index/open';
 import { scopeOrder } from '#repositories/entries/scope-orders';
-import { SORT_ORDERS } from '@prism/shared';
+import { isSiteCount, SORT_ORDERS } from '@prism/shared';
 import { expect, onTestFinished, test } from 'vitest';
 
 /** The query plans of the orders `read` makes, one line of SQLite's plan each. */
@@ -35,7 +35,7 @@ const SCOPES = [
 ];
 
 test.each(SCOPES)('every sort of %o reads its entries through an index', (scope) => {
-  for (const sort of SORT_ORDERS) {
+  for (const sort of SORT_ORDERS.filter((order) => !isSiteCount(order))) {
     const plans = plansOf((db) => scopeOrder(db, 1, scope, sort));
     expect(plans.length).toBeGreaterThan(0);
     for (const plan of plans) {

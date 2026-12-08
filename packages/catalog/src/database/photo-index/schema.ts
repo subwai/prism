@@ -157,6 +157,27 @@ export const entries = sqliteTable(
     index('entries_rating')
       .on(table.library, table.rating)
       .where(sql`${table.rating} IS NOT NULL`),
+    // What a site counted of each photo or video that has the count, for sorting and filtering
+    // by it, in the order the sort reads them, so it reads nothing else; most files have none.
+    // Likes per view is likes ÷ views, which only files with views have; see
+    // `repositories/entries/site-counts.ts`.
+    index('entries_like_count')
+      .on(table.library, table.likeCount, table.nameKey, table.kind)
+      .where(sql`${table.likeCount} IS NOT NULL`),
+    index('entries_view_count')
+      .on(table.library, table.viewCount, table.nameKey, table.kind)
+      .where(sql`${table.viewCount} IS NOT NULL`),
+    index('entries_approval_percent')
+      .on(table.library, table.approvalPercent, table.nameKey, table.kind)
+      .where(sql`${table.approvalPercent} IS NOT NULL`),
+    index('entries_likes_per_view')
+      .on(
+        table.library,
+        sql`${table.likeCount} * 1.0 / ${table.viewCount}`,
+        table.nameKey,
+        table.kind,
+      )
+      .where(sql`${table.likeCount} IS NOT NULL AND ${table.viewCount} > 0`),
     // The folders with covers, which the folder holding them can show as its own, by name, so the
     // writer finds the first of them without reading the rest.
     index('entries_folders_with_covers')

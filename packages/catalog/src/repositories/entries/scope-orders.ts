@@ -9,7 +9,7 @@ import {
   type Scope,
 } from '#repositories/queries/scope';
 import { parseNumbers } from '#repositories/queries/sql-helpers';
-import type { SortOrder } from '@prism/shared';
+import type { SiteCount, SortOrder } from '@prism/shared';
 import { type SQL, sql } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -18,13 +18,21 @@ import { type SQL, sql } from 'drizzle-orm';
 export interface ScopeOrder {
   entries: Int32Array;
   kinds: Uint8Array;
+  /**
+   * How many entries at the end of the order lack what it sorts by, such as a site's count of
+   * likes. They stay last whichever the direction, so a descending view leaves them be.
+   */
+  withoutValue: number;
 }
+
+/** The sorts that read the scope's entries in one query; see `site-count-orders.ts` for the rest. */
+export type ScopeSort = Exclude<SortOrder, SiteCount>;
 
 /**
  * The order each sort reads entries in: folders first, then by the sort, then by name, then by
  * entry number. The sort by name of a folder's tree goes by folder first; see `byName`.
  */
-const ORDER_BY: Record<SortOrder, SQL> = {
+const ORDER_BY: Record<ScopeSort, SQL> = {
   created: sql`${entries.grp}, ${entries.createdMs}, ${entries.nameKey}, ${entries.entry}`,
   modified: sql`${entries.grp}, ${entries.modifiedMs}, ${entries.nameKey}, ${entries.entry}`,
   name: sql`${entries.grp}, ${entries.nameKey}, ${entries.entry}`,
@@ -33,7 +41,7 @@ const ORDER_BY: Record<SortOrder, SQL> = {
 };
 
 /** The sorts a whole library reads straight from an index; the others sort what they read. */
-const SORT_INDEXES: Partial<Record<SortOrder, LibraryIndex>> = {
+const SORT_INDEXES: Partial<Record<ScopeSort, LibraryIndex>> = {
   taken: 'entries_taken',
 };
 
@@ -82,6 +90,7 @@ function byName(db: CatalogDatabase, library: number, scope: Scope): ScopeOrder 
   return {
     entries: Int32Array.from([...inFolders.entries, ...rest.entries]),
     kinds: Uint8Array.from([...inFolders.kinds, ...rest.kinds]),
+    withoutValue: 0,
   };
 }
 
@@ -94,7 +103,7 @@ export function scopeOrder(
   db: CatalogDatabase,
   library: number,
   scope: Scope,
-  sort: SortOrder,
+  sort: ScopeSort,
 ): ScopeOrder {
   if (sort === 'name' && scope.recursive) {
     return byName(db, library, scope);
@@ -106,5 +115,9 @@ export function scopeOrder(
       WHERE ${inScope(library, scope)}
       ORDER BY ${ORDER_BY[sort]}`,
   );
-  return { entries: Int32Array.from(order.entries), kinds: Uint8Array.from(order.kinds) };
+  return {
+    entries: Int32Array.from(order.entries),
+    kinds: Uint8Array.from(order.kinds),
+    withoutValue: 0,
+  };
 }

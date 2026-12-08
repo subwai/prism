@@ -1,45 +1,20 @@
 import { renderInLibrary } from '#components/__tests__/render';
+import {
+  FACETS,
+  NO_SITE_COUNTS,
+  Params,
+  renderToolbar,
+} from '#components/gallery/__tests__/toolbar-fixtures';
 import { Toolbar } from '#components/gallery/toolbar';
 import { fakeAPI } from '#data/__tests__/fixtures';
 import type { LibrarySession } from '#data/session/library-session';
-import { folderSpec, viewSpec } from '#data/urls';
+import { viewSpec } from '#data/urls';
 import type { GalleryView } from '#data/views/gallery-view';
-import { useLibrary } from '#hooks/use-library';
 import type { ViewFacets } from '@prism/shared';
-import { Suspense, use } from 'react';
-import { useLoaderData, useSearchParams } from 'react-router';
+import { Suspense } from 'react';
+import { useLoaderData } from 'react-router';
 import { expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
-
-/** What the worker counts of two photos by different cameras. */
-const FACETS: ViewFacets = {
-  fields: {
-    camera: [
-      { count: 1, value: 'Canon EOS R5' },
-      { count: 1, value: 'FUJIFILM X-T5' },
-    ],
-    format: [{ count: 2, value: 'Photo' }],
-    lens: [],
-    rating: [],
-    tag: [],
-  },
-  unread: 0,
-};
-
-/** The toolbar of a view of the root, once it has opened. */
-function ViewToolbar({ onRefresh }: { onRefresh?: () => void }) {
-  const library = useLibrary();
-  const view = use(library.view(folderSpec('.')));
-  return (
-    <Toolbar
-      trail={[{ id: '.', name: 'Pictures' }]}
-      mode="grid"
-      view={view}
-      refreshes={0}
-      onRefresh={onRefresh}
-    />
-  );
-}
 
 /**
  * The toolbar of the view the URL's search and filters make, a new one as each key is typed,
@@ -54,27 +29,6 @@ function SearchedToolbar() {
 /** Opens the view `SearchedToolbar` shows, as the gallery's loader does. */
 function loadSearchedView({ library, request }: { library: LibrarySession; request: Request }) {
   return library.view(viewSpec(new URL(request.url).searchParams, 'grid', '.'));
-}
-
-/**
- * The URL's search parameters, to see what the toolbar changed. Found by test ID: while
- * suggestions are open, the combobox hides the rest of the page from queries by role.
- */
-function Params() {
-  const [params] = useSearchParams();
-  return <output data-testid="params">{params.toString()}</output>;
-}
-
-function renderToolbar(facets = FACETS, options: Parameters<typeof renderInLibrary>[1] = {}) {
-  const api = fakeAPI();
-  api.viewFacets.mockResolvedValue(facets);
-  return renderInLibrary(
-    <Suspense>
-      <ViewToolbar onRefresh={() => null} />
-      <Params />
-    </Suspense>,
-    { api, width: 1400, ...options },
-  );
 }
 
 test('the search suggests cameras, and choosing one makes it a filter chip', async () => {
@@ -254,7 +208,7 @@ test('Backspace in an empty search leaves an open field, then removes the last c
 
 test('with nothing to filter by, the suggestions say so rather than not opening', async () => {
   const { screen } = await renderToolbar({
-    fields: { camera: [], format: [], lens: [], rating: [], tag: [] },
+    fields: { camera: [], format: [], lens: [], rating: [], tag: [], ...NO_SITE_COUNTS },
     unread: 0,
   });
   await screen.getByRole('combobox', { name: 'Search current view' }).click();

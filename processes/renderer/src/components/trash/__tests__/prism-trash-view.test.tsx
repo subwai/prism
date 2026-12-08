@@ -3,7 +3,7 @@ import { PrismTrashRow } from '#components/folder-tree/prism-trash-row';
 import { PrismTrashView } from '#components/trash/prism-trash-view';
 import { fakeTrashAPI } from '#data/__tests__/fixtures';
 import { prismTrashQuery } from '#data/trash/prism-trash';
-import type { PrismTrash } from '@prism/shared';
+import { emptyFilter, type PrismTrash } from '@prism/shared';
 import { expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
@@ -16,7 +16,7 @@ const TRASH: PrismTrash = {
       id: '2026-11-12T14-03-22Z',
       trashedAt: '2026-11-12T14:03:22.000Z',
       view: {
-        filter: { camera: [], format: [], lens: [], rating: ['max2'], tag: [] },
+        filter: { ...emptyFilter(), rating: ['max2'] },
         folder: 'Photos/2019',
         search: '',
       },

@@ -10,6 +10,7 @@ import {
 } from '#photos/worker/views/__tests__/library-fixtures';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { type Catalog, prepareIndex } from '@prism/catalog';
+import { emptyFilter } from '@prism/shared';
 import { mkdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
@@ -51,7 +52,7 @@ test('photos’ details are read in the background, for filters and the sort by 
   expect(facets.fields.camera.map(({ value }) => value)).toEqual(['Canon EOS R5', 'Canon EOS R6']);
 
   const filtered = await open({
-    filter: { camera: ['Canon EOS R6'], format: [], lens: [], rating: [], tag: [] },
+    filter: { ...emptyFilter(), camera: ['Canon EOS R6'] },
   });
   expect(await ids(filtered)).toEqual(['b.jpg']);
 });

@@ -1,7 +1,19 @@
 import type { PhotoEntry } from '#photos';
+import { RATING_FILTERS } from '#ratings';
+import { isSiteCount, SITE_COUNT_MINIMUMS, SITE_COUNTS } from '#site-counts';
 
-/** The orders a view can sort by. A view sorts by name unless asked otherwise. */
-export const SORT_ORDERS = ['name', 'taken', 'modified', 'created', 'size'] as const;
+/**
+ * The orders a view can sort by. A view sorts by name unless asked otherwise. The sorts by what a
+ * site counted of a file put the files without that count last, whichever the direction.
+ */
+export const SORT_ORDERS = [
+  'name',
+  'taken',
+  'modified',
+  'created',
+  'size',
+  ...SITE_COUNTS,
+] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
 
 /** The ways to view a folder, in the order the View menu's switch steps through them. */
@@ -32,27 +44,58 @@ export type ViewEntryKinds = (typeof VIEW_ENTRY_KINDS)[number];
 
 /**
  * The fields a view can be filtered by, each with its own search parameter in the URL: whether
- * entries are photos or videos, their ratings, and details from photos' EXIF data.
+ * entries are photos or videos, their ratings, details from photos' EXIF data, and the least of
+ * each count a site gave a file.
  */
-export const FILTER_FIELDS = ['format', 'rating', 'camera', 'lens', 'tag'] as const;
+export const FILTER_FIELDS = ['format', 'rating', 'camera', 'lens', 'tag', ...SITE_COUNTS] as const;
 export type FilterField = (typeof FILTER_FIELDS)[number];
 
 /**
  * A view's filter: for each field, the values that let an entry through. An entry with any one
  * of them passes. A field with no values chosen lets every entry through. A rating's values are
- * `RATING_FILTERS`, such as `min3` for three stars or more.
+ * `RATING_FILTERS`, such as `min3` for three stars or more, and a site count's are its
+ * `SITE_COUNT_MINIMUMS`, such as `10000` for at least 10,000 views.
  */
 export type PhotoFilter = Record<FilterField, string[]>;
 
+/**
+ * The values a filter of `field` offers, for the fields that offer a fixed set: a rating's
+ * `RATING_FILTERS` and a site count's minimums. The others take any value, such as a camera's
+ * name.
+ */
+export function offeredFilterValues(field: FilterField): readonly string[] | undefined {
+  if (field === 'rating') {
+    return RATING_FILTERS;
+  }
+  return isSiteCount(field) ? SITE_COUNT_MINIMUMS[field] : undefined;
+}
+
 export function emptyFilter(): PhotoFilter {
-  return { camera: [], format: [], lens: [], rating: [], tag: [] };
+  return {
+    approval: [],
+    camera: [],
+    format: [],
+    lens: [],
+    likes: [],
+    likesPerView: [],
+    rating: [],
+    tag: [],
+    views: [],
+  };
 }
 
 /**
  * The fields that come from photos' EXIF data, which must be read before a view can filter by
- * them. Photos keep their ratings in their files, so ratings are read along with the rest.
+ * them. Photos keep their ratings and site counts in their files, so those are read along with
+ * the rest.
  */
-export const EXIF_FIELDS = ['camera', 'lens', 'tag', 'rating'] as const satisfies FilterField[];
+export const EXIF_FIELDS = [
+  'camera',
+  'lens',
+  'tag',
+  'rating',
+  ...SITE_COUNTS,
+] as const satisfies FilterField[];
 
 /** Whether `filter` uses any field that only photos' EXIF data provides. */
 export function needsExif(filter: PhotoFilter): boolean {
@@ -129,7 +172,7 @@ export interface ViewFacets {
  * them at full speed, and the status bar says how many are left to read.
  */
 export function needsDetails({ sort, filter }: Pick<ViewSpec, 'sort' | 'filter'>): boolean {
-  return sort === 'taken' || needsExif(filter);
+  return sort === 'taken' || isSiteCount(sort) || needsExif(filter);
 }
 
 /**

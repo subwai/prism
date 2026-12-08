@@ -6,18 +6,36 @@ import { planTrash } from '#services/trash/plan-trash';
 import type { ViewSources } from '#services/views/catalog-views';
 import {
   isRating,
+  type SiteCountValues,
   type TrashChoices,
   type TrashEntry,
   type TrashFileList,
   type TrashPlan,
 } from '@prism/shared';
 
+/** What a site counted of `row`, if its file says. */
+function siteCountsOf({ likeCount, viewCount, approvalPercent }: TreeEntry) {
+  const counts: SiteCountValues = {};
+  if (likeCount !== null) {
+    counts.likeCount = likeCount;
+  }
+  if (viewCount !== null) {
+    counts.viewCount = viewCount;
+  }
+  if (approvalPercent !== null) {
+    counts.approvalPercent = approvalPercent;
+  }
+  return Object.keys(counts).length > 0 ? counts : undefined;
+}
+
 /** The details of `row` the sheet filters by, if it has any. */
-function detailsOf({ camera, lens, tags }: TreeEntry): TrashEntry['exif'] {
-  if (camera === null && lens === null && tags.length === 0) {
+function detailsOf(row: TreeEntry): TrashEntry['exif'] {
+  const { camera, lens, tags } = row;
+  const siteCounts = siteCountsOf(row);
+  if (camera === null && lens === null && tags.length === 0 && !siteCounts) {
     return undefined;
   }
-  const exif: NonNullable<TrashEntry['exif']> = {};
+  const exif: NonNullable<TrashEntry['exif']> = siteCounts ? { siteCounts } : {};
   if (camera !== null) {
     exif.camera = camera;
   }

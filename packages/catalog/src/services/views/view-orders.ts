@@ -1,5 +1,6 @@
 import { countUnread } from '#repositories/entries/details';
 import { type ScopeOrder, scopeOrder } from '#repositories/entries/scope-orders';
+import type { Scope } from '#repositories/queries/scope';
 import {
   applyFilters,
   countUnsupported,
@@ -8,7 +9,8 @@ import {
 } from '#services/views/apply-filters';
 import type { ViewSources } from '#services/views/catalog-views';
 import { facetsOf } from '#services/views/facets';
-import type { ViewFacets, ViewSpec } from '@prism/shared';
+import { siteCountOrder } from '#services/views/site-count-orders';
+import { isSiteCount, type SortOrder, type ViewFacets, type ViewSpec } from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
@@ -65,12 +67,7 @@ export class ViewOrders implements ViewOrdersAPI {
       this.#generation = generation;
     }
     const scope = scopeOf(spec);
-    const key = JSON.stringify([scope.directoryId, scope.recursive, spec.sort]);
-    let order = this.#orders.get(key);
-    if (!order) {
-      order = scopeOrder(db, library, scope, spec.sort);
-      this.#orders.set(key, order);
-    }
+    const order = this.#orderOf(scope, spec.sort);
     const entries = applyFilters(
       order,
       shownKinds(spec),
@@ -82,6 +79,20 @@ export class ViewOrders implements ViewOrdersAPI {
       generation,
       unsupported: countUnsupported(order),
     };
+  }
+
+  /** `scope`'s order by `sort`, read once a generation. */
+  #orderOf(scope: Scope, sort: SortOrder): ScopeOrder {
+    const { db, library } = this.sources;
+    const key = JSON.stringify([scope.directoryId, scope.recursive, sort]);
+    let order = this.#orders.get(key);
+    if (!order) {
+      order = isSiteCount(sort)
+        ? siteCountOrder(db, { count: sort, library, scope }, this.#orderOf(scope, 'name'))
+        : scopeOrder(db, library, scope, sort);
+      this.#orders.set(key, order);
+    }
+    return order;
   }
 
   unread(spec: ViewSpec): number {

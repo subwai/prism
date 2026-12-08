@@ -80,7 +80,16 @@ export type {
   ReadError,
   RenameResult,
 } from '#photos';
-export type { SiteCounts } from '#site-counts';
+export {
+  hasAtLeast,
+  isSiteCount,
+  SITE_COUNT_MINIMUMS,
+  SITE_COUNTS,
+  siteCountOf,
+  type SiteCount,
+  type SiteCounts,
+  type SiteCountValues,
+} from '#site-counts';
 export {
   isRating,
   isRatingFilter,
@@ -101,6 +110,7 @@ export {
   MAX_VIEW_ROWS,
   needsDetails,
   needsExif,
+  offeredFilterValues,
   isTrashPlanView,
   SORT_ORDERS,
   VIEW_DEPTHS,

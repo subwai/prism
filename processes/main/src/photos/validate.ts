@@ -1,9 +1,11 @@
 import {
+  FILTER_FIELDS,
+  type FilterField,
   MAX_SEARCH_LENGTH,
   MAX_VIEW_ROWS,
+  offeredFilterValues,
   type OpenedFolders,
   type Rating,
-  RATING_FILTERS,
   RATINGS,
   type ScreenContents,
   SORT_ORDERS,
@@ -82,16 +84,24 @@ const ENTRY_ID = pipe(ID, checkThat(isInsideLibrary, NOT_IN_LIBRARY));
 
 const FLAG = boolean(INVALID_VIEW);
 
-/** The values a view's filter chooses of one field. */
-const FILTER_VALUES = pipe(
-  array(ID, INVALID_VIEW),
-  maxLength(MAX_FILTER_VALUES, `Choose at most ${MAX_FILTER_VALUES} values to filter by.`),
-);
+/** The values a view's filter chooses of `field`: any names, or of those it offers. */
+function filterValues(field: FilterField) {
+  const offered = offeredFilterValues(field);
+  return offered
+    ? pipe(array(picklist(offered, INVALID_VIEW)), maxLength(offered.length, INVALID_VIEW))
+    : pipe(
+        array(ID, INVALID_VIEW),
+        maxLength(MAX_FILTER_VALUES, `Choose at most ${MAX_FILTER_VALUES} values to filter by.`),
+      );
+}
 
-/** A rating filter's values, such as `min3` for three stars or more. */
-const RATING_VALUES = pipe(
-  array(picklist(RATING_FILTERS, INVALID_VIEW), INVALID_VIEW),
-  maxLength(RATING_FILTERS.length, INVALID_VIEW),
+/** A view's filter, each of its fields as `filterValues` checks it. */
+const FILTER = object(
+  Object.fromEntries(FILTER_FIELDS.map((field) => [field, filterValues(field)])) as Record<
+    FilterField,
+    ReturnType<typeof filterValues>
+  >,
+  INVALID_VIEW,
 );
 
 /** A rating the window gives an entry, or `null` to take it away. */
@@ -106,16 +116,7 @@ const VIEW_SPEC: GenericSchema<unknown, ViewSpec> = object(
   {
     descending: FLAG,
     directoryId: ENTRY_ID,
-    filter: object(
-      {
-        camera: FILTER_VALUES,
-        format: FILTER_VALUES,
-        lens: FILTER_VALUES,
-        rating: RATING_VALUES,
-        tag: FILTER_VALUES,
-      },
-      INVALID_VIEW,
-    ),
+    filter: FILTER,
     recursive: FLAG,
     search: pipe(string(INVALID_VIEW), maxLength(MAX_SEARCH_LENGTH, INVALID_VIEW)),
     show: picklist(VIEW_ENTRY_KINDS, INVALID_VIEW),

@@ -369,7 +369,8 @@ of every sort of a folder, a folder's tree and the whole library.
 Filters share the search field: what is typed searches names, and the field suggests a format
 (photo or video, from each entry's kind) and the cameras, lenses and tags the folder's photos
 have, which the catalog counts on its views' thread, and which become chips. The field is built
-on Base UI's combobox.
+on Base UI's combobox. Ratings and [site counts](#site-counts) offer minimums instead, such as
+"≥ 3 stars" or "≥ 10,000 views", each with how many entries have at least that much.
 
 - **Counts.** The counts are of the folder, whatever the search and filters, so each key typed
   opens a new view whose counts the last view's stand in for until counted: an empty list would
@@ -377,8 +378,8 @@ on Base UI's combobox.
 - **Choosing a field first.** With nothing typed, the list offers the fields with values here
   instead, and choosing one swaps the list for its values, with a row back. These steps are rows
   like any value, so Base UI's keys reach them.
-- **The URL.** The URL holds both: `q` the text, and repeated `format`, `camera`, `lens` and `tag`
-  parameters the chips. Values of one field let a photo through if it has any of them, and the
+- **The URL.** The URL holds both: `q` the text, and a repeated parameter for each field the
+  chips, such as `camera` or `views`. A rating or minimum the app doesn't offer is left out. Values of one field let a photo through if it has any of them, and the
   fields together filter the view.
 - **A new view each time.** Search, sort and filters are part of the view, so changing one opens
   another, which shows once its first page is ready, the old one staying until then.
@@ -1161,6 +1162,14 @@ They go into the details' JSON with when they were counted, for the window, and 
 and approval into columns of their own (`like_count`, `view_count`, `approval_percent`), for
 sorting and filtering. Dislikes are read but not kept.
 
+Views sort and filter by likes, views, approval, and likes per view, which is likes ÷ views and
+exists only where both do and views are more than 0. A filter keeps what has at least the lowest
+of its minimums, read through the count's own index: on a copy of the catalog with every one of
+1.8 million files counted, 30–115 ms at the library's root, and counting how many have each
+minimum, for the search field's suggestions, 200–250 ms a count on the views' thread. As a sort
+by date taken does, a sort or filter by a count has the details read at full speed, and the view
+waits eight times as long as it took between rebuilds while only details come in.
+
 Counts are usually written into a file the catalog has already read, later on. The catalog learns
 of the new counts as it learns of any change to a file, by the file's size or modification time,
 which reads that one file's details again:
@@ -1311,6 +1320,15 @@ is for, the rules each keeps, and where new code goes.
     folder's entries together, the folder's own before those of the folders inside it, rather
     than every folder's `1.jpg` side by side.
   - The sort by date taken of a whole library reads `entries_taken`.
+  - A sort by a site count puts the folders first, by name, then the files with the count, by it,
+    then the files without it, by name, which stay last whichever the direction. It is made from
+    the scope's order by name, which views often have already, and the files with the count,
+    read through that count's own index (`entries_like_count` and so on), which holds them in
+    this order. On a copy of a library of 1.9 million entries, sorting by the count in one query
+    took 1.7 s with no counts, and 2.5 s with every file counted, as SQLite sorted every entry.
+    Made this way it takes 5 ms with no counts, and 0.2 s with every file counted, or 0.5 s and
+    0.73 s when the order by name has to be made too. Each index holds only the files with its
+    count, about 60 bytes each, so 450 MB in all if every one of 1.8 million files had counts.
   - A descending view reverses each group of its ascending order.
   - The queries name their index, as with one library every index looks alike to SQLite, and it
     picks one that leaves everything to sort.
