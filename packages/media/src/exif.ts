@@ -130,10 +130,16 @@ export function exifFrom(fields?: Fields): PhotoExif {
 const JPEG_START_BYTES = 128 * 1024;
 
 /**
- * The XMP packet exifr read, as the file holds it. exifr gives XMP's properties merged by name
- * whatever namespace they are in, which can't tell the site's counts from another namespace's
- * properties of the same names, and has no option to give the packet as well as its properties.
- * So the packet is taken from its XMP parser, which keeps it as text.
+ * The XMP packet exifr read, as the file holds it, taken from exifr's XMP parser, which keeps it
+ * as text. exifr merges XMP's properties by name, whatever namespace they are in, so its output
+ * can't tell the site's counts from another namespace's properties of the same names. Its two
+ * documented options don't do the job either:
+ * - `xmp: { parse: false }` gives the packet at `output.xmp`, but then parses none of it, and the
+ *   keywords and rating above come from XMP too;
+ * - `mergeOutput: false` keeps namespaces apart, but by the prefix a file gives them rather than
+ *   their URI, with values already converted, and changes the shape of every other segment.
+ * This reads exifr's internals, so the tests of JPEG, PNG and TIFF photos' site counts fail if an
+ * upgrade of exifr moves the packet.
  */
 function xmpPacketOf(reader: Exifr): string | undefined {
   const { parsers } = reader as Exifr & { parsers?: { xmp?: { chunk?: unknown } } };
