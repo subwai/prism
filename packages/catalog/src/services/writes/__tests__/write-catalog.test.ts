@@ -1,4 +1,5 @@
 import { changedAt, details, entry, openCatalog } from '#__tests__/fixtures';
+import { entries } from '#database/photo-index/schema';
 import { countUnread, forgetDetailsBetween } from '#repositories/entries/details';
 import { catalogEntriesAt, entryNumberOf } from '#repositories/entries/entries';
 import { entriesInOrder } from '#repositories/entries/photo-entries';
@@ -125,6 +126,45 @@ test('a file read again after it changed drops its details and tags', () => {
   expect(catalogEntriesAt(catalog.db, catalog.library, ['a.jpg'])).toEqual([
     { id: 'a.jpg', inode: '42', kind: 'image', modifiedMs: 2000, size: 50 },
   ]);
+});
+
+test('a photo’s site counts are kept in columns of their own, until its file changes', () => {
+  const catalog = openCatalog();
+  const counts = () =>
+    catalog.db
+      .select({
+        approvalPercent: entries.approvalPercent,
+        likeCount: entries.likeCount,
+        viewCount: entries.viewCount,
+      })
+      .from(entries)
+      .all();
+  const siteCounts = { approvalPercent: 87.5, countedMs: 5, likeCount: 340, viewCount: 51_000 };
+  catalog.write([
+    { entries: [entry('a.jpg'), entry('b.jpg')], kind: 'list' },
+    { details: [details('a.jpg', { siteCounts })], kind: 'storeDetails' },
+    {
+      details: [details('b.jpg', { siteCounts: { countedMs: 5, viewCount: 9 } })],
+      kind: 'storeDetails',
+    },
+  ]);
+  const stored = [
+    { approvalPercent: 87.5, likeCount: 340, viewCount: 51_000 },
+    { approvalPercent: null, likeCount: null, viewCount: 9 },
+  ];
+  expect(counts()).toEqual(stored);
+  // The details keep when they were counted, for the window.
+  const [first] = entriesInOrder(catalog.db, [
+    entryNumberOf(catalog.db, catalog.library, 'a.jpg') ?? 0,
+  ]);
+  expect(first?.exif?.siteCounts).toEqual(siteCounts);
+
+  catalog.write([{ entries: [entry('a.jpg'), entry('b.jpg')], kind: 'list' }]);
+  expect(counts()).toEqual(stored);
+  catalog.write([{ entries: [entry('a.jpg', { metadata: changedAt(2000) })], kind: 'list' }]);
+  expect(counts()[0]).toEqual({ approvalPercent: null, likeCount: null, viewCount: null });
+  forgetDetailsBetween(catalog.db, 0, Number.MAX_SAFE_INTEGER);
+  expect(counts()[1]).toEqual({ approvalPercent: null, likeCount: null, viewCount: null });
 });
 
 test('details read before a file changed are left out', () => {

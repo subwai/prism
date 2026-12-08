@@ -49,12 +49,15 @@ const setDetailsQuery = preparedOnce((db) =>
   db
     .update(entries)
     .set({
+      approvalPercent: sql.placeholder('approvalPercent'),
       camera: sql.placeholder('camera'),
       exif: sql.placeholder('exif'),
       exifRead: DETAILS_CODES.read,
       lens: sql.placeholder('lens'),
+      likeCount: sql.placeholder('likeCount'),
       rating: sql.placeholder('rating'),
       takenMs: sql.placeholder('takenMs'),
+      viewCount: sql.placeholder('viewCount'),
     })
     .where(matchAll(atPlaceholderId, hasDetails, isAsRead))
     .prepare(),
@@ -69,16 +72,20 @@ export function setDetails(
   library: number,
   photo: { id: string; size: number; modifiedMs: number; exif: PhotoExif },
 ): boolean {
+  const { siteCounts } = photo.exif;
   const { changes } = setDetailsQuery(db).run({
+    approvalPercent: siteCounts?.approvalPercent ?? null,
     camera: photo.exif.camera ?? null,
     exif: JSON.stringify(photo.exif),
     ...placeOf(photo.id),
     lens: photo.exif.lens ?? null,
     library,
+    likeCount: siteCounts?.likeCount ?? null,
     modifiedMs: photo.modifiedMs,
     rating: photo.exif.rating ?? null,
     size: photo.size,
     takenMs: photo.exif.takenMs ?? null,
+    viewCount: siteCounts?.viewCount ?? null,
   });
   return Number(changes) > 0;
 }
@@ -194,12 +201,15 @@ export function unreadAfter(
 export function forgetDetailsBetween(db: CatalogDatabase, after: number, through: number): void {
   db.update(entries)
     .set({
+      approvalPercent: null,
       camera: null,
       exif: null,
       exifRead: DETAILS_CODES.unread,
       lens: null,
+      likeCount: null,
       rating: null,
       takenMs: null,
+      viewCount: null,
     })
     .where(
       matchAll(

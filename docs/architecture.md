@@ -1029,7 +1029,7 @@ are removed once nothing has written to them for a month.
 
 Photos' EXIF details are read in the background, every photo once, so filters and the sort by
 date taken cover the whole library. Videos are read in the same pass, through the same jobs, for
-the rating and keywords they keep in their files, their only details; below, a photo stands for
+the rating, keywords and [site counts](#site-counts) they keep in their files, their only details; below, a photo stands for
 both. `@prism/file-tags` reads a video's box or element headers, 64 KB at a time, and the tags
 they lead to, and never its frames: on the share a video took about 86 ms alone and 24 ms each
 with four at once, against 190 ms for ExifTool, so the 86,000 videos of a large library add about
@@ -1141,6 +1141,40 @@ so it reads only the start of each file, and closes the file itself, as exifr le
 a file fails to parse. A photo's tags merge the keywords Windows writes in EXIF (`XPKeywords`),
 editors such as Lightroom in XMP (`dc:subject`) and older tools in IPTC, once each whatever their
 case; exifr cannot pick fields from XMP, so it reads that segment whole.
+
+### Site counts
+
+Whatever saved a file from a site may write what the site counted of it into the file: its likes,
+dislikes, views and share of votes that were likes, and when they were counted. Without a valid
+date there are no counts. `@prism/file-tags` holds the format, and one reader for each place:
+
+- **Videos:** `readFileTags` reads them with the rating and keywords, from the same XMP packet or
+  Matroska Tag.
+- **Photos:** they are in XMP under their own namespace. exifr merges XMP's properties by name,
+  whatever their namespace, so the packet is taken whole from exifr's XMP parser, and
+  `readXmpSiteCounts` finds the namespace by its URI, whatever prefix the file gives it. Photos
+  whose XMP ExifTool reads, such as HEIC, AVIF and WebP, have ExifTool return the packet whole in
+  the call that reads their rating.
+
+So the counts come with the details read the app already makes of each file, at no extra read.
+They go into the details' JSON with when they were counted, for the window, and the likes, views
+and approval into columns of their own (`like_count`, `view_count`, `approval_percent`), for
+sorting and filtering. Dislikes are read but not kept.
+
+Counts are usually written into a file the catalog has already read, later on. The catalog learns
+of the new counts as it learns of any change to a file, by the file's size or modification time,
+which reads that one file's details again:
+
+- **A tool that writes a new file and renames it over the old one,** as ExifTool does, changes the
+  folder's times, so the next launch's check reads the folder, or the watcher sees it at once.
+- **A tool that writes in place,** as `@prism/file-tags` does, changes the file's size or time
+  but not its folder's, so the catalog learns of it when the window shows the folder, the watcher
+  sees it, a refresh reads it, or the weekly full read does, which lists every file again. Only
+  the files whose size or time moved are read again.
+
+A tool that writes counts and then sets the file's modification time back, with the size
+unchanged, leaves no trace for the catalog, and only **Reset Photo Details** reads it again. That
+reads the whole library again, which on a share takes days, so nothing does it for counts.
 
 ### Reading a file's info
 
