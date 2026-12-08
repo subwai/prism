@@ -40,25 +40,25 @@ const COUNTS: Record<SiteCount, { value: SQL; having: SQL; index: LibraryIndex }
 };
 
 /**
- * The entries of `scope` that have `count`, by it, ascending, then by name, with each one's
- * kind. For a whole library, it reads the count's own index, which holds them in this order, and
- * only the files with the count.
+ * The entries of `scope` that have `count`, by it, ascending, with each one's value of it. Entries
+ * with equal counts come by number. For a whole library, it reads only the count's own index,
+ * which holds them in this order.
  */
 export function entriesBySiteCount(
   db: CatalogDatabase,
   library: number,
   scope: Scope,
   count: SiteCount,
-): { entries: number[]; kinds: number[] } {
+): { entries: number[]; values: number[] } {
   const { value, having, index } = COUNTS[count];
   // SQLite gathers the subquery's rows in the order it reads them, as it never flattens a
   // subquery with an `ORDER BY` into an aggregate.
-  const row = db.get<{ entries: string; kinds: string }>(sql`
-    SELECT json_group_array(entry) AS entries, json_group_array(kind) AS kinds FROM (
-      SELECT ${entries.entry}, ${entries.kind} FROM ${readFrom(scope, index)}
+  const row = db.get<{ entries: string; values: string }>(sql`
+    SELECT json_group_array(entry) AS entries, json_group_array(value) AS "values" FROM (
+      SELECT ${entries.entry} AS entry, ${value} AS value FROM ${readFrom(scope, index)}
       WHERE ${inScope(library, scope)} AND ${having}
-      ORDER BY ${value}, ${entries.nameKey}, ${entries.kind}, ${entries.entry})`);
-  return { entries: parseNumbers(row?.entries), kinds: parseNumbers(row?.kinds) };
+      ORDER BY ${value}, ${entries.entry})`);
+  return { entries: parseNumbers(row?.entries), values: parseNumbers(row?.values) };
 }
 
 /** The entries of `scope` with at least `minimum` of `count`. */

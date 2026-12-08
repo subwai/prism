@@ -4,7 +4,6 @@ import type { ScopeOrder } from '#repositories/entries/scope-orders';
 import { entriesBySiteCount } from '#repositories/entries/site-counts';
 import { KIND_CODES } from '#repositories/queries/codes';
 import type { Scope } from '#repositories/queries/scope';
-import { entrySetOf } from '#services/views/entry-set';
 import type { SiteCount } from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -19,44 +18,85 @@ function countFolders({ kinds }: ScopeOrder) {
   return folders;
 }
 
+/** Each entry's place in `order`, by the entry's number, or -1 for an entry not in it. */
+function placesIn({ entries }: ScopeOrder, largestEntry: number): Int32Array {
+  const places = new Int32Array(largestEntry + 1).fill(-1);
+  // A plain loop: a scope can hold millions of entries.
+  for (let place = 0; place < entries.length; place += 1) {
+    places[entries[place] ?? 0] = place;
+  }
+  return places;
+}
+
+/**
+ * The places in the order by name of the entries `counted` lists by their counts, those with equal
+ * counts by name, which is by their places. An entry the order by name lacks, as one listed
+ * between the two reads, is left out.
+ */
+function countedPlaces(
+  counted: { entries: number[]; values: number[] },
+  places: Int32Array,
+): Int32Array {
+  const found = new Int32Array(counted.entries.length);
+  let length = 0;
+  let sameCountFrom = 0;
+  for (let index = 0; index < counted.entries.length; index += 1) {
+    const place = places[counted.entries[index] ?? 0] ?? -1;
+    if (place === -1) {
+      continue;
+    }
+    if (length > 0 && counted.values[index] !== counted.values[index - 1]) {
+      found.subarray(sameCountFrom, length).sort();
+      sameCountFrom = length;
+    }
+    found[length] = place;
+    length += 1;
+  }
+  found.subarray(sameCountFrom, length).sort();
+  return found.subarray(0, length);
+}
+
 /**
  * A scope's order by a site's `count`: its folders first, by name, as in every order, then the
- * files that have the count, by it, then the files without it, by name, which stay last whichever
- * the direction.
+ * files that have the count, by it, and by name where it is equal, then the files without it, by
+ * name, which stay last whichever the direction.
  *
  * It is made from `byName`, the scope's order by name, which views often have already, and the
- * few files with the count, read through the count's own index. Sorting a library of 1.9 million
- * entries by the count in one query took 1.7 s, as SQLite sorted every entry; read from the
- * order by name, which takes about 0.6 s to make, it takes a few milliseconds more.
+ * files with the count, read through the count's own index, which holds only the count and the
+ * entry's number. Sorting a library of 1.9 million entries by the count in one query took 1.7 s
+ * with no counts, and 2.5 s with every file counted, as SQLite sorted every entry.
  */
 export function siteCountOrder(
   db: CatalogDatabase,
   { library, scope, count }: { library: number; scope: Scope; count: SiteCount },
   byName: ScopeOrder,
 ): ScopeOrder {
-  const counted = entriesBySiteCount(db, library, scope, count);
-  const isCounted = entrySetOf(counted.entries, largestEntryNumber(db));
-  const length = byName.entries.length + counted.entries.length;
-  const entries = new Int32Array(length);
-  const kinds = new Uint8Array(length);
+  const counted = countedPlaces(
+    entriesBySiteCount(db, library, scope, count),
+    placesIn(byName, largestEntryNumber(db)),
+  );
+  const isCounted = new Uint8Array(byName.entries.length);
+  const entries = new Int32Array(byName.entries.length);
+  const kinds = new Uint8Array(byName.entries.length);
+  let end = 0;
+  const take = (place: number) => {
+    entries[end] = byName.entries[place] ?? 0;
+    kinds[end] = byName.kinds[place] ?? KIND_CODES.file;
+    end += 1;
+  };
   const folders = countFolders(byName);
-  entries.set(byName.entries.subarray(0, folders));
-  kinds.set(byName.kinds.subarray(0, folders));
-  entries.set(counted.entries, folders);
-  kinds.set(counted.kinds, folders);
-  let end = folders + counted.entries.length;
-  // A plain loop: a scope can hold millions of entries.
-  for (let index = folders; index < byName.entries.length; index += 1) {
-    const entry = byName.entries[index] ?? 0;
-    if (isCounted[entry] !== 1) {
-      entries[end] = entry;
-      kinds[end] = byName.kinds[index] ?? KIND_CODES.file;
-      end += 1;
+  // Plain loops: a scope can hold millions of entries.
+  for (let place = 0; place < folders; place += 1) {
+    take(place);
+  }
+  for (const place of counted) {
+    isCounted[place] = 1;
+    take(place);
+  }
+  for (let place = folders; place < byName.entries.length; place += 1) {
+    if (isCounted[place] !== 1) {
+      take(place);
     }
   }
-  return {
-    entries: entries.subarray(0, end),
-    kinds: kinds.subarray(0, end),
-    withoutValue: end - folders - counted.entries.length,
-  };
+  return { entries, kinds, withoutValue: end - folders - counted.length };
 }

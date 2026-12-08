@@ -103,3 +103,21 @@ test('a site count’s filter lets through files with at least its lowest minimu
     ],
   });
 });
+
+test('files with equal counts sort by name, in either direction', () => {
+  const catalog = openCatalog();
+  const names = ['c.jpg', 'a.jpg', 'b.jpg'];
+  catalog.write([
+    { entries: names.map((id) => entry(id)), kind: 'list' },
+    {
+      details: names.map((id) => details(id, { siteCounts: { countedMs: 1, likeCount: 7 } })),
+      kind: 'storeDetails',
+    },
+  ]);
+  expect(openView(catalog, { sort: 'likes' })).toEqual(['a.jpg', 'b.jpg', 'c.jpg']);
+  expect(openView(catalog, { descending: true, sort: 'likes' })).toEqual([
+    'c.jpg',
+    'b.jpg',
+    'a.jpg',
+  ]);
+});

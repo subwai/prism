@@ -1,7 +1,7 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "74768a11-2b86-457d-9ca0-d243e059d324",
+  "id": "918e8628-5e03-4e86-a5cf-d1f36eff45b5",
   "prevIds": ["403537ea-8336-4d20-a51d-620ad4f530e7"],
   "ddl": [
     {
@@ -795,14 +795,6 @@
         {
           "value": "like_count",
           "isExpression": false
-        },
-        {
-          "value": "name_key",
-          "isExpression": false
-        },
-        {
-          "value": "kind",
-          "isExpression": false
         }
       ],
       "isUnique": false,
@@ -820,14 +812,6 @@
         },
         {
           "value": "view_count",
-          "isExpression": false
-        },
-        {
-          "value": "name_key",
-          "isExpression": false
-        },
-        {
-          "value": "kind",
           "isExpression": false
         }
       ],
@@ -847,14 +831,6 @@
         {
           "value": "approval_percent",
           "isExpression": false
-        },
-        {
-          "value": "name_key",
-          "isExpression": false
-        },
-        {
-          "value": "kind",
-          "isExpression": false
         }
       ],
       "isUnique": false,
@@ -873,14 +849,6 @@
         {
           "value": "\"like_count\" * 1.0 / \"view_count\"",
           "isExpression": true
-        },
-        {
-          "value": "name_key",
-          "isExpression": false
-        },
-        {
-          "value": "kind",
-          "isExpression": false
         }
       ],
       "isUnique": false,

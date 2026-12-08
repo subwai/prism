@@ -1165,8 +1165,8 @@ sorting and filtering. Dislikes are read but not kept.
 Views sort and filter by likes, views, approval, and likes per view, which is likes ÷ views and
 exists only where both do and views are more than 0. A filter keeps what has at least the lowest
 of its minimums, read through the count's own index: on a copy of the catalog with every one of
-1.8 million files counted, 30–115 ms at the library's root, and counting how many have each
-minimum, for the search field's suggestions, 200–250 ms a count on the views' thread. As a sort
+1.8 million files counted, 24–91 ms at the library's root, and counting how many have each
+minimum, for the search field's suggestions, 186–230 ms a count on the views' thread. As a sort
 by date taken does, a sort or filter by a count has the details read at full speed, and the view
 waits eight times as long as it took between rebuilds while only details come in.
 
@@ -1320,15 +1320,19 @@ is for, the rules each keeps, and where new code goes.
     folder's entries together, the folder's own before those of the folders inside it, rather
     than every folder's `1.jpg` side by side.
   - The sort by date taken of a whole library reads `entries_taken`.
-  - A sort by a site count puts the folders first, by name, then the files with the count, by it,
-    then the files without it, by name, which stay last whichever the direction. It is made from
-    the scope's order by name, which views often have already, and the files with the count,
-    read through that count's own index (`entries_like_count` and so on), which holds them in
-    this order. On a copy of a library of 1.9 million entries, sorting by the count in one query
-    took 1.7 s with no counts, and 2.5 s with every file counted, as SQLite sorted every entry.
-    Made this way it takes 5 ms with no counts, and 0.2 s with every file counted, or 0.5 s and
-    0.73 s when the order by name has to be made too. Each index holds only the files with its
-    count, about 60 bytes each, so 450 MB in all if every one of 1.8 million files had counts.
+  - A sort by a site count puts the folders first, by name, then the files with the count, by it
+    and by name where it is equal, then the files without it, by name, which stay last whichever
+    the direction. It is made from the scope's order by name, which views often have already, and
+    the files with the count, read in order of it through that count's own index
+    (`entries_like_count` and so on). The index holds only the count and the entry's number, and
+    files with equal counts take their order, and their kinds, from the order by name.
+    - On a copy of a library of 1.9 million entries, sorting by the count in one query took 1.7 s
+      with no counts, and 2.5 s with every file counted, as SQLite sorted every entry.
+    - Made this way, it takes 8–14 ms with no counts and 0.22–0.37 s with every file counted, or
+      0.53–0.91 s when the order by name has to be made too.
+    - Indexes that held each file's name key and kind as well, in the order the sort reads them,
+      took 0.20 s with every file counted, but were 454 MB in all against 125 MB: about 60 bytes
+      a counted file and count, against about 17.
   - A descending view reverses each group of its ascending order.
   - The queries name their index, as with one library every index looks alike to SQLite, and it
     picks one that leaves everything to sort.
