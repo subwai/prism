@@ -1,7 +1,7 @@
 import { PhotoLibrary } from '#photos/worker/library/library';
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { answerWindowCall } from '#photos/worker/messages/window-calls';
-import type { ViewSpec } from '@prism/shared';
+import { emptyFilter, type ViewSpec } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -36,7 +36,7 @@ function callFromWindow(backend: WorkerBackend, method: string, args: unknown[])
 const VIEW: ViewSpec = {
   descending: false,
   directoryId: '.',
-  filter: { camera: [], format: [], lens: [], rating: [], tag: [] },
+  filter: emptyFilter(),
   recursive: false,
   search: '',
   show: 'all',

@@ -147,7 +147,7 @@ test('filters and searches filter a view, and facets count its whole scope', () 
 
   const views = catalog.views();
   views.openNow('view', spec(filtered({ camera: ['Nikon'] })));
-  expect(views.facets('view')).toEqual({
+  expect(views.facets('view')).toMatchObject({
     camera: [
       { count: 2, value: 'Canon' },
       { count: 1, value: 'Nikon' },
@@ -164,6 +164,13 @@ test('filters and searches filter a view, and facets count its whole scope', () 
       { count: 1, value: 'Night' },
       { count: 1, value: 'Sand' },
     ],
+  });
+  // No file says what a site counted of it.
+  expect(views.facets('view')).toMatchObject({
+    approval: [],
+    likes: [],
+    likesPerView: [],
+    views: [],
   });
 });
 

@@ -197,6 +197,10 @@ export interface TreeEntry {
   camera: string | null;
   lens: string | null;
   tags: string[];
+  /** What a site counted of a photo or video, as its file says. */
+  likeCount: number | null;
+  viewCount: number | null;
+  approvalPercent: number | null;
 }
 
 /** Everything inside `directoryId`, however deep: folders first, then by name. */
@@ -208,6 +212,8 @@ export function treeInside(db: CatalogDatabase, library: number, directoryId: st
       SELECT ${entries.entry} AS entry, ${parentPath} AS parentId, ${entries.name} AS name, ${entries.kind} AS kind, ${entries.size} AS size,
         ${entries.modifiedMs} AS modifiedMs, ${entries.rating} AS rating,
         ${entries.camera} AS camera, ${entries.lens} AS lens,
+        ${entries.likeCount} AS likeCount, ${entries.viewCount} AS viewCount,
+        ${entries.approvalPercent} AS approvalPercent,
         (SELECT json_group_array(${entryTags.tag}) FROM ${entryTags}
           WHERE ${entryTags.entry} = ${entries.entry}) AS tags
       FROM ${readFrom(scope)} WHERE ${inScope(library, scope)}

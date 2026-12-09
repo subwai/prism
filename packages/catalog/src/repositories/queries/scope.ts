@@ -14,12 +14,16 @@ export interface Scope {
 
 /** The indexes a whole library can be read through; see `readFrom`. */
 export type LibraryIndex =
+  | 'entries_approval_percent'
   | 'entries_camera'
   | 'entries_kind'
   | 'entries_lens'
+  | 'entries_like_count'
+  | 'entries_likes_per_view'
   | 'entries_rating'
   | 'entries_taken'
-  | 'entries_unread';
+  | 'entries_unread'
+  | 'entries_view_count';
 
 /** Whether `scope` is everything in the library. */
 export function isWholeLibrary({ directoryId, recursive }: Scope): boolean {

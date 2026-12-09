@@ -5,6 +5,7 @@ import {
   countRatings,
   countValues,
 } from '#repositories/entries/filters';
+import { countAtLeast } from '#repositories/entries/site-counts';
 import { countTags } from '#repositories/entry-tags';
 import { kindOf } from '#repositories/queries/codes';
 import type { Scope } from '#repositories/queries/scope';
@@ -14,6 +15,8 @@ import {
   FORMAT_LABELS,
   passesRatingFilter,
   RATING_FILTERS,
+  SITE_COUNT_MINIMUMS,
+  type SiteCount,
   type ViewFacets,
 } from '@prism/shared';
 
@@ -52,6 +55,24 @@ function ratingChoices(
   });
 }
 
+/**
+ * How many entries of `scope` have at least each minimum a filter of `count` offers, highest
+ * first, leaving out those that let none through.
+ */
+function minimumChoices(
+  db: CatalogDatabase,
+  library: number,
+  scope: Scope,
+  count: SiteCount,
+): FilterChoice[] {
+  const values = SITE_COUNT_MINIMUMS[count];
+  const counts = countAtLeast(db, library, scope, { count, minimums: values.map(Number) });
+  return values.flatMap((value, place) => {
+    const passing = counts[place] ?? 0;
+    return passing > 0 ? [{ count: passing, value }] : [];
+  });
+}
+
 /** What `scope` holds of each value to filter by. */
 export function facetsOf(
   db: CatalogDatabase,
@@ -64,10 +85,14 @@ export function facetsOf(
     return value ? [{ count, value }] : [];
   });
   return {
+    approval: minimumChoices(db, library, scope, 'approval'),
     camera: sorted(countValues(db, library, scope, 'camera')),
     format: sorted(formats),
     lens: sorted(countValues(db, library, scope, 'lens')),
+    likes: minimumChoices(db, library, scope, 'likes'),
+    likesPerView: minimumChoices(db, library, scope, 'likesPerView'),
     rating: ratingChoices(db, library, scope, stored),
     tag: sorted(countTags(db, library, scope)),
+    views: minimumChoices(db, library, scope, 'views'),
   };
 }

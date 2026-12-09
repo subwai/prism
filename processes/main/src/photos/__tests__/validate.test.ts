@@ -26,12 +26,16 @@ test('takes a view the window may open', () => {
   expect(() =>
     requireViewSpec({ ...SPEC, filter: { ...emptyFilter(), camera: ['Canon EOS R5'] } }),
   ).not.toThrow();
+  expect(() =>
+    requireViewSpec({ ...SPEC, filter: { ...emptyFilter(), views: ['10000'] }, sort: 'likes' }),
+  ).not.toThrow();
 });
 
 test.each([
   ['nothing', null],
   ['a sort it does not know', { ...SPEC, sort: 'colour' }],
   ['a missing filter field', { ...SPEC, filter: { camera: [], format: [], lens: [] } }],
+  ['a minimum its filter does not offer', { ...SPEC, filter: { ...emptyFilter(), views: ['7'] } }],
   ['a search past its length', { ...SPEC, search: 'x'.repeat(1025) }],
   ['a flag that is not one', { ...SPEC, recursive: 'yes' }],
 ])('refuses a view with %s', (_problem, spec) => {

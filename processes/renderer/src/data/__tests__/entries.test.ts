@@ -1,6 +1,6 @@
 import { byName, describeExif } from '#data/entries';
 import { folderURL, sortOrder, viewSpec } from '#data/urls';
-import { needsDetails, type PhotoEntry } from '@prism/shared';
+import { emptyFilter, needsDetails, type PhotoEntry } from '@prism/shared';
 import { expect, test } from 'vitest';
 
 const entries: PhotoEntry[] = [
@@ -22,7 +22,7 @@ test('each mode shows what it shows of the folder, as the URL sorts and filters 
   expect(viewSpec(params, 'filmstrip', 'Trips')).toEqual({
     descending: true,
     directoryId: 'Trips',
-    filter: { camera: ['Canon'], format: [], lens: [], rating: [], tag: [] },
+    filter: { ...emptyFilter(), camera: ['Canon'] },
     recursive: true,
     search: 'beach',
     show: 'media',
@@ -43,6 +43,8 @@ function needs(search: string) {
 
 test('sorting by date taken, or filtering by what EXIF says, needs photos’ details', () => {
   expect(needs('sort=taken')).toBe(true);
+  // A site's counts come with the details too.
+  expect(needs('sort=likesPerView')).toBe(true);
   expect(needs('lens=50mm')).toBe(true);
   expect(needs('sort=size&format=Video')).toBe(false);
 });

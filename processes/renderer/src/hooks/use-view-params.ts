@@ -2,6 +2,7 @@ import type { SortOrder } from '#data/entries';
 import { FILTER_FIELDS, type PhotoFilter, photoFilter, SUGGESTING } from '#data/filters';
 import { searchText, sortOrder, viewDepth } from '#data/urls';
 import type { ViewDepth } from '@prism/shared';
+import { useLayoutEffect } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 /** The search parameter that holds what the view is filtered to. */
@@ -47,6 +48,21 @@ function applyChanges(params: URLSearchParams, changes: Changes) {
 let pendingBatch: { changes: Changes; push: boolean; state: unknown } | null = null;
 
 /**
+ * The search the last batch asked for, and the history entry the window showed as it asked.
+ * React Router hands a change the URL as it last rendered, so a batch made in a later task, before
+ * the URL of the one before it has rendered, would undo that one: on a busy machine, the search
+ * field taking focus asks for `suggest`, and the key typed next asked for the text without it.
+ * Such a batch starts from what was asked instead. It is forgotten once the window shows another
+ * entry, so going Back to the same entry starts from that entry's URL.
+ */
+let lastAsked: { fromKey: string; search: string } | null = null;
+
+/** The search a batch asked from the entry `fromKey` starts from: `rendered`, or what was asked. */
+function searchToChange(fromKey: string, rendered: URLSearchParams) {
+  return lastAsked?.fromKey === fromKey ? new URLSearchParams(lastAsked.search) : rendered;
+}
+
+/**
  * The view as the URL holds it, and ways to change it: what a search and filters let through of the
  * folder, how it sorts, which entry is previewed, as whose cover, and whether a slideshow runs.
  * Opening a preview is a step in history, so Back closes it; every other change replaces the
@@ -70,15 +86,26 @@ export function useViewParams() {
     }
     const batch = { changes: { ...changes }, push, state: state ?? (location.state as unknown) };
     pendingBatch = batch;
+    const fromKey = location.key;
     queueMicrotask(() => {
       pendingBatch = null;
-      setParams((previous) => applyChanges(previous, batch.changes), {
-        preventScrollReset: true,
-        replace: !batch.push,
-        state: batch.state,
-      });
+      setParams(
+        (rendered) => {
+          const next = applyChanges(searchToChange(fromKey, rendered), batch.changes);
+          lastAsked = { fromKey, search: next.toString() };
+          return next;
+        },
+        { preventScrollReset: true, replace: !batch.push, state: batch.state },
+      );
     });
   }
+  // What was asked from an entry the window has left no longer holds; see `lastAsked`. A layout
+  // effect, so it is forgotten before anything the new entry shows can make a change.
+  useLayoutEffect(() => {
+    if (lastAsked && lastAsked.fromKey !== location.key) {
+      lastAsked = null;
+    }
+  }, [location.key]);
   const preview = params.get('preview');
   const cover = params.get('cover');
   const slideshow = params.has('slideshow');

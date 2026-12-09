@@ -1,6 +1,6 @@
 import { isNotFound } from '#photos/worker/disk/fs-errors';
 import { isIgnored } from '@prism/media';
-import type { TrashedView } from '@prism/shared';
+import { emptyFilter, type TrashedView } from '@prism/shared';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -20,9 +20,18 @@ export interface PrismTrashManifest {
   view?: TrashedView;
 }
 
-/** What the batch at `dir` holds and where it came from. */
+/**
+ * What the batch at `dir` holds and where it came from. A view's filter recorded before Prism
+ * filtered by a field, such as a site's counts, lacks that field, which is taken as unused.
+ */
 export async function readManifest(dir: string): Promise<PrismTrashManifest> {
-  return JSON.parse(await readFile(path.join(dir, MANIFEST), 'utf8')) as PrismTrashManifest;
+  const manifest = JSON.parse(
+    await readFile(path.join(dir, MANIFEST), 'utf8'),
+  ) as PrismTrashManifest;
+  const { view } = manifest;
+  return view
+    ? { ...manifest, view: { ...view, filter: { ...emptyFilter(), ...view.filter } } }
+    : manifest;
 }
 
 /** Whether `at` is `item` or inside it, both paths in a batch. */

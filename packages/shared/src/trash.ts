@@ -1,5 +1,6 @@
 import type { PhotoEntry, PhotoExif } from '#photos';
 import type { Rating } from '#ratings';
+import type { SiteCountValues } from '#site-counts';
 import type { PhotoFilter, ViewDepth } from '#views';
 
 /** An entry as a plan to move a view's matches to the Trash shows it. */
@@ -13,7 +14,7 @@ export interface TrashEntry {
   modifiedMs: number | null;
   rating?: Rating;
   /** The photo details the Trash sheet filters by, as the gallery's search does. */
-  exif?: Pick<PhotoExif, 'camera' | 'lens' | 'tags'>;
+  exif?: Pick<PhotoExif, 'camera' | 'lens' | 'tags'> & { siteCounts?: SiteCountValues };
 }
 
 /** How many entries there are of each kind, and how many bytes their files hold. */

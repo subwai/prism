@@ -33,3 +33,32 @@ test('a preview opened together with another change still closes by going back',
   // Back to before the preview opened, rather than the preview cleared from a step of its own.
   await expect.element(params).toBeEmptyDOMElement();
 });
+
+/** Two changes the user makes one after the other: using the search field, then searching. */
+function SuggestThenSearch() {
+  const view = useViewParams();
+  return (
+    <>
+      <button type="button" onClick={() => view.suggestFilters(true)}>
+        Suggest
+      </button>
+      <button type="button" onClick={() => view.setSearch('beach')}>
+        Search
+      </button>
+      <output data-testid="params">{view.params.toString()}</output>
+    </>
+  );
+}
+
+test('a change made before the last one reaches the URL keeps that one too', async () => {
+  // Holds every navigation until released, as a busy machine can for longer than a click.
+  const held = Promise.withResolvers<null>();
+  const { screen } = await renderInLibrary(<SuggestThenSearch />, {
+    loader: ({ request }) => (new URL(request.url).search ? held.promise : Promise.resolve(null)),
+  });
+  const params = screen.getByTestId('params');
+  await screen.getByRole('button', { name: 'Suggest' }).click();
+  await screen.getByRole('button', { name: 'Search' }).click();
+  held.resolve(null);
+  await expect.element(params).toHaveTextContent('suggest=1&q=beach');
+});

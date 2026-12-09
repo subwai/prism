@@ -146,7 +146,17 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
     viewErrors: vi.fn((_viewId: string) => Promise.resolve<ReadError[]>([])),
     viewFacets: vi.fn((_viewId: string) =>
       Promise.resolve<ViewFacets>({
-        fields: { camera: [], format: [], lens: [], rating: [], tag: [] },
+        fields: {
+          approval: [],
+          camera: [],
+          format: [],
+          lens: [],
+          likes: [],
+          likesPerView: [],
+          rating: [],
+          tag: [],
+          views: [],
+        },
         unread: 0,
       }),
     ),

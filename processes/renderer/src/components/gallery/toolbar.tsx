@@ -3,6 +3,7 @@ import { useGalleryNavigation } from '#components/gallery/use-gallery-navigation
 import { TrashButton } from '#components/trash/trash-button';
 import type { ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
+import { SITE_COUNT_LABELS } from '#data/site-counts';
 import type { FolderTrail } from '#data/tree/trails';
 import type { GalleryView } from '#data/views/gallery-view';
 import { useViewParams } from '#hooks/use-view-params';
@@ -31,6 +32,7 @@ import {
 } from 'lucide-react';
 
 const SORT_LABELS: Record<SortOrder, string> = {
+  ...SITE_COUNT_LABELS,
   created: 'Created',
   modified: 'Modified',
   name: 'Name',

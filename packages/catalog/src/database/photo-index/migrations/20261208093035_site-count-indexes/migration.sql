@@ -1,0 +1,4 @@
+CREATE INDEX `entries_like_count` ON `entries` (`library`,`like_count`) WHERE "entries"."like_count" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX `entries_view_count` ON `entries` (`library`,`view_count`) WHERE "entries"."view_count" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX `entries_approval_percent` ON `entries` (`library`,`approval_percent`) WHERE "entries"."approval_percent" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX `entries_likes_per_view` ON `entries` (`library`,"like_count" * 1.0 / "view_count") WHERE "entries"."like_count" IS NOT NULL AND "entries"."view_count" > 0;

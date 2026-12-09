@@ -11,6 +11,7 @@ import { PhotoLibrary } from '#photos/worker/library/library';
 import { runTrashPlan } from '#photos/worker/trash/run';
 import { putBackBatch, undoTrashRun } from '#photos/worker/trash/undo';
 import { listable } from '@prism/media';
+import { emptyFilter } from '@prism/shared';
 import {
   lstat,
   mkdir,
@@ -155,7 +156,7 @@ test('a folder a share is mounted at is the top of its own volume', async () => 
 });
 
 const VIEW = {
-  filter: { camera: [], format: [], lens: [], rating: ['max2'], tag: [] },
+  filter: { ...emptyFilter(), rating: ['max2'] },
   search: 'beach',
 };
 

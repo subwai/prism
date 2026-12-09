@@ -4,9 +4,12 @@ import {
   FILTER_FIELDS,
   type FilterChoice,
   FORMAT_LABELS,
+  hasAtLeast,
+  isSiteCount,
   passesRatingFilter,
   type PhotoEntry,
   RATING_FILTERS,
+  SITE_COUNT_MINIMUMS,
   type TrashPlan,
   type TrashReason,
   type TrashRow,
@@ -79,7 +82,10 @@ const OTHER_FORMATS: Partial<Record<PhotoEntry['kind'], string>> = {
   file: 'Other file',
 };
 
-/** The values `row` has of `field`; for a rating, every rating filter that lets it through. */
+/**
+ * The values `row` has of `field`; for a rating, every rating filter that lets it through, and
+ * for a site's count, every minimum it has at least.
+ */
 function valuesOf({ entry, reason }: TrashRow, field: SheetField): string[] {
   switch (field) {
     case 'rating': {
@@ -95,6 +101,14 @@ function valuesOf({ entry, reason }: TrashRow, field: SheetField): string[] {
     }
     case 'tag': {
       return entry.exif?.tags ?? [];
+    }
+    case 'likes':
+    case 'views':
+    case 'approval':
+    case 'likesPerView': {
+      return SITE_COUNT_MINIMUMS[field].filter((minimum) =>
+        hasAtLeast(entry.exif?.siteCounts, field, minimum),
+      );
     }
     case 'reason': {
       return [reason];
@@ -115,6 +129,14 @@ const REASON_LABELS: Record<TrashReason, string> = {
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
+/** The order a field's values are offered in, where it isn't by name. */
+function offeredOrder(field: SheetField): readonly string[] | undefined {
+  if (field === 'rating') {
+    return RATING_FILTERS;
+  }
+  return isSiteCount(field) ? SITE_COUNT_MINIMUMS[field] : undefined;
+}
+
 /** The values `rows` have of `field`, and how many rows have each, in the order to offer them. */
 function choicesOf(rows: TrashRow[], field: SheetField): FilterChoice[] {
   const counts = new Map<string, number>();
@@ -124,8 +146,9 @@ function choicesOf(rows: TrashRow[], field: SheetField): FilterChoice[] {
     }
   }
   const choices = [...counts].map(([value, count]) => ({ count, value }));
-  return field === 'rating'
-    ? RATING_FILTERS.flatMap((value) => choices.filter((choice) => choice.value === value))
+  const offered = offeredOrder(field);
+  return offered
+    ? offered.flatMap((value) => choices.filter((choice) => choice.value === value))
     : choices.toSorted((left, right) => collator.compare(left.value, right.value));
 }
 
