@@ -47,6 +47,29 @@ test('a thumbnail that is not cached shows once the worker sends it', async () =
   await expect.element(screen.container.querySelector('img')).toBeVisible();
 });
 
+test('a thumbnail that arrives after its tile has shown fades in', async () => {
+  const api = fakeAPI();
+  const url = await madeThumbnail();
+  const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
+  await shown(api);
+  sendThumbnail(api, { entryId: entry.id, status: 'ready', url });
+  await expect.poll(() => screen.container.querySelector('img')?.complete).toBe(true);
+  const image = screen.container.querySelector('img');
+  await expect.poll(() => image && getComputedStyle(image).animationName).toBe('fade-in');
+});
+
+test("a card's caption darkens its foot only once it has a picture", async () => {
+  const api = fakeAPI();
+  const url = await madeThumbnail();
+  const { screen } = await renderInLibrary(<Thumbnail entry={entry} named />, { api });
+  await shown(api);
+  // The scrim, the dark band that keeps the name readable, sits just before the label.
+  const scrim = () => screen.getByText(entry.name).element().parentElement?.previousElementSibling;
+  expect(getComputedStyle(scrim() as Element).opacity).toBe('0');
+  sendThumbnail(api, { entryId: entry.id, status: 'ready', url });
+  await expect.poll(() => getComputedStyle(scrim() as Element).opacity).toBe('1');
+});
+
 test('a thumbnail that could not be made shows as missing', async () => {
   const api = fakeAPI();
   const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
@@ -98,7 +121,7 @@ function Toggled() {
   );
 }
 
-test('a thumbnail made this session shows on the first frame of a tile that comes back', async () => {
+test('a thumbnail made this session shows on the first frame of a tile that comes back, without fading', async () => {
   const api = fakeAPI();
   const url = await madeThumbnail();
   const { screen } = await renderInLibrary(<Toggled />, { api });
@@ -109,6 +132,9 @@ test('a thumbnail made this session shows on the first frame of a tile that come
   await toggle.click();
   await toggle.click();
   // Not the cached one first, which is missing and would leave the tile empty until it fails.
-  expect(screen.container.querySelector('img')?.getAttribute('src')).toBe(url);
-  await expect.element(screen.container.querySelector('img')).toBeVisible();
+  const image = screen.container.querySelector('img');
+  expect(image?.getAttribute('src')).toBe(url);
+  await expect.element(image).toBeVisible();
+  // The browser still holds it, so it shows without fading in again.
+  expect(image && getComputedStyle(image).animationName).toBe('none');
 });

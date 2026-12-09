@@ -245,8 +245,8 @@ so a library of a million photos costs it what a screenful does. Route `clientLo
 view and read its first page, and the folders the tree shows. The window follows the view's
 state, its count and whether it is still reading, with `useSyncExternalStore`, fed by the
 worker's update events. Its rows are TanStack Query data, a page of 256 per query, which the grid,
-filmstrip and reader read for the rows they render; a row not read yet holds its place with a
-shimmering tile.
+filmstrip and reader read for the rows they render; a row not read yet holds its place, empty,
+until its card fades in from its foot up, and a thumbnail that arrives after its card has shown fades in.
 
 Each version of a view is a fixed order, so pages read at one fit together. The worker makes a
 new version as more of the folder is read, as photos' details come in, and as the disk changes,

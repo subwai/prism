@@ -154,6 +154,27 @@
 
   /* Content that arrives after its view has shown, as a folder does once it has loaded. */
   --animate-fade-in: fade-in 180ms var(--ease-swift);
+  /*
+    A grid card arriving: it fades in, its foot a little ahead of its top. The whole card fades
+    from clear, while a mask two cards tall, clear at the top and solid from the middle, slides
+    past it, so the card starts as a soft gradient, fainter at the top, rather than a hard edge.
+    The mask applies only while the card arrives (`backwards`, not `both`), so a card that has
+    arrived costs nothing to draw.
+  */
+  --animate-card-enter: card-enter 300ms ease-out backwards;
+  @keyframes card-enter {
+    from {
+      opacity: 0;
+      mask-image: linear-gradient(transparent, black 50%);
+      mask-size: 100% 200%;
+      mask-position: 0 0;
+    }
+    to {
+      mask-image: linear-gradient(transparent, black 50%);
+      mask-size: 100% 200%;
+      mask-position: 0 100%;
+    }
+  }
   /* For a spinner: a wait that ends soon shows none, rather than one that blinks. */
   --animate-fade-in-late: fade-in 180ms var(--ease-swift) 300ms both;
   @keyframes fade-in {
