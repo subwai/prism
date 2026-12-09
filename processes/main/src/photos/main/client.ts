@@ -92,14 +92,6 @@ export class PhotoBackendClient {
   }
 
   /**
-   * Sends the worker whether a Prism window is focused, which makes it read photos' details
-   * faster.
-   */
-  focus(focused: boolean): void {
-    this.sendOnceOpen({ focused, kind: 'focus' });
-  }
-
-  /**
    * Sends the worker whether the user paused background work. Like `focus`, it is sent once the
    * folder is open.
    */

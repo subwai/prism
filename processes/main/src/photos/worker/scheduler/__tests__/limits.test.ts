@@ -1,5 +1,4 @@
 import {
-  FOCUSED_LIMITS,
   jobsToStart,
   LIMITS,
   type PrioritizedJob,
@@ -63,17 +62,13 @@ test('photos’ details make way for thumbnails on show, unless a view needs the
   ]);
 });
 
-test('more photos’ details are read in the background while Prism is focused', () => {
+test('eight photos’ details are read at once in the background, and 16 while a view needs them', () => {
   const waiting = jobs('details', 'background', 16);
-  expect(jobsToStart(waiting, [])).toHaveLength(4);
-  expect(jobsToStart(waiting, [], FOCUSED_LIMITS)).toHaveLength(12);
-  // They still make way for thumbnails on show, and leave room for a view that needs them.
-  expect(jobsToStart(waiting, jobs('thumbnail', 'visible', 1), FOCUSED_LIMITS)).toEqual([]);
-  const background = jobs('details', 'background', 12);
-  expect(jobsToStart(jobs('details', 'ahead', 8), background, FOCUSED_LIMITS)).toHaveLength(4);
-  // Nothing else changes.
-  expect({ ...FOCUSED_LIMITS, details: LIMITS.details }).toEqual(LIMITS);
-  expect(FOCUSED_LIMITS.details).toEqual({ ...LIMITS.details, background: 12 });
+  expect(jobsToStart(waiting, [])).toHaveLength(8);
+  // They make way for thumbnails on show, and leave room for a view that needs them.
+  expect(jobsToStart(waiting, jobs('thumbnail', 'visible', 1))).toEqual([]);
+  const background = jobs('details', 'background', 8);
+  expect(jobsToStart(jobs('details', 'ahead', 16), background)).toHaveLength(8);
 });
 
 test('running work over a lowered limit goes on, and none starts until fewer run', () => {

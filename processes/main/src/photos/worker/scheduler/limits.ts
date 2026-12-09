@@ -26,9 +26,11 @@ export const LIMITS: Record<JobKind, Record<Priority, number>> = {
     background: 0,
     visible: THUMBNAIL_CONCURRENCY,
   },
-  // Photos' details are read gently in the background, faster while Prism is the focused app
-  // (`FOCUSED_LIMITS`), and at full speed while a view needs them.
-  details: { ahead: 16, background: 4, visible: 16 },
+  // Photos' details are read eight at a time in the background, whether or not Prism is the
+  // focused app, and 16 at a time while a view needs them. On a share of 7200 rpm disks, reading
+  // more at once stops helping at about four: 53–61 photos a second at four, 64 at eight, 61–68
+  // at 12 and 58 at 16. Eight is as fast as 12 and leaves the disks to other work sooner.
+  details: { ahead: 16, background: 8, visible: 16 },
   // A network share answers many folder reads at once about as fast as one. The background re-check
   // of every folder leaves a few slots for the folders the window asks for.
   folder: { ahead: 16, background: 12, visible: 16 },
@@ -37,17 +39,6 @@ export const LIMITS: Record<JobKind, Record<Priority, number>> = {
   thumbnail: { ahead: Math.floor(THUMBNAIL_READS / 2), background: 0, visible: THUMBNAIL_READS },
   // Reading a tile can open up to 256 folders, so only a few run at once.
   tile: { ahead: 4, background: 4, visible: 4 },
-};
-
-/**
- * The limits while a Prism window is focused: three times as many photos' details are read at
- * once in the background. At four at a time, a large library on a share takes a day of the app
- * being open. Once another app is in front, it goes back to four, leaving that app the share and
- * the CPU.
- */
-export const FOCUSED_LIMITS: typeof LIMITS = {
-  ...LIMITS,
-  details: { ...LIMITS.details, background: 12 },
 };
 
 /**
