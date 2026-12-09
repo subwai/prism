@@ -1,5 +1,18 @@
 # prism
 
+## 0.20.0
+
+### Minor Changes
+
+- Sort and filter photos and videos by what the site they were saved from counted of them: likes, views, approval, and likes per view. Files without a count go last in its sort, whichever the direction, and the search field offers minimums such as "≥ 10,000 views". <sub>by [@subwai](https://github.com/subwai) in [#358](https://github.com/subwai/prism/pull/358)</sub>
+- The Info panel shows what the site a photo or video was saved from counted of it, such as its likes and views, and how long ago they were counted. <sub>by [@subwai](https://github.com/subwai) in [#360](https://github.com/subwai/prism/pull/360)</sub>
+
+### Patch Changes
+
+- Read photos' details at the same speed whether or not Prism is the app in front <sub>by [@subwai](https://github.com/subwai) in [#363](https://github.com/subwai/prism/pull/363)</sub>
+- Read photos' details folder by folder, which is faster on a share's hard disks, unless a view sorts or filters by them <sub>by [@subwai](https://github.com/subwai) in [#364](https://github.com/subwai/prism/pull/364)</sub>
+- A WebM or MKV video given a rating can still take its site counts later, instead of having no room left for them. <sub>by [@subwai](https://github.com/subwai) in [#362](https://github.com/subwai/prism/pull/362)</sub>
+
 ## 0.19.0
 
 ### Minor Changes
