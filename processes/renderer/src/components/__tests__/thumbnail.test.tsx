@@ -70,6 +70,22 @@ test("a card's caption darkens its foot only once it has a picture", async () =>
   await expect.poll(() => getComputedStyle(scrim() as Element).opacity).toBe('1');
 });
 
+test('a photo shows an icon for its kind while its thumbnail is made', async () => {
+  const api = fakeAPI();
+  const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
+  await shown(api);
+  await expect.poll(() => screen.container.querySelector('svg.lucide-image')).not.toBeNull();
+});
+
+test('a video shows an icon for its kind while its thumbnail is made', async () => {
+  const api = fakeAPI();
+  const video = { ...entry, kind: 'video' as const };
+  const { screen } = await renderInLibrary(<Thumbnail entry={video} />, { api });
+  await shown(api);
+  // The caption marks videos with the same icon, so the tile holds two.
+  await expect.poll(() => screen.container.querySelectorAll('svg.lucide-video').length).toBe(2);
+});
+
 test('a thumbnail that could not be made shows as missing', async () => {
   const api = fakeAPI();
   const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });

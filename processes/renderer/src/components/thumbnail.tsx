@@ -16,6 +16,8 @@ interface ThumbnailImageProps {
   /** Shown in turn instead, while this one has no thumbnail, as a folder's other covers. */
   fallbacks?: FolderCover[];
   placeholder?: ReactNode;
+  /** Shown instead of `placeholder` while the worker makes a thumbnail that was not cached. */
+  whileMaking?: ReactNode;
 }
 
 /**
@@ -75,7 +77,14 @@ function LoadedImage({
  * The cached thumbnail, which shows on the first frame it can, with no call to make it first.
  * One that is not cached fails to load, and is made once the tile is on screen instead.
  */
-function ThumbnailImage({ entry, iconSize, visible, fallbacks, placeholder }: ThumbnailImageProps) {
+function ThumbnailImage({
+  entry,
+  iconSize,
+  visible,
+  fallbacks,
+  placeholder,
+  whileMaking,
+}: ThumbnailImageProps) {
   const cached = useCachedThumbnail(entry);
   // The URL that failed, so a new one, as the file changes or a refresh reads it again, is tried.
   const [missing, setMissing] = useState<string | null>(null);
@@ -93,6 +102,7 @@ function ThumbnailImage({ entry, iconSize, visible, fallbacks, placeholder }: Th
         visible={visible}
         fallbacks={fallbacks}
         placeholder={placeholder}
+        whileMaking={whileMaking}
       />
     );
   }
@@ -101,8 +111,8 @@ function ThumbnailImage({ entry, iconSize, visible, fallbacks, placeholder }: Th
 
 /**
  * A thumbnail that was not cached. The worker makes it once the tile is on screen, also when it
- * is one of a folder's covers, and sends the result. Until then the tile shows the placeholder,
- * if any. An icon explains a picture that could not be made.
+ * is one of a folder's covers, and sends the result. Until then the tile shows `whileMaking`, or
+ * else the placeholder, if any. An icon explains a picture that could not be made.
  */
 function MadeThumbnail({
   entry,
@@ -110,14 +120,15 @@ function MadeThumbnail({
   visible,
   fallbacks,
   placeholder = null,
+  whileMaking = placeholder,
 }: ThumbnailImageProps) {
   const library = useLibrary();
   const markOnScreen = visible ? () => library.markEntryOnScreen(entry.id) : undefined;
   const result = useThumbnailResult(entry.id);
-  let shown: ReactNode = placeholder;
+  let shown: ReactNode = whileMaking;
   const [next, ...rest] = fallbacks ?? [];
   if (result?.status === 'ready') {
-    shown = <LoadedImage src={result.url} placeholder={placeholder} />;
+    shown = <LoadedImage src={result.url} placeholder={whileMaking} />;
   } else if (result && next) {
     shown = (
       <ThumbnailImage
@@ -141,12 +152,19 @@ function MadeThumbnail({
   );
 }
 
-function FolderIcon({ compact }: { compact: boolean }) {
-  return <Folder size={compact ? 14 : 34} strokeWidth={1.25} />;
+/** What kind of entry a card is, beside its name in the caption and in place of a picture. */
+const KIND_ICONS = { directory: Folder, file: File, image: Image, video: Video };
+
+/** How large an icon in place of a picture is, on a card or on a sidebar icon. */
+function placeholderIconSize(compact: boolean) {
+  return compact ? 16 : 40;
 }
 
-/** What kind of entry a card is, beside its name in the caption. */
-const KIND_ICONS = { directory: Folder, file: File, image: Image, video: Video };
+/** An icon for the entry's kind, in place of a picture the tile does not have. */
+function KindIcon({ kind, compact }: { kind: PhotoEntry['kind']; compact: boolean }) {
+  const Icon = KIND_ICONS[kind];
+  return <Icon size={placeholderIconSize(compact)} strokeWidth={1.25} />;
+}
 
 function FolderCoverContents({
   summary,
@@ -158,10 +176,10 @@ function FolderCoverContents({
   compact: boolean;
   visible: boolean;
 }) {
-  const iconSize = compact ? 10 : 24;
+  const iconSize = placeholderIconSize(compact);
   // Gallery tiles mark the folder in their caption; sidebar icons have none, so they show a
   // folder until the cover arrives.
-  const placeholder = compact ? <FolderIcon compact /> : null;
+  const placeholder = compact ? <KindIcon kind="directory" compact /> : null;
   let cover = placeholder;
   const [first, ...fallbacks] = summary?.covers ?? [];
   if (first) {
@@ -179,12 +197,12 @@ function FolderCoverContents({
     // The caption names the folder, so the tile itself says there is nothing in it.
     cover = (
       <span className="flex flex-col items-center gap-1 text-xs">
-        <FolderIcon compact={false} />
+        <KindIcon kind="directory" compact={false} />
         Empty
       </span>
     );
   } else if (summary !== undefined) {
-    cover = <FolderIcon compact={compact} />;
+    cover = <KindIcon kind="directory" compact={compact} />;
   }
   return cover;
 }
@@ -232,7 +250,8 @@ export function Thumbnail({
   const { ref, visible } = useVisible(entry.id);
   const compact = size === 'icon';
   // Cached thumbnails paint on the first frame, as do folders' covers, which their rows hold;
-  // thumbnails not cached wait to scroll into view to be made.
+  // thumbnails not cached wait to scroll into view to be made, and show an icon for the photo or
+  // video meanwhile. A cached one shows no icon while it loads, which would flash on every scroll.
   const folder = entry.kind === 'directory';
   return (
     <div
@@ -251,8 +270,9 @@ export function Thumbnail({
         <ThumbnailImage
           key={entry.id}
           entry={entry}
-          iconSize={compact ? 10 : 24}
+          iconSize={placeholderIconSize(compact)}
           visible={visible}
+          whileMaking={<KindIcon kind={entry.kind} compact={compact} />}
         />
       )}
       {!compact && <Caption entry={entry} named={named} />}
