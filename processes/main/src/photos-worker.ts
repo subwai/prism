@@ -135,8 +135,13 @@ port.on('message', (event) => {
       }
       break;
     }
-    default: {
+    case 'pauseBackgroundWork': {
       library.scheduler.setPaused('user', message.paused);
+      break;
+    }
+    default: {
+      // Never reached: TypeScript stops the build here if a kind is added without its own case.
+      message satisfies never;
     }
   }
 });

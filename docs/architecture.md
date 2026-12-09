@@ -811,6 +811,9 @@ the network, set the pace, and reading more at once stopped helping at about fou
 share, 53–61 photos a second at four, 64 at eight, 61–68 at 12 and 58 at 16. The limit used to
 be 12 while a Prism window was focused and four otherwise, so a click into another app cut the
 rate by a third or more (120–157 photos a second against 72–101 live) for no gain to that app.
+Reading less of each JPEG does not help either: reading its first 16 KB, and more only when its
+details run past them, read 52–60 photos a second at eight at once on a quiet share, as reading
+128 KB did, though the details end within 16 KB in 326 JPEGs of 355.
 
 Each kind of job has slots of its own, so a re-check that fills the 12 of folders, as each
 launch's check of the library does, leaves every read and decode to thumbnails on show. A
