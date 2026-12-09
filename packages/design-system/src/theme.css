@@ -161,7 +161,7 @@
     The mask applies only while the card arrives (`backwards`, not `both`), so a card that has
     arrived costs nothing to draw.
   */
-  --animate-card-enter: card-enter 450ms ease-out backwards;
+  --animate-card-enter: card-enter 300ms ease-out backwards;
   @keyframes card-enter {
     from {
       opacity: 0;
