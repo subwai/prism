@@ -1,5 +1,13 @@
 # prism
 
+## 0.20.1
+
+### Patch Changes
+
+- While the share is offline, a folder with nothing to show no longer says "Looking around…" forever. In the filmstrip and reader, a folder that holds only folders now says its photos are in the folders inside it, with a button to include them <sub>by [@subwai](https://github.com/subwai) in [#370](https://github.com/subwai/prism/pull/370)</sub>
+- When the viewer can't show an original, say why in a small pill that covers less of the photo, with the full reason on hover <sub>by [@subwai](https://github.com/subwai) in [#366](https://github.com/subwai/prism/pull/366)</sub>
+- Cards fade in from the bottom up as a folder opens or as their rows are read, thumbnails that arrive later fade in, and nothing shimmers while it loads <sub>by [@subwai](https://github.com/subwai) in [#369](https://github.com/subwai/prism/pull/369)</sub>
+
 ## 0.20.0
 
 ### Minor Changes
