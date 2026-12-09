@@ -4,15 +4,19 @@ import { Toolbar } from '#components/gallery/toolbar';
 import { useGalleryNavigation } from '#components/gallery/use-gallery-navigation';
 import { Preview } from '#components/preview/preview';
 import { TrashSheet } from '#components/trash/sheet/trash-sheet';
+import { useShareOffline } from '#data/activity/activity-store';
 import { VIEW_MODES, type ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
 import { useLayoutPreference } from '#data/preferences/layout-preferences';
 import type { GalleryData } from '#data/route-loaders';
-import { useShownTrail } from '#hooks/use-library';
+import { folderAt, type FolderTrail } from '#data/tree/trails';
+import { subfoldersIn } from '#data/tree/tree-state';
+import { emptyViewMessage } from '#data/views/empty-view-message';
+import { useKnownFolders, useLibrary, useShownTrail } from '#hooks/use-library';
 import { useViewState } from '#hooks/use-view';
 import { useViewParams } from '#hooks/use-view-params';
 import { useGlobalCommands } from '#keyboard/commands';
-import { EmptyState } from '@prism/design-system';
+import { Button, EmptyState } from '@prism/design-system';
 import { needsDetails, type PhotoEntry } from '@prism/shared';
 import { Image as ImageIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -20,26 +24,42 @@ import { useLocation, useNavigation, useSubmit } from 'react-router';
 
 export type { GalleryData } from '#data/route-loaders';
 
-/** What the view says when it has nothing to show. */
-export function EmptyCollection({ loading }: { loading: boolean }) {
-  const { search, filter } = useViewParams();
-  let title = 'A quiet corner';
-  let description = 'No photos or folders to show here.';
-  if (loading) {
-    title = 'Looking around…';
-    description = 'Photos will appear as they are found.';
-  } else if (search) {
-    title = 'No matches';
-    description = 'Try a different search.';
-  } else if (filtersAnything(filter)) {
-    title = 'No matches';
-    description = 'No photos here match the filters.';
-  }
+/** What the view says when it has nothing to show; see `emptyViewMessage`. */
+export function EmptyCollection({
+  loading,
+  mode,
+  trail,
+}: {
+  loading: boolean;
+  mode: ViewMode;
+  /** The open folder's trail, from the library's folder down. */
+  trail: FolderTrail;
+}) {
+  const { search, filter, depth, setDepth } = useViewParams();
+  const library = useLibrary();
+  const { tree } = useKnownFolders(library);
+  const isOffline = useShareOffline();
+  const folderId = trail.at(-1)?.id ?? library.root.id;
+  // The library's own folder is in no folder, so the tree keeps its tile apart.
+  const tile = folderId === library.root.id ? tree.root : folderAt(tree, folderId)?.summary;
+  const { title, description, offersSubfolders } = emptyViewMessage({
+    depth,
+    hasSubfolders: subfoldersIn(tree, folderId).length > 0,
+    isFiltered: filtersAnything(filter),
+    isFolderRead: tile?.read ?? false,
+    isLoading: loading,
+    isOffline,
+    isSearching: search !== '',
+    mode,
+  });
   return (
     <EmptyState
       icon={<ImageIcon size={30} strokeWidth={1} />}
       title={title}
       description={description}
+      action={
+        offersSubfolders && <Button onClick={() => setDepth('deep')}>Include Subfolders</Button>
+      }
     />
   );
 }

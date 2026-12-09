@@ -1,5 +1,7 @@
 import { fakeFolder, PHOTOS } from '#components/__tests__/fake-folder';
 import { renderApp } from '#components/__tests__/render';
+import { sendActivity } from '#data/__tests__/fixtures';
+import { IDLE_ACTIVITY } from '@prism/shared';
 import { describe, expect, test } from 'vitest';
 
 /** The end-to-end tests' photos, with one more in a folder inside a folder. */
@@ -48,4 +50,21 @@ describe('including subfolders', () => {
     await expect.poll(() => shownNames(strip.element())).not.toContain('deep.jpg');
     expect(shownNames(strip.element())).toContain('small.jpg');
   });
+});
+
+test('a folder holding only folders offers its subfolders in the filmstrip, offline too', async () => {
+  const { api, screen } = await renderApp({
+    api: fakeFolder([{ children: PHOTOS, name: 'Trips' }]),
+  });
+  // Offline, the folder's read waits for the share, but the catalog has it whole.
+  sendActivity(api, { ...IDLE_ACTIVITY, offline: true });
+  await screen.getByRole('button', { name: 'Filmstrip view' }).click();
+  await expect
+    .element(screen.getByRole('heading', { name: 'No photos in this folder itself' }))
+    .toBeVisible();
+  expect(screen.getByText('Looking around…').query()).toBeNull();
+
+  await screen.getByRole('button', { exact: true, name: 'Include Subfolders' }).click();
+  const strip = screen.getByRole('listbox', { name: 'Photo filmstrip' });
+  await expect.element(strip.getByRole('option', { name: 'small.jpg' })).toBeInTheDocument();
 });

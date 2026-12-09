@@ -76,7 +76,7 @@ export function GridView({ data }: { data: GalleryData }) {
           size={size}
         />
       ) : (
-        <EmptyCollection loading={state.loading} />
+        <EmptyCollection loading={state.loading} mode="grid" trail={data.trail} />
       )}
     </GalleryFrame>
   );
