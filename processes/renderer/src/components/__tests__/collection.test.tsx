@@ -89,6 +89,17 @@ test('a large view reads only the rows on screen, which hold their place until r
     .toHaveAttribute('aria-setsize', '20000');
 });
 
+test('cards arrive scattered, each after a wait of its own', async () => {
+  const { screen } = await renderGrid();
+  await expect.element(screen.getByRole('option', { name: 'IMG_00009.jpg' })).toBeVisible();
+  const cards = Array.from({ length: 10 }, (_card, index) =>
+    getComputedStyle(screen.getByRole('option', { name: `IMG_0000${index}.jpg` }).element()),
+  );
+  expect(cards.every((card) => card.animationName === 'card-enter')).toBe(true);
+  const waits = new Set(cards.map((card) => card.animationDelay));
+  expect(waits.size).toBeGreaterThan(5);
+});
+
 test('filmstrip cards take the size they are given, and change with it', async () => {
   const { screen } = await renderInLibrary(
     <Suspense>

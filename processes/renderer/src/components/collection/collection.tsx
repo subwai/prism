@@ -11,7 +11,7 @@ import { useRating } from '#hooks/use-rating';
 import { useViewEntries, useViewIndex, useViewState } from '#hooks/use-view';
 import { useCommands } from '#keyboard/commands';
 import { commandFor } from '#keyboard/keymap';
-import { cn, GridCell, mergeRefs, Placeholder } from '@prism/design-system';
+import { cn, GridCell, mergeRefs } from '@prism/design-system';
 import type { PhotoEntry } from '@prism/shared';
 import { useCallback, useEffect, useId, useMemo, useRef } from 'react';
 
@@ -241,17 +241,15 @@ export function Collection({
               (_cell, offset) => first.index * columns + offset,
             ).map((index) => {
               const entry = entryAt(index);
-              // Rows not read yet hold their place until they are.
+              // Rows not read yet hold their place, empty, until they are. Their cards then fade
+              // in from nothing; a grey stand-in would dim for a moment as each card replaced it.
               if (!entry) {
-                return (
-                  <div key={`unread-${index}`} className="p-1.5">
-                    <Placeholder shape="square" />
-                  </div>
-                );
+                return <div key={`unread-${index}`} aria-hidden />;
               }
               return (
                 <GridCell
                   key={entry.id}
+                  arrivalKey={entry.id}
                   id={optionId(index)}
                   role="option"
                   // Found under its new name if it was renamed in this window since it was chosen.

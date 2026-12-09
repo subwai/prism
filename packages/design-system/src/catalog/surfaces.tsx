@@ -152,6 +152,24 @@ export function Feedback() {
   );
 }
 
+/**
+ * A see-through image, as a `blob:` URL because the app's content security policy blocks
+ * `data:` images.
+ */
+const SEE_THROUGH_IMAGE = URL.createObjectURL(
+  new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'], {
+    type: 'image/svg+xml',
+  }),
+);
+
+/**
+ * A see-through image over a sample's gradient, so the gradient stands for a photo: a caption
+ * shows its scrim only over a tile that has an image.
+ */
+function SamplePicture() {
+  return <img alt="" className="absolute inset-0 size-full" src={SEE_THROUGH_IMAGE} />;
+}
+
 export function Media() {
   return (
     <Section title="Media">
@@ -167,6 +185,7 @@ export function Media() {
             key={index}
             className="rounded-inner from-label-tertiary to-fill relative size-32 overflow-hidden bg-linear-to-br"
           >
+            <SamplePicture />
             <MediaCaption icon={icon}>{caption}</MediaCaption>
           </div>
         ))}
@@ -205,22 +224,20 @@ export function Media() {
           <ChevronRight />
         </IconButton>
       </FloatingToolbar>
-      {/* Cards as a grid shows them, the second selected, then photos and a page not read yet. */}
+      {/* Cards as a grid shows them, the second selected, then a page not read yet. */}
       <div role="listbox" aria-label="Example grid" className="flex items-start gap-3">
         {['landscape.jpg', 'portrait.jpg'].map((name, index) => (
           <div key={name} className="w-32">
-            <GridCell role="option" aria-label={name} aria-selected={index === 1}>
+            <GridCell arrivalKey={name} role="option" aria-label={name} aria-selected={index === 1}>
               <div className="rounded-inner from-label-tertiary to-fill relative aspect-square overflow-hidden bg-linear-to-br">
+                <SamplePicture />
                 <MediaCaption icon={<Image />}>{name}</MediaCaption>
               </div>
             </GridCell>
           </div>
         ))}
-        <div className="w-32 p-1.5">
-          <Placeholder shape="square" />
-        </div>
         <div className="w-24 p-1.5">
-          <Placeholder shape="page" />
+          <Placeholder />
         </div>
       </div>
     </Section>

@@ -58,6 +58,18 @@ test('a thumbnail that arrives after its tile has shown fades in', async () => {
   await expect.poll(() => image && getComputedStyle(image).animationName).toBe('fade-in');
 });
 
+test("a card's caption darkens its foot only once it has a picture", async () => {
+  const api = fakeAPI();
+  const url = await madeThumbnail();
+  const { screen } = await renderInLibrary(<Thumbnail entry={entry} named />, { api });
+  await shown(api);
+  // The scrim, the dark band that keeps the name readable, sits just before the label.
+  const scrim = () => screen.getByText(entry.name).element().parentElement?.previousElementSibling;
+  expect(getComputedStyle(scrim() as Element).opacity).toBe('0');
+  sendThumbnail(api, { entryId: entry.id, status: 'ready', url });
+  await expect.poll(() => getComputedStyle(scrim() as Element).opacity).toBe('1');
+});
+
 test('a thumbnail that could not be made shows as missing', async () => {
   const api = fakeAPI();
   const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });

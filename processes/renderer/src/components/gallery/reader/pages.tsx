@@ -241,7 +241,7 @@ export function Pages({
               >
                 <div className="mx-auto" style={{ maxWidth: width }}>
                   {/* A page not read yet holds its place until it is. */}
-                  {entry ? <Page entry={entry} /> : <Placeholder shape="page" />}
+                  {entry ? <Page entry={entry} /> : <Placeholder />}
                 </div>
               </div>
             );

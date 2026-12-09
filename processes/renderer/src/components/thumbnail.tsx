@@ -52,9 +52,10 @@ function LoadedImage({
         src={src}
         alt=""
         draggable={false}
+        // An attribute rather than a class, so the caption can tell when its tile has a picture.
+        hidden={arrival === 'waiting'}
         className={cn(
           'block size-full object-cover',
-          arrival === 'waiting' && 'hidden',
           // Opacity only, which the GPU animates without layout or repaint, so a screenful of
           // tiles fading in at once costs the scroll nothing.
           arrival === 'late' && 'animate-fade-in',
