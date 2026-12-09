@@ -46,15 +46,26 @@ const hasFfmpeg = ['ffmpeg', 'ffprobe'].every((tool) => spawnSync(tool, ['-versi
 const isCI = Boolean(process.env.CI);
 
 /**
+ * How long a playback test may take. Each runs ffmpeg several times, one after another: on CI's
+ * runners, shared with the other packages' tasks, one took 5.3 s and failed Vitest's default of
+ * 5 s.
+ */
+const PLAYBACK_TIMEOUT_MS = 30_000;
+
+/**
  * A test that checks with ffmpeg that a video still plays after a write. Where ffmpeg isn't
  * installed it is reported as skipped, except on CI, where it fails instead: a check that went
  * missing there would go unnoticed.
  */
 export function playbackTest(name: string, body: () => Promise<void>): void {
-  test.skipIf(!hasFfmpeg && !isCI)(name, async () => {
-    expect(hasFfmpeg, 'ffmpeg and ffprobe must be installed on CI').toBe(true);
-    await body();
-  });
+  test.skipIf(!hasFfmpeg && !isCI)(
+    name,
+    async () => {
+      expect(hasFfmpeg, 'ffmpeg and ffprobe must be installed on CI').toBe(true);
+      await body();
+    },
+    PLAYBACK_TIMEOUT_MS,
+  );
 }
 
 /** Whether ffmpeg decodes every frame of `file` without an error, as a player would play it. */
