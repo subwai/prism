@@ -5,12 +5,12 @@ import {
   changedBytes,
   copyOfFixture,
   decodesCleanly,
+  ffprobeTags,
   fileOf,
   frameChecksums,
   FRAMES,
   playbackTest,
 } from './files.ts';
-import { spawnSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 
 const ID = {
@@ -104,23 +104,6 @@ function keepsFrames(before: Buffer, after: Buffer) {
   return at !== -1 && after.subarray(at, at + FRAMES.length).equals(FRAMES);
 }
 
-/** The file's global tags as ffprobe reads them, which is how players see them. */
-function ffprobeTags(file: string): Record<string, string> {
-  const run = spawnSync('ffprobe', [
-    '-v',
-    'error',
-    '-show_entries',
-    'format_tags',
-    '-of',
-    'json',
-    file,
-  ]);
-  return (
-    (JSON.parse(run.stdout.toString()) as { format?: { tags?: Record<string, string> } }).format
-      ?.tags ?? {}
-  );
-}
-
 test('the test clip’s Tags, too big for where it is, goes at the end', async () => {
   const file = await copyOfFixture('clip.webm');
   const before = await bytesOf(file);
@@ -147,24 +130,54 @@ test('the test clip’s Tags, too big for where it is, goes at the end', async (
 });
 
 playbackTest(
-  'the test clip keeps its frames, still plays, and shows players its rating',
+  'the test clip keeps its frames, still plays, and shows players its rating and site counts',
   async () => {
     const file = await copyOfFixture('clip.webm');
     const frames = frameChecksums(file);
-    const writes: [TagChanges, string | undefined, string | undefined][] = [
-      [{ rating: 3 }, '3', undefined],
-      [{ rating: 5, source: 'site' }, '5', 'site'],
-      [{ rating: null }, undefined, undefined],
+    const siteCounts = {
+      approvalPercent: 87.5,
+      countedAt: new Date('2026-12-05T14:03:00Z'),
+      likeCount: 340,
+      viewCount: 51_000,
+    };
+    const shownCounts = {
+      SITE_APPROVAL_PERCENT: '87.5',
+      SITE_COUNTED_AT: '2026-12-05 14:03:00',
+      SITE_LIKE_COUNT: '340',
+      SITE_VIEW_COUNT: '51000',
+    };
+    const writes: [TagChanges, Record<string, string>][] = [
+      [{ rating: 3 }, { RATING: '3' }],
+      [
+        { rating: 5, source: 'site' },
+        { RATING: '5', RATING_SOURCE: 'site' },
+      ],
+      [{ siteCounts }, { RATING: '5', RATING_SOURCE: 'site', ...shownCounts }],
+      [{ rating: null }, shownCounts],
+      [{ siteCounts: null }, {}],
     ];
-    for (const [changes, rating, source] of writes) {
+    for (const [changes, shown] of writes) {
       await writeFileTags(file, changes);
       expect(frameChecksums(file)).toEqual(frames);
       expect(decodesCleanly(file)).toBe(true);
-      const { RATING, RATING_SOURCE } = ffprobeTags(file);
-      expect({ rating: RATING, source: RATING_SOURCE }).toEqual({ rating, source });
+      const tags = Object.entries(ffprobeTags(file));
+      const ours = tags.filter(([name]) => name.startsWith('RATING') || name.startsWith('SITE_'));
+      expect(Object.fromEntries(ours)).toEqual(shown);
     }
   },
 );
+
+test('site counts go in the whole-file Tag beside the rating, keeping its other tags', async () => {
+  const tags = tagsOf({ RATING: '2', TITLE: 'Beach' });
+  const before = matroskaFile({ children: [INFO, tags, encodeVoid(300), CLUSTER] });
+  const file = await fileOf('counts.webm', before);
+  const siteCounts = { countedAt: new Date('2026-12-05T14:03:00Z'), dislikeCount: 0 };
+  await writeFileTags(file, { siteCounts });
+  const after = await bytesOf(file);
+  expect(keepsFrames(before, after)).toBe(true);
+  expect(after.includes('Beach')).toBe(true);
+  await expect(readFileTags(file)).resolves.toMatchObject({ rating: 2, siteCounts });
+});
 
 test('Tags with room after them is rewritten where it is, keeping its other tags', async () => {
   const tags = tagsOf({ RATING: '1', TITLE: 'Beach' });

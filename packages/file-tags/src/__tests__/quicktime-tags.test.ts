@@ -105,6 +105,8 @@ playbackTest(
       { rating: null },
       { rating: 2, source: 'site' },
       { keywords: ['Beach', 'Summer'] },
+      { siteCounts: { countedAt: new Date('2026-12-05T14:03:00Z'), likeCount: 12 } },
+      { rating: 5, siteCounts: null },
     ];
     for (const changes of writes) {
       await writeFileTags(file, changes);

@@ -1,7 +1,7 @@
 import { readExif } from '#exif';
-import { closeExifTool } from '#exiftool';
+import { closeExifTool, ratingsExifTool } from '#exiftool';
 import { ratingFrom, writeRating } from '#ratings';
-import { TagsError } from '@prism/file-tags';
+import { TagsError, writeFileTags } from '@prism/file-tags';
 import { copyFile, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -75,4 +75,26 @@ test('a video that isn’t laid out as its format says has no details, and is re
   await writeFile(file, 'not a video');
   await expect(readExif(file)).resolves.toEqual({});
   await expect(writeRating(file, 3)).rejects.toThrow(TagsError);
+});
+
+test('ExifTool reads the site counts file-tags writes into an MP4 video', async () => {
+  const file = path.join(await folder(), 'clip.mp4');
+  await copyFile(require.resolve('@prism/test-media/clip.mp4'), file);
+  await writeFileTags(file, {
+    siteCounts: {
+      approvalPercent: 87.5,
+      countedAt: new Date('2026-12-05T14:03:00Z'),
+      dislikeCount: 12,
+      likeCount: 340,
+      viewCount: 51_000,
+    },
+  });
+  const tags = await ratingsExifTool().readRaw(file, { readArgs: ['-XMP-prismSite:all'] });
+  expect(tags).toMatchObject({
+    ApprovalPercent: 87.5,
+    CountedAt: '2026:12:05 14:03:00Z',
+    DislikeCount: 12,
+    LikeCount: 340,
+    ViewCount: 51_000,
+  });
 });
