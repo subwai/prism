@@ -1,7 +1,8 @@
 import { holdsJpegDetails } from '#jpeg-segments';
 import { mediaKind, mediaType } from '#kinds';
-import { ratingFrom, readRating, readsRatingWithExifr } from '#ratings';
+import { ratingFrom, readsXmpWithExifr, readXmpOfPhoto, type XmpOfPhoto } from '#ratings';
 import { readFirstBytes } from '#read-first-bytes';
+import { siteCountsFrom, siteCountsInXmp, withSiteCounts } from '#site-counts';
 import { readFileTags, TagsError } from '@prism/file-tags';
 import type { PhotoExif } from '@prism/shared';
 import exifr, { type Exifr } from 'exifr';
@@ -11,7 +12,7 @@ import exifr, { type Exifr } from 'exifr';
 // cameras and editors write them in the file's first few kilobytes. A photo's tags are its
 // keywords, which Windows Explorer keeps in EXIF, Lightroom and Bridge in XMP, and older tools
 // in IPTC; exifr has no way to pick fields from XMP, so it reads all of it. Ratings are in XMP
-// too, or in EXIF from Windows Explorer. The type is read off `exifr.parse`, as exifr does not
+// too, or in EXIF from Windows Explorer, and so are the counts of the site a photo was saved from. The type is read off `exifr.parse`, as exifr does not
 // export its options type.
 const FIELDS: Parameters<typeof exifr.parse>[1] = {
   exif: {
@@ -128,6 +129,24 @@ export function exifFrom(fields?: Fields): PhotoExif {
  */
 const JPEG_START_BYTES = 128 * 1024;
 
+/**
+ * The XMP packet exifr read, as the file holds it, taken from exifr's XMP parser, which keeps it
+ * as text. exifr merges XMP's properties by name, whatever namespace they are in, so its output
+ * can't tell the site's counts from another namespace's properties of the same names. Its two
+ * documented options don't do the job either:
+ * - `xmp: { parse: false }` gives the packet at `output.xmp`, but then parses none of it, and the
+ *   keywords and rating above come from XMP too;
+ * - `mergeOutput: false` keeps namespaces apart, but by the prefix a file gives them rather than
+ *   their URI, with values already converted, and changes the shape of every other segment.
+ * This reads exifr's internals, so the tests of JPEG, PNG and TIFF photos' site counts fail if an
+ * upgrade of exifr moves the packet.
+ */
+function xmpPacketOf(reader: Exifr): string | undefined {
+  const { parsers } = reader as Exifr & { parsers?: { xmp?: { chunk?: unknown } } };
+  const packet = parsers?.xmp?.chunk;
+  return typeof packet === 'string' ? packet : undefined;
+}
+
 /** What exifr reads of the photo `file`, from its path or from bytes already read; see `readExif`. */
 async function parseExif(file: string | Buffer): Promise<PhotoExif> {
   // `exifr.parse` leaves the file open when a file fails to parse, and the background reads
@@ -140,7 +159,8 @@ async function parseExif(file: string | Buffer): Promise<PhotoExif> {
   };
   try {
     await reader.read(file);
-    return exifFrom((await reader.parse()) as Fields | undefined);
+    const exif = exifFrom((await reader.parse()) as Fields | undefined);
+    return withSiteCounts(exif, siteCountsInXmp(xmpPacketOf(reader)));
   } catch (error) {
     if (error instanceof Error && 'code' in error) {
       throw error;
@@ -168,7 +188,7 @@ async function exifOf(file: string): Promise<PhotoExif> {
 }
 
 /**
- * A video's details: the rating and keywords it keeps in its own file, read by
+ * A video's details: the rating, keywords and site counts it keeps in its own file, read by
  * `@prism/file-tags` with a few small reads that never reach its frames. A video laid out
  * otherwise than its format allows has none, as a photo that can't be parsed has none; a failure
  * to read the file at all rejects, so it is tried again later.
@@ -176,7 +196,8 @@ async function exifOf(file: string): Promise<PhotoExif> {
 async function videoExif(file: string): Promise<PhotoExif> {
   try {
     const tags = await readFileTags(file);
-    return exifFrom({ Keywords: tags.keywords, Rating: tags.rating });
+    const exif = exifFrom({ Keywords: tags.keywords, Rating: tags.rating });
+    return withSiteCounts(exif, siteCountsFrom(tags.siteCounts));
   } catch (error) {
     if (error instanceof TagsError) {
       return {};
@@ -186,19 +207,20 @@ async function videoExif(file: string): Promise<PhotoExif> {
 }
 
 /**
- * The EXIF details of the photo `file`, with the rating it keeps in XMP, or a video's tags. A
- * file the parser cannot read, such as one in a format without EXIF, has none; a failure to read
- * the file at all rejects, so it is tried again later.
+ * The EXIF details of the photo `file`, with the rating and site counts it keeps in XMP, or a
+ * video's tags. A file the parser cannot read, such as one in a format without EXIF, has none; a
+ * failure to read the file at all rejects, so it is tried again later.
  */
 export async function readExif(file: string): Promise<PhotoExif> {
   if (mediaKind(file) === 'video') {
     return videoExif(file);
   }
   const exif = await exifOf(file);
-  if (readsRatingWithExifr(file)) {
+  if (readsXmpWithExifr(file)) {
     return exif;
   }
   // ExifTool failing, as it does without Perl, leaves the rest of the details as they are.
-  const rating = await readRating(file).catch(() => null);
-  return rating ? { ...exif, rating } : exif;
+  const { rating, packet } = await readXmpOfPhoto(file).catch(() => ({}) as XmpOfPhoto);
+  const rated = rating ? { ...exif, rating } : exif;
+  return withSiteCounts(rated, siteCountsInXmp(packet));
 }

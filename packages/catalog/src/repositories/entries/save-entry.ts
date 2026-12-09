@@ -73,6 +73,7 @@ const saveQuery = preparedOnce((db) =>
       // SQLite reads every value of the old row, so the order these are set in is no matter.
       set: {
         accessedMs: excluded(entries.accessedMs),
+        approvalPercent: ifUnchanged(entries.approvalPercent, sql`NULL`),
         camera: ifUnchanged(entries.camera, sql`NULL`),
         createdMs: excluded(entries.createdMs),
         exif: ifUnchanged(entries.exif, sql`NULL`),
@@ -81,12 +82,14 @@ const saveQuery = preparedOnce((db) =>
         inode: excluded(entries.inode),
         kind: excluded(entries.kind),
         lens: ifUnchanged(entries.lens, sql`NULL`),
+        likeCount: ifUnchanged(entries.likeCount, sql`NULL`),
         modifiedMs: excluded(entries.modifiedMs),
         nameFold: excluded(entries.nameFold),
         nameKey: excluded(entries.nameKey),
         rating: ifUnchanged(entries.rating, sql`NULL`),
         size: excluded(entries.size),
         takenMs: ifUnchanged(entries.takenMs, sql`NULL`),
+        viewCount: ifUnchanged(entries.viewCount, sql`NULL`),
       },
       // An entry listed as it is changes no row, so a write of nothing new changes no view.
       setWhere: listedOtherwise,

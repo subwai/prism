@@ -19,6 +19,7 @@ Everything is exported from `src/index.ts`.
 | `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                             |
 | `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                  |
 | `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                            |
+| `readXmpSiteCounts(packet)`                                         | The site counts in an XMP packet, from any file that keeps XMP, such as a photo.               |
 | `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed. |
 | `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                        |
 

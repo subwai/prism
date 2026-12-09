@@ -117,6 +117,15 @@ export const entries = sqliteTable(
      * so a cover is read as its file is now, with its rating.
      */
     covers: text('covers'),
+    /**
+     * What the site a photo or video was saved from counted of it, read from its file with its
+     * details, for sorting and filtering by them. `NULL` where the file gives none; the details'
+     * JSON in `exif` keeps them too, with when they were counted.
+     */
+    likeCount: integer('like_count'),
+    viewCount: integer('view_count'),
+    /** The share of votes that were likes, from 0 to 100. */
+    approvalPercent: real('approval_percent'),
   },
   (table) => [
     uniqueIndex('entries_name').on(table.parent, table.name),

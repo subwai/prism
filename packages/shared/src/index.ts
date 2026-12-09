@@ -80,6 +80,7 @@ export type {
   ReadError,
   RenameResult,
 } from '#photos';
+export type { SiteCounts } from '#site-counts';
 export {
   isRating,
   isRatingFilter,

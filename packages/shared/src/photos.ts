@@ -3,6 +3,7 @@ import type { FileInfoResult } from '#file-info';
 import type { FolderSummary, OpenedFolders } from '#folders';
 import type { Rating } from '#ratings';
 import type { ScreenContents } from '#screen-contents';
+import type { SiteCounts } from '#site-counts';
 import type { ThumbnailResult, ThumbnailStillImage, ThumbnailUpdate } from '#thumbnails';
 import type { SerializedTreeListing } from '#tree-listing';
 import type { ViewFacets, ViewPreferences, ViewSpec, ViewState } from '#views';
@@ -61,6 +62,8 @@ export interface PhotoExif {
   tags?: string[];
   /** The stars it was rated in XMP, the metadata that Prism, Lightroom and similar apps write. */
   rating?: Rating;
+  /** What the site it was saved from counted of it, if its file says when they were counted. */
+  siteCounts?: SiteCounts;
 }
 
 export interface PhotoFolder {
