@@ -1,7 +1,7 @@
 import type { CatalogViews, ViewVersion } from '#services/views/catalog-views';
-import { readsDetails, rebuildDelay } from '#services/views/rebuild-delay';
+import { rebuildDelay } from '#services/views/rebuild-delay';
 import type { MadeOrder } from '#services/views/view-orders';
-import { JoinableQueue, type ViewFacets, type ViewSpec } from '@prism/shared';
+import { JoinableQueue, readsDetails, type ViewFacets, type ViewSpec } from '@prism/shared';
 
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
 // each.

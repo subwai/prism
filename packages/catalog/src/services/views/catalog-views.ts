@@ -6,10 +6,16 @@ import type { Scope } from '#repositories/queries/scope';
 import { type StoredRatings, withStoredRatings } from '#services/ratings/stored-ratings';
 import { listViewTrashFiles, planViewTrash } from '#services/trash/view-trash';
 import { withSummaries } from '#services/tree/read-summaries';
-import { readsDetails } from '#services/views/rebuild-delay';
 import { type ViewFile, viewFiles } from '#services/views/view-files';
 import type { MadeOrder } from '#services/views/view-orders';
-import type { PhotoEntry, TrashChoices, TrashFileList, TrashPlan, ViewSpec } from '@prism/shared';
+import {
+  type PhotoEntry,
+  readsDetails,
+  type TrashChoices,
+  type TrashFileList,
+  type TrashPlan,
+  type ViewSpec,
+} from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
