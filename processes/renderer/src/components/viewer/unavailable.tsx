@@ -1,6 +1,7 @@
 import { PreviewImage } from '#components/viewer/preview-image';
 import { useShareOffline } from '#data/activity/activity-store';
 import { Banner, EmptyState } from '@prism/design-system';
+import { CloudOff, TriangleAlert } from 'lucide-react';
 
 /**
  * Why the original cannot be shown, over its `preview` (a thumbnail URL) when there is one, so
@@ -47,10 +48,13 @@ export function Unavailable({
         }
       >
         {/* Below the viewer's toolbar, which floats at the top, and clear of a video's
-            controls at the bottom. */}
-        <div className="pointer-events-none absolute inset-x-0 top-16 flex justify-center px-5 *:pointer-events-auto">
-          <Banner placement="floating">
-            <strong className="font-medium">{reason.title}</strong> {reason.description}
+            controls at the bottom. Only the title shows, so the pill covers little of the
+            picture; the explanation opens out while the pointer is over it, and screen readers
+            always read it. */}
+        <div className="group pointer-events-none absolute inset-x-0 top-16 flex justify-center px-5 *:pointer-events-auto">
+          <Banner placement="floating" icon={offline ? <CloudOff /> : <TriangleAlert />}>
+            <strong className="font-medium">{reason.title}</strong>
+            <span className="sr-only group-hover:not-sr-only"> {reason.description}</span>
           </Banner>
         </div>
       </PreviewImage>

@@ -32,6 +32,7 @@ import {
 import {
   ChevronLeft,
   ChevronRight,
+  CloudOff,
   FileWarning,
   Folder,
   Image,
@@ -90,9 +91,8 @@ export function Feedback() {
         </Banner>
       </div>
       <div className="rounded-card bg-fill flex justify-center p-4">
-        <Banner placement="floating">
-          <strong className="font-medium">The share is offline</strong> It shows once the share is
-          back.
+        <Banner placement="floating" icon={<CloudOff />}>
+          <strong className="font-medium">The share is offline</strong>
         </Banner>
       </div>
       <ul className="rounded-card inset-ring-edge overflow-hidden inset-ring">
