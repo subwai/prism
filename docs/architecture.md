@@ -891,7 +891,12 @@ saw nothing while the share was gone.
 
 The worker says it is offline in its activity, which the window's status bar shows as **Share
 offline** after the view's count, in place of what the view waits for. The indicator is still
-rather than spinning, and its hint is titled **Share offline · showing the catalog**. Only the
+rather than spinning, and its hint is titled **Share offline · showing the catalog**. A view
+with nothing to show doesn't say it is looking either, though its folder's read waits: it says
+what the catalog knows, or, for a folder the catalog has not read, that it waits for the share.
+In the filmstrip and the reader, which show only photos, a folder holding only folders says its
+photos are in the folders inside it and offers to include them; before, a library whose top
+folder holds only folders showed **Looking around…** for as long as the share was offline. Only the
 parts that show this read it, so nothing else renders again as the work changes. When the viewer
 cannot read an original, it keeps the thumbnail on screen and says over it that the share is
 offline; only with no thumbnail does the message take its place. Once the share is back, the

@@ -20,7 +20,7 @@ export function ReaderView({ data }: { data: GalleryData }) {
       {state.count > 0 ? (
         <Pages view={view} width={width} onPage={setPage} />
       ) : (
-        <EmptyCollection loading={state.loading} />
+        <EmptyCollection loading={state.loading} mode="reader" trail={data.trail} />
       )}
     </GalleryFrame>
   );

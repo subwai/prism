@@ -65,7 +65,7 @@ export function FilmstripView({ data }: { data: GalleryData }) {
           />
         </div>
       ) : (
-        <EmptyCollection loading={state.loading} />
+        <EmptyCollection loading={state.loading} mode="filmstrip" trail={data.trail} />
       )}
     </GalleryFrame>
   );
