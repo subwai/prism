@@ -1,5 +1,4 @@
 import {
-  FOCUSED_LIMITS,
   jobsToStart,
   LIMITS,
   MAX_WAITING,
@@ -81,7 +80,6 @@ export class Scheduler {
   readonly #running = new Set<Job>();
   readonly #listeners = new Listeners();
   #isRescheduling = false;
-  #focused = false;
   readonly #pauseReasons = new Set<PauseReason>();
 
   constructor(
@@ -132,15 +130,6 @@ export class Scheduler {
         { running: count(this.#running, kind), waiting: count(this.#waiting, kind) },
       ]),
     ) as Record<JobKind, JobCounts>;
-  }
-
-  /**
-   * Sets whether a Prism window is focused. While one is, more photos' details are read at once
-   * in the background (`FOCUSED_LIMITS`). Work already running carries on either way.
-   */
-  setFocused(focused: boolean): void {
-    this.#focused = focused;
-    this.reschedule();
   }
 
   /**
@@ -237,11 +226,11 @@ export class Scheduler {
   }
 
   /**
-   * The limits now: higher while a window is focused, none for background while the user paused
-   * it, and fewer while a launch's check runs.
+   * The limits now: none for background while the user paused it, and fewer while a launch's
+   * check runs.
    */
   #limits() {
-    let limits = this.#focused ? FOCUSED_LIMITS : LIMITS;
+    let limits = LIMITS;
     if (this.#pauseReasons.has('user')) {
       limits = withoutBackground(limits);
     }

@@ -140,7 +140,8 @@ port.on('message', (event) => {
       break;
     }
     default: {
-      library.scheduler.setFocused(message.focused);
+      // Never reached: TypeScript stops the build here if a kind is added without its own case.
+      message satisfies never;
     }
   }
 });

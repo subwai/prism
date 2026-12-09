@@ -17,17 +17,6 @@ interface Session {
 /** The folder each window has open, by its web contents' ID, each served by its own worker. */
 const sessions = new Map<number, Session>();
 
-/** Whether a Prism window is focused, which is sent to every library worker. */
-let focused = false;
-
-/** Tells every library worker whether a Prism window is focused, now and as each opens. */
-export function sendFocusToWorkers(now: boolean): void {
-  focused = now;
-  for (const { client } of sessions.values()) {
-    client.focus(focused);
-  }
-}
-
 /**
  * Whether the user paused background work, which is sent to every library worker. It is kept
  * only while the app runs, so every launch starts unpaused.
@@ -77,7 +66,6 @@ export function openSession(owner: number, root: string, upgrading: () => void):
     id: randomUUID(),
     root,
   };
-  session.client.focus(focused);
   session.client.pauseBackgroundWork(backgroundPaused);
   session.client.onDetailsForgotten(() => refreshOtherWindows(owner));
   sessions.set(owner, session);

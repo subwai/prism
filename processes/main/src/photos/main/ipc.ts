@@ -14,7 +14,6 @@ import {
   openSession,
   pauseBackgroundWork,
   saveLibrariesBeforeQuitting,
-  sendFocusToWorkers,
   sessionOf,
 } from '#photos/main/sessions';
 import { waitBeforeQuitting } from '#photos/main/wait-before-quitting';
@@ -227,10 +226,6 @@ export function registerPhotosAPI(): void {
   });
 
   registerMediaProtocol();
-  // Moving from one Prism window to another blurs one before focusing the other, which the
-  // workers see as a moment out of focus. That stops nothing already running.
-  app.on('browser-window-focus', () => sendFocusToWorkers(true));
-  app.on('browser-window-blur', () => sendFocusToWorkers(false));
   // Each worker saves its Trash runs' records and its tree's listing before it is stopped, in the
   // same wait.
   waitBeforeQuitting(app, {

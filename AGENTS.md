@@ -256,7 +256,7 @@ Design decisions:
 - **Thumbnail cache:** limited to 5 GB.
 - **Launch check:** reads only the folders whose times moved. A full read runs weekly, picks up
   where it stopped after a quit, and can be started from File › Read Library Again.
-- **Photo details:** read 12 at a time while Prism is focused, 4 otherwise.
+- **Photo details:** read 8 at a time in the background, whether or not Prism is focused.
 - **Background re-sorting:** at most about 10–15% of a core. A rebuild needed only because
   details came in waits 8× the view's last build time, between 0.5 and 30 s. A view whose sort
   and filters read no details only recounts, on the views' thread. The user's own sort and

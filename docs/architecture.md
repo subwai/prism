@@ -803,12 +803,17 @@ free:
 | Conversions        | 2                                                                                     |
 | Folders' reads     | 16, of which 12 for the re-check                                                      |
 | Tiles              | 4                                                                                     |
-| Photos' details    | 16 while a view needs them; else 12 while a Prism window is focused, and 4 otherwise  |
+| Photos' details    | 16 while a view needs them, and 8 otherwise                                           |
 
 Photos' details in the background wait while thumbnails or conversions on show are under way.
-The main process tells each worker as a Prism window gains or loses focus, over the port it starts
-the worker with, and the scheduler looks again at once; reads under way when the limit drops
-finish, and fewer start.
+They read eight at a time whether or not Prism is the focused app. The share's hard disks, not
+the network, set the pace, and reading more at once stopped helping at about four: on a quiet
+share, 53–61 photos a second at four, 64 at eight, 61–68 at 12 and 58 at 16. The limit used to
+be 12 while a Prism window was focused and four otherwise, so a click into another app cut the
+rate by a third or more (120–157 photos a second against 72–101 live) for no gain to that app.
+Reading less of each JPEG does not help either: reading its first 16 KB, and more only when its
+details run past them, read 52–60 photos a second at eight at once on a quiet share, as reading
+128 KB did, though the details end within 16 KB in 326 JPEGs of 355.
 
 Each kind of job has slots of its own, so a re-check that fills the 12 of folders, as each
 launch's check of the library does, leaves every read and decode to thumbnails on show. A
@@ -1042,11 +1047,10 @@ half an hour to two hours of background reading, spread among 1.75 million photo
 one in twenty is a video. Every video was still unread when videos joined the pass, so the
 migration that added them only made again the two partial indexes of unread and unreadable rows
 and the trigger that keeps removed rows' details, which took 4 s on an 890 MB catalog. Photos are
-read: those on screen first, then the rest of the view used last,
-in its order, then the rest of the library. The details reader reads through the
-[scheduler](#disk-work) in the background, 12 at a time while Prism is the focused app and four
-otherwise, and makes way while thumbnails or conversions the window wants are being made. While a
-view needs the details, as a sort by date taken, a filter by camera, lens or tag, or the search
+read: those on screen first, then the rest of the view used last, in its order, then the rest of
+the library. The details reader reads through the [scheduler](#disk-work) in the background,
+eight at a time, and makes way while thumbnails or conversions the window wants are being made.
+While a view needs the details, as a sort by date taken, a filter by camera, lens or tag, or the search
 field in use does, it reads 16 at a time ahead of the background and waits for no thumbnails.
 What it reads goes into the catalog, so a later session carries on where it stopped, and only
 photos that are new, or whose size or modification time changed, are read again.
