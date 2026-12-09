@@ -13,7 +13,7 @@ const LONGEST_ARRIVAL_WAIT_MS = 160;
  * the keys, and points at its cells with `aria-activedescendant`, so a cell only handles the
  * pointer.
  *
- * A card fades in from its foot up as it arrives, whether its view just opened or its row was
+ * A card fades in, its foot a little ahead of its top, as it arrives, whether its view just opened or its row was
  * just read. Nothing moves, so whatever measures the card, such as a context menu opened below
  * the selection, finds it where it will stay.
  */
