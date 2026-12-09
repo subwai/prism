@@ -6,6 +6,7 @@ import type { Scope } from '#repositories/queries/scope';
 import { type StoredRatings, withStoredRatings } from '#services/ratings/stored-ratings';
 import { listViewTrashFiles, planViewTrash } from '#services/trash/view-trash';
 import { withSummaries } from '#services/tree/read-summaries';
+import { readsDetails } from '#services/views/rebuild-delay';
 import { type ViewFile, viewFiles } from '#services/views/view-files';
 import type { MadeOrder } from '#services/views/view-orders';
 import type { PhotoEntry, TrashChoices, TrashFileList, TrashPlan, ViewSpec } from '@prism/shared';
@@ -35,6 +36,8 @@ export interface ViewOrder {
   /** The rows the window last asked for, whose photos are read first. */
   shown: number[];
   usedAt: number;
+  /** Whether its sort, filters or search read photos' details, which are then read in its order. */
+  readsDetails: boolean;
 }
 
 /** Entries of a view from `start`, as `CatalogViews.files` reads them; `whole` if all of them. */
@@ -109,8 +112,9 @@ export class CatalogViews {
   /** The views' orders, most recently used first. */
   byUse(): ViewOrder[] {
     return [...this.#views]
-      .map(([viewId, { entries, shown, usedAt, version }]) => ({
+      .map(([viewId, { entries, shown, spec, usedAt, version }]) => ({
         entries,
+        readsDetails: readsDetails(spec),
         shown,
         usedAt,
         version,

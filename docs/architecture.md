@@ -1047,13 +1047,23 @@ half an hour to two hours of background reading, spread among 1.75 million photo
 one in twenty is a video. Every video was still unread when videos joined the pass, so the
 migration that added them only made again the two partial indexes of unread and unreadable rows
 and the trigger that keeps removed rows' details, which took 4 s on an 890 MB catalog. Photos are
-read: those on screen first, then the rest of the view used last, in its order, then the rest of
-the library. The details reader reads through the [scheduler](#disk-work) in the background,
-eight at a time, and makes way while thumbnails or conversions the window wants are being made.
-While a view needs the details, as a sort by date taken, a filter by camera, lens or tag, or the search
-field in use does, it reads 16 at a time ahead of the background and waits for no thumbnails.
-What it reads goes into the catalog, so a later session carries on where it stopped, and only
-photos that are new, or whose size or modification time changed, are read again.
+read: those on screen first, then the rest of the view used last, in its order, if its sort,
+filters or search read details, then the rest of the library in its own order. The details reader
+reads through the [scheduler](#disk-work) in the background, eight at a time, and makes way while
+thumbnails or conversions the window wants are being made. While a view needs the details, as a
+sort by date taken, a filter by camera, lens or tag, or the search field in use does, it reads 16
+at a time ahead of the background and waits for no thumbnails. What it reads goes into the
+catalog, so a later session carries on where it stopped, and only photos that are new, or whose
+size or modification time changed, are read again.
+
+Any other view is not followed past what is on screen. Rows are numbered as each folder's read
+lists them, so the library's order goes folder by folder, and the share's hard disks read the
+files of one folder one after another far faster than files of many: at eight at once on a quiet
+share, 58–61 photos a second in runs of ten files a folder against 35–38 with each file in another
+folder. The details reader used to follow the view used last whatever its sort. Of the large
+library's million unread photos, a whole-library view sorted by name changes folder 28 times in
+100 photos and one sorted by size 98, against 2 in the library's order. Reckoned from the rates
+above, that is about 53 photos a second by name, and 36 by size, against 64 in the library's order.
 
 The reader asks the catalog's writer for about one second's worth of photos at a time, at the
 speed it read the last batch: at least 64, which is what the share's speed gives, and at most
