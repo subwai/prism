@@ -176,6 +176,15 @@ export function needsDetails({ sort, filter }: Pick<ViewSpec, 'sort' | 'filter'>
 }
 
 /**
+ * Whether photos' details can change what the view shows or its order: a sort by date taken,
+ * filters by what photos' files say, and a search, which matches their tags. Details reach
+ * every other view only as its count of photos still to read, and as its rows.
+ */
+export function readsDetails(spec: Pick<ViewSpec, 'sort' | 'filter' | 'search'>): boolean {
+  return needsDetails(spec) || spec.search.trim() !== '';
+}
+
+/**
  * Whether a view shows folders and everything inside them, which only a view for planning a move
  * to the Trash does. Such a plan lists conflicts: photos that are rated but don't match the
  * filter. To find them, it needs every photo's details read, whatever the view is filtered by.

@@ -110,6 +110,7 @@ export {
   MAX_VIEW_ROWS,
   needsDetails,
   needsExif,
+  readsDetails,
   offeredFilterValues,
   isTrashPlanView,
   SORT_ORDERS,
