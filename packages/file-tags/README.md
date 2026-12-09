@@ -81,6 +81,8 @@ in XMP, and `SITE_COUNTED_AT` in Matroska's date form, UTC `2026-12-05 14:03:00`
 - **Frames never move.** A video's index points at its frames by their place in the file, so an
   edit only rewrites tags at their own length, or appends new ones at the end of the file. A
   `moov` box that must grow is copied whole to the end, and the old one turned into a `free` box.
+  A Matroska Tags that moves into the room after the SeekHead leaves the SeekHead enough of it
+  to point anywhere in the file, so tags that later outgrow that room can still be appended.
 - **New before old.** What replaces a box or element is written first, and the old one is turned
   into a `free` box or a `Void` element only after, so a write that stops partway leaves a file
   that plays, with its old tags or its new ones. Each write waits for the disk before the next.
