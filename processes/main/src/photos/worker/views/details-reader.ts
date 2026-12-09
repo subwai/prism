@@ -67,7 +67,7 @@ async function readDetailsFromDisk(root: string, photo: UnreadPhoto): Promise<Re
  * taken cover the whole library.
  * - The details come from what the catalog kept of the same file before, such as from a removed
  *   row or another library holding it, and otherwise from the file itself.
- * - Photos on screen go first, then the rest of the open view, then the rest of the library.
+ * - Photos on screen go first, then the rest of the library, folder by folder.
  * - It reads gently until a view needs the details.
  * - Photos whose files change are read again, and so are those that could not be read.
  * - What it read, or could not read, stays in the catalog, so a later session carries on where

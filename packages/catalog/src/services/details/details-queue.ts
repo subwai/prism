@@ -107,7 +107,14 @@ interface UnreadSources {
 
 /**
  * Photos without details, the most wanted first: those the windows last showed, then the rest of
- * the view used last, in its order, then the rest of the library.
+ * the view used last if its sort, filters or search read details, in its order, then the rest of
+ * the library in its own order.
+ *
+ * Other views are not followed. Rows are numbered as each folder's read lists them, so the
+ * library's order goes folder by folder, and the share's hard disks read the files of one folder
+ * one after another far faster than files of many: at eight at once, 58–61 photos a second in
+ * runs of ten files a folder against 35–38 with each in another folder. A whole-library view
+ * sorted by name changes folder 28 times in 100 photos, and by size 98; the library's order, 2.
  */
 function* unreadInOrder(
   db: CatalogDatabase,
@@ -118,7 +125,7 @@ function* unreadInOrder(
     yield* unreadPhotosOf(db, view.shown);
   }
   const [latest] = views;
-  if (latest) {
+  if (latest?.readsDetails) {
     yield* alongView(db, latest);
   }
   yield* alongLibrary(db, library, queue);
