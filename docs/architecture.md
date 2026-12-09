@@ -392,7 +392,11 @@ on Base UI's combobox. Ratings and [site counts](#site-counts) offer minimums in
 The hook that changes the URL's view parameters applies the changes made in one task together.
 React Router applies each `setSearchParams` to the URL as it last rendered, so choosing a
 suggestion, which adds a chip and clears the text that found it, would otherwise keep only the
-second change.
+second change. A change made in a later task, before the URL of the one before it has
+rendered, starts from the URL that one asked for, for the same reason: on a busy machine, the
+field taking focus asked for `suggest`, and the key typed next replaced the URL without it. What
+was asked is forgotten once the window shows another history entry, so Back starts from that
+entry's URL.
 
 ### Virtualization
 
