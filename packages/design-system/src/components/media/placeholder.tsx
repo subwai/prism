@@ -1,7 +1,7 @@
 import { tv } from '#cn';
 
 const placeholder = tv({
-  base: 'bg-fill shimmer shimmer-bg',
+  base: 'bg-fill',
   variants: {
     shape: {
       /** A page of A- or B-series paper, as the reader shows pages. */
@@ -12,7 +12,11 @@ const placeholder = tv({
   },
 });
 
-/** A shimmering stand-in for a photo or page not read yet, holding its place in its shape. */
+/**
+ * A plain stand-in for a photo or page not read yet, holding its place in its shape. It stays
+ * still rather than shimmering: it is usually up for a moment, and motion there draws the eye
+ * to the tiles that have nothing to show.
+ */
 export function Placeholder({ shape }: { shape: 'page' | 'square' }) {
   return <div aria-hidden className={placeholder({ shape })} />;
 }

@@ -75,10 +75,13 @@ test('a large view reads only the rows on screen, which hold their place until r
   });
   const { screen } = await renderGrid(api);
   const list = screen.getByRole('listbox', { name: 'Folder contents' });
-  await expect.poll(() => list.element().querySelectorAll('.shimmer').length).toBeGreaterThan(0);
+  // Cells stand in for the rows while they are read, with no options yet.
+  const cells = () => list.element().querySelectorAll('.grid > *');
+  await expect.poll(() => cells().length).toBeGreaterThan(0);
+  expect(list.element().querySelectorAll('[role="option"]')).toHaveLength(0);
   held.resolve(null);
   await expect.element(screen.getByRole('option', { name: 'IMG_00000.jpg' })).toBeVisible();
-  expect(list.element().querySelectorAll('.shimmer')).toHaveLength(0);
+  expect(list.element().querySelectorAll('[role="option"]')).toHaveLength(cells().length);
   expect(pagesRead(api)).toEqual(new Set([0]));
   // Each option says where it falls among all of them, though few are rendered.
   await expect
