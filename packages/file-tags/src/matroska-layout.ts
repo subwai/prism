@@ -73,7 +73,7 @@ export function refuseChecksums(data: Buffer): void {
 }
 
 /** Where the SeekHead with data `data` says each element is, by ID, from the Segment's data. */
-export function seekPositions(data: Buffer): Map<number, number> {
+function seekPositions(data: Buffer): Map<number, number> {
   const positions = new Map<number, number>();
   for (const seek of childrenWith(data, IDS.seek)) {
     const [id] = childrenWith(seek, IDS.seekId);

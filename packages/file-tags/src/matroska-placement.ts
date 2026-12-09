@@ -16,7 +16,6 @@ import {
   type MatroskaLayout,
   readData,
   refuseChecksums,
-  seekPositions,
   spaceOf,
 } from '#matroska-layout';
 import { refuse } from '#tags-error';
@@ -62,25 +61,11 @@ function editedSeekHead(seekHead: Buffer, tagsPosition: number | null): Buffer {
   return Buffer.concat(tagsPosition === null ? seeks : [...seeks, tagsSeek(tagsPosition)]);
 }
 
-/** Where the SeekHead `seekHead`, encoded whole, says Tags is. */
-function tagsPositionIn(seekHead: Buffer): number | undefined {
-  const [element] = parseElements(seekHead);
-  return element && seekPositions(seekHead.subarray(element.dataStart, element.end)).get(IDS.tags);
-}
-
 /**
- * The SeekHead, encoded whole, that points at a Tags right after it at `start`. Its length moves
- * where Tags starts, which can change its length, so it is worked out until it settles.
+ * A Segment position larger than any file holds. A SeekHead sized to point at it can point at
+ * Tags anywhere in the Segment, including at its end once the file grows.
  */
-function seekHeadBefore(seekData: Buffer, start: number, segment: Element): Buffer | null {
-  let seekHead = encodeElement(IDS.seekHead, editedSeekHead(seekData, 0));
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const tagsStart = start + seekHead.length;
-    seekHead = encodeElement(IDS.seekHead, editedSeekHead(seekData, tagsStart - segment.dataStart));
-  }
-  const settled = tagsPositionIn(seekHead) === start + seekHead.length - segment.dataStart;
-  return settled ? seekHead : null;
-}
+const FARTHEST_POSITION = Number.MAX_SAFE_INTEGER;
 
 /**
  * The writes that put a new Tags with data `tags` right after the SeekHead, in the Void that
@@ -91,9 +76,21 @@ async function writesAfterSeekHead(file: WindowedFile, layout: MatroskaLayout, t
   if (!seekHead) {
     return null;
   }
+  // The SeekHead keeps room to point at the end of the Segment. Without it, Tags filling all
+  // the room here would leave a later, larger Tags nowhere to go: it can only be appended at the
+  // end if the SeekHead can grow to point there.
+  const seekData = await readData(file, seekHead);
+  const seekHeadLength = encodeElement(
+    IDS.seekHead,
+    editedSeekHead(seekData, FARTHEST_POSITION),
+  ).length;
   const space = await spaceOf(file, layout, seekHead);
-  const newSeekHead = seekHeadBefore(await readData(file, seekHead), space.start, segment);
-  const tagsStart = space.start + (newSeekHead?.length ?? 0);
+  const tagsStart = space.start + seekHeadLength;
+  const newSeekHead = fillSpace(
+    IDS.seekHead,
+    editedSeekHead(seekData, tagsStart - segment.dataStart),
+    seekHeadLength,
+  );
   const newTags = fillSpace(IDS.tags, tags, space.end - tagsStart);
   if (!newSeekHead || !newTags) {
     return null;
@@ -109,7 +106,11 @@ async function writesAfterSeekHead(file: WindowedFile, layout: MatroskaLayout, t
       { bytes: newSeekHead, position: space.start },
     ];
   }
-  return [{ bytes: Buffer.concat([newSeekHead, newTags]), position: space.start }];
+  // The SeekHead's leftover room is a Void of which `newSeekHead` holds only the header, so its
+  // data is filled in here, to put Tags where the SeekHead says.
+  const seekHeadRoom = Buffer.alloc(tagsStart - space.start);
+  newSeekHead.copy(seekHeadRoom);
+  return [{ bytes: Buffer.concat([seekHeadRoom, newTags]), position: space.start }];
 }
 
 /**
