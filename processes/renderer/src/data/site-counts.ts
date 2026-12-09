@@ -1,4 +1,11 @@
-import { SITE_COUNTS, type SiteCount } from '@prism/shared';
+import { timeAgo } from '#data/time-ago';
+import {
+  type FileInfoField,
+  SITE_COUNTS,
+  type SiteCount,
+  siteCountOf,
+  type SiteCounts,
+} from '@prism/shared';
 
 // Site counts are what the site a photo or video was saved from counted of it, such as its
 // likes and views.
@@ -48,3 +55,32 @@ export function siteCountMinimumLabel(count: SiteCount, minimum: string): string
 export const SITE_COUNT_MINIMUM_LABELS = Object.fromEntries(
   SITE_COUNTS.map((count) => [count, (minimum: string) => siteCountMinimumLabel(count, minimum)]),
 ) as Record<SiteCount, (minimum: string) => string>;
+
+/** The value of `count` alone, as a field named for it shows it: “2,000”, “87.5%”. */
+function fieldValue(count: SiteCount, value: number): string {
+  switch (count) {
+    case 'approval': {
+      return `${number.format(value)}%`;
+    }
+    case 'likesPerView': {
+      return `${number.format(value * 100)} per 100 views`;
+    }
+    default: {
+      return number.format(value);
+    }
+  }
+}
+
+/**
+ * What the site a file was saved from counted of it, as the Info panel lists it, a field for
+ * each count it has, and when they were counted, as at `now`: “3 days ago”.
+ */
+export function siteCountFields(counts: SiteCounts, now: number): FileInfoField[] {
+  const fields = SITE_COUNTS.flatMap((count) => {
+    const value = siteCountOf(counts, count);
+    return value === undefined
+      ? []
+      : [{ name: SITE_COUNT_LABELS[count], value: fieldValue(count, value) }];
+  });
+  return [...fields, { name: 'Counted', value: timeAgo(counts.countedMs, now) }];
+}

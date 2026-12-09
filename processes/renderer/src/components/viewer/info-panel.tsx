@@ -1,5 +1,6 @@
-import { useShareOffline } from '#data/activity/activity-store';
+import { useMinuteClock, useShareOffline } from '#data/activity/activity-store';
 import { fileInfoAsText, filterFileInfo, summaryOf } from '#data/file-info';
+import { siteCountFields } from '#data/site-counts';
 import { useLibrary } from '#hooks/use-library';
 import {
   FilterField,
@@ -10,7 +11,13 @@ import {
   PropertyList,
   Spinner,
 } from '@prism/design-system';
-import type { FileInfoField, FileInfoGroup, FileInfoResult, PhotoEntry } from '@prism/shared';
+import type {
+  FileInfoField,
+  FileInfoGroup,
+  FileInfoResult,
+  PhotoEntry,
+  SiteCounts,
+} from '@prism/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
@@ -74,8 +81,21 @@ function ReadState({ result }: { result: FileInfoResult | undefined }) {
 }
 
 /**
- * Everything about the photo or video `entry`, beside it in the viewer. What the catalog knows
- * shows at once; everything the file holds, its EXIF, XMP, IPTC, maker notes and tracks, is read
+ * What the site the file was saved from counted of it, which the catalog keeps, and how long ago,
+ * which moves on as the panel stays open.
+ */
+function SiteCountsSection({ counts }: { counts: SiteCounts }) {
+  const now = useMinuteClock();
+  return (
+    <InspectorSection title="From the site">
+      <Fields fields={siteCountFields(counts, now)} />
+    </InspectorSection>
+  );
+}
+
+/**
+ * Everything about the photo or video `entry`, beside it in the viewer. What the catalog knows,
+ * the site's counts among it, shows at once; everything the file holds, its EXIF, XMP, IPTC, maker notes and tracks, is read
  * from the file as the panel shows it, and can be filtered and copied. The filter stays as the
  * viewer moves to the next photo, to compare one field across several.
  */
@@ -89,6 +109,7 @@ export function InfoPanel({ entry }: { entry: PhotoEntry }) {
       <InspectorSection title="Summary">
         <Fields fields={summaryOf(entry)} />
       </InspectorSection>
+      {entry.exif?.siteCounts && <SiteCountsSection counts={entry.exif.siteCounts} />}
       <InspectorSection title="Everything in the file">
         <FilterField label="Filter fields" value={filter} onChange={setFilter} />
         <ReadState result={result} />

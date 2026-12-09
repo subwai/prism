@@ -1,4 +1,5 @@
 import { timeLeft } from '#data/activity/details-estimate';
+import { timeAgo } from '#data/time-ago';
 import type { StatusDetail } from '@prism/design-system';
 import {
   type Activity,
@@ -19,9 +20,6 @@ const PAUSED = 'Paused';
  * one short word so the counts after it still fit in the panel.
  */
 const AFTER_CHECK = 'Queued';
-
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
 
 function counted(count: number, what: string) {
   return count > 0 ? [`${count.toLocaleString()} ${what}`] : [];
@@ -46,21 +44,6 @@ function jobsRow(label: string, { running, waiting }: JobCounts, paused: boolean
     return { active: false, label, value: [PAUSED, ...counted(waiting, 'waiting')].join(' · ') };
   }
   return statusRow(label, [...counted(running, 'running'), ...counted(waiting, 'waiting')]);
-}
-
-/** How long ago `ms` was, at `now`. It is rounded down so the text changes seldom. */
-function timeAgo(ms: number, now: number) {
-  const since = now - ms;
-  if (since < MINUTE_MS) {
-    return 'just now';
-  }
-  if (since < HOUR_MS) {
-    return `${Math.floor(since / MINUTE_MS)} min ago`;
-  }
-  if (since < 48 * HOUR_MS) {
-    return `${Math.floor(since / HOUR_MS)} h ago`;
-  }
-  return `${Math.floor(since / (24 * HOUR_MS))} days ago`;
 }
 
 /** How far a walk got through the folders it found, from 0 to 1. */
