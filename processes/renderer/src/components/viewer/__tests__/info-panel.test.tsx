@@ -51,6 +51,15 @@ test("Cmd-I shows the previewed photo's info beside it, and hides it again", asy
   await expect.element(info).not.toBeInTheDocument();
 });
 
+test('the close button hides the info panel', async () => {
+  const { screen } = await renderWithFileInfo();
+  await preview(screen, 'landscape.jpg');
+  await userEvent.keyboard('{Meta>}i{/Meta}');
+  const info = screen.getByRole('complementary', { name: 'Info' });
+  await info.getByRole('button', { name: 'Hide info' }).click();
+  await expect.element(info).not.toBeInTheDocument();
+});
+
 test('the filter narrows the fields, and typing in it never browses to another photo', async () => {
   const { screen } = await renderWithFileInfo();
   await preview(screen, 'landscape.jpg');

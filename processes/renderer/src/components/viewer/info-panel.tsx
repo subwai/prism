@@ -2,6 +2,8 @@ import { useMinuteClock, useShareOffline } from '#data/activity/activity-store';
 import { fileInfoAsText, filterFileInfo, summaryOf } from '#data/file-info';
 import { siteCountFields } from '#data/site-counts';
 import { useLibrary } from '#hooks/use-library';
+import { runCommand } from '#keyboard/commands';
+import { useShortcut } from '#keyboard/shortcuts';
 import {
   FilterField,
   IconButton,
@@ -19,7 +21,7 @@ import type {
   SiteCounts,
 } from '@prism/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, X } from 'lucide-react';
 import { useState } from 'react';
 
 /** How long the copy button shows that it copied. */
@@ -53,6 +55,16 @@ function CopyButton({ groups }: { groups: FileInfoGroup[] }) {
       }}
     >
       {copied ? <Check /> : <Copy />}
+    </IconButton>
+  );
+}
+
+/** Hides the panel, as the toolbar's Info button and Cmd-I do. */
+function CloseButton() {
+  const shortcut = useShortcut();
+  return (
+    <IconButton label="Hide info" shortcut={shortcut('info')} onClick={() => runCommand('info')}>
+      <X />
     </IconButton>
   );
 }
@@ -105,7 +117,16 @@ export function InfoPanel({ entry }: { entry: PhotoEntry }) {
   const [filter, setFilter] = useState('');
   const groups = result?.kind === 'read' ? filterFileInfo(result.groups, filter) : [];
   return (
-    <Inspector label="Info" title={entry.name} accessory={<CopyButton groups={groups} />}>
+    <Inspector
+      label="Info"
+      title={entry.name}
+      accessory={
+        <>
+          <CopyButton groups={groups} />
+          <CloseButton />
+        </>
+      }
+    >
       <InspectorSection title="Summary">
         <Fields fields={summaryOf(entry)} />
       </InspectorSection>
