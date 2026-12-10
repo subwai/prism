@@ -1,6 +1,6 @@
 # Development
 
-[← Back to the README](../README.md) · [Architecture](architecture.md) · [Releasing](releasing.md)
+[← Back to the README](../README.md) · [Architecture](architecture.md) · [Concepts](concepts.md) · [Releasing](releasing.md)
 
 - [Getting started](#getting-started)
 - [Commands](#commands)

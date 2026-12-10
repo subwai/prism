@@ -1,0 +1,71 @@
+# Concepts and terms
+
+[← Back to the README](../README.md) · [Architecture](architecture.md) · [Development](development.md) · [Releasing](releasing.md)
+
+High-level concepts and names that span Prism's architecture, explained in everyday words.
+Package-specific and low-level details (such as SQLite internals, media container formats, or
+cryptography) live closer to the code, in each package's `README.md` or in comments beside the
+code itself.
+
+- [The catalog and views](#the-catalog-and-views)
+- [Files, shares and Prism's Trash](#files-shares-and-prisms-trash)
+- [The window and Electron](#the-window-and-electron)
+- [Prism Host and sync](#prism-host-and-sync)
+
+## The catalog and views
+
+- **Catalog:** Prism's local SQLite database of what it knows about a library—folder names, file
+  sizes, dates, camera details, ratings and folder covers. The window reads only the catalog, so
+  opening folders and scrolling stay instant even when the photos sit on a slow or offline network
+  share.
+- **View and view version:** A _view_ is one open gallery's filtered and sorted list of entries,
+  held in the library worker so the window only keeps the rows currently on screen. Each time the
+  contents or sort change, the worker issues a new _view version_ number and the window re-reads
+  its visible pages rather than patching lists in place.
+- **Tree listing:** A ready-made compact snapshot of every folder in the library, kept in the
+  catalog so the sidebar tree opens in a few milliseconds without asking the disk or rebuilding
+  tens of thousands of folder objects on every launch.
+- **Folder tile and covers:** What a folder shows in the grid, filmstrip or sidebar—whether it is
+  empty, whether it has subfolders, and up to four preview thumbnails (_covers_). Covers are
+  stored right on the folder's catalog row so rendering a tile never makes a second call.
+- **Facets:** The filter choices available in the current folder—cameras, lenses, tags, ratings,
+  and site counts—along with how many items match each choice.
+
+## Files, shares and Prism's Trash
+
+- **SMB share:** A shared folder on another computer or NAS reached over the local network (using
+  Windows' Server Message Block protocol). Over SMB, listing folders is much slower than on a local
+  disk, and the network can stall or drop at any time.
+- **Prism's Trash (`.prism-trash`):** A hidden folder Prism creates at the top of a network share
+  (or inside a hosted library) when the operating system's own Trash cannot hold or undo moves on
+  that volume. Moving files into it is an instant rename on the same disk, and a small manifest
+  records where each file came from so Undo and Put Back work reliably.
+
+## The window and Electron
+
+- **Main process, preload, renderer, and utility process:** Electron splits the app into separate
+  programs for safety and speed. The _main process_ owns native windows, menus and disk access. The
+  _renderer_ is the sandboxed web page that draws the UI and cannot touch Node or the disk. The
+  _preload_ is a tiny bridge script that hands the renderer a narrow, checked set of functions. A
+  _utility process_ (Prism's library worker) is a background Node process that does heavy indexing
+  and catalog work without freezing the window or the main process.
+- **Opaque IDs:** The window treats entry and folder IDs as meaningless strings it passes back to
+  the worker—it never joins paths or assumes where files live on disk.
+
+## Prism Host and sync
+
+- **Prism Host:** A small background server running on the machine that holds the photos, so it
+  reads the library from its own disks and serves catalog updates, thumbnails and originals to
+  clients at home or away.
+- **Pack files (packed thumbnails):** Instead of keeping ~2 million thumbnails as separate tiny
+  files on the host's disk, Prism Host packs them end-to-end inside ~170 large container files
+  indexed by SQLite. That avoids gigabytes of disk block slack and antivirus overhead while still
+  reading any thumbnail in 1–2 ms. See `@prism/media`'s [README](../packages/media/README.md) for
+  how pack files and compaction work.
+- **Screen-sized preview:** A sharp resized copy of a photo (up to 2560 pixels on the long edge,
+  around 200 KB) sent to the viewer when browsing away from home—looking identical at fit-to-screen
+  size while loading much faster over a home upload link. Zooming in fetches the full original.
+- **Pinned public keys and PAKE pairing:** Instead of accounts, passwords or certificate
+  authorities, devices pair once with a short one-time code and save each other's public-key
+  fingerprint. Every connection after that verifies those saved keys directly. See `@prism/sync`'s
+  [README](../packages/sync/README.md) for how pairing and transport work.

@@ -23,6 +23,20 @@ changing the desktop thumbnail index's schema, run `pnpm turbo db:generate -F @p
 make its next migration; after changing the packed store's schema, run
 `pnpm turbo db:generate-pack -F @prism/media`.
 
+## Concepts
+
+- **Pack files and compaction:** On Prism Host, a library of ~1.85 million photos needs ~21 GB of
+  thumbnails. Storing each ~12 KB thumbnail as its own file on Windows NTFS wastes 4–7 GB in disk
+  block slack and forces antivirus to inspect millions of tiny files. Instead, the packed store
+  appends thumbnails end-to-end inside ~128 MiB _pack files_ (~170 files total) and keeps a SQLite
+  index of each thumbnail's pack file, starting byte (_offset_), and length so any thumbnail reads
+  in 1–2 ms. When a thumbnail is deleted or replaced, its old bytes stay in the pack file as unused
+  _dead bytes_; _compaction_ periodically copies the remaining live thumbnails out of packs with too
+  much dead space into a new pack file and deletes the old one.
+- **Screen-sized previews:** A 2560 px long-edge WebP/JPEG (~200 KB) rendered for viewing photos
+  away from home so stepping through photos stays fast on a home upload link without upscaling
+  smaller images.
+
 ## Rules
 
 - **It reads only the photo it is given.** It never walks the library or decides when to read a

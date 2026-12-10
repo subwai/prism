@@ -1,6 +1,6 @@
 # Releasing
 
-[← Back to the README](../README.md) · [Development](development.md) · [Architecture](architecture.md)
+[← Back to the README](../README.md) · [Development](development.md) · [Architecture](architecture.md) · [Concepts](concepts.md)
 
 - [Checks](#checks)
 - [Making a release](#making-a-release)
