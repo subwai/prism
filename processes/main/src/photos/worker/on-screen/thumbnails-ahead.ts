@@ -1,9 +1,7 @@
 import { AHEAD_ROWS, nearestFirst } from '#photos/worker/on-screen/nearest-first';
 import type { LatestScreenContents } from '#photos/worker/on-screen/screen-contents';
-import { LIMITS } from '#photos/worker/scheduler/limits';
-import { NoLongerWantedError } from '#photos/worker/scheduler/no-longer-wanted-error';
-import type { CurrentPriority } from '#photos/worker/scheduler/scheduler';
 import type { CatalogEntry, ViewFile, ViewFileRange } from '@prism/catalog';
+import { type CurrentPriority, LIMITS, NoLongerWantedError } from '@prism/library';
 import { listedThumbnailKey, mediaKind } from '@prism/media';
 import { runAFewAtATime, type ThumbnailResult } from '@prism/shared';
 import { LRUCache } from 'lru-cache';

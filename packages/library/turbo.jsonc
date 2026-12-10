@@ -1,0 +1,10 @@
+{
+  "$schema": "https://v2-11-10.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // The library's tests use the native addons, which build first.
+    "test": {
+      "dependsOn": ["transit", "@prism/fs-native#build", "@prism/trash#build"],
+    },
+  },
+}

@@ -1,5 +1,6 @@
-import { PhotoLibrary } from '#photos/worker/library/library';
+import { LibraryViews } from '#photos/worker/views/library-views';
 import { prepareIndex, prepareRatings } from '@prism/catalog';
+import { PhotoLibrary } from '@prism/library';
 import { emptyFilter, type ViewSpec, type ViewState } from '@prism/shared';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -50,18 +51,19 @@ export async function openLibrary(root: string, indexFile?: string) {
     files: { index, ratings: prepareRatings(ratingsFile) },
   });
   onTestFinished(() => library.close());
+  const views = new LibraryViews(library);
   const states = new Map<string, ViewState>();
-  library.views.onNewVersion((state) => states.set(state.viewId, state));
+  views.onNewVersion((state) => states.set(state.viewId, state));
   const open = async (overrides: Partial<ViewSpec> = {}) => {
-    const state = await library.views.open(spec(overrides));
+    const state = await views.open(spec(overrides));
     states.set(state.viewId, state);
     return state.viewId;
   };
   const stateOf = (viewId: string) => states.get(viewId) as ViewState;
   const ids = async (viewId: string) => {
     const { version, count } = stateOf(viewId);
-    const rows = await library.views.rows(viewId, version, 0, Math.min(count, 1024));
+    const rows = await views.rows(viewId, version, 0, Math.min(count, 1024));
     return (rows ?? []).map((row) => row.id);
   };
-  return { ids, library, open, stateOf };
+  return { ids, library, open, stateOf, views };
 }

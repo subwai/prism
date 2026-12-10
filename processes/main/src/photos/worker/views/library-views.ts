@@ -1,8 +1,4 @@
 import { requireString, requireViewRange, requireViewSpec } from '#photos/validate';
-import type { Share } from '#photos/worker/disk/share/share';
-import type { Indexer } from '#photos/worker/indexer/indexer';
-import type { Scheduler } from '#photos/worker/scheduler/scheduler';
-import { DetailsReader } from '#photos/worker/views/details-reader';
 import {
   needsDetailsNow,
   type OpenView,
@@ -11,6 +7,7 @@ import {
   viewStateOf,
 } from '#photos/worker/views/open-view';
 import type { Catalog } from '@prism/catalog';
+import type { DetailsReader, Indexer } from '@prism/library';
 import {
   Listeners,
   type ReadError,
@@ -29,24 +26,21 @@ import { randomUUID } from 'node:crypto';
 const MAX_VIEWS = 16;
 
 export interface LibraryViewSources {
-  root: string;
   catalog: Catalog;
+  /** Reads photos' EXIF details into the catalog. */
+  details: Pick<DetailsReader, 'setUrgent' | 'start' | 'wake'>;
   /** Reads the library's folders into the catalog. */
   indexer: Indexer;
-  /** Orders every read of the disk, the details reader's among them. */
-  scheduler: Scheduler;
-  /** Whether the library's folder can be reached; see `filesOwnFailures`. */
-  share: Share;
+  /** Aborts when the library closes, closing every open view. */
   signal: AbortSignal;
 }
 
 /**
  * The views a folder's windows have open, as queries of the catalog. Each view reads its folders
- * into the catalog as it goes, and the details reader reads photos' details around them. Windows
- * learn of each new version through `onNewVersion`.
+ * into the catalog as it goes, and drives the library's details reader around them. Windows learn
+ * of each new version through `onNewVersion`.
  */
 export class LibraryViews {
-  private readonly detailsReader: DetailsReader;
   /** Most recently opened last. */
   private readonly views = new Map<string, OpenView>();
   private readonly runs = new Map<string, SharedIndexRun>();
@@ -58,7 +52,7 @@ export class LibraryViews {
   private heldBatches = 0;
 
   constructor(private readonly sources: LibraryViewSources) {
-    this.detailsReader = new DetailsReader(sources);
+    sources.signal.addEventListener('abort', () => this.closeAll(), { once: true });
     sources.catalog.onEvent(({ view }) => {
       const open = this.views.get(view.viewId);
       // A version made before a batch's own may arrive after it, and then has nothing new.
@@ -67,10 +61,8 @@ export class LibraryViews {
         this.sendState(open);
       }
       // A new version may hold photos the details reader has yet to read.
-      this.detailsReader.wake();
+      this.sources.details.wake();
     });
-    // Skipped photos are read again once a forget is done.
-    sources.catalog.onDetailsForgotten(() => this.detailsReader.wake());
   }
 
   onNewVersion(listener: (state: ViewState) => void): () => void {
@@ -113,7 +105,7 @@ export class LibraryViews {
         // Its last rows may still be waiting for the catalog's next version, and photos to read.
         await this.sources.catalog.committed();
         const version = await this.sources.catalog.call('refreshView', view.viewId);
-        this.detailsReader.wake();
+        this.sources.details.wake();
         if (version && this.views.get(view.viewId) === view && view.run === run) {
           view.version = version;
           this.sendState(view);
@@ -152,10 +144,10 @@ export class LibraryViews {
 
   /** Reads photos' details at full speed while any open view wants them now. */
   private updateDetailsUrgency() {
-    this.detailsReader.setUrgent(
+    this.sources.details.setUrgent(
       [...this.views.values()].some((view) => needsDetailsNow(view.spec)),
     );
-    this.detailsReader.start();
+    this.sources.details.start();
   }
 
   /**
@@ -255,28 +247,10 @@ export class LibraryViews {
   }
 
   /**
-   * Starts forgetting the details of every photo in the catalog, so each is read again. The
-   * library's own catalog writer does it a batch at a time, and the open views update as each
-   * batch is written.
+   * Starts reading every open view's folders again, after the library forgot them, while the
+   * catalog keeps showing them.
    */
-  forgetDetails(): Promise<void> {
-    return this.sources.catalog.call('forgetDetails');
-  }
-
-  /** Wakes the details reader, because a change on disk may have added photos to read. */
-  wakeDetailsReader(): void {
-    this.detailsReader.wake();
-  }
-
-  /**
-   * Marks folders to be read again because they changed. Without folders, every open view reads
-   * all of its folders again, and the catalog shows them meanwhile.
-   */
-  forget(folderIds?: string[]): void {
-    this.sources.indexer.forget(folderIds);
-    if (folderIds) {
-      return;
-    }
+  reloadOpenViews(): void {
     const started = new Set<string>();
     for (const view of this.views.values()) {
       const key = scopeKey(view.spec);

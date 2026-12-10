@@ -1,6 +1,7 @@
 import { openWindow } from '#photos/worker/__tests__/window';
-import { PhotoLibrary } from '#photos/worker/library/library';
 import { WorkerBackend } from '#photos/worker/messages/backend';
+import { LibraryViews } from '#photos/worker/views/library-views';
+import { PhotoLibrary } from '@prism/library';
 import { thumbnailFile } from '@prism/media';
 import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -77,7 +78,11 @@ test.runIf(process.platform === 'darwin')(
     const file = path.join(root, 'photo.heic');
     await heif(file, 800, 400);
     const library = await openLibrary(root);
-    const backend = new WorkerBackend(library, path.join(root, 'cache'));
+    const backend = new WorkerBackend({
+      cacheDirectory: path.join(root, 'cache'),
+      library,
+      views: new LibraryViews(library),
+    });
     const converted = await backend.convertedOriginal('photo.heic');
     expect(converted.type).toBe('image/jpeg');
     expect(await sharp(converted.data).metadata()).toMatchObject({

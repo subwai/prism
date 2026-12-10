@@ -1,8 +1,8 @@
 import { AHEAD_ROWS } from '#photos/worker/on-screen/nearest-first';
 import { LatestScreenContents } from '#photos/worker/on-screen/screen-contents';
 import { ThumbnailsAhead } from '#photos/worker/on-screen/thumbnails-ahead';
-import type { CurrentPriority } from '#photos/worker/scheduler/scheduler';
 import type { CatalogEntry, ViewFile } from '@prism/catalog';
+import type { CurrentPriority } from '@prism/library';
 import type { ThumbnailResult } from '@prism/shared';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

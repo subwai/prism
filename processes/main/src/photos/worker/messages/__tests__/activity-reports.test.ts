@@ -1,6 +1,6 @@
-import { activityOf } from '#photos/worker/library/activity';
 import { activityReports } from '#photos/worker/messages/activity-reports';
 import type { CatalogActivity } from '@prism/catalog';
+import { activityOf } from '@prism/library';
 import { type Activity, IDLE_ACTIVITY } from '@prism/shared';
 import { expect, onTestFinished, test, vi } from 'vitest';
 

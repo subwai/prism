@@ -1,0 +1,41 @@
+{
+  "name": "@prism/library",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": [
+      "./src/*",
+      "./src/*.ts"
+    ]
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/disk/__tests__/file-system-call-counter.ts"
+  },
+  "scripts": {
+    "check": "tsc",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:ui": "vitest watch --ui"
+  },
+  "dependencies": {
+    "@prism/catalog": "workspace:*",
+    "@prism/fs-native": "workspace:*",
+    "@prism/media": "workspace:*",
+    "@prism/shared": "workspace:*",
+    "@prism/trash": "workspace:*",
+    "p-limit": "catalog:"
+  },
+  "devDependencies": {
+    "@prism/test-media": "workspace:*",
+    "@prism/typescript-configs": "workspace:*",
+    "@prism/vitest-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/ui": "catalog:",
+    "oxlint": "catalog:",
+    "sharp": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

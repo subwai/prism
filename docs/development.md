@@ -111,13 +111,13 @@ All generated output lives in `out/`: each process's build, the development app 
 `out/development`, and electron-builder's packages in `out/release`. Main and preload dependencies are bundled, with Electron and Node built-ins
 external. Native addons need explicit externalization and packaging support.
 
-### Calling the file system from the photo worker
+### Calling the file system from the library engine
 
-The photo worker's file-system calls live in `processes/main/src/photos/worker/disk/`, as plain
+Every file-system call in `@prism/library` lives in `packages/library/src/disk/`, as plain
 functions named for what they do on disk, such as reading a folder or looking at one entry. The
 feature folders, such as `indexer/` and `trash/`, call those functions and never import `node:fs`
-themselves. The worker's [README](../processes/main/src/photos/worker/README.md) has the rest of its
-rules, and where new code goes.
+themselves. The package's [README](../packages/library/README.md) has the rest of its rules, and
+where new code goes.
 
 ### Querying the photo index
 

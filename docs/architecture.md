@@ -538,19 +538,19 @@ it waits for, and tells the window it is upgrading (see
 picker, menus, still images of videos from the system's thumbnailer, and the `media:` URLs that
 serve thumbnails and originals.
 
-The code lives in `processes/main/src/photos/`, a folder for each place it runs: one for the main
-process (the IPC handlers, the `media:` protocol, the folder sessions and the client that starts
-each worker), one for the folder's utility process, and the messages and their checks, which both
-share. The worker is split into layers by what each part talks to: one talks to the main process
-and the windows, the feature folders are the services, one layer makes every file-system call,
-and the scheduler orders the disk work. The worker's
-[README](../processes/main/src/photos/worker/README.md) says what each layer is for, the rules
-each keeps, and where new code goes.
+The desktop glue lives in `processes/main/src/photos/`, a folder for each place it runs: one for
+the main process (the IPC handlers, the `media:` protocol, the folder sessions and the client that
+starts each worker), one for the folder's utility process (messages, open views and what is on
+screen), and the messages and their checks, which both share. The worker's
+[README](../processes/main/src/photos/worker/README.md) says what each folder there is for.
 
-Two packages hold the rest: `@prism/catalog`, in `packages/catalog`, is the [catalog](#catalog),
-which runs on threads of its own, and `@prism/media`, in `packages/media`, reads photos and videos
-(file types, thumbnails, conversions of the photos Chromium cannot show, and EXIF). Tests sit in a
-`__tests__/` folder beside the code they cover.
+Three shared packages hold the rest: `@prism/library`, in `packages/library`, is the Electron-free
+library engine (opening a folder, indexing, details reading, change tracking, edits, Trash, the
+scheduler and every file-system call; see [its README](../packages/library/README.md));
+`@prism/catalog`, in `packages/catalog`, is the [catalog](#catalog), which runs on threads of its
+own; and `@prism/media`, in `packages/media`, reads photos and videos (file types, thumbnails,
+conversions of the photos Chromium cannot show, and EXIF). Tests sit in a `__tests__/` folder
+beside the code they cover.
 
 A few rules hold across the API:
 

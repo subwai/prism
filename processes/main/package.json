@@ -22,21 +22,18 @@
   "dependencies": {
     "@prism/brand": "workspace:*",
     "@prism/catalog": "workspace:*",
-    "@prism/fs-native": "workspace:*",
     "@prism/keybindings": "workspace:*",
+    "@prism/library": "workspace:*",
     "@prism/media": "workspace:*",
     "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*",
-    "@prism/trash": "workspace:*",
     "electron-updater": "catalog:",
     "lru-cache": "catalog:",
-    "p-limit": "catalog:",
     "sharp": "catalog:",
     "valibot": "catalog:"
   },
   "devDependencies": {
     "@prism/electron-devtools-installer": "workspace:*",
-    "@prism/test-media": "workspace:*",
     "@prism/typescript-configs": "workspace:*",
     "@prism/vitest-config": "workspace:*",
     "@types/node": "catalog:",

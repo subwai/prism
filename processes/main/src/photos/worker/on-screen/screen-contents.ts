@@ -1,5 +1,4 @@
-import type { Priority } from '#photos/worker/scheduler/limits';
-import type { CurrentPriority } from '#photos/worker/scheduler/scheduler';
+import type { CurrentPriority, Priority } from '@prism/library';
 import type { ScreenContents, VisibleRows } from '@prism/shared';
 
 function visibleIf(isShown: boolean): Priority | null {

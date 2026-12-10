@@ -1,0 +1,70 @@
+# @prism/library
+
+The Electron-free photo library engine. It reads a folder of photos and videos into its catalog,
+reads photos' EXIF details, watches for changes on disk, applies ratings and renames, and moves
+entries to the Trash and back. Both the desktop app's photo worker and Prism Host build on it.
+
+It is split into layers by what each part talks to. The folder a file lives in names its layer, so
+files carry no layer suffix.
+
+## The layers
+
+| Folder                                                          | What it's for                                                                                                     |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `library/`                                                      | The library as a whole: opening a folder, entry-ID checks, activity reporting, and joining the parts below.       |
+| `indexer/`, `details/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                             |
+| `disk/`                                                         | Every call to the file system, as plain functions named for what they do on disk.                                 |
+| `disk/share/`                                                   | What only a network share does: whether it is online, and whether a folder is on one.                             |
+| `disk/trash/`                                                   | Moving entries to the system Trash or Prism's Trash on a share, and putting them back without replacing anything. |
+| `scheduler/`                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.          |
+
+`src/index.ts` is the package's entry point. The catalog has no folder here: the library reaches it
+only through `@prism/catalog`'s client, so no SQL lives in this package. Desktop views, window
+screen-tracking, and Electron message ports live in `@prism/main`'s photo worker, not here.
+
+## Concepts
+
+- **Entry ID:** A file or folder's path relative to the library's root folder, with `.` for the
+  root itself. Every ID is checked to stay inside the library before touching the disk.
+- **Inode:** The number a file system gives a file or folder, which stays the same when it is
+  renamed or moved on the same disk.
+- **Scope:** The folders a read covers: either one folder on its own, or that folder and every
+  folder inside it.
+- **Launch check and full read:** On launch, the indexer checks folders' modified and change times
+  and lists only the ones that moved. Once a week (or when asked), a full read lists every folder
+  again to catch files rewritten in place without changing their folder's times.
+- **Prism's Trash:** Network shares have no system Trash, so Prism moves trashed entries into a
+  `.prism-trash` folder on the share, grouped into batches with a manifest so Undo and Put Back can
+  restore them.
+
+## The rules
+
+- **No Electron or UI imports.** This package runs in plain Node and in Electron's utility process,
+  so it must never import `electron`, `@prism/main`, or `@prism/renderer`.
+- **Only `disk/` touches the file system.** No other folder imports `node:fs`, `@prism/fs-native`,
+  or `@prism/trash`. A service calls a `disk/` function instead, so it reads as the app's steps.
+- **Disk work that grows with the library goes through the scheduler.** That's reading folders,
+  reading photos' details, and thumbnails a consumer schedules on it. Actions the user asks for
+  once, such as a rename, a rating, reading one photo's info or a run to the Trash, call `disk/`
+  straight away, as do the checks that the share is online and the folder watcher.
+- **A `disk/` function is a plain call.** It adds no wrapper object per entry and no extra look at
+  the disk, because a library holds about two million entries on a share that answers slowly.
+- **Look at each entry once per flow.** Pass on what an earlier look found, such as a path already
+  resolved or the `Stats` a read returned, instead of looking again. A `disk/` function that
+  already fails when nothing is there needs no look before it. A test counts the calls each flow
+  makes, per folder and per photo, so a change that adds one shows there.
+- **One walker walks the folders.** Each library's indexer has one walker. Scope reads, the
+  watcher's new folders, launch checks and full reads mark folders due and hand it a lane of them;
+  none walks folders itself. New code that needs folders looked at does the same.
+- **Services read as steps in the app's own words.** A general mechanism, such as a queue or a
+  cache with a limit, goes in a module of its own, named for what it is. Those any process can use
+  are in `@prism/shared`; see [its README](../shared/README.md#general-mechanisms).
+- **Tests live beside their code** in a sibling `__tests__/` directory.
+
+## Where new code goes
+
+| You're adding                  | Put it in                                                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| A new library feature          | A new folder beside the services, or the service folder it belongs to. `library/` joins it to the rest.    |
+| A new kind of file-system call | A function in `disk/`, named for what it does on disk. If only a network share needs it, in `disk/share/`. |
+| A new Trash disk helper        | `disk/trash/`, never importing `@prism/trash` or `@prism/fs-native` outside `disk/`.                       |

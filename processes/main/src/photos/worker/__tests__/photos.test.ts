@@ -1,7 +1,7 @@
 import { listedIn } from '#photos/worker/__tests__/launches';
 import { openWindow } from '#photos/worker/__tests__/window';
-import { PhotoLibrary } from '#photos/worker/library/library';
 import { Catalog, type CatalogWrite } from '@prism/catalog';
+import { PhotoLibrary } from '@prism/library';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

@@ -1,15 +1,25 @@
-import { requireEntryId, requireFolderIds, requireScreenContents } from '#photos/validate';
-import { rateEntry } from '#photos/worker/edits/rating';
-import { renameEntry } from '#photos/worker/edits/rename';
-import { fileInfoOf } from '#photos/worker/info/file-info';
-import type { PhotoLibrary } from '#photos/worker/library/library';
+import {
+  requireEntryId,
+  requireFolderIds,
+  requireScreenContents,
+  requireString,
+} from '#photos/validate';
 import {
   findCachedThumbnail,
   storeVideoStillImage,
 } from '#photos/worker/on-screen/cached-thumbnails';
 import { WindowWork } from '#photos/worker/on-screen/window-work';
-import { ALWAYS_VISIBLE } from '#photos/worker/scheduler/scheduler';
-import { type TrashService, trashService } from '#photos/worker/trash/trash-service';
+import type { LibraryViews } from '#photos/worker/views/library-views';
+import { trashPlans } from '#photos/worker/views/view-trash-plans';
+import {
+  ALWAYS_VISIBLE,
+  fileInfoOf,
+  type PhotoLibrary,
+  rateEntry,
+  renameEntry,
+  type TrashService,
+  trashService,
+} from '@prism/library';
 import {
   type Conversions,
   conversions,
@@ -51,29 +61,38 @@ import type {
 
 const MAX_STILL_IMAGE_BYTES = 32 * 1024 * 1024;
 
+/** What a library worker's backend needs to serve its windows and the main process. */
+export interface WorkerBackendOptions {
+  /** The library engine reading and editing the opened folder. */
+  library: PhotoLibrary;
+  /** The views open in this worker's windows. */
+  views: LibraryViews;
+  /** Where generated thumbnails are cached on disk. */
+  cacheDirectory: string;
+  /** Reads video still images from the system; the window takes the ones it cannot. */
+  stillImage?: StillImageReader;
+  /** Sends the window events it did not ask for, such as thumbnails and Trash progress. */
+  sendEvent?: (event: WorkerEvent) => void;
+}
+
 /**
- * What a library worker does for its windows and the main process.
- * - `stillImage` reads video still images from the system, and the window takes the ones it
- *   cannot. It reads thumbnails of HEIF photos too, which only the system decodes.
- * - `sendEvent` sends the window, without being asked, the thumbnails of the entries it shows
- *   and how far a run to the Trash has got.
- * Its public methods are the ones `serve` answers, so everything else is a `#` private member.
+ * What a library worker does for its windows and the main process. Its public methods are the
+ * ones `serve` answers, so everything else is a `#` private member.
  */
 export class WorkerBackend implements PhotoBackend {
   readonly #library: PhotoLibrary;
+  readonly #views: LibraryViews;
+  readonly #trashPlans: ReturnType<typeof trashPlans>;
   readonly #cache: ThumbnailCache;
   readonly #work: WindowWork;
   readonly #conversions: Conversions;
   readonly #trash: TrashService;
 
-  constructor(
-    library: PhotoLibrary,
-    cacheDirectory: string,
-    stillImage?: StillImageReader,
-    sendEvent: (event: WorkerEvent) => void = () => null,
-  ) {
-    const { scheduler } = library;
+  constructor(options: WorkerBackendOptions) {
+    const { cacheDirectory, library, sendEvent = () => null, stillImage, views } = options;
     this.#library = library;
+    this.#views = views;
+    this.#trashPlans = trashPlans(library.catalog, views);
     this.#trash = trashService(library, (progress) =>
       sendEvent({ kind: 'trashProgress', progress }),
     );
@@ -83,9 +102,10 @@ export class WorkerBackend implements PhotoBackend {
       library,
       sendThumbnail: (thumbnail) => sendEvent({ kind: 'thumbnail', thumbnail }),
       stillImage,
+      views,
     });
     this.#conversions = conversions((key, work) =>
-      scheduler.run('conversion', key, ALWAYS_VISIBLE, work),
+      library.scheduler.run('conversion', key, ALWAYS_VISIBLE, work),
     );
   }
 
@@ -121,7 +141,7 @@ export class WorkerBackend implements PhotoBackend {
   }
 
   closeView(viewId: string): Promise<void> {
-    return this.#library.views.close(viewId);
+    return this.#views.close(viewId);
   }
 
   getFolderState(directoryId: string): Promise<FolderState> {
@@ -147,7 +167,7 @@ export class WorkerBackend implements PhotoBackend {
   }
 
   openView(spec: ViewSpec): Promise<ViewState> {
-    return this.#library.views.open(spec);
+    return this.#views.open(spec);
   }
 
   original(entryId: string): Promise<string> {
@@ -176,11 +196,12 @@ export class WorkerBackend implements PhotoBackend {
   }
 
   forgetDetails(): Promise<void> {
-    return this.#library.views.forgetDetails();
+    return this.#library.forgetDetails();
   }
 
   refresh(): void {
     this.#library.forget();
+    this.#views.reloadOpenViews();
     this.#work.startOver();
   }
 
@@ -193,15 +214,15 @@ export class WorkerBackend implements PhotoBackend {
   }
 
   viewErrors(viewId: string): Promise<ReadError[]> {
-    return Promise.resolve(this.#library.views.errors(viewId));
+    return Promise.resolve(this.#views.errors(viewId));
   }
 
   viewFacets(viewId: string): Promise<ViewFacets> {
-    return this.#library.views.facets(viewId);
+    return this.#views.facets(viewId);
   }
 
   viewIndexOf(viewId: string, version: number, entryId: string): Promise<number | null> {
-    return this.#library.views.indexOf(viewId, version, entryId);
+    return this.#views.indexOf(viewId, version, entryId);
   }
 
   viewRows(
@@ -210,7 +231,7 @@ export class WorkerBackend implements PhotoBackend {
     start: number,
     count: number,
   ): Promise<PhotoEntry[] | null> {
-    return this.#library.views.rows(viewId, version, start, count);
+    return this.#views.rows(viewId, version, start, count);
   }
 
   viewTrashFiles(
@@ -218,24 +239,33 @@ export class WorkerBackend implements PhotoBackend {
     version: number,
     choices: TrashChoices,
   ): Promise<TrashFileList | null> {
-    return this.#library.trashPlans.files(viewId, version, choices);
+    return this.#trashPlans.files(viewId, version, choices);
   }
 
   viewTrashPlan(viewId: string, version: number, choices: TrashChoices): Promise<TrashPlan | null> {
-    return this.#library.trashPlans.plan(viewId, version, choices);
+    return this.#trashPlans.plan(viewId, version, choices);
   }
 
   getTrashLocation(): Promise<TrashLocation> {
     return this.#trash.getTrashLocation();
   }
 
-  trashView(
+  async trashView(
     viewId: string,
     version: number,
     choices: TrashChoices,
     destination: TrashDestination,
   ): Promise<TrashRunSummary> {
-    return this.#trash.trashView(viewId, version, choices, destination);
+    requireString(destination);
+    const plan = await this.#trashPlans.plan(viewId, version, choices);
+    if (!plan) {
+      throw new Error('The folder changed since this was planned. Review it again.');
+    }
+    return this.#trash.trashPlan({
+      plan,
+      to: destination,
+      view: this.#views.specOf(viewId),
+    });
   }
 
   undoTrash(runId: string): Promise<TrashUndoSummary> {

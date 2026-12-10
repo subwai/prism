@@ -1,6 +1,5 @@
-import type { Indexer } from '#photos/worker/indexer/indexer';
-import type { CurrentPriority } from '#photos/worker/scheduler/scheduler';
 import type { Catalog } from '@prism/catalog';
+import type { CurrentPriority, Indexer } from '@prism/library';
 
 // A folder without photos of its own opens this many folders inside it to find a cover.
 const MAX_COVER_FOLDERS = 256;
