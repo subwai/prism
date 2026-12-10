@@ -1,4 +1,25 @@
 export type { DetailsReader } from '#details/details-reader';
+export {
+  checkLibraryIdentity,
+  type ExpectedLibraryIdentity,
+  LIBRARY_ID_FILE,
+  LIBRARY_ID_VERSION,
+  type LibraryIdentityResult,
+  type LibraryIdRecord,
+  parseLibraryIdRecord,
+  readLibraryIdFile,
+  readVolumeIdentity,
+  type VolumeIdentity,
+  writeLibraryIdFile,
+} from '#disk/library-identity';
+export {
+  type DirectoryReaderOption,
+  type FolderReader,
+  type FolderReadPart,
+  readFolder,
+  readFolderNative,
+  type ReadFolderOptions,
+} from '#disk/read-folder';
 export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';
 export { ShareOfflineError } from '#disk/share/share-offline-error';
@@ -17,6 +38,7 @@ export {
   requireString,
 } from '#library/entry-ids';
 export { PhotoLibrary } from '#library/library';
+export type { LibraryOptions } from '#library/library-options';
 export { LIMITS, type Priority } from '#scheduler/limits';
 export { NoLongerWantedError } from '#scheduler/no-longer-wanted-error';
 export { ALWAYS_VISIBLE, type CurrentPriority } from '#scheduler/scheduler';

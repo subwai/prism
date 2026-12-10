@@ -1,5 +1,10 @@
 import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
-import { readFolder } from '#disk/read-folder';
+import {
+  type DirectoryReaderOption,
+  type FolderReader,
+  readFolder,
+  readFolderNative,
+} from '#disk/read-folder';
 import type { Share } from '#disk/share/share';
 import { ShareOfflineError } from '#disk/share/share-offline-error';
 import type { FolderStates } from '#indexer/folder-states';
@@ -30,6 +35,29 @@ export interface FolderSyncSources {
   share: Share;
   /** The time now, which the catalog notes each folder was read at; tests set it. */
   now: () => number;
+  /** Which folder reader lists each folder from disk; defaults to `'node'`. */
+  directoryReader?: DirectoryReaderOption;
+  /**
+   * When true (a host configured with an identity check), verifies the share before trusting a
+   * root read or the session's first folder read so a wrong folder at the library path is never
+   * indexed.
+   */
+  verifyIdentityBeforeRead?: boolean;
+}
+
+/** Resolves the configured folder reader, keeping the module binding for test mocks. */
+function folderReaderOf(option: DirectoryReaderOption): FolderReader {
+  if (typeof option === 'function') {
+    return option;
+  }
+  switch (option) {
+    case 'native': {
+      return readFolderNative;
+    }
+    default: {
+      return readFolder;
+    }
+  }
 }
 
 /** The folder a read is of, and when it began. */
@@ -91,6 +119,13 @@ export class FolderSync {
     if (depthOf(folderId) > MAX_DEPTH) {
       return this.#recordFailure(start, { errors: [], subfolders: [] }, new Error(TOO_DEEP));
     }
+    if (
+      this.sources.verifyIdentityBeforeRead &&
+      (folderId === '.' || !this.sources.share.hasChecked) &&
+      !(await this.sources.share.isVolumeThere())
+    ) {
+      throw new ShareOfflineError();
+    }
     const before = await this.#catalogBefore(folderId);
     const read = await this.#readEntries(folderId, resolving, before.known);
     switch (read.outcome.kind) {
@@ -115,8 +150,9 @@ export class FolderSync {
 
   /** Reads the entries of `folderId` from the disk, writing the ones that differ from `known`. */
   #readEntries(folderId: string, resolving: boolean, known: Map<string, CatalogEntry>) {
-    const { resolve, root, signal } = this.sources;
-    const parts = readFolder(root, folderId, {
+    const { directoryReader = 'node', resolve, root, signal } = this.sources;
+    const reader = folderReaderOf(directoryReader);
+    const parts = reader(root, folderId, {
       resolve: resolving ? resolve : (id) => Promise.resolve(path.join(root, id)),
       signal,
     });

@@ -1,4 +1,11 @@
-import { listable, mediaKind, mediaType, systemRendersVideo } from '#kinds';
+import {
+  isIgnored,
+  LIBRARY_ID_FILE,
+  listable,
+  mediaKind,
+  mediaType,
+  systemRendersVideo,
+} from '#kinds';
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -10,6 +17,7 @@ test('lists each name once, even when the system lists it again', async () => {
   await mkdir(path.join(root, 'Trips'));
   await writeFile(path.join(root, 'photo.jpg'), '');
   await writeFile(path.join(root, '.DS_Store'), '');
+  await writeFile(path.join(root, LIBRARY_ID_FILE), '{}');
   await symlink(root, path.join(root, 'loop'), 'dir');
   const contents = await readdir(root, { withFileTypes: true });
   // A network share after its connection comes back.
@@ -19,6 +27,7 @@ test('lists each name once, even when the system lists it again', async () => {
       .map((dirent) => dirent.name)
       .toSorted(),
   ).toEqual(['Trips', 'photo.jpg']);
+  expect(isIgnored(LIBRARY_ID_FILE)).toBe(true);
 });
 
 test('knows each file type the library shows by its extension, whatever its case', () => {

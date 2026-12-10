@@ -36,6 +36,24 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
 - **Prism's Trash:** Network shares have no system Trash, so Prism moves trashed entries into a
   `.prism-trash` folder on the share, grouped into batches with a manifest so Undo and Put Back can
   restore them.
+- **Library ID file:** A small versioned JSON file (`.prism-library.json`) placed at a library's
+  root only when an owner explicitly sets up a writing host. Opening a plain folder or SMB share
+  never creates it, a host never recreates it automatically if it disappears, and folder listings
+  and watchers ignore it so it never shows up in the gallery. It carries the library's ID plus
+  safety flags (whether the library has no backup and whether the folder has ever been a primary)
+  so a reinstalled host cannot lose them.
+- **Missing is not empty (identity checks):** An unmounted drive, a drive letter that arrives late
+  after a reboot, or an empty mount-point folder left behind must look offline to a host, never
+  like an empty library whose photos were deleted. A writing host checks the library ID file; a
+  read-only host cannot write into the library at all, so it checks the disk volume's identifier
+  and the root folder's own file ID saved in its private data instead. Whenever that check fails,
+  the library pauses as offline and removes nothing from the catalog.
+- **Native directory listing:** Desktop SMB shares list folders with Node's standard folder and
+  file-status calls. On a host's own local disk, opening two million files one by one lets Windows
+  Defender inspect every open and takes tens of minutes. A host can instead pick the native folder
+  reader backed by `@prism/fs-native`, which reads every child's kind, size, modified time, and
+  exact file ID in 64 KiB batches straight from one folder handle, making zero per-file status
+  calls while skipping symbolic links and ignored files just like the default reader.
 
 ## The rules
 

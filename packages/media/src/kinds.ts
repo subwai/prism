@@ -36,9 +36,21 @@ const FORMATS = new Map<string, Format>([
 /** Prism's own Trash, at the top of a network share with none of its own. */
 export const PRISM_TRASH = '.prism-trash';
 
-// Folder metadata the system writes, often just from browsing in Finder or Explorer, and
-// Prism's Trash, whose contents are gone as far as any view goes.
-const IGNORED_NAMES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini', PRISM_TRASH]);
+/**
+ * Prism's library identity file at the root of a host-managed library. Ignored like OS metadata so
+ * it never appears as a gallery item or triggers watcher updates.
+ */
+export const LIBRARY_ID_FILE = '.prism-library.json';
+
+// Folder metadata the system writes, often just from browsing in Finder or Explorer, Prism's
+// Trash, whose contents are gone as far as any view goes, and Prism's library identity file.
+const IGNORED_NAMES = new Set([
+  '.DS_Store',
+  'Thumbs.db',
+  'desktop.ini',
+  LIBRARY_ID_FILE,
+  PRISM_TRASH,
+]);
 
 export function isIgnored(name: string): boolean {
   return IGNORED_NAMES.has(name);
