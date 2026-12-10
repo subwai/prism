@@ -1,6 +1,3 @@
-import { Share } from '#photos/worker/disk/share/share';
-import type { Indexer } from '#photos/worker/indexer/indexer';
-import { Scheduler } from '#photos/worker/scheduler/scheduler';
 import {
   fixture,
   jpeg,
@@ -10,6 +7,7 @@ import {
 } from '#photos/worker/views/__tests__/library-fixtures';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { type Catalog, prepareIndex } from '@prism/catalog';
+import type { Indexer } from '@prism/library';
 import { emptyFilter } from '@prism/shared';
 import { mkdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -40,7 +38,7 @@ test('photos’ details are read in the background, for filters and the sort by 
   const root = await fixture();
   await jpeg(path.join(root, 'a.jpg'), 'EOS R5', '2024:01:01 00:00:00');
   await jpeg(path.join(root, 'b.jpg'), 'EOS R6', '2020:01:01 00:00:00');
-  const { ids, library, open, stateOf } = await openLibrary(root);
+  const { ids, open, stateOf, views } = await openLibrary(root);
 
   const viewId = await open({ sort: 'taken' });
   await vi.waitFor(
@@ -48,7 +46,7 @@ test('photos’ details are read in the background, for filters and the sort by 
     SETTLED,
   );
   expect(await ids(viewId)).toEqual(['b.jpg', 'a.jpg']);
-  const facets = await library.views.facets(viewId);
+  const facets = await views.facets(viewId);
   expect(facets.fields.camera.map(({ value }) => value)).toEqual(['Canon EOS R5', 'Canon EOS R6']);
 
   const filtered = await open({
@@ -60,7 +58,7 @@ test('photos’ details are read in the background, for filters and the sort by 
 test('background reads make way while thumbnails are being made', async () => {
   const root = await fixture();
   await jpeg(path.join(root, 'a.jpg'), 'EOS R5');
-  const { library, open, stateOf } = await openLibrary(root);
+  const { library, open, stateOf, views } = await openLibrary(root);
   const made = Promise.withResolvers<null>();
   library.scheduler.run(
     'thumbnail',
@@ -73,7 +71,7 @@ test('background reads make way while thumbnails are being made', async () => {
   await new Promise((resolve) => {
     setTimeout(resolve, 700);
   });
-  expect((await library.views.facets(viewId)).unread).toBe(1);
+  expect((await views.facets(viewId)).unread).toBe(1);
   made.resolve(null);
   await vi.waitFor(() => expect(stateOf(viewId).unread).toBe(0), SETTLED);
 });
@@ -129,7 +127,7 @@ test('details read in one library are found again by another holding the same ph
       SETTLED,
     );
     const { version } = opened.stateOf(viewId);
-    const [photo] = (await opened.library.views.rows(viewId, version, 0, 1)) ?? [];
+    const [photo] = (await opened.views.rows(viewId, version, 0, 1)) ?? [];
     await opened.library.close();
     return photo?.exif?.camera;
   };
@@ -150,7 +148,7 @@ test('details read in one library are found again by another holding the same ph
 test("a batch's views hold its changes at once, and no older version is sent after", async () => {
   const root = await fixture();
   await jpeg(path.join(root, 'a.jpg'), 'EOS R5');
-  const { library, open, stateOf } = await openLibrary(root);
+  const { library, open, stateOf, views } = await openLibrary(root);
   const viewId = await open();
   await vi.waitFor(
     () => expect(stateOf(viewId)).toMatchObject({ count: 1, loading: false }),
@@ -158,12 +156,12 @@ test("a batch's views hold its changes at once, and no older version is sent aft
   );
   await jpeg(path.join(root, 'b.jpg'), 'EOS R5');
   const sendState = vi.fn();
-  library.views.onNewVersion(sendState);
+  views.onNewVersion(sendState);
   await library.describeChanges([{ id: 'b.jpg', parentId: '.' }]);
-  const [state] = await library.views.current();
+  const [state] = await views.current();
   expect(state).toMatchObject({ count: 2, viewId });
   expect(state?.version).toBeGreaterThan(stateOf(viewId).version);
-  const rows = await library.views.rows(viewId, state?.version ?? 0, 0, 2);
+  const rows = await views.rows(viewId, state?.version ?? 0, 0, 2);
   expect(rows?.map(({ id }) => id)).toEqual(['a.jpg', 'b.jpg']);
   // The catalog's own version of the same writes has nothing new; only later ones are sent, such
   // as once the photo's details are read.
@@ -173,6 +171,26 @@ test("a batch's views hold its changes at once, and no older version is sent aft
   for (const [later] of sendState.mock.calls) {
     expect(later.version).toBeGreaterThan(state?.version ?? 0);
   }
+});
+
+test('reloading open views reads every open view again in full after a refresh', async () => {
+  const root = await fixture();
+  await writeFile(path.join(root, 'a.jpg'), 'a');
+  const { library, open, stateOf, views } = await openLibrary(root);
+  const viewId = await open();
+  await vi.waitFor(
+    () => expect(stateOf(viewId)).toMatchObject({ count: 1, loading: false }),
+    SETTLED,
+  );
+
+  await writeFile(path.join(root, 'a.jpg'), 'longer still');
+  library.forget();
+  views.reloadOpenViews();
+  await vi.waitFor(async () => {
+    const { version } = stateOf(viewId);
+    const rows = await views.rows(viewId, version, 0, 1);
+    expect(rows?.[0]?.metadata?.size).toBe(12);
+  }, SETTLED);
 });
 
 /** Unsubscribes from what the fake catalog never sends. */
@@ -187,18 +205,19 @@ test('a view the catalog fails to open stops the read it started', async () => {
     catalog: {
       call: (method: string) =>
         method === 'openView' ? Promise.reject(new Error('The catalog is closed.')) : settled,
-      onDetailsForgotten: () => unsubscribe,
       onEvent: () => unsubscribe,
     } as unknown as Catalog,
+    details: {
+      setUrgent: vi.fn(),
+      start: vi.fn(),
+      wake: vi.fn(),
+    },
     indexer: {
       index(_scope: unknown, signal: AbortSignal) {
         reads.push(signal);
         return { done: settled, error: null, errors: [], finished: false };
       },
     } as unknown as Indexer,
-    root: '/library',
-    scheduler: new Scheduler(new AbortController().signal),
-    share: new Share(() => Promise.resolve({ state: 'online' })),
     signal: new AbortController().signal,
   });
   await expect(views.open(spec())).rejects.toThrow('The catalog is closed.');

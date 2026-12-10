@@ -1,5 +1,6 @@
-import type { PhotoLibrary } from '#photos/worker/library/library';
 import { WorkerBackend } from '#photos/worker/messages/backend';
+import { LibraryViews } from '#photos/worker/views/library-views';
+import type { PhotoLibrary } from '@prism/library';
 import type { StillImageReader } from '@prism/media';
 import type { ThumbnailResult } from '@prism/shared';
 
@@ -14,13 +15,20 @@ export function openWindow(
   stillImage?: StillImageReader,
 ) {
   const listeners = new Set<(entryId: string, result: ThumbnailResult) => void>();
-  const backend = new WorkerBackend(library, cacheDirectory, stillImage, (event) => {
-    if (event.kind === 'thumbnail') {
-      const { entryId, ...result } = event.thumbnail;
-      for (const listener of listeners) {
-        listener(entryId, result as ThumbnailResult);
+  const views = new LibraryViews(library);
+  const backend = new WorkerBackend({
+    cacheDirectory,
+    library,
+    sendEvent: (event) => {
+      if (event.kind === 'thumbnail') {
+        const { entryId, ...result } = event.thumbnail;
+        for (const listener of listeners) {
+          listener(entryId, result as ThumbnailResult);
+        }
       }
-    }
+    },
+    stillImage,
+    views,
   });
   function nextThumbnailResult(entryId: string): Promise<ThumbnailResult> {
     return new Promise((resolve) => {
@@ -45,5 +53,5 @@ export function openWindow(
     await show([entryId]);
     return result;
   }
-  return { backend, nextThumbnailResult, show, thumbnail };
+  return { backend, nextThumbnailResult, show, thumbnail, views };
 }

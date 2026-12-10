@@ -1,6 +1,5 @@
-import { ShareOfflineError } from '#photos/worker/disk/share/share-offline-error';
-import type { PhotoLibrary } from '#photos/worker/library/library';
 import { readyThumbnail } from '#photos/worker/on-screen/cached-thumbnails';
+import { readTile } from '#photos/worker/on-screen/read-tile';
 import { LatestScreenContents } from '#photos/worker/on-screen/screen-contents';
 import {
   askWindowForStillImage,
@@ -8,7 +7,8 @@ import {
   StillImageNeededError,
 } from '#photos/worker/on-screen/still-images';
 import { ThumbnailsAhead } from '#photos/worker/on-screen/thumbnails-ahead';
-import type { CurrentPriority } from '#photos/worker/scheduler/scheduler';
+import type { LibraryViews } from '#photos/worker/views/library-views';
+import { type CurrentPriority, type PhotoLibrary, ShareOfflineError } from '@prism/library';
 import {
   type DecodeSlot,
   generateThumbnail,
@@ -35,6 +35,7 @@ const log = debug('worker:thumbnails');
 
 export interface WindowWorkSources {
   library: PhotoLibrary;
+  views: LibraryViews;
   cache: ThumbnailCache;
   /** Reads video still images from the system; the window takes the ones it cannot. */
   stillImage: StillImageReader | undefined;
@@ -55,16 +56,17 @@ export class WindowWork {
   readonly #tilesRead = new Set<string>();
 
   constructor(private readonly sources: WindowWorkSources) {
-    const { library } = sources;
+    const { library, views } = sources;
     this.#ahead = new ThumbnailsAhead({
       makeThumbnail: (entryId, key, priority) => this.#makeThumbnail(entryId, key, priority),
       root: library.root,
       screen: this.#screen,
       signal: library.signal,
-      viewFiles: (viewId, start, end, limit) => library.viewFiles(viewId, start, end, limit),
+      viewFiles: (viewId, start, end, limit) =>
+        library.catalog.call('viewFiles', viewId, start, end, limit),
     });
     // When a view on screen changes, as its folders are read, its thumbnails are planned again.
-    library.views.onNewVersion(({ viewId }) => {
+    views.onNewVersion(({ viewId }) => {
       if (this.#screen.views.some((rows) => rows.viewId === viewId)) {
         this.#ahead.viewChanged(viewId);
         this.sources.library.scheduler.reschedule();
@@ -206,9 +208,17 @@ export class WindowWork {
     }
     const priority = this.#screen.tilePriority(directoryId);
     library.scheduler
-      .run('tile', directoryId, priority, () =>
-        library.readTile(directoryId, () => priority() ?? 'background'),
-      )
+      .run('tile', directoryId, priority, () => {
+        library.signal.throwIfAborted();
+        return readTile(
+          {
+            catalog: library.catalog,
+            indexer: library.indexer,
+            priority: () => priority() ?? 'background',
+          },
+          directoryId,
+        );
+      })
       .then(() => this.#tilesRead.add(directoryId))
       .catch(() => null);
   }

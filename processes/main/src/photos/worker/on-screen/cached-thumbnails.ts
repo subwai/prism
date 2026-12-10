@@ -1,4 +1,4 @@
-import type { PhotoLibrary } from '#photos/worker/library/library';
+import type { PhotoLibrary } from '@prism/library';
 import {
   generateThumbnail,
   hasThumbnail,

@@ -1,0 +1,94 @@
+import { folder, launch } from '#library/__tests__/launches';
+import { activityOf } from '#library/activity';
+import { LIMITS } from '#scheduler/limits';
+import { Scheduler } from '#scheduler/scheduler';
+import type { CatalogActivity } from '@prism/catalog';
+import { type Activity, IDLE_ACTIVITY } from '@prism/shared';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
+import { expect, onTestFinished, test, vi } from 'vitest';
+
+const IDLE_CATALOG: CatalogActivity = {
+  details: null,
+  forgettingDetails: null,
+  rebuildingTree: false,
+  rebuildingViews: false,
+  unsavedEntries: 0,
+};
+
+test("the walker's one count is the walk shown, and none is no walk", () => {
+  const parts = {
+    catalog: IDLE_CATALOG,
+    jobs: IDLE_ACTIVITY.jobs,
+    lastCheck: null,
+    offline: false,
+    waitingForLaunchCheck: false,
+  };
+  const walk = { found: 43_398, fullRead: true, looked: 20_136 };
+  expect(activityOf({ ...parts, walk }).walk).toEqual(walk);
+  expect(activityOf({ ...parts, walk: null })).toEqual(IDLE_ACTIVITY);
+});
+
+test('the scheduler counts the jobs of each kind that run and wait, and reports when they change', async () => {
+  const controller = new AbortController();
+  onTestFinished(() => controller.abort());
+  const jobs = new Scheduler(controller.signal);
+  const changes = vi.fn();
+  jobs.onChange(changes);
+  const limit = LIMITS.tile.visible;
+  const tiles = Array.from({ length: limit + 2 }, () => Promise.withResolvers<null>());
+  for (const [index, tile] of tiles.entries()) {
+    const work = () => tile.promise;
+    jobs.run('tile', `tile ${index}`, () => 'visible', work).catch(() => null);
+  }
+  await setImmediate();
+  expect(jobs.jobCounts().tile).toEqual({ running: limit, waiting: 2 });
+  expect(jobs.jobCounts().folder).toEqual({ running: 0, waiting: 0 });
+  expect(changes).toHaveBeenCalled();
+  changes.mockClear();
+  tiles[0]?.resolve(null);
+  await setImmediate();
+  expect(jobs.jobCounts().tile).toEqual({ running: limit, waiting: 1 });
+  expect(changes).toHaveBeenCalled();
+});
+
+test('a library reports its walk of every folder as it goes, and no walk once it is done', async () => {
+  const root = await folder('activity-');
+  const catalog = await folder('activity-catalog-');
+  await mkdir(path.join(root, 'Trips', 'Beach'), { recursive: true });
+  await mkdir(path.join(root, 'Work'));
+  await writeFile(path.join(root, 'Trips', 'a.jpg'), 'a');
+  const library = launch(root, catalog);
+  const seen: Activity[] = [];
+  library.activity.onChange(() => seen.push(library.activity.current()));
+  await library.checkEveryFolder();
+  const walks = seen.flatMap(({ walk }) => (walk ? [walk] : []));
+  expect(walks.at(-1)).toEqual({ found: 4, fullRead: true, looked: 4 });
+  // What it found was handed to the catalog, which then wrote it.
+  expect(seen.some(({ unsavedEntries }) => unsavedEntries > 0)).toBe(true);
+  // Its one photo is no JPEG, so its details cannot be read, and it stays unread.
+  await vi.waitFor(() => {
+    expect(library.activity.current()).toEqual({
+      ...IDLE_ACTIVITY,
+      details: { photos: 1, read: 0, unreadable: 0 },
+      // The first launch reads every folder in full.
+      lastCheck: {
+        complete: true,
+        endedMs: expect.any(Number),
+        found: 4,
+        fullRead: true,
+        looked: 4,
+      },
+    });
+  });
+});
+
+test('a library reports a pass over every folder that stopped part-way because its own folder failed', async () => {
+  const root = await folder('activity-');
+  const catalog = await folder('activity-catalog-');
+  const library = launch(root, catalog);
+  await rm(root, { recursive: true });
+  await library.checkEveryFolder();
+  expect(library.activity.current().lastCheck).toMatchObject({ complete: false, fullRead: true });
+});

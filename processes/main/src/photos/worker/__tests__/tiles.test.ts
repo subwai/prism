@@ -1,14 +1,26 @@
 import { listedIn } from '#photos/worker/__tests__/launches';
-import { PhotoLibrary } from '#photos/worker/library/library';
 import { WorkerBackend } from '#photos/worker/messages/backend';
-import { LIMITS } from '#photos/worker/scheduler/limits';
-import { ALWAYS_VISIBLE } from '#photos/worker/scheduler/scheduler';
+import type * as ReadTile from '#photos/worker/on-screen/read-tile';
+import { readTile } from '#photos/worker/on-screen/read-tile';
+import { LibraryViews } from '#photos/worker/views/library-views';
+import { ALWAYS_VISIBLE, LIMITS, PhotoLibrary } from '@prism/library';
 import type { FolderSummary } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+
+vi.mock(import('#photos/worker/on-screen/read-tile'), async (original) => {
+  const actual = await original();
+  return { ...actual, readTile: vi.fn(actual.readTile) };
+});
+
+const actual = await vi.importActual<typeof ReadTile>('#photos/worker/on-screen/read-tile');
+
+beforeEach(() => {
+  vi.mocked(readTile).mockClear().mockImplementation(actual.readTile);
+});
 
 async function openLibrary() {
   const root = await mkdtemp(path.join(tmpdir(), 'folder-tiles-'));
@@ -34,7 +46,10 @@ async function list(library: PhotoLibrary, directoryId: string) {
  */
 async function tileOf(library: PhotoLibrary, id: string) {
   await list(library, path.dirname(id));
-  await library.readTile(id, ALWAYS_VISIBLE);
+  await readTile(
+    { catalog: library.catalog, indexer: library.indexer, priority: ALWAYS_VISIBLE },
+    id,
+  );
   const entries = await list(library, path.dirname(id));
   return entries.find((entry) => entry.id === id)?.summary;
 }
@@ -90,7 +105,10 @@ test('a tile read while its folder changed has what the folder holds once read a
   const root = await openLibrary();
   await mkdir(path.join(root, 'top', 'a'), { recursive: true });
   const library = await open(root);
-  const reading = library.readTile('top', ALWAYS_VISIBLE);
+  const reading = readTile(
+    { catalog: library.catalog, indexer: library.indexer, priority: ALWAYS_VISIBLE },
+    'top',
+  );
   library.forget(['top']);
   await reading;
   await writeFile(path.join(root, 'top', 'a', 'late.jpg'), '');
@@ -121,7 +139,7 @@ test('a change deep inside a folder replaces the cover it took from there', asyn
     },
   ]);
   // The catalog passes the change up, with no read of the tile.
-  await library.views.current();
+  await library.catalog.committed();
   const [top] = await list(library, '.');
   expect(top?.summary?.covers).toEqual([]);
 });
@@ -135,8 +153,12 @@ test("the worker reads each folder's tile once a session, and again after a refr
   const root = await openLibrary();
   await mkdir(path.join(root, 'a'));
   const library = await open(root);
-  const backend = new WorkerBackend(library, path.join(root, 'cache'));
-  const read = vi.spyOn(library, 'readTile').mockResolvedValue();
+  const backend = new WorkerBackend({
+    cacheDirectory: path.join(root, 'cache'),
+    library,
+    views: new LibraryViews(library),
+  });
+  const read = vi.mocked(readTile).mockResolvedValue();
   await backend.reportScreenContents(onShow(['a', 'a']));
   await backend.reportScreenContents(onShow(['a']));
   await setImmediate();
@@ -154,9 +176,13 @@ test('a tile that leaves the screen before its turn is not read, until on show a
   await mkdir(path.join(root, 'a'));
   await mkdir(path.join(root, 'b'));
   const library = await open(root);
-  const backend = new WorkerBackend(library, path.join(root, 'cache'));
+  const backend = new WorkerBackend({
+    cacheDirectory: path.join(root, 'cache'),
+    library,
+    views: new LibraryViews(library),
+  });
   const gates = new Map<string, PromiseWithResolvers<null>>();
-  const read = vi.spyOn(library, 'readTile').mockImplementation(async (id) => {
+  const read = vi.mocked(readTile).mockImplementation(async (_sources, id) => {
     const gate = Promise.withResolvers<null>();
     gates.set(id, gate);
     await gate.promise;
@@ -165,22 +191,26 @@ test('a tile that leaves the screen before its turn is not read, until on show a
   const folders = ['a', 'b', 'c', 'd', 'e'];
   await backend.reportScreenContents(onShow(folders));
   await setImmediate();
-  expect(read.mock.calls.map(([id]) => id)).toEqual(['a', 'b', 'c', 'd']);
+  expect(read.mock.calls.map(([, id]) => id)).toEqual(['a', 'b', 'c', 'd']);
   await backend.reportScreenContents(onShow(['a', 'b', 'c', 'd']));
   gates.get('a')?.resolve(null);
   await setImmediate();
-  expect(read.mock.calls.map(([id]) => id)).toEqual(['a', 'b', 'c', 'd']);
+  expect(read.mock.calls.map(([, id]) => id)).toEqual(['a', 'b', 'c', 'd']);
   await backend.reportScreenContents(onShow(['e']));
   await setImmediate();
-  expect(read.mock.calls.map(([id]) => id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  expect(read.mock.calls.map(([, id]) => id)).toEqual(['a', 'b', 'c', 'd', 'e']);
 });
 
 test('a tile dropped before its turn is read once on show again, however soon', async () => {
   const root = await openLibrary();
   await mkdir(path.join(root, 'a'));
   const library = await open(root);
-  const backend = new WorkerBackend(library, path.join(root, 'cache'));
-  const read = vi.spyOn(library, 'readTile').mockResolvedValue();
+  const backend = new WorkerBackend({
+    cacheDirectory: path.join(root, 'cache'),
+    library,
+    views: new LibraryViews(library),
+  });
+  const read = vi.mocked(readTile).mockResolvedValue();
   // Every tile read taken, so the one of `a` waits its turn.
   const busy = Promise.withResolvers<null>();
   for (let index = 0; index < LIMITS.tile.visible; index += 1) {

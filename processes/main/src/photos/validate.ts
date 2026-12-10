@@ -1,3 +1,4 @@
+import { isInsideLibrary, MAX_ID_LENGTH } from '@prism/library';
 import {
   FILTER_FIELDS,
   type FilterField,
@@ -5,8 +6,6 @@ import {
   MAX_VIEW_ROWS,
   offeredFilterValues,
   type OpenedFolders,
-  type Rating,
-  RATINGS,
   type ScreenContents,
   SORT_ORDERS,
   type TrashChoices,
@@ -16,8 +15,6 @@ import {
   type ViewPreferences,
   type ViewSpec,
 } from '@prism/shared';
-import { realpath } from 'node:fs/promises';
-import path from 'node:path';
 import {
   array,
   boolean,
@@ -28,7 +25,6 @@ import {
   maxValue,
   minValue,
   nonEmpty,
-  nullable,
   number,
   object,
   picklist,
@@ -43,7 +39,6 @@ import {
 
 // `tuple` checks an array of a fixed length, whose places stand for fields.
 
-const MAX_ID_LENGTH = 32_768;
 // Values a view's filter may choose of each field.
 const MAX_FILTER_VALUES = 256;
 // Folders the tree may remember opening or closing, more than any tree has on screen.
@@ -63,21 +58,6 @@ const ID = pipe(
 );
 
 const NOT_IN_LIBRARY = 'Expected an entry inside the library.';
-
-/**
- * Whether `id` names a place inside the library, as every entry's ID does: `.` for the library's
- * folder, or a path inside it, written as `path.normalize` writes it. Reading a folder joins its
- * ID to the library's path, so an ID such as `../other` would read a folder outside it.
- */
-function isInsideLibrary(id: string): boolean {
-  return (
-    id === '.' ||
-    (!path.isAbsolute(id) &&
-      path.normalize(id) === id &&
-      id !== '..' &&
-      !id.startsWith(`..${path.sep}`))
-  );
-}
 
 /** The ID of an entry or folder the window sent, which must be inside the library. */
 const ENTRY_ID = pipe(ID, checkThat(isInsideLibrary, NOT_IN_LIBRARY));
@@ -102,11 +82,6 @@ const FILTER = object(
     ReturnType<typeof filterValues>
   >,
   INVALID_VIEW,
-);
-
-/** A rating the window gives an entry, or `null` to take it away. */
-const RATING: GenericSchema<unknown, Rating | null> = nullable(
-  picklist(RATINGS, 'Rate it from one to five stars.'),
 );
 
 const SORT_ORDER = picklist(SORT_ORDERS, INVALID_VIEW);
@@ -211,46 +186,10 @@ function check<Schema extends GenericSchema>(
   }
 }
 
-/** Checks an ID or name the window sent, which may be anything. */
-export function requireString(value: unknown): asserts value is string {
-  check(ID, value);
-}
-
-/** Checks the ID of an entry or folder the window sent, which must be inside the library. */
-export function requireEntryId(value: unknown): asserts value is string {
-  check(ENTRY_ID, value);
-}
+export { isString, requireEntryId, requireString } from '@prism/library';
 
 export function requireBoolean(value: unknown): asserts value is boolean {
   check(boolean(), value);
-}
-
-/** Whether `value`, say as a file kept it, is an ID or name. */
-export function isString(value: unknown): value is string {
-  return safeParse(ID, value).success;
-}
-
-/** Whether `file` is `root` or inside it. */
-function isWithin(root: string, file: string): boolean {
-  const relative = path.relative(root, file);
-  return (
-    relative === '' ||
-    (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`))
-  );
-}
-
-/** Finds the entry `entryId` on disk, checking it is inside `root`, even after following links. */
-export async function resolveIn(root: string, entryId: string): Promise<string> {
-  requireString(entryId);
-  const candidate = path.resolve(root, entryId);
-  if (path.isAbsolute(entryId) || !isWithin(root, candidate)) {
-    throw new Error('Entry is outside the selected folder.');
-  }
-  const canonical = await realpath(candidate);
-  if (!isWithin(root, canonical)) {
-    throw new Error('Entry resolves outside the selected folder.');
-  }
-  return canonical;
 }
 
 /** Checks what a view the window opens shows. */
@@ -261,11 +200,6 @@ export function requireViewSpec(spec: unknown): asserts spec is ViewSpec {
 /** Checks what the person chose in a plan to move entries to the Trash. */
 export function requireTrashChoices(choices: unknown): asserts choices is TrashChoices {
   check(TRASH_CHOICES, choices);
-}
-
-/** Checks a rating the window gives an entry: one to five stars, or `null` for none. */
-export function requireRating(value: unknown): asserts value is Rating | null {
-  check(RATING, value);
 }
 
 /** Checks the folders the tree opened or closed by hand, as the window sent or a file kept them. */

@@ -1,6 +1,7 @@
-import { PhotoLibrary } from '#photos/worker/library/library';
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { answerWindowCall } from '#photos/worker/messages/window-calls';
+import { LibraryViews } from '#photos/worker/views/library-views';
+import { PhotoLibrary } from '@prism/library';
 import { emptyFilter, type ViewSpec } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,7 +23,11 @@ async function openBackend() {
   // The library opens at its canonical path, as the main process opens it.
   const library = PhotoLibrary.open(await realpath(root));
   onTestFinished(() => library.close());
-  return new WorkerBackend(library, path.join(folder, 'thumbnails'));
+  return new WorkerBackend({
+    cacheDirectory: path.join(folder, 'thumbnails'),
+    library,
+    views: new LibraryViews(library),
+  });
 }
 
 let nextId = 0;

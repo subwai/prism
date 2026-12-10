@@ -1,7 +1,6 @@
 import { folder } from '#photos/worker/__tests__/launches';
 import { openWindow } from '#photos/worker/__tests__/window';
-import { Share, type ShareState } from '#photos/worker/disk/share/share';
-import { PhotoLibrary } from '#photos/worker/library/library';
+import { PhotoLibrary, Share, type ShareState } from '@prism/library';
 import type { ThumbnailResult } from '@prism/shared';
 import { rename } from 'node:fs/promises';
 import path from 'node:path';

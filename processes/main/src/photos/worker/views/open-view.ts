@@ -1,5 +1,5 @@
-import type { IndexRun } from '#photos/worker/indexer/index-run';
 import type { ViewVersion } from '@prism/catalog';
+import type { IndexRun } from '@prism/library';
 import { isTrashPlanView, needsDetails, type ViewSpec, type ViewState } from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.

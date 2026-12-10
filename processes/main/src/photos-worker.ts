@@ -1,14 +1,13 @@
 import type { MainMessage, WorkerMessage } from '#photos/messages';
-import { reportChanges } from '#photos/worker/changes/report-changes';
-import { folderLocation } from '#photos/worker/disk/share/folder-location';
-import { watchFolder } from '#photos/worker/disk/watcher';
-import { PhotoLibrary } from '#photos/worker/library/library';
 import { activityReports } from '#photos/worker/messages/activity-reports';
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { folderChangeReports } from '#photos/worker/messages/folder-change-reports';
+import { reportChanges } from '#photos/worker/messages/report-changes';
 import { readStillImage, receiveStillImage } from '#photos/worker/messages/still-images';
 import { answerWindowCall } from '#photos/worker/messages/window-calls';
+import { LibraryViews } from '#photos/worker/views/library-views';
 import { Catalog, prepareIndex, prepareRatings } from '@prism/catalog';
+import { folderLocation, PhotoLibrary, watchFolder } from '@prism/library';
 import { debug, serve, type WorkerEvent, type WorkerRequest } from '@prism/shared';
 import type { MessagePortMain } from 'electron';
 import path from 'node:path';
@@ -41,16 +40,19 @@ const library = PhotoLibrary.open(root, {
   connect: Catalog.threaded(path.join(import.meta.dirname, 'catalog-thread.js')),
   files: { index, ratings: prepareRatings(ratingsFile) },
 });
-const backend = new WorkerBackend(
-  library,
+const views = new LibraryViews(library);
+const backend = new WorkerBackend({
   cacheDirectory,
+  library,
+  sendEvent: (event) => broadcast(event),
   // Quick Look and the Windows shell render still images of videos and HEIF photos, but only the
   // main process can reach them.
-  process.platform === 'darwin' || process.platform === 'win32'
-    ? (...request) => readStillImage(port, ...request)
-    : undefined,
-  (event) => broadcast(event),
-);
+  stillImage:
+    process.platform === 'darwin' || process.platform === 'win32'
+      ? (...request) => readStillImage(port, ...request)
+      : undefined,
+  views,
+});
 
 /** Window ports. They are sent every event, and may call only the window's methods. */
 const windows = new Set<MessagePortMain>();
@@ -71,7 +73,7 @@ function broadcast(event: WorkerEvent) {
     window.postMessage(event);
   }
 }
-library.views.onNewVersion((view) =>
+views.onNewVersion((view) =>
   broadcast({ kind: 'update', update: { changes: null, views: [view] } }),
 );
 
@@ -157,7 +159,7 @@ port.postMessage({
 } satisfies WorkerMessage);
 library.share.watch(library.signal).catch(() => null);
 watchFolder({
-  report: (changes) => reportChanges({ backend, library, sendEvent: broadcast }, changes),
+  report: (changes) => reportChanges({ backend, library, sendEvent: broadcast, views }, changes),
   root: library.root,
   share: library.share,
   signal: library.signal,

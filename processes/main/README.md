@@ -21,15 +21,15 @@ beside the photo code in `photos/`.
 
 ## Layout
 
-| Where                | What it holds                                                                                                                                      |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/window/`        | The application window and what it asks of the system, such as its size and place, full screen and the accent colour.                              |
-| `src/keybindings/`   | The user's `keybindings.json`: reading it, following edits, and opening it. The rules for keys are in `@prism/keybindings`.                        |
-| `src/hosts/`         | Discovering, pairing with, and managing Prism Hosts: device identity, saved hosts, mDNS browsing, PAKE pairing, and main's HTTP/2 connection pool. |
-| `src/photos/main/`   | The main process's side of a library: the calls the window makes about it, folder and host sessions, and starting each worker. Grouped by feature. |
-| `src/photos/worker/` | The photo worker. Its [README](src/photos/worker/README.md) says what each of its folders is for.                                                  |
-| `src/photos/`        | Loose files here are what both sides of a library share: the messages between them, and the checks on what a window sends.                         |
-| `src/`               | Loose files here are the entry files and the app-wide parts with one module each, such as the menu bar, updates and the `app:` protocol.           |
+| Where                | What it holds                                                                                                                                                                                                  |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/window/`        | The application window and what it asks of the system, such as its size and place, full screen and the accent colour.                                                                                          |
+| `src/keybindings/`   | The user's `keybindings.json`: reading it, following edits, and opening it. The rules for keys are in `@prism/keybindings`.                                                                                    |
+| `src/hosts/`         | Discovering, pairing with, and managing Prism Hosts: device identity, saved hosts, mDNS browsing, PAKE pairing, and main's HTTP/2 connection pool.                                                             |
+| `src/photos/main/`   | The main process's side of a library: the calls the window makes about it, folder and host sessions, and starting each worker. Grouped by feature.                                                             |
+| `src/photos/worker/` | The desktop glue of the photo worker: messages, open views and what is on screen. Its [README](src/photos/worker/README.md) says what each folder is for; the library engine itself lives in `@prism/library`. |
+| `src/photos/`        | Loose files here are what both sides of a library share: the messages between them, and the checks on what a window sends.                                                                                     |
+| `src/`               | Loose files here are the entry files and the app-wide parts with one module each, such as the menu bar, updates and the `app:` protocol.                                                                       |
 
 ## Rules
 
@@ -49,11 +49,12 @@ beside the photo code in `photos/`.
 
 ## Where new code goes
 
-| You're adding                                      | Put it in                                                                             |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| A call from the window about a library             | `photos/main/`, or the worker if it reads the library or its catalog                  |
-| Discovering, pairing with, or managing Prism Hosts | `hosts/`, with its types and channels in `@prism/shared` and its calls in the preload |
-| A call from the window about the window itself     | `window/`, with its channel in `@prism/shared` and its method in the preload's API    |
-| A menu item                                        | the menu bar's module, with its command and key in `@prism/keybindings`               |
-| Work on the library's files or its catalog         | the worker; see [its README](src/photos/worker/README.md#where-new-code-goes)         |
-| A general mechanism, such as a queue               | `@prism/shared`; see [its README](../../packages/shared/README.md#general-mechanisms) |
+| You're adding                                      | Put it in                                                                                |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| A call from the window about a library             | `photos/main/`, or the worker if it reads the library or its catalog                     |
+| Discovering, pairing with, or managing Prism Hosts | `hosts/`, with its types and channels in `@prism/shared` and its calls in the preload    |
+| A call from the window about the window itself     | `window/`, with its channel in `@prism/shared` and its method in the preload's API       |
+| A menu item                                        | the menu bar's module, with its command and key in `@prism/keybindings`                  |
+| Work on the library's files or its catalog         | `@prism/library`; see [its README](../../packages/library/README.md#where-new-code-goes) |
+| Desktop worker glue (messages, views, screen)      | `photos/worker/`; see [its README](src/photos/worker/README.md#where-new-code-goes)      |
+| A general mechanism, such as a queue               | `@prism/shared`; see [its README](../../packages/shared/README.md#general-mechanisms)    |
