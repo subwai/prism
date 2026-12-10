@@ -42,3 +42,28 @@ export {
   THUMBNAIL_CONCURRENCY,
   THUMBNAIL_READS,
 } from '#concurrency-limits';
+export {
+  type GeneratePreviewOptions,
+  generatePreview,
+  generatePreviewFromBuffer,
+  PREVIEW_MAX_EDGE,
+  PREVIEW_QUALITY,
+  type PreviewFormat,
+  type PreviewOptions,
+  type ScreenPreview,
+} from '#previews';
+export {
+  readPhotoOnce,
+  type ReadPhotoOnceOptions,
+  type ReadPhotoOnceResult,
+} from '#read-photo-once';
+export type { CompactionResult, CompactOptions } from '#thumbnails/pack/compact';
+export { NewerPackIndexError } from '#thumbnails/pack/open';
+export type { PackedThumbnailStats } from '#thumbnails/pack/queries';
+export {
+  DEFAULT_PACK_TARGET_BYTES,
+  openPackedThumbnailStore,
+  PackedThumbnailStore,
+  type PackedThumbnailStoreOptions,
+} from '#thumbnails/pack/store';
+export { ffmpegStillReader, readVideoStill, type VideoStillOptions } from '#video-stills';

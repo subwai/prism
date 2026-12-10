@@ -206,6 +206,26 @@ async function videoExif(file: string): Promise<PhotoExif> {
   }
 }
 
+/** Augments `exif` with ExifTool's XMP rating and site counts for formats exifr skips XMP on. */
+async function completePhotoExif(file: string, exif: PhotoExif): Promise<PhotoExif> {
+  if (readsXmpWithExifr(file)) {
+    return exif;
+  }
+  // ExifTool failing, as it does without Perl, leaves the rest of the details as they are.
+  const { rating, packet } = await readXmpOfPhoto(file).catch(() => ({}) as XmpOfPhoto);
+  const rated = rating ? { ...exif, rating } : exif;
+  return withSiteCounts(rated, siteCountsInXmp(packet));
+}
+
+/**
+ * The EXIF details of photo `file` parsed from its already-read `bytes`, sharing the same rules
+ * as `readExif` so single-pass reads never touch the photo twice when exifr reads its XMP.
+ */
+export async function readPhotoExifFromBytes(file: string, bytes: Buffer): Promise<PhotoExif> {
+  const exif = await parseExif(bytes);
+  return completePhotoExif(file, exif);
+}
+
 /**
  * The EXIF details of the photo `file`, with the rating and site counts it keeps in XMP, or a
  * video's tags. A file the parser cannot read, such as one in a format without EXIF, has none; a
@@ -216,11 +236,5 @@ export async function readExif(file: string): Promise<PhotoExif> {
     return videoExif(file);
   }
   const exif = await exifOf(file);
-  if (readsXmpWithExifr(file)) {
-    return exif;
-  }
-  // ExifTool failing, as it does without Perl, leaves the rest of the details as they are.
-  const { rating, packet } = await readXmpOfPhoto(file).catch(() => ({}) as XmpOfPhoto);
-  const rated = rating ? { ...exif, rating } : exif;
-  return withSiteCounts(rated, siteCountsInXmp(packet));
+  return completePhotoExif(file, exif);
 }

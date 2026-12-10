@@ -44,8 +44,8 @@ export interface ThumbnailRequest {
   decodeSlot?: DecodeSlot;
 }
 
-/** Shrinks the encoded image `input` into a WebP thumbnail at `file`. */
-function encodeThumbnail(input: Uint8Array | undefined, file: string) {
+/** Sharp pipeline that turns `input` into a Display P3 WebP thumbnail. */
+function thumbnailPipeline(input: Uint8Array | undefined) {
   return (
     sharp(input, DECODING)
       .autoOrient()
@@ -60,8 +60,18 @@ function encodeThumbnail(input: Uint8Array | undefined, file: string) {
       // capture, and its profile is only half a kilobyte.
       .withIccProfile('p3')
       .webp({ effort: EFFORT, quality: QUALITY })
-      .toFile(file)
   );
+}
+
+/** Shrinks the encoded image `input` into a WebP thumbnail at `file`. */
+function encodeThumbnail(input: Uint8Array | undefined, file: string) {
+  return thumbnailPipeline(input).toFile(file);
+}
+
+/** Shrinks the encoded image `input` into WebP thumbnail bytes in memory. */
+export async function encodeThumbnailBuffer(input: Uint8Array): Promise<Uint8Array> {
+  const data = await thumbnailPipeline(input).toBuffer();
+  return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
 }
 
 /** Throws if `source` changed while its thumbnail was made, so the thumbnail is not kept. */
