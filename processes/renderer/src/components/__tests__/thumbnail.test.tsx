@@ -1,6 +1,6 @@
 import { renderInLibrary } from '#components/__tests__/render';
 import { Thumbnail } from '#components/thumbnail';
-import { fakeAPI, photo, sendThumbnail } from '#data/__tests__/fixtures';
+import { child, fakeAPI, photo, sendThumbnail } from '#data/__tests__/fixtures';
 import { cachedThumbnailURL } from '@prism/shared';
 import { useState } from 'react';
 import { expect, test } from 'vitest';
@@ -84,6 +84,23 @@ test('a video shows an icon for its kind while its thumbnail is made', async () 
   await shown(api);
   // The caption marks videos with the same icon, so the tile holds two.
   await expect.poll(() => screen.container.querySelectorAll('svg.lucide-video').length).toBe(2);
+});
+
+test("a folder shows a folder icon while its cover's thumbnail is made", async () => {
+  const api = fakeAPI();
+  const folder = {
+    ...child,
+    summary: {
+      covers: [{ id: entry.id, kind: 'image' as const, metadata: entry.metadata }],
+      hasEntries: true,
+      hasSubfolders: false,
+      read: true,
+    },
+  };
+  const { screen } = await renderInLibrary(<Thumbnail entry={folder} />, { api });
+  await shown(api);
+  // The caption marks folders with the same icon, so the tile holds two.
+  await expect.poll(() => screen.container.querySelectorAll('svg.lucide-folder').length).toBe(2);
 });
 
 test('a thumbnail that could not be made shows as missing', async () => {
