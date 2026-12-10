@@ -17,7 +17,7 @@ when needed, and CI reads the same configuration through `pnpm/setup`.
 
 The native addons are written in Rust, so install it with [rustup](https://rustup.rs) first
 (with Homebrew's `rustup`, put `$(brew --prefix rustup)/bin` on your `PATH`, which brew leaves
-off). On macOS, add the target for Intel Macs too, as the Trash addon is built for both; on
+off). On macOS, add the target for Intel Macs too, as the macOS addons are built for both; on
 Windows, install the MSVC build tools as well:
 
 ```sh
@@ -240,10 +240,15 @@ when you move things.
 
 ### Native addons
 
-Two packages are Node addons written in Rust with [napi-rs](https://napi.rs). Their `build`
+Three packages are Node addons written in Rust with [napi-rs](https://napi.rs). Their `build`
 tasks run Cargo, and the app ships what they build, so people using Prism need no Rust. The
-Checks workflow builds and tests both on a Windows runner, and the Trash addon on Linux too.
+Checks workflow builds and tests all three on a Windows runner, and the cross-platform addons on
+Linux too.
 
+- `packages/fs-native` moves files and folders without replacing an existing target on macOS
+  (`renamex_np` with `RENAME_EXCL` and a safe fallback for SMB), Windows (`MoveFileExW` without
+  replace), and Linux (`renameat2` with `RENAME_NOREPLACE` and a safe fallback), while keeping
+  case-only renames allowed. On macOS, `build` makes one universal addon with `lipo`.
 - `packages/trash` moves files to the system's Trash and back: the Trash of the file's volume on
   macOS, through `NSFileManager`; the Recycle Bin on Windows, through the shell's
   `IFileOperation`; and the [freedesktop.org Trash](https://specifications.freedesktop.org/trash-spec/latest/)
@@ -258,6 +263,8 @@ To type-check the Rust for another platform, add its target with rustup and chec
 ```sh
 rustup target add x86_64-pc-windows-msvc x86_64-unknown-linux-gnu
 cargo check --manifest-path packages/windows-imaging/Cargo.toml --target x86_64-pc-windows-msvc
+cargo check --manifest-path packages/fs-native/Cargo.toml --target x86_64-pc-windows-msvc
+cargo check --manifest-path packages/fs-native/Cargo.toml --target x86_64-unknown-linux-gnu
 cargo check --manifest-path packages/trash/Cargo.toml --target x86_64-pc-windows-msvc
 cargo check --manifest-path packages/trash/Cargo.toml --target x86_64-unknown-linux-gnu
 ```

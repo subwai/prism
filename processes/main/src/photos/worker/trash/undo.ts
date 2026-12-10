@@ -1,5 +1,6 @@
+import { isNameTaken } from '#photos/worker/disk/fs-errors';
 import { itemsOf } from '#photos/worker/disk/trash/batch-manifest';
-import { isPathFree, makeParentFolders, moveOnDisk } from '#photos/worker/disk/trash/entry-moves';
+import { makeParentFolders, moveOnDisk } from '#photos/worker/disk/trash/entry-moves';
 import { restoreFromBatch } from '#photos/worker/disk/trash/prism-trash';
 import { putBackFromSystemTrash } from '#photos/worker/disk/trash/system-trash';
 import type { PhotoLibrary } from '#photos/worker/library/library';
@@ -14,23 +15,27 @@ export function restoredName(name: string, attempt: number) {
   return `${stem} (restored${attempt > 1 ? ` ${attempt}` : ''})${extension}`;
 }
 
-/** Where to put `file` back: its own path, or a restored name beside it if that is taken. */
-async function findFreePath(file: string) {
+/**
+ * Runs `put` at `file`, or under a restored name beside it if that name is already taken (even
+ * when another writer claims it mid-flight). Resolves with the path where the entry landed.
+ */
+async function putAtFreePath(file: string, put: (target: string) => Promise<void>) {
+  await makeParentFolders(file);
   for (let attempt = 0; ; attempt += 1) {
-    const at =
+    const target =
       attempt === 0
         ? file
         : path.join(path.dirname(file), restoredName(path.basename(file), attempt));
-    if (await isPathFree(at)) {
-      return at;
+    try {
+      await put(target);
+      return target;
+    } catch (error) {
+      if (isNameTaken(error)) {
+        continue;
+      }
+      throw error;
     }
   }
-}
-
-/** The ID to put `entryId` back at: its own, or a restored name beside it if that is taken. */
-async function findFreeId(library: PhotoLibrary, entryId: string) {
-  const at = await findFreePath(path.join(library.root, entryId));
-  return path.join(path.dirname(entryId), path.basename(at));
 }
 
 /** `file`'s ID in `library`, or `null` if it is outside it. */
@@ -52,9 +57,9 @@ export async function putBackBatch(
   const renamed: string[] = [];
   try {
     for (const { from, at } of await itemsOf(batch)) {
-      const target = await findFreePath(from);
-      await makeParentFolders(target);
-      await restoreFromBatch(batch, path.join(batch, at), target);
+      const target = await putAtFreePath(from, (candidate) =>
+        restoreFromBatch(batch, path.join(batch, at), candidate),
+      );
       restored += 1;
       if (target !== from) {
         renamed.push(path.basename(target));
@@ -81,10 +86,8 @@ export async function undoTrashRun(library: PhotoLibrary, run: TrashRun) {
   const renamed: string[] = [];
   /** Puts an entry back at `entryId`, or beside it; resolves with the ID it came back at. */
   const putBack = async (entryId: string, put: (target: string) => Promise<void>) => {
-    const id = await findFreeId(library, entryId);
-    const target = path.join(library.root, id);
-    await makeParentFolders(target);
-    await put(target);
+    const target = await putAtFreePath(path.join(library.root, entryId), put);
+    const id = path.join(path.dirname(entryId), path.basename(target));
     if (id !== entryId) {
       renamed.push(path.basename(id));
     }

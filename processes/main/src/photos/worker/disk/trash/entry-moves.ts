@@ -1,5 +1,6 @@
 import { isNotFound } from '#photos/worker/disk/fs-errors';
-import { lstat, mkdir, rename } from 'node:fs/promises';
+import { moveWithoutReplacing } from '@prism/fs-native';
+import { lstat, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 // `lstat` reads what the disk records of a file: its size, its times and its number on the disk,
@@ -34,7 +35,7 @@ export async function makeParentFolders(file: string): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
 }
 
-/** Moves the entry at `from` to `to`, on the same volume. */
+/** Moves the entry at `from` to `to`, on the same volume, never replacing another entry. */
 export function moveOnDisk(from: string, to: string): Promise<void> {
-  return rename(from, to);
+  return moveWithoutReplacing(from, to);
 }

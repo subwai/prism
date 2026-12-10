@@ -1,18 +1,9 @@
 import { isNotAllowed, isNotFound, isReadOnly } from '#photos/worker/disk/fs-errors';
 import { MANIFEST, readManifest, saveManifest } from '#photos/worker/disk/trash/batch-manifest';
+import { moveWithoutReplacing } from '@prism/fs-native';
 import { isIgnored, mediaKind, PRISM_TRASH } from '@prism/media';
 import { errorMessage, type PrismTrashBatchInfo, type TrashCounts } from '@prism/shared';
-import {
-  access,
-  constants,
-  lstat,
-  readdir,
-  realpath,
-  rename,
-  rm,
-  rmdir,
-  stat,
-} from 'node:fs/promises';
+import { access, constants, lstat, readdir, realpath, rm, rmdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 // `stat` reads what the disk records of a file: its size, its times and its number on the disk.
@@ -83,11 +74,11 @@ export async function deletePrismTrash(trash: string): Promise<void> {
 }
 
 /**
- * Moves an item back out of a batch, which then no longer lists it, and takes the batch away
- * once it is empty.
+ * Moves an item back out of a batch without replacing an existing entry at `to`, drops it from
+ * the manifest, and takes the batch away once it is empty.
  */
 export async function restoreFromBatch(batch: string, landed: string, to: string) {
-  await rename(landed, to);
+  await moveWithoutReplacing(landed, to);
   const manifest = await readManifest(batch).catch(() => null);
   if (manifest) {
     const at = path.relative(batch, landed);

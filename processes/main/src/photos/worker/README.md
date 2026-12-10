@@ -21,8 +21,8 @@ no SQL lives in the worker.
 
 ## The rules
 
-- **Only `disk/` touches the file system.** No other folder imports `node:fs`, or the system
-  Trash. A service calls a `disk/` function instead, so it reads as the app's steps.
+- **Only `disk/` touches the file system.** No other folder imports `node:fs`, `@prism/fs-native`,
+  or the system Trash. A service calls a `disk/` function instead, so it reads as the app's steps.
 - **Disk work that grows with the library goes through the scheduler.** That's reading folders,
   making thumbnails and reading photos' details. Actions the user asks for once, such as a
   rename, a rating, reading one photo's info for the Info panel or a run to the Trash, call `disk/` straight away, as do the checks that the

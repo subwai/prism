@@ -18,7 +18,13 @@ export function createMainConfig(root: string): MainViteConfig {
       // These load native addons from their own folders, and ExifTool runs the Perl script or
       // program its package ships, so they stay where they are.
       rolldownOptions: {
-        external: ['sharp', '@prism/trash', '@prism/windows-imaging', 'exiftool-vendored'],
+        external: [
+          'sharp',
+          '@prism/fs-native',
+          '@prism/trash',
+          '@prism/windows-imaging',
+          'exiftool-vendored',
+        ],
       },
     },
     root,

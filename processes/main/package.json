@@ -22,6 +22,7 @@
   "dependencies": {
     "@prism/brand": "workspace:*",
     "@prism/catalog": "workspace:*",
+    "@prism/fs-native": "workspace:*",
     "@prism/keybindings": "workspace:*",
     "@prism/media": "workspace:*",
     "@prism/shared": "workspace:*",
