@@ -57,7 +57,9 @@ const saveQuery = preparedOnce((db) =>
     .insert(entries)
     .values({
       accessedMs: sql.placeholder('accessedMs'),
+      changeNumber: sql.placeholder('changeNumber'),
       createdMs: sql.placeholder('createdMs'),
+      detailsOnly: 0,
       grp: sql.placeholder('grp'),
       inode: sql.placeholder('inode'),
       kind: sql.placeholder('kind'),
@@ -75,7 +77,9 @@ const saveQuery = preparedOnce((db) =>
         accessedMs: excluded(entries.accessedMs),
         approvalPercent: ifUnchanged(entries.approvalPercent, sql`NULL`),
         camera: ifUnchanged(entries.camera, sql`NULL`),
+        changeNumber: excluded(entries.changeNumber),
         createdMs: excluded(entries.createdMs),
+        detailsOnly: 0,
         exif: ifUnchanged(entries.exif, sql`NULL`),
         exifRead: ifUnchanged(entries.exifRead, sql`0`),
         grp: excluded(entries.grp),
@@ -91,7 +95,8 @@ const saveQuery = preparedOnce((db) =>
         takenMs: ifUnchanged(entries.takenMs, sql`NULL`),
         viewCount: ifUnchanged(entries.viewCount, sql`NULL`),
       },
-      // An entry listed as it is changes no row, so a write of nothing new changes no view.
+      // An entry listed as it is changes no row, so a write of nothing new changes no view
+      // and stamps no change number.
       setWhere: listedOtherwise,
       target: [entries.parent, entries.name],
     })
@@ -108,7 +113,12 @@ const savedRowQuery = preparedOnce((db) =>
 );
 
 /** Adds `entry`, or updates it, dropping its details if its file changed since they were read. */
-export function saveEntry(db: CatalogDatabase, library: number, entry: PhotoEntry): SavedEntry {
+export function saveEntry(
+  db: CatalogDatabase,
+  library: number,
+  entry: PhotoEntry,
+  changeNumber = 0,
+): SavedEntry {
   const kind = KIND_CODES[entry.kind];
   const { metadata } = entry;
   // By its ID's folder and name, which the catalog joins into the ID it reads back.
@@ -117,6 +127,7 @@ export function saveEntry(db: CatalogDatabase, library: number, entry: PhotoEntr
   const before = savedRowQuery(db).get({ library, name, parentId });
   const [row] = saveQuery(db).all({
     accessedMs: metadata?.accessedMs ?? null,
+    changeNumber,
     createdMs: metadata?.createdMs ?? null,
     grp: kind === KIND_CODES.directory ? 0 : 1,
     inode: metadata?.inode ?? null,
@@ -126,7 +137,7 @@ export function saveEntry(db: CatalogDatabase, library: number, entry: PhotoEntr
     name,
     nameFold: nameFold(name),
     nameKey: nameKey(name),
-    parent: folderNumber(db, library, parentId),
+    parent: folderNumber(db, library, parentId, changeNumber),
     size: metadata?.size ?? null,
   });
   if (row) {

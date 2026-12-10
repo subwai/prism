@@ -37,9 +37,12 @@ const VACUUMING = new Set(['20261116051323_folders', '20261116202947_removed-det
 /** A database written by a newer build of the app, which this one must not change. */
 export class NewerIndexError extends Error {
   override name = 'NewerIndexError';
+  /** The migration names recorded in the database that this build does not know. */
+  readonly unknownMigrations: string[];
 
   constructor(what: string, unknown: string[]) {
     super(`The ${what} has migrations this build does not know: ${unknown.join(', ')}.`);
+    this.unknownMigrations = unknown;
   }
 }
 
@@ -206,4 +209,32 @@ export function migrateIndex(database: DatabaseSync, upgrading?: () => void): vo
 /** Brings the ratings file's tables up to date; see `migrate`. */
 export function migrateRatings(database: DatabaseSync): void {
   migrate(database, RATINGS_FILES, 'ratings file');
+}
+
+/** The sorted names of all photo-index migrations bundled into this build. */
+export function knownIndexMigrations(): string[] {
+  return migrations(INDEX_FILES).map((migration) => migration.name);
+}
+
+/** How an index file's applied migrations compare against the migrations this build knows. */
+export type MigrationCheck =
+  | { kind: 'compatible'; applied: string[] }
+  | { kind: 'olderSchema'; applied: string[]; pending: string[] }
+  | { kind: 'newerSchema'; applied: string[]; unknownMigrations: string[] };
+
+/** Compares `database`'s applied migrations against this build's photo-index migrations. */
+export function checkIndexMigrations(database: DatabaseSync): MigrationCheck {
+  const known = knownIndexMigrations();
+  const knownSet = new Set(known);
+  const had = applied(database);
+  const unknownMigrations = had.filter((name) => !knownSet.has(name));
+  if (unknownMigrations.length > 0) {
+    return { applied: had, kind: 'newerSchema', unknownMigrations };
+  }
+  const hadSet = new Set(had);
+  const missing = known.filter((name) => !hadSet.has(name));
+  if (missing.length > 0) {
+    return { applied: had, kind: 'olderSchema', pending: missing };
+  }
+  return { applied: had, kind: 'compatible' };
 }

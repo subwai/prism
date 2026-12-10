@@ -71,15 +71,23 @@ export function summaryAt(
   return row && { id: folderId, parentId: place.parentId, summary: storedSummary(row) };
 }
 
+const summaryDiffers = sql`NOT (
+  ${entries.covers} IS ${sql.placeholder('covers')}
+  AND ${entries.hasEntries} IS ${sql.placeholder('hasEntries')}
+  AND ${entries.hasSubfolders} IS ${sql.placeholder('hasSubfolders')}
+)`;
+
 const storeQuery = preparedOnce((db) =>
   db
     .update(entries)
     .set({
+      changeNumber: sql.placeholder('changeNumber'),
       covers: sql.placeholder('covers'),
+      detailsOnly: 0,
       hasEntries: sql.placeholder('hasEntries'),
       hasSubfolders: sql.placeholder('hasSubfolders'),
     })
-    .where(atPlaceholderId)
+    .where(sql`${atPlaceholderId} AND ${summaryDiffers}`)
     .prepare(),
 );
 
@@ -92,14 +100,20 @@ export function summaryColumns(summary: StoredSummary) {
   };
 }
 
-/** Keeps `summary` on the row of the folder at `folderId`. */
+/** Keeps `summary` on the row of the folder at `folderId`, stamping `changeNumber` only if it differs. */
 export function storeSummary(
   db: CatalogDatabase,
   library: number,
   folderId: string,
   summary: StoredSummary,
+  changeNumber = 0,
 ): void {
-  storeQuery(db).run({ ...summaryColumns(summary), ...placeOf(folderId), library });
+  storeQuery(db).run({
+    ...summaryColumns(summary),
+    ...placeOf(folderId),
+    changeNumber,
+    library,
+  });
 }
 
 /**

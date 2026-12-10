@@ -16,7 +16,11 @@ import { expect, onTestFinished, test, vi } from 'vitest';
  * `release` is: as a view of a million entries keeps the thread that makes it busy.
  */
 function openReader() {
-  const connections = { index: openDatabase(), ratings: openRatingsToWrite(':memory:') };
+  const connections = {
+    index: openDatabase(),
+    kind: 'shared' as const,
+    ratings: openRatingsToWrite(':memory:'),
+  };
   onTestFinished(() => connections.ratings.close());
   const library = registerLibrary(catalogDatabase(connections.index), '/library');
   const sources = viewSources(connections, '/library', library);

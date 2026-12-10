@@ -1,31 +1,20 @@
-import type { CatalogDatabase } from '#database/catalog-database';
+import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { indexedFolders } from '#database/photo-index/schema';
 import { pathRangeInside } from '#repositories/queries/entry-ids';
-import { matchAll } from '#repositories/queries/sql-helpers';
+import { excluded, matchAll } from '#repositories/queries/sql-helpers';
 import { eq, gte, lt, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 
-// A file's inode is its number on its disk, which a rename or move keeps.
-
-/**
- * A folder's own times and inode, which move as an entry comes into it, leaves it or is renamed in
- * it, so a folder whose folder times are as a read stored them holds what that read found, but for
- * files rewritten in place. The change time moves too as a tool sets the folder's times back.
- */
+/** A folder's own times and inode, which move as entries come into or leave it. */
 export interface FolderTimes {
   modifiedMs: number;
   changedMs: number;
   inode: string;
 }
 
-/**
- * What the catalog keeps of the last read of a folder that got to the end with nothing failing,
- * which a walk compares the folder against.
- */
+/** What the catalog keeps of the last full read of a folder, which a walk compares against. */
 export interface LastFolderRead {
   folderId: string;
-  /** How the folder was as that read began; `null` if there was no such read. */
   times: FolderTimes | null;
-  /** When that read began; `null` if there was no such read. */
   readMs: number | null;
 }
 
@@ -38,10 +27,23 @@ export interface LastFolderReadRow {
   readMs: number | null;
 }
 
+/** An `indexed_folders` membership row as synced from host to client during catch-up. */
+export interface SyncIndexedFolderRow {
+  directoryId: string;
+  changeNumber: number;
+}
+
+const indexedColumns = {
+  changedMs: indexedFolders.changedMs,
+  directoryId: indexedFolders.directoryId,
+  inode: indexedFolders.inode,
+  modifiedMs: indexedFolders.modifiedMs,
+  readMs: indexedFolders.readMs,
+};
+
 /** A row of the folder's kept times and read time as a `LastFolderRead`. */
 export function lastFolderReadOf(row: LastFolderReadRow): LastFolderRead {
   const { changedMs, folderId, inode, modifiedMs, readMs } = row;
-  // Kept or forgotten together, so one missing is all missing.
   const times =
     changedMs === null || inode === null || modifiedMs === null
       ? null
@@ -49,14 +51,16 @@ export function lastFolderReadOf(row: LastFolderReadRow): LastFolderRead {
   return { folderId, readMs, times };
 }
 
-/**
- * Notes that `directoryId` was read to the end, so its rows are all it holds. Returns whether it
- * was not noted already.
- */
-export function markIndexed(db: CatalogDatabase, library: number, directoryId: string): boolean {
+/** Notes that `directoryId` was read to the end. Returns whether it was not noted already. */
+export function markIndexed(
+  db: CatalogDatabase,
+  library: number,
+  directoryId: string,
+  changeNumber = 0,
+): boolean {
   const added = db
     .insert(indexedFolders)
-    .values({ directoryId, library })
+    .values({ changeNumber, directoryId, library })
     .onConflictDoNothing()
     .returning({ directoryId: indexedFolders.directoryId })
     .all();
@@ -75,21 +79,13 @@ export function isIndexed(db: CatalogDatabase, library: number, directoryId: str
   return row !== undefined;
 }
 
-/**
- * Whether the folder at `folderId`, an ID the query works out, was read to the end, so a query
- * can say it for each folder it reads. Asking once per folder instead took 9 ms for a folder of
- * 1,441 subfolders. The table is `WITHOUT ROWID`, kept in the order of its key, which SQLite
- * names `sqlite_autoindex_indexed_folders_1`, so the search goes straight to the folder's row.
- */
+/** Whether `folderId` was read to the end, via the primary-key B-tree (`WITHOUT ROWID`). */
 export function wasReadToEnd(library: number, folderId: SQLWrapper): SQL {
   return sql`EXISTS (SELECT 1 FROM ${indexedFolders} INDEXED BY sqlite_autoindex_indexed_folders_1
     WHERE ${indexedFolders.library} = ${library} AND ${indexedFolders.directoryId} = ${folderId})`;
 }
 
-/**
- * Keeps `times` as how `directoryId` was when last read to the end with nothing failing, or
- * forgets it with `null`. Only a folder noted as read has one.
- */
+/** Keeps `times` for `directoryId` (or forgets them with `null`), never stamping `change_number`. */
 export function keepFolderTimes(
   db: CatalogDatabase,
   library: number,
@@ -104,18 +100,13 @@ export function keepFolderTimes(
       matchAll(
         eq(indexedFolders.library, library),
         eq(indexedFolders.directoryId, directoryId),
-        // Left as it is if it holds `times` already, so the write changes no row, which views
-        // would be made again for.
         sql`${kept} IS NOT (${modifiedMs}, ${changedMs}, ${inode})`,
       ),
     )
     .run();
 }
 
-/**
- * Notes that the read of `directoryId` that began at `at` got to the end with nothing failing,
- * as its folder times say. A failed read leaves it, as the folder was still read in full then.
- */
+/** Notes when the last clean read of `directoryId` began, never stamping `change_number`. */
 export function markRead(db: CatalogDatabase, library: number, directoryId: string, at: number) {
   db.update(indexedFolders)
     .set({ readMs: at })
@@ -132,24 +123,18 @@ export function lastFolderRead(
   directoryId: string,
 ): LastFolderRead {
   const [row] = db
-    .select({
-      changedMs: indexedFolders.changedMs,
-      inode: indexedFolders.inode,
-      modifiedMs: indexedFolders.modifiedMs,
-      readMs: indexedFolders.readMs,
-    })
+    .select(indexedColumns)
     .from(indexedFolders)
     .where(
       matchAll(eq(indexedFolders.library, library), eq(indexedFolders.directoryId, directoryId)),
     )
     .all();
   return lastFolderReadOf({
-    changedMs: null,
-    inode: null,
-    modifiedMs: null,
-    readMs: null,
-    ...row,
+    changedMs: row?.changedMs ?? null,
     folderId: directoryId,
+    inode: row?.inode ?? null,
+    modifiedMs: row?.modifiedMs ?? null,
+    readMs: row?.readMs ?? null,
   });
 }
 
@@ -164,7 +149,7 @@ export function unmarkIndexedInside(
   db.delete(indexedFolders)
     .where(matchAll(inLibrary, eq(indexedFolders.directoryId, directoryId)))
     .run();
-  // A separate query, as SQLite would scan every row rather than search for either of two.
+  // Separate range query so SQLite searches the index instead of scanning.
   db.delete(indexedFolders)
     .where(
       matchAll(
@@ -176,32 +161,137 @@ export function unmarkIndexedInside(
     .run();
 }
 
-/**
- * Moves what is noted of `from`, and every folder inside it, to `to`, as it was renamed or moved.
- */
-export function moveIndexed(db: CatalogDatabase, library: number, from: string, to: string): void {
+/** Moves indexed marks of `from` and its descendants to `to`, firing tombstones for old paths. */
+export function moveIndexed(
+  db: CatalogDatabase,
+  library: number,
+  from: string,
+  to: string,
+  changeNumber = 0,
+): void {
   const { start, end } = pathRangeInside(from);
   const inLibrary = eq(indexedFolders.library, library);
-  const moved = {
-    directoryId: sql`${to} || substr(${indexedFolders.directoryId}, length(${from}) + 1)`,
-  };
-  db.update(indexedFolders)
-    .set(moved)
-    .where(matchAll(inLibrary, eq(indexedFolders.directoryId, from)))
-    .run();
-  db.update(indexedFolders)
-    .set(moved)
-    .where(
+  const selectWhere = (condition: SQL) =>
+    db.select(indexedColumns).from(indexedFolders).where(condition).all();
+  const rows = [
+    ...selectWhere(matchAll(inLibrary, eq(indexedFolders.directoryId, from))),
+    ...selectWhere(
       matchAll(
         inLibrary,
         gte(indexedFolders.directoryId, start),
         lt(indexedFolders.directoryId, end),
       ),
-    )
-    .run();
+    ),
+  ];
+  if (rows.length === 0) {
+    return;
+  }
+  unmarkIndexedInside(db, library, from);
+  for (const row of rows) {
+    db.insert(indexedFolders)
+      .values({
+        changeNumber,
+        changedMs: row.changedMs,
+        directoryId: `${to}${row.directoryId.slice(from.length)}`,
+        inode: row.inode,
+        library,
+        modifiedMs: row.modifiedMs,
+        readMs: row.readMs,
+      })
+      .onConflictDoUpdate({
+        set: {
+          changeNumber: excluded(indexedFolders.changeNumber),
+          changedMs: excluded(indexedFolders.changedMs),
+          inode: excluded(indexedFolders.inode),
+          modifiedMs: excluded(indexedFolders.modifiedMs),
+          readMs: excluded(indexedFolders.readMs),
+        },
+        target: [indexedFolders.library, indexedFolders.directoryId],
+      })
+      .run();
+  }
 }
 
 /** Forgets which folders of `library` were read to the end. */
 export function deleteIndexedFoldersOfLibrary(db: CatalogDatabase, library: number): void {
   db.delete(indexedFolders).where(eq(indexedFolders.library, library)).run();
+}
+
+/** Reads up to `limit` indexed folders changed in `(sinceChangeNumber, upToChangeNumber]`. */
+export function changedIndexedFoldersSince(
+  db: CatalogDatabase,
+  library: number,
+  options: {
+    sinceChangeNumber: number;
+    upToChangeNumber: number;
+    after?: { changeNumber: number; directoryId: string };
+    limit: number;
+  },
+): SyncIndexedFolderRow[] {
+  const { after, limit, sinceChangeNumber, upToChangeNumber } = options;
+  const lower = after
+    ? sql`(${indexedFolders.changeNumber}, ${indexedFolders.directoryId}) > (${after.changeNumber}, ${after.directoryId})`
+    : sql`${indexedFolders.changeNumber} > ${sinceChangeNumber}`;
+  return db.all<SyncIndexedFolderRow>(sql`
+    SELECT ${indexedFolders.directoryId} AS directoryId,
+      ${indexedFolders.changeNumber} AS changeNumber
+    FROM ${indexedFolders} INDEXED BY indexed_folders_change
+    WHERE ${indexedFolders.library} = ${library}
+      AND ${lower}
+      AND ${indexedFolders.changeNumber} <= ${upToChangeNumber}
+    ORDER BY ${indexedFolders.changeNumber}, ${indexedFolders.directoryId}
+    LIMIT ${limit}`);
+}
+
+const upsertSyncedIndexedQuery = preparedOnce((db) =>
+  db
+    .insert(indexedFolders)
+    .values({
+      changeNumber: sql.placeholder('changeNumber'),
+      directoryId: sql.placeholder('directoryId'),
+      library: sql.placeholder('library'),
+    })
+    .onConflictDoUpdate({
+      set: { changeNumber: excluded(indexedFolders.changeNumber) },
+      target: [indexedFolders.library, indexedFolders.directoryId],
+    })
+    .prepare(),
+);
+
+/** Writes a synced indexed-folder mark during client catch-up. */
+export function upsertSyncedIndexedFolder(
+  db: CatalogDatabase,
+  library: number,
+  row: SyncIndexedFolderRow,
+): void {
+  upsertSyncedIndexedQuery(db).run({
+    changeNumber: row.changeNumber,
+    directoryId: row.directoryId,
+    library,
+  });
+}
+
+const byIndexedBeforeChange = matchAll(
+  eq(indexedFolders.library, sql.placeholder('library')),
+  eq(indexedFolders.directoryId, sql.placeholder('directoryId')),
+  sql`${indexedFolders.changeNumber} < ${sql.placeholder('beforeChangeNumber')}`,
+);
+
+const deleteSyncedIndexedQuery = preparedOnce((db) =>
+  db.delete(indexedFolders).where(byIndexedBeforeChange).prepare(),
+);
+
+/** Deletes an indexed-folder mark during client catch-up if older than `tombstoneChangeNumber`. */
+export function deleteSyncedIndexedFolder(
+  db: CatalogDatabase,
+  library: number,
+  directoryId: string,
+  tombstoneChangeNumber: number,
+): boolean {
+  const { changes } = deleteSyncedIndexedQuery(db).run({
+    beforeChangeNumber: tombstoneChangeNumber,
+    directoryId,
+    library,
+  });
+  return Number(changes) > 0;
 }

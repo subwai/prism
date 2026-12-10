@@ -50,6 +50,8 @@ interface TouchedFolders {
   rewritten: ReadonlySet<number>;
   /** Folders newly read to the end. */
   read: ReadonlySet<string>;
+  /** Change number stamped on any folder tile whose summary actually changed. */
+  changeNumber?: number;
 }
 
 /**
@@ -70,7 +72,7 @@ interface TouchedFolders {
 export function refreshSummaries(
   db: CatalogDatabase,
   library: number,
-  { folderIds, read, rewritten }: TouchedFolders,
+  { changeNumber = 0, folderIds, read, rewritten }: TouchedFolders,
 ): string[] {
   const byDepth = new Map<number, Set<string>>();
   function add(id: string) {
@@ -102,7 +104,7 @@ export function refreshSummaries(
       if (!changed(folderId, row.summary, now)) {
         continue;
       }
-      storeSummary(db, library, folderId, now);
+      storeSummary(db, library, folderId, now, changeNumber);
       changedTiles.push(folderId);
       if (showsRewrittenFile(now) || !sameCovers(row.summary?.covers, now.covers)) {
         add(row.parentId);
@@ -114,7 +116,7 @@ export function refreshSummaries(
   if (byDepth.has(0)) {
     const now = summaryNow(db, library, '.');
     if (changed('.', librarySummary(db, library), now)) {
-      storeLibrarySummary(db, library, now);
+      storeLibrarySummary(db, library, now, changeNumber);
       changedTiles.push('.');
     }
   }

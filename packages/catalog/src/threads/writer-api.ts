@@ -1,6 +1,11 @@
+import type { CatalogMeta } from '#repositories/catalog-meta';
 import type { UnreadPhoto } from '#repositories/entries/details';
 import type { LastFolderRead } from '#repositories/indexed-folders';
+import type { CatchUpApplyResult } from '#services/catch-up/apply-changes';
+import type { PruneRemovedRowsResult } from '#services/catch-up/prune-tombstones';
+import type { CatchUpPage } from '#services/catch-up/types';
 import type { PhotoFile } from '#services/details/reusable-details';
+import type { BuildSnapshotOptions, SnapshotMetadata } from '#services/snapshots/build-snapshot';
 import type { ViewOrder } from '#services/views/catalog-views';
 import type { FolderBeforeRead } from '#services/walks/walk-reads';
 import type { CatalogWrite } from '#services/writes/write-catalog';
@@ -13,6 +18,17 @@ export interface CatalogWriterAPI {
   /** The library's number in the catalog. The reader needs it to start. */
   library: () => number;
   write: (writes: CatalogWrite[]) => void;
+  /**
+   * Applies host catch-up pages in 4096-row transactions with triggers suppressed, rebuilding
+   * `tree_listings` once and deferring view rebuilds until the whole catch-up finishes.
+   */
+  applyCatchUpPages: (pages: CatchUpPage[]) => CatchUpApplyResult;
+  /** Prunes `removed_rows` tombstones older than 90 days and raises `minRetainedChangeNumber`. */
+  pruneRemovedRows: (nowMs?: number) => PruneRemovedRowsResult;
+  /** Rotates `catalog_meta.epoch`, forcing clients to fetch a fresh snapshot. */
+  rotateEpoch: () => CatalogMeta;
+  /** Builds a zstd-compressed catalog snapshot via `VACUUM INTO`. */
+  buildSnapshot: (options: BuildSnapshotOptions) => Promise<SnapshotMetadata>;
   /**
    * Starts forgetting every photo's details, a batch at a time, so each is read again. One
    * already under way starts over.

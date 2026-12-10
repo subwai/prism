@@ -1,4 +1,4 @@
-import { type CatalogFiles, inMemory } from '#database/connections';
+import { type CatalogStore, inMemory, isReadOnly } from '#database/connections';
 import { type CatalogWrite, sizeOf } from '#services/writes/write-catalog';
 import type { TreeChanges } from '#services/writes/write-result';
 import type { CatalogActivity } from '#threads/busy-change';
@@ -26,15 +26,19 @@ const events = debug('catalog:events');
 /** Everything a host may answer, as one host answers both a reader's calls and a writer's. */
 type HostAPI = CatalogReaderAPI & CatalogWriterAPI;
 
+/** Options for opening a `Catalog` client and its background threads. */
+export interface CatalogOptions {
+  /** Whether to run the `views` thread; set to `false` on Prism Host. Defaults to `true`. */
+  views?: boolean;
+}
+
 /**
- * The library's catalog, used from the worker's own thread. Writes queue up and go to the writer
- * together. The writer also answers the indexer's and details reader's reads, after the writes sent
- * before them. The reader has a connection of its own. It answers the window's reads, so they
- * never wait for a write, and it keeps the open views. A read sees every write that has already
- * been answered; to read a write that is only queued, wait for `committed` first. A catalog kept
- * in memory has one connection, which its reader and writer share on one thread.
+ * The library's catalog, used from the worker's own thread. Writes batch to the writer, while
+ * reads go to the reader without waiting for writes.
  */
 export class Catalog {
+  /** Whether this catalog is open read-only (such as a host catalog from a newer build). */
+  readonly isReadOnly: boolean;
   private readonly writer: WorkerClient<HostAPI>;
   private readonly reader: WorkerClient<HostAPI>;
   private readonly channels: Channel[];
@@ -44,22 +48,19 @@ export class Catalog {
   private readonly forgottenListeners = new Listeners();
   private queued: CatalogWrite[] = [];
   private queuedSize = 0;
-  /** What the catalog is busy with: writes not yet answered, and what the writer last told. */
   private readonly busy = new CatalogActivityState();
-  /** Sends the queued writes a moment after the first of them. */
   private readonly delayedFlush = new DelayedCall(() => this.flush(), FLUSH_MS);
   private closed = false;
-  /** How many writes have been queued, each numbered in turn, which `committed` waits for. */
   private sequence = 0;
-  /** The number of the last write sent to the writer. */
   private sent = 0;
-  /** The number of the last write the writer answered, whose caller and the reader can see it. */
   private readonly answered = new RisingCount();
 
   /** Opens the catalog of the library at `root`, kept in `files`, whose hosts `connect` starts. */
-  constructor(files: CatalogFiles, root: string, connect: Connect) {
+  constructor(files: CatalogStore, root: string, connect: Connect, options: CatalogOptions = {}) {
+    this.isReadOnly = isReadOnly(files);
+    const views = options.views ?? true;
     if (inMemory(files)) {
-      const channel = connect({ files, role: 'all', root }, (message) =>
+      const channel = connect({ files, role: 'all', root, views }, (message) =>
         this.receive(this.writer, message),
       );
       this.writer = new WorkerClient<HostAPI>((request) => channel.post(request), calls);
@@ -78,7 +79,7 @@ export class Catalog {
         (library) =>
           this.closed
             ? null
-            : connect({ files, library, role: 'reader', root }, (message) =>
+            : connect({ files, library, role: 'reader', root, views }, (message) =>
                 this.receive(this.reader, message),
               ),
         (error: unknown) => {
@@ -94,13 +95,16 @@ export class Catalog {
   }
 
   /** Opens catalogs whose hosts run on threads of their own, which run the script `entry`. */
-  static threaded(entry: string): (files: CatalogFiles, root: string) => Catalog {
-    return (files, root) => new Catalog(files, root, threadHost(entry));
+  static threaded(
+    entry: string,
+    options?: CatalogOptions,
+  ): (files: CatalogStore, root: string) => Catalog {
+    return (files, root) => new Catalog(files, root, threadHost(entry), options);
   }
 
   /** The same catalog on this thread, answering each call after the current task. */
-  static inProcess(files: CatalogFiles, root: string): Catalog {
-    return new Catalog(files, root, inProcessHost);
+  static inProcess(files: CatalogStore, root: string, options?: CatalogOptions): Catalog {
+    return new Catalog(files, root, inProcessHost, options);
   }
 
   /** Sends a host's event to `handleEvent`, and an answer to a call back to `client`. */
@@ -259,27 +263,19 @@ export class Catalog {
     return this.answered.reached(upTo);
   }
 
-  /**
-   * Calls the catalog. A read for the window goes to the reader at once, and sees the writes
-   * whose callers have heard back. Anything else goes to the writer with the writes queued
-   * before it, and sees them.
-   */
+  /** Calls the catalog: reader methods go to the reader, everything else flushes to the writer. */
   call<Method extends keyof CatalogAPI & string>(
     method: Method,
     ...args: Parameters<CatalogAPI[Method]>
-  ): Promise<ReturnType<CatalogAPI[Method]>> {
+  ): Promise<Awaited<ReturnType<CatalogAPI[Method]>>> {
     if (READER_METHODS.has(method)) {
-      return this.reader.call(method, ...args) as Promise<ReturnType<CatalogAPI[Method]>>;
+      return this.reader.call(method, ...args) as Promise<Awaited<ReturnType<CatalogAPI[Method]>>>;
     }
     this.flush();
-    return this.writer.call(method, ...args) as Promise<ReturnType<CatalogAPI[Method]>>;
+    return this.writer.call(method, ...args) as Promise<Awaited<ReturnType<CatalogAPI[Method]>>>;
   }
 
-  /**
-   * Every folder of the library, as the text of a `SerializedTreeListing`. The reader returns the
-   * stored listing at once. Without one, the writer builds it: that takes seconds from a cold disk,
-   * and the reader answers the window's reads one at a time, so they would wait behind it.
-   */
+  /** Every folder of the library as `SerializedTreeListing` text, building on the writer if absent. */
   async listWholeTree(): Promise<string> {
     return (await this.call('storedTreeListing')) ?? this.call('listWholeTree');
   }

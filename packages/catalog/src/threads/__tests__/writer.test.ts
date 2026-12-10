@@ -18,7 +18,11 @@ function openWriter() {
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  const connections = { index: openDatabase(), ratings: openRatingsToWrite(':memory:') };
+  const connections = {
+    index: openDatabase(),
+    kind: 'shared' as const,
+    ratings: openRatingsToWrite(':memory:'),
+  };
   onTestFinished(() => connections.ratings.close());
   const writer = new CatalogWriter(connections, '/library', () => null);
   onTestFinished(() => writer.close());
@@ -89,7 +93,9 @@ async function openWriterOnFile() {
   const open = () => {
     const index = openIndexToWrite(file);
     const events: WriterEvent[] = [];
-    const writer = new CatalogWriter({ index, ratings }, '/library', (event) => events.push(event));
+    const writer = new CatalogWriter({ index, kind: 'shared', ratings }, '/library', (event) =>
+      events.push(event),
+    );
     const close = () => {
       writer.close();
       if (index.isOpen) {

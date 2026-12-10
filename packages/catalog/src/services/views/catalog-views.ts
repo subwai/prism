@@ -3,7 +3,11 @@ import type { CatalogConnections } from '#database/connections';
 import { entryNumberOf } from '#repositories/entries/entries';
 import { entriesInOrder } from '#repositories/entries/photo-entries';
 import type { Scope } from '#repositories/queries/scope';
-import { type StoredRatings, withStoredRatings } from '#services/ratings/stored-ratings';
+import {
+  type StoredRatings,
+  storedRatingsOf,
+  withStoredRatings,
+} from '#services/ratings/stored-ratings';
 import { listViewTrashFiles, planViewTrash } from '#services/trash/view-trash';
 import { withSummaries } from '#services/tree/read-summaries';
 import { type ViewFile, viewFiles } from '#services/views/view-files';
@@ -83,7 +87,7 @@ export function viewSources(
   return {
     db: catalogDatabase(connections.index),
     library,
-    stored: { db: catalogDatabase(connections.ratings), root },
+    stored: storedRatingsOf(connections, root, library),
   };
 }
 

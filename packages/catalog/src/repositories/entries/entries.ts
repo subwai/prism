@@ -75,6 +75,14 @@ export function removeEntry(db: CatalogDatabase, library: number, id: string): b
   return removed?.kind === KIND_CODES.directory;
 }
 
+/** Target destination for moving an entry inside `moveEntry`. */
+export interface MoveEntryTarget {
+  from: string;
+  parent: number;
+  name: string;
+  changeNumber?: number;
+}
+
 /**
  * Moves the entry at `from` into the folder numbered `parent` as `name`, as it was renamed or
  * moved. Its row keeps its number, so its details, tags and covers stay with it. Returns its
@@ -83,13 +91,18 @@ export function removeEntry(db: CatalogDatabase, library: number, id: string): b
 export function moveEntry(
   db: CatalogDatabase,
   library: number,
-  from: string,
-  parent: number,
-  name: string,
+  { changeNumber = 0, from, name, parent }: MoveEntryTarget,
 ): { entry: number; kind: number } | undefined {
   const [moved] = db
     .update(entries)
-    .set({ name, nameFold: nameFold(name), nameKey: nameKey(name), parent })
+    .set({
+      changeNumber,
+      detailsOnly: 0,
+      name,
+      nameFold: nameFold(name),
+      nameKey: nameKey(name),
+      parent,
+    })
     .where(atId(library, from))
     .returning({ entry: entries.entry, kind: entries.kind })
     .all();

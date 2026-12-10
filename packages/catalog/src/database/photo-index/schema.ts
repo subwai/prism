@@ -59,6 +59,8 @@ export const libraries = sqliteTable('libraries', {
    * library closed during is taken up again from here by the next launch's check.
    */
   fullReadStartedMs: integer('full_read_started_ms'),
+  /** The catalog change number when the library's root tile last changed. */
+  changeNumber: integer('change_number').notNull().default(0),
 });
 
 /**
@@ -126,6 +128,13 @@ export const entries = sqliteTable(
     viewCount: integer('view_count'),
     /** The share of votes that were likes, from 0 to 100. */
     approvalPercent: real('approval_percent'),
+    /** The catalog change number when this row was last added or changed. */
+    changeNumber: integer('change_number').notNull().default(0),
+    /**
+     * 1 if the last change stamped on this row updated only photo details (such as EXIF, tags or
+     * site counts), 0 if its file or folder tile changed.
+     */
+    detailsOnly: integer('details_only').notNull().default(0),
   },
   (table) => [
     uniqueIndex('entries_name').on(table.parent, table.name),
@@ -179,6 +188,8 @@ export const entries = sqliteTable(
     index('entries_folders_with_covers')
       .on(table.parent, table.nameKey)
       .where(sql`${table.kind} = 0 AND ${table.covers} IS NOT NULL AND ${table.covers} <> '[]'`),
+    // Entries that changed after a client's last catch-up, paged in order of change number.
+    index('entries_change').on(table.library, table.changeNumber, table.entry),
   ],
 );
 
@@ -199,11 +210,14 @@ export const folders = sqliteTable(
     key: text('key').notNull(),
     /** The folder's own row in `entries`, if it has one. */
     entry: integer('entry'),
+    /** The catalog change number when this folder row was last added or changed. */
+    changeNumber: integer('change_number').notNull().default(0),
   },
   (table) => [
     uniqueIndex('folders_path').on(table.library, table.path),
     index('folders_key').on(table.library, table.key),
     index('folders_entry').on(table.entry),
+    index('folders_change').on(table.library, table.changeNumber, table.folder),
   ],
 );
 
@@ -214,10 +228,13 @@ export const entryTags = sqliteTable(
     library: integer('library').notNull(),
     tag: text('tag').notNull(),
     entry: integer('entry').notNull(),
+    /** The catalog change number when this tag was added. */
+    changeNumber: integer('change_number').notNull().default(0),
   },
   (table) => [
     primaryKey({ columns: [table.library, table.tag, table.entry] }),
     index('entry_tags_entry').on(table.entry),
+    index('entry_tags_change').on(table.library, table.changeNumber, table.entry, table.tag),
   ],
 );
 
@@ -240,8 +257,13 @@ export const indexedFolders = sqliteTable(
      * was.
      */
     readMs: integer('read_ms'),
+    /** The catalog change number when this folder was first marked read or moved. */
+    changeNumber: integer('change_number').notNull().default(0),
   },
-  (table) => [primaryKey({ columns: [table.library, table.directoryId] })],
+  (table) => [
+    primaryKey({ columns: [table.library, table.directoryId] }),
+    index('indexed_folders_change').on(table.library, table.changeNumber, table.directoryId),
+  ],
 );
 
 /**
@@ -267,3 +289,5 @@ export const forgetProgress = sqliteTable('forget_progress', {
   /** The last entry number whose details were forgotten. */
   doneThrough: integer('done_through').notNull(),
 });
+
+export { catalogMeta, folderRatings, removedRows } from './sync-schema.js';

@@ -1,5 +1,5 @@
 import {
-  type CatalogFiles,
+  type CatalogStore,
   closeConnections,
   readerConnections,
   writerConnections,
@@ -40,14 +40,14 @@ export type HostMessage = WorkerResponse | { kind: 'event'; event: HostEvent };
 /**
  * What a thread hosts of the catalog of the library at `root`, kept in `files`: its writer, its
  * reader, which starts once the writer knows the library's number, the maker of the reader's
- * views' orders, which the reader starts, or all of them, sharing their connections, for files
- * kept in memory, which only one connection reaches.
+ * views' orders, which the reader starts (unless `views` is `false`, as on Prism Host), or all of
+ * them, sharing their connections, for files kept in memory, which only one connection reaches.
  */
-export type HostRole = { files: CatalogFiles; root: string } & (
+export type HostRole = { files: CatalogStore; root: string } & (
   | { role: 'writer' }
-  | { role: 'reader'; library: number }
+  | { role: 'reader'; library: number; views?: boolean }
   | { role: 'views'; library: number }
-  | { role: 'all' }
+  | { role: 'all'; views?: boolean }
 );
 
 /** A host of the catalog, as its thread runs it. */
@@ -57,11 +57,14 @@ export interface CatalogHost {
 }
 
 /**
- * Runs the writer, the reader and the view sorting on one thread, with one set of connections.
- * Because they share a thread, the reader always learns of a write before any later message
- * arrives.
+ * Runs the writer, the reader and (unless `views` is `false`) the view sorting on one thread,
+ * with one set of connections. Because they share a thread, the reader always learns of a write
+ * before any later message arrives.
  */
-function hostAll({ files, root }: HostRole, emit: (event: HostEvent) => void): CatalogHost {
+function hostAll(
+  { files, root, views: enableViews = true }: Extract<HostRole, { role: 'all' }>,
+  emit: (event: HostEvent) => void,
+): CatalogHost {
   const connections = writerConnections(files);
   // The reader needs the library's number, which the writer registers, so it comes second.
   const after: { reader?: CatalogReader } = {};
@@ -76,7 +79,7 @@ function hostAll({ files, root }: HostRole, emit: (event: HostEvent) => void): C
     }
   });
   const library = writer.library();
-  const orders = new ViewOrders(viewSources(connections, root, library));
+  const orders = enableViews ? new ViewOrders(viewSources(connections, root, library)) : null;
   const reader = new CatalogReader(
     connections,
     root,
@@ -88,11 +91,13 @@ function hostAll({ files, root }: HostRole, emit: (event: HostEvent) => void): C
         emit(event);
       }
     },
-    {
-      facets: (spec) => Promise.resolve(orders.facets(spec)),
-      make: (spec, generation) => Promise.resolve(orders.make(spec, generation)),
-      unread: (spec) => Promise.resolve(orders.unread(spec)),
-    },
+    orders
+      ? {
+          facets: (spec) => Promise.resolve(orders.facets(spec)),
+          make: (spec, generation) => Promise.resolve(orders.make(spec, generation)),
+          unread: (spec) => Promise.resolve(orders.unread(spec)),
+        }
+      : null,
   );
   after.reader = reader;
   return {
@@ -107,15 +112,27 @@ function hostAll({ files, root }: HostRole, emit: (event: HostEvent) => void): C
 }
 
 /**
- * The reader, which has the views' orders made on a host of their own, which `connect` starts,
- * so its thread answers the window while a large view is made.
+ * The reader, which has the views' orders made on a host of their own, which `connect` starts
+ * unless `views` is `false` (as on Prism Host), so its thread answers the window while a large
+ * view is made.
  */
 function hostReader(
-  { files, library, root }: Extract<HostRole, { role: 'reader' }>,
+  { files, library, root, views: enableViews = true }: Extract<HostRole, { role: 'reader' }>,
   emit: (event: HostEvent) => void,
   connect: Connect,
 ): CatalogHost {
   const connections = readerConnections(files);
+  if (!enableViews) {
+    const reader = new CatalogReader(connections, root, library, emit, null);
+    return {
+      close() {
+        reader.close();
+        closeConnections(connections);
+        return Promise.resolve();
+      },
+      serve: (request) => serve(reader, request),
+    };
+  }
   // The client posts on the channel, which answers through the client.
   const opened: { views?: Channel } = {};
   const orders = new WorkerClient<ViewOrdersAPI>((request) => opened.views?.post(request));

@@ -1,5 +1,6 @@
 import { type CatalogDatabase, catalogDatabase } from '#database/catalog-database';
 import type { CatalogConnections } from '#database/connections';
+import { type CatalogMeta, readCatalogMeta } from '#repositories/catalog-meta';
 import { catalogEntriesAt, type CatalogEntry } from '#repositories/entries/entries';
 import { subfoldersOf } from '#repositories/entries/folder-contents';
 import type { StoredSummary } from '#repositories/entries/folder-summaries';
@@ -7,18 +8,24 @@ import { entryAt } from '#repositories/entries/photo-entries';
 import { isIndexed } from '#repositories/indexed-folders';
 import { type FullReads, fullReads } from '#repositories/libraries';
 import { isWholeLibrary } from '#repositories/queries/scope';
-import { type StoredRatings, withStoredRatings } from '#services/ratings/stored-ratings';
+import { type ReadChangesOptions, readChangesSince } from '#services/catch-up/read-changes';
+import { recommendCatchUp, type RecommendCatchUpOptions } from '#services/catch-up/recommend';
+import type { CatchUpPageResult, CatchUpRecommendation } from '#services/catch-up/types';
+import {
+  type StoredRatings,
+  storedRatingsOf,
+  withStoredRatings,
+} from '#services/ratings/stored-ratings';
 import { tileOf } from '#services/tree/read-summaries';
 import { listFoldersById, listSubfolders, storedTreeListing } from '#services/tree/tree-listing';
 import {
   CatalogViews,
   type ViewFileRange,
-  type ViewOrder,
   viewSources,
   type ViewVersion,
 } from '#services/views/catalog-views';
 import { ViewQueue, type ViewThread } from '#services/views/view-queue';
-import type { BusyChange } from '#threads/busy-change';
+import type { CatalogReaderAPI, ReaderEvent } from '#threads/reader-api';
 import type {
   PhotoEntry,
   SerializedTreeListing,
@@ -29,94 +36,13 @@ import type {
   ViewSpec,
 } from '@prism/shared';
 
-/** What the catalog's reader answers. */
-export interface CatalogReaderAPI {
-  /** The entry at `entryId`, with its rating, or `null` if the catalog has none. */
-  entryAt: (entryId: string) => PhotoEntry | null;
-  /** Whether the catalog has read `directoryId` to the end. */
-  isIndexed: (directoryId: string) => boolean;
-  /** The walks that read every folder of the library in full; see `FullReads`. */
-  fullReads: () => FullReads;
-  /** The folders directly inside each of `directoryIds`, in turn, by name. */
-  subfolderIds: (directoryIds: string[]) => string[];
-  /** The tile of the folder `directoryId`, its covers by number; `null` if there is none. */
-  tile: (directoryId: string) => StoredSummary | null;
-  /** The folders inside each of `parentIds`; see `SerializedTreeListing`. */
-  listSubfolders: (parentIds: string[]) => SerializedTreeListing;
-  /** The folders at `folderIds`, as their tiles changed; see `SerializedTreeListing`. */
-  listFoldersById: (folderIds: string[]) => SerializedTreeListing;
-  /**
-   * Every folder of the library, as the text of a `SerializedTreeListing`, if kept ready-made; see
-   * `storedTreeListing`. Without one, the writer builds it (`listWholeTree`), so the window's reads
-   * never wait behind making it.
-   */
-  storedTreeListing: () => string | null;
-  catalogEntriesAt: (ids: string[]) => CatalogEntry[];
-  openView: (viewId: string, spec: ViewSpec) => Promise<ViewVersion>;
-  /** Makes a view again now if the catalog changed under it, as a read of it ends. */
-  refreshView: (viewId: string) => Promise<ViewVersion | null>;
-  viewRows: (viewId: string, version: number, start: number, count: number) => PhotoEntry[] | null;
-  viewIndexOf: (viewId: string, version: number, entryId: string) => number | null;
-  /**
-   * Entries of a view as their files were listed, with folders' covers; see `CatalogViews.files`.
-   */
-  viewFiles: (viewId: string, start: number, end: number, limit: number) => ViewFileRange | null;
-  /** Facets: what the view's scope (its folders) holds of each filter value, with counts. */
-  viewFacets: (viewId: string) => Promise<ViewFacets | null>;
-  /** What moving the view's entries to the Trash would move; see `CatalogViews.trashPlan`. */
-  viewTrashPlan: (viewId: string, version: number, choices: TrashChoices) => TrashPlan | null;
-  /** Every entry that plan would move, one by one; see `CatalogViews.trashFiles`. */
-  viewTrashFiles: (viewId: string, version: number, choices: TrashChoices) => TrashFileList | null;
-  closeView: (viewId: string) => void;
-  /**
-   * Hears that the writer committed a write, which views may have to show, whether it changed
-   * only photos' details, and how many of the library's photos still lack details after it,
-   * once the writer has counted them.
-   */
-  changed: (onlyDetails: boolean, unread: number | undefined) => void;
-}
+export { type CatalogReaderAPI, READER_METHODS, type ReaderEvent } from '#threads/reader-api';
 
-/** The methods the reader answers, which the catalog's client sends it rather than the writer. */
-export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAPI>([
-  'changed',
-  'closeView',
-  'entryAt',
-  'listSubfolders',
-  'listFoldersById',
-  'fullReads',
-  'isIndexed',
-  'storedTreeListing',
-  'catalogEntriesAt',
-  'openView',
-  'refreshView',
-  'subfolderIds',
-  'tile',
-  'viewFacets',
-  'viewFiles',
-  'viewIndexOf',
-  'viewRows',
-  'viewTrashFiles',
-  'viewTrashPlan',
-]);
+const VIEWS_DISABLED = 'Views are disabled on this catalog.';
 
 /**
- * What the reader says unasked: a view has a new version, or the views' orders changed, which
- * the writer's details queue follows.
- */
-export type ReaderEvent =
-  | { kind: 'view'; view: ViewVersion & { viewId: string } }
-  | { kind: 'orders'; orders: ViewOrder[] }
-  | BusyChange;
-
-/**
- * Reads the catalog of the library numbered `library` for the window.
- *
- * - It has a connection of its own, so the window's reads never wait for a write. They never wait
- *   for the indexer's and details reader's reads either, because the writer answers those.
- * - It keeps the open views. When it learns of a write, it has the views' `thread` build them
- *   again (see `ViewQueue`), so its reads never wait for a view being built.
- * - A read sees what the writer had committed when the read ran. The writer reports each write
- *   before it answers it, so a read always sees a write whose caller has had its answer.
+ * Reads the catalog of the library numbered `library` for the window (or for Prism Host's read
+ * endpoints when `thread` is `null` and views are disabled).
  *
  * Its public methods are what its thread answers, so everything else is private.
  */
@@ -126,12 +52,8 @@ export class CatalogReader implements CatalogReaderAPI {
   readonly #library: number;
   readonly #emit: (event: ReaderEvent) => void;
   readonly #views: CatalogViews;
-  readonly #queue: ViewQueue;
-  readonly #thread: ViewThread;
-  /**
-   * How many of the library's photos still lack details, as the writer told of its last write;
-   * until it tells of one after it has counted them, the views' thread counts them.
-   */
+  readonly #queue: ViewQueue | null;
+  readonly #thread: ViewThread | null;
   #libraryUnread: number | undefined;
 
   constructor(
@@ -139,44 +61,59 @@ export class CatalogReader implements CatalogReaderAPI {
     root: string,
     library: number,
     emit: (event: ReaderEvent) => void,
-    thread: ViewThread,
+    thread: ViewThread | null,
   ) {
     this.#db = catalogDatabase(connections.index);
-    this.#stored = { db: catalogDatabase(connections.ratings), root };
+    this.#stored = storedRatingsOf(connections, root, library);
     this.#library = library;
     this.#emit = emit;
     this.#views = new CatalogViews(viewSources(connections, root, library));
     this.#thread = thread;
-    this.#queue = new ViewQueue(
-      this.#views,
-      {
-        ...thread,
-        // The writer keeps the whole library's count, which counting again takes 30–650 ms.
-        unread: (spec) =>
-          isWholeLibrary(spec) && this.#libraryUnread !== undefined
-            ? Promise.resolve(this.#libraryUnread)
-            : thread.unread(spec),
-      },
-      (viewId, version) => {
-        this.#tellOrders();
-        this.#emit({ kind: 'view', view: { ...version, viewId } });
-      },
-      (busy) => this.#emit({ activity: 'rebuildingViews', busy, kind: 'busy' }),
-    );
+    this.#queue = thread
+      ? new ViewQueue(
+          this.#views,
+          {
+            ...thread,
+            // The writer keeps the whole library's count, which counting again takes 30–650 ms.
+            unread: (spec) =>
+              isWholeLibrary(spec) && this.#libraryUnread !== undefined
+                ? Promise.resolve(this.#libraryUnread)
+                : thread.unread(spec),
+          },
+          (viewId, version) => {
+            this.#tellOrders();
+            this.#emit({ kind: 'view', view: { ...version, viewId } });
+          },
+          (busy) => this.#emit({ activity: 'rebuildingViews', busy, kind: 'busy' }),
+        )
+      : null;
   }
 
-  /** Tells the writer's details queue of the views' orders as they are now. */
   #tellOrders() {
     this.#emit({ kind: 'orders', orders: this.#views.byUse() });
   }
 
-  changed(onlyDetails: boolean, unread: number | undefined): void {
-    this.#libraryUnread = unread;
-    this.#queue.changed(onlyDetails);
+  catalogMeta(): CatalogMeta | null {
+    return readCatalogMeta(this.#db);
   }
 
-  /** Closes every view, so nothing more is made. */
+  readChangesSince(options: ReadChangesOptions): CatchUpPageResult {
+    return readChangesSince(this.#db, this.#library, options);
+  }
+
+  recommendCatchUp(options: RecommendCatchUpOptions): CatchUpRecommendation {
+    return recommendCatchUp(this.#db, this.#library, options);
+  }
+
+  changed(onlyDetails: boolean, unread: number | undefined): void {
+    this.#libraryUnread = unread;
+    this.#queue?.changed(onlyDetails);
+  }
+
   close(): void {
+    if (!this.#queue) {
+      return;
+    }
     this.#queue.stop();
     for (const { viewId } of this.#views.byUse()) {
       this.#views.close(viewId);
@@ -186,7 +123,7 @@ export class CatalogReader implements CatalogReaderAPI {
 
   closeView(viewId: string): void {
     this.#views.close(viewId);
-    this.#queue.forget(viewId);
+    this.#queue?.forget(viewId);
     this.#tellOrders();
   }
 
@@ -220,9 +157,11 @@ export class CatalogReader implements CatalogReaderAPI {
   }
 
   async openView(viewId: string, spec: ViewSpec): Promise<ViewVersion> {
+    if (!this.#queue) {
+      throw new Error(VIEWS_DISABLED);
+    }
     this.#views.open(viewId, spec);
     const version = await this.#queue.want(viewId).catch((error: unknown) => {
-      // Never opened, so no one will close it.
       this.closeView(viewId);
       throw error;
     });
@@ -233,6 +172,9 @@ export class CatalogReader implements CatalogReaderAPI {
   }
 
   refreshView(viewId: string): Promise<ViewVersion | null> {
+    if (!this.#queue) {
+      return Promise.reject(new Error(VIEWS_DISABLED));
+    }
     return this.#queue.want(viewId);
   }
 
@@ -245,9 +187,11 @@ export class CatalogReader implements CatalogReaderAPI {
   }
 
   async viewFacets(viewId: string): Promise<ViewFacets | null> {
+    if (!this.#thread) {
+      throw new Error(VIEWS_DISABLED);
+    }
     const spec = this.#views.specOf(viewId);
     const fields = spec && (await this.#thread.facets(spec));
-    // As many still to read as the view's version says, which the window shows beside them.
     const version = this.#views.versionOf(viewId);
     return fields && version ? { fields, unread: version.unread } : null;
   }
@@ -270,7 +214,6 @@ export class CatalogReader implements CatalogReaderAPI {
 
   viewRows(viewId: string, version: number, start: number, count: number): PhotoEntry[] | null {
     const rows = this.#views.rows(viewId, version, start, count);
-    // The photos on screen are the ones the details queue reads first.
     this.#tellOrders();
     return rows;
   }

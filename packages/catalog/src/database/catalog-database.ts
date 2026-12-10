@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
-import type { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync, StatementSync } from 'node:sqlite';
 
 /**
  * A connection as the repositories query it. Every function in `repositories/` is one query,
@@ -9,9 +9,25 @@ import type { DatabaseSync } from 'node:sqlite';
  */
 export type CatalogDatabase = NodeSQLiteDatabase;
 
+const rawConnections = new WeakMap<CatalogDatabase, DatabaseSync>();
+
 /** A database's connection, as the repositories query it. */
 export function catalogDatabase(database: DatabaseSync): CatalogDatabase {
-  return drizzle({ client: database });
+  const db = drizzle({ client: database });
+  rawConnections.set(db, database);
+  return db;
+}
+
+/**
+ * Prepares a raw SQLite statement against the underlying `DatabaseSync` connection, for queries
+ * Drizzle's builder cannot express directly (such as `INSERT OR REPLACE` during catch-up).
+ */
+export function prepareStatement(db: CatalogDatabase, query: string): StatementSync {
+  const raw = rawConnections.get(db);
+  if (!raw) {
+    throw new Error('CatalogDatabase was not created through catalogDatabase().');
+  }
+  return raw.prepare(query);
 }
 
 /** Runs `write` in one transaction, which takes the write lock from the start. */

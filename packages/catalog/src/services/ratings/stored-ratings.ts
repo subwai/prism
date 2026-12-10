@@ -1,5 +1,14 @@
-import type { CatalogDatabase } from '#database/catalog-database';
+import { type CatalogDatabase, catalogDatabase, transaction } from '#database/catalog-database';
+import type { CatalogConnections } from '#database/connections';
+import { advanceChangeNumber, nextChangeNumber } from '#repositories/catalog-meta';
 import { findInScope } from '#repositories/entries/entries';
+import {
+  folderRatingsAt,
+  folderRatingsInside,
+  moveFolderRatings,
+  storeFolderRating,
+  unstoreFolderRating,
+} from '#repositories/folder-ratings';
 import type { Scope } from '#repositories/queries/scope';
 import {
   moveRatings,
@@ -14,10 +23,32 @@ import path from 'node:path';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
-/** The ratings file, and the library's folder, whose entries' paths it keeps ratings by. */
-export interface StoredRatings {
-  db: RatingsDatabase;
-  root: string;
+/**
+ * Where folder ratings live: either in the shared `ratings.db` file keyed by absolute path
+ * (`kind: 'file'`), or inside a standalone per-host catalog's `folder_ratings` table keyed by
+ * library-relative path (`kind: 'embedded'`).
+ */
+export type StoredRatings =
+  | { kind: 'file'; db: RatingsDatabase; root: string }
+  | { kind: 'embedded'; db: CatalogDatabase; library: number };
+
+/** Builds the `StoredRatings` handle appropriate for `connections`. */
+export function storedRatingsOf(
+  connections: CatalogConnections,
+  root: string,
+  library: number,
+): StoredRatings {
+  switch (connections.kind) {
+    case 'shared': {
+      return { db: catalogDatabase(connections.ratings), kind: 'file', root };
+    }
+    case 'standalone': {
+      return { db: catalogDatabase(connections.index), kind: 'embedded', library };
+    }
+    default: {
+      return connections satisfies never;
+    }
+  }
 }
 
 /** Where the entry `id` is on disk; IDs are paths relative to the library's folder. */
@@ -31,26 +62,50 @@ function idOf(root: string, file: string) {
 }
 
 /** The ratings kept of entries inside the library, by ID. */
-function keptInside({ db, root }: StoredRatings): Map<string, Rating> {
-  return new Map(
-    ratingsInside(db, root).map(({ path: file, rating }) => [idOf(root, file), rating]),
-  );
+function keptInside(stored: StoredRatings): Map<string, Rating> {
+  switch (stored.kind) {
+    case 'file': {
+      return new Map(
+        ratingsInside(stored.db, stored.root).map(({ path: file, rating }) => [
+          idOf(stored.root, file),
+          rating,
+        ]),
+      );
+    }
+    case 'embedded': {
+      return new Map(
+        folderRatingsInside(stored.db, stored.library).map(({ path: folderPath, rating }) => [
+          folderPath,
+          rating,
+        ]),
+      );
+    }
+    default: {
+      return stored satisfies never;
+    }
+  }
 }
 
 /**
- * `entries` with the ratings the ratings file keeps of those that keep none in a file of their
- * own, which are folders.
+ * `entries` with the ratings kept of those that keep none in a file of their own, which are
+ * folders.
  */
 export function withStoredRatings(stored: StoredRatings, entries: PhotoEntry[]): PhotoEntry[] {
   const unrated = entries.filter((entry) => !keepsRatingInFile(entry));
   if (unrated.length === 0) {
     return entries;
   }
-  const kept = new Map(
-    ratingsAt(
-      stored.db,
-      unrated.map((entry) => pathOf(stored.root, entry.id)),
-    ).map(({ path: file, rating }) => [idOf(stored.root, file), rating]),
+  const kept = new Map<string, Rating>(
+    stored.kind === 'file'
+      ? ratingsAt(
+          stored.db,
+          unrated.map((entry) => pathOf(stored.root, entry.id)),
+        ).map(({ path: file, rating }) => [idOf(stored.root, file), rating])
+      : folderRatingsAt(
+          stored.db,
+          stored.library,
+          unrated.map((entry) => entry.id),
+        ).map(({ path: folderPath, rating }) => [folderPath, rating]),
   );
   return entries.map((entry) => {
     const rating = keepsRatingInFile(entry) ? undefined : kept.get(entry.id);
@@ -58,7 +113,7 @@ export function withStoredRatings(stored: StoredRatings, entries: PhotoEntry[]):
   });
 }
 
-/** The entries the ratings file rates, by number, in any scope. */
+/** The entries whose ratings are stored externally or in `folder_ratings`, by number. */
 export function storedEntryRatings(
   db: CatalogDatabase,
   library: number,
@@ -78,7 +133,7 @@ export function storedEntryRatings(
   );
 }
 
-/** How many entries of `scope` the ratings file rates each number of stars. */
+/** How many entries of `scope` have stored folder ratings of each number of stars. */
 export function countStored(
   db: CatalogDatabase,
   library: number,
@@ -99,17 +154,63 @@ export function countStored(
   return [...counts].map(([rating, count]) => ({ count, rating }));
 }
 
-/** Keeps the rating of the entry `id`, or with `null` forgets it. */
+/**
+ * Keeps the rating of the entry `id`, or with `null` forgets it. For embedded folder ratings,
+ * stamps a change number only when the rating value actually changes.
+ */
 export function rateStored(stored: StoredRatings, id: string, rating: Rating | null): void {
-  const file = pathOf(stored.root, id);
-  if (rating === null) {
-    unstoreRating(stored.db, file);
-  } else {
-    storeRating(stored.db, { path: file, ratedMs: Date.now(), rating });
+  switch (stored.kind) {
+    case 'file': {
+      const file = pathOf(stored.root, id);
+      if (rating === null) {
+        unstoreRating(stored.db, file);
+      } else {
+        storeRating(stored.db, { path: file, ratedMs: Date.now(), rating });
+      }
+      break;
+    }
+    case 'embedded': {
+      transaction(stored.db, () => {
+        const changeNumber = nextChangeNumber(stored.db);
+        const changed =
+          rating === null
+            ? unstoreFolderRating(stored.db, stored.library, id)
+            : storeFolderRating(
+                stored.db,
+                stored.library,
+                { path: id, ratedMs: Date.now(), rating },
+                changeNumber,
+              );
+        if (changed) {
+          advanceChangeNumber(stored.db, changeNumber);
+        }
+      });
+      break;
+    }
+    default: {
+      stored satisfies never;
+    }
   }
 }
 
 /** Moves the ratings kept of the entry `from`, and everything inside it, to `to`. */
 export function moveStored(stored: StoredRatings, from: string, to: string): void {
-  moveRatings(stored.db, pathOf(stored.root, from), pathOf(stored.root, to));
+  switch (stored.kind) {
+    case 'file': {
+      moveRatings(stored.db, pathOf(stored.root, from), pathOf(stored.root, to));
+      break;
+    }
+    case 'embedded': {
+      transaction(stored.db, () => {
+        const changeNumber = nextChangeNumber(stored.db);
+        if (moveFolderRatings(stored.db, stored.library, from, to, changeNumber)) {
+          advanceChangeNumber(stored.db, changeNumber);
+        }
+      });
+      break;
+    }
+    default: {
+      stored satisfies never;
+    }
+  }
 }
