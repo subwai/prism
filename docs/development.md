@@ -245,10 +245,12 @@ tasks run Cargo, and the app ships what they build, so people using Prism need n
 Checks workflow builds and tests all three on a Windows runner, and the cross-platform addons on
 Linux too.
 
-- `packages/fs-native` moves files and folders without replacing an existing target on macOS
-  (`renamex_np` with `RENAME_EXCL` and a safe fallback for SMB), Windows (`MoveFileExW` without
-  replace), and Linux (`renameat2` with `RENAME_NOREPLACE` and a safe fallback), while keeping
-  case-only renames allowed. On macOS, `build` makes one universal addon with `lipo`.
+- `packages/fs-native` provides file-system calls Node's `node:fs` cannot do safely or quickly:
+  non-replacing moves on macOS (`renamex_np` with `RENAME_EXCL` and a safe fallback for SMB),
+  Windows (`MoveFileExW` without replace), and Linux (`renameat2` with `RENAME_NOREPLACE` and a
+  safe fallback) while keeping case-only renames allowed; batched directory listings with exact
+  file IDs (avoiding per-file opens on Windows); and volume-plus-root identity lookups for
+  read-only hosts. On macOS, `build` makes one universal addon with `lipo`.
 - `packages/trash` moves files to the system's Trash and back: the Trash of the file's volume on
   macOS, through `NSFileManager`; the Recycle Bin on Windows, through the shell's
   `IFileOperation`; and the [freedesktop.org Trash](https://specifications.freedesktop.org/trash-spec/latest/)

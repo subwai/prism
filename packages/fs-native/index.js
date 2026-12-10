@@ -21,14 +21,40 @@ function unbuilt() {
   );
 }
 
+function systemError(failure) {
+  const error = new Error(failure.message);
+  error.code = failure.code;
+  return error;
+}
+
 export async function moveWithoutReplacing(source, target) {
   if (!addon) {
     return unbuilt();
   }
   const failure = await addon.moveWithoutReplacing(source, target);
   if (failure) {
-    const error = new Error(failure.message);
-    error.code = failure.code;
-    throw error;
+    throw systemError(failure);
   }
+}
+
+export async function listDirectory(dir) {
+  if (!addon) {
+    return unbuilt();
+  }
+  const result = await addon.listDirectory(dir);
+  if (result.error) {
+    throw systemError(result.error);
+  }
+  return result.entries;
+}
+
+export async function volumeIdentity(dir) {
+  if (!addon) {
+    return unbuilt();
+  }
+  const result = await addon.volumeIdentity(dir);
+  if (result.error) {
+    throw systemError(result.error);
+  }
+  return result.identity;
 }

@@ -1,20 +1,56 @@
 # @prism/fs-native
 
 A cross-platform Node addon, written in Rust, for file-system operations Node's own `node:fs`
-does not expose safely across macOS, Windows, and Linux. The photo worker's `disk/` folder calls
-it.
+does not expose safely or quickly across macOS, Windows, and Linux. Every call runs on libuv's
+thread pool so slow disks or network shares never stall JavaScript, and every failure carries a
+standard POSIX/Node error code (`EEXIST`, `ENOENT`, `ENOTDIR`, `EACCES`, and so on).
 
 ## What it covers
 
-Each platform uses the system's own non-replacing move, failing with standard errno codes
-(`EEXIST` when the target is taken) instead of silently overwriting another file or folder, while
-keeping case-only renames of the same entry allowed on case-insensitive disks.
+### Moving without replacing
+
+Each platform uses the system's own non-replacing move, failing with `EEXIST` when the target is
+taken instead of silently overwriting another file or folder, while keeping case-only renames of
+the same entry allowed on case-insensitive disks.
 
 | Platform | Mechanism                                                                           |
 | -------- | ----------------------------------------------------------------------------------- |
 | macOS    | `renamex_np` with `RENAME_EXCL`, with a safe fallback for volumes such as SMB       |
 | Windows  | `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`                                   |
 | Linux    | `renameat2` with `RENAME_NOREPLACE`, with a safe fallback where it is not supported |
+
+### Fast directory listing
+
+Reading a folder with Node's `readdir` and `stat` opens every file one by one. On Windows,
+walking a 2-million-photo library that way means millions of individual file opens, each one
+inspected by Windows Defender, turning a scan of local disks into tens of minutes.
+
+Windows already keeps every child's size, modified time, attributes, and file number inside the
+folder itself. Opening the folder once and asking Windows for 64 KiB batches of entries reads
+hundreds of files per call without opening any child file:
+
+| Platform | Mechanism                                                                                                                                                                                                                                                                                                                                           |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows  | `GetFileInformationByHandleEx` (Windows' public front-end to `NtQueryDirectoryFile`), trying 128-bit `FileIdExtdDirectoryInfo` (NTFS/ReFS), then 64-bit `FileIdBothDirectoryInfo`, and falling back to `FindFirstFileExW` (`FindExInfoBasic` + `FIND_FIRST_EX_LARGE_FETCH`, with `fileId: null`) on volumes such as FAT, exFAT, or older SMB shares |
+| macOS    | `opendir` + `fstatat` (`AT_SYMLINK_NOFOLLOW`) relative to the open directory handle                                                                                                                                                                                                                                                                 |
+| Linux    | `opendir` + `fstatat` (`AT_SYMLINK_NOFOLLOW`) relative to the open directory handle                                                                                                                                                                                                                                                                 |
+
+A file ID (an inode on macOS and Linux, a 64-bit number on NTFS, or a 128-bit number on ReFS) is
+the disk's own identifier for a file or folder. JavaScript numbers only hold 53 bits exactly, so
+every file ID is returned as an exact unsigned decimal string instead of a number.
+
+### Volume and root-folder identity
+
+A read-only Prism Host may not write a library ID file into the photo library. To tell a real
+library apart from an unmounted drive or a new empty folder at the same path, it records two
+identifiers from the disk itself: the volume's identifier (which disk partition it sits on) and
+the root folder's own file ID (which folder on that disk it is).
+
+| Platform | Mechanism                                                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows  | `GetFileInformationByHandleEx(FileIdInfo)` for the 64-bit volume serial and 128-bit file ID, falling back to `GetFileInformationByHandle`   |
+| macOS    | `getattrlist(ATTR_VOL_UUID)` for the persistent volume UUID (falling back to `statfs.f_fsid`, then `st_dev`) paired with `lstat`'s `st_ino` |
+| Linux    | `statfs.f_fsid` (falling back to `st_dev`) paired with `lstat`'s `st_ino`                                                                   |
 
 ## Layout
 
