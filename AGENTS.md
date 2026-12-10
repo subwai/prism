@@ -297,11 +297,13 @@ Problems already hit, to watch for:
 ## Leading other agents
 
 When you lead a feature, you plan it, split it into pieces, brief an agent for each piece and
-review its PR. Plans live in Claude Docs, not in `.context/`, which worktree cleanup can wipe.
+review its PR. Plans live as Markdown files in `.plans/` at the root of the main checkout, which
+git ignores. Every agent can read and edit them there, whatever model it runs on, and worktree
+cleanup can't wipe them, as it can `.context/`. Give a worktree's agent the plan's absolute path.
 
 - Write every decision the user makes into the plan, with its date, in the same turn. Keep its
   Progress section current as PRs open, fail, go green and merge. Keep the design in one or two
-  diagrams, updated whenever a merged change moves a thread, store, message or flow.
+  Mermaid diagrams, updated whenever a merged change moves a thread, store, message or flow.
 - Each PR has one owner: the agent that wrote it. Send its conflicts, CI failures and review
   findings back to that agent. Only start a new one if the owner can't be resumed, and never
   give one job to two agents.
