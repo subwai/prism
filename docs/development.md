@@ -223,6 +223,7 @@ an older build never undoes a newer one's work.
 ## Project layout
 
 ```text
+host/        # Standalone plain-Node Prism Host server (@prism/host)
 processes/   # One workspace per Electron process: main, preload and renderer
 packages/    # Shared workspaces, such as the design system, the IPC types and the app icons
 e2e/         # End-to-end tests against the built app
