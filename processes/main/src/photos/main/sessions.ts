@@ -1,8 +1,10 @@
-import { photoIndexFile, ratingsFile } from '#photos/main/catalog-files';
+import type { HostWorkerConfig } from '#photos/host-config';
+import { hostCatalogFile, photoIndexFile, ratingsFile } from '#photos/main/catalog-files';
 import { PhotoBackendClient } from '#photos/main/client';
+import { HostBackendClient } from '#photos/main/host-client';
 import { thumbnailDirectory } from '#photos/main/thumbnail-directory';
 import type { Command } from '@prism/keybindings';
-import { COMMAND_CHANNEL, Listeners } from '@prism/shared';
+import { COMMAND_CHANNEL, Listeners, type SavedHost } from '@prism/shared';
 import { type MessagePortMain, webContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 
@@ -108,6 +110,47 @@ export function openSession(owner: number, root: string, upgrading: () => void):
   session.client.onDetailsForgotten(() => refreshOtherWindows(owner));
   sessions.set(owner, session);
   return session;
+}
+
+/** Launches a `host-worker` utility process and opens a host-backed session for `owner`. */
+export interface OpenHostLibraryOptions {
+  host: SavedHost;
+  identityFile: string;
+  libraryId: string;
+  prismVersion: string;
+  upgrading: () => void;
+}
+
+/**
+ * Opens `options.libraryId` on paired host `options.host` for `owner`, spawning a dedicated
+ * `host-worker` utility process and wiring `resolveEntryNumber` for `media:` streaming.
+ */
+export function openHostLibrary(
+  owner: number,
+  options: OpenHostLibraryOptions,
+): { client: HostBackendClient; session: HostSession } {
+  const { host, identityFile, libraryId, prismVersion, upgrading } = options;
+  const config: HostWorkerConfig = {
+    addresses: { ...host.addresses },
+    cacheDirectory: thumbnailDirectory(),
+    catalogFile: hostCatalogFile(host.hostId, libraryId),
+    displayName: host.displayName,
+    fingerprint: host.fingerprint,
+    hostId: host.hostId,
+    identityFile,
+    libraryId,
+    libraryName: host.libraryName ?? host.displayName,
+    port: host.port,
+    prismVersion,
+  };
+  const client = new HostBackendClient(config, upgrading);
+  const session = openHostSession(owner, {
+    client,
+    hostId: host.hostId,
+    libraryId,
+    resolveEntryNumber: (entryId) => client.resolveEntryNumber(entryId),
+  });
+  return { client, session };
 }
 
 /** Opens a host-backed library session for `owner`, closing whatever library it had open. */

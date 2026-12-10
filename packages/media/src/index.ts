@@ -16,6 +16,7 @@ export {
   clearThumbnailCache,
   hasThumbnail,
   pruneThumbnails,
+  storeThumbnailBytes,
   type ThumbnailCache,
   thumbnailCache,
   thumbnailFile,

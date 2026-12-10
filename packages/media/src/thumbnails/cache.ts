@@ -11,7 +11,7 @@ import {
 } from '#thumbnails/thumbnail-index/queries';
 import { markUsed, saveUses, type Use } from '#thumbnails/thumbnail-uses';
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 // ENOENT ("error, no entry") is the code the system fails a file call with when nothing is at
@@ -157,6 +157,25 @@ export async function keepThumbnail(
   await rename(temporary, file);
   recordNewThumbnail(cache, key, size);
   countWrittenBytes(cache, size);
+}
+
+/**
+ * Writes encoded WebP thumbnail `bytes` atomically into `cache` under `key` and updates the LRU
+ * index, used when storing thumbnails streamed from a Prism Host.
+ */
+export async function storeThumbnailBytes(
+  cache: ThumbnailCache,
+  key: string,
+  bytes: Uint8Array,
+): Promise<void> {
+  await mkdir(cache.directory, { recursive: true });
+  const temporary = temporaryFile(cache, key);
+  try {
+    await writeFile(temporary, bytes);
+    await keepThumbnail(cache, { key, size: bytes.byteLength, temporary });
+  } finally {
+    await rm(temporary, { force: true });
+  }
 }
 
 /**

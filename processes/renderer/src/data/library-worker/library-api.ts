@@ -47,6 +47,11 @@ export function photosAPI(main: PhotosMainAPI, worker: LibraryWorker): PhotosAPI
     onThumbnail: (listener) => worker.thumbnails.add(listener),
     onUpdate: (listener) => worker.updates.add(listener),
     openFolder: () => main.openFolder().then(connectTo),
+    openHostLibrary: (hostId, libraryId) =>
+      main.openHostLibrary(hostId, libraryId).then(async (root) => {
+        await worker.connected(root.session);
+        return root;
+      }),
     openView: (spec) => worker.call('openView', spec),
     // Failures are the user's to read, such as a photo on a disk that can't be changed.
     rateEntry: (entryId, rating) =>

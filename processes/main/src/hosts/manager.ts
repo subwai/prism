@@ -228,6 +228,25 @@ export class HostManager {
   }
 
   /**
+   * Returns the saved host metadata, client TLS identity file path, and desktop version needed to
+   * launch a `host-worker` utility process for `hostId`. Ensures the identity file exists on disk.
+   */
+  async getLaunchInfo(
+    hostId: string,
+  ): Promise<{ host: SavedHost; identityFile: string; prismVersion: string }> {
+    const host = await this.store.getSavedHost(hostId);
+    if (!host) {
+      throw new Error(`Unknown paired host: ${hostId}`);
+    }
+    await this.store.getOrCreateIdentity();
+    return {
+      host,
+      identityFile: this.store.identityFilePath,
+      prismVersion: this.prismVersion,
+    };
+  }
+
+  /**
    * Opens a multiplexed HTTP/2 binary stream on main's reusable pinned connection to `hostId`,
    * used by `media:` to stream remote originals and screen-sized previews directly to Chromium.
    */

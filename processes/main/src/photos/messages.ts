@@ -1,3 +1,4 @@
+import type { HostWorkerConfig } from '#photos/host-config';
 import type {
   PhotoRoot,
   StillImageRequest,
@@ -37,3 +38,9 @@ export type MainMessage =
   | StillImageResponse
   | { kind: 'connect' }
   | { kind: 'pauseBackgroundWork'; paused: boolean };
+
+/**
+ * What the main process sends `host-worker`: `init` once on startup with the host's connection and
+ * catalog paths, followed by the same `MainMessage` calls and window port handoffs.
+ */
+export type HostMainMessage = { config: HostWorkerConfig; kind: 'init' } | MainMessage;

@@ -57,6 +57,8 @@ export const photos: PhotosMainAPI = {
   },
   onUpgrading: (listener) => listenOnChannel<boolean>(PHOTO_CHANNELS.upgrading, listener),
   openFolder: () => ipcRenderer.invoke(PHOTO_CHANNELS.openFolder),
+  openHostLibrary: (hostId, libraryId) =>
+    ipcRenderer.invoke(PHOTO_CHANNELS.openHostLibrary, hostId, libraryId),
   openedFolders: () => ipcRenderer.invoke(PHOTO_CHANNELS.openedFolders),
   pauseBackgroundWork: (paused) => ipcRenderer.invoke(PHOTO_CHANNELS.pauseBackgroundWork, paused),
   rememberCurrentFolder: (session, folderId) =>

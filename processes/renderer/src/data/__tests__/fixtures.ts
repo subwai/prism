@@ -104,6 +104,16 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
     openFolder: vi.fn<PhotosAPI['openFolder']>(() =>
       Promise.resolve({ id: '.', location: 'local', name: 'Pictures', session: 'test' }),
     ),
+    openHostLibrary: vi.fn<PhotosAPI['openHostLibrary']>((hostId, libraryId) =>
+      Promise.resolve({
+        id: '.',
+        location: 'network',
+        name: 'Host Library',
+        readOnly: true,
+        session: 'host-test',
+        source: { hostId, kind: 'host', libraryId },
+      }),
+    ),
     openView: vi.fn((spec: ViewSpec) => {
       const viewId = crypto.randomUUID();
       const rows = shownBy(spec, listed);

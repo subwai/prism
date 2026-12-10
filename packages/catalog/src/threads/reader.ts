@@ -1,7 +1,13 @@
 import { type CatalogDatabase, catalogDatabase } from '#database/catalog-database';
 import type { CatalogConnections } from '#database/connections';
 import { type CatalogMeta, readCatalogMeta } from '#repositories/catalog-meta';
-import { catalogEntriesAt, type CatalogEntry } from '#repositories/entries/entries';
+import {
+  catalogEntriesAt,
+  type CatalogEntry,
+  entryNumberOf,
+  type NumberedCatalogEntry,
+  numberedEntriesAt,
+} from '#repositories/entries/entries';
 import { subfoldersOf } from '#repositories/entries/folder-contents';
 import type { StoredSummary } from '#repositories/entries/folder-summaries';
 import { entryAt } from '#repositories/entries/photo-entries';
@@ -132,6 +138,10 @@ export class CatalogReader implements CatalogReaderAPI {
     return found && (withStoredRatings(this.#stored, [found])[0] ?? null);
   }
 
+  entryNumber(entryId: string): number | null {
+    return entryNumberOf(this.#db, this.#library, entryId) ?? null;
+  }
+
   listSubfolders(parentIds: string[]): SerializedTreeListing {
     return listSubfolders(this.#db, this.#library, parentIds);
   }
@@ -154,6 +164,10 @@ export class CatalogReader implements CatalogReaderAPI {
 
   catalogEntriesAt(ids: string[]): CatalogEntry[] {
     return catalogEntriesAt(this.#db, this.#library, ids);
+  }
+
+  numberedEntriesAt(ids: string[]): NumberedCatalogEntry[] {
+    return numberedEntriesAt(this.#db, this.#library, ids);
   }
 
   async openView(viewId: string, spec: ViewSpec): Promise<ViewVersion> {

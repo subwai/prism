@@ -23,7 +23,8 @@ export type {
   LastFolderRead,
   SyncIndexedFolderRow,
 } from '#repositories/indexed-folders';
-export type { CatalogEntry } from '#repositories/entries/entries';
+export type { CatalogEntry, NumberedCatalogEntry } from '#repositories/entries/entries';
+export { nameFold, nameKey, parentKey } from '#repositories/queries/codes';
 export type { FullReads, SyncLibrarySummary } from '#repositories/libraries';
 export type { Scope } from '#repositories/queries/scope';
 export {
@@ -31,7 +32,7 @@ export {
   type SyncRemovedRow,
   TOMBSTONE_RETENTION_MS,
 } from '#repositories/removed-rows';
-export { type CatalogAPI, type HostRole, openHost } from '#threads/host';
+export { type CatalogAPI, type CatalogEvent, type HostRole, openHost } from '#threads/host';
 export {
   INDEX_FILE_NAME,
   type IndexFileInspection,

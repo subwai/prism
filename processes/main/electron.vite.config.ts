@@ -10,6 +10,8 @@ export function createMainConfig(root: string): MainViteConfig {
         entry: {
           // The catalog of a folder's photos, on a thread of the library worker.
           'catalog-thread': path.join(root, 'src/catalog-thread.ts'),
+          // Dedicated utility process for a library opened from a paired Prism Host.
+          'host-worker': path.join(root, 'src/host-worker.ts'),
           index: path.join(root, 'src/index.ts'),
           'photos-worker': path.join(root, 'src/photos-worker.ts'),
         },

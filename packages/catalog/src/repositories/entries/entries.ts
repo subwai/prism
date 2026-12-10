@@ -30,6 +30,11 @@ export interface CatalogEntry {
   inode: string | null;
 }
 
+/** A `CatalogEntry` paired with its host/catalog numeric entry ID. */
+export interface NumberedCatalogEntry extends CatalogEntry {
+  entry: number;
+}
+
 type EntryRow = typeof entries.$inferSelect;
 
 const knownColumns = {
@@ -151,6 +156,23 @@ export function catalogEntriesAt(
     .where(atIds(library, ids))
     .all()
     .map((row) => catalogEntryOf(row));
+}
+
+/** What the catalog knows of the entries at `ids`, including their numeric entry IDs. */
+export function numberedEntriesAt(
+  db: CatalogDatabase,
+  library: number,
+  ids: string[],
+): NumberedCatalogEntry[] {
+  if (ids.length === 0) {
+    return [];
+  }
+  return db
+    .select({ ...knownColumns, entry: entries.entry })
+    .from(entries)
+    .where(atIds(library, ids))
+    .all()
+    .map(({ entry, ...row }) => Object.assign(catalogEntryOf(row), { entry }));
 }
 
 /** What the catalog knows of the entries numbered `numbers`, by number, leaving out any gone. */

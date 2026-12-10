@@ -1,0 +1,130 @@
+import type { HostAddresses, PhotoBackend } from '@prism/shared';
+import {
+  CHANGE_FORMAT_VERSION,
+  type ClientCapabilities,
+  HOST_API_VERSION,
+  SNAPSHOT_FORMAT_VERSION,
+} from '@prism/sync';
+import {
+  maxLength,
+  maxValue,
+  minValue,
+  nonEmpty,
+  nullable,
+  number,
+  object,
+  pipe,
+  safeInteger,
+  safeParse,
+  string,
+} from 'valibot';
+
+const MAX_SHORT_TEXT = 512;
+const MAX_PATH_TEXT = 32_768;
+
+const ShortTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_SHORT_TEXT));
+const NullableShortTextSchema = nullable(ShortTextSchema);
+const PathTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_PATH_TEXT));
+const PortSchema = pipe(number(), safeInteger(), minValue(1), maxValue(65_535));
+
+const HostAddressesSchema = object({
+  custom: NullableShortTextSchema,
+  local: NullableShortTextSchema,
+  public: NullableShortTextSchema,
+});
+
+/** Configuration sent from main to `host-worker` when opening a paired Prism Host library. */
+export interface HostWorkerConfig {
+  /** Remembered local, custom, and public addresses for this host. */
+  addresses: HostAddresses;
+  /** Local 5 GB thumbnail cache directory shared across libraries. */
+  cacheDirectory: string;
+  /** Path to this host library's standalone SQLite catalog file. */
+  catalogFile: string;
+  /** Human-readable name of the host. */
+  displayName: string;
+  /** Pinned SHA-256 SPKI fingerprint (`sha256:<hex>`) verified on every TLS handshake. */
+  fingerprint: string;
+  /** Stable identifier of the paired host. */
+  hostId: string;
+  /** Path to this computer's client TLS identity JSON file (read-only). */
+  identityFile: string;
+  /** Stable identifier of the library on the host. */
+  libraryId: string;
+  /** Display name of the library shown as the sidebar root. */
+  libraryName: string;
+  /** TCP port the host listens on. */
+  port: number;
+  /** Desktop app version advertised during protocol compatibility checks. */
+  prismVersion: string;
+}
+
+const HostWorkerConfigSchema = object({
+  addresses: HostAddressesSchema,
+  cacheDirectory: PathTextSchema,
+  catalogFile: PathTextSchema,
+  displayName: ShortTextSchema,
+  fingerprint: ShortTextSchema,
+  hostId: ShortTextSchema,
+  identityFile: PathTextSchema,
+  libraryId: ShortTextSchema,
+  libraryName: ShortTextSchema,
+  port: PortSchema,
+  prismVersion: ShortTextSchema,
+});
+
+/**
+ * Full RPC surface implemented by `host-worker`: the standard `PhotoBackend` plus numeric entry ID
+ * resolution for main's `media://original/` and `media://preview/` streams.
+ */
+export type HostPhotoBackend = PhotoBackend & {
+  /** Resolves a library-relative entry ID to the host's numeric entry ID, or `null` if absent. */
+  resolveEntryNumber: (entryId: string) => Promise<number | null>;
+};
+
+/** Validates and returns a `HostWorkerConfig` sent over the parent IPC port. */
+export function parseHostWorkerConfig(value: unknown): HostWorkerConfig {
+  const result = safeParse(HostWorkerConfigSchema, value);
+  if (!result.success) {
+    throw new Error(result.issues[0].message);
+  }
+  return result.output;
+}
+
+/** Formats an IPv4 address, IPv6 literal, or hostname with `port` into an `https://` origin. */
+function formatHostOrigin(address: string, port: number): string {
+  const trimmed = address.trim();
+  const isBareIpv6 = trimmed.includes(':') && !trimmed.startsWith('[');
+  const host = isBareIpv6 ? `[${trimmed}]` : trimmed;
+  return `https://${host}:${port}`;
+}
+
+/** Candidate origins for a host in priority order: local network, custom hostname, public IP. */
+export function hostCandidateOrigins(addresses: HostAddresses, port: number): string[] {
+  const raw = [addresses.local, addresses.custom, addresses.public];
+  const seen = new Set<string>();
+  const origins: string[] = [];
+  for (const address of raw) {
+    if (!address) {
+      continue;
+    }
+    const normalized = address.trim();
+    if (normalized.length === 0 || seen.has(normalized)) {
+      continue;
+    }
+    seen.add(normalized);
+    origins.push(formatHostOrigin(normalized, port));
+  }
+  return origins;
+}
+
+/** Capabilities advertised by this desktop build during Phase 1 host compatibility checks. */
+export function buildClientCapabilities(prismVersion: string): ClientCapabilities {
+  return {
+    apiVersions: [HOST_API_VERSION],
+    changeFormats: [CHANGE_FORMAT_VERSION],
+    noteFormats: [],
+    prismVersion,
+    snapshotFormats: [SNAPSHOT_FORMAT_VERSION],
+  };
+}

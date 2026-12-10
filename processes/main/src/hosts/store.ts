@@ -61,6 +61,11 @@ export class HostStore {
     return path.join(this.directory, IDENTITY_FILE);
   }
 
+  /** Path to this computer's client TLS identity file (for `host-worker` to read directly). */
+  get identityFilePath(): string {
+    return this.identityPath();
+  }
+
   private savedHostsPath(): string {
     return path.join(this.directory, SAVED_HOSTS_FILE);
   }

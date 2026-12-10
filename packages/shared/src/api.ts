@@ -100,6 +100,7 @@ export type PhotosMainAPI = Pick<
   | 'onBackgroundWorkPaused'
   | 'onUpgrading'
   | 'openFolder'
+  | 'openHostLibrary'
   | 'openedFolders'
   | 'pauseBackgroundWork'
   | 'rememberCurrentFolder'

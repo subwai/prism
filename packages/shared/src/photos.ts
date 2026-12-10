@@ -1,6 +1,7 @@
 import type { Activity } from '#activity';
 import type { FileInfoResult } from '#file-info';
 import type { FolderSummary, OpenedFolders } from '#folders';
+import type { LibrarySource } from '#hosts';
 import type { Rating } from '#ratings';
 import type { ScreenContents } from '#screen-contents';
 import type { SiteCounts } from '#site-counts';
@@ -82,6 +83,12 @@ export interface PhotoRoot extends PhotoFolder {
    * this window only.
    */
   session: string;
+  /** Where this library came from; omitted or `{ kind: 'folder' }` for local/SMB folders. */
+  source?: LibrarySource;
+  /** Whether this session is read-only (such as a Phase 1 Prism Host or a newer-schema catalog). */
+  readOnly?: boolean;
+  /** Present when the local catalog copy was migrated by a newer Prism build and needs an update. */
+  updateRequired?: string;
 }
 
 /** An entry or a folder that could not be read. */
@@ -214,6 +221,8 @@ export interface PhotosAPI {
    */
   onActivity: (listener: (activity: Activity) => void) => () => void;
   openFolder: () => Promise<PhotoRoot | null>;
+  /** Opens a library served by a paired Prism Host, receiving a worker port like `openFolder`. */
+  openHostLibrary: (hostId: string, libraryId: string) => Promise<PhotoRoot>;
   /** Opens the library from the previous session again, if its folder still exists. */
   restoreFolder: () => Promise<PhotoRoot | null>;
   /**

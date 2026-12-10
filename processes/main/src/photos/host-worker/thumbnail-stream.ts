@@ -1,0 +1,259 @@
+import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import {
+  collectScreenThumbnailCandidates,
+  keyForNumberedEntry,
+  type PrioritizedThumbnailCandidate,
+} from '#photos/host-worker/screen-candidates';
+import { readyThumbnail } from '#photos/worker/on-screen/cached-thumbnails';
+import { LatestScreenContents } from '#photos/worker/on-screen/screen-contents';
+import { hasThumbnail, mediaKind, storeThumbnailBytes, type ThumbnailCache } from '@prism/media';
+import { debug, type ScreenContents, type ThumbnailUpdate } from '@prism/shared';
+import {
+  HOST_API_PATHS,
+  HOST_API_VERSION,
+  PRISM_HEADERS,
+  readBinaryFrames,
+  type SyncTransportClient,
+  ThumbnailFrameHeaderSchema,
+  type ThumbnailStreamItem,
+  type ThumbnailStreamRequest,
+} from '@prism/sync';
+import { LRUCache } from 'lru-cache';
+
+const log = debug('host-worker:thumbnails');
+
+// About two screens of ~150 thumbnails at ~14 KB each, keeping fast scrolls responsive.
+const DEFAULT_MAX_IN_FLIGHT_BYTES = 4 * 1024 * 1024;
+// Remembers thumbnails the host recently reported missing so repeated screen updates skip them.
+const MAX_MISSING_KEYS = 2048;
+
+/** Options for creating a `HostThumbnailStreamer`. */
+export interface HostThumbnailStreamerOptions {
+  /** Shared local 5 GB thumbnail cache on disk; checked before every network request. */
+  cache: ThumbnailCache;
+  catalogStore: HostCatalogStore;
+  /** Returns the active host HTTP/2 connection, or `null` while offline. */
+  getClient: () => SyncTransportClient | null;
+  /** Soft byte budget of thumbnails kept in flight on one stream (~2 screens). */
+  maxInFlightBytes?: number;
+  /** Broadcasts each arrived or failed thumbnail to connected windows. */
+  sendThumbnail: (update: ThumbnailUpdate) => void;
+}
+
+/**
+ * Streams uncached thumbnails in screen order from Prism Host into the local 5 GB `ThumbnailCache`,
+ * cancelling stale streams immediately whenever the user scrolls so the visible screen never waits
+ * behind off-screen tiles.
+ */
+export class HostThumbnailStreamer {
+  readonly #options: HostThumbnailStreamerOptions;
+  readonly #screen = new LatestScreenContents();
+  readonly #missing = new LRUCache<string, true>({ max: MAX_MISSING_KEYS });
+  readonly #maxInFlightBytes: number;
+  #generation = 0;
+  #activeController: AbortController | null = null;
+  #activeRun: Promise<void> | null = null;
+
+  constructor(options: HostThumbnailStreamerOptions) {
+    this.#options = options;
+    this.#maxInFlightBytes = options.maxInFlightBytes ?? DEFAULT_MAX_IN_FLIGHT_BYTES;
+  }
+
+  /**
+   * Returns the local cache key for `entryId` if its thumbnail is already in the local 5 GB cache,
+   * or `null` on a miss. Never touches the network.
+   */
+  async findCachedThumbnail(entryId: string): Promise<string | null> {
+    if (!mediaKind(entryId)) {
+      return null;
+    }
+    const [entry] = await this.#options.catalogStore.withCatalog((catalog) =>
+      catalog.call('numberedEntriesAt', [entryId]),
+    );
+    const key = entry ? keyForNumberedEntry(entry) : null;
+    if (!key) {
+      return null;
+    }
+    return (await hasThumbnail(this.#options.cache, key)) ? key : null;
+  }
+
+  /**
+   * Replaces what the window currently shows, cancels any stale in-flight thumbnail stream, and
+   * opens a fresh screen-order stream for uncached thumbnails when the host is online.
+   */
+  updateScreen(contents: ScreenContents): void {
+    this.#screen.update(contents);
+    this.#restartStream();
+  }
+
+  /** Resumes streaming for the currently visible screen once the host comes back online. */
+  onHostOnline(): void {
+    if (this.#screen.shown.size > 0 || this.#screen.views.length > 0) {
+      this.#restartStream();
+    }
+  }
+
+  /** Forgets previously missing thumbnail keys and re-requests the current screen. */
+  reset(): void {
+    this.#missing.clear();
+    this.#restartStream();
+  }
+
+  /** Waits for the currently active screen stream (if any) to settle; useful for tests. */
+  whenIdle(): Promise<void> {
+    return this.#activeRun ?? Promise.resolve();
+  }
+
+  /** Cancels any active thumbnail stream before shutting down. */
+  close(): void {
+    this.#generation += 1;
+    this.#activeController?.abort();
+    this.#activeController = null;
+  }
+
+  #restartStream(): void {
+    this.#generation += 1;
+    const generation = this.#generation;
+    this.#activeController?.abort();
+    this.#activeController = null;
+    this.#activeRun = this.#streamCurrentScreen(generation).catch((error: unknown) => {
+      if (generation === this.#generation) {
+        log('thumbnail stream ended: %s', String(error));
+      }
+    });
+  }
+
+  async #filterUncached(
+    candidates: readonly PrioritizedThumbnailCandidate[],
+    generation: number,
+  ): Promise<{ entryIdByNumber: Map<number, string>; items: ThumbnailStreamItem[] }> {
+    const numbered = await this.#options.catalogStore.withCatalog((catalog) =>
+      catalog.call(
+        'numberedEntriesAt',
+        candidates.map((candidate) => candidate.entryId),
+      ),
+    );
+    const byId = new Map(numbered.map((entry) => [entry.id, entry]));
+    const items: ThumbnailStreamItem[] = [];
+    const entryIdByNumber = new Map<number, string>();
+
+    for (const candidate of candidates) {
+      if (generation !== this.#generation) {
+        break;
+      }
+      const entry = byId.get(candidate.entryId);
+      const key = entry ? keyForNumberedEntry(entry) : null;
+      if (!entry || !key || this.#missing.has(key)) {
+        continue;
+      }
+      if (await hasThumbnail(this.#options.cache, key).catch(() => false)) {
+        continue;
+      }
+      items.push({ entry: entry.entry, priority: candidate.priority, thumbnailKey: key });
+      entryIdByNumber.set(entry.entry, entry.id);
+    }
+
+    return { entryIdByNumber, items };
+  }
+
+  async #streamCurrentScreen(generation: number): Promise<void> {
+    if (!this.#options.getClient()) {
+      return;
+    }
+    const candidates = await collectScreenThumbnailCandidates({
+      catalogStore: this.#options.catalogStore,
+      isCurrent: () => generation === this.#generation,
+      screen: this.#screen,
+    });
+    if (candidates.length === 0 || generation !== this.#generation) {
+      return;
+    }
+
+    const { entryIdByNumber, items } = await this.#filterUncached(candidates, generation);
+    if (items.length === 0 || generation !== this.#generation) {
+      return;
+    }
+
+    const client = this.#options.getClient();
+    if (!client) {
+      return;
+    }
+
+    const controller = new AbortController();
+    this.#activeController = controller;
+    const payload: ThumbnailStreamRequest = { items, maxInFlightBytes: this.#maxInFlightBytes };
+    const body = Buffer.from(JSON.stringify(payload), 'utf8');
+    const response = await client.openStream({
+      body,
+      headers: {
+        [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
+        'content-length': String(body.byteLength),
+        'content-type': 'application/json; charset=utf-8',
+      },
+      method: 'POST',
+      path: HOST_API_PATHS.thumbnailsStream,
+      signal: controller.signal,
+    });
+
+    try {
+      if (response.status !== 200) {
+        log('host rejected thumbnail stream with HTTP %d', response.status);
+        return;
+      }
+      await this.#consumeFrames({
+        body: response.body,
+        entryIdByNumber,
+        generation,
+        signal: controller.signal,
+      });
+    } finally {
+      response.close();
+      if (this.#activeController === controller) {
+        this.#activeController = null;
+      }
+    }
+  }
+
+  async #consumeFrames(params: {
+    body: Parameters<typeof readBinaryFrames>[0];
+    entryIdByNumber: ReadonlyMap<number, string>;
+    generation: number;
+    signal: AbortSignal;
+  }): Promise<void> {
+    const { body, entryIdByNumber, generation, signal } = params;
+    for await (const frame of readBinaryFrames(body, {
+      schema: ThumbnailFrameHeaderSchema,
+      signal,
+    })) {
+      if (generation !== this.#generation) {
+        break;
+      }
+      const entryId = entryIdByNumber.get(frame.header.entry);
+      if (!entryId) {
+        continue;
+      }
+      switch (frame.header.kind) {
+        case 'thumbnail': {
+          await storeThumbnailBytes(this.#options.cache, frame.header.thumbnailKey, frame.payload);
+          this.#options.sendThumbnail({
+            entryId,
+            ...readyThumbnail(frame.header.thumbnailKey),
+          });
+          break;
+        }
+        case 'missing': {
+          this.#missing.set(frame.header.thumbnailKey, true);
+          this.#options.sendThumbnail({
+            entryId,
+            message: 'Thumbnail is not available on the host.',
+            status: 'failed',
+          });
+          break;
+        }
+        default: {
+          frame.header satisfies never;
+        }
+      }
+    }
+  }
+}

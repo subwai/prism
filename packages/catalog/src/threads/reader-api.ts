@@ -1,5 +1,5 @@
 import type { CatalogMeta } from '#repositories/catalog-meta';
-import type { CatalogEntry } from '#repositories/entries/entries';
+import type { CatalogEntry, NumberedCatalogEntry } from '#repositories/entries/entries';
 import type { StoredSummary } from '#repositories/entries/folder-summaries';
 import type { FullReads } from '#repositories/libraries';
 import type { ReadChangesOptions } from '#services/catch-up/read-changes';
@@ -27,6 +27,8 @@ export interface CatalogReaderAPI {
   recommendCatchUp: (options: RecommendCatchUpOptions) => CatchUpRecommendation;
   /** The entry at `entryId`, with its rating, or `null` if the catalog has none. */
   entryAt: (entryId: string) => PhotoEntry | null;
+  /** The numeric ID of the entry at `entryId`, or `null` if the catalog has none. */
+  entryNumber: (entryId: string) => number | null;
   /** Whether the catalog has read `directoryId` to the end. */
   isIndexed: (directoryId: string) => boolean;
   /** The walks that read every folder of the library in full; see `FullReads`. */
@@ -42,6 +44,8 @@ export interface CatalogReaderAPI {
   /** Every folder of the library, as the text of a `SerializedTreeListing`, if kept ready-made. */
   storedTreeListing: () => string | null;
   catalogEntriesAt: (ids: string[]) => CatalogEntry[];
+  /** What the catalog knows of the entries at `ids`, including their numeric entry IDs. */
+  numberedEntriesAt: (ids: string[]) => NumberedCatalogEntry[];
   openView: (viewId: string, spec: ViewSpec) => Promise<ViewVersion>;
   /** Makes a view again now if the catalog changed under it, as a read of it ends. */
   refreshView: (viewId: string) => Promise<ViewVersion | null>;
@@ -67,10 +71,12 @@ export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAP
   'changed',
   'closeView',
   'entryAt',
+  'entryNumber',
   'fullReads',
   'isIndexed',
   'listFoldersById',
   'listSubfolders',
+  'numberedEntriesAt',
   'openView',
   'readChangesSince',
   'recommendCatchUp',

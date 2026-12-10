@@ -11,7 +11,7 @@ import {
   parseUpdatePairedDeviceRoleInput,
 } from '#hosts/validate';
 import { isRendererURL } from '#renderer-url';
-import { HOST_CHANNELS } from '@prism/shared';
+import { HOST_CHANNELS, type SavedHost } from '@prism/shared';
 import type { StreamRequestOptions, SyncStreamResponse } from '@prism/sync';
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
@@ -162,6 +162,16 @@ export function registerHostsAPI(): HostManager {
   });
 
   return manager;
+}
+
+/** Returns the saved host and identity file path needed to launch `host-worker` for `hostId`. */
+export function getHostLaunchInfo(
+  hostId: string,
+): Promise<{ host: SavedHost; identityFile: string; prismVersion: string }> {
+  if (!activeManager) {
+    return Promise.reject(new Error('Host manager is not initialized.'));
+  }
+  return activeManager.getLaunchInfo(hostId);
 }
 
 /** Opens a multiplexed HTTP/2 media stream through the active `HostManager`'s connection pool. */

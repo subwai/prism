@@ -5,40 +5,45 @@ checks for updates, serves the app's pages and the `media:` URLs, and starts a p
 each library the user opens. How it fits into the app is in
 [docs/architecture.md](../../docs/architecture.md).
 
-## Three programs in one package
+## Four programs in one package
 
-The build makes three programs from this folder. Each starts from an entry file at the top of
+The build makes four programs from this folder. Each starts from an entry file at the top of
 `src/`, which the build config names:
 
-| Program            | Runs in                                        | What it does                                            |
-| ------------------ | ---------------------------------------------- | ------------------------------------------------------- |
-| the main process   | the app's main process                         | starts the app: its window, menu, protocols and updates |
-| the photo worker   | a utility process for each library that's open | reads the library's folder and keeps its catalog        |
-| the catalog thread | threads of that worker                         | runs `@prism/catalog`'s writer and readers              |
+| Program            | Runs in                                            | What it does                                                                        |
+| ------------------ | -------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| the main process   | the app's main process                             | starts the app: its window, menu, protocols, host pairing/admin and updates         |
+| the photo worker   | a utility process for each open local/SMB library  | reads the library's folder and keeps its shared catalog                             |
+| the host worker    | a utility process for each open Prism Host library | syncs a standalone per-host catalog and streams thumbnails over its own HTTP/2 link |
+| the catalog thread | threads of either library worker                   | runs `@prism/catalog`'s writer, reader and views threads                            |
 
 They share no memory, so they talk through messages, whose types live in `@prism/shared` or
-beside the photo code in `photos/`.
+beside the photo code in `photos/`. Both `photos-worker` and `host-worker` speak the exact same
+`PhotoBackend` protocol over a direct `MessagePort` to the renderer window, so direct local/SMB
+folders and Prism Host libraries share one UI without interfering with each other.
 
 ## Layout
 
-| Where                | What it holds                                                                                                                                                                                                  |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/window/`        | The application window and what it asks of the system, such as its size and place, full screen and the accent colour.                                                                                          |
-| `src/keybindings/`   | The user's `keybindings.json`: reading it, following edits, and opening it. The rules for keys are in `@prism/keybindings`.                                                                                    |
-| `src/hosts/`         | Discovering, pairing with, and managing Prism Hosts: device identity, saved hosts, mDNS browsing, PAKE pairing, and main's HTTP/2 connection pool.                                                             |
-| `src/photos/main/`   | The main process's side of a library: the calls the window makes about it, folder and host sessions, and starting each worker. Grouped by feature.                                                             |
-| `src/photos/worker/` | The desktop glue of the photo worker: messages, open views and what is on screen. Its [README](src/photos/worker/README.md) says what each folder is for; the library engine itself lives in `@prism/library`. |
-| `src/photos/`        | Loose files here are what both sides of a library share: the messages between them, and the checks on what a window sends.                                                                                     |
-| `src/`               | Loose files here are the entry files and the app-wide parts with one module each, such as the menu bar, updates and the `app:` protocol.                                                                       |
+| Where                     | What it holds                                                                                                                                                                                                                                        |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/window/`             | The application window and what it asks of the system, such as its size and place, full screen and the accent colour.                                                                                                                                |
+| `src/keybindings/`        | The user's `keybindings.json`: reading it, following edits, and opening it. The rules for keys are in `@prism/keybindings`.                                                                                                                          |
+| `src/hosts/`              | Discovering, pairing with, and managing Prism Hosts: device identity, saved hosts, mDNS browsing, PAKE pairing, and main's HTTP/2 connection pool.                                                                                                   |
+| `src/photos/main/`        | The main process's side of a library: the calls the window makes about it, folder and host sessions, and starting each worker. Grouped by feature.                                                                                                   |
+| `src/photos/worker/`      | The desktop glue of the local/SMB photo worker: messages, open views and what is on screen. Its [README](src/photos/worker/README.md) says what each folder is for; the library engine itself lives in `@prism/library`.                             |
+| `src/photos/host-worker/` | The Prism Host library worker: standalone per-host catalog lifecycle, resumable snapshot download, incremental catch-up, screen-order thumbnail streaming, and read-only `PhotoBackend` serving. See its [README](src/photos/host-worker/README.md). |
+| `src/photos/`             | Loose files here are what main and both library workers share: messages, host worker launch config, and argument checks.                                                                                                                             |
+| `src/`                    | Loose files here are the entry files and the app-wide parts with one module each, such as the menu bar, updates and the `app:` protocol.                                                                                                             |
 
 ## Rules
 
 - **Nothing the window asks main for waits for the share,** except an original photo or video it
   asked to see. Main serves a cached thumbnail from the cache by its key, without asking the
   worker, and leaves reading the library's folders to the worker.
-- **Main and the worker don't import each other.** Nothing in main imports `photos/worker/`, and
-  the worker imports neither `electron`, `hosts/`, nor main's files, because it runs in its own
-  process. Only the worker's entry file imports it. Both may import what `photos/` shares.
+- **Main and the workers don't import each other.** Nothing in main imports `photos/worker/` or
+  `photos/host-worker/`, and neither worker imports `electron` (beyond `MessagePortMain` in its
+  entry file), `hosts/`, nor main's files, because each runs in its own process. Both may import
+  what `photos/` shares.
 - **Check what a window sends.** Main's handlers check that a call came from the app's own page,
   and both sides check a call's arguments with the shared checks in `photos/` before using them.
 - **Channel names and the window's API live in `@prism/shared`**, so main, the preload and the
@@ -53,10 +58,13 @@ beside the photo code in `photos/`.
   (the same local discovery protocol Bonjour uses) over UDP packets to `224.0.0.251:5353`. Main
   listens for `_prism._tcp.local` announcements so the window can show nearby hosts without a
   central server.
-- **Pinned-key mTLS over HTTP/2:** After one-time PAKE pairing, main keeps one reusable encrypted
-  HTTP/2 connection per active host, checking the host's saved public-key fingerprint on every
-  handshake (ignoring certificate expiry dates). Keeping main's connection separate from the host
-  worker's avoids queuing live viewer originals behind bulk catalog sync.
+- **Pinned-key mTLS over two separate HTTP/2 connections:** After one-time PAKE pairing, each
+  active host uses two independent encrypted HTTP/2 connections from this Mac—one in `main` (for
+  admin calls and `media://original/` / `media://preview/` streaming) and one inside `host-worker`
+  (for 170 MB catalog snapshots, incremental change pages, live push events, and screen-order
+  thumbnail streams). Keeping them separate avoids proxying bulk sync traffic through Electron IPC
+  and prevents live viewer originals from queuing behind bulk catalog transfers. Every handshake
+  checks the host's saved public-key fingerprint and ignores certificate expiry dates.
 - **Range-request streaming:** For a host session, `media://thumbnail/` still reads straight from
   the local 5 GB thumbnail cache with no network call. `media://original/` and `media://preview/`
   stream bytes directly from the host over main's HTTP/2 connection, forwarding HTTP byte-range
@@ -72,5 +80,6 @@ beside the photo code in `photos/`.
 | A call from the window about the window itself     | `window/`, with its channel in `@prism/shared` and its method in the preload's API       |
 | A menu item                                        | the menu bar's module, with its command and key in `@prism/keybindings`                  |
 | Work on the library's files or its catalog         | `@prism/library`; see [its README](../../packages/library/README.md#where-new-code-goes) |
-| Desktop worker glue (messages, views, screen)      | `photos/worker/`; see [its README](src/photos/worker/README.md#where-new-code-goes)      |
+| Desktop worker glue for local/SMB libraries        | `photos/worker/`; see [its README](src/photos/worker/README.md#where-new-code-goes)      |
+| Syncing or serving a Prism Host library            | `photos/host-worker/`; see [its README](src/photos/host-worker/README.md)                |
 | A general mechanism, such as a queue               | `@prism/shared`; see [its README](../../packages/shared/README.md#general-mechanisms)    |
