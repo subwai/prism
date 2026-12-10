@@ -97,6 +97,7 @@ export function Page({ entry }: { entry: PhotoEntry }) {
               <div className="aspect-page relative">
                 <Unavailable
                   title="Unable to display this page"
+                  shortTitle="Can’t open this page"
                   description="The original may be missing or use an unsupported format."
                 />
               </div>

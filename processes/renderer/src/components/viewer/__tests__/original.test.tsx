@@ -90,7 +90,7 @@ test('while the share is offline, a photo whose original cannot be read says the
 test('a photo that cannot be shown keeps its thumbnail, with the reason over it', async () => {
   const { screen, url } = await showUnreadableWithThumbnail(photo);
   await expect
-    .element(screen.getByRole('status').getByText('Unable to display this photo'))
+    .element(screen.getByRole('status').getByText(/Unable to display this photo/u))
     .toBeVisible();
   await expect.poll(() => previewOf(screen, url)).not.toBeNull();
   await expect.element(previewOf(screen, url)).toBeVisible();
@@ -103,9 +103,11 @@ test('over a thumbnail, the reason says when the share is offline', async () => 
   await expect.poll(() => previewOf(screen, url)).not.toBeNull();
   sendActivity(api, { ...IDLE_ACTIVITY, offline: true });
   const reason = screen.getByRole('status');
-  await expect.element(reason.getByText('The share is offline')).toBeVisible();
-  await expect.element(reason.getByText(/on a share Prism can’t reach/u)).toBeVisible();
-  await expect.element(reason.getByText(/Showing the thumbnail/u)).toBeVisible();
+  await expect.element(reason.getByText('Preview', { exact: true })).toBeVisible();
+  await expect.element(reason.getByText(/· Share offline/u)).toBeVisible();
+  await expect
+    .element(reason.getByText(/The share is offline. .*on a share Prism can’t reach/u))
+    .toBeVisible();
   await expect.element(previewOf(screen, url)).toBeVisible();
 });
 
@@ -121,7 +123,7 @@ test('a photo that cannot be shown, with no thumbnail, says why across the viewe
 test('a video that cannot be played keeps its thumbnail, with the reason over it', async () => {
   const { screen, url } = await showUnreadableWithThumbnail(video);
   await expect
-    .element(screen.getByRole('status').getByText('Unable to play this video'))
+    .element(screen.getByRole('status').getByText(/Unable to play this video/u))
     .toBeVisible();
   await expect.poll(() => previewOf(screen, url)).not.toBeNull();
   await expect.element(previewOf(screen, url)).toBeVisible();
