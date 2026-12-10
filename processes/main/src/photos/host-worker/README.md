@@ -1,0 +1,33 @@
+# The host worker
+
+When the user opens a library served by a paired Prism Host, main starts a `host-worker` utility
+process instead of `photos-worker`. Both workers speak the exact same `PhotoBackend` protocol over
+a direct `MessagePort` to the renderer window, so browsing, views, search, and the folder tree work
+identically while direct local/SMB folders remain untouched.
+
+## Why a separate worker, catalog, and HTTP/2 connection
+
+- **Standalone per-host catalog:** Each host library keeps its own SQLite database file under
+  `<userData>/host-catalogs/` rather than sharing the local `photo-index.db` and `ratings.db`.
+  Swapping a compressed zstd snapshot or an APFS copy-on-write catch-up clone into place is atomic
+  and never touches another library. If a catalog carries migrations newer than this build knows,
+  it opens read-only so the user can keep browsing while being asked to update Prism.
+- **Dedicated HTTP/2 connection:** `host-worker` opens its own pinned-mTLS HTTP/2 connection to
+  Prism Host, separate from main's connection for admin calls and `media://original/` streaming.
+  This keeps 170 MB snapshots and thumbnail streams off Electron IPC and prevents live viewer
+  originals from queuing behind bulk catalog sync.
+- **Offline-first browsing:** Every read (`listWholeTree`, views, search, entry metadata, numeric
+  entry ID resolution, and cached thumbnails) answers straight from the local catalog copy and the
+  shared 5 GB thumbnail cache with zero network waits. When the host is unreachable, background
+  sync backs off gently without retry storms.
+
+## Rules
+
+- **No local disk indexing or `hosts/` imports.** Everything about the library's files comes from
+  the host's catalog snapshots, paged changes, and thumbnail streams. Only the entry file
+  (`src/host-worker.ts`) imports Electron's `MessagePortMain` type.
+- **Keep memory bounded.** Snapshots stream directly to a temporary file beside the catalog with
+  resumable HTTP `Range` requests, and thumbnails stream frame-by-frame into the local 5 GB cache,
+  cancelling stale streams immediately whenever the user scrolls.
+- **Check what a window sends.** Every backend method validates its arguments with `#photos/validate`
+  before querying the catalog.

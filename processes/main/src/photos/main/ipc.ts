@@ -1,4 +1,4 @@
-import { closeHosts, hostsWritten } from '#hosts';
+import { closeHosts, getHostLaunchInfo, hostsWritten } from '#hosts';
 import { popUpEntryMenu } from '#photos/main/entry-menu';
 import { originalURL, registerMediaProtocol } from '#photos/main/media-protocol/media-protocol';
 import { currentFolder, rememberCurrentFolder } from '#photos/main/remembered/current-folder';
@@ -11,6 +11,7 @@ import {
   closeSession,
   isBackgroundWorkPaused,
   onBackgroundWorkPaused,
+  openHostLibrary,
   openSession,
   pauseBackgroundWork,
   saveLibrariesBeforeQuitting,
@@ -54,6 +55,29 @@ async function open(event: IpcMainInvokeEvent, owner: number, root: string) {
   const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));
   event.sender.postMessage(PHOTO_CHANNELS.worker, id, [await client.connect()]);
   return { ...folder, session: id } satisfies PhotoRoot;
+}
+
+/**
+ * Opens a library served by a paired Prism Host for the window asking, handing it a direct
+ * `MessagePort` speaking `PhotoBackend` just like `open`.
+ */
+async function openHost(
+  event: IpcMainInvokeEvent,
+  owner: number,
+  hostId: string,
+  libraryId: string,
+): Promise<PhotoRoot> {
+  const { host, identityFile, prismVersion } = await getHostLaunchInfo(hostId);
+  const { client, session } = openHostLibrary(owner, {
+    host,
+    identityFile,
+    libraryId,
+    prismVersion,
+    upgrading: () => sendUpgrading(event.sender, true),
+  });
+  const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));
+  event.sender.postMessage(PHOTO_CHANNELS.worker, session.id, [await client.connect()]);
+  return { ...folder, session: session.id } satisfies PhotoRoot;
 }
 
 export function registerPhotosAPI(): void {
@@ -116,6 +140,18 @@ export function registerPhotosAPI(): void {
       }
     }
   });
+  ipcMain.handle(
+    PHOTO_CHANNELS.openHostLibrary,
+    async (event, hostId: unknown, libraryId: unknown) => {
+      const owner = ownerOf(event);
+      requireString(hostId);
+      requireString(libraryId);
+      if (event.sender.isDestroyed()) {
+        throw new Error('Application window closed while opening host library.');
+      }
+      return await openHost(event, owner, hostId, libraryId);
+    },
+  );
   // Only reopens a folder the user picked through the dialog in an earlier session, whether or
   // not it is there now: the window shows it from its catalog, and says so if it is gone.
   ipcMain.handle(PHOTO_CHANNELS.restoreFolder, async (event) => {

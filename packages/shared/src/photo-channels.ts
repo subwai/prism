@@ -10,6 +10,7 @@ export const PHOTO_CHANNELS = {
   getOriginalURL: 'photos:get-original-url',
   isBackgroundWorkPaused: 'photos:is-background-work-paused',
   openFolder: 'photos:open-folder',
+  openHostLibrary: 'photos:open-host-library',
   openedFolders: 'photos:opened-folders',
   pauseBackgroundWork: 'photos:pause-background-work',
   rememberCurrentFolder: 'photos:remember-current-folder',

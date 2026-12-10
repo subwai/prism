@@ -28,6 +28,7 @@ export {
   thumbnailCache,
   thumbnailFile,
 } from '#thumbnails/cache';
+export { storeThumbnailBytes } from '#thumbnails/store-bytes';
 export { upkeepThumbnailCache } from '#thumbnails/cache-upkeep';
 export { markUsed } from '#thumbnails/thumbnail-uses';
 export {

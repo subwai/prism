@@ -20,6 +20,7 @@ import {
   picklist,
   pipe,
   string,
+  variant,
 } from 'valibot';
 
 /** Maximum rows returned per catalog change page (matches the catalog's 4096-row batches). */
@@ -50,10 +51,48 @@ export const SnapshotMetadataSchema = object({
 });
 export type SnapshotMetadata = InferOutput<typeof SnapshotMetadataSchema>;
 
+/** Keyset resume cursor across the ordered sections of a host catalog catch-up feed. */
+export const CatalogCatchUpCursorSchema = variant('section', [
+  object({
+    changeNumber: NonNegativeInt,
+    folder: PositiveInt,
+    section: literal('folders'),
+  }),
+  object({
+    changeNumber: NonNegativeInt,
+    entry: PositiveInt,
+    section: literal('entries'),
+  }),
+  object({
+    changeNumber: NonNegativeInt,
+    entry: PositiveInt,
+    section: literal('entryTags'),
+    tag: NonEmptyShortText,
+  }),
+  object({
+    changeNumber: NonNegativeInt,
+    path: PathText,
+    section: literal('folderRatings'),
+  }),
+  object({
+    changeNumber: NonNegativeInt,
+    directoryId: PathText,
+    section: literal('indexedFolders'),
+  }),
+  object({
+    changeNumber: NonNegativeInt,
+    id: PositiveInt,
+    section: literal('removedRows'),
+  }),
+]);
+export type CatalogCatchUpCursor = InferOutput<typeof CatalogCatchUpCursorSchema>;
+
 export const CatalogChangesRequestSchema = object({
   catalogEpoch: NonEmptyShortText,
+  cursor: optional(CatalogCatchUpCursorSchema),
   limit: optional(PageLimitSchema),
   sinceChangeNumber: NonNegativeInt,
+  upToChangeNumber: optional(NonNegativeInt),
 });
 export type CatalogChangesRequest = InferOutput<typeof CatalogChangesRequestSchema>;
 
@@ -72,6 +111,7 @@ export const CatalogEntryChangeSchema = object({
   exifRead: ExifReadCodeSchema,
   hasEntries: nullable(boolean()),
   hasSubfolders: nullable(boolean()),
+  inode: optional(nullable(NonEmptyShortText)),
   /** 0 folder, 1 photo, 2 video, 3 other file. */
   kind: EntryKindCodeSchema,
   lens: nullable(NonEmptyShortText),
@@ -95,23 +135,49 @@ export const CatalogFolderChangeSchema = object({
 });
 export type CatalogFolderChange = InferOutput<typeof CatalogFolderChangeSchema>;
 
+export const CatalogEntryTagChangeSchema = object({
+  changeNumber: PositiveInt,
+  entry: PositiveInt,
+  tag: NonEmptyShortText,
+});
+export type CatalogEntryTagChange = InferOutput<typeof CatalogEntryTagChangeSchema>;
+
+export const CatalogIndexedFolderChangeSchema = object({
+  changeNumber: PositiveInt,
+  directoryId: PathText,
+});
+export type CatalogIndexedFolderChange = InferOutput<typeof CatalogIndexedFolderChangeSchema>;
+
+export const CatalogLibrarySummarySchema = object({
+  changeNumber: PositiveInt,
+  covers: nullable(CoversTextSchema),
+  hasEntries: nullable(boolean()),
+  hasSubfolders: nullable(boolean()),
+});
+export type CatalogLibrarySummary = InferOutput<typeof CatalogLibrarySummarySchema>;
+
 export const CatalogRemovedRowSchema = object({
   changeNumber: PositiveInt,
   removedMs: NonNegativeInt,
   rowId: NonEmptyShortText,
-  table: picklist(['entries', 'folders', 'folder_ratings']),
+  table: picklist(['entries', 'folders', 'folder_ratings', 'entry_tags', 'indexed_folders']),
 });
 export type CatalogRemovedRow = InferOutput<typeof CatalogRemovedRowSchema>;
 
 export const CatalogFolderRatingChangeSchema = object({
   changeNumber: PositiveInt,
   path: PathText,
+  ratedMs: optional(NonNegativeInt),
   rating: RatingSchema,
 });
 export type CatalogFolderRatingChange = InferOutput<typeof CatalogFolderRatingChangeSchema>;
 
 const EntryChangeListSchema = pipe(
   array(CatalogEntryChangeSchema),
+  maxLength(MAX_CATALOG_CHANGE_PAGE),
+);
+const EntryTagChangeListSchema = pipe(
+  array(CatalogEntryTagChangeSchema),
   maxLength(MAX_CATALOG_CHANGE_PAGE),
 );
 const FolderChangeListSchema = pipe(
@@ -122,6 +188,10 @@ const FolderRatingChangeListSchema = pipe(
   array(CatalogFolderRatingChangeSchema),
   maxLength(MAX_CATALOG_CHANGE_PAGE),
 );
+const IndexedFolderChangeListSchema = pipe(
+  array(CatalogIndexedFolderChangeSchema),
+  maxLength(MAX_CATALOG_CHANGE_PAGE),
+);
 const RemovedRowListSchema = pipe(
   array(CatalogRemovedRowSchema),
   maxLength(MAX_CATALOG_CHANGE_PAGE),
@@ -130,15 +200,22 @@ const RemovedRowListSchema = pipe(
 export const CatalogChangesResponseSchema = object({
   catalogEpoch: NonEmptyShortText,
   entries: EntryChangeListSchema,
+  entryTags: optional(EntryTagChangeListSchema),
   folderRatings: FolderRatingChangeListSchema,
   folders: FolderChangeListSchema,
   formatVersion: PositiveInt,
   fromChangeNumber: NonNegativeInt,
   hasMore: boolean(),
+  indexedFolders: optional(IndexedFolderChangeListSchema),
   latestChangeNumber: NonNegativeInt,
+  librarySummary: optional(nullable(CatalogLibrarySummarySchema)),
+  minRetainedChangeNumber: optional(NonNegativeInt),
+  nextCursor: optional(nullable(CatalogCatchUpCursorSchema)),
   removed: RemovedRowListSchema,
   /** True when the client is behind the 90-day removed-row retention window or the epoch changed. */
   requiresSnapshot: boolean(),
+  requiresSnapshotReason: optional(picklist(['epochChanged', 'tombstonesPruned'])),
   toChangeNumber: NonNegativeInt,
+  totalEntries: optional(NonNegativeInt),
 });
 export type CatalogChangesResponse = InferOutput<typeof CatalogChangesResponseSchema>;

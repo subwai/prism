@@ -1,0 +1,151 @@
+import type { HostWorkerConfig } from '#photos/host-config';
+import type { CatchUpPage } from '@prism/catalog';
+import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
+import { type CatalogChangesResponse, CHANGE_FORMAT_VERSION } from '@prism/sync';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { onTestFinished } from 'vitest';
+
+const REMOVED_KIND_TO_TABLE = {
+  entry: 'entries',
+  entry_tag: 'entry_tags',
+  folder: 'folders',
+  folder_rating: 'folder_ratings',
+  indexed_folder: 'indexed_folders',
+} as const;
+
+/** Creates a temp directory automatically cleaned up when the current Vitest test ends. */
+export async function testTempDirectory(prefix: string): Promise<string> {
+  const dir = await mkdtemp(path.join(tmpdir(), prefix));
+  onTestFinished(() => rm(dir, { force: true, recursive: true }));
+  return dir;
+}
+
+/** Builds a synthetic `PhotoEntry` for seeding a loopback host catalog. */
+export function makeTestEntry(id: string, kind: PhotoEntry['kind'], inode: string): PhotoEntry {
+  const lastSlash = id.lastIndexOf('/');
+  const parentId = lastSlash === -1 ? '.' : id.slice(0, lastSlash);
+  const name = lastSlash === -1 ? id : id.slice(lastSlash + 1);
+  return {
+    id,
+    kind,
+    metadata: { accessedMs: 1000, createdMs: 1000, inode, modifiedMs: 2000, size: 4096 },
+    name,
+    parentId,
+  };
+}
+
+/** Builds a default recursive `ViewSpec` for tests. */
+export function makeTestSpec(directoryId = '.', show: ViewSpec['show'] = 'all'): ViewSpec {
+  return {
+    descending: false,
+    directoryId,
+    filter: emptyFilter(),
+    recursive: true,
+    search: '',
+    show,
+    sort: 'name',
+    suggesting: false,
+  };
+}
+
+/** Builds a loopback `HostWorkerConfig` pointing at `127.0.0.1:port`. */
+export function makeLoopbackConfig(params: {
+  cacheDirectory: string;
+  catalogFile: string;
+  fingerprint: string;
+  identityFile: string;
+  libraryId: string;
+  port: number;
+}): HostWorkerConfig {
+  return {
+    addresses: { custom: null, local: '127.0.0.1', public: null },
+    cacheDirectory: params.cacheDirectory,
+    catalogFile: params.catalogFile,
+    displayName: 'Living Room NAS',
+    fingerprint: params.fingerprint,
+    hostId: 'host-1',
+    identityFile: params.identityFile,
+    libraryId: params.libraryId,
+    libraryName: 'Family Photos',
+    port: params.port,
+    prismVersion: '0.20.3',
+  };
+}
+
+/** Converts a `@prism/catalog` `CatchUpPage` into the Host API wire `CatalogChangesResponse`. */
+export function pageToWireResponse(
+  page: CatchUpPage,
+  fromChangeNumber: number,
+): CatalogChangesResponse {
+  return {
+    catalogEpoch: page.epoch,
+    entries: page.entries.map((entry) => ({
+      accessedMs: entry.accessedMs,
+      approvalPercent: entry.approvalPercent,
+      camera: entry.camera,
+      changeNumber: entry.changeNumber,
+      covers: entry.covers,
+      createdMs: entry.createdMs,
+      detailsOnly: entry.detailsOnly === 1,
+      entry: entry.entry,
+      exif: entry.exif,
+      exifRead: entry.exifRead,
+      hasEntries: entry.hasEntries === null ? null : entry.hasEntries === 1,
+      hasSubfolders: entry.hasSubfolders === null ? null : entry.hasSubfolders === 1,
+      inode: entry.inode,
+      kind: entry.kind,
+      lens: entry.lens,
+      likeCount: entry.likeCount,
+      modifiedMs: entry.modifiedMs,
+      name: entry.name,
+      parent: entry.parent,
+      rating: entry.rating as 1 | 2 | 3 | 4 | 5 | null,
+      size: entry.size,
+      tags: [],
+      takenMs: entry.takenMs,
+      viewCount: entry.viewCount,
+    })),
+    entryTags: page.entryTags,
+    folderRatings: page.folderRatings.map((row) => ({
+      changeNumber: row.changeNumber,
+      path: row.path,
+      ratedMs: row.ratedMs,
+      rating: row.rating,
+    })),
+    folders: page.folders.map((folder) => ({
+      changeNumber: folder.changeNumber,
+      entry: folder.entry,
+      folder: folder.folder,
+      path: folder.path,
+    })),
+    formatVersion: CHANGE_FORMAT_VERSION,
+    fromChangeNumber,
+    hasMore: page.hasMore,
+    indexedFolders: page.indexedFolders,
+    latestChangeNumber: page.toChangeNumber,
+    librarySummary: page.librarySummary
+      ? {
+          changeNumber: page.librarySummary.changeNumber,
+          covers: page.librarySummary.covers,
+          hasEntries:
+            page.librarySummary.hasEntries === null ? null : page.librarySummary.hasEntries === 1,
+          hasSubfolders:
+            page.librarySummary.hasSubfolders === null
+              ? null
+              : page.librarySummary.hasSubfolders === 1,
+        }
+      : null,
+    nextCursor: page.nextCursor,
+    removed: page.removedRows.map((row) => ({
+      changeNumber: row.changeNumber,
+      removedMs: row.removedAt,
+      rowId: row.entityKey,
+      table: REMOVED_KIND_TO_TABLE[row.entityKind],
+    })),
+    requiresSnapshot: false,
+    toChangeNumber: page.toChangeNumber,
+    totalEntries: page.totalEntries,
+  };
+}
