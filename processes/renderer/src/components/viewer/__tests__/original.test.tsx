@@ -105,6 +105,7 @@ test('over a thumbnail, the reason says when the share is offline', async () => 
   const reason = screen.getByRole('status');
   await expect.element(reason.getByText('The share is offline')).toBeVisible();
   await expect.element(reason.getByText(/on a share Prism can’t reach/u)).toBeVisible();
+  await expect.element(reason.getByText(/Showing the thumbnail/u)).toBeVisible();
   await expect.element(previewOf(screen, url)).toBeVisible();
 });
 

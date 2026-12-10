@@ -47,14 +47,15 @@ export function Unavailable({
           />
         }
       >
-        {/* Below the viewer's toolbar, which floats at the top, and clear of a video's
-            controls at the bottom. Only the title shows, so the pill covers little of the
-            picture; the explanation opens out while the pointer is over it, and screen readers
-            always read it. */}
-        <div className="group pointer-events-none absolute inset-x-0 top-16 flex justify-center px-5 *:pointer-events-auto">
+        {/* In the bottom corner, out of the way of the viewer's toolbar at the top and of
+            what the photo is about, which is usually near its middle. The pill stays one short
+            line that never changes size under the pointer; the longer explanation is read only
+            by screen readers here, and shows in full when there is no thumbnail. */}
+        <div className="pointer-events-none absolute inset-x-5 bottom-5 flex justify-end">
           <Banner placement="floating" icon={offline ? <CloudOff /> : <TriangleAlert />}>
             <strong className="font-medium">{reason.title}</strong>
-            <span className="sr-only group-hover:not-sr-only"> {reason.description}</span>
+            <span className="text-label-secondary"> · Showing the thumbnail</span>
+            <span className="sr-only"> {reason.description}</span>
           </Banner>
         </div>
       </PreviewImage>
