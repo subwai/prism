@@ -1,5 +1,14 @@
 # prism
 
+## 0.20.2
+
+### Patch Changes
+
+- Make the window glassier and a little lighter: more of the desktop shows through the content area and the sidebar, without the grey wash the content area had, and menus, dialogs and the viewer's controls blur what is behind them more <sub>by [@subwai](https://github.com/subwai) in [#377](https://github.com/subwai/prism/pull/377)</sub>
+- Move the viewer's notice over a photo, such as "The share is offline", to the bottom-right corner, as a calm dark glass pill rather than a yellow warning box. It says one short line that keeps its size, rather than opening out on hover <sub>by [@subwai](https://github.com/subwai) in [#372](https://github.com/subwai/prism/pull/372)</sub>
+- Word the viewer's pill over a thumbnail as "Preview" and a short reason, such as "Preview · Share offline" <sub>by [@subwai](https://github.com/subwai) in [#375](https://github.com/subwai/prism/pull/375)</sub>
+- Show where the arrow keys are in the folder sidebar after clicking a folder. A click used to leave focus on the folder's name, so the keys moved through the tree with nothing on screen showing it <sub>by [@subwai](https://github.com/subwai) in [#376](https://github.com/subwai/prism/pull/376)</sub>
+
 ## 0.20.1
 
 ### Patch Changes
