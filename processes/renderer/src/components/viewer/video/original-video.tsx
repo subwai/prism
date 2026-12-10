@@ -99,6 +99,7 @@ export function OriginalVideo({
       <Unavailable
         preview={poster}
         title="Unable to play this video"
+        shortTitle="Can’t play this video"
         description="The original may be missing or use a format that cannot be played."
         onShown={onShown}
       />

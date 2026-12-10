@@ -65,6 +65,7 @@ function OriginalPhoto({
         <Unavailable
           preview={placeholder}
           title="Unable to display this photo"
+          shortTitle="Can’t open this photo"
           description={
             // Windows reads HEIF only with codecs from the Store, which are often missing.
             globalThis.app.platform === 'win32' && isHeif(entry.name)
