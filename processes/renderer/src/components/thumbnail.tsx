@@ -138,6 +138,7 @@ function MadeThumbnail({
         visible={visible}
         fallbacks={rest}
         placeholder={placeholder}
+        whileMaking={whileMaking}
       />
     );
   } else if (result) {
@@ -177,9 +178,11 @@ function FolderCoverContents({
   visible: boolean;
 }) {
   const iconSize = placeholderIconSize(compact);
+  const folderIcon = <KindIcon kind="directory" compact={compact} />;
   // Gallery tiles mark the folder in their caption; sidebar icons have none, so they show a
-  // folder until the cover arrives.
-  const placeholder = compact ? <KindIcon kind="directory" compact /> : null;
+  // folder until the cover arrives. Both show one while a cover that was not cached is made, as
+  // photos and videos do.
+  const placeholder = compact ? folderIcon : null;
   let cover = placeholder;
   const [first, ...fallbacks] = summary?.covers ?? [];
   if (first) {
@@ -191,6 +194,7 @@ function FolderCoverContents({
         visible={visible}
         fallbacks={fallbacks}
         placeholder={placeholder}
+        whileMaking={folderIcon}
       />
     );
   } else if (summary && !summary.hasEntries && !compact) {
@@ -202,7 +206,7 @@ function FolderCoverContents({
       </span>
     );
   } else if (summary !== undefined) {
-    cover = <KindIcon kind="directory" compact={compact} />;
+    cover = folderIcon;
   }
   return cover;
 }
