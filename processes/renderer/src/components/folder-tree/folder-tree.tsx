@@ -143,11 +143,9 @@ export function FolderTree({
 
   // Rows a closed folder hid have no index, and slide away from where they were.
   function renderRow(row: TreeRow, top: number, index?: number, slide?: Slide) {
-    // Clicks move the keyboard position too, and keep focus on the tree.
-    const choose = () => {
-      select(row.entry.id);
-      container.current?.focus();
-    };
+    // Clicks move the keyboard position too. Nothing in a row takes focus, so pressing one
+    // focuses the tree itself.
+    const choose = () => select(row.entry.id);
     return (
       <FolderRow
         key={row.entry.id}
