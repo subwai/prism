@@ -1,3 +1,4 @@
+import { hosts } from '#hosts';
 import { listenOnChannel } from '#ipc-listeners';
 import { photos } from '#photos';
 import type { Command } from '@prism/keybindings';
@@ -35,6 +36,7 @@ const api: MainProcessAPI = {
     onChange: (listener) => listenOnChannel<boolean>(FULL_SCREEN_CHANNELS.changed, listener),
     set: (fullScreen) => ipcRenderer.invoke(FULL_SCREEN_CHANNELS.set, fullScreen),
   },
+  hosts,
   keybindings: {
     get: () => ipcRenderer.invoke(KEYBINDING_CHANNELS.get),
     onChange: (listener) =>

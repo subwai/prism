@@ -25,6 +25,34 @@ export { cachedThumbnailURL } from '#thumbnails';
 export type { ThumbnailStillImage, ThumbnailUpdate, ThumbnailResult } from '#thumbnails';
 export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
 export { findStaleEntryIds } from '#photos';
+export { HOST_CHANNELS } from '#host-channels';
+export { DEVICE_ROLES, HOST_ROLES } from '#hosts';
+export type {
+  DeviceRole,
+  DiscoveredHost,
+  HostAddresses,
+  HostCapabilitiesInfo,
+  HostDiskFolderEntry,
+  HostDiskSpace,
+  HostFolderBrowseResult,
+  HostRole,
+  HostsAPI,
+  HostStatusInfo,
+  LibrarySource,
+  LocalDeviceInfo,
+  OpenPairingWindowInput,
+  PairedDeviceInfo,
+  PairHostInput,
+  PairHostResult,
+  PairingWindowInfo,
+  RenamePairedDeviceInput,
+  RevokePairedDeviceInput,
+  SavedHost,
+  SetHostLibraryRootInput,
+  SetHostLibraryRootResult,
+  UpdateHostAddressesInput,
+  UpdatePairedDeviceRoleInput,
+} from '#hosts';
 export { PHOTO_CHANNELS } from '#photo-channels';
 export { isEntryKind } from '#entry-kinds';
 export type { FolderCover, FolderSummary, OpenedFolders } from '#folders';

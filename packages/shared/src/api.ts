@@ -1,3 +1,4 @@
+import type { HostsAPI } from '#hosts';
 import type { PhotosAPI } from '#photos';
 import type { TrashAPI } from '#trash';
 import type { Command } from '@prism/keybindings';
@@ -48,6 +49,8 @@ export interface AppAPI {
   };
   /** Subscribes to menu commands; returns the unsubscribe function. */
   onCommand: (listener: (command: Command) => void) => () => void;
+  /** Discovering, pairing with, and managing Prism Hosts in the main process. */
+  hosts: HostsAPI;
   keybindings: {
     get: () => Promise<KeybindingsState>;
     /** Subscribes to edits of `keybindings.json`; returns the unsubscribe function. */
