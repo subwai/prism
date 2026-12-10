@@ -1,6 +1,7 @@
 import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import type { FolderTimes } from '@prism/catalog';
-import { INDEX_CONCURRENCY, inodeOf, listable, mediaKind } from '@prism/media';
+import { type DirectoryEntry, listDirectory } from '@prism/fs-native';
+import { INDEX_CONCURRENCY, inodeOf, isIgnored, listable, mediaKind } from '@prism/media';
 import { errorMessage, type PhotoEntry, type PhotoMetadata, type ReadError } from '@prism/shared';
 import type { Stats } from 'node:fs';
 import { lstat, readdir, stat } from 'node:fs/promises';
@@ -28,13 +29,37 @@ const STAT_BATCH = 64;
 const fileCalls = pLimit(INDEX_CONCURRENCY);
 
 /**
- * What `readFolder` yields: an entry, an entry that could not be read, or, last, the folder's
+ * What a folder reader yields: an entry, an entry that could not be read, or, last, the folder's
  * times.
  */
 export type FolderReadPart =
   | { kind: 'entry'; entry: PhotoEntry }
   | { kind: 'error'; error: ReadError }
   | { kind: 'folder-times'; times: FolderTimes };
+
+/** Options passed to a folder reader when reading one folder from disk. */
+export interface ReadFolderOptions {
+  /** Stops the read if the library closes. */
+  signal: AbortSignal;
+  /** Finds the folder on disk and checks it stays inside the library root. */
+  resolve: (id: string) => Promise<string>;
+}
+
+/** Reads the direct entries of one folder from disk, ending with its folder times. */
+export type FolderReader = (
+  root: string,
+  directoryId: string,
+  options: ReadFolderOptions,
+) => AsyncGenerator<FolderReadPart, void>;
+
+/**
+ * Which folder reader a library uses:
+ * - `'node'`: Node's `readdir` and `stat` (default, suited to desktop SMB shares).
+ * - `'native'`: `@prism/fs-native`'s `listDirectory`, which reads sizes, modified times and exact
+ *   file IDs in one batched folder call on Windows without opening each file.
+ * - A custom `FolderReader` function.
+ */
+export type DirectoryReaderOption = 'node' | 'native' | FolderReader;
 
 /** What an entry named `name` is, as a read of its folder or `stat` describes it. */
 export function entryKindOf(
@@ -55,6 +80,36 @@ export function metadataOf(info: Stats): PhotoMetadata {
     inode: inodeOf(info),
     modifiedMs: info.mtimeMs,
     size: info.size,
+  };
+}
+
+/** What a native directory entry is, matching `entryKindOf`. */
+function nativeEntryKindOf(name: string, kind: DirectoryEntry['kind']): PhotoEntry['kind'] {
+  switch (kind) {
+    case 'directory': {
+      return 'directory';
+    }
+    case 'file': {
+      return mediaKind(name) ?? 'file';
+    }
+    default: {
+      return 'file';
+    }
+  }
+}
+
+/**
+ * A native directory entry's size, modified time and exact file ID, as the catalog keeps them.
+ * `listDirectory` avoids per-file `stat` opens, so it does not read access or birth times; those
+ * stay `0`, matching the catalog's fallback when they are absent.
+ */
+function nativeMetadataOf(entry: DirectoryEntry): PhotoMetadata {
+  return {
+    accessedMs: 0,
+    createdMs: 0,
+    inode: entry.fileId ?? '0',
+    modifiedMs: entry.mtimeMs,
+    size: entry.size,
   };
 }
 
@@ -86,7 +141,7 @@ export function readFolderTimes(root: string, directoryId: string): Promise<Fold
 export async function* readFolder(
   root: string,
   directoryId: string,
-  { signal, resolve }: { signal: AbortSignal; resolve: (id: string) => Promise<string> },
+  { signal, resolve }: ReadFolderOptions,
 ): AsyncGenerator<FolderReadPart, void> {
   const directory = await fileCalls(() => resolve(directoryId));
   const base = path.relative(root, directory);
@@ -129,4 +184,49 @@ export async function* readFolder(
   if (!failed) {
     yield { kind: 'folder-times', times };
   }
+}
+
+/**
+ * Reads the entries directly inside `directoryId` through `@prism/fs-native`'s `listDirectory`,
+ * making no per-entry `stat` calls.
+ * - On Windows local disks, `listDirectory` reads every child's kind, size, modified time and
+ *   exact 64- or 128-bit file ID in 64 KiB batches from one directory handle (one call per folder
+ *   instead of opening millions of files for antivirus to inspect).
+ * - Skips symbolic links, ignored OS metadata files, Prism's Trash and the library ID file, and
+ *   keeps each name once, matching `readFolder`.
+ * - Last comes the folder's own times from before listing, so a change during the read leaves the
+ *   folder to the next read.
+ */
+export async function* readFolderNative(
+  root: string,
+  directoryId: string,
+  { signal, resolve }: ReadFolderOptions,
+): AsyncGenerator<FolderReadPart, void> {
+  const directory = await fileCalls(() => resolve(directoryId));
+  const base = path.relative(root, directory);
+  // Taken before the folder's contents are read, so a change during the read leaves the folder to
+  // the next read.
+  const times = await readFolderTimesAt(directory);
+  signal.throwIfAborted();
+  const listed = await fileCalls(() => listDirectory(directory));
+  const seen = new Set<string>();
+  for (const item of listed) {
+    signal.throwIfAborted();
+    if (seen.has(item.name)) {
+      continue;
+    }
+    seen.add(item.name);
+    if (item.kind === 'symlink' || isIgnored(item.name)) {
+      continue;
+    }
+    const entry: PhotoEntry = {
+      id: path.join(base, item.name),
+      kind: nativeEntryKindOf(item.name, item.kind),
+      metadata: nativeMetadataOf(item),
+      name: item.name,
+      parentId: directoryId,
+    };
+    yield { entry, kind: 'entry' };
+  }
+  yield { kind: 'folder-times', times };
 }

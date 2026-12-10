@@ -7,7 +7,15 @@ export {
   convertedPhoto,
 } from '#conversions';
 export { heifThumbnail } from '#heif';
-export { isIgnored, listable, mediaKind, mediaType, PRISM_TRASH, systemRendersVideo } from '#kinds';
+export {
+  isIgnored,
+  LIBRARY_ID_FILE,
+  listable,
+  mediaKind,
+  mediaType,
+  PRISM_TRASH,
+  systemRendersVideo,
+} from '#kinds';
 export { closeExifTool } from '#exiftool';
 export { readFileInfo } from '#file-info';
 export { writeRating } from '#ratings';

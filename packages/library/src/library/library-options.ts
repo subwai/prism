@@ -1,3 +1,5 @@
+import type { ExpectedLibraryIdentity } from '#disk/library-identity';
+import type { DirectoryReaderOption } from '#disk/read-folder';
 import type { Share } from '#disk/share/share';
 import type { Catalog, CatalogFiles } from '@prism/catalog';
 
@@ -14,6 +16,28 @@ export interface LibraryOptions {
   now?: () => number;
   /** Whether the folder can be reached, or its volume, such as a share, is offline. */
   share?: Share;
+  /**
+   * Optional "missing is not empty" guard for Prism Host: checks either a `.prism-library.json`
+   * file or a saved volume and root-folder identity. Leave unset for plain desktop folders and
+   * SMB shares, which write nothing to the library.
+   */
+  identityCheck?: ExpectedLibraryIdentity;
+  /**
+   * How folders are read from disk: `'node'` (default, `readdir` + `stat`), `'native'`
+   * (`@prism/fs-native`'s `listDirectory`, avoiding per-file `stat` opens on local disks), or a
+   * custom folder reader function.
+   */
+  directoryReader?: DirectoryReaderOption;
+}
+
+/** Resolved options with defaults filled in, passed to `PhotoLibrary`'s constructor. */
+export interface ResolvedLibraryOptions {
+  connect: CatalogFactory;
+  directoryReader: DirectoryReaderOption;
+  files: CatalogFiles;
+  now: () => number;
+  share: Share;
+  verifyIdentityBeforeRead: boolean;
 }
 
 /** Files kept for this session only, as tests keep them. */

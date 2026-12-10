@@ -9,7 +9,11 @@ import type { FolderRead } from '#indexer/index-run';
 import { Indexer } from '#indexer/indexer';
 import { libraryActivity } from '#library/activity';
 import { requireEntryId, requireString } from '#library/entry-ids';
-import { IN_MEMORY, type LibraryOptions } from '#library/library-options';
+import {
+  IN_MEMORY,
+  type LibraryOptions,
+  type ResolvedLibraryOptions,
+} from '#library/library-options';
 import { ALWAYS_VISIBLE, Scheduler } from '#scheduler/scheduler';
 import { Catalog, type ReadDetails } from '@prism/catalog';
 import { closeExifTool, type ListedFile, mediaKind, type ThumbnailSource } from '@prism/media';
@@ -52,14 +56,25 @@ export class PhotoLibrary {
   private constructor(
     /** The folder's canonical path. */
     readonly root: string,
-    { files, connect, now, share }: Required<LibraryOptions>,
+    options: ResolvedLibraryOptions,
   ) {
+    const { connect, directoryReader, files, now, share, verifyIdentityBeforeRead } = options;
     this.share = share;
     const { signal } = this;
     const resolve = (id: string) => this.resolve(id);
     this.catalog = connect(files, root);
     const { catalog, scheduler } = this;
-    this.indexer = new Indexer({ catalog, now, resolve, root, scheduler, share, signal });
+    this.indexer = new Indexer({
+      catalog,
+      directoryReader,
+      now,
+      resolve,
+      root,
+      scheduler,
+      share,
+      signal,
+      verifyIdentityBeforeRead,
+    });
     this.details = new DetailsReader({ catalog, root, scheduler, share, signal });
     const { details, indexer, shownFiles } = this;
     const { passes } = indexer;
@@ -94,9 +109,12 @@ export class PhotoLibrary {
     requireString(root);
     return new PhotoLibrary(root, {
       connect: options.connect ?? Catalog.inProcess,
+      directoryReader: options.directoryReader ?? 'node',
       files: options.files ?? IN_MEMORY,
       now: options.now ?? Date.now,
-      share: options.share ?? new Share(createShareCheck(root)),
+      share:
+        options.share ?? new Share(createShareCheck(root, { identity: options.identityCheck })),
+      verifyIdentityBeforeRead: options.identityCheck !== undefined,
     });
   }
 

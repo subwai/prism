@@ -1,4 +1,5 @@
 import { isNotFoundOrNotAFolder, isOfflineError } from '#disk/fs-errors';
+import { checkLibraryIdentity, type ExpectedLibraryIdentity } from '#disk/library-identity';
 import { ShareOfflineError } from '#disk/share/share-offline-error';
 import { JoinableRun, Listeners } from '@prism/shared';
 import { stat } from 'node:fs/promises';
@@ -26,6 +27,19 @@ interface ShareReading {
    * again does, has other numbers. Left out when the check gave up waiting for an answer.
    */
   folderAtRoot?: string | null;
+  /** Why the library counts as offline when an identity check failed. */
+  offlineReason?: string | null;
+}
+
+/** Options for `createShareCheck`. */
+export interface ShareCheckOptions {
+  /** Where the volume holding `root` is mounted, or `null` for a folder on the system's own disk. */
+  mountPoint?: string | null;
+  /**
+   * Optional identity guard for a host: checks either the library ID file or the disk volume and
+   * root folder ID so a missing drive or wrong folder counts as offline rather than empty or gone.
+   */
+  identity?: ExpectedLibraryIdentity;
 }
 
 /** Looks at the disk to find the library folder's state now. */
@@ -115,12 +129,16 @@ async function statDevice(file: string): Promise<StatResult> {
 
 /**
  * Creates the check of `root`'s state, on the volume mounted at `mountPoint` if any; see
- * `shareStateFrom`. A check that hangs, as on a share mounted but not answering, counts as offline
- * after `CHECK_TIMEOUT_MS`. No other check starts until it settles, because each one holds one of
- * the threads of libuv, the library Node runs file calls on, until the system gives up on it, and
- * the thumbnail reads need those threads too.
+ * `shareStateFrom`. When `identity` is given, the check also verifies the library's identity so a
+ * missing folder, wrong volume, or missing/mismatched library ID file counts as offline rather
+ * than empty or gone. A check that hangs, as on a share mounted but not answering, counts as
+ * offline after `CHECK_TIMEOUT_MS`. No other check starts until it settles, because each one holds
+ * one of the threads of libuv, the library Node runs file calls on, until the system gives up on
+ * it, and the thumbnail reads need those threads too.
  */
-export function createShareCheck(root: string, mountPoint = mountPointOf(root)): ShareCheck {
+export function createShareCheck(root: string, options: ShareCheckOptions = {}): ShareCheck {
+  const mountPoint = options.mountPoint === undefined ? mountPointOf(root) : options.mountPoint;
+  const { identity } = options;
   const holder = mountPoint && process.platform !== 'win32' ? path.dirname(mountPoint) : null;
   const check = new JoinableRun(async (): Promise<ShareReading> => {
     const [atRoot, point, parent] = await Promise.all([
@@ -128,10 +146,14 @@ export function createShareCheck(root: string, mountPoint = mountPointOf(root)):
       mountPoint ? statDevice(mountPoint) : undefined,
       holder ? statDevice(holder) : undefined,
     ]);
-    return {
-      folderAtRoot: atRoot.file,
-      state: shareStateFrom(atRoot.found, point && { parent, point }),
-    };
+    const state = shareStateFrom(atRoot.found, point && { parent, point });
+    if (identity && state !== 'offline') {
+      const verified = await checkLibraryIdentity(root, identity);
+      if (verified.kind === 'offline') {
+        return { folderAtRoot: atRoot.file, offlineReason: verified.reason, state: 'offline' };
+      }
+    }
+    return { folderAtRoot: atRoot.file, state };
   });
   const gaveUp: ShareReading = { state: 'offline' };
   return () => Promise.race([check.run(), delay(CHECK_TIMEOUT_MS, gaveUp, { ref: false })]);
@@ -161,6 +183,8 @@ export async function filesOwnFailures<Failure extends { error: unknown }>(
  */
 export class Share {
   #state: ShareState = 'online';
+  #hasChecked = false;
+  #offlineReason: string | null = null;
   readonly #check = new JoinableRun(() => this.#checkAndTell());
   readonly #listeners = new Listeners<ShareState>();
   readonly #folderListeners = new Listeners<string | null>();
@@ -169,6 +193,16 @@ export class Share {
 
   get state(): ShareState {
     return this.#state;
+  }
+
+  /** Whether at least one check has settled since this `Share` was created. */
+  get hasChecked(): boolean {
+    return this.#hasChecked;
+  }
+
+  /** Why the library is offline when an identity check failed, or `null` otherwise. */
+  get offlineReason(): string | null {
+    return this.#offlineReason;
   }
 
   /**
@@ -188,9 +222,11 @@ export class Share {
   }
 
   async #checkAndTell(): Promise<ShareState> {
-    const { state, folderAtRoot } = await this.checkShare();
+    const { state, folderAtRoot, offlineReason } = await this.checkShare();
     const changed = state !== this.#state;
+    this.#hasChecked = true;
     this.#state = state;
+    this.#offlineReason = state === 'offline' ? (offlineReason ?? null) : null;
     if (changed) {
       this.#listeners.tell(state);
     }
