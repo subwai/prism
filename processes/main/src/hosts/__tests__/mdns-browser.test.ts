@@ -29,11 +29,11 @@ function hostAnnouncementPacket(options: {
     { kind: 'ptr', name: PRISM_MDNS_SERVICE_TYPE, target: serviceName, ttl },
     { kind: 'srv', name: serviceName, port: options.port, target: options.targetHost, ttl },
     {
-      entries: {
-        apiVersion: options.apiVersion ?? '1',
-        hostId: options.hostId,
-        name: options.displayName,
-      },
+      entries: Object.fromEntries([
+        ['id', options.hostId],
+        ['name', options.displayName],
+        ['v', options.apiVersion ?? '1'],
+      ]),
       kind: 'txt',
       name: serviceName,
       ttl,
@@ -46,7 +46,8 @@ function hostAnnouncementPacket(options: {
 }
 
 describe('dns-sd-codec', () => {
-  test('encodes PTR queries and round-trips DNS-SD response records', () => {
+  test('encodes PTR queries for _prism._tcp.local and round-trips DNS-SD response records', () => {
+    expect(PRISM_MDNS_SERVICE_TYPE).toBe('_prism._tcp.local');
     const query = encodePtrQuery();
     const decodedQuery = decodeDnsPacket(query);
     expect(decodedQuery).toEqual({ isResponse: false, records: [] });

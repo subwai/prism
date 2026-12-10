@@ -24,8 +24,10 @@ import {
   type SyncServerResponse,
   verifyHostPake,
 } from '@prism/sync';
-import path from 'node:path';
 import { onTestFinished } from 'vitest';
+
+const DEVICE_ACTION_PATTERN =
+  /^\/api\/v1\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;
 
 export interface FakeHostOptions {
   apiVersions?: number[];
@@ -150,32 +152,32 @@ async function handleDeviceRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<boolean> {
-  const prefix = `${HOST_MANAGEMENT_PATHS.devices}/`;
-  if (
-    !request.path.startsWith(prefix) ||
-    (request.method !== 'DELETE' && request.method !== 'PUT')
-  ) {
+  const match = DEVICE_ACTION_PATTERN.exec(request.path);
+  if (!match?.groups?.deviceId || !match.groups.action) {
     return false;
   }
-  const suffix = request.path.slice(prefix.length);
-  const isRoleUpdate = request.method === 'PUT' && suffix.endsWith('/role');
-  const deviceId = decodeURIComponent(isRoleUpdate ? suffix.slice(0, -'/role'.length) : suffix);
+  const deviceId = decodeURIComponent(match.groups.deviceId);
   const existing = runtime.fakeHost.devices.get(deviceId);
   if (!existing) {
     response.sendError(404, 'Device not found.');
     return true;
   }
-  if (request.method === 'DELETE') {
+  const action = match.groups.action as 'name' | 'role' | 'revoke';
+  let updated: PairedDevice | null = null;
+  if (action === 'revoke' && request.method === 'POST') {
     runtime.fakeHost.authorizedFingerprints.delete(existing.publicKeyFingerprint);
-    runtime.fakeHost.devices.set(deviceId, { ...existing, revokedAtMs: Date.now() });
-    response.sendJson(200, { revoked: true });
+    updated = { ...existing, revokedAtMs: Date.now() };
+  } else if (action === 'name' && request.method === 'PUT') {
+    updated = { ...existing, name: ((await request.readJson()) as { name: string }).name };
+  } else if (action === 'role' && request.method === 'PUT') {
+    updated = { ...existing, role: ((await request.readJson()) as { role: DeviceRole }).role };
+  }
+  if (!updated) {
+    response.sendError(405, 'Method not allowed.');
     return true;
   }
-  const updated: PairedDevice = isRoleUpdate
-    ? { ...existing, role: ((await request.readJson()) as { role: DeviceRole }).role }
-    : { ...existing, name: ((await request.readJson()) as { name: string }).name };
   runtime.fakeHost.devices.set(deviceId, updated);
-  response.sendJson(200, updated);
+  response.sendJson(200, { device: updated });
   return true;
 }
 
@@ -230,7 +232,7 @@ async function handleManagementRequest(
       const body = (await request.readJson()) as { role: DeviceRole; ttlMs?: number };
       const win = openPairingWindow({ role: body.role, ttlMs: body.ttlMs });
       fakeHost.pairingWindow = win;
-      response.sendJson(200, {
+      response.sendJson(201, {
         code: win.formattedCode,
         expiresAtMs: win.expiresAtMs,
         maxAttempts: win.maxAttempts,
@@ -241,10 +243,7 @@ async function handleManagementRequest(
       const body = (await request.readJson()) as { path: string };
       fakeHost.libraryRoot = body.path;
       runtime.libraryId = 'lib-photos-1';
-      response.sendJson(200, {
-        libraryId: runtime.libraryId,
-        libraryName: path.basename(body.path),
-      });
+      response.sendJson(200, { libraryId: runtime.libraryId, libraryRootPath: body.path });
     },
   };
   const handler = routes[`${request.method} ${request.path}`];

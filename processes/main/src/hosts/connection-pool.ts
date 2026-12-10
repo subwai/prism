@@ -2,6 +2,11 @@ import type { HostStore } from '#hosts/store';
 import type { SavedHost } from '@prism/shared';
 import { Http2SyncClient, SyncTransportError } from '@prism/sync';
 
+// Mutual TLS (mTLS) means both this Mac and Prism Host prove who they are with certificates during
+// the encrypted handshake, using saved public-key fingerprints instead of a certificate authority.
+// HTTP/2 multiplexes many independent requests over one shared connection, so live viewer requests
+// do not wait for a fresh TLS handshake each time.
+
 const DEFAULT_CONNECT_TIMEOUT_MS = 5000;
 
 /** Formats an IPv4 address, IPv6 literal, or hostname with `port` into an `https://` origin. */

@@ -1,7 +1,13 @@
 /* oxlint-disable no-bitwise -- DNS-SD wire packets encode header flags and name pointers in bit fields. */
 
+// mDNS (multicast DNS, the protocol behind Bonjour) lets devices on the same home network find
+// each other without a central server by sending small UDP packets to 224.0.0.251:5353. DNS-SD
+// (DNS Service Discovery) rides on top of it using four record kinds: PTR lists available hosts,
+// SRV gives the port and `.local` hostname, TXT carries short `key=value` metadata, and A/AAAA
+// give the IPv4/IPv6 addresses.
+
 /** DNS-SD service type Prism Host advertises on the local network. */
-export const PRISM_MDNS_SERVICE_TYPE = '_prism-host._tcp.local';
+export const PRISM_MDNS_SERVICE_TYPE = '_prism._tcp.local';
 
 const DNS_HEADER_BYTES = 12;
 const MAX_POINTER_JUMPS = 16;
@@ -107,12 +113,9 @@ function decodeTxtEntries(rdata: Buffer): Record<string, string> {
     const raw = rdata.subarray(cursor, cursor + length).toString('utf8');
     cursor += length;
     const equalsIndex = raw.indexOf('=');
-    if (equalsIndex > 0) {
-      const key = raw.slice(0, equalsIndex).trim();
-      const value = raw.slice(equalsIndex + 1);
-      if (key.length > 0) {
-        entries[key] = value;
-      }
+    const key = equalsIndex > 0 ? raw.slice(0, equalsIndex).trim() : '';
+    if (key.length > 0) {
+      entries[key] = raw.slice(equalsIndex + 1);
     }
   }
   return entries;
@@ -181,26 +184,20 @@ export function encodePtrQuery(serviceType: string = PRISM_MDNS_SERVICE_TYPE): B
   return Buffer.concat([header, encodeDomainName(serviceType), tail]);
 }
 
-function encodeRecord(record: DnsRecord): Buffer {
-  const nameBytes = encodeDomainName(record.name);
-  let type: number;
-  let rdata: Buffer;
-
+function encodeRecordPayload(record: DnsRecord): { rdata: Buffer; type: number } {
   switch (record.kind) {
     case 'ptr': {
-      type = DNS_TYPE_PTR;
-      rdata = encodeDomainName(record.target);
-      break;
+      return { rdata: encodeDomainName(record.target), type: DNS_TYPE_PTR };
     }
     case 'srv': {
-      type = DNS_TYPE_SRV;
       const prefix = Buffer.alloc(6);
       prefix.writeUInt16BE(record.port, 4);
-      rdata = Buffer.concat([prefix, encodeDomainName(record.target)]);
-      break;
+      return {
+        rdata: Buffer.concat([prefix, encodeDomainName(record.target)]),
+        type: DNS_TYPE_SRV,
+      };
     }
     case 'txt': {
-      type = DNS_TYPE_TXT;
       const chunks: Buffer[] = [];
       for (const [key, value] of Object.entries(record.entries)) {
         const entryBytes = Buffer.from(`${key}=${value}`, 'utf8');
@@ -208,39 +205,41 @@ function encodeRecord(record: DnsRecord): Buffer {
           chunks.push(Buffer.from([entryBytes.length]), entryBytes);
         }
       }
-      rdata = chunks.length > 0 ? Buffer.concat(chunks) : Buffer.from([0]);
-      break;
+      return {
+        rdata: chunks.length > 0 ? Buffer.concat(chunks) : Buffer.from([0]),
+        type: DNS_TYPE_TXT,
+      };
     }
     case 'a': {
-      type = DNS_TYPE_A;
       const octets = record.address.split('.').map(Number);
       if (octets.length !== 4 || octets.some((octet) => Number.isNaN(octet))) {
         throw new Error(`Invalid IPv4 address: ${record.address}`);
       }
-      rdata = Buffer.from(octets);
-      break;
+      return { rdata: Buffer.from(octets), type: DNS_TYPE_A };
     }
     case 'aaaa': {
-      type = DNS_TYPE_AAAA;
       const parts = record.address.split(':');
       if (parts.length !== 8) {
         throw new Error(`Expected full 8-group IPv6 address: ${record.address}`);
       }
-      rdata = Buffer.alloc(16);
+      const rdata = Buffer.alloc(16);
       for (let index = 0; index < 8; index += 1) {
         rdata.writeUInt16BE(Number.parseInt(parts[index] ?? '0', 16), index * 2);
       }
-      break;
+      return { rdata, type: DNS_TYPE_AAAA };
     }
     // No default
   }
+}
 
+function encodeRecord(record: DnsRecord): Buffer {
+  const { rdata, type } = encodeRecordPayload(record);
   const fixed = Buffer.alloc(10);
   fixed.writeUInt16BE(type, 0);
   fixed.writeUInt16BE(DNS_CLASS_IN, 2);
   fixed.writeUInt32BE(record.ttl, 4);
   fixed.writeUInt16BE(rdata.length, 8);
-  return Buffer.concat([nameBytes, fixed, rdata]);
+  return Buffer.concat([encodeDomainName(record.name), fixed, rdata]);
 }
 
 /** Encodes a DNS-SD response packet carrying `records`. */
@@ -257,8 +256,7 @@ export function decodeDnsPacket(buffer: Buffer): DecodedDnsPacket | null {
   if (buffer.length < DNS_HEADER_BYTES) {
     return null;
   }
-  const flags = buffer.readUInt16BE(2);
-  const isResponse = (flags & 0x80_00) !== 0;
+  const isResponse = (buffer.readUInt16BE(2) & 0x80_00) !== 0;
   const qdCount = buffer.readUInt16BE(4);
   const recordCount = buffer.readUInt16BE(6) + buffer.readUInt16BE(8) + buffer.readUInt16BE(10);
 
