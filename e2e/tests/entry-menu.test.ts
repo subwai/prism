@@ -133,7 +133,7 @@ describe('renaming', () => {
     await answerMenusWith(app, 'Rename…');
     const { grid } = await openOwnFolder(app, page);
     const tree = page.getByRole('tree', { name: 'Folders' });
-    await tree.getByRole('button', { exact: true, name: 'Trips' }).click();
+    await tree.getByRole('treeitem', { name: 'Trips' }).click();
     await grid.getByRole('option', { name: 'beach.jpg' }).waitFor();
     await tree.getByRole('treeitem', { name: /Trips/u }).click({ button: 'right' });
     await page.getByRole('textbox', { name: 'Name' }).fill('Holidays');
@@ -149,7 +149,7 @@ describe('renaming', () => {
     await answerMenusWith(app, 'Rename…');
     const { grid } = await openOwnFolder(app, page);
     const tree = page.getByRole('tree', { name: 'Folders' });
-    await tree.getByRole('button', { exact: true, name: 'Trips' }).click();
+    await tree.getByRole('treeitem', { name: 'Trips' }).click();
     await grid.getByRole('option', { name: 'Rome' }).dblclick();
     await grid.getByRole('option', { name: 'day.jpg' }).waitFor();
     await tree.getByRole('treeitem', { name: /Trips/u }).click({ button: 'right' });

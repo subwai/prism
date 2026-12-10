@@ -69,9 +69,10 @@ export function FolderRow({
       }
     >
       <SidebarDisclosure expanded={expanded} onToggle={expandable ? onToggle : undefined} />
-      <button
-        type="button"
-        tabIndex={-1}
+      {/* Not a button: a button would take focus from the tree when clicked, and the keys
+          would then move the tree's row with nothing on screen showing it. Pressing here
+          focuses the tree, which the keyboard uses. */}
+      <div
         className="flex h-full min-w-0 flex-1 items-center gap-2 text-left"
         // Opens on press rather than release, as the collection selects.
         onPointerDown={(event) => event.button === 0 && onNavigate()}
@@ -79,7 +80,7 @@ export function FolderRow({
       >
         <Thumbnail entry={row.entry} size="icon" />
         <span className="truncate">{name}</span>
-      </button>
+      </div>
     </SidebarRow>
   );
 }

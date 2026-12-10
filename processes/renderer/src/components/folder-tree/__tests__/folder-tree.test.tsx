@@ -89,6 +89,19 @@ test('the tree shows the folders the catalog knows, and opens them without askin
   expect(api.getEntry).not.toHaveBeenCalled();
 });
 
+test('a click leaves focus on the tree, so the keys move a row that shows it', async () => {
+  const { screen } = await renderApp({ api: nestedFolder() });
+  const tree = screen.getByRole('tree', { name: 'Folders' });
+  await tree.getByRole('treeitem', { name: 'Trips' }).click();
+  await expect.element(screen.getByRole('heading', { name: 'Trips' })).toBeInTheDocument();
+  // The row shows where the keys are only while the tree itself has focus.
+  await expect.element(tree).toHaveFocus();
+  await userEvent.keyboard('{ArrowDown}');
+  await expect
+    .element(tree.getByRole('treeitem', { name: 'Album' }))
+    .toHaveAttribute('data-active');
+});
+
 test('an open folder the catalog has not read is read while on screen, and shows its folders then', async () => {
   const api = nestedFolder();
   api.listWholeTree.mockResolvedValue(treeListingToText(ALBUM_UNREAD));
