@@ -114,14 +114,15 @@ fn same_file_id(a: &BY_HANDLE_FILE_INFORMATION, b: &BY_HANDLE_FILE_INFORMATION) 
     && a.nFileIndexLow == b.nFileIndexLow
 }
 
-/// Whether `source` and `target` name the exact same directory entry on a case-insensitive disk,
-/// while still distinguishing two sibling hard links.
-fn is_same_directory_entry(source: &Path, target: &Path) -> bool {
-  let (Some(src_info), Some(dst_info)) = (file_info(source, false), file_info(target, false))
-  else {
-    return false;
-  };
-  if !same_file_id(&src_info, &dst_info) {
+/// Whether `source` and `target` (already queried as `src_info` and `dst_info`) name the exact
+/// same directory entry on a case-insensitive disk, while still distinguishing sibling hard links.
+fn same_directory_entry(
+  source: &Path,
+  src_info: &BY_HANDLE_FILE_INFORMATION,
+  target: &Path,
+  dst_info: &BY_HANDLE_FILE_INFORMATION,
+) -> bool {
+  if !same_file_id(src_info, dst_info) {
     return false;
   }
   let (Some(src_parent), Some(dst_parent)) = (
@@ -140,6 +141,14 @@ fn is_same_directory_entry(source: &Path, target: &Path) -> bool {
   names_match_case_insensitively(source, target)
 }
 
+fn is_same_directory_entry(source: &Path, target: &Path) -> bool {
+  let (Some(src_info), Some(dst_info)) = (file_info(source, false), file_info(target, false))
+  else {
+    return false;
+  };
+  same_directory_entry(source, &src_info, target, &dst_info)
+}
+
 fn call_move(src: &HSTRING, dst: &HSTRING, flags: MOVE_FILE_FLAGS) -> Result<(), u32> {
   unsafe { MoveFileExW(src, dst, flags) }
     .map_err(|_| io::Error::last_os_error().raw_os_error().unwrap_or(0) as u32)
@@ -150,6 +159,19 @@ pub fn move_without_replacing(source: &Path, target: &Path) -> Result<(), MoveEr
   if source == target {
     fs::symlink_metadata(source).map_err(error_from_io)?;
     return Ok(());
+  }
+  // On NTFS, `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING` still succeeds when `source` and
+  // `target` are two hard links to the same file record. Reject any existing target that is not
+  // the exact same directory entry before calling `MoveFileExW`; concurrent creations of a new
+  // file or folder at `target` are still rejected atomically by `MoveFileExW`.
+  if let Some(dst_info) = file_info(target, false) {
+    let Some(src_info) = file_info(source, false) else {
+      fs::symlink_metadata(source).map_err(error_from_io)?;
+      return Err(error_from_win32(ERROR_ALREADY_EXISTS.0));
+    };
+    if !same_directory_entry(source, &src_info, target, &dst_info) {
+      return Err(error_from_win32(ERROR_ALREADY_EXISTS.0));
+    }
   }
   let src = HSTRING::from(source.as_os_str());
   let dst = HSTRING::from(target.as_os_str());
