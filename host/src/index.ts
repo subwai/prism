@@ -6,6 +6,13 @@ import path from 'node:path';
 
 export { loadHostConfig, type HostCliConfig } from '#config';
 export {
+  type HostPortMapper,
+  type PortMappingProtocol,
+  type RemoteReachability,
+  RouterPortMapper,
+  type RouterPortMapperOptions,
+} from '#discovery/remote/port-mapper';
+export {
   ClosePairingWindowResponseSchema,
   deviceNamePath,
   DeviceResponseSchema,
@@ -68,6 +75,7 @@ async function runHostCli(): Promise<void> {
       printSetupCode(code, expiresAtMs);
     },
     port: config.port,
+    remoteAccess: config.remoteAccess,
   });
 
   process.stdout.write(

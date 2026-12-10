@@ -11,6 +11,7 @@ describe('host CLI config parsing', () => {
       PRISM_HOST_MDNS: '0',
       PRISM_HOST_NAME: 'Env Host',
       PRISM_HOST_PORT: '9443',
+      PRISM_HOST_REMOTE_ACCESS: '0',
       PRISM_HOST_RESET_OWNERSHIP: 'true',
     });
 
@@ -21,6 +22,7 @@ describe('host CLI config parsing', () => {
       host: '127.0.0.1',
       name: 'Env Host',
       port: 9443,
+      remoteAccess: false,
       resetOwnership: true,
     });
 
@@ -35,6 +37,7 @@ describe('host CLI config parsing', () => {
         '--name',
         'Flag Host',
         '--no-mdns',
+        '--no-remote-access',
         '--reset-ownership',
         '--browse-root',
         '/mnt/library',
@@ -48,6 +51,7 @@ describe('host CLI config parsing', () => {
       host: '::1',
       name: 'Flag Host',
       port: 0,
+      remoteAccess: false,
       resetOwnership: true,
     });
   });
@@ -57,6 +61,7 @@ describe('host CLI config parsing', () => {
     expect(defaults.host).toBe(DEFAULT_HOST_BIND);
     expect(defaults.port).toBe(DEFAULT_HOST_PORT);
     expect(defaults.announce).toBe(true);
+    expect(defaults.remoteAccess).toBe(true);
     expect(defaults.resetOwnership).toBe(false);
 
     expect(() => loadHostConfig(['--port', '70000'], {})).toThrow();

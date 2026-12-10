@@ -1,3 +1,4 @@
+import { normalizeNetworkAddress } from '#hosts/validate-address';
 import {
   DEVICE_ROLES,
   type OpenPairingWindowInput,
@@ -9,6 +10,7 @@ import {
   type UpdatePairedDeviceRoleInput,
 } from '@prism/shared';
 import {
+  check,
   type GenericSchema,
   type InferOutput,
   maxLength,
@@ -24,6 +26,7 @@ import {
   safeInteger,
   safeParse,
   string,
+  transform,
   trim,
 } from 'valibot';
 
@@ -56,11 +59,28 @@ const DisplayNameSchema = pipe(
   maxLength(MAX_SHORT_TEXT, 'Name is too long.'),
 );
 
-const NetworkAddressSchema = pipe(
+const HostAddressSchema = pipe(
   string('Expected a host address.'),
   trim(),
   nonEmpty('Expected a host address.'),
   maxLength(MAX_SHORT_TEXT, 'Host address is too long.'),
+  check(
+    (value) => normalizeNetworkAddress(value, { allowPort: false }) !== null,
+    'Expected a valid hostname, IPv4, or IPv6 address.',
+  ),
+  transform((value) => normalizeNetworkAddress(value, { allowPort: false }) ?? value),
+);
+
+const CustomHostAddressSchema = pipe(
+  string('Expected a custom hostname or IP address.'),
+  trim(),
+  nonEmpty('Expected a custom hostname or IP address.'),
+  maxLength(MAX_SHORT_TEXT, 'Host address is too long.'),
+  check(
+    (value) => normalizeNetworkAddress(value, { allowPort: true }) !== null,
+    'Expected a valid hostname, IPv4, or IPv6 address (with optional :port).',
+  ),
+  transform((value) => normalizeNetworkAddress(value, { allowPort: true }) ?? value),
 );
 
 const PortSchema = pipe(
@@ -96,9 +116,9 @@ const PairingTtlSchema = pipe(
 
 const PairHostInputSchema: GenericSchema<unknown, PairHostInput> = object(
   {
-    address: NetworkAddressSchema,
+    address: HostAddressSchema,
     code: PairingCodeSchema,
-    customAddress: optional(nullable(NetworkAddressSchema)),
+    customAddress: optional(nullable(CustomHostAddressSchema)),
     deviceName: optional(DisplayNameSchema),
     port: PortSchema,
   },
@@ -151,7 +171,7 @@ const SetHostLibraryRootInputSchema: GenericSchema<unknown, SetHostLibraryRootIn
 
 const UpdateHostAddressesInputSchema: GenericSchema<unknown, UpdateHostAddressesInput> = object(
   {
-    customAddress: nullable(NetworkAddressSchema),
+    customAddress: optional(nullable(CustomHostAddressSchema)),
     hostId: HostIdSchema,
     port: optional(PortSchema),
   },

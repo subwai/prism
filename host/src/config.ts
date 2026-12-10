@@ -3,8 +3,8 @@ import path from 'node:path';
 
 /** Default TCP port for Prism Host HTTP/2 + mTLS connections. */
 export const DEFAULT_HOST_PORT = 8443;
-/** Default network bind address for Prism Host. */
-export const DEFAULT_HOST_BIND = '0.0.0.0';
+/** Default dual-stack bind address for Prism Host (accepts both IPv6 and IPv4 where supported). */
+export const DEFAULT_HOST_BIND = '::';
 
 /** Resolved runtime configuration for the Prism Host CLI process. */
 export interface HostCliConfig {
@@ -14,6 +14,18 @@ export interface HostCliConfig {
   host: string;
   name?: string;
   port: number;
+  remoteAccess: boolean;
+  resetOwnership: boolean;
+}
+
+interface MutableHostConfig {
+  announce: boolean;
+  browseRoots: string[];
+  dataDir: string;
+  host: string;
+  name?: string;
+  port: number;
+  remoteAccess: boolean;
   resetOwnership: boolean;
 }
 
@@ -60,6 +72,47 @@ function readNextArg(argv: readonly string[], index: number, flag: string): stri
   return value;
 }
 
+function applyCliArg(config: MutableHostConfig, argv: readonly string[], index: number): number {
+  const arg = argv[index];
+  switch (arg) {
+    case '--data-dir': {
+      config.dataDir = readNextArg(argv, index, '--data-dir');
+      return 1;
+    }
+    case '--host': {
+      config.host = readNextArg(argv, index, '--host');
+      return 1;
+    }
+    case '--port': {
+      config.port = parsePort(readNextArg(argv, index, '--port'));
+      return 1;
+    }
+    case '--name': {
+      config.name = readNextArg(argv, index, '--name');
+      return 1;
+    }
+    case '--browse-root': {
+      config.browseRoots.push(readNextArg(argv, index, '--browse-root'));
+      return 1;
+    }
+    case '--no-mdns': {
+      config.announce = false;
+      return 0;
+    }
+    case '--no-remote-access': {
+      config.remoteAccess = false;
+      return 0;
+    }
+    case '--reset-ownership': {
+      config.resetOwnership = true;
+      return 0;
+    }
+    default: {
+      throw new Error(`Unknown Prism Host option: ${arg}`);
+    }
+  }
+}
+
 /**
  * Parses Prism Host CLI arguments and environment variables into a `HostCliConfig`.
  * CLI flags take precedence over environment variables.
@@ -68,67 +121,33 @@ export function loadHostConfig(
   argv: readonly string[] = process.argv.slice(2),
   env: NodeJS.ProcessEnv = process.env,
 ): HostCliConfig {
-  let dataDir = env.PRISM_HOST_DATA_DIR?.trim() || defaultHostDataDir(env);
-  let host = env.PRISM_HOST_BIND?.trim() || DEFAULT_HOST_BIND;
-  let port = env.PRISM_HOST_PORT ? parsePort(env.PRISM_HOST_PORT) : DEFAULT_HOST_PORT;
-  let name = env.PRISM_HOST_NAME?.trim() || undefined;
-  let announce = parseBooleanFlag(env.PRISM_HOST_MDNS, true);
-  let resetOwnership = parseBooleanFlag(env.PRISM_HOST_RESET_OWNERSHIP, false);
-  const browseRoots = env.PRISM_HOST_BROWSE_ROOTS
-    ? env.PRISM_HOST_BROWSE_ROOTS.split(path.delimiter)
-        .map((entry) => entry.trim())
-        .filter((entry) => entry.length > 0)
-    : [];
+  const config: MutableHostConfig = {
+    announce: parseBooleanFlag(env.PRISM_HOST_MDNS, true),
+    browseRoots: env.PRISM_HOST_BROWSE_ROOTS
+      ? env.PRISM_HOST_BROWSE_ROOTS.split(path.delimiter)
+          .map((entry) => entry.trim())
+          .filter((entry) => entry.length > 0)
+      : [],
+    dataDir: env.PRISM_HOST_DATA_DIR?.trim() || defaultHostDataDir(env),
+    host: env.PRISM_HOST_BIND?.trim() || DEFAULT_HOST_BIND,
+    name: env.PRISM_HOST_NAME?.trim() || undefined,
+    port: env.PRISM_HOST_PORT ? parsePort(env.PRISM_HOST_PORT) : DEFAULT_HOST_PORT,
+    remoteAccess: parseBooleanFlag(env.PRISM_HOST_REMOTE_ACCESS, true),
+    resetOwnership: parseBooleanFlag(env.PRISM_HOST_RESET_OWNERSHIP, false),
+  };
 
   for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    switch (arg) {
-      case '--data-dir': {
-        dataDir = readNextArg(argv, index, '--data-dir');
-        index += 1;
-        break;
-      }
-      case '--host': {
-        host = readNextArg(argv, index, '--host');
-        index += 1;
-        break;
-      }
-      case '--port': {
-        port = parsePort(readNextArg(argv, index, '--port'));
-        index += 1;
-        break;
-      }
-      case '--name': {
-        name = readNextArg(argv, index, '--name');
-        index += 1;
-        break;
-      }
-      case '--browse-root': {
-        browseRoots.push(readNextArg(argv, index, '--browse-root'));
-        index += 1;
-        break;
-      }
-      case '--no-mdns': {
-        announce = false;
-        break;
-      }
-      case '--reset-ownership': {
-        resetOwnership = true;
-        break;
-      }
-      default: {
-        throw new Error(`Unknown Prism Host option: ${arg}`);
-      }
-    }
+    index += applyCliArg(config, argv, index);
   }
 
   return {
-    allowedBrowseRoots: browseRoots.length > 0 ? browseRoots : undefined,
-    announce,
-    dataDir: path.resolve(dataDir),
-    host,
-    name,
-    port,
-    resetOwnership,
+    allowedBrowseRoots: config.browseRoots.length > 0 ? config.browseRoots : undefined,
+    announce: config.announce,
+    dataDir: path.resolve(config.dataDir),
+    host: config.host,
+    name: config.name,
+    port: config.port,
+    remoteAccess: config.remoteAccess,
+    resetOwnership: config.resetOwnership,
   };
 }

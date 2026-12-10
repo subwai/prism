@@ -221,10 +221,11 @@ export interface SetHostLibraryRootResult {
   libraryName: string;
 }
 
-/** Request to update a saved host's optional custom hostname or port. */
+/** Request to update a saved host's optional custom hostname/IP (such as a DDNS name) or port. */
 export interface UpdateHostAddressesInput {
   hostId: string;
-  customAddress: string | null;
+  /** Dynamic DNS hostname, IPv4/IPv6 address (optionally with `:port`), `null` to clear, or omitted to leave unchanged. */
+  customAddress?: string | null;
   port?: number;
 }
 
