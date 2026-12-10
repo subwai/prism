@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 
@@ -54,13 +54,16 @@ test('matches readExif and generateThumbnail byte-for-byte from a single photo r
   expect(result.preview).toBeUndefined();
 });
 
-test('produces thumbnail and screen-sized preview together from the same read', async () => {
+test('produces thumbnail and screen-sized preview together from the same read without calling stillImage for JPEG', async () => {
   const landscape = require.resolve('@prism/test-media/landscape.jpg');
+  const stillImage = vi.fn(() => Promise.reject(new Error('stillImage must not run for JPEG')));
   const result = await readPhotoOnce(landscape, {
     preview: { maxEdge: 640 },
     signal: new AbortController().signal,
+    stillImage,
   });
 
+  expect(stillImage).not.toHaveBeenCalled();
   expect(await sharp(result.thumbnail).metadata()).toMatchObject({ format: 'webp' });
   expect(result.preview).toBeDefined();
   expect(result.preview?.type).toBe('image/webp');

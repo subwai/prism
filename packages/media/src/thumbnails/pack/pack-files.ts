@@ -8,6 +8,7 @@ const PACK_FILE_PATTERN = /^(?<id>\d+)\.pack$/u;
 
 /** One open read-only pack handle tracked so LRU eviction never closes a handle mid-read. */
 interface OpenPackHandle {
+  packId: number;
   handle: FileHandle;
   /** Number of slice reads currently using this handle. */
   activeReads: number;
@@ -15,8 +16,8 @@ interface OpenPackHandle {
   closing: boolean;
   /** Resolves once the underlying file handle has closed. */
   closed: Promise<void> | undefined;
-  /** Called once active reads drain to zero and the handle closes. */
-  onIdle: (() => void) | undefined;
+  /** Callbacks notified once active reads drain to zero and the handle closes. */
+  idleWaiters: (() => void)[];
 }
 
 /** Whether `error` reports a missing file or folder (`ENOENT`). */
@@ -155,7 +156,6 @@ export class PackReadPool {
       return new Uint8Array(0);
     }
     const entry = await this.#acquire(packId);
-    entry.activeReads += 1;
     try {
       return await readExact(entry.handle, offset, length, packId);
     } finally {
@@ -166,18 +166,20 @@ export class PackReadPool {
     }
   }
 
-  /** Evicts `packId` from the cache and waits until its descriptor closes (required on Windows before unlink). */
+  /** Evicts `packId` from the cache and waits until its descriptors close (required on Windows before unlink). */
   async evict(packId: number): Promise<void> {
     const opening = this.#opening.get(packId);
     if (opening) {
       await opening.catch(() => null);
     }
     const cached = this.#cache.peek(packId);
-    if (!cached) {
-      return;
+    if (cached) {
+      this.#cache.delete(packId);
     }
-    this.#cache.delete(packId);
-    await this.#waitClosed(cached);
+    const draining = [...this.#draining].filter((entry) => entry.packId === packId);
+    if (draining.length > 0) {
+      await Promise.allSettled(draining.map((entry) => this.#waitClosed(entry)));
+    }
   }
 
   /** Closes every open read handle once all in-flight reads settle. */
@@ -190,37 +192,58 @@ export class PackReadPool {
     await Promise.allSettled([...this.#draining].map((entry) => this.#waitClosed(entry)));
   }
 
+  /**
+   * Acquires a handle for `packId` with `activeReads` already incremented for the caller, so
+   * concurrent LRU eviction or `close()` cannot close the descriptor before `readExact` starts.
+   */
   async #acquire(packId: number): Promise<OpenPackHandle> {
-    const cached = this.#cache.get(packId);
-    if (cached && !cached.closing) {
-      return cached;
-    }
-    const pending = this.#opening.get(packId);
-    if (pending) {
-      return pending;
-    }
-    const opening = (async () => {
-      const handle = await open(packFilePath(this.#directory, packId), 'r');
+    for (;;) {
       if (this.#closed) {
-        await handle.close();
         throw new Error('Packed thumbnail store is closed.');
       }
-      const entry: OpenPackHandle = {
-        activeReads: 0,
-        closed: undefined,
-        closing: false,
-        handle,
-        onIdle: undefined,
-      };
-      this.#cache.set(packId, entry);
-      return entry;
-    })();
-    this.#opening.set(packId, opening);
-    try {
-      return await opening;
-    } finally {
-      this.#opening.delete(packId);
+      const cached = this.#cache.get(packId);
+      if (cached && !cached.closing) {
+        cached.activeReads += 1;
+        return cached;
+      }
+      const pending = this.#opening.get(packId);
+      if (pending) {
+        const entry = await pending;
+        if (!entry.closing && !this.#closed) {
+          entry.activeReads += 1;
+          return entry;
+        }
+        // Retired while waiting on the shared open; retry so we get an open handle (or fail if closed).
+        continue;
+      }
+      const opening = this.#openPack(packId);
+      this.#opening.set(packId, opening);
+      try {
+        return await opening;
+      } finally {
+        this.#opening.delete(packId);
+      }
     }
+  }
+
+  async #openPack(packId: number): Promise<OpenPackHandle> {
+    const handle = await open(packFilePath(this.#directory, packId), 'r');
+    if (this.#closed) {
+      await handle.close();
+      throw new Error('Packed thumbnail store is closed.');
+    }
+    // Reserve activeReads = 1 for the initiating caller before caching so immediate LRU eviction
+    // defers closing until that caller's read completes.
+    const entry: OpenPackHandle = {
+      activeReads: 1,
+      closed: undefined,
+      closing: false,
+      handle,
+      idleWaiters: [],
+      packId,
+    };
+    this.#cache.set(packId, entry);
+    return entry;
   }
 
   #retire(entry: OpenPackHandle): void {
@@ -238,14 +261,14 @@ export class PackReadPool {
     if (entry.closed) {
       return;
     }
-    const idle = entry.onIdle;
-    entry.onIdle = undefined;
     entry.closed = entry.handle
       .close()
       .catch(() => null)
       .then(() => {
         this.#draining.delete(entry);
-        idle?.();
+        for (const resolve of entry.idleWaiters.splice(0)) {
+          resolve();
+        }
       });
   }
 
@@ -259,7 +282,7 @@ export class PackReadPool {
         resolve();
         return;
       }
-      entry.onIdle = resolve;
+      entry.idleWaiters.push(resolve);
       if (entry.activeReads === 0) {
         this.#finishClose(entry);
       }

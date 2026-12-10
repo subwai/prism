@@ -1,10 +1,10 @@
 import { generatePreview, generatePreviewFromBuffer, PREVIEW_MAX_EDGE } from '#previews';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 const require = createRequire(import.meta.url);
 
@@ -73,28 +73,57 @@ test('applies EXIF orientation and supports JPEG output and buffer encoding', as
   expect(fromBuffer).toEqual(jpegPreview);
 });
 
-test('respects AbortSignal, decodeSlot, and stillImage fallback', async () => {
+test('respects AbortSignal and decodeSlot, skips stillImage for JPEG, and falls back when Sharp cannot decode', async () => {
   const landscape = require.resolve('@prism/test-media/landscape.jpg');
   const aborted = new AbortController();
   aborted.abort();
   await expect(generatePreview(landscape, { signal: aborted.signal })).rejects.toThrow(/abort/iu);
 
-  const steps: string[] = [];
-  const preview = await generatePreview(landscape, {
+  // Normal JPEG decodes directly from the buffer without invoking stillImage.
+  const unusedStillImage = vi.fn(() => Promise.reject(new Error('should not run for JPEG')));
+  const directSteps: string[] = [];
+  const directPreview = await generatePreview(landscape, {
     decodeSlot: async (decode) => {
-      steps.push('enter');
+      directSteps.push('enter');
       const result = await decode();
-      steps.push('leave');
+      directSteps.push('leave');
       return result;
     },
     maxEdge: 200,
     signal: new AbortController().signal,
-    stillImage: (source) => {
-      steps.push('still');
-      return readFile(source);
+    stillImage: unusedStillImage,
+  });
+
+  expect(unusedStillImage).not.toHaveBeenCalled();
+  expect(directSteps).toEqual(['enter', 'leave']);
+  expect(Math.max(directPreview.width, directPreview.height)).toBeLessThanOrEqual(200);
+
+  // Undecodable bytes fall back to stillImage inside the decodeSlot.
+  const dir = await tempDirectory();
+  const fakeHeic = path.join(dir, 'sample.heic');
+  await writeFile(fakeHeic, Buffer.from('not-decodable-by-sharp'));
+  const fallbackJpeg = await sharp({
+    create: { background: '#5cb85c', channels: 3, height: 300, width: 400 },
+  })
+    .jpeg()
+    .toBuffer();
+
+  const fallbackSteps: string[] = [];
+  const fallbackPreview = await generatePreview(fakeHeic, {
+    decodeSlot: async (decode) => {
+      fallbackSteps.push('enter');
+      const result = await decode();
+      fallbackSteps.push('leave');
+      return result;
+    },
+    maxEdge: 200,
+    signal: new AbortController().signal,
+    stillImage: (_source, size) => {
+      fallbackSteps.push(`still:${size.width}x${size.height}`);
+      return Promise.resolve(new Uint8Array(fallbackJpeg));
     },
   });
 
-  expect(steps).toEqual(['enter', 'still', 'leave']);
-  expect(Math.max(preview.width, preview.height)).toBeLessThanOrEqual(200);
+  expect(fallbackSteps).toEqual(['enter', 'still:200x200', 'leave']);
+  expect(fallbackPreview).toMatchObject({ height: 150, type: 'image/webp', width: 200 });
 });

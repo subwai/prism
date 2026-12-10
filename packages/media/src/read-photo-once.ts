@@ -90,25 +90,18 @@ export async function readPhotoOnce(
 
   const { thumbnail, preview } = await decodeSlot(async () => {
     signal.throwIfAborted();
-    if (stillImage) {
-      const rendered = await stillImage(file, { height: targetEdge, width: targetEdge }, signal);
-      return encodeOutputs(rendered, previewOptions, signal);
-    }
     try {
       return await encodeOutputs(bytes, previewOptions, signal);
     } catch (error) {
       signal.throwIfAborted();
-      if (!isHeif(file)) {
+      const fallback = stillImage ?? (isHeif(file) ? heifThumbnail : undefined);
+      if (!fallback) {
         throw error;
       }
-      // Prebuilt Sharp binaries omit HEVC decoding on macOS and Windows; fall back to the
-      // platform's HEIF decoder while still reading directly from `bytes` where libheif is bundled.
-      const converted = await heifThumbnail(
-        file,
-        { height: targetEdge, width: targetEdge },
-        signal,
-      );
-      return encodeOutputs(converted, previewOptions, signal);
+      // Sharp could not decode `bytes` directly (for example HEVC-encoded HEIF on prebuilt Sharp
+      // binaries); fall back to `stillImage` or the platform HEIF decoder.
+      const rendered = await fallback(file, { height: targetEdge, width: targetEdge }, signal);
+      return encodeOutputs(rendered, previewOptions, signal);
     }
   });
 

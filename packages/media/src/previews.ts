@@ -1,4 +1,4 @@
-import { convertHeif } from '#heif';
+import { heifThumbnail } from '#heif';
 import { type DecodeSlot, DECODING, type StillImageReader } from '#thumbnails/generate-thumbnail';
 import { isHeif } from '@prism/shared';
 import { readFile } from 'node:fs/promises';
@@ -102,8 +102,8 @@ export async function generatePreviewFromBuffer(
 
 /**
  * Generates a screen-sized preview for photo `source`, reading it once and decoding inside
- * `decodeSlot`. Falls back to the system HEIF decoder when Sharp lacks HEVC support for a HEIF
- * photo, or uses a caller-supplied `stillImage` reader when provided.
+ * `decodeSlot`. Falls back to `stillImage` (or the platform HEIF decoder for HEIF photos) only
+ * when Sharp cannot decode the file directly.
  */
 export async function generatePreview(
   source: string,
@@ -113,14 +113,6 @@ export async function generatePreview(
   const { format, maxEdge, quality } = validatePreviewOptions(options);
   signal.throwIfAborted();
 
-  if (stillImage) {
-    return decodeSlot(async () => {
-      signal.throwIfAborted();
-      const input = await stillImage(source, { height: maxEdge, width: maxEdge }, signal);
-      return generatePreviewFromBuffer(input, { format, maxEdge, quality, signal });
-    });
-  }
-
   const read = await readFile(source, { signal });
   return decodeSlot(async () => {
     signal.throwIfAborted();
@@ -128,12 +120,13 @@ export async function generatePreview(
       return await generatePreviewFromBuffer(read, { format, maxEdge, quality, signal });
     } catch (error) {
       signal.throwIfAborted();
-      if (!isHeif(source)) {
+      const fallback = stillImage ?? (isHeif(source) ? heifThumbnail : undefined);
+      if (!fallback) {
         throw error;
       }
-      // Prebuilt Sharp binaries omit HEVC decoding on macOS and Windows; fall back to the
-      // platform's HEIF decoder while still using Sharp directly where libheif is bundled.
-      const converted = await convertHeif(source, signal);
+      // Sharp could not decode `read` directly (for example HEVC-encoded HEIF on prebuilt Sharp
+      // binaries); fall back to `stillImage` or the platform HEIF decoder.
+      const converted = await fallback(source, { height: maxEdge, width: maxEdge }, signal);
       return generatePreviewFromBuffer(converted, { format, maxEdge, quality, signal });
     }
   });

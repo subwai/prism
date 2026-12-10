@@ -197,6 +197,36 @@ test('bounds open read handles via LRU without breaking concurrent reads across 
   }
 });
 
+test('survives heavy concurrent multi-pack reads with maxOpenPacks: 1 without EBADF', async () => {
+  const dir = await tempDirectory();
+  const store = await openPackedThumbnailStore(dir, { maxOpenPacks: 1, maxPackBytes: 100 });
+  onTestFinished(() => store.close());
+
+  const expected = new Map<string, Uint8Array>();
+  for (let index = 0; index < 6; index += 1) {
+    const key = `stress-key-${index}`;
+    const payload = bytesOf(index * 29, 95);
+    expected.set(key, payload);
+    await store.put(key, payload);
+  }
+  expect(store.stats().packCount).toBe(6);
+
+  // Mix bursts of same-pack cold opens and cross-pack reads so every open races eviction.
+  const entries = [...expected.entries()];
+  const requests = Array.from({ length: 120 }, (_unused, turn) => {
+    const pair = entries[Math.floor(turn / 3) % entries.length];
+    if (!pair) {
+      throw new Error('Missing expected entry');
+    }
+    return store.get(pair[0]).then((actual) => ({ actual, expected: pair[1] }));
+  });
+
+  const results = await Promise.all(requests);
+  for (const { actual, expected: want } of results) {
+    expect(actual).toEqual(want);
+  }
+});
+
 test('serializes concurrent puts and supports zero-byte entries cleanly', async () => {
   const dir = await tempDirectory();
   const store = await openPackedThumbnailStore(dir, { maxPackBytes: 300 });
