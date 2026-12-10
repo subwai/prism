@@ -492,6 +492,49 @@ importers:
         specifier: 'catalog:'
         version: 5.0.5(@types/node@24.19.2)(@vitest/browser-playwright@5.0.5)(@vitest/ui@5.0.5)(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  host:
+    dependencies:
+      '@prism/shared':
+        specifier: workspace:*
+        version: link:../packages/shared
+      '@prism/sync':
+        specifier: workspace:*
+        version: link:../packages/sync
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7)
+      valibot:
+        specifier: 'catalog:'
+        version: 1.5.0(@tsc-rs/typescript@0.8.0)
+    devDependencies:
+      '@prism/typescript-configs':
+        specifier: workspace:*
+        version: link:../packages/typescript-configs
+      '@prism/vitest-config':
+        specifier: workspace:*
+        version: link:../packages/vitest-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 24.19.2
+      '@vitest/ui':
+        specifier: 'catalog:'
+        version: 5.0.5(vitest@5.0.5)
+      drizzle-kit:
+        specifier: 'catalog:'
+        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7))
+      oxlint:
+        specifier: 'catalog:'
+        version: 1.89.0
+      typescript:
+        specifier: 'catalog:'
+        version: '@tsc-rs/typescript@0.8.0'
+      vite:
+        specifier: 'catalog:'
+        version: 8.3.5(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@types/node@24.19.2)(@vitest/browser-playwright@5.0.5)(@vitest/ui@5.0.5)(vite@8.3.5(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/brand:
     devDependencies:
       '@prism/typescript-configs':
@@ -517,7 +560,7 @@ importers:
         version: link:../shared
       drizzle-orm:
         specifier: 'catalog:'
-        version: 1.0.0-rc.5(zod@4.6.7)
+        version: 1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7)
     devDependencies:
       '@prism/typescript-configs':
         specifier: workspace:*
@@ -533,7 +576,7 @@ importers:
         version: 5.0.5(vitest@5.0.5)
       drizzle-kit:
         specifier: 'catalog:'
-        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(zod@4.6.7))
+        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7))
       oxlint:
         specifier: 'catalog:'
         version: 1.89.0
@@ -722,7 +765,7 @@ importers:
         version: link:../windows-imaging
       drizzle-orm:
         specifier: 'catalog:'
-        version: 1.0.0-rc.5(zod@4.6.7)
+        version: 1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7)
       exifr:
         specifier: 'catalog:'
         version: 7.1.3
@@ -753,7 +796,7 @@ importers:
         version: 5.0.5(vitest@5.0.5)
       drizzle-kit:
         specifier: 'catalog:'
-        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(zod@4.6.7))
+        version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7))
       oxlint:
         specifier: 'catalog:'
         version: 1.89.0
@@ -7343,12 +7386,13 @@ snapshots:
 
   dotenv@16.6.1: {}
 
-  drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(zod@4.6.7)):
+  drizzle-kit@1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7)):
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.5(zod@4.6.7)
+      drizzle-orm: 1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7)
 
-  drizzle-orm@1.0.0-rc.5(zod@4.6.7):
+  drizzle-orm@1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7):
     optionalDependencies:
+      valibot: 1.5.0(@tsc-rs/typescript@0.8.0)
       zod: 4.6.7
 
   dunder-proto@1.0.1:
