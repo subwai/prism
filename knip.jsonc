@@ -28,6 +28,10 @@
       // `db:generate-ratings` passes this config to drizzle-kit by path.
       "entry": ["drizzle-ratings.config.ts"],
     },
+    "packages/media": {
+      // `db:generate-pack` passes this config to drizzle-kit by path.
+      "entry": ["drizzle-pack.config.ts"],
+    },
     "packages/trash": {
       // `scripts/build.ts` runs its `napi` command through the shell.
       "ignoreDependencies": ["@napi-rs/cli"],

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://v2-11-10.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // Writes the packed thumbnail index's next migration from its schema, into the source.
+    "db:generate-pack": {
+      "cache": false,
+    },
+    // On CI, video-still tests fail rather than skip without ffmpeg, so they read `CI`, and a
+    // result cached without it isn't replayed there.
+    "test": {
+      "dependsOn": ["$TURBO_EXTENDS$"],
+      "env": ["CI"],
+    },
+  },
+}
