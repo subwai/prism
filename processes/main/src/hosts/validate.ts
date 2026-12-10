@@ -32,8 +32,8 @@ const MAX_PATH_LENGTH = 32_768;
 const MAX_PAIRING_CODE_LENGTH = 64;
 const MIN_PORT = 1;
 const MAX_PORT = 65_535;
-const MIN_PAIRING_TTL_MS = 10_000;
-const MAX_PAIRING_TTL_MS = 24 * 60 * 60 * 1000;
+const MIN_PAIRING_TTL_MS = 30_000;
+const MAX_PAIRING_TTL_MS = 30 * 60 * 1000;
 
 const HostIdSchema = pipe(
   string('Expected a host ID.'),

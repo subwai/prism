@@ -15,6 +15,12 @@ import {
 } from '@prism/sync';
 import { Readable } from 'node:stream';
 
+// HTTP byte-range requests (`Range` / `Content-Range`) let Chromium's video player jump to any
+// timestamp in a multi-gigabyte video by asking only for the slice of bytes it needs. Streaming
+// those bytes straight from the host's HTTP/2 response into a Web `ReadableStream` keeps main's
+// memory small, and cancelling the upstream HTTP/2 stream stops the host from reading further
+// bytes as soon as the user scrubs or leaves the photo.
+
 const NOT_FOUND = 404;
 const BAD_GATEWAY = 502;
 const GATEWAY_TIMEOUT = 504;

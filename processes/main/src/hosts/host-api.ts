@@ -15,18 +15,23 @@ import type {
 import {
   DeviceRoleSchema,
   HOST_API_PATHS,
+  HOST_API_VERSION,
   type HostFolderBrowseRequest,
   HostFolderBrowseResponseSchema,
   HostStatusSchema,
   PairedDeviceSchema,
+  PRISM_HEADERS,
 } from '@prism/sync';
+import path from 'node:path';
 import {
   array,
   maxLength,
   minValue,
   nonEmpty,
+  nullable,
   number,
   object,
+  optional,
   pipe,
   safeInteger,
   string,
@@ -35,8 +40,15 @@ import {
 const DEFAULT_MANAGEMENT_TIMEOUT_MS = 10_000;
 const MAX_PAIRED_DEVICES = 1024;
 const MAX_SHORT_TEXT = 512;
+const MAX_PATH_TEXT = 32_768;
+
+const API_VERSION_HEADERS = {
+  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
+};
 
 const ShortTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_SHORT_TEXT));
+const PathTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_PATH_TEXT));
+const NonNegativeIntSchema = pipe(number(), safeInteger(), minValue(0));
 const PositiveIntSchema = pipe(number(), safeInteger(), minValue(1));
 
 /** Versioned management paths on Prism Host beyond the core routes in `@prism/sync`. */
@@ -50,16 +62,21 @@ const PairedDevicesListResponseSchema = object({
   devices: pipe(array(PairedDeviceSchema), maxLength(MAX_PAIRED_DEVICES)),
 });
 
+const DeviceResponseSchema = object({
+  device: PairedDeviceSchema,
+});
+
 const PairingWindowResponseSchema = object({
   code: ShortTextSchema,
-  expiresAtMs: PositiveIntSchema,
+  expiresAtMs: NonNegativeIntSchema,
   maxAttempts: PositiveIntSchema,
   role: DeviceRoleSchema,
 });
 
 const SetLibraryRootResponseSchema = object({
-  libraryId: ShortTextSchema,
-  libraryName: ShortTextSchema,
+  libraryId: nullable(ShortTextSchema),
+  libraryName: optional(ShortTextSchema),
+  libraryRootPath: nullable(PathTextSchema),
 });
 
 /** Dependencies needed to execute management requests against a paired Prism Host. */
@@ -69,12 +86,23 @@ export interface HostApiDeps {
   timeoutMs?: number;
 }
 
-function devicePath(deviceId: string): string {
-  return `${HOST_MANAGEMENT_PATHS.devices}/${encodeURIComponent(deviceId)}`;
+function deviceNamePath(deviceId: string): string {
+  return `${HOST_MANAGEMENT_PATHS.devices}/${encodeURIComponent(deviceId)}/name`;
 }
 
 function deviceRolePath(deviceId: string): string {
-  return `${devicePath(deviceId)}/role`;
+  return `${HOST_MANAGEMENT_PATHS.devices}/${encodeURIComponent(deviceId)}/role`;
+}
+
+function deviceRevokePath(deviceId: string): string {
+  return `${HOST_MANAGEMENT_PATHS.devices}/${encodeURIComponent(deviceId)}/revoke`;
+}
+
+function deriveLibraryName(libraryRootPath: string | null, fallbackPath: string): string {
+  const candidate = libraryRootPath ?? fallbackPath;
+  const trimmed = candidate.replace(/[\\/]+$/u, '');
+  const base = path.win32.basename(trimmed);
+  return base.length > 0 ? base : candidate;
 }
 
 /** Fetches live status from a paired host and updates remembered metadata and public address. */
@@ -82,6 +110,7 @@ export async function fetchHostStatus(deps: HostApiDeps, hostId: string): Promis
   const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
   const { body: status } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
+      headers: API_VERSION_HEADERS,
       method: 'GET',
       path: HOST_API_PATHS.status,
       schema: HostStatusSchema,
@@ -110,6 +139,7 @@ export async function listHostDevices(
   const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
   const { body } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
+      headers: API_VERSION_HEADERS,
       method: 'GET',
       path: HOST_MANAGEMENT_PATHS.devices,
       schema: PairedDevicesListResponseSchema,
@@ -130,6 +160,7 @@ export async function openHostPairingWindow(
   const { body } = await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
       body: payload,
+      headers: API_VERSION_HEADERS,
       method: 'POST',
       path: HOST_MANAGEMENT_PATHS.pairingWindow,
       schema: PairingWindowResponseSchema,
@@ -144,6 +175,7 @@ export async function closeHostPairingWindow(deps: HostApiDeps, hostId: string):
   const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
   await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
+      headers: API_VERSION_HEADERS,
       method: 'DELETE',
       path: HOST_MANAGEMENT_PATHS.pairingWindow,
       timeoutMs,
@@ -160,13 +192,14 @@ export async function renameHostDevice(
   const { body } = await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
       body: { name: input.name },
+      headers: API_VERSION_HEADERS,
       method: 'PUT',
-      path: devicePath(input.deviceId),
-      schema: PairedDeviceSchema,
+      path: deviceNamePath(input.deviceId),
+      schema: DeviceResponseSchema,
       timeoutMs,
     }),
   );
-  return body;
+  return body.device;
 }
 
 /** Changes a paired device's role on `hostId` (owner only). */
@@ -178,13 +211,14 @@ export async function updateHostDeviceRole(
   const { body } = await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
       body: { role: input.role },
+      headers: API_VERSION_HEADERS,
       method: 'PUT',
       path: deviceRolePath(input.deviceId),
-      schema: PairedDeviceSchema,
+      schema: DeviceResponseSchema,
       timeoutMs,
     }),
   );
-  return body;
+  return body.device;
 }
 
 /** Revokes a paired device on `hostId` so its key stops working at once (owner only). */
@@ -195,8 +229,10 @@ export async function revokeHostDevice(
   const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
   await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
-      method: 'DELETE',
-      path: devicePath(input.deviceId),
+      headers: API_VERSION_HEADERS,
+      method: 'POST',
+      path: deviceRevokePath(input.deviceId),
+      schema: DeviceResponseSchema,
       timeoutMs,
     }),
   );
@@ -213,6 +249,7 @@ export async function browseHostFolders(
   const { body } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
       body: requestBody,
+      headers: API_VERSION_HEADERS,
       method: 'POST',
       path: HOST_API_PATHS.foldersBrowse,
       schema: HostFolderBrowseResponseSchema,
@@ -231,22 +268,27 @@ export async function setHostLibraryRoot(
   const { body } = await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
       body: { path: input.path },
+      headers: API_VERSION_HEADERS,
       method: 'PUT',
       path: HOST_MANAGEMENT_PATHS.libraryRoot,
       schema: SetLibraryRootResponseSchema,
       timeoutMs,
     }),
   );
+  if (body.libraryId === null) {
+    throw new Error('Host did not return a library ID after setting the library root.');
+  }
 
+  const libraryName = body.libraryName ?? deriveLibraryName(body.libraryRootPath, input.path);
   await deps.store.updateHostMetadata(input.hostId, {
     lastConnectedMs: Date.now(),
     libraryId: body.libraryId,
-    libraryName: body.libraryName,
+    libraryName,
   });
 
   return {
     hostId: input.hostId,
     libraryId: body.libraryId,
-    libraryName: body.libraryName,
+    libraryName,
   };
 }

@@ -47,6 +47,22 @@ beside the photo code in `photos/`.
   named for what they do. The folder names the feature, so files in it don't repeat it:
   `window/background.ts`, not `window/window-background.ts`.
 
+## Host connections and remote media
+
+- **mDNS / DNS-SD browsing:** Hosts on the home network announce themselves using multicast DNS
+  (the same local discovery protocol Bonjour uses) over UDP packets to `224.0.0.251:5353`. Main
+  listens for `_prism._tcp.local` announcements so the window can show nearby hosts without a
+  central server.
+- **Pinned-key mTLS over HTTP/2:** After one-time PAKE pairing, main keeps one reusable encrypted
+  HTTP/2 connection per active host, checking the host's saved public-key fingerprint on every
+  handshake (ignoring certificate expiry dates). Keeping main's connection separate from the host
+  worker's avoids queuing live viewer originals behind bulk catalog sync.
+- **Range-request streaming:** For a host session, `media://thumbnail/` still reads straight from
+  the local 5 GB thumbnail cache with no network call. `media://original/` and `media://preview/`
+  stream bytes directly from the host over main's HTTP/2 connection, forwarding HTTP byte-range
+  headers (`Range` / `Content-Range`) for instant video scrubbing and cancelling the upstream
+  stream when the window aborts or closes a request.
+
 ## Where new code goes
 
 | You're adding                                      | Put it in                                                                             |
