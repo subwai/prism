@@ -1,4 +1,5 @@
 import { fakeFolder, PHOTOS } from '#components/__tests__/fake-folder';
+import { fakeHosts } from '#components/__tests__/fake-hosts';
 import { fakeUpdates } from '#components/__tests__/fake-updates';
 import { EntryMenu } from '#components/entry-menu';
 import { fakeAPI, fakeTrashAPI } from '#data/__tests__/fixtures';
@@ -95,6 +96,7 @@ function fakeApp(photos: AppAPI['photos'], trash: AppAPI['trash'], platform = 'd
     debug: '',
     development: true,
     fullScreen: fakeFullScreen(),
+    hosts: fakeHosts(),
     keybindings: {
       get: () => Promise.resolve(keybindings),
       onChange: (listener) => {

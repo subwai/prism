@@ -129,7 +129,7 @@ export function createMenu(
           click: (_item, window) => {
             if (window instanceof BrowserWindow) {
               sessionOf(window.webContents.id)
-                ?.client.call('readEveryFolder')
+                ?.client?.call('readEveryFolder')
                 .catch((error: unknown) =>
                   process.emitWarning(`Reading the library again failed: ${String(error)}`),
                 );
@@ -154,7 +154,7 @@ export function createMenu(
           click: (_item, window) => {
             if (window instanceof BrowserWindow) {
               sessionOf(window.webContents.id)
-                ?.client.call('forgetDetails')
+                ?.client?.call('forgetDetails')
                 .catch((error: unknown) =>
                   process.emitWarning(`Resetting photo details failed: ${String(error)}`),
                 );

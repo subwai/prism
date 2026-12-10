@@ -975,6 +975,9 @@ importers:
       '@prism/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@prism/sync':
+        specifier: workspace:*
+        version: link:../../packages/sync
       '@prism/trash':
         specifier: workspace:*
         version: link:../../packages/trash

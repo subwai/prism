@@ -1,5 +1,6 @@
 import { registerAppProtocol } from '#app-protocol';
 import { installDevTools } from '#devtools';
+import { registerHostsAPI } from '#hosts';
 import { openDefaultKeybindings, openKeybindings, startKeybindings } from '#keybindings';
 import { createMenu } from '#menu';
 import { registerPhotosAPI } from '#photos/main/ipc';
@@ -63,6 +64,7 @@ async function startApplication(): Promise<void> {
   registerAppProtocol();
   registerAppearanceAPI();
   registerFullScreenAPI();
+  registerHostsAPI();
   registerPhotosAPI();
   keepCachesTidy();
   upkeepThumbnails();

@@ -1,0 +1,29 @@
+import { listenOnChannel } from '#ipc-listeners';
+import { type DiscoveredHost, HOST_CHANNELS, type HostsAPI, type SavedHost } from '@prism/shared';
+import { ipcRenderer } from 'electron';
+
+/** Thin IPC bridge for discovering, pairing with, and managing Prism Hosts in main. */
+export const hosts: HostsAPI = {
+  browseFolders: (hostId, folderPath) =>
+    ipcRenderer.invoke(HOST_CHANNELS.browseFolders, hostId, folderPath),
+  closePairingWindow: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.closePairingWindow, hostId),
+  discoveredHosts: () => ipcRenderer.invoke(HOST_CHANNELS.discoveredHosts),
+  getStatus: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.getStatus, hostId),
+  listDevices: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.listDevices, hostId),
+  localDevice: () => ipcRenderer.invoke(HOST_CHANNELS.localDevice),
+  onDiscoveredHostsChange: (listener) =>
+    listenOnChannel<DiscoveredHost[]>(HOST_CHANNELS.discoveredChanged, listener),
+  onSavedHostsChange: (listener) =>
+    listenOnChannel<SavedHost[]>(HOST_CHANNELS.savedChanged, listener),
+  openPairingWindow: (input) => ipcRenderer.invoke(HOST_CHANNELS.openPairingWindow, input),
+  pair: (input) => ipcRenderer.invoke(HOST_CHANNELS.pair, input),
+  removeSavedHost: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.removeSavedHost, hostId),
+  renameDevice: (input) => ipcRenderer.invoke(HOST_CHANNELS.renameDevice, input),
+  revokeDevice: (input) => ipcRenderer.invoke(HOST_CHANNELS.revokeDevice, input),
+  savedHosts: () => ipcRenderer.invoke(HOST_CHANNELS.savedHosts),
+  setLibraryRoot: (input) => ipcRenderer.invoke(HOST_CHANNELS.setLibraryRoot, input),
+  startDiscovery: () => ipcRenderer.invoke(HOST_CHANNELS.startDiscovery),
+  stopDiscovery: () => ipcRenderer.invoke(HOST_CHANNELS.stopDiscovery),
+  updateAddresses: (input) => ipcRenderer.invoke(HOST_CHANNELS.updateAddresses, input),
+  updateDeviceRole: (input) => ipcRenderer.invoke(HOST_CHANNELS.updateDeviceRole, input),
+};

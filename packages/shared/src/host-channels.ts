@@ -1,0 +1,22 @@
+/** IPC channels on which the window manages paired and discovered Prism Hosts in main. */
+export const HOST_CHANNELS = {
+  browseFolders: 'hosts:browse-folders',
+  closePairingWindow: 'hosts:close-pairing-window',
+  discoveredChanged: 'hosts:discovered-changed',
+  discoveredHosts: 'hosts:discovered-hosts',
+  getStatus: 'hosts:get-status',
+  listDevices: 'hosts:list-devices',
+  localDevice: 'hosts:local-device',
+  openPairingWindow: 'hosts:open-pairing-window',
+  pair: 'hosts:pair',
+  removeSavedHost: 'hosts:remove-saved-host',
+  renameDevice: 'hosts:rename-device',
+  revokeDevice: 'hosts:revoke-device',
+  savedChanged: 'hosts:saved-changed',
+  savedHosts: 'hosts:saved-hosts',
+  setLibraryRoot: 'hosts:set-library-root',
+  startDiscovery: 'hosts:start-discovery',
+  stopDiscovery: 'hosts:stop-discovery',
+  updateAddresses: 'hosts:update-addresses',
+  updateDeviceRole: 'hosts:update-device-role',
+} as const;

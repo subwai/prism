@@ -3,18 +3,55 @@ import { PhotoBackendClient } from '#photos/main/client';
 import { thumbnailDirectory } from '#photos/main/thumbnail-directory';
 import type { Command } from '@prism/keybindings';
 import { COMMAND_CHANNEL, Listeners } from '@prism/shared';
-import { webContents } from 'electron';
+import { type MessagePortMain, webContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 
-interface Session {
-  /** Names the session in its originals' URLs, which outlive nothing but the session. */
-  id: string;
-  /** The folder open, as the user picked it. */
-  root: string;
-  client: PhotoBackendClient;
+/** Common lifecycle and RPC surface shared by local folder workers and host workers. */
+interface LibrarySessionClient {
+  call: PhotoBackendClient['call'];
+  connect: () => Promise<MessagePortMain>;
+  pauseBackgroundWork: (paused: boolean) => void;
+  stop: () => void;
 }
 
-/** The folder each window has open, by its web contents' ID, each served by its own worker. */
+/** A local or SMB folder opened directly by this computer. */
+export interface FolderSession {
+  client: PhotoBackendClient;
+  /** Names the session in its originals' URLs, which outlive nothing but the session. */
+  id: string;
+  kind: 'folder';
+  /** The folder open, as the user picked it. */
+  root: string;
+}
+
+/** A library served by a paired Prism Host. */
+export interface HostSession {
+  /** Worker client plugged in by `host-worker`, or `null` when only streaming host media. */
+  client: LibrarySessionClient | null;
+  /** Paired Prism Host serving this library. */
+  hostId: string;
+  /** Names the session in its originals' and previews' URLs, valid while the session is open. */
+  id: string;
+  kind: 'host';
+  /** Library identifier on that host. */
+  libraryId: string;
+  /** Resolves a library entry ID to its numeric host entry ID when not already numeric. */
+  resolveEntryNumber?: (entryId: string) => Promise<number | null> | number | null;
+}
+
+/** Open library session for one window: either a local/SMB folder or a paired Prism Host. */
+export type Session = FolderSession | HostSession;
+
+/** Options for opening a host-backed library session for a window. */
+export interface OpenHostSessionOptions {
+  client?: LibrarySessionClient | null;
+  hostId: string;
+  id?: string;
+  libraryId: string;
+  resolveEntryNumber?: HostSession['resolveEntryNumber'];
+}
+
+/** The library each window has open, by its web contents' ID. */
 const sessions = new Map<number, Session>();
 
 /**
@@ -31,8 +68,8 @@ export function isBackgroundWorkPaused(): boolean {
 /** Pauses or resumes every library's background work, now and as each opens. */
 export function pauseBackgroundWork(paused: boolean): void {
   backgroundPaused = paused;
-  for (const { client } of sessions.values()) {
-    client.pauseBackgroundWork(paused);
+  for (const session of sessions.values()) {
+    session.client?.pauseBackgroundWork(paused);
   }
   backgroundPauseListeners.tell(paused);
 }
@@ -46,17 +83,17 @@ export function onBackgroundWorkPaused(listener: (paused: boolean) => void): () 
 }
 
 export function closeSession(owner: number): void {
-  sessions.get(owner)?.client.stop();
+  sessions.get(owner)?.client?.stop();
   sessions.delete(owner);
 }
 
 /**
- * Opens `root` for `owner`, closing the folder it had open. `upgrading` is called if the
+ * Opens `root` for `owner`, closing whatever library it had open. `upgrading` is called if the
  * catalog is upgraded first.
  */
-export function openSession(owner: number, root: string, upgrading: () => void): Session {
+export function openSession(owner: number, root: string, upgrading: () => void): FolderSession {
   closeSession(owner);
-  const session = {
+  const session: FolderSession = {
     client: new PhotoBackendClient(
       root,
       thumbnailDirectory(),
@@ -64,6 +101,7 @@ export function openSession(owner: number, root: string, upgrading: () => void):
       upgrading,
     ),
     id: randomUUID(),
+    kind: 'folder',
     root,
   };
   session.client.pauseBackgroundWork(backgroundPaused);
@@ -72,14 +110,43 @@ export function openSession(owner: number, root: string, upgrading: () => void):
   return session;
 }
 
+/** Opens a host-backed library session for `owner`, closing whatever library it had open. */
+export function openHostSession(owner: number, options: OpenHostSessionOptions): HostSession {
+  closeSession(owner);
+  const session: HostSession = {
+    client: options.client ?? null,
+    hostId: options.hostId,
+    id: options.id ?? randomUUID(),
+    kind: 'host',
+    libraryId: options.libraryId,
+    resolveEntryNumber: options.resolveEntryNumber,
+  };
+  session.client?.pauseBackgroundWork(backgroundPaused);
+  sessions.set(owner, session);
+  return session;
+}
+
+/** Stable storage key for remembering per-library sidebar state across folder and host sessions. */
+export function sessionStorageKey(session: Session): string {
+  switch (session.kind) {
+    case 'folder': {
+      return session.root;
+    }
+    case 'host': {
+      return `host:${session.hostId}:${session.libraryId}`;
+    }
+    // No default
+  }
+}
+
 /**
- * Has every window with a library open, but `owner`'s, refresh. A forget of every photo's details
- * reaches every library's photos, as they share the catalog file, but the other libraries'
- * catalog threads didn't make those writes and can't tell, so only a refresh shows them.
+ * Has every other window with a local folder open refresh. A forget of every photo's details
+ * reaches every folder library's photos, as they share the local catalog file, whereas each host
+ * session keeps its own catalog file.
  */
 function refreshOtherWindows(owner: number) {
-  for (const other of sessions.keys()) {
-    if (other !== owner) {
+  for (const [other, session] of sessions) {
+    if (other !== owner && session.kind === 'folder') {
       webContents.fromId(other)?.send(COMMAND_CHANNEL, 'refresh' satisfies Command);
     }
   }
@@ -89,7 +156,7 @@ export function sessionOf(owner: number): Session | undefined {
   return sessions.get(owner);
 }
 
-/** The session an original's URL names. */
+/** The session an original's or preview's URL names. */
 export function sessionWithId(id: string): Session | undefined {
   return [...sessions.values()].find((session) => session.id === id);
 }
@@ -100,9 +167,13 @@ export function sessionWithId(id: string): Session | undefined {
  * `saveBeforeQuitting`. A worker that fails or has not started counts as done.
  */
 export function saveLibrariesBeforeQuitting(): Promise<unknown> {
-  return Promise.allSettled(
-    [...sessions.values()].map(({ client }) => client.call('saveBeforeQuitting')),
-  );
+  const saves: Promise<unknown>[] = [];
+  for (const session of sessions.values()) {
+    if (session.client) {
+      saves.push(session.client.call('saveBeforeQuitting'));
+    }
+  }
+  return Promise.allSettled(saves);
 }
 
 export function closeAllSessions(): void {

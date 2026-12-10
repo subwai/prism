@@ -1,0 +1,274 @@
+/** Roles a paired device may hold on a Prism Host. */
+export const DEVICE_ROLES = ['owner', 'member', 'viewer'] as const;
+export type DeviceRole = (typeof DEVICE_ROLES)[number];
+
+/** Roles a Prism Host itself may hold for a library. */
+export const HOST_ROLES = ['primary', 'mirror', 'read-only'] as const;
+export type HostRole = (typeof HOST_ROLES)[number];
+
+/**
+ * Where an open library comes from: either a local/SMB folder opened directly, or a library
+ * served by a paired Prism Host.
+ */
+export type LibrarySource =
+  | {
+      kind: 'folder';
+      /** Canonical path of the folder on this machine or mounted share. */
+      root: string;
+    }
+  | {
+      kind: 'host';
+      /** Identifier of the paired Prism Host serving this library. */
+      hostId: string;
+      /** Identifier of the library on that host. */
+      libraryId: string;
+    };
+
+/** Network addresses remembered for reaching a paired Prism Host at home or away. */
+export interface HostAddresses {
+  /** Local network IP or mDNS hostname last seen on the home network. */
+  local: string | null;
+  /** Public IP or address learned from the host while at home. */
+  public: string | null;
+  /** Optional user-entered hostname (such as a router's dynamic DNS name). */
+  custom: string | null;
+}
+
+/** A paired Prism Host saved on this computer (never contains private keys). */
+export interface SavedHost {
+  /** Unique identifier assigned by Prism Host. */
+  hostId: string;
+  /** Human-readable name of the host. */
+  displayName: string;
+  /** Pinned SHA-256 public-key fingerprint (`sha256:<hex>`) checked on every connection. */
+  fingerprint: string;
+  /** Local, learned public, and optional custom addresses for connecting to this host. */
+  addresses: HostAddresses;
+  /** TCP port the host listens on. */
+  port: number;
+  /** Role this computer holds on the host. */
+  role: DeviceRole;
+  /** Library identifier on the host, or `null` before an owner picks a library folder. */
+  libraryId: string | null;
+  /** Display name of the library on the host, or `null` if not yet set. */
+  libraryName: string | null;
+  /** When this computer paired with the host (Unix milliseconds). */
+  pairedAtMs: number;
+  /** When this computer last connected to the host (Unix milliseconds), or `null`. */
+  lastConnectedMs: number | null;
+}
+
+/** A Prism Host discovered on the local network through mDNS. */
+export interface DiscoveredHost {
+  /** Unique host identifier from the host's mDNS advertisement. */
+  hostId: string;
+  /** Human-readable host name advertised on the local network. */
+  displayName: string;
+  /** IP address or local hostname resolved from the mDNS record. */
+  address: string;
+  /** TCP port advertised by the host. */
+  port: number;
+  /** Host API version advertised in the TXT record, if present. */
+  apiVersion: number | null;
+  /** Whether this computer is already paired with this host. */
+  paired: boolean;
+  /** When this advertisement was most recently heard (Unix milliseconds). */
+  lastSeenMs: number;
+}
+
+/** Public identity of this computer shown in pairing and device management views. */
+export interface LocalDeviceInfo {
+  /** Stable identifier for this Prism installation. */
+  deviceId: string;
+  /** Friendly name presented when pairing with a host. */
+  deviceName: string;
+  /** SHA-256 SPKI fingerprint (`sha256:<hex>`) of this computer's client certificate. */
+  fingerprint: string;
+}
+
+/** Free and total disk space reported by a Prism Host for its library disk. */
+export interface HostDiskSpace {
+  freeBytes: number;
+  totalBytes: number;
+}
+
+/** Protocol and format versions supported by a Prism Host. */
+export interface HostCapabilitiesInfo {
+  apiVersions: number[];
+  catalogEpoch: string | null;
+  catalogMigrations: string[];
+  changeFormats: number[];
+  hostRole: HostRole;
+  libraryId: string | null;
+  noteFormats: number[];
+  prismVersion: string;
+  snapshotFormats: number[];
+}
+
+/** Live status reported by a paired Prism Host. */
+export interface HostStatusInfo {
+  capabilities: HostCapabilitiesInfo;
+  catalogEpoch: string | null;
+  diskSpace: HostDiskSpace | null;
+  hostId: string;
+  latestChangeNumber: number;
+  libraryId: string | null;
+  libraryOnline: boolean;
+  name: string;
+  pairedDeviceCount: number;
+  pairingOpen: boolean;
+  /** Public IP or hostname learned by the host (for example through UPnP), if known. */
+  publicAddress: string | null;
+  role: HostRole;
+}
+
+/** Parameters submitted by the user to pair this computer with a Prism Host. */
+export interface PairHostInput {
+  /** IP address or hostname of the host. */
+  address: string;
+  /** TCP port of the host. */
+  port: number;
+  /** One-time setup or pairing code shown on the host or in an owner's app. */
+  code: string;
+  /** Optional friendly name for this computer; defaults to the machine's hostname. */
+  deviceName?: string;
+  /** Optional custom hostname (such as a dynamic DNS name) to remember for away-from-home access. */
+  customAddress?: string | null;
+}
+
+/** Outcome of pairing this computer with a Prism Host. */
+export type PairHostResult =
+  | { kind: 'paired'; host: SavedHost }
+  | { kind: 'failed'; error: string };
+
+/** Details of an active pairing window opened on a host for another device. */
+export interface PairingWindowInfo {
+  /** Human-readable one-time pairing code (for example `K7M9-P4X2`). */
+  code: string;
+  /** Role granted to the device that completes this pairing window. */
+  role: DeviceRole;
+  /** When the pairing window expires (Unix milliseconds). */
+  expiresAtMs: number;
+  /** Maximum failed attempts allowed before the pairing window locks. */
+  maxAttempts: number;
+}
+
+/** Request to open a single-use pairing window on a host. */
+export interface OpenPairingWindowInput {
+  hostId: string;
+  role: DeviceRole;
+  /** Optional duration in milliseconds before the pairing window expires. */
+  ttlMs?: number;
+}
+
+/** A device paired with a Prism Host, shown in the host's device list. */
+export interface PairedDeviceInfo {
+  deviceId: string;
+  name: string;
+  role: DeviceRole;
+  publicKeyFingerprint: string;
+  pairedAtMs: number;
+  lastSeenMs: number | null;
+  revokedAtMs: number | null;
+}
+
+/** Request to rename a paired device on a host. */
+export interface RenamePairedDeviceInput {
+  hostId: string;
+  deviceId: string;
+  name: string;
+}
+
+/** Request to change a paired device's role on a host. */
+export interface UpdatePairedDeviceRoleInput {
+  hostId: string;
+  deviceId: string;
+  role: DeviceRole;
+}
+
+/** Request to revoke a paired device so its key stops working at once. */
+export interface RevokePairedDeviceInput {
+  hostId: string;
+  deviceId: string;
+}
+
+/** One folder or drive shown when browsing a host's own disks. */
+export interface HostDiskFolderEntry {
+  name: string;
+  path: string;
+  hasSubfolders: boolean;
+  readable: boolean;
+}
+
+/** Folders returned when browsing a path (or root drives) on a host's disk. */
+export interface HostFolderBrowseResult {
+  currentPath: string | null;
+  parentPath: string | null;
+  entries: HostDiskFolderEntry[];
+}
+
+/** Request to set the library root folder on a host (owner only). */
+export interface SetHostLibraryRootInput {
+  hostId: string;
+  /** Absolute folder path on the host's disk. */
+  path: string;
+}
+
+/** Confirmation returned after setting a host's library root folder. */
+export interface SetHostLibraryRootResult {
+  hostId: string;
+  libraryId: string;
+  libraryName: string;
+}
+
+/** Request to update a saved host's optional custom hostname or port. */
+export interface UpdateHostAddressesInput {
+  hostId: string;
+  customAddress: string | null;
+  port?: number;
+}
+
+/**
+ * Everything the window can ask the main process about discovering, pairing with, and managing
+ * Prism Hosts.
+ */
+export interface HostsAPI {
+  /** Public identity of this computer (device ID, name, and pinned key fingerprint). */
+  localDevice: () => Promise<LocalDeviceInfo>;
+  /** All Prism Hosts this computer is currently paired with. */
+  savedHosts: () => Promise<SavedHost[]>;
+  /** Subscribes to changes in the saved hosts list; returns the unsubscribe function. */
+  onSavedHostsChange: (listener: (hosts: SavedHost[]) => void) => () => void;
+  /** Prism Hosts currently discovered on the local network through mDNS. */
+  discoveredHosts: () => Promise<DiscoveredHost[]>;
+  /** Subscribes to live mDNS discovery updates; returns the unsubscribe function. */
+  onDiscoveredHostsChange: (listener: (hosts: DiscoveredHost[]) => void) => () => void;
+  /** Starts browsing the local network for Prism Hosts. */
+  startDiscovery: () => Promise<void>;
+  /** Stops browsing the local network for Prism Hosts. */
+  stopDiscovery: () => Promise<void>;
+  /** Pairs this computer with a Prism Host using a one-time code (PAKE). */
+  pair: (input: PairHostInput) => Promise<PairHostResult>;
+  /** Removes a paired host from this computer and closes its connection. */
+  removeSavedHost: (hostId: string) => Promise<void>;
+  /** Updates a saved host's optional custom hostname or port. */
+  updateAddresses: (input: UpdateHostAddressesInput) => Promise<SavedHost>;
+  /** Fetches live status and capabilities from a paired host. */
+  getStatus: (hostId: string) => Promise<HostStatusInfo>;
+  /** Lists all devices paired with a host. */
+  listDevices: (hostId: string) => Promise<PairedDeviceInfo[]>;
+  /** Opens a single-use pairing window on a host (owner only). */
+  openPairingWindow: (input: OpenPairingWindowInput) => Promise<PairingWindowInfo>;
+  /** Closes an active pairing window on a host (owner only). */
+  closePairingWindow: (hostId: string) => Promise<void>;
+  /** Renames a paired device on a host (owner only). */
+  renameDevice: (input: RenamePairedDeviceInput) => Promise<PairedDeviceInfo>;
+  /** Changes a paired device's role on a host (owner only). */
+  updateDeviceRole: (input: UpdatePairedDeviceRoleInput) => Promise<PairedDeviceInfo>;
+  /** Revokes a paired device on a host so its key stops working at once (owner only). */
+  revokeDevice: (input: RevokePairedDeviceInput) => Promise<void>;
+  /** Lists folders on a host's own disks so an owner can pick the library root. */
+  browseFolders: (hostId: string, folderPath: string | null) => Promise<HostFolderBrowseResult>;
+  /** Sets the library root folder on a host (owner only). */
+  setLibraryRoot: (input: SetHostLibraryRootInput) => Promise<SetHostLibraryRootResult>;
+}

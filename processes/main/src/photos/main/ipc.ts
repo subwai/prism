@@ -1,4 +1,4 @@
-import type { PhotoBackendClient } from '#photos/main/client';
+import { closeHosts, hostsWritten } from '#hosts';
 import { popUpEntryMenu } from '#photos/main/entry-menu';
 import { originalURL, registerMediaProtocol } from '#photos/main/media-protocol/media-protocol';
 import { currentFolder, rememberCurrentFolder } from '#photos/main/remembered/current-folder';
@@ -15,6 +15,7 @@ import {
   pauseBackgroundWork,
   saveLibrariesBeforeQuitting,
   sessionOf,
+  sessionStorageKey,
 } from '#photos/main/sessions';
 import { waitBeforeQuitting } from '#photos/main/wait-before-quitting';
 import {
@@ -86,14 +87,6 @@ export function registerPhotosAPI(): void {
     return owner;
   }
 
-  function clientOf(event: IpcMainInvokeEvent): PhotoBackendClient {
-    const session = sessionOf(ownerOf(event));
-    if (!session) {
-      throw new Error(NO_FOLDER);
-    }
-    return session.client;
-  }
-
   ipcMain.handle(PHOTO_CHANNELS.openFolder, async (event) => {
     const owner = ownerOf(event);
     const window = BrowserWindow.fromWebContents(event.sender);
@@ -139,7 +132,7 @@ export function registerPhotosAPI(): void {
     if (!session) {
       throw new Error(NO_FOLDER);
     }
-    return openedFolders(session.root);
+    return openedFolders(sessionStorageKey(session));
   });
   ipcMain.handle(
     PHOTO_CHANNELS.rememberOpenedFolders,
@@ -149,7 +142,7 @@ export function registerPhotosAPI(): void {
       requireOpenedFolders(folders);
       // The window may have opened another folder since, which these are not of.
       if (session?.id === sessionId) {
-        await rememberOpenedFolders(session.root, folders);
+        await rememberOpenedFolders(sessionStorageKey(session), folders);
       }
     },
   );
@@ -158,7 +151,7 @@ export function registerPhotosAPI(): void {
     if (!session) {
       throw new Error(NO_FOLDER);
     }
-    return currentFolder(session.root);
+    return currentFolder(sessionStorageKey(session));
   });
   ipcMain.handle(
     PHOTO_CHANNELS.rememberCurrentFolder,
@@ -168,7 +161,7 @@ export function registerPhotosAPI(): void {
       requireString(folderId);
       // The window may have opened another folder since, which this is not inside.
       if (session?.id === sessionId) {
-        await rememberCurrentFolder(session.root, folderId);
+        await rememberCurrentFolder(sessionStorageKey(session), folderId);
       }
     },
   );
@@ -186,18 +179,30 @@ export function registerPhotosAPI(): void {
   ipcMain.handle(
     PHOTO_CHANNELS.showEntryMenu,
     (event, entryId: string, position?: MenuPosition) => {
-      const client = clientOf(event);
+      const session = sessionOf(ownerOf(event));
+      if (!session) {
+        throw new Error(NO_FOLDER);
+      }
       const window = BrowserWindow.fromWebContents(event.sender);
       if (!window || typeof entryId !== 'string') {
         return null;
       }
-      // The open folder itself, whose ID is '.', is renamed by opening its parent instead.
-      return popUpEntryMenu(
-        window,
-        () => client.call('resolve', entryId),
-        entryId !== '.',
-        position,
-      );
+      switch (session.kind) {
+        case 'folder': {
+          // The open folder itself, whose ID is '.', is renamed by opening its parent instead.
+          return popUpEntryMenu(
+            window,
+            () => session.client.call('resolve', entryId),
+            entryId !== '.',
+            position,
+          );
+        }
+        case 'host': {
+          // Host entries live on a remote machine so Finder/Explorer reveal does not apply.
+          return null;
+        }
+        // No default
+      }
     },
   );
   ipcMain.handle(PHOTO_CHANNELS.pauseBackgroundWork, (event, paused: unknown) => {
@@ -221,15 +226,27 @@ export function registerPhotosAPI(): void {
     if (!session) {
       throw new Error(NO_FOLDER);
     }
-    await session.client.call('original', entryId);
-    return originalURL(session.id, entryId);
+    switch (session.kind) {
+      case 'folder': {
+        await session.client.call('original', entryId);
+        return originalURL(session.id, entryId);
+      }
+      case 'host': {
+        return originalURL(session.id, entryId);
+      }
+      // No default
+    }
   });
 
   registerMediaProtocol();
   // Each worker saves its Trash runs' records and its tree's listing before it is stopped, in the
-  // same wait.
+  // same wait as remembered files and saved host state.
   waitBeforeQuitting(app, {
-    pending: () => Promise.all([rememberedFilesWritten(), saveLibrariesBeforeQuitting()]),
-    stop: closeAllSessions,
+    pending: () =>
+      Promise.all([rememberedFilesWritten(), saveLibrariesBeforeQuitting(), hostsWritten()]),
+    stop: () => {
+      closeAllSessions();
+      closeHosts();
+    },
   });
 }
