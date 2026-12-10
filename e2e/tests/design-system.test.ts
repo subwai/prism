@@ -25,6 +25,9 @@ async function openCatalog(page: Page) {
   await page.goto(new URL('/design-system', page.url()).href);
   await page.getByRole('heading', { name: 'Design system' }).waitFor();
   await page.evaluate(() => document.documentElement.style.removeProperty('--system-accent'));
+  // The page is see-through, and the macOS material behind it changes from run to run, so the
+  // screenshots are taken over the flat colour the window has where there is no material.
+  await page.evaluate(() => (document.documentElement.style.background = '#262626'));
   await page.evaluate(() => document.fonts.ready);
 }
 

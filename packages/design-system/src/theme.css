@@ -51,11 +51,11 @@
      reads as selected, not as a highlight. */
   --color-fill-focused: oklch(from var(--color-accent) 0.9 calc(c * 0.25) h / 18%);
   /* Opaque surfaces float above the window: dialogs and popovers. */
-  --color-surface: #1e1e1e;
+  --color-surface: #232326;
   /* Opaque bases for translucent floating surfaces and the content glow. */
-  --color-menu: #2a2a2e;
-  --color-hud: #1c1c1e;
-  --color-glow: #2c2c2e;
+  --color-menu: #2e2e33;
+  --color-hud: #222226;
+  --color-glow: #34343a;
   /* Rims that catch the light on floating surfaces: sheets, and the smaller menus and huds. */
   --color-edge: #ffffff26;
   --color-edge-subtle: #ffffff1a;
@@ -65,10 +65,10 @@
   --color-on-media: #fffffff2;
   /* Window content stays slightly translucent so it picks up the wallpaper tint; the edge value
      lets the tint carry across from the sidebar. */
-  --color-content: #1e1e1ed1;
-  --color-content-glow: #2c2c2ed1;
-  --color-content-edge: #1e1e1e61;
-  --color-sidebar: #16161a4d;
+  --color-content: #18181c80;
+  --color-content-glow: #26262c80;
+  --color-content-edge: #18181c26;
+  --color-sidebar: #1c1c2026;
   --color-warning: #ffc56b;
   --color-warning-fill: #ff9f0a1f;
   --color-warning-border: #ff9f0a40;
@@ -261,7 +261,7 @@
 }
 /* Translucent floating surface: menus and the viewer's controls. */
 @utility material {
-  @apply shadow-toast border-edge-subtle border backdrop-blur-xl;
+  @apply shadow-toast border-edge-subtle border backdrop-blur-2xl backdrop-saturate-150;
 }
 /* A popover's surface, which the browser places, such as one the pointer can move into. */
 @utility popover-surface {
@@ -341,12 +341,7 @@
 @utility bg-content-fade {
   background:
     radial-gradient(ellipse 90% 70% at 50% 0, --alpha(var(--color-glow) / 35%) 0, transparent 70%),
-    linear-gradient(
-      to right,
-      var(--color-content-edge),
-      --alpha(var(--color-surface) / 62%) 160px,
-      var(--color-content) 480px
-    );
+    linear-gradient(to right, var(--color-content-edge), var(--color-content) 480px);
 }
 
 @layer base {
