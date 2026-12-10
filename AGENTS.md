@@ -1,7 +1,10 @@
 # Working in this repo
 
 The README is for people using Prism. How it is built lives in `docs/`: `development.md`,
-`architecture.md` and `releasing.md`. Update whichever describes what you change.
+`architecture.md`, `concepts.md` and `releasing.md`. Update whichever describes what you change.
+Keep `docs/concepts.md` for large, cross-cutting concepts and architecture terms; explain
+package-specific or low-level technical concepts close to the code, in that package's `README.md`
+or as a plain-English comment beside the code itself.
 
 Each package also has a `README.md` that says how it is organized: what the package is for,
 what kind of code each folder holds, what may import what, and the rules for adding code there.

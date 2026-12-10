@@ -14,6 +14,28 @@ and the desktop app's main process and host worker.
 | `auth/`      | Self-signed certificates, pinned public keys, PAKE pairing, windows, revocations.   |
 | `transport/` | Transport interfaces and the HTTP/2 mTLS client and server over `node:http2`.       |
 
+## Concepts
+
+- **Pinned public keys, SPKI fingerprint, and mTLS:** Instead of accounts, passwords or certificate
+  authorities, each paired device saves the SHA-256 fingerprint of the other device's public key
+  (its _SPKI_, or Subject Public Key Info). On every connection, _mutual TLS (mTLS)_ proves both
+  sides hold their private keys, and Prism checks those saved fingerprints directly while ignoring
+  certificate expiry dates so a device is never locked out when a self-signed certificate expires.
+- **PAKE (Password-Authenticated Key Exchange — CPace / X25519 / Elligator 2):** The handshake used
+  to pair two devices with a short 8-character code. Both sides mix the code with the host's and
+  client's public-key fingerprints to derive a shared secret, so someone listening on Wi-Fi or
+  running a fake host on the network cannot guess the code offline or relay it to the real host.
+- **Pairing window:** Setup and pairing codes only work while an owner has explicitly opened a
+  short window (a few minutes, locked out after a few wrong tries) and stop working as soon as one
+  device pairs.
+- **Unicode normalization (NFC) and case folding:** Different operating systems store accented
+  characters and uppercase/lowercase names differently. Prism normalizes relative paths to one
+  Unicode form (_NFC_) and a lowercase _match key_ to spot colliding names across platforms while
+  keeping each file's exact original bytes for disk operations.
+- **HTTP/2 multiplexing and range requests:** _HTTP/2_ carries many thumbnail and API requests at
+  once over one encrypted connection. _Range requests_ fetch a specific byte slice of a file so
+  videos can scrub and large snapshot downloads can resume.
+
 ## Rules
 
 - **Node-only:** this package imports Node built-ins (`node:crypto`, `node:http2`, `node:tls`,

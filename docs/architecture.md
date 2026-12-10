@@ -1,6 +1,6 @@
 # Architecture
 
-[← Back to the README](../README.md) · [Development](development.md) · [Releasing](releasing.md)
+[← Back to the README](../README.md) · [Concepts](concepts.md) · [Development](development.md) · [Releasing](releasing.md)
 
 - [Processes and security](#processes-and-security)
 - [React Router](#react-router)
