@@ -7,8 +7,34 @@ import {
   collectLocalNetworkAddresses,
   type MdnsServiceRecord,
 } from '#discovery/dns-packet';
+import type { HostAdvertiser } from '#discovery/mdns-advertiser';
+import type { HostPortMapper } from '#discovery/remote/port-mapper';
 import { authorizeHostRequest, handleHostRequest, type HostRouteContext } from '#server/routes';
-import { Http2SyncServer } from '@prism/sync';
+import { type DeviceRole, Http2SyncServer } from '@prism/sync';
+
+export interface PrismHostOptions {
+  /** Optional custom advertiser (for tests); ignored when `announce` is `false`. */
+  advertiser?: HostAdvertiser;
+  /** Optional sandbox roots for the folder browser endpoint (Docker or tests). */
+  allowedBrowseRoots?: readonly string[];
+  /** Whether to announce on the local network via mDNS. Defaults to `true`. */
+  announce?: boolean;
+  /** Private SSD directory holding `host.db`. */
+  dataDir: string;
+  /** Bind address for the HTTP/2 mTLS server. Defaults to `'::'` (falling back to `'0.0.0.0'`). */
+  host?: string;
+  name?: string;
+  nowMs?: () => number;
+  onSetupCode?: (info: { code: string; expiresAtMs: number; role: DeviceRole }) => void;
+  /** TCP port (`0` chooses an ephemeral port). Defaults to `8443`. */
+  port?: number;
+  /** Optional custom port mapper (for tests); ignored when `remoteAccess` is `false`. */
+  portMapper?: HostPortMapper;
+  prismVersion?: string;
+  /** Whether to map a router port once an owner pairs. Defaults to `false` (CLI enables it). */
+  remoteAccess?: boolean;
+  setupWindowTtlMs?: number;
+}
 
 /** Formats a bound bind address and port as an `https://` origin string. */
 export function formatHostServerOrigin(host: string, port: number): string {

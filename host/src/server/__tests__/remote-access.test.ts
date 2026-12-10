@@ -1,3 +1,5 @@
+import type { MdnsServiceRecord } from '#discovery/dns-packet';
+import type { HostAdvertiser } from '#discovery/mdns-advertiser';
 import {
   buildPcpMapResponse,
   lanInterfaces,
@@ -161,5 +163,65 @@ describe('PrismHost remote access lifecycle', () => {
       await restarted.close();
     }
     expect(restartLifetimes).toEqual([3600, 0]);
+  });
+
+  it('captures an owner pairing that finishes while startup advertiser initialization is awaiting', async () => {
+    const dataDir = makeTrackedTempDir(tempDirs);
+    const lifetimes: number[] = [];
+    const advertisedUpdates: MdnsServiceRecord[] = [];
+    let capturedCode = '';
+    const ownerIdentity = generateDeviceIdentity({ commonName: 'Early Owner' });
+
+    const probe = await startPrismHost({
+      announce: false,
+      dataDir: makeTrackedTempDir(tempDirs),
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const chosenPort = probe.address.port;
+    await probe.close();
+
+    const earlyAdvertiser: HostAdvertiser = {
+      start: async () => {
+        // Pair immediately while `PrismHost.start` is awaiting `advertiser.start()`.
+        const paired = await pairClientOverHttp2({
+          clientIdentity: ownerIdentity,
+          code: capturedCode,
+          deviceId: 'early-owner',
+          deviceName: 'Early Owner Mac',
+          origin: `https://127.0.0.1:${chosenPort}`,
+        });
+        expect(paired.kind).toBe('paired');
+      },
+      stop: () => Promise.resolve(),
+      update: (service) => {
+        advertisedUpdates.push(service);
+      },
+    };
+
+    const host = await startPrismHost({
+      advertiser: earlyAdvertiser,
+      announce: true,
+      dataDir,
+      host: '127.0.0.1',
+      onSetupCode: ({ code }) => {
+        capturedCode = code;
+      },
+      port: chosenPort,
+      portMapper: makeFakeRouterMapper({
+        externalIp: '203.0.113.66',
+        lifetimes,
+        port: chosenPort,
+      }),
+      remoteAccess: true,
+    });
+
+    try {
+      expect(host.publicAddress).toBe('203.0.113.66');
+      expect(lifetimes.at(-1)).toBe(3600);
+      expect(advertisedUpdates.at(-1)?.pairingOpen).toBe(false);
+    } finally {
+      await host.close();
+    }
   });
 });

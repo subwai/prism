@@ -19,11 +19,14 @@ import {
   buildHostServiceRecord,
   formatHostServerOrigin,
   listenHostHttp2Server,
+  type PrismHostOptions,
 } from '#server/host-server-helpers';
 import type { HostRouteContext } from '#server/routes';
 import { debug, errorMessage } from '@prism/shared';
-import type { DeviceRole, Http2SyncServer } from '@prism/sync';
+import type { Http2SyncServer } from '@prism/sync';
 import path from 'node:path';
+
+export type { PrismHostOptions } from '#server/host-server-helpers';
 
 const log = debug('host:server');
 
@@ -31,30 +34,6 @@ const log = debug('host:server');
 const DEFAULT_PRISM_VERSION = '0.20.3';
 /** Minimum interval between `last_seen_at_ms` SQLite updates for the same device. */
 const LAST_SEEN_THROTTLE_MS = 60_000;
-
-export interface PrismHostOptions {
-  /** Optional custom advertiser (for tests); ignored when `announce` is `false`. */
-  advertiser?: HostAdvertiser;
-  /** Optional sandbox roots for the folder browser endpoint (Docker or tests). */
-  allowedBrowseRoots?: readonly string[];
-  /** Whether to announce on the local network via mDNS. Defaults to `true`. */
-  announce?: boolean;
-  /** Private SSD directory holding `host.db`. */
-  dataDir: string;
-  /** Bind address for the HTTP/2 mTLS server. Defaults to `'::'` (falling back to `'0.0.0.0'`). */
-  host?: string;
-  name?: string;
-  nowMs?: () => number;
-  onSetupCode?: (info: { code: string; expiresAtMs: number; role: DeviceRole }) => void;
-  /** TCP port (`0` chooses an ephemeral port). Defaults to `8443`. */
-  port?: number;
-  /** Optional custom port mapper (for tests); ignored when `remoteAccess` is `false`. */
-  portMapper?: HostPortMapper;
-  prismVersion?: string;
-  /** Whether to map a router port once an owner pairs. Defaults to `false` (CLI enables it). */
-  remoteAccess?: boolean;
-  setupWindowTtlMs?: number;
-}
 
 /**
  * Running standalone Prism Host server. Owns the private SQLite database, the HTTP/2 mTLS server,
@@ -135,8 +114,7 @@ export class PrismHost {
 
     try {
       identity = loadOrCreateHostIdentity(db, { name: options.name });
-      const hasInitialOwner = countActiveOwners(db) > 0;
-      if (!hasInitialOwner) {
+      if (countActiveOwners(db) === 0) {
         const setupWindow = openHostPairingWindow(pairingState, {
           nowMs: nowMs(),
           role: 'owner',
@@ -184,19 +162,20 @@ export class PrismHost {
         routeContext,
       });
 
-      if (options.announce !== false) {
-        const record = buildHostServiceRecord(identity, server.address.port, pairingState, nowMs());
-        advertiser = options.advertiser ?? new MdnsAdvertiser(record);
-        await advertiser.start();
-      }
+      advertiser =
+        options.announce === false
+          ? null
+          : (options.advertiser ??
+            new MdnsAdvertiser(
+              buildHostServiceRecord(identity, server.address.port, pairingState, nowMs()),
+            ));
+      portMapper =
+        options.remoteAccess === true
+          ? (options.portMapper ??
+            new RouterPortMapper({ internalPort: server.address.port, nowMs }))
+          : null;
 
-      if (options.remoteAccess === true) {
-        portMapper =
-          options.portMapper ?? new RouterPortMapper({ internalPort: server.address.port, nowMs });
-        // Security invariant: never open an outside router port until at least one owner exists.
-        await portMapper.syncOwnerState(hasInitialOwner);
-      }
-
+      // Assign `hostInstance` right after listening so any pairing during startup triggers hooks.
       hostInstance = new PrismHost({
         advertiser,
         dataDir: options.dataDir,
@@ -208,6 +187,15 @@ export class PrismHost {
         portMapper,
         server,
       });
+
+      if (advertiser) {
+        await advertiser.start();
+        hostInstance.refreshAdvertisement();
+      }
+      if (portMapper) {
+        hostInstance.syncRemoteAccess();
+        await hostInstance.waitForRemoteAccessSync();
+      }
       log('started %s at %s', identity.name, hostInstance.origin);
       return hostInstance;
     } catch (error) {

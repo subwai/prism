@@ -10,19 +10,11 @@ export function parseIpv4Octets(address: string): [number, number, number, numbe
   if (parts.length !== 4 || !parts.every((part) => /^(?:0|[1-9]\d{0,2})$/u.test(part))) {
     return null;
   }
-  const [o0, o1, o2, o3] = parts.map(Number);
-  if (
-    o0 === undefined ||
-    o1 === undefined ||
-    o2 === undefined ||
-    o3 === undefined ||
-    o0 > 255 ||
-    o1 > 255 ||
-    o2 > 255 ||
-    o3 > 255
-  ) {
+  const nums = parts.map(Number);
+  if (nums.some((octet) => octet > 255)) {
     return null;
   }
+  const [o0 = 0, o1 = 0, o2 = 0, o3 = 0] = nums;
   return [o0, o1, o2, o3];
 }
 
@@ -192,18 +184,29 @@ export function isGlobalUnicastIpv6(address: string): boolean {
   return bytes !== null && ((bytes[0] ?? 0) & 0xe0) === 0x20;
 }
 
-function isLocalIpv6(address: string): boolean {
+function isLanRouterIpv4(address: string): boolean {
+  const octets = parseIpv4Octets(address);
+  if (!octets) {
+    return false;
+  }
+  const [o0, o1] = octets;
+  return (
+    o0 === 10 ||
+    (o0 === 100 && o1 >= 64 && o1 <= 127) ||
+    (o0 === 172 && o1 >= 16 && o1 <= 31) ||
+    (o0 === 192 && o1 === 168)
+  );
+}
+
+function isLanRouterIpv6(address: string): boolean {
   const zoneIndex = address.indexOf('%');
   const bare = zoneIndex === -1 ? address : address.slice(0, zoneIndex);
   const bytes = parseIpv6Bytes(bare);
   if (!bytes) {
     return false;
   }
-  const isLoopback = bytes[15] === 1 && bytes.subarray(0, 15).every((byte) => byte === 0);
-  if (isLoopback) {
-    return true;
-  }
   const [first = 0, second = 0] = bytes;
+  // Allow only link-local (`fe80::/10`) and unique-local (`fc00::/7`); reject loopback (`::1`).
   return (first === 0xfe && (second & 0xc0) === 0x80) || (first & 0xfe) === 0xfc;
 }
 
@@ -277,7 +280,11 @@ export function selectLocalIpv4Address(
   return fallback;
 }
 
-/** Restricts SSDP-discovered router URLs to local/private HTTP(S) addresses to prevent SSRF. */
+/**
+ * Restricts SSDP-discovered router URLs to LAN/router HTTP(S) addresses (RFC 1918, RFC 6598,
+ * IPv6 link-local, or IPv6 ULA), rejecting loopback, cloud metadata `169.254.0.0/16`, multicast,
+ * unspecified, and public internet hosts to prevent SSRF.
+ */
 export function isLocalRouterUrl(rawUrl: string): boolean {
   let parsed: URL;
   try {
@@ -289,9 +296,5 @@ export function isLocalRouterUrl(rawUrl: string): boolean {
     return false;
   }
   const hostname = parsed.hostname.replaceAll(/^\[|\]$/gu, '');
-  const ipv4Kind = classifyIpv4Address(hostname);
-  if (ipv4Kind === 'private' || ipv4Kind === 'cgnat') {
-    return true;
-  }
-  return ipv4Kind === 'public' ? false : isLocalIpv6(hostname);
+  return isLanRouterIpv4(hostname) || isLanRouterIpv6(hostname);
 }

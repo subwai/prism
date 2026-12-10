@@ -118,7 +118,16 @@ describe('IP address classification, global IPv6 detection, and gateway parsing'
 
     expect(isLocalRouterUrl('http://192.168.1.1:5000/rootDesc.xml')).toBe(true);
     expect(isLocalRouterUrl('http://10.0.0.1:49152/igd.xml')).toBe(true);
+    expect(isLocalRouterUrl('http://172.16.0.1:5000/igd.xml')).toBe(true);
+    expect(isLocalRouterUrl('http://100.64.0.1:5000/igd.xml')).toBe(true);
     expect(isLocalRouterUrl('http://[fe80::1]:5000/igd.xml')).toBe(true);
+    expect(isLocalRouterUrl('http://[fd00::1]:5000/igd.xml')).toBe(true);
+    // Reject loopback, cloud metadata link-local IPv4, unspecified, multicast, public, and non-HTTP.
+    expect(isLocalRouterUrl('http://127.0.0.1:5000/igd.xml')).toBe(false);
+    expect(isLocalRouterUrl('http://[::1]:5000/igd.xml')).toBe(false);
+    expect(isLocalRouterUrl('http://169.254.169.254/latest/meta-data/')).toBe(false);
+    expect(isLocalRouterUrl('http://0.0.0.0:5000/igd.xml')).toBe(false);
+    expect(isLocalRouterUrl('http://224.0.0.251:5000/igd.xml')).toBe(false);
     expect(isLocalRouterUrl('http://203.0.113.10/evil.xml')).toBe(false);
     expect(isLocalRouterUrl('file:///etc/passwd')).toBe(false);
   });
