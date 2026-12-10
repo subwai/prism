@@ -22,4 +22,5 @@ e2e/test-results/
 
 # Workspace and OS files
 .context/
+.plans/
 .DS_Store
