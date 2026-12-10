@@ -1,5 +1,11 @@
-import { migrateIndex } from '#database/migrate';
-import { openDatabase } from '#database/open-database';
+import type { StandaloneCatalogFiles } from '#database/connections';
+import {
+  checkIndexMigrations,
+  migrateIndex,
+  type MigrationCheck,
+  NewerIndexError,
+} from '#database/migrate';
+import { checkpointWal, openDatabase, switchToDeleteJournal } from '#database/open-database';
 import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -26,6 +32,14 @@ export function openIndexToRead(file: string): DatabaseSync {
   return openDatabase(file, { cache: 'large', kind: 'read' });
 }
 
+/**
+ * Opens the index at `file` for snapshot creation (`VACUUM INTO`) or WAL checkpointing without
+ * running migrations or setting `PRAGMA query_only = ON`.
+ */
+export function openIndexForSnapshot(file: string): DatabaseSync {
+  return openDatabase(file, { kind: 'snapshot' });
+}
+
 /** Opens `file` once, applying its migrations, and closes it; throws if it can't be opened. */
 function checkOpens(file: string, upgrading?: () => void) {
   openIndexToWrite(file, upgrading).close();
@@ -40,6 +54,14 @@ function isDamaged(error: unknown) {
   // node:sqlite gives the extended code, whose low byte is the primary one.
   const code = (error as { errcode?: unknown }).errcode;
   return typeof code === 'number' && DAMAGED_FILE_CODES.has(code % 256);
+}
+
+/** Removes `file` and its WAL/SHM sidecars if present. */
+export function removeDatabaseSidecars(file: string, includeMain = false): void {
+  const suffixes = includeMain ? ['', '-wal', '-shm'] : ['-wal', '-shm'];
+  for (const suffix of suffixes) {
+    rmSync(`${file}${suffix}`, { force: true });
+  }
 }
 
 /** Warns that the catalog lives in memory this session, because its file could not be opened. */
@@ -63,13 +85,139 @@ export function prepareIndex(file: string, upgrading?: () => void): string {
     if (!isDamaged(error)) {
       return fallBackToMemory(error);
     }
-    for (const suffix of ['', '-wal', '-shm']) {
-      rmSync(`${file}${suffix}`, { force: true });
-    }
+    removeDatabaseSidecars(file, true);
   }
   try {
     return checkOpens(file);
   } catch (error) {
     return fallBackToMemory(error);
   }
+}
+
+/** Outcome of preparing a standalone per-host catalog file. */
+export type PreparedHostCatalog =
+  | {
+      kind: 'ready';
+      /** Standalone catalog files descriptor ready for read/write use. */
+      files: StandaloneCatalogFiles;
+    }
+  | {
+      kind: 'readOnlyNewer';
+      /** Standalone catalog files descriptor opened read-only because of newer migrations. */
+      files: StandaloneCatalogFiles;
+      /** Migrations present in the catalog that this build does not know. */
+      unknownMigrations: string[];
+    };
+
+/**
+ * Prepares a standalone per-host catalog file at `file`. Unlike the shared local catalog, a file
+ * migrated by a newer build is opened read-only (returning `readOnlyNewer`) so the caller can
+ * keep browsing and ask the user to update Prism rather than falling back to an empty in-memory
+ * catalog. A corrupt file is removed and created afresh.
+ */
+export function prepareHostCatalog(file: string, upgrading?: () => void): PreparedHostCatalog {
+  mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    checkOpens(file, upgrading);
+    return { files: { file, kind: 'standalone' }, kind: 'ready' };
+  } catch (error) {
+    if (error instanceof NewerIndexError) {
+      // Confirm the file can be read without modifying it.
+      openIndexToRead(file).close();
+      return {
+        files: { file, kind: 'standalone', readOnly: true },
+        kind: 'readOnlyNewer',
+        unknownMigrations: error.unknownMigrations,
+      };
+    }
+    if (!isDamaged(error)) {
+      throw error;
+    }
+    removeDatabaseSidecars(file, true);
+  }
+  checkOpens(file);
+  return { files: { file, kind: 'standalone' }, kind: 'ready' };
+}
+
+/** Sync metadata read from `catalog_meta` inside an inspected index file, if the table exists. */
+export interface InspectedCatalogMeta {
+  epoch: string;
+  changeNumber: number;
+  minRetainedChangeNumber: number;
+  schemaVersion: number;
+}
+
+/** Result of inspecting an index file read-only without applying migrations. */
+export interface IndexFileInspection {
+  migrations: MigrationCheck;
+  meta: InspectedCatalogMeta | null;
+}
+
+/**
+ * Inspects an index file at `file` read-only: checks SQLite integrity with a fast read, checks
+ * its applied migrations against this build, and reads `catalog_meta` if present.
+ */
+export function inspectIndexFile(file: string): IndexFileInspection {
+  const database = openIndexToRead(file);
+  try {
+    const check = database.prepare('PRAGMA quick_check(1)').get() as
+      | { quick_check?: string }
+      | undefined;
+    if (check?.quick_check !== 'ok') {
+      throw new Error(`Catalog file failed integrity check: ${check?.quick_check ?? 'unknown'}.`);
+    }
+    const migrations = checkIndexMigrations(database);
+    const hasMeta = database
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'catalog_meta'")
+      .get();
+    if (!hasMeta) {
+      return { meta: null, migrations };
+    }
+    const row = database
+      .prepare(
+        `SELECT epoch, change_number AS changeNumber,
+          min_retained_change_number AS minRetainedChangeNumber,
+          schema_version AS schemaVersion
+         FROM catalog_meta WHERE id = 1`,
+      )
+      .get() as InspectedCatalogMeta | undefined;
+    return { meta: row ?? null, migrations };
+  } finally {
+    database.close();
+  }
+}
+
+/**
+ * Runs a WAL checkpoint on the index file at `file` without opening a writer migration flow.
+ */
+export function checkpointIndexFile(
+  file: string,
+  mode: 'PASSIVE' | 'TRUNCATE',
+): { busy: number; log: number; checkpointed: number } {
+  const database = openIndexForSnapshot(file);
+  try {
+    return checkpointWal(database, mode);
+  } finally {
+    database.close();
+  }
+}
+
+/**
+ * Brings an older index file up to date if `migrateOlder` is true, flushes its WAL, switches it
+ * to `DELETE` journal mode so it is a self-contained single file, and removes WAL/SHM sidecars
+ * ready for an atomic rename swap.
+ */
+export function prepareIndexForSwap(
+  file: string,
+  options: { migrateOlder?: boolean; onUpgrading?: () => void } = {},
+): void {
+  const database = options.migrateOlder
+    ? openIndexToWrite(file, options.onUpgrading)
+    : openIndexForSnapshot(file);
+  try {
+    switchToDeleteJournal(database);
+  } finally {
+    database.close();
+  }
+  removeDatabaseSidecars(file, false);
 }

@@ -18,9 +18,12 @@ import path from 'node:path';
 function move(
   db: CatalogDatabase,
   library: number,
-  from: string,
-  to: string,
-  effects: WriteEffects,
+  {
+    changeNumber,
+    effects,
+    from,
+    to,
+  }: { from: string; to: string; effects: WriteEffects; changeNumber: number },
 ): void {
   if (
     to.startsWith(`${from}${path.sep}`) ||
@@ -31,7 +34,12 @@ function move(
     return;
   }
   const { parentId, name } = placeOf(to);
-  const moved = moveEntry(db, library, from, folderNumber(db, library, parentId), name);
+  const moved = moveEntry(db, library, {
+    changeNumber,
+    from,
+    name,
+    parent: folderNumber(db, library, parentId, changeNumber),
+  });
   if (!moved) {
     return;
   }
@@ -41,9 +49,9 @@ function move(
   // show otherwise, as far up as they pass.
   effects.rewritten.add(moved.entry);
   if (moved.kind === KIND_CODES.directory) {
-    moveFolders(db, library, from, to);
+    moveFolders(db, library, from, to, changeNumber);
     unmarkIndexedInside(db, library, to);
-    moveIndexed(db, library, from, to);
+    moveIndexed(db, library, from, to, changeNumber);
     for (const entry of summaryAt(db, library, to)?.summary?.covers ?? []) {
       effects.rewritten.add(entry);
     }
@@ -64,9 +72,9 @@ export function moveInCatalog(
   from: string,
   to: string,
 ): WriteResult | null {
-  const result = commitWrite(db, library, () => {
+  const result = commitWrite(db, library, (changeNumber) => {
     const effects = noEffects();
-    move(db, library, from, to, effects);
+    move(db, library, { changeNumber, effects, from, to });
     return { changedSinceRead: [], effects, newlyUnread: [], onlyDetails: false, toRead: [] };
   });
   // A move the catalog can't make stops before it changes a row, and one it makes always does.

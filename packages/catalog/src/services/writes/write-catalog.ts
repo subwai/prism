@@ -1,8 +1,7 @@
 import { type CatalogDatabase, totalChanges } from '#database/catalog-database';
-import { setDetails, setUnreadable, type UnreadableFile } from '#repositories/entries/details';
-import { entryNumberOf, removeEntry } from '#repositories/entries/entries';
+import type { UnreadableFile } from '#repositories/entries/details';
+import { removeEntry } from '#repositories/entries/entries';
 import { type SavedEntry, saveEntry } from '#repositories/entries/save-entry';
-import { setTags } from '#repositories/entry-tags';
 import {
   type FolderTimes,
   keepFolderTimes,
@@ -13,18 +12,19 @@ import {
 import { markFullRead, markFullReadStarted } from '#repositories/libraries';
 import { KIND_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
 import { forgetNextBatch, startForgettingDetails } from '#services/details/forget-details';
-import {
-  findReusableDetails,
-  type PhotoFile,
-  type ReadDetails,
-} from '#services/details/reusable-details';
+import type { PhotoFile, ReadDetails } from '#services/details/reusable-details';
 import {
   commitWrite,
   noEffects,
   type WorkDone,
   type WriteEffects,
 } from '#services/writes/commit-write';
-import type { PhotoChanges, WriteResult } from '#services/writes/write-result';
+import {
+  storeReadDetails,
+  storeReusableDetails,
+  storeUnreadable,
+} from '#services/writes/write-details';
+import type { WriteResult } from '#services/writes/write-result';
 import type { PhotoEntry } from '@prism/shared';
 import path from 'node:path';
 
@@ -98,24 +98,17 @@ export function sizeOf(write: CatalogWrite): number {
 }
 
 /**
- * Stores a photo's details and its tags. Returns the photo's number if its file changed since
- * they were read, so they were left out, and the catalog has it.
- */
-function storeDetails(db: CatalogDatabase, library: number, details: ReadDetails) {
-  const stored = setDetails(db, library, details);
-  const entry = entryNumberOf(db, library, details.id);
-  if (stored && entry !== undefined) {
-    setTags(db, library, entry, details.exif.tags ?? []);
-  }
-  return stored ? undefined : entry;
-}
-
-/**
  * Adds or updates an entry. A changed file loses its details, as they described what it held
  * before. Returns the entry's number if it is a photo or video left without details.
  */
-function listEntry(db: CatalogDatabase, library: number, entry: PhotoEntry, effects: WriteEffects) {
-  const row = saveEntry(db, library, entry);
+function listEntry(
+  db: CatalogDatabase,
+  library: number,
+  entry: PhotoEntry,
+  effects: WriteEffects,
+  changeNumber: number,
+) {
+  const row = saveEntry(db, library, entry, changeNumber);
   if (row.outcome !== 'unchanged') {
     noteListed(entry, row, effects);
   }
@@ -139,58 +132,18 @@ function noteListed(entry: PhotoEntry, row: SavedEntry, effects: WriteEffects) {
   }
 }
 
-/** Stores what was read from photos' files. */
-function storeReadDetails(
+function recordUnsynced(
   db: CatalogDatabase,
-  library: number,
-  reads: ReadDetails[],
-  photos: PhotoChanges,
+  effects: WriteEffects,
+  write: () => void,
+  alsoUnshown = false,
 ) {
-  for (const read of reads) {
-    const entry = storeDetails(db, library, read);
-    if (entry !== undefined) {
-      photos.changedSinceRead.push(entry);
-    }
-  }
-}
-
-/** Marks photos whose details could not be read, noting those whose files changed since. */
-function storeUnreadable(
-  db: CatalogDatabase,
-  library: number,
-  files: UnreadableFile[],
-  photos: PhotoChanges,
-) {
-  for (const file of files) {
-    const entry = setUnreadable(db, library, file)
-      ? undefined
-      : entryNumberOf(db, library, file.id);
-    if (entry !== undefined) {
-      photos.changedSinceRead.push(entry);
-    }
-  }
-}
-
-/**
- * Stores the details the catalog kept before of `files`, noting those it has none of; see
- * `findReusableDetails`.
- */
-function storeReusableDetails(
-  db: CatalogDatabase,
-  library: number,
-  files: PhotoFile[],
-  found: PhotoChanges,
-) {
-  for (const photo of files) {
-    const exif = findReusableDetails(db, library, photo);
-    if (!exif) {
-      found.toRead.push(photo.id);
-      continue;
-    }
-    const entry = storeDetails(db, library, { ...photo, exif });
-    if (entry !== undefined) {
-      found.changedSinceRead.push(entry);
-    }
+  const before = totalChanges(db);
+  write();
+  const delta = totalChanges(db) - before;
+  effects.unsynced += delta;
+  if (alsoUnshown) {
+    effects.unshown += delta;
   }
 }
 
@@ -199,12 +152,18 @@ function storeReusableDetails(
  * came to or left, a folder listed, and one marked read. Details change no tile, as covers are
  * chosen by kind and name.
  */
-function applyWrite(db: CatalogDatabase, library: number, write: CatalogWrite, done: WorkDone) {
+function applyWrite(
+  db: CatalogDatabase,
+  library: number,
+  write: CatalogWrite,
+  done: WorkDone,
+  changeNumber: number,
+) {
   const { effects } = done;
   switch (write.kind) {
     case 'list': {
       for (const entry of write.entries) {
-        const unread = listEntry(db, library, entry, effects);
+        const unread = listEntry(db, library, entry, effects, changeNumber);
         if (unread !== undefined) {
           done.newlyUnread.push(unread);
         }
@@ -224,49 +183,51 @@ function applyWrite(db: CatalogDatabase, library: number, write: CatalogWrite, d
       return;
     }
     case 'markIndexed': {
-      if (markIndexed(db, library, write.folderId)) {
+      if (markIndexed(db, library, write.folderId, changeNumber)) {
         effects.read.add(write.folderId);
       }
       effects.folders.add(write.folderId);
       return;
     }
     case 'folder-times': {
-      keepFolderTimes(db, library, write.folderId, write.times);
+      recordUnsynced(db, effects, () => keepFolderTimes(db, library, write.folderId, write.times));
       if (write.times !== null) {
-        // Every read of a folder changes when it was read. Those rows are counted as unshown:
-        // otherwise a full read of an unchanged library would rebuild every view as it goes.
-        const before = totalChanges(db);
-        markRead(db, library, write.folderId, write.readMs);
-        effects.unshown += totalChanges(db) - before;
+        // Every read of a folder changes when it was read; count as unshown and unsynced.
+        recordUnsynced(
+          db,
+          effects,
+          () => markRead(db, library, write.folderId, write.readMs),
+          true,
+        );
       }
       return;
     }
     case 'startFullRead': {
-      markFullReadStarted(db, library, write.at);
+      recordUnsynced(db, effects, () => markFullReadStarted(db, library, write.at));
       return;
     }
     case 'finishFullRead': {
-      markFullRead(db, library, write.at);
+      recordUnsynced(db, effects, () => markFullRead(db, library, write.at));
       return;
     }
     case 'storeDetails': {
-      storeReadDetails(db, library, write.details, done);
+      storeReadDetails(db, library, write.details, done, changeNumber);
       return;
     }
     case 'markUnreadable': {
-      storeUnreadable(db, library, write.files, done);
+      storeUnreadable(db, library, write.files, done, changeNumber);
       return;
     }
     case 'reuseDetails': {
-      storeReusableDetails(db, library, write.photos, done);
+      storeReusableDetails(db, library, write.photos, done, changeNumber);
       return;
     }
     case 'startForgettingDetails': {
-      startForgettingDetails(db);
+      recordUnsynced(db, effects, () => startForgettingDetails(db));
       return;
     }
     case 'forgetDetailsBatch': {
-      forgetNextBatch(db);
+      effects.unsynced += forgetNextBatch(db, changeNumber);
     }
     // No default
   }
@@ -283,7 +244,7 @@ export function writeCatalog(
   library: number,
   writes: CatalogWrite[],
 ): WriteResult {
-  return commitWrite(db, library, () => {
+  return commitWrite(db, library, (changeNumber) => {
     const done: WorkDone = {
       changedSinceRead: [],
       effects: noEffects(),
@@ -293,7 +254,7 @@ export function writeCatalog(
       toRead: [],
     };
     for (const write of writes) {
-      applyWrite(db, library, write, done);
+      applyWrite(db, library, write, done, changeNumber);
     }
     return done;
   });

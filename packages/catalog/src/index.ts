@@ -2,17 +2,78 @@
 
 export { threadHost } from '#threads/channels';
 export type { CatalogActivity } from '#threads/busy-change';
-export { Catalog } from '#threads/client';
-export type { CatalogFiles } from '#database/connections';
+export { Catalog, type CatalogOptions } from '#threads/client';
+export {
+  type CatalogFiles,
+  type CatalogStore,
+  isReadOnly,
+  isStandalone,
+  STANDALONE_ROOT,
+  type StandaloneCatalogFiles,
+} from '#database/connections';
+export { knownIndexMigrations, type MigrationCheck, NewerIndexError } from '#database/migrate';
+export type { CatalogMeta } from '#repositories/catalog-meta';
 export type { UnreadableFile, UnreadPhoto } from '#repositories/entries/details';
-export type { FolderTimes, LastFolderRead } from '#repositories/indexed-folders';
+export type { SyncEntryRow } from '#repositories/entries/sync-entries';
+export type { SyncEntryTagRow } from '#repositories/entry-tags';
+export type { SyncFolderRatingRow } from '#repositories/folder-ratings';
+export type { SyncFolderRow } from '#repositories/folders';
+export type {
+  FolderTimes,
+  LastFolderRead,
+  SyncIndexedFolderRow,
+} from '#repositories/indexed-folders';
 export type { CatalogEntry } from '#repositories/entries/entries';
-export type { FullReads } from '#repositories/libraries';
+export type { FullReads, SyncLibrarySummary } from '#repositories/libraries';
 export type { Scope } from '#repositories/queries/scope';
+export {
+  type RemovedEntityKind,
+  type SyncRemovedRow,
+  TOMBSTONE_RETENTION_MS,
+} from '#repositories/removed-rows';
 export { type CatalogAPI, type HostRole, openHost } from '#threads/host';
-export { INDEX_FILE_NAME, prepareIndex } from '#database/photo-index/open';
+export {
+  INDEX_FILE_NAME,
+  type IndexFileInspection,
+  type InspectedCatalogMeta,
+  inspectIndexFile,
+  type PreparedHostCatalog,
+  prepareHostCatalog,
+  prepareIndex,
+} from '#database/photo-index/open';
 export { prepareRatings, RATINGS_FILE_NAME } from '#database/ratings/open';
+export type { CatchUpApplyResult } from '#services/catch-up/apply-changes';
+export {
+  type ApplyCatchUpToFileOptions,
+  type ApplyCatchUpToFileResult,
+  applyCatchUpToFile,
+  type CatchUpPageRequest,
+} from '#services/catch-up/cow-swap';
+export type { PruneRemovedRowsResult } from '#services/catch-up/prune-tombstones';
+export type { ReadChangesOptions } from '#services/catch-up/read-changes';
+export type { RecommendCatchUpOptions } from '#services/catch-up/recommend';
+export {
+  CATCH_UP_PAGE_SIZE,
+  CATCH_UP_SNAPSHOT_RATIO,
+  type CatchUpCursor,
+  type CatchUpPage,
+  type CatchUpPageResult,
+  type CatchUpRecommendation,
+  type SnapshotRequiredReason,
+} from '#services/catch-up/types';
 export type { PhotoFile, ReadDetails } from '#services/details/reusable-details';
+export {
+  type BuildSnapshotOptions,
+  buildSnapshotFromFile,
+  DEFAULT_SNAPSHOT_COMPRESSION_LEVEL,
+  type SnapshotMetadata,
+} from '#services/snapshots/build-snapshot';
+export {
+  restoreSnapshot,
+  type RestoredSnapshotMetadata,
+  type RestoreSnapshotOptions,
+  type RestoreSnapshotResult,
+} from '#services/snapshots/restore-snapshot';
 export type { ViewFile } from '#services/views/view-files';
 export type { ViewFileRange, ViewVersion } from '#services/views/catalog-views';
 export type { CatalogWrite } from '#services/writes/write-catalog';

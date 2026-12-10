@@ -84,7 +84,7 @@ export function openCatalog(root = '/library', database = openDatabase()): TestC
   const library = registerLibrary(db, root);
   const ratings = openRatingsToWrite(':memory:');
   onTestFinished(() => ratings.close());
-  const stored = { db: catalogDatabase(ratings), root };
+  const stored: StoredRatings = { db: catalogDatabase(ratings), kind: 'file', root };
   let generation = 0;
   return {
     db,

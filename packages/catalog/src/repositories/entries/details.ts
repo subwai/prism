@@ -45,12 +45,30 @@ const hasDetails = inArray(entries.kind, KINDS_WITH_DETAILS);
 const isAsRead = sql`${entries.size} IS ${sql.placeholder('size')}
   AND ${entries.modifiedMs} IS ${sql.placeholder('modifiedMs')}`;
 
+/** Outcome of storing details on a photo row. */
+export type DetailsWriteOutcome = 'updated' | 'unchanged' | 'stale';
+
+/** Whether the incoming details differ from what the row already holds. */
+const detailsDiffer = sql`NOT (
+  ${entries.exifRead} = ${sql.raw(String(DETAILS_CODES.read))}
+  AND ${entries.approvalPercent} IS ${sql.placeholder('approvalPercent')}
+  AND ${entries.camera} IS ${sql.placeholder('camera')}
+  AND ${entries.exif} IS ${sql.placeholder('exif')}
+  AND ${entries.lens} IS ${sql.placeholder('lens')}
+  AND ${entries.likeCount} IS ${sql.placeholder('likeCount')}
+  AND ${entries.rating} IS ${sql.placeholder('rating')}
+  AND ${entries.takenMs} IS ${sql.placeholder('takenMs')}
+  AND ${entries.viewCount} IS ${sql.placeholder('viewCount')}
+)`;
+
 const setDetailsQuery = preparedOnce((db) =>
   db
     .update(entries)
     .set({
       approvalPercent: sql.placeholder('approvalPercent'),
       camera: sql.placeholder('camera'),
+      changeNumber: sql.placeholder('changeNumber'),
+      detailsOnly: 1,
       exif: sql.placeholder('exif'),
       exifRead: DETAILS_CODES.read,
       lens: sql.placeholder('lens'),
@@ -59,25 +77,36 @@ const setDetailsQuery = preparedOnce((db) =>
       takenMs: sql.placeholder('takenMs'),
       viewCount: sql.placeholder('viewCount'),
     })
+    .where(matchAll(atPlaceholderId, hasDetails, isAsRead, detailsDiffer))
+    .prepare(),
+);
+
+const matchesReadFileQuery = preparedOnce((db) =>
+  db
+    .select({ entry: entries.entry })
+    .from(entries)
     .where(matchAll(atPlaceholderId, hasDetails, isAsRead))
     .prepare(),
 );
 
 /**
  * Stores the details of the photo at `id`, if its file still has the size and modification
- * time they were read at. Returns whether it did.
+ * time they were read at. Stamps `changeNumber` only if any detail column actually changed.
  */
 export function setDetails(
   db: CatalogDatabase,
   library: number,
   photo: { id: string; size: number; modifiedMs: number; exif: PhotoExif },
-): boolean {
+  changeNumber = 0,
+): DetailsWriteOutcome {
   const { siteCounts } = photo.exif;
+  const place = placeOf(photo.id);
   const { changes } = setDetailsQuery(db).run({
     approvalPercent: siteCounts?.approvalPercent ?? null,
     camera: photo.exif.camera ?? null,
+    changeNumber,
     exif: JSON.stringify(photo.exif),
-    ...placeOf(photo.id),
+    ...place,
     lens: photo.exif.lens ?? null,
     library,
     likeCount: siteCounts?.likeCount ?? null,
@@ -87,13 +116,26 @@ export function setDetails(
     takenMs: photo.exif.takenMs ?? null,
     viewCount: siteCounts?.viewCount ?? null,
   });
-  return Number(changes) > 0;
+  if (Number(changes) > 0) {
+    return 'updated';
+  }
+  const matched = matchesReadFileQuery(db).get({
+    ...place,
+    library,
+    modifiedMs: photo.modifiedMs,
+    size: photo.size,
+  });
+  return matched ? 'unchanged' : 'stale';
 }
 
 const setUnreadableQuery = preparedOnce((db) =>
   db
     .update(entries)
-    .set({ exifRead: DETAILS_CODES.unreadable })
+    .set({
+      changeNumber: sql.placeholder('changeNumber'),
+      detailsOnly: 1,
+      exifRead: DETAILS_CODES.unreadable,
+    })
     .where(matchAll(atPlaceholderId, isUnread, isAsRead))
     .prepare(),
 );
@@ -103,9 +145,15 @@ const setUnreadableQuery = preparedOnce((db) =>
  * file still has the size and modification time they could not be read at, so it counts as done
  * until the file changes. Returns whether it did.
  */
-export function setUnreadable(db: CatalogDatabase, library: number, file: UnreadableFile): boolean {
+export function setUnreadable(
+  db: CatalogDatabase,
+  library: number,
+  file: UnreadableFile,
+  changeNumber = 0,
+): boolean {
   const { changes } = setUnreadableQuery(db).run({
     ...placeOf(file.id),
+    changeNumber,
     library,
     modifiedMs: file.modifiedMs,
     size: file.size,
@@ -198,11 +246,18 @@ export function unreadAfter(
  * and which of them could not be read, so each is read again. A range of numbers, so a forget of
  * every photo goes a batch at a time.
  */
-export function forgetDetailsBetween(db: CatalogDatabase, after: number, through: number): void {
+export function forgetDetailsBetween(
+  db: CatalogDatabase,
+  after: number,
+  through: number,
+  changeNumber = 0,
+): void {
   db.update(entries)
     .set({
       approvalPercent: null,
       camera: null,
+      changeNumber,
+      detailsOnly: 1,
       exif: null,
       exifRead: DETAILS_CODES.unread,
       lens: null,

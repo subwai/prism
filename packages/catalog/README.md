@@ -23,6 +23,43 @@ disk. How it fits into the app is in [docs/architecture.md](../../docs/architect
 | `photo-index/` (`photo-index.db`) | a cache of the disk | thrown away and built again                      |
 | `ratings/` (`ratings.db`)         | the only copy       | kept, and ratings live in memory for the session |
 
+A host connection uses a standalone per-host catalog file with the same photo-index schema and
+migrations, storing library-relative paths and embedded folder ratings inside that single file so
+swapping a snapshot is atomic and touches no other library. If a host catalog carries migrations
+newer than the running build knows, it opens read-only and signals that an update is required
+rather than falling back to memory. Prism Host also runs the catalog without a views thread, since
+it has no window.
+
+## Host sync concepts
+
+- **Change numbers:** Every write that actually adds or changes a synced row stamps it with the
+  catalog's next monotonic change number. Launch checks and weekly full reads that find unchanged
+  files or folders stamp nothing, so clients never re-download rows that did not change.
+- **Tombstones (`removed_rows`):** When a synced entry, folder, tag, folder rating or indexed-folder
+  mark is deleted, a trigger records a small tombstone row with its change number and deletion time.
+  Tombstones are kept for 90 days so a device offline for weeks can still catch up incrementally.
+  When older tombstones are pruned, the catalog records the highest pruned change number so any
+  client behind that point knows it missed deletions and must take a fresh snapshot.
+- **Catalog `epoch`:** A random ID identifying the catalog's timeline. Whenever a catalog is
+  rebuilt, restored or rolled back, its epoch rotates. A client whose saved epoch differs from the
+  host's knows its change numbers may no longer line up and takes a fresh snapshot.
+- **Snapshots (`services/snapshots/`):** A compact copy of the catalog built with SQLite's
+  `VACUUM INTO` (which copies a consistent snapshot without blocking readers) and streamed through
+  zstd compression. On restore, a client decompresses to a temporary file beside the target catalog,
+  checks integrity, migrations and epoch, migrates an older snapshot upward if needed, and renames
+  it atomically into place.
+- **Catch-up and APFS copy-on-write clone swap (`services/catch-up/`):** Clients pull host changes
+  in 4,096-row pages through each table's change-number index, writing rows with the host's own IDs
+  while suppressing local folder and tombstone triggers so tiles are not recomputed per row. The
+  tree listing is rebuilt once at the end and view rebuilds wait until catch-up finishes. On macOS
+  APFS (and Linux copy-on-write filesystems), cloning the catalog file before applying changes takes
+  about a millisecond because the filesystem shares unchanged disk blocks until modified. Applying
+  the 4,096-row batches to that private clone with no readers open and swapping it into place keeps
+  SQLite's WAL (write-ahead log) from growing huge and prevents reader stalls. On filesystems
+  without copy-on-write clones, catch-up falls back to 4,096-row transactions with WAL checkpoints
+  between batches and a final truncate checkpoint. Past about 10% structural changes (not counting
+  details-only updates such as EXIF or site counts), catch-up recommends a fresh snapshot instead.
+
 ## Rules
 
 - **Only `database/` opens connections**, through `openSqlite` from `@prism/shared/sqlite`, which

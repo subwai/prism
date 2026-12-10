@@ -33,7 +33,7 @@ function openWriter(database = openDatabase()) {
   const told: DetailsProgress[] = [];
   const unread: (number | undefined)[] = [];
   const writer = new CatalogWriter(
-    { index: database, ratings },
+    { index: database, kind: 'shared', ratings },
     '/library',
     (event: WriterEvent) => {
       if (event.kind === 'details') {
@@ -81,13 +81,17 @@ test('the writer tells no count until asked to count, which counts the writes be
   const ratings = openRatingsToWrite(':memory:');
   onTestFinished(() => ratings.close());
   const told: (DetailsProgress | number | undefined)[] = [];
-  const writer = new CatalogWriter({ index: openDatabase(), ratings }, '/library', (event) => {
-    if (event.kind === 'details') {
-      told.push(event.details);
-    } else if (event.kind === 'changed') {
-      told.push(event.unread);
-    }
-  });
+  const writer = new CatalogWriter(
+    { index: openDatabase(), kind: 'shared', ratings },
+    '/library',
+    (event) => {
+      if (event.kind === 'details') {
+        told.push(event.details);
+      } else if (event.kind === 'changed') {
+        told.push(event.unread);
+      }
+    },
+  );
   onTestFinished(() => writer.close());
   writer.write([
     { entries: [entry('a.jpg'), entry('b.jpg')], kind: 'list' },

@@ -92,7 +92,7 @@ test('the folders’ migration keeps every entry’s ID, folder, name, details a
   const tree = scopeOrder(db, 1, { directoryId: '2020', recursive: true }, 'name');
   expect([...tree.entries]).toEqual(inTree);
 
-  // The triggers are in, as are the tags' own and the removed details'.
+  // The triggers are in: folder, tags, removed details, and sync tombstone triggers.
   const catalog = openCatalog('/library', database);
   catalog.write([{ entries: [entry('Lost/Found/z'), entry('Lost/Found/z/1.jpg')], kind: 'list' }]);
   expect(catalogEntriesAt(db, 1, ['Lost/Found/z/1.jpg']).map(({ id }) => id)).toEqual([
@@ -100,7 +100,7 @@ test('the folders’ migration keeps every entry’s ID, folder, name, details a
   ]);
   expect(
     database.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(),
-  ).toHaveLength(8);
+  ).toHaveLength(13);
 });
 
 test('the folders’ migration copies the entries through its index of paths, in order of number', () => {

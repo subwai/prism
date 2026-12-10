@@ -5,8 +5,8 @@ import {
   storedSummary,
   summaryColumns,
 } from '#repositories/entries/folder-summaries';
-import { excluded } from '#repositories/queries/sql-helpers';
-import { desc, eq, ne } from 'drizzle-orm';
+import { excluded, matchAll } from '#repositories/queries/sql-helpers';
+import { asc, desc, eq, gt, lte, ne, sql } from 'drizzle-orm';
 
 /**
  * The number of the library at `root`, added if the catalog has none, and marked as used now. A
@@ -23,6 +23,17 @@ export function registerLibrary(db: CatalogDatabase, root: string): number {
     throw new Error('The catalog returned no row for the library.');
   }
   return row.library;
+}
+
+/** The number of the first library registered in this catalog, or `undefined` if empty. */
+export function firstLibrary(db: CatalogDatabase): number | undefined {
+  const [row] = db
+    .select({ library: libraries.library })
+    .from(libraries)
+    .orderBy(asc(libraries.library))
+    .limit(1)
+    .all();
+  return row?.library;
 }
 
 /**
@@ -105,11 +116,74 @@ export function librarySummary(db: CatalogDatabase, library: number): StoredSumm
   return row ? storedSummary(row) : null;
 }
 
-/** Keeps `summary` on the library's row, as the tile of the library's own folder. */
+/** Keeps `summary` on the library's row, stamping `changeNumber` only if its tile changed. */
 export function storeLibrarySummary(
   db: CatalogDatabase,
   library: number,
   summary: StoredSummary,
+  changeNumber = 0,
 ): void {
-  db.update(libraries).set(summaryColumns(summary)).where(eq(libraries.library, library)).run();
+  const columns = summaryColumns(summary);
+  db.update(libraries)
+    .set({ ...columns, changeNumber })
+    .where(
+      matchAll(
+        eq(libraries.library, library),
+        sql`NOT (${libraries.covers} IS ${columns.covers}
+          AND ${libraries.hasEntries} IS ${columns.hasEntries}
+          AND ${libraries.hasSubfolders} IS ${columns.hasSubfolders})`,
+      ),
+    )
+    .run();
+}
+
+/** The library root folder's tile as synced from host to client during catch-up. */
+export interface SyncLibrarySummary {
+  hasEntries: number | null;
+  hasSubfolders: number | null;
+  covers: string | null;
+  changeNumber: number;
+}
+
+/** Reads the library's root tile if it changed in `(sinceChangeNumber, upToChangeNumber]`. */
+export function changedLibrarySummarySince(
+  db: CatalogDatabase,
+  library: number,
+  sinceChangeNumber: number,
+  upToChangeNumber: number,
+): SyncLibrarySummary | null {
+  const [row] = db
+    .select({
+      changeNumber: libraries.changeNumber,
+      covers: libraries.covers,
+      hasEntries: libraries.hasEntries,
+      hasSubfolders: libraries.hasSubfolders,
+    })
+    .from(libraries)
+    .where(
+      matchAll(
+        eq(libraries.library, library),
+        gt(libraries.changeNumber, sinceChangeNumber),
+        lte(libraries.changeNumber, upToChangeNumber),
+      ),
+    )
+    .all();
+  return row ?? null;
+}
+
+/** Writes the host's library root tile during client catch-up. */
+export function upsertSyncedLibrarySummary(
+  db: CatalogDatabase,
+  library: number,
+  summary: SyncLibrarySummary,
+): void {
+  db.update(libraries)
+    .set({
+      changeNumber: summary.changeNumber,
+      covers: summary.covers,
+      hasEntries: summary.hasEntries,
+      hasSubfolders: summary.hasSubfolders,
+    })
+    .where(eq(libraries.library, library))
+    .run();
 }

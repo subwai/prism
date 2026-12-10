@@ -69,3 +69,9 @@ code itself.
   authorities, devices pair once with a short one-time code and save each other's public-key
   fingerprint. Every connection after that verifies those saved keys directly. See `@prism/sync`'s
   [README](../packages/sync/README.md) for how pairing and transport work.
+- **Catalog snapshots and catch-up:** A new client downloads one compressed copy (_snapshot_) of
+  the host's catalog so browsing works locally right away, then stays current by fetching only rows
+  changed since its last _change number_. Each catalog also carries a random _epoch_ ID that rotates
+  on rebuild or rollback so clients know when to take a fresh snapshot instead of catching up. See
+  `@prism/catalog`'s [README](../packages/catalog/README.md) for how change numbers, 90-day
+  tombstones and copy-on-write clone swaps work.

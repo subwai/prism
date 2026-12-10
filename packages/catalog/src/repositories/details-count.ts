@@ -71,3 +71,21 @@ export function detailsCount(db: CatalogDatabase): DetailsProgress {
   const photos = row?.photos ?? 0;
   return { photos, read: photos - (row?.unread ?? 0), unreadable: row?.unreadable ?? 0 };
 }
+
+/**
+ * Counts a library's details progress with a pure read query (no temp tables or triggers),
+ * used when a standalone catalog is opened read-only because of a newer schema.
+ */
+export function countDetailsReadOnly(db: CatalogDatabase, library: number): DetailsProgress {
+  const number = Math.trunc(library);
+  const kinds = KINDS_WITH_DETAILS.join(', ');
+  const photo = `library = ${number} AND kind IN (${kinds})`;
+  const row = db.get<{ photos: number; unread: number; unreadable: number }>(
+    sql.raw(`SELECT
+      (SELECT count(*) FROM entries WHERE ${photo}) AS photos,
+      (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unread}) AS unread,
+      (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unreadable}) AS unreadable`),
+  );
+  const photos = row?.photos ?? 0;
+  return { photos, read: photos - (row?.unread ?? 0), unreadable: row?.unreadable ?? 0 };
+}
