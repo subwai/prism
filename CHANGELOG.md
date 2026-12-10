@@ -1,5 +1,11 @@
 # prism
 
+## 0.20.3
+
+### Patch Changes
+
+- Renaming a photo or folder, moving items to Prism's Trash, and putting items back from the Trash now use atomic non-replacing moves so another file or folder created at the same name can never be silently overwritten. <sub>by [@subwai](https://github.com/subwai) in [#380](https://github.com/subwai/prism/pull/380)</sub>
+
 ## 0.20.2
 
 ### Patch Changes
