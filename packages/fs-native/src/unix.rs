@@ -1,10 +1,12 @@
 //! Shared POSIX helpers for macOS and Linux: errno mapping, same-entry detection for case-only
-//! renames, and the fallback path used on filesystems that lack an atomic no-replace rename.
+//! renames, the fallback path used on filesystems that lack an atomic no-replace rename, and
+//! directory listing via `opendir` + `fstatat`.
 
-use crate::MoveError;
-use std::ffi::CString;
+use crate::{DirectoryEntry, EntryKind, FsError};
+use std::ffi::{CStr, CString};
 use std::fs;
 use std::io;
+use std::mem::MaybeUninit;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
@@ -47,22 +49,22 @@ pub fn errno_code(errno: i32) -> &'static str {
   }
 }
 
-pub fn error_from_errno(errno: i32) -> MoveError {
+pub fn error_from_errno(errno: i32) -> FsError {
   let code = errno_code(errno);
   let io_error = io::Error::from_raw_os_error(errno);
-  MoveError::new(code, format!("{code}: {io_error}"))
+  FsError::new(code, format!("{code}: {io_error}"))
 }
 
-pub fn error_from_io(error: io::Error) -> MoveError {
+pub fn error_from_io(error: io::Error) -> FsError {
   match error.raw_os_error() {
     Some(errno) => error_from_errno(errno),
-    None => MoveError::new("UNKNOWN", error.to_string()),
+    None => FsError::new("UNKNOWN", error.to_string()),
   }
 }
 
-pub fn path_to_cstring(path: &Path) -> Result<CString, MoveError> {
+pub fn path_to_cstring(path: &Path) -> Result<CString, FsError> {
   CString::new(path.as_os_str().as_bytes())
-    .map_err(|_| MoveError::new("EINVAL", "EINVAL: path contains a null byte".into()))
+    .map_err(|_| FsError::new("EINVAL", "EINVAL: path contains a null byte".into()))
 }
 
 fn parent_dir(path: &Path) -> &Path {
@@ -112,7 +114,7 @@ pub fn is_same_directory_entry(source: &Path, target: &Path) -> bool {
   names_match_case_insensitively(source, target)
 }
 
-pub fn rename_raw(src: &CString, dst: &CString) -> Result<(), MoveError> {
+pub fn rename_raw(src: &CString, dst: &CString) -> Result<(), FsError> {
   let rc = unsafe { libc::rename(src.as_ptr(), dst.as_ptr()) };
   if rc == 0 {
     Ok(())
@@ -123,7 +125,7 @@ pub fn rename_raw(src: &CString, dst: &CString) -> Result<(), MoveError> {
 
 /// Moves a non-directory entry without replacing `target`, using `linkat` + `unlink` so a
 /// concurrent writer creating `target` fails one of the two atomically with `EEXIST`.
-fn move_file_fallback(target: &Path, src: &CString, dst: &CString) -> Result<(), MoveError> {
+fn move_file_fallback(target: &Path, src: &CString, dst: &CString) -> Result<(), FsError> {
   // Flags = 0 keeps `linkat` from following symlinks, so a symlink moves as itself.
   let rc = unsafe {
     libc::linkat(
@@ -175,7 +177,7 @@ fn move_file_fallback(target: &Path, src: &CString, dst: &CString) -> Result<(),
 /// Moves a directory without replacing `target`: first claims `target` atomically with `mkdir`,
 /// which fails with `EEXIST` if anything is already there, then renames `source` onto that empty
 /// placeholder.
-fn move_directory_fallback(target: &Path, src: &CString, dst: &CString) -> Result<(), MoveError> {
+fn move_directory_fallback(target: &Path, src: &CString, dst: &CString) -> Result<(), FsError> {
   let created = unsafe { libc::mkdir(dst.as_ptr(), 0o700) };
   if created != 0 {
     return Err(error_from_io(io::Error::last_os_error()));
@@ -222,7 +224,7 @@ pub fn move_without_replacing_fallback(
   target: &Path,
   src: &CString,
   dst: &CString,
-) -> Result<(), MoveError> {
+) -> Result<(), FsError> {
   let src_meta = fs::symlink_metadata(source).map_err(error_from_io)?;
   match fs::symlink_metadata(target) {
     Ok(_) => {
@@ -242,6 +244,116 @@ pub fn move_without_replacing_fallback(
   }
 }
 
+/// Closes a POSIX `DIR *` stream when dropped.
+struct OwnedDir(*mut libc::DIR);
+
+impl Drop for OwnedDir {
+  fn drop(&mut self) {
+    unsafe {
+      libc::closedir(self.0);
+    }
+  }
+}
+
+/// Resets thread-local `errno` to `0` before calling `readdir`, because `readdir` returns `NULL`
+/// for both end-of-directory (leaving `errno` at `0`) and real read failures (setting `errno`).
+fn clear_errno() {
+  #[cfg(target_os = "macos")]
+  unsafe {
+    *libc::__error() = 0;
+  }
+  #[cfg(target_os = "linux")]
+  unsafe {
+    *libc::__errno_location() = 0;
+  }
+}
+
+fn entry_kind_from_mode(mode: libc::mode_t) -> EntryKind {
+  match mode & libc::S_IFMT {
+    libc::S_IFREG => EntryKind::File,
+    libc::S_IFDIR => EntryKind::Directory,
+    libc::S_IFLNK => EntryKind::Symlink,
+    _ => EntryKind::Other,
+  }
+}
+
+/// Lists direct children of `dir` with their kind, size, modified time, and inode (`file_id`).
+///
+/// Uses `fstatat` relative to the open directory handle (`dirfd`) with `AT_SYMLINK_NOFOLLOW`,
+/// avoiding repeated full-path lookups and returning information for symlinks themselves rather
+/// than their targets.
+pub fn list_directory(dir: &Path) -> Result<Vec<DirectoryEntry>, FsError> {
+  let c_dir = path_to_cstring(dir)?;
+  let raw_dir = unsafe { libc::opendir(c_dir.as_ptr()) };
+  if raw_dir.is_null() {
+    return Err(error_from_io(io::Error::last_os_error()));
+  }
+  let dir_handle = OwnedDir(raw_dir);
+  let dir_fd = unsafe { libc::dirfd(dir_handle.0) };
+  if dir_fd < 0 {
+    return Err(error_from_io(io::Error::last_os_error()));
+  }
+
+  let mut entries = Vec::new();
+  loop {
+    clear_errno();
+    let dirent = unsafe { libc::readdir(dir_handle.0) };
+    if dirent.is_null() {
+      let err = io::Error::last_os_error();
+      if let Some(errno) = err.raw_os_error()
+        && errno != 0
+      {
+        return Err(error_from_errno(errno));
+      }
+      break;
+    }
+
+    let name_cstr = unsafe { CStr::from_ptr((*dirent).d_name.as_ptr()) };
+    let name_bytes = name_cstr.to_bytes();
+    if name_bytes == b"." || name_bytes == b".." {
+      continue;
+    }
+
+    let mut stat_buf = MaybeUninit::<libc::stat>::uninit();
+    let rc = unsafe {
+      libc::fstatat(
+        dir_fd,
+        name_cstr.as_ptr(),
+        stat_buf.as_mut_ptr(),
+        libc::AT_SYMLINK_NOFOLLOW,
+      )
+    };
+    if rc != 0 {
+      let err = io::Error::last_os_error();
+      // Skip entries removed between `readdir` and `fstatat` (or SMB names macOS cannot look up).
+      if err.raw_os_error() == Some(libc::ENOENT) {
+        continue;
+      }
+      return Err(error_from_io(err));
+    }
+
+    let st = unsafe { stat_buf.assume_init() };
+    let kind = entry_kind_from_mode(st.st_mode);
+    let size = if kind == EntryKind::File {
+      st.st_size.max(0) as f64
+    } else {
+      0.0
+    };
+    let mtime_ms = (st.st_mtime as f64) * 1000.0 + (st.st_mtime_nsec as f64) / 1_000_000.0;
+    let file_id = Some((st.st_ino as u64).to_string());
+
+    entries.push(DirectoryEntry {
+      name: name_cstr.to_string_lossy().into_owned(),
+      kind,
+      size,
+      mtime_ms,
+      file_id,
+    });
+  }
+
+  Ok(entries)
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;
@@ -258,7 +370,7 @@ mod tests {
     dir
   }
 
-  fn call_fallback(source: &Path, target: &Path) -> Result<(), MoveError> {
+  fn call_fallback(source: &Path, target: &Path) -> Result<(), FsError> {
     let src = path_to_cstring(source)?;
     let dst = path_to_cstring(target)?;
     move_without_replacing_fallback(source, target, &src, &dst)
@@ -418,6 +530,116 @@ mod tests {
         other => panic!("expected exactly one winner and one EEXIST, got: {other:?}"),
       }
     }
+
+    fs::remove_dir_all(&dir).unwrap();
+  }
+
+  #[test]
+  fn lists_files_folders_symlinks_and_other_entries() {
+    let dir = temp_dir("list");
+    let file = dir.join("photo.jpg");
+    let folder = dir.join("Trips");
+    let link = dir.join("link.jpg");
+    let unicode = dir.join("café-🌅.jpg");
+    let fifo = dir.join("pipe.fifo");
+
+    fs::write(&file, b"hello world").unwrap();
+    fs::create_dir(&folder).unwrap();
+    std::os::unix::fs::symlink("photo.jpg", &link).unwrap();
+    fs::write(&unicode, b"sun").unwrap();
+    let c_fifo = path_to_cstring(&fifo).unwrap();
+    assert_eq!(unsafe { libc::mkfifo(c_fifo.as_ptr(), 0o600) }, 0);
+
+    let entries = list_directory(&dir).unwrap();
+    let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+    assert!(!names.contains(&"."));
+    assert!(!names.contains(&".."));
+    assert_eq!(entries.len(), 5);
+
+    let find = |name: &str| entries.iter().find(|entry| entry.name == name).unwrap();
+    let file_entry = find("photo.jpg");
+    assert_eq!(file_entry.kind, EntryKind::File);
+    assert_eq!(file_entry.size, 11.0);
+    assert!(file_entry.mtime_ms > 0.0);
+    assert_eq!(
+      file_entry.file_id.as_deref(),
+      Some(
+        fs::symlink_metadata(&file)
+          .unwrap()
+          .ino()
+          .to_string()
+          .as_str()
+      )
+    );
+
+    let folder_entry = find("Trips");
+    assert_eq!(folder_entry.kind, EntryKind::Directory);
+    assert_eq!(folder_entry.size, 0.0);
+    assert_eq!(
+      folder_entry.file_id.as_deref(),
+      Some(
+        fs::symlink_metadata(&folder)
+          .unwrap()
+          .ino()
+          .to_string()
+          .as_str()
+      )
+    );
+
+    let link_entry = find("link.jpg");
+    assert_eq!(link_entry.kind, EntryKind::Symlink);
+    assert_eq!(link_entry.size, 0.0);
+    assert_eq!(
+      link_entry.file_id.as_deref(),
+      Some(
+        fs::symlink_metadata(&link)
+          .unwrap()
+          .ino()
+          .to_string()
+          .as_str()
+      )
+    );
+
+    let unicode_entry = find("café-🌅.jpg");
+    assert_eq!(unicode_entry.kind, EntryKind::File);
+    assert_eq!(unicode_entry.size, 3.0);
+
+    let fifo_entry = find("pipe.fifo");
+    assert_eq!(fifo_entry.kind, EntryKind::Other);
+    assert_eq!(fifo_entry.size, 0.0);
+
+    let missing_err = list_directory(&dir.join("missing")).unwrap_err();
+    assert_eq!(missing_err.code, "ENOENT");
+
+    let not_dir_err = list_directory(&file).unwrap_err();
+    assert_eq!(not_dir_err.code, "ENOTDIR");
+
+    fs::remove_dir_all(&dir).unwrap();
+  }
+
+  #[test]
+  fn volume_identity_is_stable_and_distinguishes_folders() {
+    let dir = temp_dir("volume-id");
+    let first = dir.join("first");
+    let second = dir.join("second");
+    fs::create_dir(&first).unwrap();
+    fs::create_dir(&second).unwrap();
+
+    let id_a = crate::system::volume_identity(&first).unwrap();
+    let id_a_again = crate::system::volume_identity(&first).unwrap();
+    let id_b = crate::system::volume_identity(&second).unwrap();
+
+    assert_eq!(id_a, id_a_again);
+    assert!(!id_a.volume_id.is_empty());
+    assert_eq!(id_a.volume_id, id_b.volume_id);
+    assert_ne!(id_a.root_file_id, id_b.root_file_id);
+    assert_eq!(
+      id_a.root_file_id,
+      fs::symlink_metadata(&first).unwrap().ino().to_string()
+    );
+
+    let missing_err = crate::system::volume_identity(&dir.join("missing")).unwrap_err();
+    assert_eq!(missing_err.code, "ENOENT");
 
     fs::remove_dir_all(&dir).unwrap();
   }
