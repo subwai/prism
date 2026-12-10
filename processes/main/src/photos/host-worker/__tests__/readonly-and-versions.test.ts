@@ -6,12 +6,16 @@ import {
 import { startLoopbackHost } from '#photos/host-worker/__tests__/loopback-host';
 import { HostWorkerBackend, READ_ONLY_HOST_ERROR } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
-import { toCatchUpPageResult } from '#photos/host-worker/change-page-adapter';
+import {
+  type AffectedTreeFolders,
+  recordAffectedFolders,
+  toCatchUpPageResult,
+} from '#photos/host-worker/change-page-adapter';
 import { HostSyncClient, type HostSyncStatus } from '#photos/host-worker/sync-client';
 import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
 import { Catalog, prepareHostCatalog, STANDALONE_ROOT } from '@prism/catalog';
-import { thumbnailCache } from '@prism/media';
+import { storeThumbnailBytes, thumbnailCache } from '@prism/media';
 import { emptyFilter, type PhotoEntry, type TrashChoices, type ViewSpec } from '@prism/shared';
 import { openSqlite } from '@prism/shared/sqlite';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
@@ -198,19 +202,64 @@ describe('host-worker read-only rejections, version mismatch guidance, and readO
     expect((await stat(catalogFile)).ino).toBe(beforeInode);
   });
 
-  it('orders candidate host origins (local, custom, public) with IPv6 brackets and adapts wire change pages', () => {
+  it('formats host:port, ipv4:port, bare/bracketed IPv6, deduplicates case-insensitively, and tracks removed folders', async () => {
     expect(
       hostCandidateOrigins(
-        { custom: 'photos.example.com', local: 'fe80::1', public: '203.0.113.5' },
+        {
+          custom: 'home.example.com:9443',
+          local: '2001:db8::1',
+          public: '203.0.113.10:9443',
+        },
         8443,
       ),
     ).toEqual([
-      'https://[fe80::1]:8443',
-      'https://photos.example.com:8443',
-      'https://203.0.113.5:8443',
+      'https://[2001:db8::1]:8443',
+      'https://home.example.com:9443',
+      'https://203.0.113.10:9443',
     ]);
 
+    expect(
+      hostCandidateOrigins(
+        {
+          custom: '[2001:db8::1]:9443',
+          local: '[2001:db8::1]',
+          public: '2001:DB8::1',
+        },
+        8443,
+      ),
+    ).toEqual(['https://[2001:db8::1]:8443', 'https://[2001:db8::1]:9443']);
+
+    expect(
+      hostCandidateOrigins(
+        { custom: 'Home.Example.Com:9443', local: 'home.example.com:9443', public: null },
+        8443,
+      ),
+    ).toEqual(['https://home.example.com:9443']);
+
     expect(() => parseHostWorkerConfig({ hostId: '' })).toThrow();
+
+    const affected: AffectedTreeFolders = {
+      folders: new Set(),
+      hasRemovedFolders: false,
+      tiles: new Set(),
+    };
+    recordAffectedFolders(
+      {
+        catalogEpoch: 'epoch-1',
+        entries: [],
+        folderRatings: [],
+        folders: [],
+        formatVersion: 1,
+        fromChangeNumber: 1,
+        hasMore: false,
+        latestChangeNumber: 2,
+        removed: [{ changeNumber: 2, removedMs: 1000, rowId: '42', table: 'folders' }],
+        requiresSnapshot: false,
+        toChangeNumber: 2,
+      },
+      affected,
+    );
+    expect(affected.hasRemovedFolders).toBe(true);
 
     const adapted = toCatchUpPageResult(
       {
@@ -229,5 +278,14 @@ describe('host-worker read-only rejections, version mismatch guidance, and readO
       'epoch-1',
     );
     expect(adapted).toMatchObject({ kind: 'requiresSnapshot', reason: 'epochChanged' });
+
+    const dir = await tempDirectory();
+    const cache = thumbnailCache(path.join(dir, 'thumbs'));
+    await expect(storeThumbnailBytes(cache, '../../escape', Buffer.from('bad'))).rejects.toThrow(
+      /Invalid thumbnail cache key/u,
+    );
+    await expect(storeThumbnailBytes(cache, 'not-hex', Buffer.from('bad'))).rejects.toThrow(
+      /Invalid thumbnail cache key/u,
+    );
   });
 });

@@ -56,6 +56,9 @@ export class HostWorkerBackend implements HostPhotoBackend {
   readonly #syncClient: HostSyncClient;
   readonly #thumbnails: HostThumbnailStreamer;
   readonly #readOnlyMessage = READ_ONLY_HOST_ERROR;
+  readonly #originalMessage = HOST_ORIGINAL_ERROR;
+  readonly #thumbnailStoreMessage = HOST_THUMBNAIL_STORE_ERROR;
+  readonly #prismTrashResult: PrismTrash | null = null;
 
   constructor(options: HostWorkerBackendOptions) {
     this.#catalogStore = options.catalogStore;
@@ -66,12 +69,6 @@ export class HostWorkerBackend implements HostPhotoBackend {
 
   #rejectReadOnly<Result>(): Promise<Result> {
     return Promise.reject(new Error(this.#readOnlyMessage));
-  }
-
-  #rejectHostOriginal<Result>(): Promise<Result> {
-    return Promise.reject(
-      new Error(this.#catalogStore ? HOST_ORIGINAL_ERROR : HOST_ORIGINAL_ERROR),
-    );
   }
 
   /** Resolves a library-relative entry ID to the host's numeric entry ID for `media:` streaming. */
@@ -86,13 +83,11 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   storeThumbnail(_stillImage: ThumbnailStillImage): Promise<ThumbnailResult> {
-    return Promise.reject(
-      new Error(this.#thumbnails ? HOST_THUMBNAIL_STORE_ERROR : HOST_THUMBNAIL_STORE_ERROR),
-    );
+    return Promise.reject(new Error(this.#thumbnailStoreMessage));
   }
 
   convertedOriginal(_entryId: string): Promise<{ data: Uint8Array; type: string }> {
-    return this.#rejectHostOriginal();
+    return Promise.reject(new Error(this.#originalMessage));
   }
 
   reportScreenContents(contents: ScreenContents): Promise<void> {
@@ -141,7 +136,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   original(_entryId: string): Promise<string> {
-    return this.#rejectHostOriginal();
+    return Promise.reject(new Error(this.#originalMessage));
   }
 
   rate(_entryId: string, _rating: Rating | null): Promise<PhotoEntry> {
@@ -176,7 +171,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   resolve(_entryId: string): Promise<string> {
-    return this.#rejectHostOriginal();
+    return Promise.reject(new Error(this.#originalMessage));
   }
 
   viewErrors(viewId: string): Promise<ReadError[]> {
@@ -234,7 +229,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   prismTrash(): Promise<PrismTrash | null> {
-    return Promise.resolve(this.#catalogStore ? null : null);
+    return Promise.resolve(this.#prismTrashResult);
   }
 
   prismTrashContents(_batchId: string): Promise<TrashCounts> {

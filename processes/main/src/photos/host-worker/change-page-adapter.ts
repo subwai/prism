@@ -30,6 +30,11 @@ import path from 'node:path';
 export interface AffectedTreeFolders {
   /** Parent folders whose list of direct subfolders changed. */
   folders: Set<string>;
+  /**
+   * True when any folder tombstone was received: tombstones carry numeric folder IDs rather than
+   * parent paths, so the renderer rereads the whole sidebar tree to remove nested deleted folders.
+   */
+  hasRemovedFolders: boolean;
   /** Folders whose tile summary or covers changed. */
   tiles: Set<string>;
 }
@@ -214,7 +219,7 @@ export function recordAffectedFolders(
     affected.tiles.add('.');
   }
   if (response.removed.some((row) => row.table === 'folders')) {
-    affected.folders.add('.');
+    affected.hasRemovedFolders = true;
   }
 }
 

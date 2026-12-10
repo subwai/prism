@@ -74,12 +74,17 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
       case 'catchUp': {
         broadcast({
           kind: 'update',
-          update: {
-            changes: null,
-            folders: update.folders,
-            tiles: update.tiles,
-            views: refreshedViews,
-          },
+          update: update.hasRemovedFolders
+            ? {
+                changes: { changed: [], everything: true },
+                views: refreshedViews,
+              }
+            : {
+                changes: null,
+                folders: update.folders,
+                tiles: update.tiles,
+                views: refreshedViews,
+              },
         });
         break;
       }

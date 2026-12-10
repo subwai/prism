@@ -28,6 +28,7 @@ export type CatalogSyncUpdate =
   | { kind: 'snapshot' }
   | {
       folders: string[];
+      hasRemovedFolders: boolean;
       kind: 'catchUp';
       onlyDetails: boolean;
       tiles: string[];
@@ -99,7 +100,11 @@ export async function runCatalogSyncPass(
     return await downloadAndRestore(options);
   }
 
-  const affected: AffectedTreeFolders = { folders: new Set(), tiles: new Set() };
+  const affected: AffectedTreeFolders = {
+    folders: new Set(),
+    hasRemovedFolders: false,
+    tiles: new Set(),
+  };
   const fetchPage = async (request: CatchUpPageRequest): Promise<CatchUpPageResult> => {
     const { body } = await client.requestJson({
       body: buildCatalogChangesRequest(request),
@@ -142,6 +147,7 @@ export async function runCatalogSyncPass(
         readOnlyNewer: false,
         update: {
           folders: [...affected.folders],
+          hasRemovedFolders: affected.hasRemovedFolders,
           kind: 'catchUp',
           onlyDetails: outcome.result.onlyDetails,
           tiles: [...affected.tiles],

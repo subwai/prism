@@ -149,6 +149,27 @@ describe('host-worker thumbnail streaming, fast-scroll cancel, and offline brows
     await synced.promise;
 
     // 1. Pre-cached thumbnail is skipped; only uncached entries are requested in screen order.
+    // Even if the host sends an unexpected wire `thumbnailKey`, the client stores under its own
+    // computed hex key so cache lookups stay consistent and path traversal is impossible.
+    host.control.onThumbnailStream = async (items, _request, response) => {
+      const frames = items.map((item) => {
+        const bytes = Buffer.from(`webp:${item.entry}`, 'utf8');
+        return encodeBinaryFrame(
+          {
+            byteLength: bytes.byteLength,
+            contentType: 'image/webp',
+            entry: item.entry,
+            kind: 'thumbnail',
+            thumbnailKey: '../../untrusted-wire-key',
+          },
+          bytes,
+        );
+      });
+      await response.sendStream(200, Readable.from(frames), {
+        'content-type': 'application/octet-stream',
+      });
+    };
+
     await backend.reportScreenContents({
       foldersToRead: [],
       shown: ['Album/cached.jpg', 'Album/second.jpg', 'Album/first.jpg'],

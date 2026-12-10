@@ -5,6 +5,7 @@ import {
   HOST_API_VERSION,
   SNAPSHOT_FORMAT_VERSION,
 } from '@prism/sync';
+import { isIPv6 } from 'node:net';
 import {
   maxLength,
   maxValue,
@@ -91,12 +92,44 @@ export function parseHostWorkerConfig(value: unknown): HostWorkerConfig {
   return result.output;
 }
 
-/** Formats an IPv4 address, IPv6 literal, or hostname with `port` into an `https://` origin. */
-function formatHostOrigin(address: string, port: number): string {
+const BRACKETED_HOST_PORT = /^\[(?<host>[^\]]+)\](?::(?<port>\d+))?$/u;
+const DIGITS_ONLY = /^\d+$/u;
+const MAX_PORT = 65_535;
+
+function parseExplicitPort(raw: string): number | null {
+  if (!DIGITS_ONLY.test(raw)) {
+    return null;
+  }
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 1 && value <= MAX_PORT ? value : null;
+}
+
+/**
+ * Formats an IPv4 address, IPv6 literal, or hostname (with optional explicit `:port`, including
+ * bracketed `[ipv6]:port`) into an `https://` origin, falling back to `defaultPort`.
+ */
+function formatHostOrigin(address: string, defaultPort: number): string {
   const trimmed = address.trim();
-  const isBareIpv6 = trimmed.includes(':') && !trimmed.startsWith('[');
-  const host = isBareIpv6 ? `[${trimmed}]` : trimmed;
-  return `https://${host}:${port}`;
+  if (trimmed.startsWith('[')) {
+    const match = BRACKETED_HOST_PORT.exec(trimmed);
+    if (match?.groups?.host) {
+      const explicitPort =
+        match.groups.port === undefined ? null : parseExplicitPort(match.groups.port);
+      return `https://[${match.groups.host}]:${explicitPort ?? defaultPort}`;
+    }
+  }
+  if (isIPv6(trimmed)) {
+    return `https://[${trimmed}]:${defaultPort}`;
+  }
+  const firstColon = trimmed.indexOf(':');
+  if (firstColon > 0 && firstColon === trimmed.lastIndexOf(':')) {
+    const host = trimmed.slice(0, firstColon);
+    const explicitPort = parseExplicitPort(trimmed.slice(firstColon + 1));
+    if (explicitPort !== null) {
+      return `https://${host}:${explicitPort}`;
+    }
+  }
+  return `https://${trimmed}:${defaultPort}`;
 }
 
 /** Candidate origins for a host in priority order: local network, custom hostname, public IP. */
@@ -109,11 +142,16 @@ export function hostCandidateOrigins(addresses: HostAddresses, port: number): st
       continue;
     }
     const normalized = address.trim();
-    if (normalized.length === 0 || seen.has(normalized)) {
+    if (normalized.length === 0) {
       continue;
     }
-    seen.add(normalized);
-    origins.push(formatHostOrigin(normalized, port));
+    const origin = formatHostOrigin(normalized, port);
+    const dedupeKey = origin.toLowerCase();
+    if (seen.has(dedupeKey)) {
+      continue;
+    }
+    seen.add(dedupeKey);
+    origins.push(origin);
   }
   return origins;
 }

@@ -126,7 +126,10 @@ export class HostThumbnailStreamer {
   async #filterUncached(
     candidates: readonly PrioritizedThumbnailCandidate[],
     generation: number,
-  ): Promise<{ entryIdByNumber: Map<number, string>; items: ThumbnailStreamItem[] }> {
+  ): Promise<{
+    expectedByNumber: Map<number, { entryId: string; thumbnailKey: string }>;
+    items: ThumbnailStreamItem[];
+  }> {
     const numbered = await this.#options.catalogStore.withCatalog((catalog) =>
       catalog.call(
         'numberedEntriesAt',
@@ -135,7 +138,7 @@ export class HostThumbnailStreamer {
     );
     const byId = new Map(numbered.map((entry) => [entry.id, entry]));
     const items: ThumbnailStreamItem[] = [];
-    const entryIdByNumber = new Map<number, string>();
+    const expectedByNumber = new Map<number, { entryId: string; thumbnailKey: string }>();
 
     for (const candidate of candidates) {
       if (generation !== this.#generation) {
@@ -150,10 +153,10 @@ export class HostThumbnailStreamer {
         continue;
       }
       items.push({ entry: entry.entry, priority: candidate.priority, thumbnailKey: key });
-      entryIdByNumber.set(entry.entry, entry.id);
+      expectedByNumber.set(entry.entry, { entryId: entry.id, thumbnailKey: key });
     }
 
-    return { entryIdByNumber, items };
+    return { expectedByNumber, items };
   }
 
   async #streamCurrentScreen(generation: number): Promise<void> {
@@ -169,7 +172,7 @@ export class HostThumbnailStreamer {
       return;
     }
 
-    const { entryIdByNumber, items } = await this.#filterUncached(candidates, generation);
+    const { expectedByNumber, items } = await this.#filterUncached(candidates, generation);
     if (items.length === 0 || generation !== this.#generation) {
       return;
     }
@@ -202,7 +205,7 @@ export class HostThumbnailStreamer {
       }
       await this.#consumeFrames({
         body: response.body,
-        entryIdByNumber,
+        expectedByNumber,
         generation,
         signal: controller.signal,
       });
@@ -216,11 +219,11 @@ export class HostThumbnailStreamer {
 
   async #consumeFrames(params: {
     body: Parameters<typeof readBinaryFrames>[0];
-    entryIdByNumber: ReadonlyMap<number, string>;
+    expectedByNumber: ReadonlyMap<number, { entryId: string; thumbnailKey: string }>;
     generation: number;
     signal: AbortSignal;
   }): Promise<void> {
-    const { body, entryIdByNumber, generation, signal } = params;
+    const { body, expectedByNumber, generation, signal } = params;
     for await (const frame of readBinaryFrames(body, {
       schema: ThumbnailFrameHeaderSchema,
       signal,
@@ -228,23 +231,25 @@ export class HostThumbnailStreamer {
       if (generation !== this.#generation) {
         break;
       }
-      const entryId = entryIdByNumber.get(frame.header.entry);
-      if (!entryId) {
+      const expected = expectedByNumber.get(frame.header.entry);
+      if (!expected) {
         continue;
       }
+      // Always store and mark missing under our own computed hex key so cache lookups stay
+      // consistent and an untrusted wire key can never influence local cache file paths.
       switch (frame.header.kind) {
         case 'thumbnail': {
-          await storeThumbnailBytes(this.#options.cache, frame.header.thumbnailKey, frame.payload);
+          await storeThumbnailBytes(this.#options.cache, expected.thumbnailKey, frame.payload);
           this.#options.sendThumbnail({
-            entryId,
-            ...readyThumbnail(frame.header.thumbnailKey),
+            entryId: expected.entryId,
+            ...readyThumbnail(expected.thumbnailKey),
           });
           break;
         }
         case 'missing': {
-          this.#missing.set(frame.header.thumbnailKey, true);
+          this.#missing.set(expected.thumbnailKey, true);
           this.#options.sendThumbnail({
-            entryId,
+            entryId: expected.entryId,
             message: 'Thumbnail is not available on the host.',
             status: 'failed',
           });
