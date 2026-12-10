@@ -119,5 +119,71 @@ describe('Host IPC security and Valibot validation', () => {
         port: 70_000,
       }),
     ).toThrow(/Port must be between 1 and 65535/u);
+
+    // Malformed hostnames, URLs with schemes/paths, bad IPs, and invalid ports are rejected.
+    const badAddresses = [
+      'https://home.asuscomm.com',
+      'home.asuscomm.com/admin',
+      'user@home.asuscomm.com',
+      'home asuscomm.com',
+      'home.asuscomm.com\r\nX-Test: 1',
+      '999.999.999.999',
+      '-bad.example.com',
+      'a..b.example.com',
+      '2001:db8:::1',
+      '[not-ipv6]:8443',
+      'home.asuscomm.com:0',
+      'home.asuscomm.com:70000',
+    ];
+    for (const badAddress of badAddresses) {
+      expect(() =>
+        handlers[HOST_CHANNELS.updateAddresses](validEvent, {
+          customAddress: badAddress,
+          hostId: 'host-1',
+        }),
+      ).toThrow(/valid hostname, IPv4, or IPv6/iu);
+    }
+
+    // Valid DDNS hostnames, IPv4, IPv6, bracketed IPv6, and explicit ports are accepted and normalized.
+    await manager.store.upsertSavedHost({
+      addresses: { custom: null, local: '192.168.1.20', public: null },
+      displayName: 'Home NAS',
+      fingerprint: 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
+      hostId: 'host-1',
+      lastConnectedMs: null,
+      libraryId: null,
+      libraryName: null,
+      pairedAtMs: 1_700_000_000_000,
+      port: 8443,
+      role: 'owner',
+    });
+
+    await expect(
+      handlers[HOST_CHANNELS.updateAddresses](validEvent, {
+        customAddress: '  Home.AsusComm.com.  ',
+        hostId: 'host-1',
+      }),
+    ).resolves.toMatchObject({ addresses: { custom: 'home.asuscomm.com' } });
+
+    await expect(
+      handlers[HOST_CHANNELS.updateAddresses](validEvent, {
+        customAddress: '[2001:DB8::1]',
+        hostId: 'host-1',
+      }),
+    ).resolves.toMatchObject({ addresses: { custom: '2001:db8::1' } });
+
+    await expect(
+      handlers[HOST_CHANNELS.updateAddresses](validEvent, {
+        customAddress: '[2001:DB8::1]:9443',
+        hostId: 'host-1',
+      }),
+    ).resolves.toMatchObject({ addresses: { custom: '[2001:db8::1]:9443' } });
+
+    await expect(
+      handlers[HOST_CHANNELS.updateAddresses](validEvent, {
+        customAddress: null,
+        hostId: 'host-1',
+      }),
+    ).resolves.toMatchObject({ addresses: { custom: null } });
   });
 });

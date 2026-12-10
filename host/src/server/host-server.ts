@@ -1,29 +1,32 @@
 import { resetHostOwnership } from '#auth/devices';
 import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identity';
-import {
-  createPairingState,
-  isPairingWindowOpen,
-  openHostPairingWindow,
-  type PairingState,
-} from '#auth/pairing-window';
+import { createPairingState, openHostPairingWindow, type PairingState } from '#auth/pairing-window';
+import { DEFAULT_HOST_BIND } from '#config';
 import {
   closeHostDatabase,
   HOST_DB_FILE_NAME,
   type HostDatabase,
   openHostDatabase,
 } from '#database/open';
-import {
-  buildLocalHostname,
-  buildServiceInstanceLabel,
-  collectLocalNetworkAddresses,
-  type MdnsServiceRecord,
-} from '#discovery/dns-packet';
 import { type HostAdvertiser, MdnsAdvertiser } from '#discovery/mdns-advertiser';
+import {
+  type HostPortMapper,
+  type RemoteReachability,
+  RouterPortMapper,
+} from '#discovery/remote/port-mapper';
 import { countActiveOwners, touchPairedDeviceLastSeen } from '#repositories/paired-devices';
-import { authorizeHostRequest, handleHostRequest, type HostRouteContext } from '#server/routes';
-import { debug } from '@prism/shared';
-import { type DeviceRole, Http2SyncServer } from '@prism/sync';
+import {
+  buildHostServiceRecord,
+  formatHostServerOrigin,
+  listenHostHttp2Server,
+  type PrismHostOptions,
+} from '#server/host-server-helpers';
+import type { HostRouteContext } from '#server/routes';
+import { debug, errorMessage } from '@prism/shared';
+import type { Http2SyncServer } from '@prism/sync';
 import path from 'node:path';
+
+export type { PrismHostOptions } from '#server/host-server-helpers';
 
 const log = debug('host:server');
 
@@ -32,39 +35,9 @@ const DEFAULT_PRISM_VERSION = '0.20.3';
 /** Minimum interval between `last_seen_at_ms` SQLite updates for the same device. */
 const LAST_SEEN_THROTTLE_MS = 60_000;
 
-export interface PrismHostOptions {
-  /** Optional custom advertiser (for tests); ignored when `announce` is `false`. */
-  advertiser?: HostAdvertiser;
-  /** Optional sandbox roots for the folder browser endpoint (Docker or tests). */
-  allowedBrowseRoots?: readonly string[];
-  /** Whether to announce on the local network via mDNS. Defaults to `true`. */
-  announce?: boolean;
-  /** Private SSD directory holding `host.db`. */
-  dataDir: string;
-  /** Bind address for the HTTP/2 mTLS server. Defaults to `'0.0.0.0'`. */
-  host?: string;
-  /** Initial display name when initializing a brand-new host identity. */
-  name?: string;
-  /** Clock override for deterministic expiry and lockout tests. */
-  nowMs?: () => number;
-  /** Called whenever a first-time setup or reset code is opened. */
-  onSetupCode?: (info: { code: string; expiresAtMs: number; role: DeviceRole }) => void;
-  /** TCP port (`0` chooses an ephemeral port). Defaults to `8443`. */
-  port?: number;
-  /** Version string reported in `HostCapabilities`. */
-  prismVersion?: string;
-  /** Lifetime of the automatic first-time owner setup window in milliseconds. */
-  setupWindowTtlMs?: number;
-}
-
-function formatOrigin(host: string, port: number): string {
-  const formattedHost = host.includes(':') ? `[${host}]` : host;
-  return `https://${formattedHost}:${port}`;
-}
-
 /**
  * Running standalone Prism Host server. Owns the private SQLite database, the HTTP/2 mTLS server,
- * the active pairing window state, and the optional mDNS advertiser.
+ * the active pairing window state, the optional mDNS advertiser, and the optional router port mapper.
  */
 export class PrismHost {
   readonly address: { host: string; port: number };
@@ -77,9 +50,11 @@ export class PrismHost {
   private readonly lastSeenWrittenAtMs = new Map<string, number>();
   private readonly nowMs: () => number;
   private readonly pairingState: PairingState;
+  private readonly portMapper: HostPortMapper | null;
   private readonly server: Http2SyncServer;
   private closed = false;
   private currentIdentity: LoadedHostIdentity;
+  private remoteAccessSyncPromise: Promise<void> = Promise.resolve();
 
   private constructor(options: {
     advertiser: HostAdvertiser | null;
@@ -89,6 +64,7 @@ export class PrismHost {
     initialSetupCode: string | null;
     nowMs: () => number;
     pairingState: PairingState;
+    portMapper: HostPortMapper | null;
     server: Http2SyncServer;
   }) {
     this.advertiser = options.advertiser;
@@ -98,9 +74,10 @@ export class PrismHost {
     this.initialSetupCode = options.initialSetupCode;
     this.nowMs = options.nowMs;
     this.pairingState = options.pairingState;
+    this.portMapper = options.portMapper;
     this.server = options.server;
     this.address = options.server.address;
-    this.origin = formatOrigin(this.address.host, this.address.port);
+    this.origin = formatHostServerOrigin(this.address.host, this.address.port);
   }
 
   /** Latest persisted host identity (including any library root configured after start). */
@@ -108,21 +85,35 @@ export class PrismHost {
     return this.currentIdentity;
   }
 
+  /** Learned public IPv4/IPv6 address advertised to paired clients, or `null` when unavailable. */
+  get publicAddress(): string | null {
+    return this.portMapper?.publicAddress ?? null;
+  }
+
+  /** Current remote-access router port mapping and reachability status. */
+  get remoteReachability(): RemoteReachability {
+    return this.portMapper?.reachability ?? { kind: 'disabled' };
+  }
+
+  /** Waits for any in-flight remote-access sync triggered by pairing or ownership reset. */
+  waitForRemoteAccessSync(): Promise<void> {
+    return this.remoteAccessSyncPromise;
+  }
+
   /** Starts a standalone Prism Host bound to `options.host` and `options.port`. */
   static async start(options: PrismHostOptions): Promise<PrismHost> {
     const nowMs = options.nowMs ?? Date.now;
-    const dbPath = path.join(options.dataDir, HOST_DB_FILE_NAME);
-    const db = openHostDatabase(dbPath);
+    const db = openHostDatabase(path.join(options.dataDir, HOST_DB_FILE_NAME));
     const pairingState = createPairingState();
 
     let identity: LoadedHostIdentity;
     let initialSetupCode: string | null = null;
     let server: Http2SyncServer | null = null;
     let advertiser: HostAdvertiser | null = null;
+    let portMapper: HostPortMapper | null = null;
 
     try {
       identity = loadOrCreateHostIdentity(db, { name: options.name });
-
       if (countActiveOwners(db) === 0) {
         const setupWindow = openHostPairingWindow(pairingState, {
           nowMs: nowMs(),
@@ -138,15 +129,16 @@ export class PrismHost {
       }
 
       let hostInstance: PrismHost | null = null;
-
       const routeContext: HostRouteContext = {
         allowedBrowseRoots: options.allowedBrowseRoots,
         dataDir: options.dataDir,
         db,
         getHostIdentity: () => hostInstance?.currentIdentity ?? identity,
+        getPublicAddress: () => hostInstance?.publicAddress ?? portMapper?.publicAddress ?? null,
         nowMs,
         onHostStateChanged: () => {
           hostInstance?.refreshAdvertisement();
+          hostInstance?.syncRemoteAccess();
         },
         pairingState,
         prismVersion: options.prismVersion ?? DEFAULT_PRISM_VERSION,
@@ -163,29 +155,27 @@ export class PrismHost {
         },
       };
 
-      server = await Http2SyncServer.listen({
-        authorize: (info) => authorizeHostRequest(routeContext, info),
-        handler: (request, response) => handleHostRequest(routeContext, request, response),
-        host: options.host ?? '0.0.0.0',
-        identity: {
-          certificatePem: identity.certificatePem,
-          privateKeyPem: identity.privateKeyPem,
-        },
+      server = await listenHostHttp2Server({
+        bindHost: options.host ?? DEFAULT_HOST_BIND,
+        identity,
         port: options.port ?? 8443,
+        routeContext,
       });
 
-      const shouldAnnounce = options.announce !== false;
-      if (shouldAnnounce) {
-        const initialRecord = buildServiceRecord(
-          identity,
-          server.address.port,
-          pairingState,
-          nowMs(),
-        );
-        advertiser = options.advertiser ?? new MdnsAdvertiser(initialRecord);
-        await advertiser.start();
-      }
+      advertiser =
+        options.announce === false
+          ? null
+          : (options.advertiser ??
+            new MdnsAdvertiser(
+              buildHostServiceRecord(identity, server.address.port, pairingState, nowMs()),
+            ));
+      portMapper =
+        options.remoteAccess === true
+          ? (options.portMapper ??
+            new RouterPortMapper({ internalPort: server.address.port, nowMs }))
+          : null;
 
+      // Assign `hostInstance` right after listening so any pairing during startup triggers hooks.
       hostInstance = new PrismHost({
         advertiser,
         dataDir: options.dataDir,
@@ -194,11 +184,22 @@ export class PrismHost {
         initialSetupCode,
         nowMs,
         pairingState,
+        portMapper,
         server,
       });
+
+      if (advertiser) {
+        await advertiser.start();
+        hostInstance.refreshAdvertisement();
+      }
+      if (portMapper) {
+        hostInstance.syncRemoteAccess();
+        await hostInstance.waitForRemoteAccessSync();
+      }
       log('started %s at %s', identity.name, hostInstance.origin);
       return hostInstance;
     } catch (error) {
+      await portMapper?.stop().catch(() => null);
       await advertiser?.stop().catch(() => null);
       await server?.close().catch(() => null);
       closeHostDatabase(db);
@@ -207,8 +208,8 @@ export class PrismHost {
   }
 
   /**
-   * Local-only ownership reset: revokes all active owners and opens a fresh one-time `owner`
-   * setup window without touching any photo files.
+   * Local-only ownership reset: revokes all active owners, removes any open router port mapping,
+   * and opens a fresh one-time `owner` setup window without touching any photo files.
    */
   resetOwnership(ttlMs?: number): {
     code: string;
@@ -220,6 +221,7 @@ export class PrismHost {
       ttlMs,
     });
     this.refreshAdvertisement();
+    this.syncRemoteAccess();
     return {
       code: result.window.formattedCode,
       expiresAtMs: result.window.expiresAtMs,
@@ -227,12 +229,13 @@ export class PrismHost {
     };
   }
 
-  /** Gracefully stops mDNS announcing, closes HTTP/2 sessions, and closes `host.db`. */
+  /** Gracefully stops remote port mapping, mDNS announcing, HTTP/2 sessions, and `host.db`. */
   async close(): Promise<void> {
     if (this.closed) {
       return;
     }
     this.closed = true;
+    await this.portMapper?.stop().catch(() => null);
     await this.advertiser?.stop().catch(() => null);
     await this.server.close();
     closeHostDatabase(this.db);
@@ -253,35 +256,27 @@ export class PrismHost {
     if (!this.advertiser || this.closed) {
       return;
     }
-    const record = buildServiceRecord(
-      this.currentIdentity,
-      this.address.port,
-      this.pairingState,
-      this.nowMs(),
+    this.advertiser.update(
+      buildHostServiceRecord(
+        this.currentIdentity,
+        this.address.port,
+        this.pairingState,
+        this.nowMs(),
+      ),
     );
-    this.advertiser.update(record);
   }
-}
 
-function buildServiceRecord(
-  identity: LoadedHostIdentity,
-  port: number,
-  pairingState: PairingState,
-  nowMs: number,
-): MdnsServiceRecord {
-  const { ipv4Addresses, ipv6Addresses } = collectLocalNetworkAddresses();
-  return {
-    hostId: identity.hostId,
-    hostName: identity.name,
-    hostnameLocal: buildLocalHostname(identity.name, identity.hostId),
-    instanceName: buildServiceInstanceLabel(identity.name, identity.hostId),
-    ipv4Addresses,
-    ipv6Addresses,
-    pairingOpen: isPairingWindowOpen(pairingState, nowMs),
-    port,
-    role: identity.role,
-    spkiFingerprint: identity.spkiFingerprint,
-  };
+  private syncRemoteAccess(): void {
+    if (!this.portMapper || this.closed) {
+      return;
+    }
+    const hasOwner = countActiveOwners(this.db) > 0;
+    this.remoteAccessSyncPromise = this.portMapper
+      .syncOwnerState(hasOwner)
+      .catch((error: unknown) => {
+        log('remote access sync error: %s', errorMessage(error));
+      });
+  }
 }
 
 /** Starts a Prism Host instance (convenience helper for CLI entry and in-process Vitest tests). */

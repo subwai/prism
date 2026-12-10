@@ -41,6 +41,7 @@ export interface HostRouteContext {
   dataDir: string;
   db: HostDatabase;
   getHostIdentity: () => LoadedHostIdentity;
+  getPublicAddress: () => string | null;
   nowMs: () => number;
   onHostStateChanged: () => void;
   pairingState: PairingState;
@@ -205,7 +206,7 @@ async function handleStatus(
     name: identity.name,
     pairedDeviceCount: countActivePairedDevices(context.db),
     pairingOpen: isPairingWindowOpen(context.pairingState, context.nowMs()),
-    publicAddress: null,
+    publicAddress: context.getPublicAddress(),
     role: identity.role,
   };
   sendJson(response, 200, status);

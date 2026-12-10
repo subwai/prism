@@ -63,10 +63,14 @@ export class HostManager {
 
   constructor(options: HostManagerOptions) {
     this.store = new HostStore(options.dataDirectory);
+    this.browser = options.mdnsBrowser ?? new MdnsHostBrowser();
     this.pool = new HostConnectionPool(this.store, {
       connectTimeoutMs: options.connectTimeoutMs,
+      resolveLiveAddress: (hostId) => {
+        const live = this.browser.list().find((host) => host.hostId === hostId);
+        return live ? { address: live.address, port: live.port } : null;
+      },
     });
-    this.browser = options.mdnsBrowser ?? new MdnsHostBrowser();
     this.prismVersion = options.prismVersion;
     this.requestTimeoutMs = options.requestTimeoutMs;
 

@@ -14,7 +14,7 @@ pairing flow, discovery, and versioned HTTP/2 + mTLS API.
 | `repositories/` | One-query SQL functions over the host database, one file per table.                 |
 | `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.  |
 | `disk/`         | Safe host-side folder browsing and library root path validation.                    |
-| `discovery/`    | Optional local-network mDNS (DNS-SD) announcing over UDP multicast.                 |
+| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).        |
 | `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.  |
 
 ## Concepts
@@ -37,6 +37,24 @@ pairing flow, discovery, and versioned HTTP/2 + mTLS API.
   (`224.0.0.251:5353`) under `_prism._tcp.local` so Macs on the same home Wi-Fi or Ethernet find a
   Prism Host automatically without typing an IP address. On shutdown, the host sends a _goodbye
   packet_ (TTL 0) so clients remove it from their discovery list right away.
+- **UPnP, NAT-PMP, and PCP (automatic router port forwarding):** Three standard ways a program asks
+  a home router to forward one incoming port from the internet to the host and report the home's
+  current public IPv4 address. Prism Host tries **PCP** (Port Control Protocol, UDP port 5351), then
+  **NAT-PMP** (its older sibling on the same port), and finally **UPnP IGD** (Internet Gateway
+  Device discovery over multicast plus XML/SOAP) as a fallback. It renews the lease before it
+  expires and removes the mapping on shutdown or ownership reset. A host never opens an outside
+  router port until at least one _owner_ is paired.
+- **CGNAT (Carrier-Grade NAT):** When an internet provider shares one public IPv4 address across many
+  households and gives the home router an internal ISP address (usually in `100.64.0.0/10`) or a
+  private address behind a second router. Incoming IPv4 connections cannot reach a home behind
+  CGNAT directly, so Prism Host detects these non-public addresses and refuses to advertise them as
+  a reachable public IPv4 address.
+- **IPv6 global vs. link-local addresses:** Every modern machine has a _link-local_ IPv6 address
+  (`fe80::...`) that works only on the local Wi-Fi or Ethernet, and sometimes a private _unique
+  local_ address (`fc00::` / `fd00::`) that works only inside the home network. By contrast, a
+  _global unicast_ IPv6 address (`2000::/3`) is directly reachable across the internet without port
+  forwarding. When the host has a global IPv6 address—even if IPv4 is behind CGNAT or the router
+  disallows UPnP—it advertises that global address so paired clients can connect from away.
 - **Host folder browser:** An owner-only endpoint that lists drives or mount roots and subfolders
   on the host's own disks so the desktop app can pick the library folder remotely while rejecting
   relative paths, traversal segments (`..`), and NUL bytes.
@@ -51,7 +69,9 @@ pairing flow, discovery, and versioned HTTP/2 + mTLS API.
 - **Migrations:** change tables by editing `database/schema.ts` and running
   `pnpm turbo db:generate -F @prism/host`. Never edit a migration that has shipped.
 - **Security invariants:** never skip pairing windows or mTLS checks based on local/private IP
-  addresses, never trust unpinned certificates outside an open pairing window, and enforce owner
-  permissions and last-owner protection on device management.
+  addresses, never trust unpinned certificates outside an open pairing window, never open an outside
+  router port before at least one owner is paired, and enforce owner permissions and last-owner
+  protection on device management.
 - **Tests:** every folder keeps unit tests in a sibling `__tests__/` directory, using temp
-  directories and `announce: false` so tests never touch user libraries or multicast sockets.
+  directories, `announce: false`, and `remoteAccess: false` by default (or injected mock UDP/HTTP
+  transports) so tests never touch user libraries, multicast sockets, or real routers.

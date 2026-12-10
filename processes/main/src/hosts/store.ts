@@ -42,6 +42,14 @@ export interface HostMetadataPatch {
   role?: SavedHost['role'];
 }
 
+function normalizePatchAddress(value: string | null | undefined): string | null | undefined {
+  if (typeof value !== 'string') {
+    return value;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
 /**
  * Persists this computer's client TLS identity and its list of paired Prism Hosts in one
  * directory, serializing every write through a single writer with atomic temp-file renames.
@@ -192,12 +200,15 @@ export class HostStore {
       if (!existing) {
         throw new Error(`Unknown saved host: ${hostId}`);
       }
+      const custom = normalizePatchAddress(patch.custom);
+      const local = normalizePatchAddress(patch.local);
+      const publicAddress = normalizePatchAddress(patch.public);
       const updated: SavedHost = {
         ...existing,
         addresses: {
-          custom: patch.custom === undefined ? existing.addresses.custom : patch.custom,
-          local: patch.local === undefined ? existing.addresses.local : patch.local,
-          public: patch.public === undefined ? existing.addresses.public : patch.public,
+          custom: custom === undefined ? existing.addresses.custom : custom,
+          local: local === undefined ? existing.addresses.local : local,
+          public: publicAddress === undefined ? existing.addresses.public : publicAddress,
         },
         port: patch.port ?? existing.port,
       };

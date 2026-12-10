@@ -31,6 +31,7 @@ const DEVICE_ACTION_PATTERN =
 
 export interface FakeHostOptions {
   apiVersions?: number[];
+  host?: string;
   hostId?: string;
   hostName?: string;
   identity?: DeviceIdentity;
@@ -288,6 +289,7 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
       reqPath === HOST_API_PATHS.pairingFinish ||
       (peerFingerprint !== null && fakeHost.authorizedFingerprints.has(peerFingerprint)),
     handler: (request, response) => handleManagementRequest(runtime, request, response),
+    host: options.host,
     identity: { certificatePem: identity.certificatePem, privateKeyPem: identity.privateKeyPem },
   });
   fakeHost.server = server;

@@ -1,6 +1,7 @@
 import type { HostStore } from '#hosts/store';
 import type { SavedHost } from '@prism/shared';
 import { Http2SyncClient, SyncTransportError } from '@prism/sync';
+import { isIPv6 } from 'node:net';
 
 // Mutual TLS (mTLS) means both this Mac and Prism Host prove who they are with certificates during
 // the encrypted handshake, using saved public-key fingerprints instead of a certificate authority.
@@ -9,29 +10,89 @@ import { Http2SyncClient, SyncTransportError } from '@prism/sync';
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 5000;
 
-/** Formats an IPv4 address, IPv6 literal, or hostname with `port` into an `https://` origin. */
-export function formatHostOrigin(address: string, port: number): string {
-  const trimmed = address.trim();
-  const isBareIpv6 = trimmed.includes(':') && !trimmed.startsWith('[');
-  const host = isBareIpv6 ? `[${trimmed}]` : trimmed;
-  return `https://${host}:${port}`;
+/** Live local-network endpoint currently announced by a Prism Host over mDNS. */
+export interface LiveHostEndpoint {
+  address: string;
+  port: number;
 }
 
-/** Candidate origins for a saved host in priority order: local network, custom hostname, learned public IP. */
-function candidateOriginsOf(host: SavedHost): string[] {
-  const rawAddresses = [host.addresses.local, host.addresses.custom, host.addresses.public];
+function parseValidPort(rawPort: string): number | null {
+  if (!/^[1-9]\d{0,4}$/u.test(rawPort)) {
+    return null;
+  }
+  const parsed = Number(rawPort);
+  return parsed >= 1 && parsed <= 65_535 ? parsed : null;
+}
+
+/**
+ * Formats an IPv4 address, IPv6 literal (bare or bracketed), or hostname (with optional explicit
+ * `:port`) into an `https://` origin, falling back to `defaultPort` when no port is embedded.
+ */
+export function formatHostOrigin(address: string, defaultPort: number): string {
+  const trimmed = address.trim();
+
+  if (trimmed.startsWith('[')) {
+    const closeIndex = trimmed.indexOf(']');
+    if (closeIndex !== -1) {
+      const ipv6Host = trimmed.slice(0, closeIndex + 1);
+      const remainder = trimmed.slice(closeIndex + 1);
+      if (remainder.startsWith(':')) {
+        const explicitPort = parseValidPort(remainder.slice(1));
+        if (explicitPort !== null) {
+          return `https://${ipv6Host}:${explicitPort}`;
+        }
+      }
+      return `https://${ipv6Host}:${defaultPort}`;
+    }
+  }
+
+  if (isIPv6(trimmed)) {
+    return `https://[${trimmed}]:${defaultPort}`;
+  }
+
+  const colonIndex = trimmed.indexOf(':');
+  if (colonIndex !== -1 && !trimmed.includes(':', colonIndex + 1)) {
+    const explicitPort = parseValidPort(trimmed.slice(colonIndex + 1));
+    if (explicitPort !== null) {
+      return `https://${trimmed.slice(0, colonIndex)}:${explicitPort}`;
+    }
+  }
+
+  const host = trimmed.includes(':') ? `[${trimmed}]` : trimmed;
+  return `https://${host}:${defaultPort}`;
+}
+
+/**
+ * Returns deduplicated candidate `https://` origins for a saved host in priority order:
+ * 1. Live mDNS local address (when discovered on the home LAN)
+ * 2. Saved local address
+ * 3. Custom hostname (such as a router DDNS name)
+ * 4. Learned public IP address (IPv4 or IPv6)
+ */
+export function candidateOriginsOf(
+  host: SavedHost,
+  liveEndpoint: LiveHostEndpoint | null = null,
+): string[] {
+  const candidates: { address: string | null; port: number }[] = [
+    ...(liveEndpoint ? [{ address: liveEndpoint.address, port: liveEndpoint.port }] : []),
+    { address: host.addresses.local, port: host.port },
+    { address: host.addresses.custom, port: host.port },
+    { address: host.addresses.public, port: host.port },
+  ];
   const seen = new Set<string>();
   const origins: string[] = [];
-  for (const address of rawAddresses) {
-    if (!address) {
+  for (const candidate of candidates) {
+    const normalized = candidate.address?.trim() ?? '';
+    if (normalized.length === 0) {
       continue;
     }
-    const normalized = address.trim();
-    if (normalized.length === 0 || seen.has(normalized)) {
+    const origin = formatHostOrigin(normalized, candidate.port);
+    const dedupeKey = origin.toLowerCase();
+    if (seen.has(dedupeKey)) {
       continue;
     }
-    seen.add(normalized);
-    origins.push(formatHostOrigin(normalized, host.port));
+    seen.add(dedupeKey);
+    origins.push(origin);
   }
   return origins;
 }
@@ -39,6 +100,8 @@ function candidateOriginsOf(host: SavedHost): string[] {
 /** Options for configuring `HostConnectionPool`. */
 export interface HostConnectionPoolOptions {
   connectTimeoutMs?: number;
+  /** Optional lookup for a host's live mDNS endpoint on the home LAN. */
+  resolveLiveAddress?: (hostId: string) => LiveHostEndpoint | null;
 }
 
 /**
@@ -49,6 +112,7 @@ export interface HostConnectionPoolOptions {
 export class HostConnectionPool {
   private readonly store: HostStore;
   private readonly connectTimeoutMs: number;
+  private readonly resolveLiveAddress: ((hostId: string) => LiveHostEndpoint | null) | undefined;
   private readonly clients = new Map<string, Http2SyncClient>();
   private readonly pending = new Map<string, Promise<Http2SyncClient>>();
   private readonly generation = new Map<string, number>();
@@ -56,6 +120,7 @@ export class HostConnectionPool {
   constructor(store: HostStore, options: HostConnectionPoolOptions = {}) {
     this.store = store;
     this.connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+    this.resolveLiveAddress = options.resolveLiveAddress;
   }
 
   /** Returns whether `hostId` currently has an open pooled connection. */
@@ -157,7 +222,7 @@ export class HostConnectionPool {
     if (!host) {
       throw new Error(`Unknown paired host: ${hostId}`);
     }
-    const origins = candidateOriginsOf(host);
+    const origins = candidateOriginsOf(host, this.resolveLiveAddress?.(hostId) ?? null);
     if (origins.length === 0) {
       throw new Error(`No network address saved for host "${host.displayName}".`);
     }
