@@ -210,11 +210,12 @@ test('rating a photo looks at it before and after its file is rewritten', async 
   expect(calls).toEqual({ lstat: 2, open: 1, realpath: 3, stat: 2 });
 });
 
-test('renaming looks at the entry and the new name once, and lists it after', async () => {
+test('renaming moves through the native addon without pre-checking, and lists it after', async () => {
   const library = launch(root, catalog, 60_000);
   const [photo = ''] = photosIn(1).slice(1);
   const calls = await callsOf(root, () => renameEntry(library, photo, 'renamed.jpg'));
-  expect(calls).toEqual({ lstat: 3, realpath: 2, rename: 1 });
+  // The move itself goes through `@prism/fs-native`, outside Node's `fs`.
+  expect(calls).toEqual({ lstat: 1, realpath: 2 });
 });
 
 test('the watcher looks at each changed path once, with its spelling', async () => {
@@ -257,16 +258,15 @@ test("a run to Prism's Trash looks at each entry twice and moves it", async () =
       plan: trashPlan(targets),
     });
   });
-  // Per entry: its folder's real path and a look, for the volume check and again to move it, and
-  // the move. Once for the run: the top's real path, its volume, a look for a free batch name, the
-  // batch and the one folder its entries go in, and the manifest saved at the end, as the run has
-  // fewer than 100 entries.
+  // Per entry: its folder's real path and a look, for the volume check and again to move it (the
+  // move itself goes through `@prism/fs-native`, outside Node's `fs`). Once for the run: the top's
+  // real path, its volume, a look for a free batch name, the batch and the one folder its entries
+  // go in, and the manifest saved at the end, as the run has fewer than 100 entries.
   const count = targets.length;
   expect(calls).toEqual({
     lstat: 2 * count + 2,
     mkdir: 2,
     realpath: 2 * count + 1,
-    rename: count,
     writeFile: 1,
   });
 });

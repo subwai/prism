@@ -1,10 +1,5 @@
-import { isNotFound } from '#photos/worker/disk/fs-errors';
-import {
-  deviceOf,
-  isPathFree,
-  moveOnDisk,
-  requireEntryAt,
-} from '#photos/worker/disk/trash/entry-moves';
+import { isNameTaken, isNotFound } from '#photos/worker/disk/fs-errors';
+import { deviceOf, moveOnDisk, requireEntryAt } from '#photos/worker/disk/trash/entry-moves';
 import type { PhotoLibrary } from '#photos/worker/library/library';
 import type { TrashDestination } from '#photos/worker/trash/destination';
 import {
@@ -92,14 +87,19 @@ function failurePrefix(kind: TrashLocation['destination'], name: string) {
 async function moveOutOfFolder(library: PhotoLibrary, move: TrashMove, to: string) {
   const source = await locateEntry(library, move.id);
   const target = path.join(await library.resolve(move.to), path.basename(move.id));
-  if (!(await isPathFree(target))) {
-    throw new Error(
-      `“${path.basename(move.id)}” is in ${move.to === '.' ? 'the top folder' : move.to} already.`,
-    );
-  }
   // Its rows and kept ratings move with it, so nothing inside it is read again.
   await library.move(move.id, to, async () => {
-    await moveOnDisk(source, target);
+    try {
+      await moveOnDisk(source, target);
+    } catch (error) {
+      if (isNameTaken(error)) {
+        throw new Error(
+          `“${path.basename(move.id)}” is in ${move.to === '.' ? 'the top folder' : move.to} already.`,
+          { cause: error },
+        );
+      }
+      throw error;
+    }
     return library.entryAt(to, move.to);
   });
 }

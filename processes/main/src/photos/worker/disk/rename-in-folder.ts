@@ -1,12 +1,7 @@
 import { isNameTaken } from '#photos/worker/disk/fs-errors';
 import { NAME_TOO_LONG, refusalMessages } from '#photos/worker/disk/refusal-messages';
-import { lstat, rename } from 'node:fs/promises';
+import { moveWithoutReplacing } from '@prism/fs-native';
 import path from 'node:path';
-
-// `lstat` reads what the disk records of a file: its size, its times and its number on the disk,
-// for a link the link itself rather than what it points to.
-// `ino`, the inode, is a file's number on its disk, which a rename keeps; `dev` is the number
-// of the disk itself.
 
 const FAILURE_MESSAGES: Partial<Record<string, string>> = {
   ...refusalMessages('rename'),
@@ -23,13 +18,8 @@ export async function renameInFolder(source: string, name: string): Promise<void
   if (target === source) {
     return;
   }
-  const [before, existing] = await Promise.all([lstat(source), lstat(target).catch(() => null)]);
-  // On a case-insensitive disk, a new capitalization finds the entry itself, which is fine.
-  if (existing && (existing.ino !== before.ino || existing.dev !== before.dev)) {
-    throw nameTakenError(name);
-  }
   try {
-    await rename(source, target);
+    await moveWithoutReplacing(source, target);
   } catch (error) {
     if (isNameTaken(error)) {
       throw nameTakenError(name);

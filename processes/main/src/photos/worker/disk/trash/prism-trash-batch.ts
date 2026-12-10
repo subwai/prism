@@ -1,8 +1,9 @@
 import { type PrismTrashManifest, saveManifest } from '#photos/worker/disk/trash/batch-manifest';
 import { batchName, dropEmptyBatch, volumeTopOf } from '#photos/worker/disk/trash/prism-trash';
+import { moveWithoutReplacing } from '@prism/fs-native';
 import { PRISM_TRASH } from '@prism/media';
 import type { TrashedView } from '@prism/shared';
-import { lstat, mkdir, realpath, rename } from 'node:fs/promises';
+import { lstat, mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 // The manifest is saved after this many items, or once this long has passed since the last save,
@@ -85,7 +86,7 @@ export class PrismTrashBatch {
     const at = path.relative(this.top, file);
     const landed = path.join(this.dir, at);
     await this.makeFolder(path.dirname(landed));
-    await rename(file, landed);
+    await moveWithoutReplacing(file, landed);
     this.items.push({ at, from: file });
     if (
       this.savesEachItem ||

@@ -31,10 +31,12 @@ jobs:
           # Restore the store the Release workflow saves on main, rather than save one per PR.
           save-cache: false
           require-lockfile: true
-      # The Trash addon's Cargo dependencies, which the Release workflow saves on main.
+      # The native addons' Cargo dependencies, which the Release workflow saves on main.
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/trash
+          workspaces: |
+            packages/fs-native
+            packages/trash
           shared-key: trash
           save-if: false
       # file-tags' tests check with ffmpeg and ffprobe that a video still plays after a write, and
@@ -63,10 +65,12 @@ jobs:
           cache: true
           save-cache: false
           require-lockfile: true
-      # The Trash addon's Cargo dependencies, which the Release workflow saves on main.
+      # The native addons' Cargo dependencies, which the Release workflow saves on main.
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/trash
+          workspaces: |
+            packages/fs-native
+            packages/trash
           shared-key: trash
           save-if: false
       # The end-to-end tests launch Electron, which needs a display: Xvfb on Linux runners.
@@ -135,16 +139,17 @@ jobs:
           # goes unused, along with the Node.js in it.
           dest: ${{ runner.temp }}/setup-pnpm
       # Cargo's dependencies. The Release workflow's Windows build saves them on main, which
-      # builds the addon the same way.
+      # builds the addons the same way.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             packages/windows-imaging
+            packages/fs-native
             packages/trash
           shared-key: windows-imaging
           save-if: false
       # ffmpeg and ffprobe, for file-tags' checks that a video still plays after a write.
       - run: choco install ffmpeg --yes --no-progress
       # In bash, which reads `$AFFECTED` from the environment, as PowerShell would not.
-      - run: pnpm turbo test -F @prism/windows-imaging -F @prism/trash -F @prism/file-tags $AFFECTED
+      - run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags $AFFECTED
         shell: bash

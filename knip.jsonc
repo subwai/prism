@@ -8,6 +8,7 @@
       // electron-builder ships the root package's dependencies with the app, and the bundled main
       // process loads these from there.
       "ignoreDependencies": [
+        "@prism/fs-native",
         "@prism/trash",
         "@prism/windows-imaging",
         "exiftool-vendored",
@@ -27,6 +28,10 @@
     "packages/catalog": {
       // `db:generate-ratings` passes this config to drizzle-kit by path.
       "entry": ["drizzle-ratings.config.ts"],
+    },
+    "packages/fs-native": {
+      // `scripts/build.ts` runs its `napi` command through the shell.
+      "ignoreDependencies": ["@napi-rs/cli"],
     },
     "packages/media": {
       // `db:generate-pack` passes this config to drizzle-kit by path.
