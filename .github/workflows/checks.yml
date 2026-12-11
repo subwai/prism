@@ -137,7 +137,8 @@ jobs:
 
   # The native addons on Windows: the Windows imaging addon, which builds on Windows only, and
   # whose tests decode photos with the runner's own codecs, and the Trash addon's Recycle Bin.
-  # And file-tags, whose writes Windows Explorer reads, on Windows' own file system.
+  # And file-tags, whose writes Windows Explorer reads, on Windows' own file system, and the
+  # library engine, which Prism Host runs on Windows: its moves, Trash and Put Back on NTFS.
   # The runner has Rust, and no HEIF codec, which the tests expect.
   windows:
     runs-on: windows-latest
@@ -177,7 +178,7 @@ jobs:
       # ffmpeg and ffprobe, for file-tags' checks that a video still plays after a write.
       - run: choco install ffmpeg --yes --no-progress
       # In bash, which reads `$AFFECTED` from the environment, as PowerShell would not.
-      - run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags $AFFECTED
+      - run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags -F @prism/library $AFFECTED
         shell: bash
       # Prism Host's packaging tests, which stage the host and start it here, on Windows.
       - run: pnpm turbo test -F @prism/host $AFFECTED -- --project packaging
