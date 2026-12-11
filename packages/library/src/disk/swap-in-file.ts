@@ -1,4 +1,4 @@
-import { moveWithoutReplacing } from '@prism/fs-native';
+import { copyFileMetadata, moveWithoutReplacing } from '@prism/fs-native';
 import { randomUUID } from 'node:crypto';
 import type { Stats } from 'node:fs';
 import { stat, unlink, utimes } from 'node:fs/promises';
@@ -10,7 +10,28 @@ import path from 'node:path';
 // and only then is the old one deleted. A power cut partway leaves both files on disk, under the
 // names below, and never a half-written photo.
 //
+// The new file takes the old one's creation time and extended attributes first, which is where
+// Finder's tags live, so the swap changes nothing the user sees of the file but its contents.
+//
 // The names start with a dot and have no extension, so the library lists neither as a photo.
+
+/** How a swap ended. */
+export type SwapResult =
+  | {
+      /** The new file has the old one's name, and the old one is gone. */
+      kind: 'swapped';
+    }
+  | {
+      /**
+       * The new file has the old one's name, but the old one couldn't be deleted and is still
+       * beside it, under a hidden name.
+       */
+      kind: 'swapped-old-left';
+      /** Where the old file is. */
+      oldFile: string;
+      /** Why it couldn't be deleted. */
+      error: unknown;
+    };
 
 /** One second, by which the new file's modified time is put after the old one's if need be. */
 const ONE_SECOND_MS = 1000;
@@ -49,12 +70,29 @@ async function moveBack(old: string, file: string, failure: unknown): Promise<ne
   throw failure;
 }
 
+/** Deletes the old file once the new one has its name, or says it is still there. */
+async function deleteOldFile(oldFile: string): Promise<SwapResult> {
+  try {
+    await unlink(oldFile);
+    return { kind: 'swapped' };
+  } catch (error) {
+    return { error, kind: 'swapped-old-left', oldFile };
+  }
+}
+
 /**
  * Swaps `newFile`, written whole and flushed to disk, in for `file`, which `before` describes as
- * it was read to make the new file. Rejects, changing nothing, if `file` was written since. The
- * old file is moved aside rather than copied, and deleted once the new one has its name.
+ * it was read to make the new file. The new file takes `file`'s creation time and extended
+ * attributes first. Rejects, changing nothing, if `file` was written since. The old file is moved
+ * aside rather than copied, and deleted once the new one has its name; if that delete fails, the
+ * swap still happened, and the result says where the old file is.
  */
-export async function swapInNewFile(file: string, newFile: string, before: Stats): Promise<void> {
+export async function swapInNewFile(
+  file: string,
+  newFile: string,
+  before: Stats,
+): Promise<SwapResult> {
+  await copyFileMetadata(file, newFile);
   await moveModifiedTimeAfter(newFile, before);
   await requireUnchangedSince(file, before);
   const old = swapPathBeside(file, 'old');
@@ -64,5 +102,5 @@ export async function swapInNewFile(file: string, newFile: string, before: Stats
   } catch (error) {
     await moveBack(old, file, error);
   }
-  await unlink(old);
+  return deleteOldFile(old);
 }

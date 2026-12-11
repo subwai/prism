@@ -42,6 +42,20 @@ export interface VolumeIdentity {
 export function moveWithoutReplacing(source: string, target: string): Promise<void>;
 
 /**
+ * Gives the file at `target` the creation time and extended attributes of the file at `source`,
+ * so a new file written to replace `source` keeps what Finder or Explorer showed of it, such as
+ * its creation date and Finder tags. Rejects with standard Node errno codes when either file
+ * cannot be read or written.
+ *
+ * - macOS: every extended attribute (`copyfile` with `COPYFILE_XATTR`), which on an SMB share are
+ *   the file's named streams, and the creation time (`setattrlist` with `ATTR_CMN_CRTIME`).
+ * - Windows: every named stream, and the creation time (`SetFileTime`). NTFS's older extended
+ *   attributes, used only by some system tools, are not copied.
+ * - Linux: the `user.` extended attributes. The creation time can't be set on Linux.
+ */
+export function copyFileMetadata(source: string, target: string): Promise<void>;
+
+/**
  * Lists the direct children of `dir` with each entry's kind, size, modified time, and file ID.
  *
  * On Windows, this reads the whole folder in 64 KiB batches from a single directory handle without

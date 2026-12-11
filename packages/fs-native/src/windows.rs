@@ -5,6 +5,8 @@
 //!   times, and 128-bit/64-bit file IDs without opening individual child files. Volumes that do
 //!   not support file-ID directory classes (such as FAT, exFAT, or some SMB servers) fall back to
 //!   `FindFirstFileExW` with `FindExInfoBasic` and `FIND_FIRST_EX_LARGE_FETCH`.
+//! - Copying a file's creation time via `SetFileTime` and its named streams, found with
+//!   `FindFirstStreamW`, onto a new file that replaces it.
 //! - Volume identity via `GetFileInformationByHandleEx(FileIdInfo)` (128-bit ReFS/NTFS file ID and
 //!   64-bit volume serial), falling back to `GetFileInformationByHandle`.
 
@@ -13,16 +15,17 @@ use std::fs;
 use std::io;
 use std::mem::{offset_of, size_of};
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::fs::FileTimesExt;
 use std::path::Path;
 use windows::Win32::Foundation::{
   CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_BAD_NET_NAME, ERROR_BAD_NET_RESP,
   ERROR_BAD_NETPATH, ERROR_BUSY, ERROR_CALL_NOT_IMPLEMENTED, ERROR_DIR_NOT_EMPTY, ERROR_DIRECTORY,
   ERROR_DISK_FULL, ERROR_FILE_EXISTS, ERROR_FILE_NOT_FOUND, ERROR_FILENAME_EXCED_RANGE,
-  ERROR_HANDLE_DISK_FULL, ERROR_INVALID_DRIVE, ERROR_INVALID_FUNCTION, ERROR_INVALID_LEVEL,
-  ERROR_INVALID_NAME, ERROR_INVALID_PARAMETER, ERROR_LOCK_VIOLATION, ERROR_NETNAME_DELETED,
-  ERROR_NO_MORE_FILES, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED, ERROR_OPERATION_ABORTED,
-  ERROR_PATH_NOT_FOUND, ERROR_SEM_TIMEOUT, ERROR_SHARING_VIOLATION, ERROR_UNEXP_NET_ERR,
-  ERROR_WRITE_PROTECT, FILETIME, HANDLE, WIN32_ERROR,
+  ERROR_HANDLE_DISK_FULL, ERROR_HANDLE_EOF, ERROR_INVALID_DRIVE, ERROR_INVALID_FUNCTION,
+  ERROR_INVALID_LEVEL, ERROR_INVALID_NAME, ERROR_INVALID_PARAMETER, ERROR_LOCK_VIOLATION,
+  ERROR_NETNAME_DELETED, ERROR_NO_MORE_FILES, ERROR_NOT_SAME_DEVICE, ERROR_NOT_SUPPORTED,
+  ERROR_OPERATION_ABORTED, ERROR_PATH_NOT_FOUND, ERROR_SEM_TIMEOUT, ERROR_SHARING_VIOLATION,
+  ERROR_UNEXP_NET_ERR, ERROR_WRITE_PROTECT, FILETIME, HANDLE, WIN32_ERROR,
 };
 use windows::Win32::Storage::FileSystem::{
   BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_ATTRIBUTE_DEVICE, FILE_ATTRIBUTE_DIRECTORY,
@@ -32,8 +35,9 @@ use windows::Win32::Storage::FileSystem::{
   FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FIND_FIRST_EX_LARGE_FETCH, FileBasicInfo,
   FileIdBothDirectoryInfo, FileIdBothDirectoryRestartInfo, FileIdExtdDirectoryInfo,
   FileIdExtdDirectoryRestartInfo, FileIdInfo, FindClose, FindExInfoBasic, FindExSearchNameMatch,
-  FindFirstFileExW, FindNextFileW, GetFileInformationByHandle, GetFileInformationByHandleEx,
-  MOVE_FILE_FLAGS, MOVEFILE_REPLACE_EXISTING, MoveFileExW, OPEN_EXISTING, WIN32_FIND_DATAW,
+  FindFirstFileExW, FindFirstStreamW, FindNextFileW, FindNextStreamW, FindStreamInfoStandard,
+  GetFileInformationByHandle, GetFileInformationByHandleEx, MOVE_FILE_FLAGS,
+  MOVEFILE_REPLACE_EXISTING, MoveFileExW, OPEN_EXISTING, WIN32_FIND_DATAW, WIN32_FIND_STREAM_DATA,
 };
 use windows_core::HSTRING;
 
@@ -62,7 +66,7 @@ impl Drop for OwnedHandle {
   }
 }
 
-/// Closes a `FindFirstFileExW` search handle when dropped.
+/// Closes a `FindFirstFileExW` or `FindFirstStreamW` search handle when dropped.
 struct OwnedFindHandle(HANDLE);
 
 impl Drop for OwnedFindHandle {
@@ -477,6 +481,76 @@ fn parse_both_dir_buffer(buffer: &[u64], out: &mut Vec<DirectoryEntry>) -> usize
   }
 
   raw_count
+}
+
+/// The names of `path`'s named streams, such as `:Zone.Identifier:$DATA`, leaving out its main
+/// contents, the unnamed `::$DATA`.
+fn named_streams(path: &Path) -> Result<Vec<String>, FsError> {
+  let mut data = WIN32_FIND_STREAM_DATA::default();
+  let wide = HSTRING::from(path.as_os_str());
+  let handle = match unsafe {
+    FindFirstStreamW(
+      &wide,
+      FindStreamInfoStandard,
+      (&mut data as *mut WIN32_FIND_STREAM_DATA).cast(),
+      None,
+    )
+  } {
+    Ok(handle) => handle,
+    Err(_) if last_win32_error() == ERROR_HANDLE_EOF.0 => return Ok(Vec::new()),
+    Err(_) => return Err(error_from_last_os_error()),
+  };
+  let handle = OwnedFindHandle(handle);
+  let mut names = Vec::new();
+  loop {
+    let length = data
+      .cStreamName
+      .iter()
+      .position(|&unit| unit == 0)
+      .unwrap_or(data.cStreamName.len());
+    let name = String::from_utf16_lossy(&data.cStreamName[..length]);
+    if name != "::$DATA" {
+      names.push(name);
+    }
+    let next =
+      unsafe { FindNextStreamW(handle.0, (&mut data as *mut WIN32_FIND_STREAM_DATA).cast()) };
+    if next.is_err() {
+      let code = last_win32_error();
+      return if code == ERROR_HANDLE_EOF.0 {
+        Ok(names)
+      } else {
+        Err(error_from_win32(code))
+      };
+    }
+  }
+}
+
+/// `path` with `stream` after it, such as `photo.jpg:Zone.Identifier:$DATA`.
+fn stream_path(path: &Path, stream: &str) -> std::path::PathBuf {
+  let mut joined = path.as_os_str().to_owned();
+  joined.push(stream);
+  joined.into()
+}
+
+/// Gives `target` the creation time and named streams of `source`. Named streams are where NTFS
+/// and SMB keep a file's extra data, such as a Mac's Finder tags on a share and where a file was
+/// downloaded from. NTFS's older extended attributes, which only some system tools use, are not
+/// copied.
+pub fn copy_file_metadata(source: &Path, target: &Path) -> Result<(), FsError> {
+  for stream in named_streams(source)? {
+    let mut from = fs::File::open(stream_path(source, &stream)).map_err(error_from_io)?;
+    let mut to = fs::File::create(stream_path(target, &stream)).map_err(error_from_io)?;
+    io::copy(&mut from, &mut to).map_err(error_from_io)?;
+  }
+  let created = fs::metadata(source)
+    .and_then(|meta| meta.created())
+    .map_err(error_from_io)?;
+  // Rust's standard library sets it with `SetFileTime`, leaving the other times as they are.
+  fs::OpenOptions::new()
+    .write(true)
+    .open(target)
+    .and_then(|file| file.set_times(fs::FileTimes::new().set_created(created)))
+    .map_err(error_from_io)
 }
 
 /// Lists `handle` with `FileIdExtdDirectoryInfo` (128-bit IDs on NTFS/ReFS). Returns `Ok(None)`

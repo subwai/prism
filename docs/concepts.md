@@ -46,7 +46,8 @@ code itself.
   the file, keeping its length, so a write that stops partway can't cut it short; a JPEG's rating
   goes into the spare whitespace its XMP metadata keeps for edits. Where that can't be done, the
   file is written anew under a hidden name beside it, flushed to disk and checked, then _swapped
-  in_: the old file is moved aside, the new one moved to its name, and only then is the old one
+  in_: it takes the old file's creation date and extended attributes (where Finder keeps its
+  tags), the old file is moved aside, the new one moved to its name, and only then is the old one
   deleted, so no move ever lands on top of another file.
 
 ## The window and Electron

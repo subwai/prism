@@ -19,6 +19,22 @@ the same entry allowed on case-insensitive disks.
 | Windows  | `MoveFileExW` without `MOVEFILE_REPLACE_EXISTING`                                   |
 | Linux    | `renameat2` with `RENAME_NOREPLACE`, with a safe fallback where it is not supported |
 
+### Keeping a file's metadata when it is replaced
+
+A file written anew to replace another, such as a photo rated through a new copy, would otherwise
+get a new creation date and lose its extended attributes, which is where Finder keeps its tags and
+where a file was downloaded from. Copying them onto the new file before it takes the old one's
+name keeps what the user sees of the file.
+
+| Platform | Mechanism                                                                                                                                               |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS    | `copyfile` with `COPYFILE_XATTR` for every extended attribute (named streams on an SMB share), and `setattrlist(ATTR_CMN_CRTIME)` for the creation time |
+| Windows  | `FindFirstStreamW` to copy every named stream, and `SetFileTime` for the creation time; NTFS's older extended attributes are not copied                 |
+| Linux    | `llistxattr` / `lgetxattr` / `lsetxattr` for the `user.` attributes only; Linux has no call that sets a file's creation time, so it isn't kept          |
+
+Node's own `copyFile` keeps neither once the copy is rewritten by another tool, and doesn't copy
+Finder's tags on macOS in the first place.
+
 ### Fast directory listing
 
 Reading a folder with Node's `readdir` and `stat` opens every file one by one. On Windows,

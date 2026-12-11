@@ -37,6 +37,16 @@ export async function moveWithoutReplacing(source, target) {
   }
 }
 
+export async function copyFileMetadata(source, target) {
+  if (!addon) {
+    return unbuilt();
+  }
+  const failure = await addon.copyFileMetadata(source, target);
+  if (failure) {
+    throw systemError(failure);
+  }
+}
+
 export async function listDirectory(dir) {
   if (!addon) {
     return unbuilt();

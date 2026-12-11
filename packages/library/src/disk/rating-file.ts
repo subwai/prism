@@ -1,11 +1,13 @@
 import { refusalMessages } from '#disk/refusal-messages';
 import { swapInNewFile, swapPathBeside } from '#disk/swap-in-file';
 import { rewritePhotoWithRating, writeRating } from '@prism/media';
-import { errorMessage, type Rating } from '@prism/shared';
+import { debug, errorMessage, type Rating } from '@prism/shared';
 import { constants, type Stats } from 'node:fs';
 import { copyFile, rm, stat } from 'node:fs/promises';
 
 const FAILURE_MESSAGES = refusalMessages('change');
+
+const log = debug('worker:ratings');
 
 /** The photo or video file's size and times, from just before and just after its rating was written. */
 export interface RatingRewrite {
@@ -23,7 +25,11 @@ async function rateThroughNewFile(file: string, stars: Rating | null, before: St
   await copyFile(file, copy, constants.COPYFILE_EXCL);
   try {
     await rewritePhotoWithRating(copy, stars);
-    await swapInNewFile(file, copy, before);
+    const swap = await swapInNewFile(file, copy, before);
+    if (swap.kind === 'swapped-old-left') {
+      // The rating is in the photo; only the old copy is left, hidden, beside it.
+      log('rated %s, but left its old file at %s: %s', file, swap.oldFile, String(swap.error));
+    }
   } finally {
     // Gone once swapped in; otherwise not needed.
     await rm(copy, { force: true });

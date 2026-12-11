@@ -1670,8 +1670,11 @@ power cut or a dropped share partway through could leave it cut short:
   EXIF and XMP, so no app finds an old one; the copy is flushed to disk, its rating read back, and
   swapped in: the photo is moved aside, the copy moved to its name, both without replacing
   anything, and only then is the old photo deleted. The swap is called off if the photo's size or
-  modified time moved since it was read. The new file has a new inode and creation date and no
-  Finder tags. ExifTool leaves room in the XMP it writes, so a JPEG's next rating is in place.
+  modified time moved since it was read. Before the swap the copy takes the photo's creation
+  time and extended attributes, where Finder keeps its tags, through `@prism/fs-native`, so only
+  its inode differs; Linux can't set a creation time, so there a swapped photo has a new one. An
+  old photo that can't be deleted after the swap is left, hidden, beside it, and the rating still
+  counts. ExifTool leaves room in the XMP it writes, so a JPEG's next rating is in place.
 
 ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the app's
 archive, and the main bundle leaves the package external so it finds them. A photo's rating is
