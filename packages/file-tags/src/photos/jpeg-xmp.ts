@@ -1,5 +1,5 @@
-import { APP1, type JpegSegment, readJpegSegments } from '#jpeg-segments';
-import { readFirstDirectoryTags } from '#tiff-ifd';
+import { APP1, type JpegSegment, readJpegSegments } from '#photos/jpeg-segments';
+import { readFirstDirectoryTags } from '#photos/tiff-ifd';
 import type { WindowedFile } from '#windowed-file';
 import { decodePacket } from '#xmp-packet';
 

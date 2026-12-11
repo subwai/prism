@@ -1,4 +1,4 @@
-import type { MatroskaChanges } from '#matroska-tags';
+import type { MatroskaChanges } from '#matroska/matroska-tags';
 import { refuse } from '#tags-error';
 import {
   type Property,

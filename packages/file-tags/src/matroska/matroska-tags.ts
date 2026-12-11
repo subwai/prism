@@ -5,7 +5,7 @@ import {
   fillSpace,
   parseElements,
   readUnsigned,
-} from '#ebml';
+} from '#matroska/ebml';
 import {
   childrenWith,
   MATROSKA_IDS as IDS,
@@ -14,8 +14,8 @@ import {
   readMatroskaLayout,
   refuseChecksums,
   spaceOf,
-} from '#matroska-layout';
-import { type Write, writesForNewPlace, writesForRemoval } from '#matroska-placement';
+} from '#matroska/matroska-layout';
+import { type Write, writesForNewPlace, writesForRemoval } from '#matroska/matroska-placement';
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
 

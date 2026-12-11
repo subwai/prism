@@ -1,5 +1,5 @@
-import { encodeElement, encodeVoid } from '#ebml';
 import { readFileTags, type TagChanges, TagsError, writeFileTags } from '#index';
+import { encodeElement, encodeVoid } from '#matroska/ebml';
 import {
   bytesOf,
   changedBytes,
@@ -9,7 +9,7 @@ import {
   fileOf,
   frameChecksums,
   playbackTest,
-} from './files.ts';
+} from '../../__tests__/files.ts';
 import { CLUSTER, ID, INFO, keepsFrames, matroskaFile, tagsOf } from './matroska-files.ts';
 import { expect, test } from 'vitest';
 

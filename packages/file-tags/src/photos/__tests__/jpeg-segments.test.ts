@@ -1,7 +1,7 @@
-import { readJpegSegments } from '#jpeg-segments';
-import { readFirstDirectoryTags } from '#tiff-ifd';
+import { readJpegSegments } from '#photos/jpeg-segments';
+import { readFirstDirectoryTags } from '#photos/tiff-ifd';
 import { WindowedFile } from '#windowed-file';
-import { fileOf } from './files.ts';
+import { fileOf } from '../../__tests__/files.ts';
 import { JFIF, jpegOf, xmpSegment } from './jpeg-files.ts';
 import { open } from 'node:fs/promises';
 import { expect, test } from 'vitest';

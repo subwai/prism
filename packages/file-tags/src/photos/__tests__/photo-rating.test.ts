@@ -1,9 +1,9 @@
 import { type ByteRange, type PhotoRatingWrite, TagsError, writePhotoRating } from '#index';
-import { findJpegRatingPacket } from '#jpeg-xmp';
-import { writePhotoRatingInPlace } from '#photo-rating';
+import { findJpegRatingPacket } from '#photos/jpeg-xmp';
+import { writePhotoRatingInPlace } from '#photos/photo-rating';
 import { WindowedFile } from '#windowed-file';
 import { RATING, RATING_PERCENT, readValue } from '#xmp-packet';
-import { bytesOf, copyOfFixture, fileOf } from './files.ts';
+import { bytesOf, copyOfFixture, fileOf } from '../../__tests__/files.ts';
 import {
   exifSegment,
   expectChangedOnlyIn,

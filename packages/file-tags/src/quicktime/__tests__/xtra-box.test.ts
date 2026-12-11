@@ -1,4 +1,3 @@
-import { TagsError } from '#tags-error';
 import {
   CATEGORY,
   encodeXtra,
@@ -8,7 +7,8 @@ import {
   SHARED_USER_RATING,
   withNumber,
   withStrings,
-} from '#xtra-box';
+} from '#quicktime/xtra-box';
+import { TagsError } from '#tags-error';
 import { expect, test } from 'vitest';
 
 test('a rating and categories are written and read back, and taken out', () => {

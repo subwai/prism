@@ -7,7 +7,7 @@ import {
   parseElements,
   readUnsigned,
   VOID_ID,
-} from '#ebml';
+} from '#matroska/ebml';
 import { TagsError } from '#tags-error';
 import { expect, test } from 'vitest';
 

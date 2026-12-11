@@ -1,5 +1,16 @@
-import { editMatroskaTags, type MatroskaChanges, readMatroskaTags } from '#matroska-tags';
-import { editQuickTimeTags, type QuickTimeEdit, readQuickTimeTags } from '#quicktime-tags';
+import { editMatroskaTags, type MatroskaChanges, readMatroskaTags } from '#matroska/matroska-tags';
+import {
+  editQuickTimeTags,
+  type QuickTimeEdit,
+  readQuickTimeTags,
+} from '#quicktime/quicktime-tags';
+import {
+  CATEGORY,
+  readStrings,
+  SHARED_USER_RATING,
+  withNumber,
+  withStrings,
+} from '#quicktime/xtra-box';
 import {
   areSameSiteCounts,
   matroskaSiteCountChanges,
@@ -13,11 +24,10 @@ import { percentOf, type Stars, starsFrom } from '#stars';
 import { refuse, TagsError } from '#tags-error';
 import { WindowedFile } from '#windowed-file';
 import { RATING, RATING_PERCENT, readSubjects, readValue, withValue } from '#xmp-packet';
-import { CATEGORY, readStrings, SHARED_USER_RATING, withNumber, withStrings } from '#xtra-box';
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 
-export { type ByteRange, type PhotoRatingWrite, writePhotoRating } from '#photo-rating';
+export { type ByteRange, type PhotoRatingWrite, writePhotoRating } from '#photos/photo-rating';
 export { readXmpSiteCounts, type SiteCounts } from '#site-counts';
 export type { Stars } from '#stars';
 export { TagsError } from '#tags-error';

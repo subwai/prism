@@ -1,8 +1,6 @@
 import { readFileTags, type TagChanges, TagsError, writeFileTags } from '#index';
-import { encodeBox, parseBoxes } from '#iso-bmff';
-import { readQuickTimeTags } from '#quicktime-tags';
-import { WindowedFile } from '#windowed-file';
-import { encodePacket, encodePacketWithRoom, RATING, RATING_PERCENT, readValue } from '#xmp-packet';
+import { encodeBox, parseBoxes } from '#quicktime/iso-bmff';
+import { readQuickTimeTags } from '#quicktime/quicktime-tags';
 import {
   CATEGORY,
   encodeXtra,
@@ -10,7 +8,9 @@ import {
   SHARED_USER_RATING,
   withNumber,
   withStrings,
-} from '#xtra-box';
+} from '#quicktime/xtra-box';
+import { WindowedFile } from '#windowed-file';
+import { encodePacket, encodePacketWithRoom, RATING, RATING_PERCENT, readValue } from '#xmp-packet';
 import {
   bytesOf,
   changedBytes,
@@ -20,7 +20,7 @@ import {
   frameChecksums,
   FRAMES,
   playbackTest,
-} from './files.ts';
+} from '../../__tests__/files.ts';
 import { open } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 
