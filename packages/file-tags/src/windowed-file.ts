@@ -37,6 +37,16 @@ export class WindowedFile {
     return this.#window.subarray(position - this.#windowStart, end - this.#windowStart);
   }
 
+  /**
+   * Up to `length` bytes from `position` as the disk holds them now, read past the window, to see
+   * whether another writer changed them since they were first read.
+   */
+  async readFromDisk(position: number, length: number): Promise<Buffer> {
+    const bytes = Buffer.alloc(Math.max(0, Math.min(length, this.size - position)));
+    const { bytesRead } = await this.#handle.read(bytes, 0, bytes.length, position);
+    return bytes.subarray(0, bytesRead);
+  }
+
   async #readWindow(position: number, length: number) {
     const bytes = Buffer.alloc(Math.max(0, Math.min(length, this.size - position)));
     const { bytesRead } = await this.#handle.read(bytes, 0, bytes.length, position);

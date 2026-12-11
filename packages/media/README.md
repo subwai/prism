@@ -6,7 +6,9 @@ screen-sized previews and video stills, and how thumbnails are stored on desktop
 Prism Host. It runs in the main process, the photo workers, and Prism Host — never in the
 window — as it uses Node, sharp, ExifTool, and ffmpeg. Videos' ratings and keywords are read
 and written by `@prism/file-tags`, a package that stands on its own, never by ExifTool; ExifTool
-only reads videos for everything the viewer's Info panel shows of a file. How it fits into the
+only reads videos for everything the viewer's Info panel shows of a file. A photo's rating is
+written in place by `@prism/file-tags` where it fits; otherwise ExifTool writes it into a copy of
+the photo, which the caller swaps in, and ExifTool never writes the photo itself. How it fits into the
 app is in [docs/architecture.md](../../docs/architecture.md).
 
 ## Layout

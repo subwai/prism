@@ -10,7 +10,7 @@ import {
 } from '@prism/media';
 import { emptyFilter, type ViewSpec } from '@prism/shared';
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -76,6 +76,8 @@ test('a photo is rated in its own file, keeping its thumbnail', async () => {
     'rating',
   );
   expect((await readExif(file)).rating).toBeUndefined();
+  // Rated first through a new file swapped in, then in place: nothing is left beside it.
+  expect((await readdir(root)).filter((name) => name.startsWith('.prism-'))).toEqual([]);
 });
 
 test('a video is rated in its own file, keeping its thumbnail', async () => {

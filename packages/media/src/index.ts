@@ -18,7 +18,7 @@ export {
 } from '#kinds';
 export { closeExifTool } from '#exiftool';
 export { readFileInfo } from '#file-info';
-export { writeRating } from '#ratings';
+export { type RatingWrite, rewritePhotoWithRating, writeRating } from '#ratings';
 export {
   carryThumbnail,
   clearThumbnailCache,

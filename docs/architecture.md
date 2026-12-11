@@ -1652,13 +1652,31 @@ An entry is rated from one to five stars, kept where it travels with the entry i
 `@prism/shared` says which kinds can keep it in their file. Photos and videos keep theirs in their
 files, and the media package's `writeRating` writes either.
 
-A photo's rating is XMP's `xmp:Rating`, written by [ExifTool](https://exiftool.org) through
-`exiftool-vendored`. It rewrites the file in place, keeping its inode, Finder tags and creation
-date, and removes the ratings Windows writes in EXIF and XMP, so no app finds an old one. ExifTool
-is a Perl script, with a build of its own on Windows; both are unpacked from the app's archive,
-and the main bundle leaves the package external so it finds them. A photo's rating is read with
-the rest of its details: by exifr for JPEG, PNG and TIFF, and by ExifTool for the formats exifr
-reads no XMP from, such as HEIC, AVIF and WebP.
+A photo's rating is XMP's `xmp:Rating`. A write never rewrites the photo where it is, since a
+power cut or a dropped share partway through could leave it cut short:
+
+- **In place, where it fits.** `@prism/file-tags` writes a JPEG's rating into the whitespace its
+  XMP packet leaves for edits, which most apps and ExifTool leave. It changes only the bytes that
+  differ, usually one, keeps the file's length, inode, Finder tags and creation date, and moves
+  its modified time forward. It reads and writes through one open handle, and checks just before
+  writing that the packet still holds what it read, so another writer's change is never written
+  over and a file swapped in meanwhile is left whole: the edit is lost, never the photo. Two
+  writers rating one photo at once change the same byte, which leaves one of the two ratings. It
+  returns the bytes it changed, for the host's apply journal and mirrors' patches.
+- **Through a new file, otherwise.** Any other photo (PNG, TIFF, WebP, AVIF, GIF, HEIC), and a
+  JPEG with no XMP, no room left in it, XMP split over several segments, or a rating Windows wrote
+  in EXIF, is copied beside itself to a hidden name. [ExifTool](https://exiftool.org), through
+  `exiftool-vendored`, writes the rating into the copy, and removes the ratings Windows writes in
+  EXIF and XMP, so no app finds an old one; the copy is flushed to disk, its rating read back, and
+  swapped in: the photo is moved aside, the copy moved to its name, both without replacing
+  anything, and only then is the old photo deleted. The swap is called off if the photo's size or
+  modified time moved since it was read. The new file has a new inode and creation date and no
+  Finder tags. ExifTool leaves room in the XMP it writes, so a JPEG's next rating is in place.
+
+ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the app's
+archive, and the main bundle leaves the package external so it finds them. A photo's rating is
+read with the rest of its details: by exifr for JPEG, PNG and TIFF, and by ExifTool for the
+formats exifr reads no XMP from, such as HEIC, AVIF and WebP.
 
 A video's rating and keywords are read and written by `@prism/file-tags`, a package of plain
 TypeScript that depends on nothing else in the repository, so it can be copied and reused as it

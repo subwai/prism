@@ -1,7 +1,7 @@
 # file-tags
 
 Reads and writes the rating, keywords and site counts that videos keep in their own files: MP4,
-MOV and M4V, and WebM and MKV. It is plain TypeScript with no dependencies but Node's own modules, and runs in
+MOV and M4V, and WebM and MKV. It also writes a JPEG photo's rating in place, in its XMP. It is plain TypeScript with no dependencies but Node's own modules, and runs in
 Node as it is, which strips the types.
 
 **It stands on its own.** It depends on nothing else in the repository, including its
@@ -19,9 +19,11 @@ Everything is exported from `src/index.ts`.
 | `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                             |
 | `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                  |
 | `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                            |
+| `writePhotoRating(file, rating)`                                    | Writes a photo's rating in place, if it can, and says which bytes it changed or why it can't.  |
 | `readXmpSiteCounts(packet)`                                         | The site counts in an XMP packet, from any file that keeps XMP, such as a photo.               |
 | `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed. |
 | `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                        |
+| `PhotoRatingWrite`, `ByteRange`                                     | What `writePhotoRating` did, and a run of bytes it changed.                                    |
 
 `writeFileTags` leaves what a call leaves out as it is:
 
@@ -93,6 +95,44 @@ in XMP, and `SITE_COUNTED_AT` in Matroska's date form, UTC `2026-12-05 14:03:00`
   room for its tags, and tags checked by a CRC-32 are refused with a `TagsError`, before anything
   is written.
 
+## A photo's rating
+
+`writePhotoRating(file, rating)` writes `xmp:Rating`, 1 to 5, or with `null` takes it out, into
+the XMP packet a JPEG keeps in an APP1 segment, and takes out `MicrosoftPhoto:Rating`, the mark of
+a site's rating. It resolves with one of:
+
+- `{ kind: 'in-place', changedRanges }`: the rating is in the photo, and `changedRanges` says
+  exactly which bytes changed, as `{ position, length }`, none if it was there already. Nothing
+  outside them changed.
+- `{ kind: 'not-in-place', reason }`: it can't be written in place, and nothing was changed. The
+  caller writes a new file instead.
+
+**Written in place:** a `.jpg` or `.jpeg` file laid out as a JPEG, with one XMP packet in one
+APP1 segment, whose new text fits in the whitespace before the packet's end, and whose EXIF holds
+no rating. Taking out a rating from a JPEG with no XMP and no EXIF rating needs no change.
+
+**Not written in place:** any other format; a JPEG with no XMP, no room left in it, XMP split
+over extended segments or in two packets, a packet marked `end="r"` or not valid UTF-8, a rating
+in EXIF (`Rating` or `RatingPercent`, which Windows writes and some apps read first), or EXIF that
+can't be read; and a file whose segments don't add up.
+
+How it keeps the photo safe:
+
+- **Same length.** The packet's whitespace before its end grows or shrinks where it starts, so
+  only the bytes from the first change to there move, and a rating changed from one digit to
+  another changes one byte. Two writers rating the same photo at once write the same byte, which
+  leaves one of their ratings.
+- **One open handle.** It finds the packet, checks just before writing that the disk still holds
+  the packet as read, writes, and reads the bytes back, all through one handle. If another writer
+  changed the packet meanwhile, it rejects with a `TagsError` and writes nothing. If another app
+  swapped a new file in under the same name, the write lands in the old file, which is still
+  open: the edit is lost, and the new file is left whole.
+- **The modified time moves forward,** set a second past the old one where the system didn't move
+  it, as on a disk that keeps it to the second, so whatever finds changed files by their times
+  sees the change. A rating already there writes nothing and keeps the time.
+- **It reads little.** The segment headers, the EXIF's first directory and the XMP, in 64 KB
+  windows: one or two reads for most photos, never the image data.
+
 ## Layout
 
 One module per format, each a general mechanism that knows nothing of ratings, and a module per
@@ -106,13 +146,19 @@ container on top of them:
 | `xtra-box.ts`       | Reads and writes the entries of Windows' Xtra box.                                   |
 | `site-counts.ts`    | Checks a site's counts, and turns them into each format's tags and back.             |
 | `windowed-file.ts`  | Reads a file 64 KB at a time, so headers next to each other cost one read.           |
+| `jpeg-segments.ts`  | Reads the list of a JPEG's segments before its image data.                           |
+| `tiff-ifd.ts`       | Reads which tags the first directory of TIFF data, such as EXIF, holds.              |
+| `jpeg-xmp.ts`       | Where a JPEG keeps the XMP packet that holds its rating.                             |
+| `photo-rating.ts`   | How a photo's rating is written in place.                                            |
 | `quicktime-tags.ts` | Where an MP4's tags are, and how an edit is written.                                 |
 | `matroska-*.ts`     | Where a Matroska file's tags are, where a new Tags goes, and how an edit is written. |
 
 ## Tests
 
-Tests are in `src/__tests__`, with their fixture videos in `src/__tests__/fixtures`. Most build
-the boxes or elements of a file in the test itself, so each layout is shown byte by byte.
+Tests are in `src/__tests__`, with their fixture videos and a JPEG with EXIF and XMP in
+`src/__tests__/fixtures`. Most build the boxes, elements or segments of a file in the test itself,
+so each layout is shown byte by byte. That ExifTool and the details reader read back a photo's
+rating as written is checked in `@prism/media`'s tests.
 
 The playback tests write to the fixtures and check with ffmpeg, a test-only tool the package never
 uses, that each frame's checksum is unchanged and every frame still decodes, and with ffprobe
