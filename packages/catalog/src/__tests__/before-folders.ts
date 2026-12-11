@@ -87,8 +87,11 @@ export function libraryIds() {
 
 /**
  * Writes `ids` into `library` as builds before the folders' migration did, a tile on each folder.
+ * In one transaction: a commit waits for the disk, and thousands of them took over a minute on
+ * the Windows runner.
  */
 export function writeBeforeFolders(database: DatabaseSync, library: number, ids: string[]) {
+  database.exec('BEGIN');
   const insert = database.prepare(`INSERT INTO items (library, id, parent_id, name, name_key,
     name_fold, kind, grp, size, modified_ms, exif_read, exif, rating, inode, has_entries,
     has_subfolders, covers, parent_key)
@@ -118,6 +121,7 @@ export function writeBeforeFolders(database: DatabaseSync, library: number, ids:
       parentKey(parentId),
     );
   }
+  database.exec('COMMIT');
 }
 
 /** Every entry of the index as builds before the folders' migration read it, by number. */

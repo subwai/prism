@@ -1,4 +1,4 @@
-import { spec } from '#__tests__/fixtures';
+import { LIBRARY_ROOT, spec } from '#__tests__/fixtures';
 import type { CatalogFiles } from '#database/connections';
 import { prepareIndex } from '#database/photo-index/open';
 import { prepareRatings } from '#database/ratings/open';
@@ -20,9 +20,9 @@ export function catalogFiles(): CatalogFiles {
   };
 }
 
-/** A catalog of the library at `/library`, its hosts started by `connect`. */
+/** A catalog of the library at `LIBRARY_ROOT`, its hosts started by `connect`. */
 export function openCatalog(files = catalogFiles(), connect: Connect = inProcessHost) {
-  const catalog = new Catalog(files, '/library', connect);
+  const catalog = new Catalog(files, LIBRARY_ROOT, connect);
   onTestFinished(() => catalog.close());
   return catalog;
 }
