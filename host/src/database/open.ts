@@ -52,3 +52,24 @@ export function runHostTransaction<Result>(db: HostDatabase, write: () => Result
 export function closeHostDatabase(db: HostDatabase): void {
   db.$client.close();
 }
+
+/** Read-only SQLite connection to the standalone library catalog for numeric entry-ID lookups. */
+export type CatalogLookupConnection = DatabaseSync;
+
+/**
+ * Opens the host's standalone library catalog file read-only (`PRAGMA query_only = ON`) so HTTP
+ * routes can resolve numeric `entry` IDs by primary key in ~0.05 ms without blocking the writer.
+ */
+export function openCatalogLookup(catalogFile: string): CatalogLookupConnection {
+  return openSqlite(catalogFile, {
+    busyTimeoutMs: BUSY_TIMEOUT_MS,
+    setUp: (connection) => {
+      connection.exec('PRAGMA query_only = ON;');
+    },
+  });
+}
+
+/** Closes a read-only catalog lookup connection. */
+export function closeCatalogLookup(connection: CatalogLookupConnection): void {
+  connection.close();
+}

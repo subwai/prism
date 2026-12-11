@@ -5,5 +5,9 @@
     "build": {
       "outputs": ["$TURBO_ROOT$/out/host/**"],
     },
+    // The host's library tests use the native addons via @prism/library, which must build first.
+    "test": {
+      "dependsOn": ["transit", "@prism/fs-native#build", "@prism/trash#build"],
+    },
   },
 }

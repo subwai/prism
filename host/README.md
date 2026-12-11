@@ -1,21 +1,25 @@
 # @prism/host
 
 Standalone plain-Node Prism Host server that holds a library's host identity, paired devices,
-pairing flow, discovery, and versioned HTTP/2 + mTLS API.
+pairing flow, discovery, standalone catalog, packed thumbnails, resumable snapshots, and versioned
+HTTP/2 + mTLS API.
 
 ## Organization
 
-`src/` is split by layer and domain, with `src/index.ts` as the CLI and library entry point and
+`src/` is split by layer and domain, with `src/index.ts` as the CLI and library entry point,
+`src/catalog-thread.ts` as the plain-Node worker thread entry for `@prism/catalog`, and
 `drizzle.config.ts` configuring SQLite migrations.
 
-| Folder          | What it is for                                                                      |
-| --------------- | ----------------------------------------------------------------------------------- |
-| `database/`     | Opening the host's private SSD SQLite database, its schema, and bundled migrations. |
-| `repositories/` | One-query SQL functions over the host database, one file per table.                 |
-| `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.  |
-| `disk/`         | Safe host-side folder browsing and library root path validation.                    |
-| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).        |
-| `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.  |
+| Folder          | What it is for                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                    |
+| `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                                   |
+| `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                    |
+| `disk/`         | Safe host-side folder browsing and library root path validation.                                                      |
+| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                          |
+| `library/`      | Read-only `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events. |
+| `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                   |
+| `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                    |
 
 ## Concepts
 
@@ -58,11 +62,27 @@ pairing flow, discovery, and versioned HTTP/2 + mTLS API.
 - **Host folder browser:** An owner-only endpoint that lists drives or mount roots and subfolders
   on the host's own disks so the desktop app can pick the library folder remotely while rejecting
   relative paths, traversal segments (`..`), and NUL bytes.
+- **Read-only volume identity ("missing is not empty"):** Phase 1 never writes anything inside the
+  photo library folder. When an owner configures the library root, Prism Host records the disk's
+  volume serial/UUID and the root folder's own file ID in `host.db`. If a drive is unmounted or
+  replaced with an empty mount-point folder, the host marks the library offline, returns `503` for
+  originals, and pauses indexing without deleting any catalog rows.
+- **Single-pass details and packed thumbnails:** Prism Host runs `@prism/catalog` without a views
+  thread (`views: false`) and reads each photo once in the background to save both its EXIF details
+  and its Display P3 WebP thumbnail into the host's packed thumbnail store (`thumbnails/`). Video
+  stills come from `ffmpeg` without reading the whole video. Thumbnail keys use the same
+  library-relative path formula as desktop clients so local 5 GB caches stay identical.
+- **Scheduled zstd snapshots and resumable catch-up:** Compressed catalog snapshots are built into
+  `snapshots/` via `VACUUM INTO` + streaming zstd and refcounted while clients download them with
+  HTTP `Range` and `If-Match`. Clients then page through indexed changes up to 4,096 rows at a time
+  and listen on `/api/v1/events` for live NDJSON pushes (throttled to at most once per second for
+  catalog changes).
 
 ## Rules
 
 - **Plain Node only:** never import `electron`, `@prism/main`, or `@prism/renderer`. The build
-  bundles `src/index.ts` into `out/host/index.js` as plain Node ESM with native addons external.
+  bundles `src/index.ts` and `src/catalog-thread.ts` into `out/host/` as plain Node ESM with native
+  addons external.
 - **Database layers:** only `database/` opens SQLite connections (through `@prism/shared/sqlite` in
   WAL mode). All SQL lives in `repositories/`, one file per table and one query per function; auth
   and server modules hold no SQL.

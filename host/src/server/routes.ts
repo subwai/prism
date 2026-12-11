@@ -3,9 +3,14 @@ import type { LoadedHostIdentity } from '#auth/identity';
 import { finishHostPairing, startHostPairing } from '#auth/pairing';
 import { isPairingWindowOpen, type PairingState } from '#auth/pairing-window';
 import type { HostDatabase } from '#database/open';
-import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
-import { countActivePairedDevices } from '#repositories/paired-devices';
+import type { HostEventBroadcaster } from '#library/event-broadcaster';
+import type { HostLibraryRuntime } from '#library/host-library';
 import { HOST_MANAGEMENT_PATHS } from '#server/api-schemas';
+import {
+  handleCatalogChangesRoute,
+  handleSnapshotDownloadRoute,
+  handleSnapshotMetaRoute,
+} from '#server/catalog-routes';
 import {
   handleBrowseFoldersRoute,
   handleDeviceActionRoute,
@@ -14,18 +19,25 @@ import {
   handlePairingWindowRoute,
 } from '#server/management-routes';
 import {
-  CHANGE_FORMAT_VERSION,
-  checkVersionCompatibility,
-  ClientCapabilitiesSchema,
+  handleOriginalRoute,
+  handlePreviewRoute,
+  handleThumbnailStreamRoute,
+} from '#server/media-routes';
+import {
+  buildHostCapabilities,
+  handleActivityRoute,
+  handleCapabilitiesRoute,
+  handleEventsRoute,
+  handleStatusRoute,
+} from '#server/status-routes';
+import type { VideoStillOptions } from '@prism/media';
+import {
   HOST_API_PATHS,
   HOST_API_VERSION,
-  type HostCapabilities,
-  type HostStatus,
   PairingFinishRequestSchema,
   PairingStartRequestSchema,
   PRISM_HEADERS,
   ProtocolValidationError,
-  SNAPSHOT_FORMAT_VERSION,
   type SyncServerRequest,
   type SyncServerResponse,
   SyncTransportError,
@@ -40,45 +52,21 @@ export interface HostRouteContext {
   allowedBrowseRoots?: readonly string[];
   dataDir: string;
   db: HostDatabase;
+  events: HostEventBroadcaster;
+  ffmpeg?: VideoStillOptions;
   getHostIdentity: () => LoadedHostIdentity;
+  getLibraryRuntime: () => HostLibraryRuntime | null;
   getPublicAddress: () => string | null;
   nowMs: () => number;
   onHostStateChanged: () => void;
+  onLibraryRootConfigured: (identity: LoadedHostIdentity) => Promise<void>;
   pairingState: PairingState;
   prismVersion: string;
   recordDeviceSeen: (deviceId: string) => void;
   refreshHostIdentity: () => LoadedHostIdentity;
 }
 
-/** Builds the Phase 1 `HostCapabilities` document advertised to clients. */
-export function buildHostCapabilities(
-  identity: LoadedHostIdentity,
-  prismVersion: string,
-): HostCapabilities {
-  return {
-    apiVersions: [HOST_API_VERSION],
-    catalogEpoch: null,
-    catalogMigrations: [],
-    changeFormats: [CHANGE_FORMAT_VERSION],
-    hostRole: identity.role,
-    libraryId: identity.libraryId,
-    noteFormats: [],
-    prismVersion,
-    snapshotFormats: [SNAPSHOT_FORMAT_VERSION],
-  };
-}
-
-function isPairingPath(pathname: string): boolean {
-  return pathname === HOST_API_PATHS.pairingStart || pathname === HOST_API_PATHS.pairingFinish;
-}
-
-/**
- * Authorizes every incoming HTTP/2 stream before any route handler runs.
- *
- * Pairing routes still require a client TLS certificate (to bind PAKE to the peer's public key)
- * and never skip pairing windows based on IP address. All other routes require a non-revoked
- * paired device.
- */
+/** Authorizes every incoming HTTP/2 stream using the peer's verified TLS SPKI fingerprint. */
 export function authorizeHostRequest(
   context: HostRouteContext,
   info: { method: string; path: string; peerFingerprint: string | null },
@@ -86,7 +74,7 @@ export function authorizeHostRequest(
   if (info.peerFingerprint === null) {
     return false;
   }
-  if (isPairingPath(info.path)) {
+  if (info.path === HOST_API_PATHS.pairingStart || info.path === HOST_API_PATHS.pairingFinish) {
     return info.method === 'POST';
   }
   const authorization = authorizeRequestDevice(context.db, info.peerFingerprint, 'viewer');
@@ -145,7 +133,11 @@ async function handlePairingFinish(
   const body = await request.readJson(PairingFinishRequestSchema);
   const identity = context.getHostIdentity();
   const outcome = finishHostPairing({
-    capabilities: buildHostCapabilities(identity, context.prismVersion),
+    capabilities: buildHostCapabilities(
+      identity,
+      context.prismVersion,
+      context.getLibraryRuntime(),
+    ),
     db: context.db,
     hostIdentity: identity,
     nowMs: context.nowMs(),
@@ -164,99 +156,52 @@ async function handlePairingFinish(
   sendJson(response, 200, outcome.response);
 }
 
-async function handleCapabilities(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): Promise<void> {
-  const capabilities = buildHostCapabilities(context.getHostIdentity(), context.prismVersion);
-  if (request.method === 'GET') {
-    sendJson(response, 200, capabilities);
-    return;
-  }
-  if (request.method === 'POST') {
-    const clientCapabilities = await request.readJson(ClientCapabilitiesSchema);
-    const compatibility = checkVersionCompatibility(clientCapabilities, capabilities);
-    sendJson(response, 200, { capabilities, compatibility });
-    return;
-  }
-  response.sendError(405, 'Method not allowed.');
-}
-
-async function handleStatus(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): Promise<void> {
-  if (request.method !== 'GET') {
-    response.sendError(405, 'Method not allowed.');
-    return;
-  }
-  const identity = context.getHostIdentity();
-  const libraryOnline = await isLibraryFolderOnline(identity.libraryRootPath);
-  const diskSpace = await readHostDiskSpace(identity.libraryRootPath ?? context.dataDir);
-  const status: HostStatus = {
-    capabilities: buildHostCapabilities(identity, context.prismVersion),
-    catalogEpoch: null,
-    diskSpace,
-    hostId: identity.hostId,
-    latestChangeNumber: 0,
-    libraryId: identity.libraryId,
-    libraryOnline,
-    name: identity.name,
-    pairedDeviceCount: countActivePairedDevices(context.db),
-    pairingOpen: isPairingWindowOpen(context.pairingState, context.nowMs()),
-    publicAddress: context.getPublicAddress(),
-    role: identity.role,
-  };
-  sendJson(response, 200, status);
-}
+const EXACT_ROUTES: Readonly<
+  Record<
+    string,
+    (
+      context: HostRouteContext,
+      request: SyncServerRequest,
+      response: SyncServerResponse,
+    ) => Promise<void> | void
+  >
+> = {
+  [HOST_API_PATHS.activity]: handleActivityRoute,
+  [HOST_API_PATHS.capabilities]: handleCapabilitiesRoute,
+  [HOST_API_PATHS.catalogChanges]: handleCatalogChangesRoute,
+  [HOST_API_PATHS.events]: handleEventsRoute,
+  [HOST_API_PATHS.foldersBrowse]: handleBrowseFoldersRoute,
+  [HOST_API_PATHS.pairingFinish]: handlePairingFinish,
+  [HOST_API_PATHS.pairingStart]: handlePairingStart,
+  [HOST_API_PATHS.snapshotDownload]: handleSnapshotDownloadRoute,
+  [HOST_API_PATHS.snapshotMeta]: handleSnapshotMetaRoute,
+  [HOST_API_PATHS.status]: handleStatusRoute,
+  [HOST_API_PATHS.thumbnailsStream]: handleThumbnailStreamRoute,
+  [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
+  [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
+  [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
+};
 
 async function dispatchHostRequest(
   context: HostRouteContext,
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  switch (request.path) {
-    case HOST_API_PATHS.pairingStart: {
-      await handlePairingStart(context, request, response);
-      return;
-    }
-    case HOST_API_PATHS.pairingFinish: {
-      await handlePairingFinish(context, request, response);
-      return;
-    }
-    case HOST_API_PATHS.capabilities: {
-      await handleCapabilities(context, request, response);
-      return;
-    }
-    case HOST_API_PATHS.status: {
-      await handleStatus(context, request, response);
-      return;
-    }
-    case HOST_MANAGEMENT_PATHS.pairingWindow: {
-      await handlePairingWindowRoute(context, request, response);
-      return;
-    }
-    case HOST_MANAGEMENT_PATHS.devices: {
-      handleDevicesListRoute(context, request, response);
-      return;
-    }
-    case HOST_API_PATHS.foldersBrowse: {
-      await handleBrowseFoldersRoute(context, request, response);
-      return;
-    }
-    case HOST_MANAGEMENT_PATHS.libraryRoot: {
-      await handleLibraryRootRoute(context, request, response);
-      return;
-    }
-    default: {
-      if (await handleDeviceActionRoute(context, request, response)) {
-        return;
-      }
-      response.sendError(404, 'Not found.');
-    }
+  const exactHandler = EXACT_ROUTES[request.path];
+  if (exactHandler) {
+    await exactHandler(context, request, response);
+    return;
   }
+  if (await handlePreviewRoute(context, request, response)) {
+    return;
+  }
+  if (await handleOriginalRoute(context, request, response)) {
+    return;
+  }
+  if (await handleDeviceActionRoute(context, request, response)) {
+    return;
+  }
+  response.sendError(404, 'Not found.');
 }
 
 /** Handles one authorized HTTP/2 request with protocol-version and validation error checks. */
