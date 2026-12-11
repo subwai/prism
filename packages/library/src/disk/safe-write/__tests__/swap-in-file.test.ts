@@ -28,9 +28,9 @@ const RETRIES = { attempts: 2, delayMs: 1 };
  * `expected` is the photo as the caller saw it, read when the swap starts unless given.
  */
 async function photoToSwap(newContents = 'new photo, rated') {
-  const { root, journalFile } = await tempLibrary();
+  const { root } = await tempLibrary();
   const file = await fileIn(root, '2019/photo.jpg', 'old photo');
-  const journal = openJournal(journalFile);
+  const journal = openJournal();
   const swap = async ({
     writeNewFile = (newFile: string) => writeFile(newFile, newContents),
     expected,

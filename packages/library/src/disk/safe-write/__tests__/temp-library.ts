@@ -22,8 +22,12 @@ export async function fileIn(root: string, libraryPath: string, contents: string
   return file;
 }
 
-/** Opens the journal at `file`, closing it after the test. */
-export function openJournal(file: string): ApplyJournal {
+/**
+ * Opens the journal at `file`, closing it after the test. In memory by default: a journal on disk
+ * waits for the disk at every record, which slows every test running beside it, so only a test
+ * that opens a journal again needs a file.
+ */
+export function openJournal(file = ':memory:'): ApplyJournal {
   const opening = ApplyJournal.open(file);
   if (opening.kind !== 'opened') {
     throw new Error('The test journal is in use.');

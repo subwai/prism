@@ -10,9 +10,9 @@ const isWindows = process.platform === 'win32';
 
 /** A library holding `2019/photo.jpg`, and a writer for it with `options`. */
 async function photoAndWriter(options: Partial<SafeWriterOptions> = {}) {
-  const { root, journalFile } = await tempLibrary();
+  const { root } = await tempLibrary();
   const file = await fileIn(root, '2019/photo.jpg', 'rating=1 rest of the photo');
-  const journal = openJournal(journalFile);
+  const journal = openJournal();
   const writer = new SafeWriter({
     busyRetries: { attempts: 3, delayMs: 10 },
     openJournal: () => Promise.resolve(journal),
@@ -136,9 +136,9 @@ test('a change in place needs no room, so a full disk doesn’t stop it', async 
 });
 
 test('the journal is opened once, at the first write, and asked for again if it failed', async () => {
-  const { root, journalFile } = await tempLibrary();
+  const { root } = await tempLibrary();
   const file = await fileIn(root, '2019/photo.jpg', 'rating=1 rest');
-  const journal = openJournal(journalFile);
+  const journal = openJournal();
   const openIt = vi
     .fn<() => Promise<ApplyJournal>>()
     .mockRejectedValueOnce(new Error('The share is away.'))
@@ -158,11 +158,11 @@ test('the journal is opened once, at the first write, and asked for again if it 
 });
 
 test('writes take turns at the writer’s pace', async () => {
-  const { root, journalFile } = await tempLibrary();
+  const { root } = await tempLibrary();
   const files = await Promise.all(
     ['a', 'b', 'c'].map((name) => fileIn(root, `2019/${name}.jpg`, 'rating=1 rest')),
   );
-  const journal = openJournal(journalFile);
+  const journal = openJournal();
   const writer = new SafeWriter({
     openJournal: () => Promise.resolve(journal),
     root,

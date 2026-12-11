@@ -40,9 +40,8 @@ test('a change recorded before a writer stopped is left over for the next writer
   ]);
 });
 
-test('changes this writer records are not left over, and a removed one is gone', async () => {
-  const { journalFile } = await tempLibrary();
-  const journal = openJournal(journalFile);
+test('changes this writer records are not left over, and a removed one is gone', () => {
+  const journal = openJournal();
   const id = journal.recordInPlace({ before: BEFORE, changes: [CHANGE], path: 'IMG_1.jpg' });
   expect(journal.leftOver()).toEqual([]);
   expect(journal.count()).toBe(1);
@@ -70,9 +69,8 @@ test('a journal from a newer Prism is refused rather than misread', async () => 
   expect(() => ApplyJournal.open(journalFile)).toThrow('newer Prism');
 });
 
-test('the journal holds only the changes under way, however many were written', async () => {
-  const { journalFile } = await tempLibrary();
-  const journal = openJournal(journalFile);
+test('the journal holds only the changes under way, however many were written', () => {
+  const journal = openJournal();
   for (let index = 0; index < 50; index += 1) {
     const id = journal.recordInPlace({
       before: BEFORE,

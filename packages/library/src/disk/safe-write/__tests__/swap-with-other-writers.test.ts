@@ -30,9 +30,9 @@ beforeEach(() => {
 });
 
 async function photoToSwap() {
-  const { root, journalFile } = await tempLibrary();
+  const { root } = await tempLibrary();
   const file = await fileIn(root, '2019/photo.jpg', 'old photo');
-  const journal = openJournal(journalFile);
+  const journal = openJournal();
   const writer = new SafeWriter({ openJournal: () => Promise.resolve(journal), root });
   const { size, mtimeMs } = await stat(file);
   const swap = () =>
