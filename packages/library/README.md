@@ -9,14 +9,14 @@ files carry no layer suffix.
 
 ## The layers
 
-| Folder                                                          | What it's for                                                                                                     |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `library/`                                                      | The library as a whole: opening a folder, entry-ID checks, activity reporting, and joining the parts below.       |
-| `indexer/`, `details/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                             |
-| `disk/`                                                         | Every call to the file system, as plain functions named for what they do on disk.                                 |
-| `disk/share/`                                                   | What only a network share does: whether it is online, and whether a folder is on one.                             |
-| `disk/trash/`                                                   | Moving entries to the system Trash or Prism's Trash on a share, and putting them back without replacing anything. |
-| `scheduler/`                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.          |
+| Folder                                                          | What it's for                                                                                               |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `library/`                                                      | The library as a whole: opening a folder, entry-ID checks, activity reporting, and joining the parts below. |
+| `indexer/`, `details/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                       |
+| `disk/`                                                         | Every call to the file system, as plain functions named for what they do on disk.                           |
+| `disk/share/`                                                   | What only a network share does: whether it is online, and whether a folder is on one.                       |
+| `disk/trash/`                                                   | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.     |
+| `scheduler/`                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.    |
 
 `src/index.ts` is the package's entry point. The catalog has no folder here: the library reaches it
 only through `@prism/catalog`'s client, so no SQL lives in this package. Desktop views, window
@@ -33,9 +33,22 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
 - **Launch check and full read:** On launch, the indexer checks folders' modified and change times
   and lists only the ones that moved. Once a week (or when asked), a full read lists every folder
   again to catch files rewritten in place without changing their folder's times.
-- **Prism's Trash:** Network shares have no system Trash, so Prism moves trashed entries into a
-  `.prism-trash` folder on the share, grouped into batches with a manifest so Undo and Put Back can
-  restore them.
+- **Prism's Trash:** A `.prism-trash` folder Prism moves trashed entries into, grouped into
+  batches with a manifest so Undo and Put Back can restore them. Where it is, the Trash place, is
+  decided in `trash/` by how the library is opened: inside the library's root for a host or a
+  library with an ID file, where batches hold items by entry ID; at the top of a network share
+  with no ID file, as always; or the system's Trash for a plain local folder. Moving into and out
+  of it is always a rename, never a copy.
+- **Manifest versions:** A batch at the top of a share keeps a version 1 manifest of full paths,
+  which older builds read. A batch in the library's own Trash keeps version 2, of library paths
+  with `/` and the names' exact characters, so a Mac over the share and a Windows host each put
+  its items back under their own path to the library. One module in `disk/trash/` reads and
+  writes both.
+- **The one-time move of the share's Trash:** Once a library has an ID file, the share
+  connection moves the older batches at the share's top into the library's Trash, in a background
+  scheduler job. Each batch moves in a few steps that each leave a state the next try can finish
+  from, so a crash, a quit or an offline share only pauses it. The steps are written out at the
+  top of the batch move in `disk/trash/`.
 - **Library ID file:** A small versioned JSON file (`.prism-library.json`) placed at a library's
   root only when an owner explicitly sets up a writing host. Opening a plain folder or SMB share
   never creates it, a host never recreates it automatically if it disappears, and folder listings

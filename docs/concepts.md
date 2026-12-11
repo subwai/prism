@@ -36,10 +36,13 @@ code itself.
 - **SMB share:** A shared folder on another computer or NAS reached over the local network (using
   Windows' Server Message Block protocol). Over SMB, listing folders is much slower than on a local
   disk, and the network can stall or drop at any time.
-- **Prism's Trash (`.prism-trash`):** A hidden folder Prism creates at the top of a network share
-  (or inside a hosted library) when the operating system's own Trash cannot hold or undo moves on
-  that volume. Moving files into it is an instant rename on the same disk, and a small manifest
-  records where each file came from so Undo and Put Back work reliably.
+- **Prism's Trash (`.prism-trash`):** A hidden folder Prism creates when the operating system's
+  own Trash cannot hold or undo moves on that volume. A library served by Prism Host, or one with a
+  library ID file, keeps it inside the library's root folder, so the host and the share connection
+  see the same Trash; a plain network share keeps it at the share's top, as it always has. Moving
+  files into it is an instant rename on the same disk, and a small manifest records where each
+  file came from so Undo and Put Back work reliably. Once a library gets an ID file, the share
+  connection moves its older batches from the share's top into the library, once and safely.
 
 ## The window and Electron
 

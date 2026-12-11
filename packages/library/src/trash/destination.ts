@@ -1,8 +1,8 @@
-import { folderLocation } from '#disk/share/folder-location';
 import { deleteOnVolume } from '#disk/trash/delete-on-volume';
 import { deviceOf } from '#disk/trash/entry-moves';
 import { PrismTrashBatch } from '#disk/trash/prism-trash-batch';
 import { moveToSystemTrash } from '#disk/trash/system-trash';
+import type { TrashPlace } from '#trash/trash-place';
 import { errorMessage, type TrashedView, type TrashLocation } from '@prism/shared';
 
 /** Where a run's entries go: the system's Trash, a batch of Prism's Trash, or nowhere. */
@@ -43,18 +43,23 @@ export async function deleteForGood(root: string): Promise<TrashDestination> {
 }
 
 /**
- * Where a run of `view` of the library at `root` goes: the system's Trash, or, as a network
- * share has none, a new batch of Prism's Trash at the top of the share, which remembers `view`.
+ * Where a run of `view` of the library at `root` goes, kept at `place`: the system's Trash, or a
+ * new batch of Prism's Trash, which remembers `view`.
  */
 export async function trashDestinationFor(
   root: string,
+  place: TrashPlace,
   view?: TrashedView,
 ): Promise<TrashDestination> {
-  if ((await folderLocation(root)) !== 'network') {
+  if (place.kind === 'system') {
     return SYSTEM_TRASH;
   }
   try {
-    const batch = await PrismTrashBatch.open(root, view && { view });
+    const run = view && { view };
+    const batch =
+      place.kind === 'library'
+        ? await PrismTrashBatch.openInLibrary(root, run)
+        : await PrismTrashBatch.open(root, { top: place.top, ...run });
     return {
       batch: batch.dir,
       keepSaved: () => batch.keepSaved(),
@@ -62,7 +67,7 @@ export async function trashDestinationFor(
       put: (file) => batch.put(file),
     };
   } catch (error) {
-    throw new Error(`Prism can’t keep a Trash on this share: ${errorMessage(error)}`, {
+    throw new Error(`Prism can’t keep its Trash here: ${errorMessage(error)}`, {
       cause: error,
     });
   }

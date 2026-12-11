@@ -91,6 +91,17 @@ test('items move into the batch at their paths from the top, which the manifest 
   });
 });
 
+test('a file named as the manifest at the top never goes in, where it would be saved over', async () => {
+  const { library } = await share(['manifest.json']);
+  // A library's own Trash, whose top is the library's folder.
+  const batch = await PrismTrashBatch.open(library, { top: library });
+
+  await expect(batch.put(path.join(library, 'manifest.json'))).rejects.toThrow(
+    'Prism’s Trash keeps its record as “manifest.json”',
+  );
+  expect(await readFile(path.join(library, 'manifest.json'), 'utf8')).toBe('manifest.json');
+});
+
 test('runs a second apart get batches of their own', async () => {
   const { library, top } = await share([]);
   const first = await PrismTrashBatch.open(library, { date: DATE, top });

@@ -122,11 +122,12 @@ export function TrashExplainer({
       <Section title="Where everything goes">
         Nothing moves until you confirm. Everything goes to the Trash: Undo puts it back, and so can
         the Trash itself. A network share has no Trash of its own, so there Prism keeps one, in a
-        hidden .prism-trash folder at the top of the share, which Prism’s Trash in the sidebar
-        shows, to put back or delete for good. Where Prism can’t keep one either, as on a read-only
-        share, the sheet says first that everything is deleted for good, and asks you to tick that
-        you understand: there is no Undo. A move never turns into deleting partway: if a disk can’t
-        take something, the move stops there. Files shows every file that goes, one by one.
+        hidden .prism-trash folder at the top of the share, or of the library’s folder once it is
+        set up for Prism Host, which Prism’s Trash in the sidebar shows, to put back or delete for
+        good. Where Prism can’t keep one either, as on a read-only share, the sheet says first that
+        everything is deleted for good, and asks you to tick that you understand: there is no Undo.
+        A move never turns into deleting partway: if a disk can’t take something, the move stops
+        there. Files shows every file that goes, one by one.
       </Section>
     </div>
   );

@@ -216,12 +216,13 @@ test("a run to Prism's Trash looks at each entry twice and moves it", async () =
   });
   // Per entry: its folder's real path and a look, for the volume check and again to move it (the
   // move itself goes through `@prism/fs-native`, outside Node's `fs`). Once for the run: the top's
-  // real path, its volume, a look for a free batch name, the batch and the one folder its entries
-  // go in, and the manifest saved at the end, as the run has fewer than 100 entries.
+  // real path, its volume, making the Trash and the batch, whose making claims its name, so no
+  // look comes first, the one folder its entries go in, and the manifest saved at the end, as the
+  // run has fewer than 100 entries.
   const count = targets.length;
   expect(calls).toEqual({
-    lstat: 2 * count + 2,
-    mkdir: 2,
+    lstat: 2 * count + 1,
+    mkdir: 3,
     realpath: 2 * count + 1,
     writeFile: 1,
   });

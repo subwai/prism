@@ -1,9 +1,19 @@
-import { isNotAllowed, isNotFound, isReadOnly } from '#disk/fs-errors';
+import { isNameTaken, isNotAllowed, isNotFound, isReadOnly } from '#disk/fs-errors';
 import { MANIFEST, readManifest, saveManifest } from '#disk/trash/batch-manifest';
 import { moveWithoutReplacing } from '@prism/fs-native';
 import { isIgnored, mediaKind, PRISM_TRASH } from '@prism/media';
 import { errorMessage, type PrismTrashBatchInfo, type TrashCounts } from '@prism/shared';
-import { access, constants, lstat, readdir, realpath, rm, rmdir, stat } from 'node:fs/promises';
+import {
+  access,
+  constants,
+  lstat,
+  mkdir,
+  readdir,
+  realpath,
+  rm,
+  rmdir,
+  stat,
+} from 'node:fs/promises';
 import path from 'node:path';
 
 // `stat` reads what the disk records of a file: its size, its times and its number on the disk.
@@ -11,9 +21,9 @@ import path from 'node:path';
 // `dev` is the number of the disk a file is on, which tells whether two paths are on one disk.
 
 /**
- * The top of the volume `file` is on, where Prism keeps its Trash: the share of a UNC path
- * (Windows' way of naming a network share) on Windows, and elsewhere the highest folder above it on
- * the same device, its mount point.
+ * The top of the volume `file` is on, where Prism keeps its Trash for a library with no ID file:
+ * the share of a UNC path (Windows' way of naming a network share) on Windows, and elsewhere the
+ * highest folder above it on the same device, its mount point.
  */
 export async function volumeTopOf(file: string): Promise<string> {
   if (process.platform === 'win32') {
@@ -90,10 +100,67 @@ export async function restoreFromBatch(batch: string, landed: string, to: string
   await dropEmptyBatch(batch);
 }
 
-/** Prism's Trash at the top of the volume `library` is on, whether or not it exists. */
-export async function prismTrashOf(library: string): Promise<{ top: string; trash: string }> {
+/**
+ * Where a Prism's Trash is: `trash`, its folder, holds batches whose items keep their paths from
+ * `top`.
+ */
+export interface PrismTrashFolder {
+  top: string;
+  trash: string;
+}
+
+/**
+ * Prism's Trash at the top of the volume `library` is on, as a share with no library ID file
+ * keeps it, whether or not it exists.
+ */
+export async function shareTopTrashOf(library: string): Promise<PrismTrashFolder> {
   const top = await realpath(await volumeTopOf(library));
   return { top, trash: path.join(top, PRISM_TRASH) };
+}
+
+/**
+ * Prism's Trash inside the library at `root`, a real path, as a host and a share with a library
+ * ID file keep it, whether or not it exists. Its batches hold items by their entry IDs.
+ */
+export function libraryTrashOf(root: string): PrismTrashFolder {
+  return { top: root, trash: path.join(root, PRISM_TRASH) };
+}
+
+/**
+ * Claims a batch folder in `trash` named `name`, or `name-2`, `name-3`, … if that is taken, by
+ * calling `claim` with each path until it doesn't fail because the name is taken. `claim` must
+ * fail rather than use a folder already there. Resolves with the folder claimed.
+ */
+export async function claimFreeBatchFolder(
+  trash: string,
+  name: string,
+  claim: (dir: string) => Promise<void>,
+): Promise<string> {
+  await mkdir(trash, { recursive: true });
+  for (let attempt = 1; ; attempt += 1) {
+    const dir = path.join(trash, attempt === 1 ? name : `${name}-${attempt}`);
+    try {
+      await claim(dir);
+      return dir;
+    } catch (error) {
+      if (!isNameTaken(error)) {
+        throw error;
+      }
+    }
+  }
+}
+
+/** The folders of the batches in Prism's Trash at `trash`; none if it doesn't exist. */
+export async function batchFoldersIn(trash: string): Promise<string[]> {
+  try {
+    const entries = await readdir(trash, { withFileTypes: true });
+    return entries.filter((entry) => entry.isDirectory()).map(({ name }) => path.join(trash, name));
+  } catch (error) {
+    if (isNotFound(error)) {
+      return [];
+    }
+    throw error;
+  }
 }
 
 /**
@@ -122,30 +189,19 @@ export async function whyNoPrismTrash({ top, trash }: { top: string; trash: stri
 
 /** The batches in Prism's Trash at `trash`, newest first; none if it doesn't exist. */
 export async function listBatches(trash: string): Promise<PrismTrashBatchInfo[]> {
-  let entries;
-  try {
-    entries = await readdir(trash, { withFileTypes: true });
-  } catch (error) {
-    if (isNotFound(error)) {
-      return [];
-    }
-    throw error;
-  }
   const batches = await Promise.all(
-    entries
-      .filter((entry) => entry.isDirectory())
-      .map(async ({ name }) => {
-        const manifest = await readManifest(path.join(trash, name)).catch(() => null);
-        const batch: PrismTrashBatchInfo = {
-          entries: manifest?.items.length ?? 0,
-          id: name,
-          trashedAt: manifest?.trashedAt ?? null,
-        };
-        if (manifest?.view) {
-          batch.view = manifest.view;
-        }
-        return batch;
-      }),
+    (await batchFoldersIn(trash)).map(async (dir) => {
+      const manifest = await readManifest(dir).catch(() => null);
+      const batch: PrismTrashBatchInfo = {
+        entries: manifest?.items.length ?? 0,
+        id: path.basename(dir),
+        trashedAt: manifest?.trashedAt ?? null,
+      };
+      if (manifest?.view) {
+        batch.view = manifest.view;
+      }
+      return batch;
+    }),
   );
   // Names sort by when their runs began.
   return batches.toSorted((first, second) => second.id.localeCompare(first.id));
