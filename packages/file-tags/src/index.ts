@@ -17,6 +17,7 @@ import { CATEGORY, readStrings, SHARED_USER_RATING, withNumber, withStrings } fr
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 
+export { type ByteRange, type PhotoRatingWrite, writePhotoRating } from '#photo-rating';
 export { readXmpSiteCounts, type SiteCounts } from '#site-counts';
 export type { Stars } from '#stars';
 export { TagsError } from '#tags-error';

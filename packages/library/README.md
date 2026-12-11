@@ -55,6 +55,14 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   and watchers ignore it so it never shows up in the gallery. It carries the library's ID plus
   safety flags (whether the library has no backup and whether the folder has ever been a primary)
   so a reinstalled host cannot lose them.
+- **Swap-in:** A file that can't be changed in place, such as a photo whose rating doesn't fit
+  in its XMP, is written anew under a hidden `.prism-new-…` name beside it, flushed and checked,
+  then swapped in: it takes the old file's creation time and extended attributes (Finder's tags
+  among them), the old file is moved aside to `.prism-old-…`, the new one moved to its name, both
+  without replacing anything, and the old one deleted. A power cut partway leaves both files under
+  those names, never a half-written one. The swap is called off if the file's size or modified
+  time moved since it was read. If only the last delete fails, the swap still counts and the old
+  file is left, hidden, beside it.
 - **Missing is not empty (identity checks):** An unmounted drive, a drive letter that arrives late
   after a reboot, or an empty mount-point folder left behind must look offline to a host, never
   like an empty library whose photos were deleted. A writing host checks the library ID file; a

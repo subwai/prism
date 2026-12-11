@@ -10,8 +10,19 @@ import {
   thumbnailKey,
 } from '@prism/media';
 import { emptyFilter, type ViewSpec } from '@prism/shared';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, realpath, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -78,7 +89,29 @@ test('a photo is rated in its own file, keeping its thumbnail', async () => {
     'rating',
   );
   expect((await readExif(file)).rating).toBeUndefined();
+  // Rated first through a new file swapped in, then in place: nothing is left beside it.
+  expect((await readdir(root)).filter((name) => name.startsWith('.prism-'))).toEqual([]);
 });
+
+test.skipIf(process.platform !== 'darwin')(
+  'a photo rated through a new file keeps its creation date and Finder tags',
+  async () => {
+    const { cache, library, root } = await listed();
+    const file = path.join(root, 'beach.jpg');
+    const tags = 'com.apple.metadata:_kMDItemUserTags';
+    execFileSync('xattr', ['-w', tags, 'Red', file]);
+    // A modified time before the creation time moves the creation time back too.
+    const longAgo = new Date('2019-05-01T10:00:00Z');
+    await utimes(file, longAgo, longAgo);
+    const { birthtimeMs, ino } = await stat(file);
+    await rateEntry({ cache, entryId: 'beach.jpg', library, stars: 4 });
+    const after = await stat(file);
+    // A new file, as the photo had no XMP to rate in place, but it looks the same.
+    expect(after.ino).not.toBe(ino);
+    expect(after.birthtimeMs).toBe(birthtimeMs);
+    expect(execFileSync('xattr', ['-p', tags, file]).toString().trim()).toBe('Red');
+  },
+);
 
 test('a video is rated in its own file, keeping its thumbnail', async () => {
   const { cache, library, root } = await listed();

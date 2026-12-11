@@ -1,6 +1,7 @@
 //! Native file-system calls that Node's `node:fs` cannot perform safely or quickly across
-//! platforms: non-replacing moves, fast single-call directory listings with exact file IDs, and
-//! volume-plus-root identity lookups.
+//! platforms: non-replacing moves, fast single-call directory listings with exact file IDs,
+//! volume-plus-root identity lookups, and copying a file's creation time and extended attributes
+//! onto a new file that replaces it.
 //!
 //! Each call runs on libuv's thread pool so slow disks or network shares never stall the worker's
 //! JavaScript event loop.
@@ -195,6 +196,27 @@ impl Task for Moving {
   }
 }
 
+pub struct CopyingMetadata {
+  source: PathBuf,
+  target: PathBuf,
+}
+
+impl Task for CopyingMetadata {
+  type Output = Option<FsFailure>;
+  type JsValue = Option<FsFailure>;
+
+  fn compute(&mut self) -> Result<Option<FsFailure>> {
+    match system::copy_file_metadata(&self.source, &self.target) {
+      Ok(()) => Ok(None),
+      Err(error) => Ok(Some(error.into())),
+    }
+  }
+
+  fn resolve(&mut self, _env: Env, output: Option<FsFailure>) -> Result<Option<FsFailure>> {
+    Ok(output)
+  }
+}
+
 pub struct ListingDirectory {
   dir: PathBuf,
 }
@@ -252,6 +274,17 @@ impl Task for ReadingVolumeIdentity {
 #[napi]
 pub fn move_without_replacing(source: String, target: String) -> AsyncTask<Moving> {
   AsyncTask::new(Moving {
+    source: source.into(),
+    target: target.into(),
+  })
+}
+
+/// Gives the file `target` the creation time and extended attributes of the file `source`, so a
+/// new file written to replace `source` keeps them. Resolves with `null` on success, or with an
+/// `FsFailure` describing the system error code and message.
+#[napi]
+pub fn copy_file_metadata(source: String, target: String) -> AsyncTask<CopyingMetadata> {
+  AsyncTask::new(CopyingMetadata {
     source: source.into(),
     target: target.into(),
   })

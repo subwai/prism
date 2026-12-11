@@ -1,7 +1,9 @@
 import { ratingsExifTool } from '#exiftool';
 import { mediaKind } from '#kinds';
-import { writeFileTags } from '@prism/file-tags';
+import { writeFileTags, writePhotoRating } from '@prism/file-tags';
 import { isRating, type Rating } from '@prism/shared';
+import type { WriteTags } from 'exiftool-vendored';
+import { open } from 'node:fs/promises';
 import path from 'node:path';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
@@ -57,37 +59,83 @@ export async function readXmpOfPhoto(file: string): Promise<XmpOfPhoto> {
   };
 }
 
+/** How `writeRating` wrote a rating into a file. */
+export type RatingWrite =
+  | {
+      /** It is in the file, written where the file is, or was there already. */
+      kind: 'written';
+    }
+  | {
+      /**
+       * Only a new copy of the photo can hold it, made with `rewritePhotoWithRating` and swapped
+       * in for the photo. Nothing in the photo was changed.
+       */
+      kind: 'needs-new-file';
+      /** Why it couldn't be written in place, in words. */
+      reason: string;
+    };
+
 /**
- * Writes `rating` into the photo or video `file`, or with `null` removes it. A video's goes in
- * with `@prism/file-tags`, which changes only a few KB of it and never moves its frames; see
- * `writePhotoRating` for a photo's.
+ * Writes `rating` into the photo or video `file`, or with `null` removes it, changing only a few
+ * bytes where the file is, with `@prism/file-tags`. A video's tags go in at their own length or
+ * at the end of the file, never moving its frames. A JPEG's rating goes in the room its XMP
+ * leaves for edits, through one open handle, so a photo swapped for a new file meanwhile is left
+ * whole. Any other photo, or a JPEG with no room, is left as it is, and the result says it needs
+ * a new file.
  */
-export function writeRating(file: string, rating: Rating | null): Promise<void> {
-  return mediaKind(file) === 'video'
-    ? writeFileTags(file, { rating })
-    : writePhotoRating(file, rating);
+export async function writeRating(file: string, rating: Rating | null): Promise<RatingWrite> {
+  if (mediaKind(file) === 'video') {
+    await writeFileTags(file, { rating });
+    return { kind: 'written' };
+  }
+  const written = await writePhotoRating(file, rating);
+  return written.kind === 'in-place'
+    ? { kind: 'written' }
+    : { kind: 'needs-new-file', reason: written.reason };
 }
 
 /**
- * Writes `rating` into the photo `file`'s XMP, as `xmp:Rating`, or with `null` removes it.
- * Ratings Windows wrote in EXIF go, so no other app finds an old one there. The file is
- * rewritten in place, keeping its inode, Finder tags and creation date.
+ * The tags ExifTool writes for `rating`: `xmp:Rating`, and no ratings anywhere else, so no other
+ * app finds an old one in Windows' EXIF tags or its percentage in XMP. ExifTool's types name
+ * tags without their group, so these are given as the strings ExifTool reads.
  */
-async function writePhotoRating(file: string, rating: Rating | null): Promise<void> {
-  await ratingsExifTool().write(
-    file,
-    {},
-    {
-      // Minor problems, such as a maker note ExifTool would rather not touch, are no reason
-      // to leave the rating unwritten.
-      ignoreMinorErrors: true,
-      writeArgs: [
-        `-XMP-xmp:Rating=${rating ?? ''}`,
-        '-EXIF:Rating=',
-        '-EXIF:RatingPercent=',
-        '-XMP-microsoft:RatingPercent=',
-        '-overwrite_original_in_place',
-      ],
-    },
-  );
+function ratingTags(rating: Rating | null): WriteTags {
+  return {
+    'EXIF:Rating': null,
+    'EXIF:RatingPercent': null,
+    'XMP-microsoft:RatingPercent': null,
+    'XMP-xmp:Rating': rating,
+  } as WriteTags;
+}
+
+/**
+ * Writes `rating` into the photo `file` with ExifTool, as `xmp:Rating`, or with `null` removes it,
+ * by writing the photo anew and putting the new file in its place. It is only for a copy of a
+ * photo, made to be swapped in for the photo once this resolves: the copy is flushed to disk and
+ * its rating read back, so it is whole before it takes the photo's place. ExifTool gives new XMP
+ * room for later edits, so the next rating of a JPEG is written in place.
+ */
+export async function rewritePhotoWithRating(file: string, rating: Rating | null): Promise<void> {
+  await ratingsExifTool().write(file, ratingTags(rating), {
+    // Minor problems, such as a maker note ExifTool would rather not touch, are no reason
+    // to leave the rating unwritten.
+    ignoreMinorErrors: true,
+    writeArgs: ['-overwrite_original'],
+  });
+  await flushToDisk(file);
+  const written = await readXmpOfPhoto(file);
+  if ((written.rating ?? null) !== rating) {
+    throw new Error('The photo’s rating didn’t read back as it was written.');
+  }
+}
+
+/** Waits until the disk holds everything written to `file`. */
+async function flushToDisk(file: string) {
+  // Windows flushes only a file open for writing.
+  const handle = await open(file, 'r+');
+  try {
+    await handle.sync();
+  } finally {
+    await handle.close();
+  }
 }

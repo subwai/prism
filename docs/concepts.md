@@ -44,6 +44,15 @@ code itself.
   file came from so Undo and Put Back work reliably. Once a library gets an ID file, the share
   connection moves its older batches from the share's top into the library, once and safely.
 
+- **In-place write and swap-in:** The two ways Prism writes a rating into a photo or video
+  without ever risking a half-written file. An _in-place_ write changes only a few bytes inside
+  the file, keeping its length, so a write that stops partway can't cut it short; a JPEG's rating
+  goes into the spare whitespace its XMP metadata keeps for edits. Where that can't be done, the
+  file is written anew under a hidden name beside it, flushed to disk and checked, then _swapped
+  in_: it takes the old file's creation date and extended attributes (where Finder keeps its
+  tags), the old file is moved aside, the new one moved to its name, and only then is the old one
+  deleted, so no move ever lands on top of another file.
+
 ## The window and Electron
 
 - **Main process, preload, renderer, and utility process:** Electron splits the app into separate

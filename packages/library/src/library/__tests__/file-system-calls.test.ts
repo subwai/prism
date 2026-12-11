@@ -158,13 +158,35 @@ test('opening a folder reads it once, looking at each entry once', async () => {
   expect(calls).toEqual({ lstat: 1, readdir: 1, realpath: 1, stat: PHOTOS_PER_FOLDER });
 });
 
-test('rating a photo looks at it before and after its file is rewritten', async () => {
+test('rating a photo with no XMP copies it once, and swaps the copy in', async () => {
   const library = launch(root, catalog, 60_000);
   const cache = thumbnailCache(path.join(cacheFolder, 'rating'));
   onTestFinished(() => closeThumbnailCache(cache));
   const [photo = ''] = photosIn(1);
   const calls = await callsOf(root, () => rateEntry({ cache, entryId: photo, library, stars: 3 }));
-  expect(calls).toEqual({ lstat: 2, open: 1, realpath: 3, stat: 2 });
+  // Opened to try in place, copied, the copy flushed and its time checked, the photo checked
+  // unchanged, the old one deleted once the copy has its name (the moves go through
+  // `@prism/fs-native`, outside Node's `fs`), and the copy's name cleared in case it was left.
+  // ExifTool's reads and writes are its own, outside Node's `fs`.
+  expect(calls).toEqual({
+    copyFile: 1,
+    lstat: 4,
+    open: 3,
+    realpath: 3,
+    rm: 1,
+    stat: 4,
+    unlink: 1,
+  });
+});
+
+test('rating a photo again writes it in place, looking at it before and after', async () => {
+  const library = launch(root, catalog, 60_000);
+  const cache = thumbnailCache(path.join(cacheFolder, 'rating'));
+  const [, photo = ''] = photosIn(1);
+  // The first rating gives it XMP with room for the next.
+  await rateEntry({ cache, entryId: photo, library, stars: 3 });
+  const calls = await callsOf(root, () => rateEntry({ cache, entryId: photo, library, stars: 5 }));
+  expect(calls).toEqual({ lstat: 2, open: 2, realpath: 3, stat: 2 });
 });
 
 test('renaming moves through the native addon without pre-checking, and lists it after', async () => {

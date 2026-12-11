@@ -1,6 +1,6 @@
 import { closeExifTool } from '#exiftool';
 import { groupFileInfo, nameInWords, readFileInfo, valueInWords } from '#file-info';
-import { writeRating } from '#ratings';
+import { rewritePhotoWithRating } from '#ratings';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -76,7 +76,7 @@ test('values are written out to read', () => {
 
 test("a photo's info has what the file and its JPEG data say, and the rating in its XMP", async () => {
   const file = await copyOf('small.jpg');
-  await writeRating(file, 4);
+  await rewritePhotoWithRating(file, 4);
   const groups = await readFileInfo(file);
   const field = (group: string, name: string) =>
     groups.find((each) => each.name === group)?.fields.find((each) => each.name === name)?.value;

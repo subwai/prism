@@ -1,6 +1,8 @@
 //! macOS implementations: non-replacing moves via `renamex_np(..., RENAME_EXCL)` with a safe
 //! fallback for volumes such as SMB, directory listing via `opendir` + `fstatat`, and volume
-//! identity via `getattrlist(ATTR_VOL_UUID)` (falling back to `statfs.f_fsid` / `st_dev`).
+//! identity via `getattrlist(ATTR_VOL_UUID)` (falling back to `statfs.f_fsid` / `st_dev`), and
+//! copying a file's creation time and extended attributes via `copyfile(COPYFILE_XATTR)` and
+//! `setattrlist(ATTR_CMN_CRTIME)`.
 
 use crate::unix;
 use crate::{DirectoryEntry, FsError, VolumeIdentity};
@@ -8,6 +10,7 @@ use std::ffi::c_char;
 use std::fs;
 use std::io;
 use std::mem::{MaybeUninit, size_of};
+use std::os::macos::fs::FileTimesExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
@@ -36,6 +39,36 @@ pub fn move_without_replacing(source: &Path, target: &Path) -> Result<(), FsErro
     return unix::move_without_replacing_fallback(source, target, &src, &dst);
   }
   Err(unix::error_from_io(err))
+}
+
+/// Gives `target` the creation time and extended attributes of `source`. Extended attributes are
+/// where macOS keeps Finder tags, comments and where a file was downloaded from; on an SMB share
+/// they are the file's named streams.
+pub fn copy_file_metadata(source: &Path, target: &Path) -> Result<(), FsError> {
+  let src = unix::path_to_cstring(source)?;
+  let dst = unix::path_to_cstring(target)?;
+  // The system's own copy of every extended attribute, as Finder makes it, resource fork too.
+  let rc = unsafe {
+    libc::copyfile(
+      src.as_ptr(),
+      dst.as_ptr(),
+      std::ptr::null_mut(),
+      libc::COPYFILE_XATTR,
+    )
+  };
+  if rc != 0 {
+    return Err(unix::error_from_io(io::Error::last_os_error()));
+  }
+  let created = fs::metadata(source)
+    .and_then(|meta| meta.created())
+    .map_err(unix::error_from_io)?;
+  // Rust's standard library sets it with `fsetattrlist` and `ATTR_CMN_CRTIME`, leaving the
+  // other times as they are.
+  fs::OpenOptions::new()
+    .write(true)
+    .open(target)
+    .and_then(|file| file.set_times(fs::FileTimes::new().set_created(created)))
+    .map_err(unix::error_from_io)
 }
 
 /// Lists direct children of `dir` with their kind, size, modified time, and inode.

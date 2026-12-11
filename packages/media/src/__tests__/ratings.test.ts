@@ -1,8 +1,8 @@
 import { readExif } from '#exif';
 import { closeExifTool, ratingsExifTool } from '#exiftool';
-import { ratingFrom, writeRating } from '#ratings';
+import { ratingFrom, readXmpOfPhoto, rewritePhotoWithRating, writeRating } from '#ratings';
 import { TagsError, writeFileTags } from '@prism/file-tags';
-import { copyFile, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -39,19 +39,89 @@ test('ratings are whole numbers of stars from one to five', () => {
   ]);
 });
 
+/** The rating ExifTool reads from the photo's XMP. */
+async function ratingExifToolReads(file: string) {
+  return (await readXmpOfPhoto(file)).rating;
+}
+
+/** Both readers' ratings of the photo: its details' rating, and ExifTool's. */
+async function ratingsRead(file: string) {
+  return { details: (await readExif(file)).rating, exifTool: await ratingExifToolReads(file) };
+}
+
+/** A packet as Lightroom writes one, its rating an attribute, with room for edits. */
+const LIGHTROOM_PACKET = `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmp:Rating="2"
+    xmlns:MicrosoftPhoto="http://ns.microsoft.com/photo/1.0" MicrosoftPhoto:Rating="25"/>
+ </rdf:RDF>
+</x:xmpmeta>
+${' '.repeat(200)}
+<?xpacket end="w"?>`;
+
 test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
-  'a rating written into a %s photo is read back with its details, and taken away again',
+  'a %s photo with no XMP to rate in place is left as it is, and rated in a new file instead',
   async (format) => {
     const file = await photo(`photo.${format}`);
-    const before = await stat(file);
-    await writeRating(file, 4);
-    expect((await readExif(file)).rating).toBe(4);
-    // Rewritten in place, so it keeps its place on disk.
-    expect((await stat(file)).ino).toBe(before.ino);
-    await writeRating(file, null);
-    expect((await readExif(file)).rating).toBeUndefined();
+    const before = await readFile(file);
+    await expect(writeRating(file, 4)).resolves.toMatchObject({ kind: 'needs-new-file' });
+    expect((await readFile(file)).equals(before)).toBe(true);
+    await rewritePhotoWithRating(file, 4);
+    await expect(ratingsRead(file)).resolves.toEqual({ details: 4, exifTool: 4 });
+    await rewritePhotoWithRating(file, null);
+    await expect(ratingsRead(file)).resolves.toEqual({ details: undefined, exifTool: undefined });
   },
 );
+
+test('a JPEG rated once is rated in place after, as both readers read it', async () => {
+  const file = await photo('photo.jpeg');
+  // ExifTool leaves room in the XMP it writes, as most apps do.
+  await rewritePhotoWithRating(file, 3);
+  const { ino, size } = await stat(file);
+  for (const rating of [5, null, 1] as const) {
+    await expect(writeRating(file, rating)).resolves.toEqual({ kind: 'written' });
+    await expect(ratingsRead(file)).resolves.toEqual({
+      details: rating ?? undefined,
+      exifTool: rating ?? undefined,
+    });
+  }
+  // Written where it is, at its length.
+  expect(await stat(file)).toMatchObject({ ino, size });
+});
+
+test('a JPEG Lightroom rated is rated in place, without the site’s mark', async () => {
+  const file = await photo('photo.jpeg');
+  const packet = path.join(path.dirname(file), 'packet.xmp');
+  await writeFile(packet, LIGHTROOM_PACKET);
+  await ratingsExifTool().write(
+    file,
+    {},
+    { writeArgs: [`-XMP<=${packet}`, '-overwrite_original'] },
+  );
+  const { size } = await stat(file);
+  await expect(writeRating(file, 4)).resolves.toEqual({ kind: 'written' });
+  await expect(ratingsRead(file)).resolves.toEqual({ details: 4, exifTool: 4 });
+  const percent = await ratingsExifTool().readRaw(file, {
+    readArgs: ['-XMP-microsoft:RatingPercent'],
+  });
+  expect(percent).not.toHaveProperty('RatingPercent');
+  expect((await stat(file)).size).toBe(size);
+});
+
+test('a JPEG Windows rated in EXIF is rated in a new file, which takes the EXIF rating out', async () => {
+  const file = await photo('photo.jpeg');
+  await ratingsExifTool().write(
+    file,
+    {},
+    { writeArgs: ['-EXIF:Rating=2', '-XMP-xmp:Rating=2', '-overwrite_original'] },
+  );
+  await expect(writeRating(file, 5)).resolves.toMatchObject({ kind: 'needs-new-file' });
+  await rewritePhotoWithRating(file, 5);
+  await expect(ratingsRead(file)).resolves.toEqual({ details: 5, exifTool: 5 });
+  const exif = await ratingsExifTool().readRaw(file, { readArgs: ['-EXIF:Rating'] });
+  expect(exif).not.toHaveProperty('Rating');
+});
 
 test.each([
   ['MP4', 'clip.mp4', require.resolve('@prism/test-media/clip.mp4')],
