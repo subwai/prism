@@ -20,11 +20,15 @@ export {
   readFolderNative,
   type ReadFolderOptions,
 } from '#disk/read-folder';
+export { ApplyJournal, type JournalOpening } from '#disk/safe-write/journal/apply-journal';
+export { openJournalForLibrary } from '#disk/safe-write/journal/journal-for-library';
+export type { RecoveryOutcome } from '#disk/safe-write/recovery';
 export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';
 export { ShareOfflineError } from '#disk/share/share-offline-error';
 export { type PathChanges, watchFolder } from '#disk/watcher';
 export { rateEntry } from '#edits/rating';
+export { recoverUnfinishedWrites } from '#edits/unfinished-writes';
 export { renameEntry } from '#edits/rename';
 export type { IndexRun } from '#indexer/index-run';
 export type { Indexer } from '#indexer/indexer';

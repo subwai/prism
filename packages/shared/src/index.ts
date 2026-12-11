@@ -80,6 +80,7 @@ export { OneAfterAnother } from '#mechanisms/one-after-another';
 export { OneAfterAnotherPerKey } from '#mechanisms/one-after-another-per-key';
 export { runAFewAtATime } from '#mechanisms/run-a-few-at-a-time';
 export { RisingCount } from '#mechanisms/rising-count';
+export { SteadyPace } from '#mechanisms/steady-pace';
 export type {
   Activity,
   ForgetProgress,

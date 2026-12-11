@@ -1,9 +1,16 @@
+import { statExactly } from '#disk/exact-stats';
 import { refusalMessages } from '#disk/refusal-messages';
-import { swapInNewFile, swapPathBeside } from '#disk/swap-in-file';
-import { rewritePhotoWithRating, writeRating } from '@prism/media';
+import type { SafeWriter, WriteResult } from '#disk/safe-write/safe-writer';
+import {
+  type FileStats,
+  mediaKind,
+  planPhotoRating,
+  rewritePhotoWithRating,
+  writeVideoRating,
+} from '@prism/media';
 import { debug, errorMessage, type Rating } from '@prism/shared';
-import { constants, type Stats } from 'node:fs';
-import { copyFile, rm, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 
 const FAILURE_MESSAGES = refusalMessages('change');
 
@@ -11,41 +18,93 @@ const log = debug('worker:ratings');
 
 /** The photo or video file's size and times, from just before and just after its rating was written. */
 export interface RatingRewrite {
-  before: Stats;
-  after: Stats;
+  before: FileStats;
+  after: FileStats;
+}
+
+/** What rating one file needs: the file, the stars, and the library's writer. */
+interface RatingInFile {
+  file: string;
+  stars: Rating | null;
+  writer: SafeWriter;
 }
 
 /**
- * Writes `stars` into a new copy of the photo at `file`, which `before` describes, and swaps the
- * copy in for it. For a photo whose rating can't be written in place: the photo itself is never
- * written, so a write that stops partway can't damage it.
+ * Throws, in words, for a write that didn't leave the rating in the photo; `writeRatingOrExplain`
+ * puts "It could not be rated:" before them.
  */
-async function rateThroughNewFile(file: string, stars: Rating | null, before: Stats) {
-  const copy = swapPathBeside(file, 'new');
-  await copyFile(file, copy, constants.COPYFILE_EXCL);
-  try {
-    await rewritePhotoWithRating(copy, stars);
-    const swap = await swapInNewFile(file, copy, before);
-    if (swap.kind === 'swapped-old-left') {
-      // The rating is in the photo; only the old copy is left, hidden, beside it.
-      log('rated %s, but left its old file at %s: %s', file, swap.oldFile, String(swap.error));
+function requireWritten(file: string, result: WriteResult) {
+  switch (result.kind) {
+    case 'written':
+    case 'swapped': {
+      return;
     }
-  } finally {
-    // Gone once swapped in; otherwise not needed.
-    await rm(copy, { force: true });
+    case 'swapped-aside-left': {
+      // The rating is in the photo; the next recovery tries again to delete the original.
+      log(
+        'rated %s, but left its original at %s: %s',
+        file,
+        result.asideFile,
+        String(result.error),
+      );
+      return;
+    }
+    case 'file-changed': {
+      throw new Error(`${result.reason} Try again.`);
+    }
+    case 'busy': {
+      throw new Error('Another app is writing it. Try again in a moment.');
+    }
+    case 'low-on-space': {
+      throw new Error('Its disk is too full. Free up some space and try again.');
+    }
+    case 'needs-new-file': {
+      throw new Error(result.reason);
+    }
+    default: {
+      // Never reached: TypeScript stops the build here if a kind is added without its own case.
+      result satisfies never;
+    }
   }
 }
 
 /**
- * Writes `stars` into the photo or video at `file`, in place where it can, else through a new
- * copy swapped in, saying why in words if the system refuses.
+ * Writes `stars` into the photo at `file`, which `before` describes, through the library's safe
+ * writer: in place where its XMP has room, else in a new copy swapped in for it.
  */
-async function writeRatingOrExplain(file: string, stars: Rating | null, before: Stats) {
+async function ratePhoto({ file, stars, writer }: RatingInFile, before: FileStats) {
+  const expected = { mtimeMs: before.mtimeMs, size: before.size };
+  const inPlace = await writer.changeInPlace({
+    expected,
+    file,
+    planChanges: ({ file: opened, size }) =>
+      planPhotoRating({ file: opened, name: file, rating: stars, size }),
+  });
+  if (inPlace.kind !== 'needs-new-file') {
+    requireWritten(file, inPlace);
+    return;
+  }
+  const swap = await writer.swapInNewFile({
+    expected,
+    file,
+    writeNewFile: async (newFile) => {
+      await copyFile(file, newFile, constants.COPYFILE_EXCL);
+      await rewritePhotoWithRating(newFile, stars);
+    },
+  });
+  requireWritten(file, swap);
+}
+
+/**
+ * Writes `stars` into the photo or video, saying why in words if the system refuses. A video's
+ * tags are written by `@prism/media` straight into the file, at their own length or at its end,
+ * outside the safe writer for now.
+ */
+async function writeRatingOrExplain(rating: RatingInFile, before: FileStats) {
   try {
-    const written = await writeRating(file, stars);
-    if (written.kind === 'needs-new-file') {
-      await rateThroughNewFile(file, stars, before);
-    }
+    await (mediaKind(rating.file) === 'video'
+      ? writeVideoRating(rating.file, rating.stars)
+      : ratePhoto(rating, before));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? '';
     throw new Error(FAILURE_MESSAGES[code] ?? `It could not be rated: ${errorMessage(error)}`, {
@@ -55,15 +114,12 @@ async function writeRatingOrExplain(file: string, stars: Rating | null, before: 
 }
 
 /**
- * Writes `stars` into the photo or video at `file`, or with `null` takes its rating out. Returns the file
- * as it was before and after, which name its thumbnail before and after the rewrite.
+ * Writes `stars` into the photo or video at `file`, or with `null` takes its rating out. Returns
+ * the file as it was before and after, which name its thumbnail before and after the rewrite.
  */
-export async function writeRatingIntoFile(
-  file: string,
-  stars: Rating | null,
-): Promise<RatingRewrite> {
-  const before = await stat(file);
-  await writeRatingOrExplain(file, stars, before);
-  const after = await stat(file);
+export async function writeRatingIntoFile(rating: RatingInFile): Promise<RatingRewrite> {
+  const before = await statExactly(rating.file);
+  await writeRatingOrExplain(rating, before);
+  const after = await statExactly(rating.file);
   return { after, before };
 }

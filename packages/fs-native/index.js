@@ -68,3 +68,76 @@ export async function volumeIdentity(dir) {
   }
   return result.identity;
 }
+
+export async function readFileId(file) {
+  if (!addon) {
+    return unbuilt();
+  }
+  const result = await addon.readFileId(file);
+  if (result.error) {
+    throw systemError(result.error);
+  }
+  return result.fileId;
+}
+
+/** Thrown when a file can't be opened under the write lock because someone else is writing it. */
+export class FileInUseError extends Error {
+  code = 'EBUSY';
+
+  constructor(message) {
+    super(message);
+    this.name = 'FileInUseError';
+  }
+}
+
+/** Resolves with what the addon's call on a locked file gave, or throws its failure. */
+async function outcomeOf(call) {
+  const outcome = await call;
+  if (outcome.error) {
+    throw systemError(outcome.error);
+  }
+  return outcome;
+}
+
+/**
+ * The JavaScript face of the addon's `LockedFile`, which turns its failures into thrown errors
+ * and reads and writes as Node's `FileHandle` does, so code written for one takes the other.
+ */
+function lockedFileFrom(file) {
+  return {
+    close: async () => {
+      await outcomeOf(file.close());
+    },
+    read: async (buffer, offset, length, position) => {
+      const { bytes } = await outcomeOf(file.read(position, length));
+      bytes.copy(buffer, offset);
+      return { buffer, bytesRead: bytes.length };
+    },
+    setModifiedTime: async (mtimeMs) => {
+      await outcomeOf(file.setModifiedTime(mtimeMs));
+    },
+    stat: async () => (await outcomeOf(file.stat())).stats,
+    sync: async () => {
+      await outcomeOf(file.flushToDisk());
+    },
+    write: async (buffer, offset, length, position) => {
+      const bytes = Buffer.from(buffer.buffer, buffer.byteOffset + offset, length);
+      await outcomeOf(file.write(position, bytes));
+      return { buffer, bytesWritten: length };
+    },
+  };
+}
+
+export async function openWithWriteLock(file) {
+  if (!addon) {
+    return unbuilt();
+  }
+  const result = await addon.openWithWriteLock(file);
+  if (result.error?.code === 'EBUSY') {
+    throw new FileInUseError(result.error.message);
+  }
+  if (result.error) {
+    throw systemError(result.error);
+  }
+  return lockedFileFrom(result.file);
+}

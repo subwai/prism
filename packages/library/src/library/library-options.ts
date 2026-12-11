@@ -1,7 +1,9 @@
 import type { ExpectedLibraryIdentity } from '#disk/library-identity';
 import type { DirectoryReaderOption } from '#disk/read-folder';
-import type { Share } from '#disk/share/share';
-import type { Catalog, CatalogFiles } from '@prism/catalog';
+import { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
+import { SafeWriter } from '#disk/safe-write/safe-writer';
+import { createShareCheck, Share } from '#disk/share/share';
+import { Catalog, type CatalogFiles } from '@prism/catalog';
 
 /** Makes the catalog a library's folder keeps, in `files`. */
 type CatalogFactory = (files: CatalogFiles, root: string) => Catalog;
@@ -28,6 +30,12 @@ export interface LibraryOptions {
    * custom folder reader function.
    */
   directoryReader?: DirectoryReaderOption;
+  /**
+   * Opens the journal where writes into originals are recorded before they start, on a disk other
+   * than the library's; see `SafeWriterOptions.openJournal`. Whoever opens it closes it. One for
+   * this session only, in memory, by default, as tests keep it.
+   */
+  openApplyJournal?: () => Promise<ApplyJournal>;
 }
 
 /** Resolved options with defaults filled in, passed to `PhotoLibrary`'s constructor. */
@@ -38,7 +46,34 @@ export interface ResolvedLibraryOptions {
   now: () => number;
   share: Share;
   verifyIdentityBeforeRead: boolean;
+  /** Writes into the library's originals, recording each write in its journal first. */
+  writer: SafeWriter;
 }
 
 /** Files kept for this session only, as tests keep them. */
-export const IN_MEMORY: CatalogFiles = { index: ':memory:', ratings: ':memory:' };
+const IN_MEMORY: CatalogFiles = { index: ':memory:', ratings: ':memory:' };
+
+/** A journal kept in memory, for a library opened without one. */
+function openJournalInMemory(): Promise<ApplyJournal> {
+  const opening = ApplyJournal.open(':memory:');
+  if (opening.kind !== 'opened') {
+    throw new Error('A journal in memory is never in use elsewhere.');
+  }
+  return Promise.resolve(opening.journal);
+}
+
+/** `options` for the folder at `root`, with the app's defaults for those left out. */
+export function resolveLibraryOptions(
+  root: string,
+  options: LibraryOptions,
+): ResolvedLibraryOptions {
+  return {
+    connect: options.connect ?? Catalog.inProcess,
+    directoryReader: options.directoryReader ?? 'node',
+    files: options.files ?? IN_MEMORY,
+    now: options.now ?? Date.now,
+    share: options.share ?? new Share(createShareCheck(root, { identity: options.identityCheck })),
+    verifyIdentityBeforeRead: options.identityCheck !== undefined,
+    writer: new SafeWriter({ openJournal: options.openApplyJournal ?? openJournalInMemory, root }),
+  };
+}

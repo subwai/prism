@@ -9,13 +9,15 @@
 //!   `FindFirstStreamW`, onto a new file that replaces it.
 //! - Volume identity via `GetFileInformationByHandleEx(FileIdInfo)` (128-bit ReFS/NTFS file ID and
 //!   64-bit volume serial), falling back to `GetFileInformationByHandle`.
+//! - The narrow write lock: opening one file to write with `FILE_SHARE_READ` only.
 
 use crate::{DirectoryEntry, EntryKind, FsError, VolumeIdentity};
 use std::fs;
 use std::io;
 use std::mem::{offset_of, size_of};
 use std::os::windows::ffi::OsStrExt;
-use std::os::windows::fs::FileTimesExt;
+use std::os::windows::fs::{FileTimesExt, OpenOptionsExt};
+use std::os::windows::io::AsRawHandle;
 use std::path::Path;
 use windows::Win32::Foundation::{
   CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_BAD_NET_NAME, ERROR_BAD_NET_RESP,
@@ -113,7 +115,7 @@ fn error_from_last_os_error() -> FsError {
   error_from_win32(last_win32_error())
 }
 
-fn error_from_io(error: io::Error) -> FsError {
+pub(crate) fn error_from_io(error: io::Error) -> FsError {
   match error.raw_os_error() {
     Some(code) if code >= 0 => error_from_win32(code as u32),
     _ => FsError::new("UNKNOWN", error.to_string()),
@@ -734,13 +736,10 @@ pub fn list_directory(dir: &Path) -> Result<Vec<DirectoryEntry>, FsError> {
   list_with_find_first_ex(dir)
 }
 
-/// Reads the volume serial number and folder file ID of `dir`.
-///
-/// Prefers `GetFileInformationByHandleEx(FileIdInfo)` for the full 64-bit volume serial number
-/// and 128-bit ReFS/NTFS file ID, falling back to `GetFileInformationByHandle` on volumes that
-/// do not support `FileIdInfo`.
-pub fn volume_identity(dir: &Path) -> Result<VolumeIdentity, FsError> {
-  let wide = HSTRING::from(dir.as_os_str());
+/// Opens `path` only to read its attributes, sharing it fully, so the open never collides with
+/// anyone else's, including a write under `open_with_write_lock`.
+fn open_for_attributes(path: &Path) -> Result<OwnedHandle, FsError> {
+  let wide = HSTRING::from(path.as_os_str());
   let handle = unsafe {
     CreateFileW(
       &wide,
@@ -753,12 +752,17 @@ pub fn volume_identity(dir: &Path) -> Result<VolumeIdentity, FsError> {
     )
   }
   .map_err(|_| error_from_last_os_error())?;
-  let handle = OwnedHandle(handle);
+  Ok(OwnedHandle(handle))
+}
 
+/// Reads the volume serial and file ID of the open `handle`, trying the 128-bit
+/// `GetFileInformationByHandleEx(FileIdInfo)` that ReFS needs first, then the 64-bit
+/// `GetFileInformationByHandle`.
+fn identity_of_handle(handle: HANDLE) -> Result<VolumeIdentity, FsError> {
   let mut id_info = FILE_ID_INFO::default();
   let extd_ok = unsafe {
     GetFileInformationByHandleEx(
-      handle.0,
+      handle,
       FileIdInfo,
       (&mut id_info as *mut FILE_ID_INFO).cast(),
       size_of::<FILE_ID_INFO>() as u32,
@@ -775,13 +779,48 @@ pub fn volume_identity(dir: &Path) -> Result<VolumeIdentity, FsError> {
   }
 
   let mut basic_info = BY_HANDLE_FILE_INFORMATION::default();
-  unsafe { GetFileInformationByHandle(handle.0, &mut basic_info) }
+  unsafe { GetFileInformationByHandle(handle, &mut basic_info) }
     .map_err(|_| error_from_last_os_error())?;
   let file_id = (u64::from(basic_info.nFileIndexHigh) << 32) | u64::from(basic_info.nFileIndexLow);
   Ok(VolumeIdentity {
     volume_id: format!("{:08x}", basic_info.dwVolumeSerialNumber),
     root_file_id: file_id.to_string(),
   })
+}
+
+/// Reads the volume serial number and folder file ID of `dir`.
+pub fn volume_identity(dir: &Path) -> Result<VolumeIdentity, FsError> {
+  let handle = open_for_attributes(dir)?;
+  identity_of_handle(handle.0)
+}
+
+/// Opens `path` to read and write while others may only read it: the narrow write lock.
+///
+/// Sharing only `FILE_SHARE_READ` makes Windows refuse any other open that writes or deletes the
+/// file while this one is open, with a sharing violation (`EBUSY`), and refuse this open if
+/// someone already has the file open to write. Before it answers, Windows breaks the oplock or
+/// lease an SMB client such as a Mac holds on the file, which makes that client send the writes
+/// it still holds in its cache first. The lock lasts only as long as the handle is open, which is
+/// one write of about 10 ms.
+pub fn open_with_write_lock(path: &Path) -> Result<fs::File, FsError> {
+  fs::OpenOptions::new()
+    .read(true)
+    .write(true)
+    .share_mode(FILE_SHARE_READ.0)
+    .open(path)
+    .map_err(error_from_io)
+}
+
+/// The file ID of the open `file`, as an exact decimal string, read the same way as
+/// `volume_identity`'s so the two always match.
+pub fn file_id_of_open_file(file: &fs::File) -> Result<String, FsError> {
+  Ok(identity_of_handle(HANDLE(file.as_raw_handle()))?.root_file_id)
+}
+
+/// The file ID of the file at `path`, as an exact decimal string.
+pub fn file_id(path: &Path) -> Result<String, FsError> {
+  let handle = open_for_attributes(path)?;
+  Ok(identity_of_handle(handle.0)?.root_file_id)
 }
 
 #[cfg(test)]

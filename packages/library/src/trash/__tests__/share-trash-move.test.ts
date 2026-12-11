@@ -1,4 +1,5 @@
 import { Share, type ShareState } from '#disk/share/share';
+import type * as batchManifest from '#disk/trash/batch-manifest';
 import type * as prismTrash from '#disk/trash/prism-trash';
 import { listBatches, shareTopTrashOf } from '#disk/trash/prism-trash';
 import { PrismTrashBatch } from '#disk/trash/prism-trash-batch';
@@ -11,11 +12,17 @@ import { LIBRARY_ID_FILE } from '@prism/media';
 import { lstat, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 vi.mock('@prism/fs-native', async (original) => {
   const actual = await original<typeof fsNative>();
   return { ...actual, moveWithoutReplacing: vi.fn(actual.moveWithoutReplacing) };
+});
+// These tests check where batches go, not that a manifest outlives a power cut, so a save doesn't
+// wait for the disk itself: on a busy Windows runner each such wait took about half a second.
+vi.mock('#disk/trash/batch-manifest', async (original) => {
+  const actual = await original<typeof batchManifest>();
+  return { ...actual, saveManifestToDisk: actual.saveManifest };
 });
 vi.mock('#disk/share/folder-location', () => ({
   folderLocation: vi.fn(() => 'network'),
@@ -25,6 +32,11 @@ vi.mock('#disk/trash/prism-trash', async (original) => ({
   ...(await original<typeof prismTrash>()),
   shareTopTrashOf: vi.fn(),
 }));
+
+// A test that fails before its moves were made would leave its stand-ins to the next test.
+afterEach(() => {
+  vi.mocked(fsNative.moveWithoutReplacing).mockReset();
+});
 
 function exists(file: string) {
   return lstat(file).then(
@@ -72,6 +84,23 @@ async function libraryWithShareTrash({ hasIdFile }: { hasIdFile: boolean }) {
   return { library, root, shareTrash: path.join(top, '.prism-trash'), state };
 }
 
+/**
+ * Resolves once `library`'s scheduler holds its one folder job back because the share is offline.
+ * It hears of it from the scheduler, however long the disk takes, rather than looking again for a
+ * while and giving up.
+ */
+function jobHeldWhileOffline({ scheduler }: PhotoLibrary) {
+  return new Promise<void>((resolve) => {
+    const stop = scheduler.onChange(() => {
+      const { running, waiting } = scheduler.jobCounts().folder;
+      if (scheduler.isPaused('offline') && running === 0 && waiting === 1) {
+        stop();
+        resolve();
+      }
+    });
+  });
+}
+
 test('with no library ID file, the share’s Trash stays where it is', async () => {
   const { library, root, shareTrash } = await libraryWithShareTrash({ hasIdFile: false });
   const before = await filesIn(shareTrash);
@@ -95,8 +124,10 @@ test('an offline share pauses the move, which goes on once it is back, losing no
     Promise.reject(Object.assign(new Error('The host is down.'), { code: 'EHOSTDOWN' })),
   );
 
+  const held = jobHeldWhileOffline(library);
   const move = moveShareTrashIntoLibrary(library);
-  await vi.waitUntil(() => library.scheduler.isPaused('offline'));
+  // A move that ends instead of waiting for the share fails the test at once, with its reason.
+  await Promise.race([held, move]);
   expect(library.scheduler.jobCounts().folder).toEqual({ running: 0, waiting: 1 });
   state.now = 'online';
   await library.share.check();

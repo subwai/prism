@@ -1,7 +1,7 @@
 //! Native file-system calls that Node's `node:fs` cannot perform safely or quickly across
 //! platforms: non-replacing moves, fast single-call directory listings with exact file IDs,
-//! volume-plus-root identity lookups, and copying a file's creation time and extended attributes
-//! onto a new file that replaces it.
+//! volume-plus-root identity lookups, copying a file's creation time and extended attributes
+//! onto a new file that replaces it, and the narrow write lock (`write_lock.rs`).
 //!
 //! Each call runs on libuv's thread pool so slow disks or network shares never stall the worker's
 //! JavaScript event loop.
@@ -13,6 +13,7 @@ use std::path::PathBuf;
 
 #[cfg(unix)]
 mod unix;
+mod write_lock;
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -31,7 +32,7 @@ use windows as system;
 /// standard `Error` carrying the POSIX/Node errno `code` (such as `EEXIST`, `ENOENT`, or
 /// `ENOTDIR`).
 #[derive(Debug)]
-pub(crate) struct FsError {
+pub struct FsError {
   pub code: &'static str,
   pub message: String,
 }
@@ -243,6 +244,41 @@ impl Task for ListingDirectory {
   }
 }
 
+/// Result payload returned by `read_file_id` across the native boundary.
+#[napi(object)]
+pub struct FileIdResult {
+  /// Exact unsigned decimal file ID on success.
+  pub file_id: Option<String>,
+  /// Structured errno failure when the path could not be queried.
+  pub error: Option<FsFailure>,
+}
+
+pub struct ReadingFileId {
+  path: PathBuf,
+}
+
+impl Task for ReadingFileId {
+  type Output = FileIdResult;
+  type JsValue = FileIdResult;
+
+  fn compute(&mut self) -> Result<FileIdResult> {
+    Ok(match system::file_id(&self.path) {
+      Ok(file_id) => FileIdResult {
+        file_id: Some(file_id),
+        error: None,
+      },
+      Err(error) => FileIdResult {
+        file_id: None,
+        error: Some(error.into()),
+      },
+    })
+  }
+
+  fn resolve(&mut self, _env: Env, output: FileIdResult) -> Result<FileIdResult> {
+    Ok(output)
+  }
+}
+
 pub struct ReadingVolumeIdentity {
   dir: PathBuf,
 }
@@ -300,4 +336,10 @@ pub fn list_directory(dir: String) -> AsyncTask<ListingDirectory> {
 #[napi]
 pub fn volume_identity(dir: String) -> AsyncTask<ReadingVolumeIdentity> {
   AsyncTask::new(ReadingVolumeIdentity { dir: dir.into() })
+}
+
+/// Reads the exact file ID of the file or folder at `path`, without following a symbolic link.
+#[napi]
+pub fn read_file_id(path: String) -> AsyncTask<ReadingFileId> {
+  AsyncTask::new(ReadingFileId { path: path.into() })
 }

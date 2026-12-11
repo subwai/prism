@@ -1,8 +1,9 @@
+import { restoredName } from '#disk/put-at-free-path';
 import { entryId } from '#library/__tests__/entry-id';
 import { PhotoLibrary } from '#library/library';
 import { deleteForGood, SYSTEM_TRASH } from '#trash/destination';
 import { runTrashPlan } from '#trash/run';
-import { restoredName, undoTrashRun } from '#trash/undo';
+import { undoTrashRun } from '#trash/undo';
 import type { TrashPlan } from '@prism/shared';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

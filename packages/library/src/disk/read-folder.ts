@@ -1,10 +1,17 @@
+import { lstatExactly, statExactly } from '#disk/exact-stats';
 import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import type { FolderTimes } from '@prism/catalog';
 import { type DirectoryEntry, listDirectory } from '@prism/fs-native';
-import { INDEX_CONCURRENCY, inodeOf, isIgnored, listable, mediaKind } from '@prism/media';
+import {
+  type FileStats,
+  INDEX_CONCURRENCY,
+  inodeOf,
+  isIgnored,
+  listable,
+  mediaKind,
+} from '@prism/media';
 import { errorMessage, type PhotoEntry, type PhotoMetadata, type ReadError } from '@prism/shared';
-import type { Stats } from 'node:fs';
-import { lstat, readdir, stat } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import pLimit from 'p-limit';
 
@@ -73,7 +80,7 @@ export function entryKindOf(
 }
 
 /** A file's size and times, as the catalog keeps them. */
-export function metadataOf(info: Stats): PhotoMetadata {
+export function metadataOf(info: FileStats): PhotoMetadata {
   return {
     accessedMs: info.atimeMs,
     createdMs: info.birthtimeMs,
@@ -118,7 +125,7 @@ function nativeMetadataOf(entry: DirectoryEntry): PhotoMetadata {
  * own.
  */
 async function readFolderTimesAt(directory: string): Promise<FolderTimes> {
-  const info = await fileCalls(() => lstat(directory));
+  const info = await fileCalls(() => lstatExactly(directory));
   return { changedMs: info.ctimeMs, inode: inodeOf(info), modifiedMs: info.mtimeMs };
 }
 
@@ -153,7 +160,7 @@ export async function* readFolder(
   for (let start = 0; start < contents.length; start += STAT_BATCH) {
     const chunk = contents.slice(start, start + STAT_BATCH);
     const infos = await Promise.allSettled(
-      chunk.map((dirent) => fileCalls(() => stat(path.join(directory, dirent.name)))),
+      chunk.map((dirent) => fileCalls(() => statExactly(path.join(directory, dirent.name)))),
     );
     for (const [offset, dirent] of chunk.entries()) {
       signal.throwIfAborted();

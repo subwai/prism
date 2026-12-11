@@ -11,10 +11,16 @@ export const EFFORT = 2;
 export const THUMBNAIL_EDGE = 384;
 const PIPELINE = 'webp-v4';
 
+/** What Node's `stat` says of a file, with its inode exactly where Node's number rounds it. */
+export interface FileStats extends Stats {
+  /** The file's inode, given when it is too large for `ino`, a JavaScript number, to hold. */
+  exactInode?: string;
+}
+
 /** A photo or video as it was when its thumbnail was asked for. */
 export interface ThumbnailSource {
   file: string;
-  info: Stats;
+  info: FileStats;
 }
 
 /** A photo or video as a read of its folder described it, which is enough to name its thumbnail. */
@@ -30,8 +36,8 @@ export interface ListedFile {
 /**
  * A file's inode as thumbnails' names and the catalog spell it: `'0'` where the disk reports none.
  */
-export function inodeOf(info: Pick<Stats, 'ino'>): string {
-  return String(info.ino);
+export function inodeOf(info: Pick<FileStats, 'exactInode' | 'ino'>): string {
+  return info.exactInode ?? String(info.ino);
 }
 
 /**

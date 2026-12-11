@@ -76,6 +76,8 @@ pub fn list_directory(dir: &Path) -> Result<Vec<DirectoryEntry>, FsError> {
   unix::list_directory(dir)
 }
 
+pub use unix::{file_id, file_id_of_open_file, open_with_write_lock};
+
 /// Output buffer layout returned by `getattrlist` when requesting `ATTR_CMN_RETURNED_ATTRS` and
 /// `ATTR_VOL_INFO | ATTR_VOL_UUID`. Every field is 4-byte or 1-byte aligned, so `#[repr(C)]` has
 /// no padding between fields.

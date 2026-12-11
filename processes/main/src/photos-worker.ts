@@ -10,7 +10,9 @@ import { Catalog, prepareIndex, prepareRatings } from '@prism/catalog';
 import {
   folderLocation,
   moveShareTrashIntoLibrary,
+  openJournalForLibrary,
   PhotoLibrary,
+  recoverUnfinishedWrites,
   watchFolder,
 } from '@prism/library';
 import { debug, serve, type WorkerEvent, type WorkerRequest } from '@prism/shared';
@@ -20,19 +22,22 @@ import path from 'node:path';
 const CACHE_ARGUMENT = 3;
 const INDEX_ARGUMENT = 4;
 const RATINGS_ARGUMENT = 5;
+const APPLY_JOURNALS_ARGUMENT = 6;
 const ROOT_ARGUMENT = 2;
 const port = process.parentPort;
 const root = process.argv[ROOT_ARGUMENT];
 const cacheDirectory = process.argv[CACHE_ARGUMENT];
 const indexFile = process.argv[INDEX_ARGUMENT];
 const ratingsFile = process.argv[RATINGS_ARGUMENT];
+const applyJournals = process.argv[APPLY_JOURNALS_ARGUMENT];
 const logViews = debug('worker:views');
 const logActivity = debug('worker:activity');
 const logTrash = debug('worker:trash');
+const logWrites = debug('worker:writes');
 
-if (!port || !root || !cacheDirectory || !indexFile || !ratingsFile) {
+if (!port || !root || !cacheDirectory || !indexFile || !ratingsFile || !applyJournals) {
   throw new Error(
-    'Launch the photo worker with a folder, cache directory, index file and ratings file.',
+    'Launch the photo worker with a folder, cache directory, index file, ratings file and apply journals folder.',
   );
 }
 
@@ -45,6 +50,8 @@ const index = prepareIndex(indexFile, () => {
 const library = PhotoLibrary.open(root, {
   connect: Catalog.threaded(path.join(import.meta.dirname, 'catalog-thread.js')),
   files: { index, ratings: prepareRatings(ratingsFile) },
+  // Closed as the worker's process ends, which lets the next worker for this library take it.
+  openApplyJournal: () => openJournalForLibrary({ folder: applyJournals, root }),
 });
 const views = new LibraryViews(library);
 const backend = new WorkerBackend({
@@ -171,6 +178,12 @@ watchFolder({
   signal: library.signal,
 });
 library.checkEveryFolder();
+// A rating that a crash or power cut stopped midway is finished or undone as the worker starts,
+// once the folder can be reached; while it is offline, the journal keeps it for the next start.
+recoverUnfinishedWrites(library).then(
+  (outcomes) => logWrites('finished or undid unfinished writes: %o', outcomes),
+  (error: unknown) => logWrites('couldn’t finish or undo unfinished writes: %O', error),
+);
 // Once the library has an ID file, its Trash is inside it, and older batches at the top of its
 // share move there, in the background.
 moveShareTrashIntoLibrary(library).then(

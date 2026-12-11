@@ -1,7 +1,7 @@
 import { readExif } from '#exif';
 import { closeExifTool, ratingsExifTool } from '#exiftool';
-import { ratingFrom, readXmpOfPhoto, rewritePhotoWithRating, writeRating } from '#ratings';
-import { TagsError, writeFileTags } from '@prism/file-tags';
+import { ratingFrom, readXmpOfPhoto, rewritePhotoWithRating, writeVideoRating } from '#ratings';
+import { TagsError, writeFileTags, writePhotoRating } from '@prism/file-tags';
 import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -65,7 +65,7 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
   async (format) => {
     const file = await photo(`photo.${format}`);
     const before = await readFile(file);
-    await expect(writeRating(file, 4)).resolves.toMatchObject({ kind: 'needs-new-file' });
+    await expect(writePhotoRating(file, 4)).resolves.toMatchObject({ kind: 'not-in-place' });
     expect((await readFile(file)).equals(before)).toBe(true);
     await rewritePhotoWithRating(file, 4);
     await expect(ratingsRead(file)).resolves.toEqual({ details: 4, exifTool: 4 });
@@ -80,7 +80,7 @@ test('a JPEG rated once is rated in place after, as both readers read it', async
   await rewritePhotoWithRating(file, 3);
   const { ino, size } = await stat(file);
   for (const rating of [5, null, 1] as const) {
-    await expect(writeRating(file, rating)).resolves.toEqual({ kind: 'written' });
+    await expect(writePhotoRating(file, rating)).resolves.toMatchObject({ kind: 'in-place' });
     await expect(ratingsRead(file)).resolves.toEqual({
       details: rating ?? undefined,
       exifTool: rating ?? undefined,
@@ -100,7 +100,7 @@ test('a JPEG Lightroom rated is rated in place, without the site’s mark', asyn
     { writeArgs: [`-XMP<=${packet}`, '-overwrite_original'] },
   );
   const { size } = await stat(file);
-  await expect(writeRating(file, 4)).resolves.toEqual({ kind: 'written' });
+  await expect(writePhotoRating(file, 4)).resolves.toMatchObject({ kind: 'in-place' });
   await expect(ratingsRead(file)).resolves.toEqual({ details: 4, exifTool: 4 });
   const percent = await ratingsExifTool().readRaw(file, {
     readArgs: ['-XMP-microsoft:RatingPercent'],
@@ -116,7 +116,7 @@ test('a JPEG Windows rated in EXIF is rated in a new file, which takes the EXIF 
     {},
     { writeArgs: ['-EXIF:Rating=2', '-XMP-xmp:Rating=2', '-overwrite_original'] },
   );
-  await expect(writeRating(file, 5)).resolves.toMatchObject({ kind: 'needs-new-file' });
+  await expect(writePhotoRating(file, 5)).resolves.toMatchObject({ kind: 'not-in-place' });
   await rewritePhotoWithRating(file, 5);
   await expect(ratingsRead(file)).resolves.toEqual({ details: 5, exifTool: 5 });
   const exif = await ratingsExifTool().readRaw(file, { readArgs: ['-EXIF:Rating'] });
@@ -132,10 +132,10 @@ test.each([
     const file = path.join(await folder(), name);
     await copyFile(fixture, file);
     const before = await stat(file);
-    await writeRating(file, 3);
+    await writeVideoRating(file, 3);
     await expect(readExif(file)).resolves.toEqual({ rating: 3 });
     expect((await stat(file)).ino).toBe(before.ino);
-    await writeRating(file, null);
+    await writeVideoRating(file, null);
     await expect(readExif(file)).resolves.toEqual({});
   },
 );
@@ -144,7 +144,7 @@ test('a video that isn’t laid out as its format says has no details, and is re
   const file = path.join(await folder(), 'broken.mp4');
   await writeFile(file, 'not a video');
   await expect(readExif(file)).resolves.toEqual({});
-  await expect(writeRating(file, 3)).rejects.toThrow(TagsError);
+  await expect(writeVideoRating(file, 3)).rejects.toThrow(TagsError);
 });
 
 test('ExifTool reads the site counts file-tags writes into an MP4 video', async () => {

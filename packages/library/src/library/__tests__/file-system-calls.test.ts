@@ -164,17 +164,21 @@ test('rating a photo with no XMP copies it once, and swaps the copy in', async (
   onTestFinished(() => closeThumbnailCache(cache));
   const [photo = ''] = photosIn(1);
   const calls = await callsOf(root, () => rateEntry({ cache, entryId: photo, library, stars: 3 }));
-  // Opened to try in place, copied, the copy flushed and its time checked, the photo checked
-  // unchanged, the old one deleted once the copy has its name (the moves go through
-  // `@prism/fs-native`, outside Node's `fs`), and the copy's name cleared in case it was left.
-  // ExifTool's reads and writes are its own, outside Node's `fs`.
+  // Looked at before and after, as any rating is, and its details read. The safe writer checks
+  // the disk has room, copies it, checks the copy's time and flushes it, checks the photo is
+  // unchanged just before the swap and the copy has its name after, makes the aside folder,
+  // deletes the original from it and removes it again. Trying in place first, the file IDs and
+  // the moves go through `@prism/fs-native`, and ExifTool's reads and writes are its own, all
+  // outside Node's `fs`.
   expect(calls).toEqual({
     copyFile: 1,
-    lstat: 4,
-    open: 3,
+    lstat: 2,
+    mkdir: 1,
+    open: 2,
     realpath: 3,
-    rm: 1,
-    stat: 4,
+    rmdir: 1,
+    stat: 5,
+    statfs: 1,
     unlink: 1,
   });
 });
@@ -188,7 +192,9 @@ test('rating a photo again writes it in place, looking at it before and after', 
   // The first rating gives it XMP with room for the next.
   await rateEntry({ cache, entryId: photo, library, stars: 3 });
   const calls = await callsOf(root, () => rateEntry({ cache, entryId: photo, library, stars: 5 }));
-  expect(calls).toEqual({ lstat: 2, open: 2, realpath: 3, stat: 2 });
+  // The write itself goes through the narrow write lock in `@prism/fs-native`, outside Node's
+  // `fs`; the one open is reading its details after.
+  expect(calls).toEqual({ lstat: 2, open: 1, realpath: 3, stat: 2 });
 });
 
 test('renaming moves through the native addon without pre-checking, and lists it after', async () => {

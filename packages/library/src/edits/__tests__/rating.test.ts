@@ -1,3 +1,4 @@
+import { statExactly } from '#disk/exact-stats';
 import { rateEntry } from '#edits/rating';
 import { renameEntry } from '#edits/rename';
 import { PhotoLibrary } from '#library/library';
@@ -72,14 +73,14 @@ async function ratings(library: PhotoLibrary, overrides: Partial<ViewSpec> = {})
 test('a photo is rated in its own file, keeping its thumbnail', async () => {
   const { cache, library, root } = await listed();
   const file = path.join(root, 'beach.jpg');
-  const before = { file, info: await stat(file) };
+  const before = { file, info: await statExactly(file) };
   const { signal } = new AbortController();
   await generateThumbnail(cache, { key: thumbnailKey(before, false), signal, source: before });
 
   const entry = await rateEntry({ cache, entryId: 'beach.jpg', library, stars: 4 });
   expect(entry).toMatchObject({ id: 'beach.jpg', rating: 4 });
   expect((await readExif(file)).rating).toBe(4);
-  const after = thumbnailKey({ file, info: await stat(file) }, false);
+  const after = thumbnailKey({ file, info: await statExactly(file) }, false);
   await expect(hasThumbnail(cache, after)).resolves.toBe(true);
   // The watcher's report of the rewrite has nothing left to say.
   await expect(library.describeChanges([{ id: 'beach.jpg', parentId: '.' }])).resolves.toEqual([]);
@@ -117,7 +118,7 @@ test('a video is rated in its own file, keeping its thumbnail', async () => {
   const { cache, library, root } = await listed();
   const file = path.join(root, 'clip.mp4');
   // A video's thumbnail is made from a still image of its opening frame.
-  const before = { file, info: await stat(file) };
+  const before = { file, info: await statExactly(file) };
   const still = await sharp({ create: { background: 'blue', channels: 3, height: 8, width: 8 } })
     .png()
     .toBuffer();
@@ -131,7 +132,7 @@ test('a video is rated in its own file, keeping its thumbnail', async () => {
   const entry = await rateEntry({ cache, entryId: 'clip.mp4', library, stars: 2 });
   expect(entry).toMatchObject({ id: 'clip.mp4', rating: 2 });
   expect((await readExif(file)).rating).toBe(2);
-  const after = thumbnailKey({ file, info: await stat(file) }, true);
+  const after = thumbnailKey({ file, info: await statExactly(file) }, true);
   await expect(hasThumbnail(cache, after)).resolves.toBe(true);
   await expect(library.describeChanges([{ id: 'clip.mp4', parentId: '.' }])).resolves.toEqual([]);
   expect(await ratings(library, { filter: { ...emptyFilter(), rating: ['max2'] } })).toEqual({
