@@ -6,7 +6,7 @@ import { folderSpec } from '#data/urls';
 import { useLibrary } from '#hooks/use-library';
 import type { PhotoEntry } from '@prism/shared';
 import { Suspense, use, useState } from 'react';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 /** A landscape photo, much shorter than the portrait page the reader expects until it loads. */
@@ -100,6 +100,71 @@ test('pages that come into view while turning sit right below each other', async
     await expect.element(counter).toHaveTextContent(`${page} / 10`);
     await expect.poll(() => gaps(reader.element())).toEqual([]);
   }
+});
+
+/**
+ * Has every animation frame come `lateBy` milliseconds late for the rest of the test, as on a
+ * busy machine, where a page turn's steps come further apart than TanStack Virtual's 150 ms
+ * wait for a scroll to end.
+ */
+function lateFrames(lateBy: number) {
+  const requestFrame = globalThis.requestAnimationFrame.bind(globalThis);
+  const cancelFrame = globalThis.cancelAnimationFrame.bind(globalThis);
+  const cancelled = new Set<number>();
+  // Below zero, where the browser's own frames never are, so cancelling one of those, asked for
+  // before this, still cancels it, and never one of these by mistake.
+  let lastId = 0;
+  const request = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((callback) => {
+    lastId -= 1;
+    const id = lastId;
+    setTimeout(() => {
+      requestFrame((now) => {
+        if (!cancelled.has(id)) {
+          callback(now);
+        }
+      });
+    }, lateBy);
+    return id;
+  });
+  const cancel = vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation((id) => {
+    if (id < 0) {
+      cancelled.add(id);
+    } else {
+      cancelFrame(id);
+    }
+  });
+  onTestFinished(() => {
+    request.mockRestore();
+    cancel.mockRestore();
+  });
+}
+
+test('a page turn shows the page it lands on, even when its frames come late', async () => {
+  const pages = entries.slice(0, 3);
+  const api = fakeAPI(pages);
+  api.getOriginalURL.mockResolvedValue(await landscape());
+  const onPage = vi.fn<(page: number) => void>();
+  const { screen } = await renderInLibrary(
+    <Suspense>
+      <RootPages onPage={onPage} />
+    </Suspense>,
+    { api },
+  );
+  const reader = screen.getByRole('region', { name: 'Pages' });
+  await expect.element(reader).toHaveFocus();
+  await expect.element(reader.getByRole('img', { name: 'page-1.png' })).toBeInTheDocument();
+  const counter = screen.getByText(/^\d+ \/ 3$/u);
+  await expect.element(counter).toHaveTextContent('1 / 3');
+  await userEvent.keyboard('{ArrowRight}');
+  await expect.element(counter).toHaveTextContent('2 / 3');
+  lateFrames(300);
+  // The last page can't reach the top, so this turn only scrolls to the end, and the pages on
+  // screen stay the same.
+  await userEvent.keyboard('{ArrowRight}');
+  const scroller = reader.element() as HTMLElement;
+  await expect.poll(() => scroller.scrollTop).toBe(scroller.scrollHeight - scroller.clientHeight);
+  await expect.element(counter).toHaveTextContent('3 / 3');
+  expect(onPage).toHaveBeenLastCalledWith(2);
 });
 
 /** `RootPages` whose width the test sets with `setWidth`, as resizing the window does. */

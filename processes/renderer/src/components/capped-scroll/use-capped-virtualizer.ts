@@ -237,12 +237,19 @@ export function useCappedVirtualizer(options: CappedVirtualizerOptions) {
       const frame = (now: number) => {
         const progress = Math.min(1, (now - start) / SMOOTH_SCROLL_MS);
         const to = offsetToShow(virtualizer, { align, index, offset: from }) ?? target;
-        jumpTo(from + (to - from) * easeOut(progress), progress < 1);
-        if (progress === 1) {
-          stopSmoothScroll();
-        } else {
+        jumpTo(from + (to - from) * easeOut(progress), true);
+        if (progress < 1) {
           smoothScroll.current = requestAnimationFrame(frame);
+          return;
         }
+        // The last step is reported as a step and then as a stop, so the list is always drawn
+        // where it lands. TanStack Virtual draws again only when the items on screen change or
+        // scrolling starts or stops, and its own timer says scrolling stopped 150 ms after the
+        // last scroll event. On a busy machine a frame can come later than that, and a last
+        // step reported only as a stop would then change neither. A turn to the last page,
+        // which keeps the same pages on screen, would go on showing the one before.
+        reportOffset.current?.(to, false);
+        stopSmoothScroll();
       };
       smoothScroll.current = requestAnimationFrame(frame);
     },

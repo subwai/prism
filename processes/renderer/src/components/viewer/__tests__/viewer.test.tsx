@@ -1,6 +1,7 @@
 import { renderApp } from '#components/__tests__/render';
 import { openPhoto, viewer, zoomOf } from '#components/viewer/__tests__/open-photo';
 import { requireLibrary } from '#data/session/current-library';
+import { notifyManager } from '@tanstack/react-query';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
@@ -66,24 +67,31 @@ describe('photo viewer browsing', () => {
 
   test('shows the last photo stepped to as soon as it has decoded', async () => {
     const { screen } = await openPhoto('landscape.jpg');
-    // When the photo's original has been read and decoded, ready to show.
-    let read = 0;
-    const stopWatching = requireLibrary()
-      .queries.getQueryCache()
-      .subscribe((event) => {
-        const [kind, id] = event.query.queryKey as unknown[];
-        if (kind === 'original' && String(id).endsWith('small.jpg') && event.query.state.data) {
-          read ||= performance.now();
-        }
-      });
-    onTestFinished(stopWatching);
+    const region = viewer(screen).element();
+    // Whether the photo is on the page once React has rendered what its original's arrival
+    // changed, rather than in a later render. React holds back what a Suspense boundary
+    // reveals until 300 ms after its fallback showed, so the last photo of a held arrow key
+    // once waited for that, with nothing after it to cut the wait short.
+    const placedOnArrival = new Promise<boolean>((resolve) => {
+      const stopWatching = requireLibrary()
+        .queries.getQueryCache()
+        .subscribe((event) => {
+          const [kind, id] = event.query.queryKey as unknown[];
+          if (kind === 'original' && String(id).endsWith('small.jpg') && event.query.state.data) {
+            stopWatching();
+            // TanStack Query tells the viewer of the original in one batch, which this joins
+            // last. React renders what the batch changed before the next task.
+            notifyManager.schedule(() => {
+              setTimeout(() => resolve(region.querySelector('img[alt="small.jpg"]') !== null), 0);
+            });
+          }
+        });
+      onTestFinished(stopWatching);
+    });
     await userEvent.keyboard('{ArrowRight}');
     await userEvent.keyboard('{ArrowRight}');
-    const photo = viewer(screen).getByRole('img', { name: 'small.jpg' });
-    await expect.poll(() => photo.query()?.checkVisibility() ?? false, { interval: 1 }).toBe(true);
-    // React holds back what a Suspense boundary reveals until 300 ms after its fallback showed.
-    expect(read).toBeGreaterThan(0);
-    expect(performance.now() - read).toBeLessThan(150);
+    expect(await placedOnArrival).toBe(true);
+    await expect.element(viewer(screen).getByRole('img', { name: 'small.jpg' })).toBeVisible();
   });
 });
 
