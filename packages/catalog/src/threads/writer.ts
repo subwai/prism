@@ -19,6 +19,8 @@ import {
 } from '#services/details/details-queue';
 import { forgetStatus } from '#services/details/forget-details';
 import { type PhotoFile, pruneRemovedDetails } from '#services/details/reusable-details';
+import { type Overlay, overlayOf } from '#services/outbox/overlay';
+import { overlayTreeText } from '#services/outbox/overlay-tree';
 import {
   moveStored,
   rateStored,
@@ -41,12 +43,14 @@ import { moveInCatalog } from '#services/writes/moves';
 import { pruneCatalog } from '#services/writes/pruning';
 import { type CatalogWrite, writeCatalog } from '#services/writes/write-catalog';
 import type { TreeChanges, WriteResult } from '#services/writes/write-result';
+import { openOutboxWriter, type OutboxWriter } from '#threads/outbox-writer';
 import { RepeatBetweenTasks } from '#threads/repeat-between-tasks';
 import type { CatalogWriterAPI, WriterEvent } from '#threads/writer-api';
 import type { DetailsProgress, Rating } from '@prism/shared';
 
 const TREE_LISTING_QUIET_MS = 5000;
-const RATINGS_ONLY_CHANGE = { folders: [], onlyDetails: false, tiles: [] };
+/** A change views may show, such as a rating, which leaves the tree as it is. */
+const VIEWS_ONLY_CHANGE = { folders: [], onlyDetails: false, tiles: [] };
 const READ_ONLY_ERROR =
   'This catalog is open read-only because it requires a newer version of Prism.';
 
@@ -59,6 +63,9 @@ export class CatalogWriter implements CatalogWriterAPI {
   readonly #stored: StoredRatings;
   readonly #library: number;
   readonly #readOnly: boolean;
+  readonly #overlay: Overlay;
+  /** Writes the outbox, on this thread, reporting its writes as the catalog's; see `OutboxWriter`. */
+  readonly outbox: OutboxWriter;
   readonly #emit: (event: WriterEvent) => void;
   readonly #details = detailsQueue();
   #views: QueuedView[] = [];
@@ -73,6 +80,8 @@ export class CatalogWriter implements CatalogWriterAPI {
     if (this.#readOnly) {
       this.#library = firstLibrary(this.#db) ?? 1;
       this.#stored = storedRatingsOf(connections, root, this.#library);
+      this.#overlay = overlayOf(connections, this.#library);
+      this.outbox = this.#outboxWriter(connections);
       return;
     }
     if (connections.kind === 'standalone') {
@@ -85,6 +94,8 @@ export class CatalogWriter implements CatalogWriterAPI {
       this.#library = registerLibrary(this.#db, root);
     }
     this.#stored = storedRatingsOf(connections, root, this.#library);
+    this.#overlay = overlayOf(connections, this.#library);
+    this.outbox = this.#outboxWriter(connections);
     this.#storeTreeListingLater();
     if (forgetStatus(this.#db)) {
       this.#forget.start();
@@ -95,6 +106,12 @@ export class CatalogWriter implements CatalogWriterAPI {
     if (this.#readOnly) {
       throw new Error(READ_ONLY_ERROR);
     }
+  }
+
+  #outboxWriter(connections: CatalogConnections) {
+    const report = (changes: TreeChanges) =>
+      this.#reportChanged({ ...changes, onlyDetails: false });
+    return openOutboxWriter(connections, { db: this.#db, library: this.#library, report });
   }
 
   #storeTreeListingLater() {
@@ -207,7 +224,7 @@ export class CatalogWriter implements CatalogWriterAPI {
     if (result) {
       this.#report(result);
     } else {
-      this.#reportChanged(RATINGS_ONLY_CHANGE);
+      this.#reportChanged(VIEWS_ONLY_CHANGE);
     }
     return result !== null;
   }
@@ -215,13 +232,13 @@ export class CatalogWriter implements CatalogWriterAPI {
   moveRatings(from: string, to: string): void {
     this.#assertWritable();
     moveStored(this.#stored, from, to);
-    this.#reportChanged(RATINGS_ONLY_CHANGE);
+    this.#reportChanged(VIEWS_ONLY_CHANGE);
   }
 
   rate(id: string, rating: Rating | null): void {
     this.#assertWritable();
     rateStored(this.#stored, id, rating);
-    this.#reportChanged(RATINGS_ONLY_CHANGE);
+    this.#reportChanged(VIEWS_ONLY_CHANGE);
   }
 
   reuseDetails(photos: PhotoFile[]): string[] {
@@ -242,7 +259,7 @@ export class CatalogWriter implements CatalogWriterAPI {
   }
 
   listWholeTree(): string {
-    return wholeTreeListingText(this.#db, this.#library);
+    return overlayTreeText(this.#overlay, wholeTreeListingText(this.#db, this.#library));
   }
 
   write(writes: CatalogWrite[]): void {
@@ -256,6 +273,7 @@ export class CatalogWriter implements CatalogWriterAPI {
     this.#assertWritable();
     clearTimeout(this.#storeTimer);
     const result = applyCatchUpPages(this.#db, this.#library, pages);
+    this.outbox.dropSettledNotes();
     if (this.#counted) {
       this.#reportDetails();
     }

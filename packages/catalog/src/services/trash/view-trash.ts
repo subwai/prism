@@ -1,4 +1,5 @@
 import { type TreeEntry, treeInside } from '#repositories/entries/entries';
+import { planEntriesWithPendingEdits } from '#services/outbox/pending-edits';
 import { storedEntryRatings } from '#services/ratings/stored-ratings';
 import { listTrashFiles } from '#services/trash/list-trash-files';
 import type { PlanEntry } from '#services/trash/plan-entry';
@@ -51,10 +52,11 @@ function detailsOf(row: TreeEntry): TrashEntry['exif'] {
 /**
  * Everything inside `folderId`, as a plan judges it: whether each is among `matches`, the
  * entries a view of everything inside it lets through, so they match as they do anywhere else,
- * and its rating from either place ratings are kept.
+ * its rating from either place ratings are kept, and pending notes' changes, leaving out what
+ * they already move to the Trash.
  */
 function entriesOf(
-  { db, library, stored }: ViewSources,
+  { db, library, overlay, stored }: ViewSources,
   folderId: string,
   matches: Int32Array,
 ): PlanEntry[] {
@@ -62,7 +64,7 @@ function entriesOf(
   const kept = new Map(
     storedEntryRatings(db, library, stored).map(({ entry, rating }) => [entry, rating]),
   );
-  return treeInside(db, library, folderId).map((row) => {
+  const entries = treeInside(db, library, folderId).map((row) => {
     const entry: PlanEntry = {
       id: row.id,
       kind: row.kind,
@@ -82,6 +84,7 @@ function entriesOf(
     }
     return entry;
   });
+  return planEntriesWithPendingEdits(overlay, folderId, entries);
 }
 
 /** What moving the matches inside `folderId` to the Trash would move, as `choices` decide. */

@@ -1,10 +1,13 @@
 import type { CatalogMeta } from '#repositories/catalog-meta';
 import type { UnreadPhoto } from '#repositories/entries/details';
 import type { LastFolderRead } from '#repositories/indexed-folders';
+import type { SettledAdd } from '#repositories/outbox/adds';
+import type { HostChange, OutboxNote } from '#repositories/outbox/notes';
 import type { CatchUpApplyResult } from '#services/catch-up/apply-changes';
 import type { PruneRemovedRowsResult } from '#services/catch-up/prune-tombstones';
 import type { CatchUpPage } from '#services/catch-up/types';
 import type { PhotoFile } from '#services/details/reusable-details';
+import type { AddedFile, NoteSigner, OutboxEdit } from '#services/outbox/write-notes';
 import type { BuildSnapshotOptions, SnapshotMetadata } from '#services/snapshots/build-snapshot';
 import type { ViewOrder } from '#services/views/catalog-views';
 import type { FolderBeforeRead } from '#services/walks/walk-reads';
@@ -87,6 +90,31 @@ export interface CatalogWriterAPI {
    * leave the next launch to build the listing, which took 3 s on a cold disk.
    */
   storeTreeListingNow: () => void;
+}
+
+/**
+ * What the writer's thread answers of a host connection's outbox, beside the writer's own calls;
+ * see `OutboxWriter`. Each throws on a catalog without an outbox.
+ */
+export interface CatalogOutboxAPI {
+  /**
+   * Stores a note of an edit made through a host connection in the outbox, numbered and signed by
+   * `signer`, so the edit shows at once and across restarts until the catalog holds it.
+   */
+  addNote: (options: { signer: NoteSigner; edit: OutboxEdit }) => OutboxNote;
+  /** Stores a file added on this Mac in the outbox, with its note; see `addNote`. */
+  addFile: (options: { signer: NoteSigner; file: AddedFile }) => OutboxNote;
+  /** Up to `limit` notes the primary host has not confirmed, oldest first, to send in order. */
+  notesToSend: (limit: number) => OutboxNote[];
+  /**
+   * Marks the notes up to `throughSequence` confirmed by the primary host, whose catalog holds
+   * their changes at `change`. They show until this catalog has caught up that far.
+   */
+  confirmNotes: (options: { throughSequence: number; change: HostChange }) => void;
+  /** Marks the adds of the notes `opIds` filed by the primary host; see `confirmNotes`. */
+  confirmFiledAdds: (options: { opIds: string[]; change: HostChange }) => void;
+  /** Removes the adds the catalog now holds; returns where their files wait on this Mac. */
+  dropSettledAdds: () => SettledAdd[];
 }
 
 /**

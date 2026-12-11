@@ -22,6 +22,7 @@ disk. How it fits into the app is in [docs/architecture.md](../../docs/architect
 | --------------------------------- | ------------------- | ------------------------------------------------ |
 | `photo-index/` (`photo-index.db`) | a cache of the disk | thrown away and built again                      |
 | `ratings/` (`ratings.db`)         | the only copy       | kept, and ratings live in memory for the session |
+| `outbox/` (beside a host catalog) | the only copy       | kept, and the catalog does not open              |
 
 A host connection uses a standalone per-host catalog file with the same photo-index schema and
 migrations, storing library-relative paths and embedded folder ratings inside that single file so
@@ -29,6 +30,42 @@ swapping a snapshot is atomic and touches no other library. If a host catalog ca
 newer than the running build knows, it opens read-only and signals that an update is required
 rather than falling back to memory. Prism Host also runs the catalog without a views thread, since
 it has no window.
+
+A client's host catalog has an outbox beside it, a file of its own that snapshot swaps and catch-up
+never touch. Every connection of the catalog attaches it, so one query reads the two together.
+
+## The outbox
+
+- **What it holds:** this Mac's edits made through a host connection that the host's catalog
+  doesn't hold yet: each as a signed `@prism/sync` note with the device's gap-free sequence number,
+  plus a row for each entry a note changes (so reads never parse a note's JSON), the files added
+  here that wait to be filed, and the device's numbering and hybrid clock. Notes are numbered,
+  timed and signed in the same transaction that stores them, so a sequence number is never taken
+  without its note.
+- **The overlay:** reads lay the outbox over the catalog, so an edit or an add shows at once and
+  across restarts: on the rows and entries the window reads, in views' orders, filters and search,
+  in the tree and in Trash plans. Nothing patches a list: an outbox write is reported like any
+  other write, and views and the tree read again through the overlay. The views' thread reads the
+  outbox's changes once a generation, as it reads scopes' orders. Pending adds take negative entry
+  numbers in views' orders, below every catalog entry's, and are placed where they will go by a
+  binary search of the order. A rename keeps the entry's ID until the catalog catches up.
+- **Settled:** a note or add stops showing once the primary host has confirmed it, naming the
+  epoch and change number of its catalog that hold it, and this catalog has caught up to that point
+  (see `repositories/queries/settled.ts`). Settled notes are removed as the catalog opens and after
+  each catch-up; settled adds are removed when the host worker asks, as it may still need their
+  files.
+- **Paths:** notes name files with `/` between names; a host's catalog joins folder paths with its
+  own system's separator. The outbox keeps each entry's place as the catalog does, and
+  `repositories/queries/library-paths.ts` is the one place that turns one into the other.
+- **Cost:** an empty outbox costs a read about nothing. Measured on a copy of a 1.9M-entry catalog
+  with a 50,000-photo Trash note, 2,000 ratings, 200 renames and 1,000 adds pending (30 MB of
+  outbox): reading what views lay over their orders took 63 ms once a generation; laying it over a
+  whole-library order took 80 ms by name and 55 ms by date taken, beside the 550 ms the order
+  itself takes; a screen of rows took 0.4–0.7 ms more on the reader; a whole tree listing 22 ms more
+  while a folder edit waits.
+
+The writer's thread answers the outbox's calls (`threads/outbox-writer.ts`) beside the catalog's,
+on the writer's connection, so outbox writes queue with the catalog's and never hold up a read.
 
 ## Host sync concepts
 
@@ -95,6 +132,7 @@ To make a migration after changing a schema, run from this folder:
 | ----------- | -------------------------------------------------------------------------------------------------- |
 | photo index | `pnpm turbo db:generate`                                                                           |
 | ratings     | `pnpm turbo db:generate-ratings`                                                                   |
+| outbox      | `pnpm turbo db:generate-outbox`                                                                    |
 | check both  | `pnpm exec drizzle-kit check` and `pnpm exec drizzle-kit check --config drizzle-ratings.config.ts` |
 
 A migration's folder name and SQL are recorded in users' catalogs, so they never change once

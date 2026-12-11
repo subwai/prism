@@ -30,9 +30,20 @@ export function prepareStatement(db: CatalogDatabase, query: string): StatementS
   return raw.prepare(query);
 }
 
-/** Runs `write` in one transaction, which takes the write lock from the start. */
-export function transaction(db: CatalogDatabase, write: () => void): void {
-  db.transaction(write, { behavior: 'immediate' });
+/**
+ * Runs `write` in one transaction, which takes the write lock from the start, and returns what it
+ * returns.
+ */
+export function transaction<Result>(db: CatalogDatabase, write: () => Result): Result {
+  // Kept outside, as Drizzle's types reject a callback that might return a promise.
+  let result: { value: Result } | undefined;
+  db.transaction(
+    () => {
+      result = { value: write() };
+    },
+    { behavior: 'immediate' },
+  );
+  return (result as { value: Result }).value;
 }
 
 /**

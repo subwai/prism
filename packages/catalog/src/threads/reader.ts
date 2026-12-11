@@ -17,6 +17,9 @@ import { isWholeLibrary } from '#repositories/queries/scope';
 import { type ReadChangesOptions, readChangesSince } from '#services/catch-up/read-changes';
 import { recommendCatchUp, type RecommendCatchUpOptions } from '#services/catch-up/recommend';
 import type { CatchUpPageResult, CatchUpRecommendation } from '#services/catch-up/types';
+import { type Overlay, overlayOf } from '#services/outbox/overlay';
+import { overlayTreeListing, overlayTreeText } from '#services/outbox/overlay-tree';
+import { entryWithPendingEdits } from '#services/outbox/pending-edits';
 import {
   type StoredRatings,
   storedRatingsOf,
@@ -55,6 +58,7 @@ const VIEWS_DISABLED = 'Views are disabled on this catalog.';
 export class CatalogReader implements CatalogReaderAPI {
   readonly #db: CatalogDatabase;
   readonly #stored: StoredRatings;
+  readonly #overlay: Overlay;
   readonly #library: number;
   readonly #emit: (event: ReaderEvent) => void;
   readonly #views: CatalogViews;
@@ -71,6 +75,7 @@ export class CatalogReader implements CatalogReaderAPI {
   ) {
     this.#db = catalogDatabase(connections.index);
     this.#stored = storedRatingsOf(connections, root, library);
+    this.#overlay = overlayOf(connections, library);
     this.#library = library;
     this.#emit = emit;
     this.#views = new CatalogViews(viewSources(connections, root, library));
@@ -135,7 +140,8 @@ export class CatalogReader implements CatalogReaderAPI {
 
   entryAt(entryId: string): PhotoEntry | null {
     const found = entryAt(this.#db, this.#library, entryId);
-    return found && (withStoredRatings(this.#stored, [found])[0] ?? null);
+    const rated = found && (withStoredRatings(this.#stored, [found])[0] ?? null);
+    return entryWithPendingEdits(this.#overlay, entryId, rated);
   }
 
   entryNumber(entryId: string): number | null {
@@ -143,11 +149,11 @@ export class CatalogReader implements CatalogReaderAPI {
   }
 
   listSubfolders(parentIds: string[]): SerializedTreeListing {
-    return listSubfolders(this.#db, this.#library, parentIds);
+    return overlayTreeListing(this.#overlay, listSubfolders(this.#db, this.#library, parentIds));
   }
 
   listFoldersById(folderIds: string[]): SerializedTreeListing {
-    return listFoldersById(this.#db, this.#library, folderIds);
+    return overlayTreeListing(this.#overlay, listFoldersById(this.#db, this.#library, folderIds));
   }
 
   fullReads(): FullReads {
@@ -159,7 +165,8 @@ export class CatalogReader implements CatalogReaderAPI {
   }
 
   storedTreeListing(): string | null {
-    return storedTreeListing(this.#db, this.#library);
+    const text = storedTreeListing(this.#db, this.#library);
+    return text === null ? null : overlayTreeText(this.#overlay, text);
   }
 
   catalogEntriesAt(ids: string[]): CatalogEntry[] {

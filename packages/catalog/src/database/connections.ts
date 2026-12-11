@@ -1,5 +1,7 @@
+import { attachOutbox, prepareOutbox } from '#database/outbox/open';
 import { openIndexToRead, openIndexToWrite } from '#database/photo-index/open';
 import { openRatingsToRead, openRatingsToWrite } from '#database/ratings/open';
+import type { IdSeparator } from '#repositories/queries/library-paths';
 import type { DatabaseSync } from 'node:sqlite';
 
 /** The canonical root stored in a standalone per-host catalog, so paths are library-relative. */
@@ -12,6 +14,27 @@ export interface StandaloneCatalogFiles {
   file: string;
   /** When `true`, opened read-only because the file has migrations newer than this build knows. */
   readOnly?: boolean;
+  /**
+   * The outbox beside the catalog, of this Mac's edits the host's catalog doesn't hold yet, which
+   * reads lay over it. A client's host connection has one; Prism Host's own catalog has none.
+   */
+  outbox?: OutboxFile;
+}
+
+/** A host connection's outbox, and what it needs to know of the catalog it lies over. */
+export interface OutboxFile {
+  /** Where the outbox is; see `outboxFileBeside`. */
+  file: string;
+  /**
+   * The separator the host's catalog joins names with in its folders' paths: that of the system
+   * the host runs on. Notes always use `/`; see `library-paths.ts`.
+   */
+  idSeparator: IdSeparator;
+}
+
+/** What a connection with an outbox attached knows of it; see `OutboxFile`. */
+export interface AttachedOutbox {
+  idSeparator: IdSeparator;
 }
 
 /** The files a shared local/SMB catalog keeps: the photo index and the separate ratings file. */
@@ -30,7 +53,13 @@ export type CatalogStore = CatalogFiles | StandaloneCatalogFiles;
 /** A connection to each of a catalog's files. */
 export type CatalogConnections =
   | { kind: 'shared'; index: DatabaseSync; ratings: DatabaseSync }
-  | { kind: 'standalone'; index: DatabaseSync; readOnly: boolean };
+  | {
+      kind: 'standalone';
+      index: DatabaseSync;
+      readOnly: boolean;
+      /** The outbox attached to `index`, if the catalog has one. */
+      outbox: AttachedOutbox | null;
+    };
 
 /** Whether `files` refers to a standalone per-host catalog file. */
 export function isStandalone(files: CatalogStore): files is StandaloneCatalogFiles {
@@ -68,15 +97,40 @@ function openBoth(
   }
 }
 
-/** The writer's connections, which bring the files' tables up to date as they open. */
+/** `index`, a standalone catalog's connection, with the catalog's outbox attached if it has one. */
+function withOutbox(
+  index: DatabaseSync,
+  files: StandaloneCatalogFiles,
+): Extract<CatalogConnections, { kind: 'standalone' }> {
+  const readOnly = files.readOnly === true;
+  if (files.outbox === undefined) {
+    return { index, kind: 'standalone', outbox: null, readOnly };
+  }
+  try {
+    attachOutbox(index, files.outbox.file);
+  } catch (error) {
+    index.close();
+    throw error;
+  }
+  return { index, kind: 'standalone', outbox: { idSeparator: files.outbox.idSeparator }, readOnly };
+}
+
+/**
+ * The writer's connections, which bring the files' tables up to date as they open. A catalog's
+ * outbox is its own file with its own migrations, so it is brought up to date even when the
+ * catalog is open read-only.
+ */
 export function writerConnections(files: CatalogStore): CatalogConnections {
   if (files.kind === 'standalone') {
+    if (files.outbox !== undefined) {
+      prepareOutbox(files.outbox.file);
+    }
     if (files.readOnly) {
-      return { index: openIndexToRead(files.file), kind: 'standalone', readOnly: true };
+      return withOutbox(openIndexToRead(files.file), files);
     }
     const index = openIndexToWrite(files.file);
     index.exec('PRAGMA wal_autocheckpoint = 10000; PRAGMA cache_size = -65536;');
-    return { index, kind: 'standalone', readOnly: false };
+    return withOutbox(index, files);
   }
   const connections = openBoth(files, openIndexToWrite, openRatingsToWrite);
   // Reading a library writes many rows. A checkpoint copies the write-ahead log back into the
@@ -89,7 +143,7 @@ export function writerConnections(files: CatalogStore): CatalogConnections {
 /** The reader's connections, which only read, and never wait for the writer's. */
 export function readerConnections(files: CatalogStore): CatalogConnections {
   if (files.kind === 'standalone') {
-    return { index: openIndexToRead(files.file), kind: 'standalone', readOnly: true };
+    return { ...withOutbox(openIndexToRead(files.file), files), readOnly: true };
   }
   return openBoth(files, openIndexToRead, openRatingsToRead);
 }

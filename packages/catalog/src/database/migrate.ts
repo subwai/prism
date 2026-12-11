@@ -26,6 +26,11 @@ const RATINGS_FILES = import.meta.glob<string>('./ratings/migrations/*/migration
   import: 'default',
   query: '?raw',
 });
+const OUTBOX_FILES = import.meta.glob<string>('./outbox/migrations/*/migration.sql', {
+  eager: true,
+  import: 'default',
+  query: '?raw',
+});
 
 /**
  * Migrations that leave much of the file free, as one that makes a large table afresh, which
@@ -209,6 +214,11 @@ export function migrateIndex(database: DatabaseSync, upgrading?: () => void): vo
 /** Brings the ratings file's tables up to date; see `migrate`. */
 export function migrateRatings(database: DatabaseSync): void {
   migrate(database, RATINGS_FILES, 'ratings file');
+}
+
+/** Brings the outbox's tables up to date; see `migrate`. */
+export function migrateOutbox(database: DatabaseSync): void {
+  migrate(database, OUTBOX_FILES, 'outbox');
 }
 
 /** The sorted names of all photo-index migrations bundled into this build. */

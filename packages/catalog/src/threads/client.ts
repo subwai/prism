@@ -12,7 +12,7 @@ import {
 } from '#threads/channels';
 import type { CatalogAPI, CatalogEvent, HostEvent, HostMessage } from '#threads/host';
 import { type CatalogReaderAPI, READER_METHODS } from '#threads/reader';
-import type { CatalogWriterAPI } from '#threads/writer-api';
+import type { CatalogOutboxAPI, CatalogWriterAPI } from '#threads/writer-api';
 import { debug, DelayedCall, Listeners, RisingCount, WorkerClient } from '@prism/shared';
 
 // Writes wait this long, or for this many entries, to go to the catalog together: each
@@ -24,7 +24,7 @@ const calls = debug('catalog:calls');
 const events = debug('catalog:events');
 
 /** Everything a host may answer, as one host answers both a reader's calls and a writer's. */
-type HostAPI = CatalogReaderAPI & CatalogWriterAPI;
+type HostAPI = CatalogReaderAPI & CatalogWriterAPI & CatalogOutboxAPI;
 
 /** Options for opening a `Catalog` client and its background threads. */
 export interface CatalogOptions {
