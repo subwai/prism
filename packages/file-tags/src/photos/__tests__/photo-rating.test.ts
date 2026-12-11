@@ -1,4 +1,10 @@
-import { type ByteRange, type PhotoRatingWrite, TagsError, writePhotoRating } from '#index';
+import {
+  type ByteRange,
+  type PhotoRatingWrite,
+  planPhotoRating,
+  TagsError,
+  writePhotoRating,
+} from '#index';
 import { findJpegRatingPacket } from '#photos/jpeg-xmp';
 import { writePhotoRatingInPlace } from '#photos/photo-rating';
 import { WindowedFile } from '#windowed-file';
@@ -243,4 +249,43 @@ test('two writers that rate a photo at once change the same byte, so it keeps on
   const bothWrites = await bytesOf(mac);
   hostBytes.copy(bothWrites, position, position, position + length);
   expect(bothWrites.equals(hostBytes)).toBe(true);
+});
+
+/** What `planPhotoRating` works out for `rating` of the photo `file`, named `name`. */
+async function planFor(file: string, rating: 1 | 2 | 3 | 4 | 5 | null, name = file) {
+  const handle = await open(file, 'r');
+  try {
+    return await planPhotoRating({ file: handle, name, rating, size: (await stat(file)).size });
+  } finally {
+    await handle.close();
+  }
+}
+
+test('a plan names the bytes a write changes, with what is there now, and writes nothing', async () => {
+  const file = await copyOfFixture('photo.jpg');
+  const before = await snapshotOf(file);
+  const plan = await planFor(file, 5);
+  expect(await snapshotOf(file)).toEqual(before);
+  const written = await writePhotoRating(file, 5);
+  const after = await bytesOf(file);
+  expect(plan).toEqual({
+    changes: changedRangesOf(written).map(({ position, length }) => ({
+      after: after.subarray(position, position + length),
+      before: before.bytes.subarray(position, position + length),
+      position,
+    })),
+    kind: 'in-place',
+  });
+});
+
+test('a plan for the rating a photo already has changes nothing', async () => {
+  await expect(planFor(await copyOfFixture('photo.jpg'), 3)).resolves.toEqual({
+    changes: [],
+    kind: 'in-place',
+  });
+});
+
+test('a plan for a photo that isn’t a JPEG by its name says it needs a new file', async () => {
+  const file = await copyOfFixture('photo.jpg');
+  await expect(planFor(file, 5, 'photo.png')).resolves.toMatchObject({ kind: 'not-in-place' });
 });

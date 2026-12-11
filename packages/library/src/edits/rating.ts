@@ -45,7 +45,7 @@ async function rateInFile(
   entry: PhotoEntry,
 ): Promise<PhotoEntry> {
   const file = await library.resolve(entry.id);
-  const { before, after } = await writeRatingIntoFile(file, stars);
+  const { before, after } = await writeRatingIntoFile({ file, stars, writer: library.writer });
   const exif = await readExif(file);
   const isVideo = entry.kind === 'video';
   await carryThumbnail(

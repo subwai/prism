@@ -14,16 +14,19 @@ and allows `options` only at the root, so Prism's `denyWarnings` comes from ther
 
 Everything is exported from `src/index.ts`.
 
-| Export                                                              | What it does                                                                                   |
-| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                             |
-| `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                  |
-| `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                            |
-| `writePhotoRating(file, rating)`                                    | Writes a photo's rating in place, if it can, and says which bytes it changed or why it can't.  |
-| `readXmpSiteCounts(packet)`                                         | The site counts in an XMP packet, from any file that keeps XMP, such as a photo.               |
-| `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed. |
-| `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                        |
-| `PhotoRatingWrite`, `ByteRange`                                     | What `writePhotoRating` did, and a run of bytes it changed.                                    |
+| Export                                                              | What it does                                                                                    |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                              |
+| `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                   |
+| `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                             |
+| `writePhotoRating(file, rating)`                                    | Writes a photo's rating in place, if it can, and says which bytes it changed or why it can't.   |
+| `readXmpSiteCounts(packet)`                                         | The site counts in an XMP packet, from any file that keeps XMP, such as a photo.                |
+| `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed.  |
+| `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                         |
+| `PhotoRatingWrite`, `ByteRange`                                     | What `writePhotoRating` did, and a run of bytes it changed.                                     |
+| `planPhotoRating({ name, file, size, rating })`                     | Works out the bytes a rating in place would change, with what is there now, writing nothing.    |
+| `PhotoRatingPlan`, `ByteChange`, `PhotoToRate`                      | What `planPhotoRating` takes and gives, and one run of bytes with its old and new contents.     |
+| `PositionedFile`                                                    | What a file is read through: Node's `FileHandle`, or anything that reads and writes as it does. |
 
 `writeFileTags` leaves what a call leaves out as it is:
 
@@ -115,6 +118,13 @@ no rating. Taking out a rating from a JPEG with no XMP and no EXIF rating needs 
 over extended segments or in two packets, a packet marked `end="r"` or not valid UTF-8, a rating
 in EXIF (`Rating` or `RatingPercent`, which Windows writes and some apps read first), or EXIF that
 can't be read; and a file whose segments don't add up.
+
+`planPhotoRating` works out the same change without writing anything, for a writer that checks
+and writes the bytes itself, such as one that records the old bytes in a journal first. It reads
+the photo through any `PositionedFile`, such as a file opened under a lock by native code, and
+resolves with `{ kind: 'in-place', changes }`, each change a `{ position, before, after }` run of
+bytes, or with `not-in-place` as above. The caller checks the bytes are still there before it
+writes them, and moves the modified time forward.
 
 How it keeps the photo safe:
 

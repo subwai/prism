@@ -129,6 +129,8 @@ pub fn list_directory(dir: &Path) -> Result<Vec<DirectoryEntry>, FsError> {
   unix::list_directory(dir)
 }
 
+pub use unix::{file_id, file_id_of_open_file, open_with_write_lock};
+
 /// Reads the filesystem's `statfs.f_fsid` (falling back to `st_dev` when a filesystem reports an
 /// all-zero `f_fsid`) paired with `lstat`'s `st_ino` for `dir`.
 pub fn volume_identity(dir: &Path) -> Result<VolumeIdentity, FsError> {

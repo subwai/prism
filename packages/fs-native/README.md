@@ -68,10 +68,29 @@ the root folder's own file ID (which folder on that disk it is).
 | macOS    | `getattrlist(ATTR_VOL_UUID)` for the persistent volume UUID (falling back to `statfs.f_fsid`, then `st_dev`) paired with `lstat`'s `st_ino` |
 | Linux    | `statfs.f_fsid` (falling back to `st_dev`) paired with `lstat`'s `st_ino`                                                                   |
 
+### The narrow write lock
+
+A writer that changes a few bytes of a photo or video opens it once and reads, checks and writes
+through that one handle. `openWithWriteLock` hands back such a handle, `LockedFile`, which reads,
+writes and syncs by position as Node's `FileHandle` does, so code written for one takes the other,
+and also gives the file's size, modified time and exact file ID through the handle. Node can't use
+a handle opened outside its own `fs`, so every call on it goes through the addon.
+
+| Platform     | Mechanism                                                                                                                                                                                                                                                                                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows      | `CreateFileW` sharing only `FILE_SHARE_READ`: while the handle is open, others may read the file but not open it to write or delete it, and the open fails with a sharing violation if someone already has it open to write. Windows breaks an SMB client's oplock or lease first, so a Mac sends the writes it holds in its cache before the lock is granted. |
+| macOS, Linux | A plain open to read and write. Their `flock` and `fcntl` locks are only advisory, so other writers ignore them, and on an SMB mount macOS would turn one into a lock on the server that stops the host's own reads.                                                                                                                                           |
+
+A refused open rejects with a `FileInUseError`, whose `code` is `EBUSY`, so the caller can try
+again a moment later. Hold the lock for one write, about 10 ms, and close it straight after.
+`readFileId` reads a file's ID by its path the same way the handle does, so the two compare equal,
+including ReFS's 128-bit IDs, which Node's own `stat` cuts short.
+
 ## Layout
 
 `src/` holds the Rust: one entry module with the calls Node sees, one shared module for common
-Unix helpers, and one module per platform, of which only the system's own is compiled. Node loads
+Unix helpers, one module per platform, of which only the system's own is compiled, and one module
+for the write lock's handle, which works the same on every platform once the file is open. Node loads
 the addon through the hand-written `index.js` and `index.d.ts` at the package's root, so update
 `index.d.ts` when a call changes.
 

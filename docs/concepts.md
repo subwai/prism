@@ -44,14 +44,33 @@ code itself.
   file came from so Undo and Put Back work reliably. Once a library gets an ID file, the share
   connection moves its older batches from the share's top into the library, once and safely.
 
-- **In-place write and swap-in:** The two ways Prism writes a rating into a photo or video
-  without ever risking a half-written file. An _in-place_ write changes only a few bytes inside
-  the file, keeping its length, so a write that stops partway can't cut it short; a JPEG's rating
-  goes into the spare whitespace its XMP metadata keeps for edits. Where that can't be done, the
-  file is written anew under a hidden name beside it, flushed to disk and checked, then _swapped
-  in_: it takes the old file's creation date and extended attributes (where Finder keeps its
-  tags), the old file is moved aside, the new one moved to its name, and only then is the old one
-  deleted, so no move ever lands on top of another file.
+- **In-place write and swap-in:** The two ways Prism writes a rating into a photo without ever
+  risking a half-written file. An _in-place_ write changes only a few bytes inside the file,
+  keeping its length, so a write that stops partway can't cut it short; a JPEG's rating goes into
+  the spare whitespace its XMP metadata keeps for edits. Where that can't be done, the file is
+  written anew under a hidden name beside it, flushed to disk and checked, then _swapped in_: it
+  takes the old file's creation date and extended attributes (where Finder keeps its tags), the
+  old file is moved aside, the new one moved to its name, and only then is the old one deleted, so
+  no move ever lands on top of another file.
+- **Safe writer:** The one way Prism writes into an original photo, used by the share connection
+  and, later, by Prism Host. It does both kinds of write above, records each in the apply journal
+  first, spaces a long run of writes out so it never floods the disk, and refuses a new copy while
+  the disk is nearly full.
+- **Apply journal:** A small database, kept on the computer's own disk and never in the library,
+  that notes each write before it starts: which file, as it was, and the bytes about to change or
+  where the new and old copies go. If a crash or power cut stops a write halfway, the next start
+  reads the journal, looks at the disk, and finishes or undoes the write. A note is deleted once
+  its write is checked, so the journal stays tiny.
+- **Narrow write lock:** On Windows, the safe writer opens a file so that others can still read it
+  but not write it, for the ten or so milliseconds of one write. Windows then makes a Mac over the
+  share send any writes it still holds in its cache first, and a writer that collides waits a
+  moment and tries again. macOS and Linux have no such lock, so there it is a plain open.
+- **Aside folder (`.prism-aside`):** A hidden folder at the library's root where the original
+  waits while its new copy is swapped in. Every connection ignores it, and it is removed again
+  when empty.
+- **Parity pool write hole:** On a Windows Storage Spaces parity pool with no journal disk, a
+  power cut during a small write can damage other files that share the same stripe of disks. A
+  pool like that needs a UPS or a journal SSD before any new writer touches it.
 
 ## The window and Electron
 

@@ -2,7 +2,7 @@ import { DetailsReader } from '#details/details-reader';
 import { createShareCheck, Share } from '#disk/share/share';
 import { Scheduler } from '#scheduler/scheduler';
 import type { Catalog, CatalogWrite, UnreadPhoto } from '@prism/catalog';
-import { closeExifTool, writeRating } from '@prism/media';
+import { closeExifTool, writeVideoRating } from '@prism/media';
 import { execFileSync } from 'node:child_process';
 import { getEventListeners } from 'node:events';
 import { copyFile, mkdir, mkdtemp, open, rm, stat, writeFile } from 'node:fs/promises';
@@ -98,7 +98,7 @@ test("a video's details are the rating it keeps in its file", async () => {
   const root = await library();
   const file = path.join(root, 'clip.mp4');
   await copyFile(createRequire(import.meta.url).resolve('@prism/test-media/clip.mp4'), file);
-  await writeRating(file, 4);
+  await writeVideoRating(file, 4);
   const { size, mtimeMs } = await stat(file);
   const { done } = detailsReader(root, [{ ...unread('clip.mp4'), modifiedMs: mtimeMs, size }]);
   const { written } = await done();

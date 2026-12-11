@@ -16,10 +16,12 @@ files carry no layer suffix.
 | `disk/`                                                         | Every call to the file system, as plain functions named for what they do on disk.                           |
 | `disk/share/`                                                   | What only a network share does: whether it is online, and whether a folder is on one.                       |
 | `disk/trash/`                                                   | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.     |
+| `disk/safe-write/`                                              | The safe writer: every write into an original, its apply journal, and recovery after a crash.               |
 | `scheduler/`                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.    |
 
 `src/index.ts` is the package's entry point. The catalog has no folder here: the library reaches it
-only through `@prism/catalog`'s client, so no SQL lives in this package. Desktop views, window
+only through `@prism/catalog`'s client, so no catalog SQL lives in this package. The one database
+of its own is the apply journal, a small SQLite file the safe writer keeps in `disk/safe-write/`. Desktop views, window
 screen-tracking, and Electron message ports live in `@prism/main`'s photo worker, not here.
 
 ## Concepts
@@ -55,14 +57,27 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   and watchers ignore it so it never shows up in the gallery. It carries the library's ID plus
   safety flags (whether the library has no backup and whether the folder has ever been a primary)
   so a reinstalled host cannot lose them.
-- **Swap-in:** A file that can't be changed in place, such as a photo whose rating doesn't fit
-  in its XMP, is written anew under a hidden `.prism-new-…` name beside it, flushed and checked,
-  then swapped in: it takes the old file's creation time and extended attributes (Finder's tags
-  among them), the old file is moved aside to `.prism-old-…`, the new one moved to its name, both
-  without replacing anything, and the old one deleted. A power cut partway leaves both files under
-  those names, never a half-written one. The swap is called off if the file's size or modified
-  time moved since it was read. If only the last delete fails, the swap still counts and the old
-  file is left, hidden, beside it.
+- **Safe writer:** Every write into an original photo goes through `disk/safe-write/`, which the
+  share connection and Prism Host share. A change that keeps the file's length is written in
+  place, through one handle opened under the narrow write lock, after checking the file's size,
+  modified time and the exact bytes about to change. One that alters the length is written as a
+  new copy under a hidden `.prism-new-…` name beside the file, flushed and checked, and swapped in:
+  just before the swap the file is checked against its journal entry, the original is renamed
+  into the `.prism-aside` folder at the library's root, the copy moved to its name, both without
+  replacing anything, and the original deleted. The steps are written out at the top of each
+  module. Writes take turns at a steady pace, and a new copy is refused while its disk is nearly
+  full; the defaults, and where they come from, are in the writer's module.
+- **Apply journal:** A SQLite file, whose place the caller chooses on a disk other than the
+  library's, that records each change before it starts: the file's library path, its file ID,
+  size and modified time, and the old bytes or the copy's and original's paths. A record is
+  deleted once its change is checked. One writer owns a journal at a time; whatever it finds there
+  when it opens it was left by a writer that is gone, and recovery finishes or undoes each such
+  change once the library's folder can be reached.
+- **Library path:** A file's path relative to the library's root with `/` between names on every
+  system, as the journal keeps it. Unlike an entry ID, it never uses the system's own separator.
+  One module in `disk/safe-write/` converts between the two.
+- **File ID:** A file's own number on its disk, read through `@prism/fs-native` so it is exact,
+  even ReFS's 128-bit IDs. A swap gives a file a new one, which the safe writer reports.
 - **Missing is not empty (identity checks):** An unmounted drive, a drive letter that arrives late
   after a reboot, or an empty mount-point folder left behind must look offline to a host, never
   like an empty library whose photos were deleted. A writing host checks the library ID file; a
@@ -107,3 +122,4 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
 | A new library feature          | A new folder beside the services, or the service folder it belongs to. `library/` joins it to the rest.    |
 | A new kind of file-system call | A function in `disk/`, named for what it does on disk. If only a network share needs it, in `disk/share/`. |
 | A new Trash disk helper        | `disk/trash/`, never importing `@prism/trash` or `@prism/fs-native` outside `disk/`.                       |
+| A new write into originals     | A plan of the bytes to change, or of a new copy, handed to the safe writer; never a write of its own.      |

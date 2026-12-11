@@ -3,6 +3,7 @@ import { app } from 'electron';
 import path from 'node:path';
 
 const HOST_CATALOGS_DIRECTORY = 'host-catalogs';
+const APPLY_JOURNALS_DIRECTORY = 'apply-journals';
 const UNSAFE_FILENAME_CHARS = /[^a-zA-Z0-9._-]/gu;
 
 function safeCatalogSegment(value: string): string {
@@ -24,6 +25,15 @@ export function photoIndexFile(): string {
  */
 export function ratingsFile(): string {
   return path.join(app.getPath('userData'), RATINGS_FILE_NAME);
+}
+
+/**
+ * Where library workers keep their apply journals, which record each write into a photo before it
+ * starts, so a crash midway is finished or undone at the next start. In the app's own data, on
+ * the Mac's disk, never in the library.
+ */
+export function applyJournalsFolder(): string {
+  return path.join(app.getPath('userData'), APPLY_JOURNALS_DIRECTORY);
 }
 
 /** Standalone per-host catalog file beside the shared local catalog (`<userData>/host-catalogs/`). */

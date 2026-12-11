@@ -1,4 +1,17 @@
-import type { FileHandle } from 'node:fs/promises';
+/**
+ * What a `WindowedFile` reads and writes through: Node's `FileHandle`, or anything that reads,
+ * writes and syncs by position the same way, such as a file opened under a lock by native code.
+ */
+export interface PositionedFile {
+  read: (
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number,
+  ) => Promise<{ bytesRead: number }>;
+  write: (buffer: Buffer, offset: number, length: number, position: number) => Promise<unknown>;
+  sync: () => Promise<void>;
+}
 
 /**
  * How much is read at once. A container's small boxes or elements usually sit next to each
@@ -13,12 +26,12 @@ const WINDOW_BYTES = 64 * 1024;
  * file come back short.
  */
 export class WindowedFile {
-  readonly #handle: FileHandle;
+  readonly #handle: PositionedFile;
   #window = Buffer.alloc(0);
   #windowStart = 0;
   #size: number;
 
-  constructor(handle: FileHandle, size: number) {
+  constructor(handle: PositionedFile, size: number) {
     this.#handle = handle;
     this.#size = size;
   }

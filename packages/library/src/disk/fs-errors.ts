@@ -58,3 +58,16 @@ export function isNotAllowed(error: unknown): boolean {
   const { code } = error as NodeJS.ErrnoException;
   return code === 'EACCES' || code === 'EPERM';
 }
+
+/**
+ * Whether `error` says someone else has the file open in a way that stops this call (EBUSY), as
+ * Windows says when another writer holds it, which is worth trying again in a moment.
+ */
+export function isBusy(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === 'EBUSY';
+}
+
+/** Whether `error` says a folder can't be removed because something is still in it (ENOTEMPTY). */
+export function isNotEmpty(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOTEMPTY';
+}

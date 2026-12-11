@@ -4,18 +4,19 @@ import { type ContentInfo, noteRewritten, noteShown, type ShownFiles } from '#ch
 import { DetailsReader } from '#details/details-reader';
 import { entryOnDisk, resolveIn } from '#disk/entry-on-disk';
 import { lookAtMediaFile } from '#disk/media-file';
-import { createShareCheck, Share } from '#disk/share/share';
+import type { SafeWriter } from '#disk/safe-write/safe-writer';
+import type { Share } from '#disk/share/share';
 import type { FolderRead } from '#indexer/index-run';
 import { Indexer } from '#indexer/indexer';
 import { libraryActivity } from '#library/activity';
 import { requireEntryId, requireString } from '#library/entry-ids';
 import {
-  IN_MEMORY,
   type LibraryOptions,
   type ResolvedLibraryOptions,
+  resolveLibraryOptions,
 } from '#library/library-options';
 import { ALWAYS_VISIBLE, Scheduler } from '#scheduler/scheduler';
-import { Catalog, type ReadDetails } from '@prism/catalog';
+import type { Catalog, ReadDetails } from '@prism/catalog';
 import { closeExifTool, type ListedFile, mediaKind, type ThumbnailSource } from '@prism/media';
 import type {
   FolderChange,
@@ -52,6 +53,8 @@ export class PhotoLibrary {
 
   /** Whether the folder can be reached, or its volume, such as a share, is offline. */
   readonly share: Share;
+  /** Writes ratings and other changes into the library's originals; see `SafeWriter`. */
+  readonly writer: SafeWriter;
   /** Whether Prism Host opened it, with an identity check; a host keeps its Trash inside it. */
   readonly isOnHost: boolean;
 
@@ -60,8 +63,10 @@ export class PhotoLibrary {
     readonly root: string,
     options: ResolvedLibraryOptions,
   ) {
-    const { connect, directoryReader, files, now, share, verifyIdentityBeforeRead } = options;
+    const { connect, directoryReader, files, now, share, verifyIdentityBeforeRead, writer } =
+      options;
     this.share = share;
+    this.writer = writer;
     this.isOnHost = verifyIdentityBeforeRead;
     const { signal } = this;
     const resolve = (id: string) => this.resolve(id);
@@ -110,15 +115,7 @@ export class PhotoLibrary {
    */
   static open(root: string, options: LibraryOptions = {}): PhotoLibrary {
     requireString(root);
-    return new PhotoLibrary(root, {
-      connect: options.connect ?? Catalog.inProcess,
-      directoryReader: options.directoryReader ?? 'node',
-      files: options.files ?? IN_MEMORY,
-      now: options.now ?? Date.now,
-      share:
-        options.share ?? new Share(createShareCheck(root, { identity: options.identityCheck })),
-      verifyIdentityBeforeRead: options.identityCheck !== undefined,
-    });
+    return new PhotoLibrary(root, resolveLibraryOptions(root, options));
   }
 
   /** Hears that a forget of every photo's details is done; see `Catalog.onDetailsForgotten`. */

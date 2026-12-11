@@ -1,6 +1,6 @@
 //! Shared POSIX helpers for macOS and Linux: errno mapping, same-entry detection for case-only
-//! renames, the fallback path used on filesystems that lack an atomic no-replace rename, and
-//! directory listing via `opendir` + `fstatat`.
+//! renames, the fallback path used on filesystems that lack an atomic no-replace rename,
+//! directory listing via `opendir` + `fstatat`, and opening a file for a short write.
 
 use crate::{DirectoryEntry, EntryKind, FsError};
 use std::ffi::{CStr, CString};
@@ -643,4 +643,35 @@ mod tests {
 
     fs::remove_dir_all(&dir).unwrap();
   }
+}
+
+/// Opens `path` to read and write, for one short write.
+///
+/// macOS and Linux have no lock that other writers must respect: `flock` and `fcntl` locks are
+/// only advisory, so another program that doesn't ask for one writes anyway. On an SMB mount,
+/// macOS would also turn such a lock into a lock on the server that stops the host's own reads,
+/// which a share connection must never do. So this is a plain open, and a Mac colliding with a
+/// Windows host's write is told so by the host's open instead (see `windows.rs`).
+pub fn open_with_write_lock(path: &Path) -> Result<fs::File, FsError> {
+  fs::OpenOptions::new()
+    .read(true)
+    .write(true)
+    .open(path)
+    .map_err(error_from_io)
+}
+
+/// The inode of the open `file`, as an exact decimal string.
+pub fn file_id_of_open_file(file: &fs::File) -> Result<String, FsError> {
+  Ok(file.metadata().map_err(error_from_io)?.ino().to_string())
+}
+
+/// The inode of the file at `path`, without following a symbolic link, as an exact decimal
+/// string.
+pub fn file_id(path: &Path) -> Result<String, FsError> {
+  Ok(
+    fs::symlink_metadata(path)
+      .map_err(error_from_io)?
+      .ino()
+      .to_string(),
+  )
 }

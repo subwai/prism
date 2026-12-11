@@ -13,12 +13,20 @@ export {
   listable,
   mediaKind,
   mediaType,
+  PRISM_ASIDE,
   PRISM_TRASH,
   systemRendersVideo,
 } from '#kinds';
 export { closeExifTool } from '#exiftool';
 export { readFileInfo } from '#file-info';
-export { type RatingWrite, rewritePhotoWithRating, writeRating } from '#ratings';
+export { rewritePhotoWithRating, writeVideoRating } from '#ratings';
+export {
+  type ByteChange,
+  type ByteRange,
+  type PhotoRatingPlan,
+  planPhotoRating,
+  type PositionedFile,
+} from '@prism/file-tags';
 export {
   carryThumbnail,
   clearThumbnailCache,

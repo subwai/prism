@@ -1659,31 +1659,30 @@ first, past five million entries in all; the one opening is never pruned.
 
 An entry is rated from one to five stars, kept where it travels with the entry if it can be;
 `@prism/shared` says which kinds can keep it in their file. Photos and videos keep theirs in their
-files, and the media package's `writeRating` writes either.
+files: a photo's goes through the library's [safe writer](#safe-writes-to-originals), and a
+video's through the media package's `writeVideoRating`.
 
 A photo's rating is XMP's `xmp:Rating`. A write never rewrites the photo where it is, since a
 power cut or a dropped share partway through could leave it cut short:
 
-- **In place, where it fits.** `@prism/file-tags` writes a JPEG's rating into the whitespace its
-  XMP packet leaves for edits, which most apps and ExifTool leave. It changes only the bytes that
-  differ, usually one, keeps the file's length, inode, Finder tags and creation date, and moves
-  its modified time forward. It reads and writes through one open handle, and checks just before
-  writing that the packet still holds what it read, so another writer's change is never written
-  over and a file swapped in meanwhile is left whole: the edit is lost, never the photo. Two
-  writers rating one photo at once change the same byte, which leaves one of the two ratings. It
-  returns the bytes it changed, for the host's apply journal and mirrors' patches.
+- **In place, where it fits.** `@prism/file-tags` works out how a JPEG's rating fits into the
+  whitespace its XMP packet leaves for edits, which most apps and ExifTool leave, and the safe
+  writer writes it. It changes only the bytes that differ, usually one, keeps the file's length,
+  file ID, Finder tags and creation date, and moves its modified time forward. Everything is read
+  and written through one open handle, and the bytes about to change are checked just before the
+  write, so another writer's change is never written over and a file swapped in meanwhile is left
+  whole: the edit is lost, never the photo. Two writers rating one photo at once change the same
+  byte, which leaves one of the two ratings. The write returns the bytes it changed, for mirrors'
+  patches.
 - **Through a new file, otherwise.** Any other photo (PNG, TIFF, WebP, AVIF, GIF, HEIC), and a
   JPEG with no XMP, no room left in it, XMP split over several segments, or a rating Windows wrote
   in EXIF, is copied beside itself to a hidden name. [ExifTool](https://exiftool.org), through
   `exiftool-vendored`, writes the rating into the copy, and removes the ratings Windows writes in
-  EXIF and XMP, so no app finds an old one; the copy is flushed to disk, its rating read back, and
-  swapped in: the photo is moved aside, the copy moved to its name, both without replacing
-  anything, and only then is the old photo deleted. The swap is called off if the photo's size or
-  modified time moved since it was read. Before the swap the copy takes the photo's creation
-  time and extended attributes, where Finder keeps its tags, through `@prism/fs-native`, so only
-  its inode differs; Linux can't set a creation time, so there a swapped photo has a new one. An
-  old photo that can't be deleted after the swap is left, hidden, beside it, and the rating still
-  counts. ExifTool leaves room in the XMP it writes, so a JPEG's next rating is in place.
+  EXIF and XMP, so no app finds an old one; its rating is read back, and the safe writer swaps the
+  copy in. Before the swap the copy takes the photo's creation time and extended attributes, where
+  Finder keeps its tags, through `@prism/fs-native`, so only its file ID differs; Linux can't set a
+  creation time, so there a swapped photo has a new one. ExifTool leaves room in the XMP it
+  writes, so a JPEG's next rating is in place.
 
 ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the app's
 archive, and the main bundle leaves the package external so it finds them. A photo's rating is
@@ -1740,6 +1739,62 @@ several, an entry passes any. The views' filtering makes the set from every entr
 both places ratings are kept, so unrated is what neither rates. Unlike the other filters it keeps
 folders. Its facets count what each value lets through, unrated folders included, and the search
 field lists them under **At least** and **At most**, with **Unrated** apart.
+
+### Safe writes to originals
+
+Every write into a photo goes through one engine, the library's safe writer in
+`disk/safe-write/`, which the share connection uses today and Prism Host will use for the notes it
+applies. It has two paths, each a short list of steps written out at the top of its module:
+
+- **A change that keeps the file's length** is written in place, through one handle opened under
+  the narrow write lock. The file's size and modified time, and the exact bytes about to change,
+  are checked through that handle first; never a hash of the whole file, which would take seconds
+  for a video. Then the old bytes go into the apply journal, the new ones are written and flushed,
+  the modified time moves forward, and the bytes are read back.
+- **A change that alters the length** is written as a new copy beside the file, under a hidden
+  `.prism-new-…` name the library never lists, flushed and checked. Just before the swap, the file
+  is checked against its journal entry, and the swap is called off if anyone wrote it since it was
+  read. The original is then renamed, never copied, into `.prism-aside` at the library's root,
+  which every connection ignores, and the copy is moved to its name, both without replacing
+  anything. The journal records the copy's file ID before the swap, since a swap gives the file a
+  new one, and the result says which, so whatever keeps files by ID can follow. The original is
+  deleted once the copy is in place, and the aside folder too once no swap uses it, so the share
+  connection leaves no new folder in the library.
+
+**The narrow write lock.** On Windows, `@prism/fs-native` opens the file sharing only reading
+(`FILE_SHARE_READ`) for the length of one write, about 10 ms: others can read it but not write it,
+and Windows first makes a Mac's SMB client send the writes it still holds in its cache. macOS and
+Linux have no lock other writers must respect, so there the same call is a plain open. A write that
+finds the file in use tries again 50 ms later, up to five times, and then says the file is busy;
+it never drops a write quietly. Video tag writes, which append a new box and free the old one, will
+be such a change in length under the lock, once they move onto the safe writer.
+
+**The apply journal.** A small SQLite file that records each change before it starts: the file's
+library path (relative to the library, with `/` on every system), its file ID, size and modified
+time, and the old and new bytes or the copy's and the original's paths. Each commit waits for the
+disk (`synchronous = FULL`, and `fullfsync` on macOS). Its location is the caller's: the desktop app
+keeps it in its own data folder, under `apply-journals/`, and a host on its SSD, never in the
+library. A record is deleted once its change is checked, so the journal holds only the changes
+under way, and its write-ahead log is checkpointed every 100 pages, which keeps it under half a MB.
+One writer owns a journal at a time, through SQLite's exclusive lock; the desktop app opens each
+window's library in a worker of its own, so a library has a few numbered journals and a worker
+takes the first one free.
+
+**Recovery.** When a writer opens a journal, every record already in it was left by a writer that
+is gone. Once the library's folder can be reached (on an offline share every file looks gone),
+recovery looks at the disk for each and finishes or undoes it: new bytes all there are finished by
+moving the time forward; old bytes, or a mix of old and new from a write cut short, are put back;
+a swap is finished if its copy was written whole, else the original goes back to its name. A file
+someone else changed since is left as they left it, and the change counts as lost. The desktop
+worker runs recovery as it starts.
+
+**Pacing and room.** Writes take turns at 20 a second, so a run of thousands never floods the
+share's spinning disks: an in-place rating costs 3 or 4 small disk operations, and more on a
+parity pool, so 20 a second is roughly one disk's worth. A new copy is refused while its disk
+would be left with less than 1 GiB free beyond the copy; a change in place needs no room. Rating
+5,000 JPEGs in place through the safe writer on a Mac's SSD took 17 ms each unpaced, most of it
+waiting for the journal's and the photo's flushes, so the pace, about 4 minutes for 5,000, sets
+the time.
 
 ## Moving to the Trash
 
