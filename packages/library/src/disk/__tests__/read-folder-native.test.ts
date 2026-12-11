@@ -99,7 +99,7 @@ test('readFolderNative matches readFolder on files, folders, symlinks, and ignor
     collectParts(readFolder, root, 'Trips'),
     collectParts(readFolderNative, root, 'Trips'),
   ]);
-  expect([...entriesById(nativeSub).keys()]).toEqual([path.join('Trips', 'inside.png')]);
+  expect([...entriesById(nativeSub).keys()]).toEqual(['Trips/inside.png']);
   expect([...entriesById(nativeSub).keys()]).toEqual([...entriesById(nodeSub).keys()]);
 });
 
@@ -145,11 +145,11 @@ test('PhotoLibrary with directoryReader: "native" walks every folder with zero p
     expect(counter.counts()).toEqual({ lstat: 3, realpath: 1 });
     expect((await entriesIn(library, '.')).map(({ id }) => id)).toEqual(['Trips', 'cover.jpg']);
     expect((await entriesIn(library, 'Trips')).map(({ id }) => id)).toEqual([
-      path.join('Trips', 'Day 1'),
-      path.join('Trips', 'a.jpg'),
+      'Trips/Day 1',
+      'Trips/a.jpg',
     ]);
-    expect((await entriesIn(library, path.join('Trips', 'Day 1'))).map(({ id }) => id)).toEqual([
-      path.join('Trips', 'Day 1', 'b.jpg'),
+    expect((await entriesIn(library, 'Trips/Day 1')).map(({ id }) => id)).toEqual([
+      'Trips/Day 1/b.jpg',
     ]);
   } finally {
     await library.close();

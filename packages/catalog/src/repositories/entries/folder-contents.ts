@@ -3,9 +3,10 @@ import { entries, folders } from '#database/photo-index/schema';
 import { type StoredSummary, storedSummary } from '#repositories/entries/folder-summaries';
 import { wasReadToEnd } from '#repositories/indexed-folders';
 import { KIND_CODES } from '#repositories/queries/codes';
-import { atIds, entryId, entryIdIn, parentPath } from '#repositories/queries/entry-ids';
+import { atIds, entryIdIn, parentPath } from '#repositories/queries/entry-ids';
 import { inScope, readFrom, type Scope } from '#repositories/queries/scope';
 import { matchAll } from '#repositories/queries/sql-helpers';
+import { joinEntryId } from '@prism/shared';
 import { eq, inArray, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -37,7 +38,7 @@ export function subfoldersOf(db: CatalogDatabase, library: number, folderId: str
         ${fromFolder(library, folderId, isFolder)}
         ORDER BY ${entries.nameKey}`,
     )
-    .map((row) => entryId(folderId, row.name));
+    .map((row) => joinEntryId(folderId, row.name));
 }
 
 /** A folder as the sidebar's tree shows it, with its tile; see `entries/folder-summaries.ts`. */
@@ -66,7 +67,7 @@ type FolderColumns = Pick<FolderRow, 'name'> & {
 
 function folderRow(parentId: string, row: FolderColumns): FolderRow {
   return {
-    id: entryId(parentId, row.name),
+    id: joinEntryId(parentId, row.name),
     name: row.name,
     parentId,
     read: row.read === 1,

@@ -1,5 +1,4 @@
 import { createPendingEdits, type RenamedEntry } from '#data/edits/pending-edits';
-import { movedId } from '#data/edits/renames';
 import { FileInfoReads } from '#data/media/file-info-reads';
 import { MediaCache } from '#data/media/media-cache';
 import { createQueryClient, fetchLatest, isQueryAbout } from '#data/session/queries';
@@ -21,6 +20,7 @@ import {
   type FolderChanges,
   type FolderState,
   type LibraryUpdate,
+  movedId,
   type PhotoEntry,
   type PhotoRoot,
   type PhotosAPI,

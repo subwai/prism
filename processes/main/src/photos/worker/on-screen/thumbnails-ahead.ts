@@ -4,8 +4,8 @@ import type { CatalogEntry, ViewFile, ViewFileRange } from '@prism/catalog';
 import { type CurrentPriority, LIMITS, NoLongerWantedError } from '@prism/library';
 import { listedThumbnailKey, mediaKind } from '@prism/media';
 import { runAFewAtATime, type ThumbnailResult } from '@prism/shared';
+import { fileOfEntry } from '@prism/shared/entry-files';
 import { LRUCache } from 'lru-cache';
-import path from 'node:path';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
@@ -155,7 +155,7 @@ export class ThumbnailsAhead {
       return null;
     }
     const { id, inode, modifiedMs, size } = listed;
-    const known = { file: path.join(this.sources.root, id), inode, modifiedMs, size };
+    const known = { file: fileOfEntry(this.sources.root, id), inode, modifiedMs, size };
     return { id, key: listedThumbnailKey(known, kind === 'video') };
   }
 

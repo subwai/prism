@@ -1,7 +1,6 @@
 import type * as ReadFolder from '#disk/read-folder';
 import { readFolder, readFolderTimes } from '#disk/read-folder';
 import { Share, type ShareState } from '#disk/share/share';
-import { entryId } from '#library/__tests__/entry-id';
 import {
   DAY_MS,
   entriesIn,
@@ -54,7 +53,7 @@ test('a launch lists only the folders that changed, and still walks into those t
   const first = launch(root, catalog);
   await first.checkEveryFolder();
   // An empty catalog reads every folder.
-  expect(listed()).toEqual(['.', 'Trips', entryId('Trips/Beach')]);
+  expect(listed()).toEqual(['.', 'Trips', 'Trips/Beach']);
   await first.close();
 
   // A file rewritten in place leaves its folder as it was; one added deep inside does not.
@@ -62,12 +61,12 @@ test('a launch lists only the folders that changed, and still walks into those t
   await writeFile(path.join(root, 'Trips', 'Beach', 'b.jpg'), '');
   const again = launch(root, catalog);
   await again.checkEveryFolder();
-  expect(listed()).toEqual(['.', entryId('Trips/Beach')]);
+  expect(listed()).toEqual(['.', 'Trips/Beach']);
   expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toContain('Trips');
-  const beach = await entriesIn(again, entryId('Trips/Beach'));
-  expect(idsOf(beach)).toEqual([entryId('Trips/Beach/b.jpg')]);
+  const beach = await entriesIn(again, 'Trips/Beach');
+  expect(idsOf(beach)).toEqual(['Trips/Beach/b.jpg']);
   // The file rewritten is found once the window reads its folder.
-  expect(await sizeIn(again, entryId('Trips/a.jpg'))).toBe(6);
+  expect(await sizeIn(again, 'Trips/a.jpg')).toBe(6);
 });
 
 test('a launch reads a folder an entry came to or left, even with its times set back', async () => {
@@ -90,7 +89,7 @@ test('a launch reads a folder an entry came to or left, even with its times set 
   await again.checkEveryFolder();
   expect(listed()).toEqual(['.', 'Album', 'Trips']);
   expect(await entriesIn(again, 'Album')).toEqual([]);
-  expect(idsOf(await entriesIn(again, 'Trips'))).toEqual([entryId('Trips/b.jpg')]);
+  expect(idsOf(await entriesIn(again, 'Trips'))).toEqual(['Trips/b.jpg']);
 });
 
 /** An error the system gives for a folder or file the app has no permission to read. */
@@ -155,7 +154,7 @@ test('a launch reads again a folder whose last read failed', async () => {
   const third = launch(root, catalog);
   await third.checkEveryFolder();
   expect(listed()).toEqual(['.', 'Album']);
-  expect(idsOf(await entriesIn(third, 'Album'))).toEqual([entryId('Album/a.jpg')]);
+  expect(idsOf(await entriesIn(third, 'Album'))).toEqual(['Album/a.jpg']);
 });
 
 test("a launch reads again a folder whose last read could not read every entry's details", async () => {
@@ -167,7 +166,7 @@ test("a launch reads again a folder whose last read could not read every entry's
   onTestFinished(readableAgain);
   const first = launch(root, catalog);
   await first.checkEveryFolder();
-  expect(await sizeIn(first, entryId('Album/a.jpg'))).toBeUndefined();
+  expect(await sizeIn(first, 'Album/a.jpg')).toBeUndefined();
   await first.close();
 
   await timesStay(root, 'Album');
@@ -176,7 +175,7 @@ test("a launch reads again a folder whose last read could not read every entry's
   const again = launch(root, catalog);
   await again.checkEveryFolder();
   expect(listed()).toEqual(['.', 'Album']);
-  expect(await sizeIn(again, entryId('Album/a.jpg'))).toBe(1);
+  expect(await sizeIn(again, 'Album/a.jpg')).toBe(1);
 });
 
 test('a launch reads a folder new to the catalog without looking for its folder times', async () => {
@@ -192,7 +191,7 @@ test('a launch reads a folder new to the catalog without looking for its folder 
   vi.mocked(readFolderTimes).mockClear();
   const again = launch(root, catalog, DAY_MS);
   await again.checkEveryFolder();
-  expect(listed()).toEqual(['.', 'Trips', entryId('Trips/Beach')]);
+  expect(listed()).toEqual(['.', 'Trips', 'Trips/Beach']);
   expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toEqual(['Trips']);
 });
 
@@ -226,17 +225,17 @@ test.skipIf(process.platform === 'win32')(
     const root = await folder('unchanged-');
     const catalog = await folder('unchanged-catalog-');
     await mkdir(path.join(root, 'Pictures', 'Bababear.'), { recursive: true });
-    unreachable(entryId('Pictures/Bababear.'));
+    unreachable('Pictures/Bababear.');
     const first = launch(root, catalog);
     await first.checkEveryFolder();
-    expect(listed()).toEqual(['.', 'Pictures', entryId('Pictures/Bababear.')]);
+    expect(listed()).toEqual(['.', 'Pictures', 'Pictures/Bababear.']);
     await first.close();
 
     const again = launch(root, catalog, DAY_MS);
     await again.checkEveryFolder();
     expect(listed()).toEqual(['.']);
     // The window asking for it still reads it, and is sent that it failed.
-    await expect(again.readFolder(entryId('Pictures/Bababear.'))).resolves.toMatchObject({
+    await expect(again.readFolder('Pictures/Bababear.')).resolves.toMatchObject({
       error: expect.stringMatching(/ENOENT/u),
     });
     await again.close();
@@ -246,7 +245,7 @@ test.skipIf(process.platform === 'win32')(
     await writeFile(path.join(root, 'Pictures', 'a.jpg'), '');
     const later = launch(root, catalog, 2 * DAY_MS);
     await later.checkEveryFolder();
-    expect(listed()).toEqual(['.', 'Pictures', entryId('Pictures/Bababear.')]);
+    expect(listed()).toEqual(['.', 'Pictures', 'Pictures/Bababear.']);
   },
 );
 
@@ -273,7 +272,7 @@ test("the share's return looks again at every folder, those read or checked this
       .mocked(readFolderTimes)
       .mock.calls.map(([, id]) => id)
       .toSorted(),
-  ).toEqual(['Trips', entryId('Trips/Beach')]);
+  ).toEqual(['Trips', 'Trips/Beach']);
   // The library's own folder is read in full, as every check's walk reads it.
   expect(listed()).toEqual(['.']);
 });

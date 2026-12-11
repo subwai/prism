@@ -19,6 +19,21 @@ export type {
   WorkerPortHandoff,
 } from '#api';
 export { debug, enableDebug } from '#debug';
+export {
+  depthOf,
+  joinEntryId,
+  ID_SEPARATOR,
+  idsAbove,
+  idsWithin,
+  isInsideAny,
+  isInsideFolder,
+  isInsideLibrary,
+  LIBRARY_FOLDER_ID,
+  movedId,
+  nameOf,
+  parentIdOf,
+  placeOf,
+} from '#entry-ids';
 export { errorMessage } from '#errors';
 export type { FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
 export { cachedThumbnailURL } from '#thumbnails';

@@ -2,7 +2,7 @@ import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import { readFolderTimes } from '#disk/read-folder';
 import type { CurrentPriority, Scheduler } from '#scheduler/scheduler';
 import type { FolderTimes } from '@prism/catalog';
-import path from 'node:path';
+import { parentIdOf } from '@prism/shared';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
@@ -58,7 +58,7 @@ export function isUnchanged(
         if (folderId === '.' || !isNotFoundOrNotAFolder(error)) {
           throw error;
         }
-        return matchesFolderTimes(sources, path.dirname(folderId));
+        return matchesFolderTimes(sources, parentIdOf(folderId));
       }
     })
     .catch(() => false);

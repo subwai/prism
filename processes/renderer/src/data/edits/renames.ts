@@ -1,17 +1,7 @@
+import { movedId } from '@prism/shared';
+
 /** Entries renamed in this window, old IDs to new ones, so views holding old IDs find them. */
 export type Renames = ReadonlyMap<string, string>;
-
-/** `id` with the entry `from`, or a folder holding it, moved to `to`. */
-export function movedId(id: string, from: string, to: string) {
-  if (id === from) {
-    return to;
-  }
-  // IDs are paths, separated however the system separates them.
-  const separator = id[from.length];
-  return id.startsWith(from) && (separator === '/' || separator === '\\')
-    ? to + id.slice(from.length)
-    : id;
-}
 
 /** `renames` with `from` renamed to `to`. */
 export function withRename(renames: Renames, from: string, to: string): Renames {

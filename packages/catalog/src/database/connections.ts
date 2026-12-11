@@ -1,7 +1,6 @@
 import { attachOutbox, type OutboxCheck, prepareOutbox } from '#database/outbox/open';
 import { openIndexToRead, openIndexToWrite } from '#database/photo-index/open';
 import { openRatingsToRead, openRatingsToWrite } from '#database/ratings/open';
-import type { IdSeparator } from '#repositories/queries/library-paths';
 import type { DatabaseSync } from 'node:sqlite';
 
 /** The canonical root stored in a standalone per-host catalog, so paths are library-relative. */
@@ -21,15 +20,10 @@ export interface StandaloneCatalogFiles {
   outbox?: OutboxFile;
 }
 
-/** A host connection's outbox, and what it needs to know of the catalog it lies over. */
+/** A host connection's outbox. */
 export interface OutboxFile {
   /** Where the outbox is; see `outboxFileBeside`. */
   file: string;
-  /**
-   * The separator the host's catalog joins names with in its folders' paths: that of the system
-   * the host runs on. Notes always use `/`; see `library-paths.ts`.
-   */
-  idSeparator: IdSeparator;
 }
 
 /**
@@ -38,7 +32,7 @@ export interface OutboxFile {
  */
 export type ConnectedOutbox =
   | { kind: 'none' }
-  | { kind: 'ready'; idSeparator: IdSeparator }
+  | { kind: 'ready' }
   | Extract<OutboxCheck, { kind: 'newer' }>;
 
 /**
@@ -121,8 +115,7 @@ function withOutbox(
   }
   try {
     const check = attachOutbox(index, files.outbox.file);
-    const outbox: ConnectedOutbox =
-      check.kind === 'current' ? { idSeparator: files.outbox.idSeparator, kind: 'ready' } : check;
+    const outbox: ConnectedOutbox = check.kind === 'current' ? { kind: 'ready' } : check;
     return { index, kind: 'standalone', outbox, readOnly };
   } catch (error) {
     index.close();

@@ -104,10 +104,7 @@ test(
     expect(state.count).toBe(FOLDERS + FOLDERS * PHOTOS_EACH);
     const rows = await library.catalog.call('viewRows', viewId, state.version, 0, 2);
     await library.catalog.call('closeView', viewId);
-    expect(rows?.map(({ id }) => id)).toEqual([
-      path.join('Huge', 'Day 0'),
-      path.join('Huge', 'Day 1'),
-    ]);
+    expect(rows?.map(({ id }) => id)).toEqual(['Huge/Day 0', 'Huge/Day 1']);
 
     // The watcher's report of the rename has nothing left to say.
     await expect(
@@ -136,7 +133,7 @@ test('a rename the catalog cannot make in place reads what came', async () => {
   await renameEntry(library, 'Trips', 'Holidays');
   await library.readFolder('Holidays');
   const entries = await listedIn(library, 'Holidays');
-  expect(entries.map(({ id }) => id)).toEqual([path.join('Holidays', 'photo.jpg')]);
+  expect(entries.map(({ id }) => id)).toEqual(['Holidays/photo.jpg']);
   expect(listed()).toContain('Holidays');
   expect((await listedIn(library, '.')).map(({ id }) => id)).toEqual(['Holidays']);
 });

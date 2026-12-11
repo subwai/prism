@@ -1,4 +1,4 @@
-import { requireEntryId } from '#library/entry-ids';
+import { requireEntryId } from '#library/input-checks';
 import type { PhotoLibrary } from '#library/library';
 import { readFileInfo } from '@prism/media';
 import type { FileInfoGroup } from '@prism/shared';

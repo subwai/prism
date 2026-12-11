@@ -4,6 +4,9 @@ import type { PhotoLibrary } from '#library/library';
 import type { TrashDestination } from '#trash/destination';
 import {
   errorMessage,
+  joinEntryId,
+  nameOf,
+  parentIdOf,
   type TrashLocation,
   type TrashMove,
   type TrashPlan,
@@ -49,7 +52,7 @@ interface StepOutcome<Moved> {
  * run never follows a link to move what it points at.
  */
 async function entryPath(library: PhotoLibrary, entryId: string) {
-  return path.join(await library.resolve(path.dirname(entryId)), path.basename(entryId));
+  return path.join(await library.resolve(parentIdOf(entryId)), nameOf(entryId));
 }
 
 /** Where `entryId` is on disk; see `entryPath`. Rejects if nothing is there. */
@@ -86,7 +89,7 @@ function failurePrefix(kind: TrashLocation['destination'], name: string) {
 /** Moves the rescued entry `move.id` out to `to`, inside the folder `move.to`. */
 async function moveOutOfFolder(library: PhotoLibrary, move: TrashMove, to: string) {
   const source = await locateEntry(library, move.id);
-  const target = path.join(await library.resolve(move.to), path.basename(move.id));
+  const target = path.join(await library.resolve(move.to), nameOf(move.id));
   // Its rows and kept ratings move with it, so nothing inside it is read again.
   await library.move(move.id, to, async () => {
     try {
@@ -94,7 +97,7 @@ async function moveOutOfFolder(library: PhotoLibrary, move: TrashMove, to: strin
     } catch (error) {
       if (isNameTaken(error)) {
         throw new Error(
-          `“${path.basename(move.id)}” is in ${move.to === '.' ? 'the top folder' : move.to} already.`,
+          `“${nameOf(move.id)}” is in ${move.to === '.' ? 'the top folder' : move.to} already.`,
           { cause: error },
         );
       }
@@ -115,7 +118,7 @@ async function moveOutRescued(
   const done: TrashRun['moved'] = [];
   let skipped = 0;
   for (const move of moves) {
-    const to = path.join(move.to, path.basename(move.id));
+    const to = joinEntryId(move.to, nameOf(move.id));
     try {
       await moveOutOfFolder(library, move, to);
     } catch (error) {
@@ -125,7 +128,7 @@ async function moveOutRescued(
       }
       return {
         done,
-        error: `Couldn’t move “${path.basename(move.id)}” out: ${errorMessage(error)}`,
+        error: `Couldn’t move “${nameOf(move.id)}” out: ${errorMessage(error)}`,
         skipped,
       };
     }
@@ -162,7 +165,7 @@ async function putTargets(
       if (!isNotFound(error)) {
         return {
           done,
-          error: `${failurePrefix(destination.kind, path.basename(entryId))}: ${errorMessage(error)}`,
+          error: `${failurePrefix(destination.kind, nameOf(entryId))}: ${errorMessage(error)}`,
           skipped,
         };
       }
@@ -189,7 +192,7 @@ export async function runTrashPlan(
     destination.kind === 'system' ? null : await findOnOtherVolume(library, plan.targets);
   if (onOtherVolume) {
     return {
-      error: `“${path.basename(onOtherVolume)}” is on another disk than the folder, so nothing went.`,
+      error: `“${nameOf(onOtherVolume)}” is on another disk than the folder, so nothing went.`,
       run: { batch, moved: [], trashed: [] },
       skipped: 0,
     };

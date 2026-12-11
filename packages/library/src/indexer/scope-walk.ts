@@ -10,8 +10,7 @@ import type { LibraryWalker } from '#indexer/library-walker';
 import { WalkLane } from '#indexer/walk-lane';
 import type { CurrentPriority } from '#scheduler/scheduler';
 import type { Catalog, Scope } from '@prism/catalog';
-import { errorMessage } from '@prism/shared';
-import path from 'node:path';
+import { errorMessage, isInsideFolder } from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
@@ -45,11 +44,7 @@ interface ScopeRequest extends IndexOptions {
 
 /** Whether `folderId` is the scope's own folder or inside it. */
 function isInScope({ directoryId }: Scope, folderId: string) {
-  return (
-    directoryId === '.' ||
-    folderId === directoryId ||
-    folderId.startsWith(`${directoryId}${path.sep}`)
-  );
+  return folderId === directoryId || isInsideFolder(folderId, directoryId);
 }
 
 /**

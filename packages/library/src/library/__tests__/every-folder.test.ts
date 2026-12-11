@@ -1,4 +1,3 @@
-import { entryId } from '#library/__tests__/entry-id';
 import { listedIn } from '#library/__tests__/launches';
 import { PhotoLibrary } from '#library/library';
 import { Catalog, prepareIndex, prepareRatings } from '@prism/catalog';
@@ -38,7 +37,7 @@ test('each launch reads every folder once, so the catalog learns what changed me
   await mkdir(path.join(root, 'Album'));
   const first = launch(root, catalog);
   await first.checkEveryFolder();
-  expect(await folderIds(first)).toEqual(['Album', 'Trips', entryId('Trips/Beach')]);
+  expect(await folderIds(first)).toEqual(['Album', 'Trips', 'Trips/Beach']);
   await first.close();
 
   // While the app was closed, a folder went and others came, deep inside one known.
@@ -47,15 +46,10 @@ test('each launch reads every folder once, so the catalog learns what changed me
   await writeFile(path.join(root, 'Album', 'Kids', 'Party', 'a.jpg'), '');
   const again = launch(root, catalog);
   // The catalog shows what it had at once.
-  expect(await folderIds(again)).toEqual(['Album', 'Trips', entryId('Trips/Beach')]);
+  expect(await folderIds(again)).toEqual(['Album', 'Trips', 'Trips/Beach']);
   await again.checkEveryFolder();
-  expect(await folderIds(again)).toEqual([
-    'Album',
-    entryId('Album/Kids'),
-    entryId('Album/Kids/Party'),
-    'Trips',
-  ]);
-  await expect(again.folderState(entryId('Album/Kids/Party'))).resolves.toMatchObject({
+  expect(await folderIds(again)).toEqual(['Album', 'Album/Kids', 'Album/Kids/Party', 'Trips']);
+  await expect(again.folderState('Album/Kids/Party')).resolves.toMatchObject({
     read: true,
   });
 });
@@ -77,7 +71,7 @@ test('a library whose folder is gone opens from its catalog, and reads nothing i
   await again.checkEveryFolder();
   await expect.poll(() => changedFolders).toEqual(['.']);
   await expect(again.folderState('.')).resolves.toMatchObject({ missing: true });
-  expect(await folderIds(again)).toEqual(['Trips', entryId('Trips/Beach')]);
+  expect(await folderIds(again)).toEqual(['Trips', 'Trips/Beach']);
 });
 
 test('the first walk reads everything inside a folder the window read before it got there', async () => {
@@ -104,16 +98,12 @@ test('the first walk reads everything inside a folder the window read before it 
   });
   onTestFinished(() => library.close());
   await library.checkEveryFolder();
-  expect(await folderIds(library)).toEqual([
-    'Album',
-    entryId('Album/Kids'),
-    entryId('Album/Kids/Party'),
-  ]);
-  await expect(library.folderState(entryId('Album/Kids/Party'))).resolves.toMatchObject({
+  expect(await folderIds(library)).toEqual(['Album', 'Album/Kids', 'Album/Kids/Party']);
+  await expect(library.folderState('Album/Kids/Party')).resolves.toMatchObject({
     read: true,
   });
-  expect(await listedIn(library, entryId('Album/Kids/Party'))).toEqual([
-    expect.objectContaining({ id: entryId('Album/Kids/Party/a.jpg') }),
+  expect(await listedIn(library, 'Album/Kids/Party')).toEqual([
+    expect.objectContaining({ id: 'Album/Kids/Party/a.jpg' }),
   ]);
 });
 

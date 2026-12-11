@@ -1,7 +1,8 @@
-import { isInsideLibrary, MAX_ID_LENGTH } from '@prism/library';
+import { MAX_ID_LENGTH } from '@prism/library';
 import {
   FILTER_FIELDS,
   type FilterField,
+  isInsideLibrary,
   MAX_SEARCH_LENGTH,
   MAX_VIEW_ROWS,
   offeredFilterValues,

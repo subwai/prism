@@ -2,9 +2,9 @@ import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { entries } from '#database/photo-index/schema';
 import { folderNumber } from '#repositories/folders';
 import { KIND_CODES, nameFold, nameKey } from '#repositories/queries/codes';
-import { atPlaceholderId, placeOf } from '#repositories/queries/entry-ids';
+import { atPlaceholderId } from '#repositories/queries/entry-ids';
 import { excluded } from '#repositories/queries/sql-helpers';
-import type { PhotoEntry } from '@prism/shared';
+import { type PhotoEntry, placeOf } from '@prism/shared';
 import { type Column, type SQL, sql } from 'drizzle-orm';
 
 // A file's inode is its number on its disk, which a rename or move keeps.

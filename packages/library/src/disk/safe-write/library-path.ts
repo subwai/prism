@@ -1,24 +1,25 @@
-import path from 'node:path';
+import { isInsideLibrary, LIBRARY_FOLDER_ID } from '@prism/shared';
+import { entryIdOfFile, fileOfEntry } from '@prism/shared/entry-files';
 
-// A library path names a file by where it is inside the library, with `/` between names on every
-// system, such as `2019/Beach/IMG_0412.jpg`. The apply journal keeps paths this way, so a journal
-// written on Windows reads the same on a Mac, and a library moved to another place or drive still
-// matches it.
+// The apply journal names each file by its entry ID, such as `2019/Beach/IMG_0412.jpg`, which
+// joins names with `/` on every system, so a journal written on Windows reads the same on a Mac,
+// and a library moved to another place or drive still matches it. These are stricter than the
+// shared steps they use: a journal record always names a file, never the library's own folder,
+// and one that names a place outside the library is refused rather than followed.
 
 /** `file`, inside the library at `root`, as a library path. Throws for a file outside it. */
 export function toLibraryPath(root: string, file: string): string {
-  const relative = path.relative(root, file);
-  if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+  const id = entryIdOfFile(root, file);
+  if (id === null || id === LIBRARY_FOLDER_ID) {
     throw new Error(`${file} is not inside the library at ${root}.`);
   }
-  return relative.split(path.sep).join('/');
+  return id;
 }
 
 /** The file on this system that the library path `libraryPath` names inside `root`. */
 export function fromLibraryPath(root: string, libraryPath: string): string {
-  const names = libraryPath.split('/');
-  if (names.some((name) => name === '' || name === '.' || name === '..')) {
+  if (libraryPath === LIBRARY_FOLDER_ID || !isInsideLibrary(libraryPath)) {
     throw new Error(`${libraryPath} is not a library path.`);
   }
-  return path.join(root, ...names);
+  return fileOfEntry(root, libraryPath);
 }

@@ -1,10 +1,10 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { entries } from '#database/photo-index/schema';
 import { DETAILS_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
-import { atPlaceholderId, entryId, parentPath, placeOf } from '#repositories/queries/entry-ids';
+import { atPlaceholderId, parentPath } from '#repositories/queries/entry-ids';
 import { inScope, readFrom, type Scope } from '#repositories/queries/scope';
 import { isIn, matchAll } from '#repositories/queries/sql-helpers';
-import type { PhotoExif } from '@prism/shared';
+import { joinEntryId, type PhotoExif, placeOf } from '@prism/shared';
 import { eq, gt, inArray, lte, ne, sql } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -209,7 +209,7 @@ const unreadColumns = {
 type UnreadRow = Omit<UnreadPhoto, 'id'> & { parentId: string; name: string };
 
 function unreadPhoto({ parentId, name, ...row }: UnreadRow): UnreadPhoto {
-  return { ...row, id: entryId(parentId, name) };
+  return { ...row, id: joinEntryId(parentId, name) };
 }
 
 /** Of the entries numbered `numbers`, the photos whose details have yet to be read. */
