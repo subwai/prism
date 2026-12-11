@@ -1,9 +1,15 @@
 import { ENTRY_GONE, NAME_TOO_LONG } from '#disk/refusal-messages';
 import { renameInFolder } from '#disk/rename-in-folder';
-import { requireEntryId } from '#library/entry-ids';
+import { requireEntryId } from '#library/input-checks';
 import type { PhotoLibrary } from '#library/library';
 import { isIgnored } from '@prism/media';
-import type { FolderChange, PhotoEntry } from '@prism/shared';
+import {
+  type FolderChange,
+  joinEntryId,
+  LIBRARY_FOLDER_ID,
+  parentIdOf,
+  type PhotoEntry,
+} from '@prism/shared';
 import path from 'node:path';
 
 const MAX_NAME_BYTES = 255;
@@ -39,11 +45,11 @@ export async function renameEntry(
 ): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
   requireEntryId(entryId);
   requireName(name);
-  if (path.normalize(entryId) === '.') {
+  if (entryId === LIBRARY_FOLDER_ID) {
     throw new Error('The open folder can’t be renamed here.');
   }
-  const parentId = path.dirname(entryId);
-  const id = path.join(parentId, name);
+  const parentId = parentIdOf(entryId);
+  const id = joinEntryId(parentId, name);
   const source = await library.resolve(entryId);
   if (id === entryId) {
     const entry = await library.entryAt(id, parentId);

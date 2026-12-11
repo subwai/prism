@@ -1,7 +1,6 @@
 import type { FolderReadPart } from '#disk/read-folder';
 import type { CatalogEntry, CatalogWrite, FolderTimes } from '@prism/catalog';
-import type { PhotoEntry, ReadError } from '@prism/shared';
-import path from 'node:path';
+import { parentIdOf, type PhotoEntry, type ReadError } from '@prism/shared';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
@@ -106,7 +105,7 @@ export function foldersWrittenBy(writes: CatalogWrite[]): string[] {
         return write.entries.map((entry) => entry.parentId);
       }
       case 'remove': {
-        return write.ids.map((id) => path.dirname(id));
+        return write.ids.map((id) => parentIdOf(id));
       }
       case 'markIndexed': {
         return [write.folderId];

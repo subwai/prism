@@ -70,7 +70,7 @@ test('folders without photos of their own take covers from the first folder insi
   // The first subfolder by name with covers gives them to its parent, however deep they are, rather
   // than the shallowest folder with any.
   expect(await tileOf(library, 'top')).toEqual({
-    covers: [expect.objectContaining({ id: path.join('top', 'a', 'deeper', 'deepest.jpg') })],
+    covers: [expect.objectContaining({ id: 'top/a/deeper/deepest.jpg' })],
     hasEntries: true,
     hasSubfolders: true,
     read: true,
@@ -81,11 +81,8 @@ test('folders without photos of their own take covers from the first folder insi
     hasSubfolders: false,
     read: true,
   });
-  const coversFromSubfolder = await tileOf(library, path.join('top', 'b'));
-  expect(coverIds(coversFromSubfolder)).toEqual([
-    path.join('top', 'b', 'shallow.jpg'),
-    path.join('top', 'b', 'clip.mp4'),
-  ]);
+  const coversFromSubfolder = await tileOf(library, 'top/b');
+  expect(coverIds(coversFromSubfolder)).toEqual(['top/b/shallow.jpg', 'top/b/clip.mp4']);
 });
 
 test('folders of folders find covers past a wide layer of folders without photos', async () => {
@@ -98,7 +95,7 @@ test('folders of folders find covers past a wide layer of folders without photos
   }
   await writeFile(path.join(root, '2024', '1', '1', 'day.jpg'), '');
   const library = await open(root);
-  expect(coverIds(await tileOf(library, '2024'))).toEqual([path.join('2024', '1', '1', 'day.jpg')]);
+  expect(coverIds(await tileOf(library, '2024'))).toEqual(['2024/1/1/day.jpg']);
 });
 
 test('a tile read while its folder changed has what the folder holds once read again', async () => {
@@ -112,8 +109,8 @@ test('a tile read while its folder changed has what the folder holds once read a
   library.forget(['top']);
   await reading;
   await writeFile(path.join(root, 'top', 'a', 'late.jpg'), '');
-  library.forget(['top', path.join('top', 'a')]);
-  expect(coverIds(await tileOf(library, 'top'))).toEqual([path.join('top', 'a', 'late.jpg')]);
+  library.forget(['top', 'top/a']);
+  expect(coverIds(await tileOf(library, 'top'))).toEqual(['top/a/late.jpg']);
 });
 
 test('a folder with photos of its own keeps them as covers', async () => {
@@ -122,7 +119,7 @@ test('a folder with photos of its own keeps them as covers', async () => {
   await writeFile(path.join(root, 'top', 'child', 'nested.jpg'), '');
   await writeFile(path.join(root, 'top', 'own.jpg'), '');
   const library = await open(root);
-  expect(coverIds(await tileOf(library, 'top'))).toEqual([path.join('top', 'own.jpg')]);
+  expect(coverIds(await tileOf(library, 'top'))).toEqual(['top/own.jpg']);
 });
 
 test('a change deep inside a folder replaces the cover it took from there', async () => {
@@ -134,8 +131,8 @@ test('a change deep inside a folder replaces the cover it took from there', asyn
   await rm(path.join(root, 'top', 'a', 'deeper', 'first.jpg'));
   await library.describeChanges([
     {
-      id: path.join('top', 'a', 'deeper', 'first.jpg'),
-      parentId: path.join('top', 'a', 'deeper'),
+      id: 'top/a/deeper/first.jpg',
+      parentId: 'top/a/deeper',
     },
   ]);
   // The catalog passes the change up, with no read of the tile.

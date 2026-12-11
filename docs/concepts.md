@@ -33,6 +33,12 @@ code itself.
 
 ## Files, shares and Prism's Trash
 
+- **Entry ID:** A file or folder's place inside its library: its folders' names and its own,
+  joined by `/` on every system, such as `2019/Beach/IMG_0412.jpg`, with `.` for the library's own
+  folder. The catalog, notes and the window all use this one form, so a catalog a Windows host
+  built reads the same on a Mac. Prism turns an ID into a path of the system's own, with `\` on
+  Windows, only where it touches the disk. A catalog an older Windows build wrote, with `\` in its
+  IDs, is rewritten once as it opens.
 - **SMB share:** A shared folder on another computer or NAS reached over the local network (using
   Windows' Server Message Block protocol). Over SMB, listing folders is much slower than on a local
   disk, and the network can stall or drop at any time.
@@ -80,8 +86,9 @@ code itself.
   _preload_ is a tiny bridge script that hands the renderer a narrow, checked set of functions. A
   _utility process_ (Prism's library worker) is a background Node process that does heavy indexing
   and catalog work without freezing the window or the main process.
-- **Opaque IDs:** The window treats entry and folder IDs as meaningless strings it passes back to
-  the worker—it never joins paths or assumes where files live on disk.
+- **Opaque IDs:** The window treats entry and folder IDs as strings it passes back to the
+  worker—it never turns one into a path on disk or assumes where files live. It only takes IDs
+  apart, with the same steps as the worker, to find the folder an entry is in.
 
 ## Prism Host and sync
 

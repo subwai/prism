@@ -1,4 +1,4 @@
-import { depthOf } from '#library/entry-ids';
+import { depthOf } from '@prism/shared';
 
 /**
  * The folders a walk takes in turn, shallowest first, each once. Folders added later, as the

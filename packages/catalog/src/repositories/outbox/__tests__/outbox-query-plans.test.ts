@@ -51,7 +51,7 @@ const ADD = {
 function attachedCatalog() {
   const folder = mkdtempSync(path.join(tmpdir(), 'outbox-plans-'));
   const file = path.join(folder, 'host.db');
-  const outbox = { file: outboxFileBeside(file), idSeparator: '/' } as const;
+  const outbox = { file: outboxFileBeside(file) };
   const connections = writerConnections({ file, kind: 'standalone', outbox });
   onTestFinished(() => {
     closeConnections(connections);
@@ -100,7 +100,7 @@ test('every outbox query searches the index it names, and never reads a table wh
         'entries_name',
         'entries_parent',
       ],
-      run: () => pendingTrashedEntries(db, { library, separator: '/' }),
+      run: () => pendingTrashedEntries(db, library),
     },
     {
       indexes: ['note_entries_renamed_folders', 'note_entries_trashed_folders'],

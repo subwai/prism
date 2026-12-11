@@ -141,15 +141,15 @@ function viewInLibrary(manifest: PrismTrashManifest, libraryFolder: string) {
 }
 
 /**
- * The manifest of the batch once in the library's Trash, version 2: each item by its entry ID,
- * and where it goes back to in the library, which is where it came from on the share.
+ * The manifest of the batch once in the library's Trash, version 2: each item by its path from
+ * the library's folder, and where it goes back to in the library, which is where it came from on the share.
  */
 function manifestInLibrary(manifest: PrismTrashManifest, move: BatchToMove): PrismTrashManifest {
   const { libraryFolder, libraryRoot } = move;
   return {
     items: manifest.items.map(({ at }) => {
-      const entryId = path.relative(libraryFolder, at);
-      return { at: entryId, from: path.join(libraryRoot, entryId) };
+      const inLibrary = path.relative(libraryFolder, at);
+      return { at: inLibrary, from: path.join(libraryRoot, inLibrary) };
     }),
     top: libraryRoot,
     trashedAt: manifest.trashedAt,

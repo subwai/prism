@@ -10,10 +10,9 @@ import { ShareOfflineError } from '#disk/share/share-offline-error';
 import type { FolderStates } from '#indexer/folder-states';
 import type { FolderRead } from '#indexer/index-run';
 import { type EntriesRead, writeChangedEntries } from '#indexer/write-changed-entries';
-import { depthOf } from '#library/entry-ids';
 import type { Catalog, CatalogEntry, CatalogWrite, FolderTimes } from '@prism/catalog';
-import { errorMessage, Listeners, type ReadError } from '@prism/shared';
-import path from 'node:path';
+import { depthOf, errorMessage, Listeners, type ReadError } from '@prism/shared';
+import { fileOfEntry } from '@prism/shared/entry-files';
 
 // Only a folder linked inside itself goes this deep; symbolic links are skipped already.
 const MAX_DEPTH = 1024;
@@ -153,7 +152,7 @@ export class FolderSync {
     const { directoryReader = 'node', resolve, root, signal } = this.sources;
     const reader = folderReaderOf(directoryReader);
     const parts = reader(root, folderId, {
-      resolve: resolving ? resolve : (id) => Promise.resolve(path.join(root, id)),
+      resolve: resolving ? resolve : (id) => Promise.resolve(fileOfEntry(root, id)),
       signal,
     });
     return writeChangedEntries(parts, known, (listed) =>

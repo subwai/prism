@@ -5,14 +5,12 @@ import {
   atId,
   atIds,
   atPlaceholderId,
-  entryId,
   folderAndInside,
   parentPath,
-  placeOf,
 } from '#repositories/queries/entry-ids';
 import { inScope, readFrom, type Scope } from '#repositories/queries/scope';
 import { isIn, matchAll } from '#repositories/queries/sql-helpers';
-import type { PhotoEntry } from '@prism/shared';
+import { joinEntryId, type PhotoEntry, placeOf } from '@prism/shared';
 import { count, eq, sql } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -60,7 +58,7 @@ function catalogEntryOf({
 }: Pick<EntryRow, 'inode' | 'kind' | 'modifiedMs' | 'name' | 'size'> & {
   parentId: string;
 }): CatalogEntry {
-  return { ...row, id: entryId(parentId, name), kind: kindOf(kind) };
+  return { ...row, id: joinEntryId(parentId, name), kind: kindOf(kind) };
 }
 
 /**
@@ -213,7 +211,7 @@ export function findInScope(
     )
     .map((row) => ({
       entry: row.entry,
-      id: entryId(row.parentId, row.name),
+      id: joinEntryId(row.parentId, row.name),
       kind: kindOf(row.kind),
     }));
 }
@@ -256,7 +254,7 @@ export function treeInside(db: CatalogDatabase, library: number, directoryId: st
     )
     .map((row) =>
       Object.assign(row, {
-        id: entryId(row.parentId, row.name),
+        id: joinEntryId(row.parentId, row.name),
         kind: kindOf(row.kind),
         tags: row.tags ? (JSON.parse(row.tags) as string[]) : [],
       }),

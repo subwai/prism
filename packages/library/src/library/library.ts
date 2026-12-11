@@ -9,7 +9,7 @@ import type { Share } from '#disk/share/share';
 import type { FolderRead } from '#indexer/index-run';
 import { Indexer } from '#indexer/indexer';
 import { libraryActivity } from '#library/activity';
-import { requireEntryId, requireString } from '#library/entry-ids';
+import { requireEntryId, requireString } from '#library/input-checks';
 import {
   type LibraryOptions,
   type ResolvedLibraryOptions,
@@ -25,7 +25,7 @@ import type {
   Rating,
   SerializedTreeListing,
 } from '@prism/shared';
-import path from 'node:path';
+import { fileOfEntry } from '@prism/shared/entry-files';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
@@ -167,7 +167,7 @@ export class PhotoLibrary {
     }
     noteShown(this.shownFiles, entryId, { mtimeMs: modifiedMs, size });
     // IDs are paths inside the canonical root, as folders list them, and links are not listed.
-    return { file: path.join(this.root, entryId), inode, modifiedMs, size };
+    return { file: fileOfEntry(this.root, entryId), inode, modifiedMs, size };
   }
 
   async original(entryId: string): Promise<string> {

@@ -1,7 +1,7 @@
 import { statExactly } from '#disk/exact-stats';
 import type { PhotoFile } from '@prism/catalog';
 import { inodeOf, mediaKind, type ThumbnailSource } from '@prism/media';
-import path from 'node:path';
+import { fileOfEntry } from '@prism/shared/entry-files';
 
 // `stat` reads what the disk records of a file: its size, its times and its number on the disk.
 // A file's inode is its number on its disk, which a rename or move keeps.
@@ -20,7 +20,7 @@ export async function lookAtMediaFile(file: string): Promise<ThumbnailSource> {
 
 /** The photo at `id` inside `root` as it is on disk now. */
 export async function lookAtPhotoFile(root: string, id: string): Promise<PhotoFile> {
-  const file = path.join(root, id);
+  const file = fileOfEntry(root, id);
   const info = await statExactly(file);
   return { file, id, inode: inodeOf(info), modifiedMs: info.mtimeMs, size: info.size };
 }

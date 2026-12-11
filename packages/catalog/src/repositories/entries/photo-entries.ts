@@ -1,9 +1,9 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { entries } from '#database/photo-index/schema';
 import { kindOf } from '#repositories/queries/codes';
-import { atId, entryId, parentPath } from '#repositories/queries/entry-ids';
+import { atId, parentPath } from '#repositories/queries/entry-ids';
 import { isIn } from '#repositories/queries/sql-helpers';
-import { isRating, type PhotoEntry, type PhotoExif } from '@prism/shared';
+import { isRating, joinEntryId, type PhotoEntry, type PhotoExif } from '@prism/shared';
 import { sql } from 'drizzle-orm';
 
 // Entries as the window shows them, with their details and ratings. `entries.ts` reads what the
@@ -39,7 +39,7 @@ type EntryColumns = Pick<
 
 function entryOf(row: EntryColumns): PhotoEntry {
   const entry: PhotoEntry = {
-    id: entryId(row.parentId, row.name),
+    id: joinEntryId(row.parentId, row.name),
     kind: kindOf(row.kind),
     name: row.name,
     parentId: row.parentId,

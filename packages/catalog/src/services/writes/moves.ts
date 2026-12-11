@@ -4,10 +4,9 @@ import { summaryAt } from '#repositories/entries/folder-summaries';
 import { folderNumber, foldersInside, holdsFolder, moveFolders } from '#repositories/folders';
 import { moveIndexed, unmarkIndexedInside } from '#repositories/indexed-folders';
 import { KIND_CODES } from '#repositories/queries/codes';
-import { placeOf } from '#repositories/queries/entry-ids';
 import { commitWrite, noEffects, type WriteEffects } from '#services/writes/commit-write';
 import type { WriteResult } from '#services/writes/write-result';
-import path from 'node:path';
+import { isInsideFolder, parentIdOf, placeOf } from '@prism/shared';
 
 /**
  * Moves the entry at `from` to `to`, and everything inside it, without reading anything again:
@@ -26,7 +25,7 @@ function move(
   }: { from: string; to: string; effects: WriteEffects; changeNumber: number },
 ): void {
   if (
-    to.startsWith(`${from}${path.sep}`) ||
+    isInsideFolder(to, from) ||
     entryNumberOf(db, library, from) === undefined ||
     entryNumberOf(db, library, to) !== undefined ||
     holdsFolder(db, library, to)
@@ -43,7 +42,7 @@ function move(
   if (!moved) {
     return;
   }
-  effects.folders.add(path.dirname(from));
+  effects.folders.add(parentIdOf(from));
   effects.folders.add(parentId);
   // Covers show their entries' IDs, so the tiles showing this one, or the covers of a folder,
   // show otherwise, as far up as they pass.
@@ -56,7 +55,7 @@ function move(
       effects.rewritten.add(entry);
     }
     // The tree reads again the subfolders of every folder whose ID changed.
-    for (const id of [path.dirname(from), parentId, to, ...foldersInside(db, library, to)]) {
+    for (const id of [parentIdOf(from), parentId, to, ...foldersInside(db, library, to)]) {
       effects.subfolders.add(id);
     }
   }

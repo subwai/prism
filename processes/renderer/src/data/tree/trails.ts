@@ -1,7 +1,13 @@
 import { type PendingEdits, shownEntry } from '#data/edits/pending-edits';
 import { followRenames } from '#data/edits/renames';
 import { subfoldersIn, type TreeState } from '#data/tree/tree-state';
-import type { PhotoEntry, PhotoFolder, PhotoRoot } from '@prism/shared';
+import {
+  isInsideFolder,
+  parentIdOf,
+  type PhotoEntry,
+  type PhotoFolder,
+  type PhotoRoot,
+} from '@prism/shared';
 
 /** Folders from the library's root down to one inside it. */
 export type FolderTrail = PhotoFolder[];
@@ -10,15 +16,6 @@ export type FolderTrail = PhotoFolder[];
 export interface KnownFolders {
   tree: TreeState;
   edits: PendingEdits;
-}
-
-/**
- * The ID of the folder holding `id`, the library's folder `.` for those at the top: IDs are
- * paths from the library's folder, separated however the system separates them.
- */
-function parentIdOf(id: string): string {
-  const end = Math.max(id.lastIndexOf('/'), id.lastIndexOf('\\'));
-  return end === -1 ? '.' : id.slice(0, end);
 }
 
 /**
@@ -58,14 +55,10 @@ export function trailIn(root: PhotoRoot, known: KnownFolders, id: string): Folde
 
 /**
  * Whether `id` is the folder `folderId` or inside it, however deep. IDs are paths from the
- * library's root, `rootId`, separated however the system separates them.
+ * library's root, `rootId`.
  */
 export function isWithin(rootId: string, folderId: string, id: string): boolean {
-  if (folderId === rootId || id === folderId) {
-    return true;
-  }
-  const separator = id[folderId.length];
-  return id.startsWith(folderId) && (separator === '/' || separator === '\\');
+  return folderId === rootId || id === folderId || isInsideFolder(id, folderId);
 }
 
 /**

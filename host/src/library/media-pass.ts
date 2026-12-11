@@ -9,8 +9,8 @@ import {
   type VideoStillOptions,
 } from '@prism/media';
 import { debug, errorMessage, runAFewAtATime } from '@prism/shared';
+import { fileOfEntry } from '@prism/shared/entry-files';
 import { stat } from 'node:fs/promises';
-import path from 'node:path';
 
 const log = debug('host:media-pass');
 const BACKGROUND_CONCURRENCY = 8;
@@ -57,7 +57,7 @@ function fileAsListed(root: string, photo: UnreadPhoto): PhotoFile | null {
   if (size === null || modifiedMs === null) {
     return null;
   }
-  return { file: path.join(root, id), id, inode: photo.inode ?? '0', modifiedMs, size };
+  return { file: fileOfEntry(root, id), id, inode: photo.inode ?? '0', modifiedMs, size };
 }
 
 async function resolvePhotoFile(root: string, photo: UnreadPhoto): Promise<PhotoFile> {
@@ -65,7 +65,7 @@ async function resolvePhotoFile(root: string, photo: UnreadPhoto): Promise<Photo
   if (listed) {
     return listed;
   }
-  const filePath = path.join(root, photo.id);
+  const filePath = fileOfEntry(root, photo.id);
   const { ino, mtimeMs, size } = await stat(filePath);
   return { file: filePath, id: photo.id, inode: String(ino), modifiedMs: mtimeMs, size };
 }

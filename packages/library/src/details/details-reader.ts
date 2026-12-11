@@ -5,7 +5,7 @@ import type { Scheduler } from '#scheduler/scheduler';
 import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
 import { readExif } from '@prism/media';
 import { runAFewAtATime } from '@prism/shared';
-import path from 'node:path';
+import { fileOfEntry } from '@prism/shared/entry-files';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
@@ -39,7 +39,7 @@ function fileAsListed(root: string, photo: UnreadPhoto): PhotoFile | null {
   if (size === null || modifiedMs === null) {
     return null;
   }
-  return { file: path.join(root, id), id, inode: photo.inode ?? '0', modifiedMs, size };
+  return { file: fileOfEntry(root, id), id, inode: photo.inode ?? '0', modifiedMs, size };
 }
 
 /**

@@ -1,9 +1,9 @@
 import { type PrismTrashManifest, readManifest, unlistedFiles } from '#disk/trash/batch-manifest';
 import { PrismTrashBatch } from '#disk/trash/prism-trash-batch';
-import { entryId } from '#library/__tests__/entry-id';
 import { PhotoLibrary } from '#library/library';
 import { putBackBatch } from '#trash/undo';
 import { emptyFilter } from '@prism/shared';
+import { entryIdOfRelativePath } from '@prism/shared/entry-files';
 import {
   lstat,
   mkdir,
@@ -73,11 +73,7 @@ test('the manifest is saved every 100 items, or once a second has passed, and at
 
 test('a run stopped between saves, as by a quit, is put back in full', async () => {
   const names = Array.from({ length: 120 }, (_unused, index) => `${index}.jpg`);
-  const { library, top } = await share([
-    ...names,
-    entryId('Trips/beach.jpg'),
-    entryId('Trips/Day 2/sea.jpg'),
-  ]);
+  const { library, top } = await share([...names, 'Trips/beach.jpg', 'Trips/Day 2/sea.jpg']);
   const photos = PhotoLibrary.open(await realpath(library));
   onTestFinished(() => photos.close());
   const batch = await PrismTrashBatch.open(library, { date: DATE, now: () => 0, top });
@@ -93,14 +89,8 @@ test('a run stopped between saves, as by a quit, is put back in full', async () 
   await expect(putBackBatch(photos, batch.dir)).resolves.toEqual({ renamed: [], restored: 122 });
 
   const back = await readdir(library, { recursive: true });
-  expect(back.toSorted()).toEqual(
-    [
-      ...names,
-      'Trips',
-      entryId('Trips/beach.jpg'),
-      entryId('Trips/Day 2'),
-      entryId('Trips/Day 2/sea.jpg'),
-    ].toSorted(),
+  expect(back.map((relative) => entryIdOfRelativePath(relative)).toSorted()).toEqual(
+    [...names, 'Trips', 'Trips/beach.jpg', 'Trips/Day 2', 'Trips/Day 2/sea.jpg'].toSorted(),
   );
 });
 
