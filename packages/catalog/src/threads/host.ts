@@ -8,6 +8,7 @@ import { viewSources } from '#services/views/catalog-views';
 import { ViewOrders, type ViewOrdersAPI } from '#services/views/view-orders';
 import type { TreeChanges } from '#services/writes/write-result';
 import type { Channel, Connect } from '#threads/channels';
+import { OUTBOX_METHODS } from '#threads/outbox-writer';
 import {
   CatalogReader,
   type CatalogReaderAPI,
@@ -15,7 +16,7 @@ import {
   type ReaderEvent,
 } from '#threads/reader';
 import { CatalogWriter } from '#threads/writer';
-import type { CatalogWriterAPI, WriterEvent } from '#threads/writer-api';
+import type { CatalogOutboxAPI, CatalogWriterAPI, WriterEvent } from '#threads/writer-api';
 import { serve, WorkerClient, type WorkerRequest, type WorkerResponse } from '@prism/shared';
 
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
@@ -23,7 +24,8 @@ import { serve, WorkerClient, type WorkerRequest, type WorkerResponse } from '@p
 
 /** What the catalog answers its callers, whichever of its reader and writer answers each. */
 export type CatalogAPI = Omit<CatalogReaderAPI, 'changed'> &
-  Omit<CatalogWriterAPI, 'library' | 'useOrders'>;
+  Omit<CatalogWriterAPI, 'library' | 'useOrders'> &
+  CatalogOutboxAPI;
 
 /** What the catalog tells its callers unasked: a view has a new version. */
 export type CatalogEvent = Extract<ReaderEvent, { kind: 'view' }>;
@@ -49,6 +51,14 @@ export type HostRole = { files: CatalogStore; root: string } & (
   | { role: 'views'; library: number }
   | { role: 'all'; views?: boolean }
 );
+
+/** What answers `request` on the writer's thread: the outbox's writer, or the catalog's. */
+function writerOf(
+  writer: CatalogWriter,
+  request: WorkerRequest,
+): CatalogWriterAPI | CatalogOutboxAPI {
+  return OUTBOX_METHODS.has(request.method) ? writer.outbox : writer;
+}
 
 /** A host of the catalog, as its thread runs it. */
 export interface CatalogHost {
@@ -107,7 +117,8 @@ function hostAll(
       closeConnections(connections);
       return Promise.resolve();
     },
-    serve: (request) => serve(READER_METHODS.has(request.method) ? reader : writer, request),
+    serve: (request) =>
+      serve(READER_METHODS.has(request.method) ? reader : writerOf(writer, request), request),
   };
 }
 
@@ -181,7 +192,7 @@ export function openHost(
         closeConnections(connections);
         return Promise.resolve();
       },
-      serve: (request) => serve(writer, request),
+      serve: (request) => serve(writerOf(writer, request), request),
     };
   }
   const connections = readerConnections(role.files);

@@ -85,6 +85,11 @@ code itself.
   saw; otherwise it is set aside and shown. A bulk Trash run is one _scope note_ that lists the
   files it planned, rather than thousands of notes. See `@prism/sync`'s
   [README](../packages/sync/README.md) for the note format.
+- **Overlay:** While notes and added files wait in the outbox, every read of the Mac's catalog
+  copy lays them over it, so views, filters, search, the tree and Trash plans show the edit at once
+  and after a restart. A note stops showing once it is _settled_: the primary has confirmed it and
+  the Mac's catalog has caught up with the change. See `@prism/catalog`'s
+  [README](../packages/catalog/README.md#the-outbox).
 - **Hybrid logical clock (HLC):** A timestamp made of the wall clock plus a small counter that
   never goes backwards, even when a device's clock is wrong. It decides which of two edits came
   later; when two devices read the same time, the device ID breaks the tie.

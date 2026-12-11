@@ -8,9 +8,15 @@ export {
   type CatalogStore,
   isReadOnly,
   isStandalone,
+  type OutboxFile,
   STANDALONE_ROOT,
   type StandaloneCatalogFiles,
 } from '#database/connections';
+export { outboxFileBeside } from '#database/outbox/open';
+export type { SettledAdd } from '#repositories/outbox/adds';
+export type { HostChange, OutboxNote } from '#repositories/outbox/notes';
+export type { IdSeparator } from '#repositories/queries/library-paths';
+export type { AddedFile, NoteSigner, OutboxEdit } from '#services/outbox/write-notes';
 export { knownIndexMigrations, type MigrationCheck, NewerIndexError } from '#database/migrate';
 export type { CatalogMeta } from '#repositories/catalog-meta';
 export type { UnreadableFile, UnreadPhoto } from '#repositories/entries/details';

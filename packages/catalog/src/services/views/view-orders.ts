@@ -1,14 +1,18 @@
 import { countUnread } from '#repositories/entries/details';
 import { type ScopeOrder, scopeOrder } from '#repositories/entries/scope-orders';
+import type { PendingAdd } from '#repositories/outbox/adds';
 import type { Scope } from '#repositories/queries/scope';
+import type { ViewChanges } from '#services/outbox/overlay';
 import {
   applyFilters,
   countUnsupported,
   filterSets,
+  passingAdds,
   shownKinds,
 } from '#services/views/apply-filters';
 import type { ViewSources } from '#services/views/catalog-views';
 import { facetsOf } from '#services/views/facets';
+import { overlayOrder } from '#services/views/overlay-order';
 import { siteCountOrder } from '#services/views/site-count-orders';
 import { isSiteCount, type SortOrder, type ViewFacets, type ViewSpec } from '@prism/shared';
 
@@ -46,34 +50,47 @@ function copyToSharedMemory(entries: Int32Array) {
   return copy;
 }
 
+/** A scope's order as the outbox leaves it, with the pending adds into its folders. */
+interface OverlaidOrder {
+  order: ScopeOrder;
+  adds: PendingAdd[];
+}
+
 /**
  * Makes views' orders, counts their photos still to read and their values to filter by, on a
  * thread and connection of its own, so the reader answers the window while a view of a million
  * entries is made, or a whole library's search suggestions are counted. Every scope's
  * order in each sort is read once a generation and shared; a view filters it to what it shows
- * (see `apply-filters.ts`).
+ * (see `apply-filters.ts`). The outbox's pending notes and adds are laid over both, read once a
+ * generation too, as an outbox write bumps the generation like any other.
  */
 export class ViewOrders implements ViewOrdersAPI {
   /** The scopes' orders read at `#generation`, which no later generation may use. */
   readonly #orders = new Map<string, ScopeOrder>();
+  /** The same orders as the outbox leaves them. */
+  readonly #overlaid = new Map<string, OverlaidOrder>();
+  /** What the outbox changes of the library, read at `#generation`. */
+  #changes: ViewChanges | null = null;
   #generation = -1;
 
   constructor(private readonly sources: ViewSources) {}
 
   make(spec: ViewSpec, generation: number): MadeOrder {
-    const { db, library, stored } = this.sources;
     if (generation !== this.#generation) {
       this.#orders.clear();
+      this.#overlaid.clear();
+      this.#changes = null;
       this.#generation = generation;
     }
     const scope = scopeOf(spec);
-    const order = this.#orderOf(scope, spec.sort);
-    const entries = applyFilters(
-      order,
-      shownKinds(spec),
-      filterSets(db, library, scope, spec, stored),
-      spec.descending,
-    );
+    const { order, adds } = this.#overlaidOrderOf(scope, spec.sort);
+    const changes = this.#changesNow();
+    const entries = applyFilters(order, {
+      adds: passingAdds(spec, adds),
+      descending: spec.descending,
+      sets: filterSets({ changes, scope, sources: this.sources, spec }),
+      shown: shownKinds(spec),
+    });
     return {
       entries: copyToSharedMemory(entries),
       generation,
@@ -81,7 +98,32 @@ export class ViewOrders implements ViewOrdersAPI {
     };
   }
 
-  /** `scope`'s order by `sort`, read once a generation. */
+  /** What the outbox changes of the library, read once a generation. */
+  #changesNow(): ViewChanges {
+    this.#changes ??= this.sources.overlay.viewChanges();
+    return this.#changes;
+  }
+
+  /** `scope`'s order by `sort` as the outbox leaves it, made once a generation. */
+  #overlaidOrderOf(scope: Scope, sort: SortOrder): OverlaidOrder {
+    const key = JSON.stringify([scope.directoryId, scope.recursive, sort]);
+    let overlaid = this.#overlaid.get(key);
+    if (!overlaid) {
+      const adds = this.sources.overlay.addsIn(scope);
+      const changes = this.#changesNow();
+      const order = overlayOrder(this.sources.db, this.#orderOf(scope, sort), {
+        adds,
+        changes,
+        scope,
+        sort,
+      });
+      overlaid = { adds, order };
+      this.#overlaid.set(key, overlaid);
+    }
+    return overlaid;
+  }
+
+  /** `scope`'s order by `sort` as the catalog has it, read once a generation. */
   #orderOf(scope: Scope, sort: SortOrder): ScopeOrder {
     const { db, library } = this.sources;
     const key = JSON.stringify([scope.directoryId, scope.recursive, sort]);

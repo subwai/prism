@@ -37,8 +37,8 @@
       ],
     },
     "packages/catalog": {
-      // `db:generate-ratings` passes this config to drizzle-kit by path.
-      "entry": ["drizzle-ratings.config.ts"],
+      // `db:generate-ratings` and `db:generate-outbox` pass these configs to drizzle-kit by path.
+      "entry": ["drizzle-ratings.config.ts", "drizzle-outbox.config.ts"],
     },
     "packages/fs-native": {
       // `scripts/build.ts` runs its `napi` command through the shell.

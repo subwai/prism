@@ -1256,6 +1256,15 @@ so a view of a large library never holds up the thumbnails the worker's own thre
 The threads run the main process's `catalog-thread.ts`, a build entry of its own, whose path the
 worker hands to the catalog as it opens it.
 
+A library opened through Prism Host keeps, beside its copy of the host's catalog, an _outbox_ of
+the edits and added files this Mac made that the host's catalog doesn't hold yet. Every connection
+of the three threads attaches it, so the reader, the views' thread and the writer lay it over the
+catalog in the same queries, and an edit shows at once in rows, views, filters, search, the tree
+and Trash plans, and after a restart, until the catalog catches up with it. Outbox writes go
+through the writer like any other write and are reported the same way, so views are made again
+rather than patched. The [catalog's README](../packages/catalog/README.md#the-outbox) says how it
+is kept and what it costs.
+
 #### The views' thread
 
 Counting a whole library's suggestions takes 130–600 ms; on the reader's thread every read the

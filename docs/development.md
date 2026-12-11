@@ -201,6 +201,11 @@ The ratings file, `ratings.db`, has migrations of its own, declared in
 by `pnpm turbo db:generate-ratings`. What it holds exists nowhere else, so its migrations must
 keep every rating.
 
+A host connection's outbox, the file of edits beside a per-host catalog, has its own migrations
+too, declared in `packages/catalog/src/database/outbox/schema.ts` and written into
+`packages/catalog/src/database/outbox/migrations/` by `pnpm turbo db:generate-outbox`. Like the
+ratings file, it is the only copy of what it holds, so its migrations must keep every note.
+
 The thumbnail index, `photo-thumbnails-v4.db`, is declared in
 `packages/media/src/thumbnails/thumbnail-index/schema.ts`, and `pnpm turbo db:generate` writes its
 migrations into `packages/media/src/thumbnails/thumbnail-index/migrations/` too. The cache folder

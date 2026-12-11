@@ -1,8 +1,10 @@
 import { type CatalogDatabase, catalogDatabase } from '#database/catalog-database';
 import type { CatalogConnections } from '#database/connections';
 import { entryNumberOf } from '#repositories/entries/entries';
-import { entriesInOrder } from '#repositories/entries/photo-entries';
+import { entriesByNumber } from '#repositories/entries/photo-entries';
 import type { Scope } from '#repositories/queries/scope';
+import { type Overlay, overlayOf } from '#services/outbox/overlay';
+import { withPendingEdits } from '#services/outbox/pending-edits';
 import {
   type StoredRatings,
   storedRatingsOf,
@@ -76,6 +78,8 @@ export interface ViewSources {
   library: number;
   /** The ratings of entries that keep none in a file of their own. */
   stored: StoredRatings;
+  /** This Mac's pending edits and adds, which views lay over the catalog. */
+  overlay: Overlay;
 }
 
 /** What views of the library numbered `library` at `root` read through `connections`. */
@@ -87,8 +91,25 @@ export function viewSources(
   return {
     db: catalogDatabase(connections.index),
     library,
+    overlay: overlayOf(connections, library),
     stored: storedRatingsOf(connections, root, library),
   };
+}
+
+/**
+ * The entries numbered `numbers`, in that order, as the window shows them: with their ratings,
+ * as pending notes leave them, the pending adds among them, and folders' tiles.
+ */
+function rowsOf({ db, library, overlay, stored }: ViewSources, numbers: number[]): PhotoEntry[] {
+  const catalog = entriesByNumber(
+    db,
+    numbers.filter((entry) => entry >= 0),
+  );
+  const adds = overlay.addsByNumber(numbers.filter((entry) => entry < 0));
+  const found = numbers.flatMap((entry) => catalog.get(entry) ?? adds.get(entry) ?? []);
+  const rated = withStoredRatings(stored, found);
+  const edited = withPendingEdits(overlay.editsAt(rated.map(({ id }) => id)), rated);
+  return withSummaries(db, library, edited);
 }
 
 function versionOf(view: View): ViewVersion {
@@ -221,8 +242,7 @@ export class CatalogViews {
     const shown = [...found.entries.subarray(start, start + count)];
     found.view.shown = shown;
     found.view.usedAt = performance.now();
-    const { db, library, stored } = this.sources;
-    return withSummaries(db, library, withStoredRatings(stored, entriesInOrder(db, shown)));
+    return rowsOf(this.sources, shown);
   }
 
   /**

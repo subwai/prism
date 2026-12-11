@@ -3,6 +3,7 @@ import { openIndexToWrite } from '#database/photo-index/open';
 import { openRatingsToWrite } from '#database/ratings/open';
 import { registerLibrary } from '#repositories/libraries';
 import type { ReadDetails } from '#services/details/reusable-details';
+import { NO_OVERLAY } from '#services/outbox/overlay';
 import type { StoredRatings } from '#services/ratings/stored-ratings';
 import { CatalogViews, type ViewSources, type ViewVersion } from '#services/views/catalog-views';
 import { ViewOrders } from '#services/views/view-orders';
@@ -94,7 +95,7 @@ export function openCatalog(root = '/library', database = openDatabase()): TestC
     touch() {
       generation += 1;
     },
-    views: () => new TestViews({ db, library, stored }, () => generation),
+    views: () => new TestViews({ db, library, overlay: NO_OVERLAY, stored }, () => generation),
     write(writes) {
       generation += 1;
       return writeCatalog(db, library, writes);
