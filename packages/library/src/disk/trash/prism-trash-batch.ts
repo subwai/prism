@@ -1,9 +1,14 @@
-import { type PrismTrashManifest, saveManifest } from '#disk/trash/batch-manifest';
-import { batchName, dropEmptyBatch, volumeTopOf } from '#disk/trash/prism-trash';
+import { MANIFEST, type PrismTrashManifest, saveManifest } from '#disk/trash/batch-manifest';
+import {
+  batchName,
+  claimFreeBatchFolder,
+  dropEmptyBatch,
+  volumeTopOf,
+} from '#disk/trash/prism-trash';
 import { moveWithoutReplacing } from '@prism/fs-native';
 import { PRISM_TRASH } from '@prism/media';
 import type { TrashedView } from '@prism/shared';
-import { lstat, mkdir, realpath } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 // The manifest is saved after this many items, or once this long has passed since the last save,
@@ -53,19 +58,10 @@ export class PrismTrashBatch {
   ): Promise<PrismTrashBatch> {
     // Real paths, as the library's are, so items keep their place under the top.
     const root = await realpath(top ?? (await volumeTopOf(library)));
-    let dir = path.join(root, PRISM_TRASH, batchName(date));
     // Runs a second apart get batches of their own.
-    for (
-      let attempt = 2;
-      await lstat(dir).then(
-        () => true,
-        () => false,
-      );
-      attempt += 1
-    ) {
-      dir = path.join(root, PRISM_TRASH, `${batchName(date)}-${attempt}`);
-    }
-    await mkdir(dir, { recursive: true });
+    const dir = await claimFreeBatchFolder(path.join(root, PRISM_TRASH), batchName(date), (free) =>
+      mkdir(free),
+    );
     const manifest = {
       library,
       trashedAt: date.toISOString(),
@@ -84,6 +80,12 @@ export class PrismTrashBatch {
    */
   async put(file: string): Promise<string> {
     const at = path.relative(this.top, file);
+    // The batch's manifest is saved over whatever has its name.
+    if (at === MANIFEST) {
+      throw new Error(
+        `Prism’s Trash keeps its record as “${MANIFEST}”, so one at the top can’t go into it.`,
+      );
+    }
     const landed = path.join(this.dir, at);
     await this.makeFolder(path.dirname(landed));
     await moveWithoutReplacing(file, landed);

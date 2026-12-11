@@ -154,7 +154,8 @@ export interface TrashProgress {
 
 /**
  * Where a run's entries go: `system` is the operating system's Trash; `prism` is Prism's own
- * Trash, at the top of a network share that has no Trash of its own; and `delete` means
+ * Trash, inside a library a host serves or that has a library ID file, or else at the top of a
+ * network share that has no Trash of its own; and `delete` means
  * nowhere, where Prism can't keep a Trash either, so the entries are deleted for good.
  */
 export type TrashDestination = 'delete' | 'prism' | 'system';
@@ -162,9 +163,9 @@ export type TrashDestination = 'delete' | 'prism' | 'system';
 /** Where a library's runs go, which the window says before the user confirms a run. */
 export interface TrashLocation {
   destination: TrashDestination;
-  /** The network share the library is on, as the window names it. */
+  /** The share, or library folder, Prism's Trash is at the top of, as the window names it. */
   share?: string;
-  /** Why Prism can't keep a Trash on the share, in a few words, when it deletes for good. */
+  /** Why Prism can't keep a Trash there, in a few words, when it deletes for good. */
   blocked?: string;
 }
 
@@ -213,13 +214,13 @@ export type TrashBatchResult = { kind: 'done' } | { kind: 'failed'; error: strin
 
 /** The view a run into Prism's Trash came from, as its batch remembers it. */
 export interface TrashedView {
-  /** The folder whose matches went, as a path from the top of the share. */
+  /** The folder whose matches went, as a path from the top of the share or library folder its Trash is at. */
   folder: string;
   search: string;
   filter: PhotoFilter;
 }
 
-/** A batch in Prism's Trash: what one run on a share moved there. */
+/** A batch in Prism's Trash: what one run moved there. */
 export interface PrismTrashBatchInfo {
   /** The name of the batch's folder, which sorts by when its run began. */
   id: string;
@@ -231,9 +232,9 @@ export interface PrismTrashBatchInfo {
   view?: TrashedView;
 }
 
-/** Prism's Trash at the top of a network share, with its batches newest first. */
+/** Prism's Trash, inside the library or at the top of its share, with its batches newest first. */
 export interface PrismTrash {
-  /** The share, as the window names it. */
+  /** The share, or library folder, it is at the top of, as the window names it. */
   share: string;
   batches: PrismTrashBatchInfo[];
 }
@@ -277,7 +278,7 @@ export interface TrashAPI {
   ) => Promise<TrashRunResult>;
   /** Puts back what the run `runId` moved, as far as it can. */
   undoTrash: (runId: string) => Promise<TrashUndoResult>;
-  /** Prism's Trash on the library's share, or `null` if the library is not on a share. */
+  /** Prism's Trash of the library, or `null` if its runs go to the system's Trash. */
   prismTrash: () => Promise<PrismTrash | null>;
   /** What the batch `batchId` of Prism's Trash holds, at every depth. */
   prismTrashContents: (batchId: string) => Promise<TrashCounts>;
@@ -285,6 +286,6 @@ export interface TrashAPI {
   putBackTrashBatch: (batchId: string) => Promise<TrashUndoResult>;
   /** Deletes the batch `batchId` and everything in it for good. */
   deleteTrashBatch: (batchId: string) => Promise<TrashBatchResult>;
-  /** Deletes everything in Prism's Trash on the library's share for good. */
+  /** Deletes everything in Prism's Trash of the library for good. */
   emptyPrismTrash: () => Promise<TrashBatchResult>;
 }

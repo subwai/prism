@@ -93,7 +93,7 @@ export function batchViewLabel({ view }: PrismTrashBatchInfo): string | null {
     return null;
   }
   const filters = describeFilters(view);
-  const folder = view.folder || 'the top of the share';
+  const folder = view.folder || 'the top folder';
   return filters ? `${filters} in ${folder}` : folder;
 }
 

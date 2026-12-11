@@ -1,11 +1,9 @@
-import { folderLocation } from '#disk/share/folder-location';
 import {
   batchContents,
   deleteBatchForGood,
   deletePrismTrash,
   dropEmptyBatch,
   listBatches,
-  prismTrashOf,
   whyNoPrismTrash,
 } from '#disk/trash/prism-trash';
 import { requireString } from '#library/entry-ids';
@@ -17,6 +15,7 @@ import {
   trashDestinationFor,
 } from '#trash/destination';
 import { runTrashPlan, type TrashRun } from '#trash/run';
+import { findTrashPlace } from '#trash/trash-place';
 import { putBackBatch, undoTrashRun } from '#trash/undo';
 import type {
   PrismTrash,
@@ -45,15 +44,15 @@ export interface TrashPlanRequest {
 // Runs Undo can still put back; the window offers it only for the last.
 const KEPT_RUNS = 8;
 
-/** The name of the share whose top is `top`, as the window shows it. */
-function shareName(top: string) {
+/** The name of the share or library folder whose top is `top`, as the window shows it. */
+function placeName(top: string) {
   return path.basename(top) || top;
 }
 
 /**
  * What a library does with the Trash: runs plans to it, or deletes them for good where there is
- * none, undoes them, and keeps Prism's Trash on a share, whose batches can be put back or deleted
- * for good. `onProgress` is called as a run goes.
+ * none, undoes them, and keeps Prism's Trash, inside the library or on its share, whose batches
+ * can be put back or deleted for good; see `TrashPlace`. `onProgress` is called as a run goes.
  */
 export function trashService(
   library: PhotoLibrary,
@@ -63,21 +62,19 @@ export function trashService(
   /** Where each run under way goes, so its record can be saved as the app quits. */
   const runningTo = new Set<RunDestination>();
 
-  /** Prism's Trash on the library's share, or `null` if the library is not on a share. */
+  /** Prism's Trash of the library, or `null` if its runs go to the system's Trash. */
   async function findPrismTrash() {
-    if ((await folderLocation(library.root)) !== 'network') {
-      return null;
-    }
-    return prismTrashOf(library.root);
+    const place = await findTrashPlace(library);
+    return place.kind === 'system' ? null : place;
   }
 
-  /** Where runs go: the system's Trash, Prism's on a share, or, if it can't keep one, nowhere. */
+  /** Where runs go: the system's Trash, Prism's, or, if it can't keep one, nowhere. */
   async function getTrashLocation(): Promise<TrashLocation> {
     const trash = await findPrismTrash();
     if (!trash) {
       return { destination: 'system' };
     }
-    const share = shareName(trash.top);
+    const share = placeName(trash.top);
     const blocked = await whyNoPrismTrash(trash);
     return blocked ? { blocked, destination: 'delete', share } : { destination: 'prism', share };
   }
@@ -93,8 +90,8 @@ export function trashService(
   }
 
   /**
-   * Where a run goes, as the person chose `to`: deleted for good, or the Trash, which on a share
-   * is a new batch of Prism's Trash that remembers `view` if given.
+   * Where a run goes, as the person chose `to`: deleted for good, or the Trash, which may be a
+   * new batch of Prism's Trash that remembers `view` if given.
    */
   async function destinationOf(
     to: TrashDestination,
@@ -105,6 +102,7 @@ export function trashService(
     }
     return trashDestinationFor(
       library.root,
+      await findTrashPlace(library),
       view && {
         filter: view.filter,
         folder: await library.resolve(view.directoryId),
@@ -156,7 +154,7 @@ export function trashService(
       }
       return {
         batches: await listBatches(trash.trash),
-        share: shareName(trash.top),
+        share: placeName(trash.top),
       };
     },
 

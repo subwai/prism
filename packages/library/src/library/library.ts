@@ -52,6 +52,8 @@ export class PhotoLibrary {
 
   /** Whether the folder can be reached, or its volume, such as a share, is offline. */
   readonly share: Share;
+  /** Whether Prism Host opened it, with an identity check; a host keeps its Trash inside it. */
+  readonly isOnHost: boolean;
 
   private constructor(
     /** The folder's canonical path. */
@@ -60,6 +62,7 @@ export class PhotoLibrary {
   ) {
     const { connect, directoryReader, files, now, share, verifyIdentityBeforeRead } = options;
     this.share = share;
+    this.isOnHost = verifyIdentityBeforeRead;
     const { signal } = this;
     const resolve = (id: string) => this.resolve(id);
     this.catalog = connect(files, root);

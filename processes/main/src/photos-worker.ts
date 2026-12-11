@@ -7,7 +7,12 @@ import { readStillImage, receiveStillImage } from '#photos/worker/messages/still
 import { answerWindowCall } from '#photos/worker/messages/window-calls';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { Catalog, prepareIndex, prepareRatings } from '@prism/catalog';
-import { folderLocation, PhotoLibrary, watchFolder } from '@prism/library';
+import {
+  folderLocation,
+  moveShareTrashIntoLibrary,
+  PhotoLibrary,
+  watchFolder,
+} from '@prism/library';
 import { debug, serve, type WorkerEvent, type WorkerRequest } from '@prism/shared';
 import type { MessagePortMain } from 'electron';
 import path from 'node:path';
@@ -23,6 +28,7 @@ const indexFile = process.argv[INDEX_ARGUMENT];
 const ratingsFile = process.argv[RATINGS_ARGUMENT];
 const logViews = debug('worker:views');
 const logActivity = debug('worker:activity');
+const logTrash = debug('worker:trash');
 
 if (!port || !root || !cacheDirectory || !indexFile || !ratingsFile) {
   throw new Error(
@@ -165,3 +171,9 @@ watchFolder({
   signal: library.signal,
 });
 library.checkEveryFolder();
+// Once the library has an ID file, its Trash is inside it, and older batches at the top of its
+// share move there, in the background.
+moveShareTrashIntoLibrary(library).then(
+  (move) => logTrash('moving the share’s Trash into the library: %o', move),
+  (error: unknown) => logTrash('couldn’t move the share’s Trash into the library: %O', error),
+);

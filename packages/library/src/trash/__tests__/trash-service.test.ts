@@ -1,6 +1,6 @@
 import { folderLocation } from '#disk/share/folder-location';
 import type * as prismTrash from '#disk/trash/prism-trash';
-import { prismTrashOf } from '#disk/trash/prism-trash';
+import { shareTopTrashOf } from '#disk/trash/prism-trash';
 import { PrismTrashBatch } from '#disk/trash/prism-trash-batch';
 import type { PhotoLibrary } from '#library/library';
 import type * as destinations from '#trash/destination';
@@ -18,7 +18,7 @@ vi.mock('#disk/share/folder-location', () => ({
 // The top of a temporary folder stands in for the share's, rather than the real disk's.
 vi.mock('#disk/trash/prism-trash', async (original) => ({
   ...(await original<typeof prismTrash>()),
-  prismTrashOf: vi.fn(),
+  shareTopTrashOf: vi.fn(),
 }));
 
 // Where a run goes, so a test can hold a move partway.
@@ -41,7 +41,7 @@ async function onShare() {
   const root = path.join(top, 'Photos');
   await mkdir(root);
   await writeFile(path.join(root, 'a.jpg'), 'a');
-  vi.mocked(prismTrashOf).mockResolvedValue({ top, trash: path.join(top, '.prism-trash') });
+  vi.mocked(shareTopTrashOf).mockResolvedValue({ top, trash: path.join(top, '.prism-trash') });
   const batch = await PrismTrashBatch.open(root, { top });
   await batch.put(path.join(root, 'a.jpg'));
   await batch.keepSaved();

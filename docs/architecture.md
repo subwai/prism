@@ -1793,6 +1793,54 @@ run was of: its folder, from the top, and the search and filters that filtered i
   it holds no batch.
 - `.prism-trash` is an ignored name, so no folder's contents, view or count shows it, and the
   watcher ignores anything inside it.
+- A batch is made by creating its folder, which fails if the name is taken, so two runs never
+  share one.
+- An item named `manifest.json` at the Trash's top never goes in, as the batch's manifest would
+  be saved over it; the run stops there and says so.
+
+#### Where Prism's Trash is
+
+Where a run goes depends on how the library is opened, and nothing else:
+
+| Library                                              | Its Trash                                      |
+| ---------------------------------------------------- | ---------------------------------------------- |
+| Served by Prism Host                                 | Prism's Trash inside the library's root folder |
+| On a share or disk with a library ID file            | Prism's Trash inside the library's root folder |
+| On a network share with no library ID file           | Prism's Trash at the top of the share          |
+| On this computer's own disks with no library ID file | The system's Trash                             |
+
+A host never uses the Recycle Bin, which purges large videos at once, or a Docker container's
+missing Trash. Inside the library, a batch holds its items at their entry IDs, which are the
+same on every connection, so the host and the share connection see the same Trash, and moves into and out of it
+stay renames that later phases can send to mirrors as Trash and Put Back. With no library ID
+file, the share connection keeps its Trash where it always has, and writes nothing new to the
+library. If the ID file can't be looked at, as when the share is offline, no run goes anywhere:
+a missing answer is not a missing file.
+
+#### Moving the share's Trash into the library, once
+
+When a share connection opens a library with an ID file below the share's top, its worker starts
+one background job on the library's scheduler that moves the older batches at the share's top
+into the library's Trash. It shows as a folder job in the activity panel, and takes a few calls
+a batch whatever the batch holds, as one rename moves all of its items: the batch keeps the
+library's items in a folder of its own, at their path from the share's top, and that folder is
+what moves. A batch holding anything from outside the library, or a `manifest.json` from the
+library's top folder where its new manifest would go, stays where it is. Each batch moves in
+four steps, each leaving a state the next try finishes from:
+
+1. Its manifest at the share's top is saved listing every item, including any a stopped run left
+   unlisted, and marked as moving.
+2. The new manifest, listing the items by entry ID, is saved inside the library's folder of the
+   batch, and the move waits until the disk holds it, so the batch is whole the moment it appears
+   in the library's Trash, even after a power cut.
+3. That folder is renamed into the library's Trash under the batch's name, or `-2`, `-3`, … if a
+   batch there has it, never over another.
+4. What is left at the share's top, the old manifest and empty folders, is removed, and the
+   share's Trash too once it is empty.
+
+A crash or a quit between steps is finished at the next launch. If the share goes offline
+part-way, the scheduler holds the job and runs it again once the share is back. Put Back works
+for a batch before it moves and after, and for the batches made in the library's Trash since.
 
 ### Deleting for good
 

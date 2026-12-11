@@ -1,7 +1,7 @@
 import { isNotFound } from '#disk/fs-errors';
 import { isIgnored } from '@prism/media';
 import { emptyFilter, type TrashedView } from '@prism/shared';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { open, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 /** The name of the file beside a batch's items that records them. */
@@ -18,6 +18,11 @@ export interface PrismTrashManifest {
   items: { from: string; at: string }[];
   /** What the run was of; batches made before Prism remembered it lack it. */
   view?: TrashedView;
+  /**
+   * Set on a batch at the top of a share once its manifest lists every item, as its items move
+   * into the library's own Trash; see `share-batch-move.ts`.
+   */
+  movingIntoLibrary?: true;
 }
 
 /**
@@ -32,6 +37,21 @@ export async function readManifest(dir: string): Promise<PrismTrashManifest> {
   return view
     ? { ...manifest, view: { ...view, filter: { ...emptyFilter(), ...view.filter } } }
     : manifest;
+}
+
+/**
+ * What the batch at `dir` holds, or `null` if it has no manifest yet, as a run that stopped
+ * before its first save leaves it.
+ */
+export async function readManifestIfAny(dir: string): Promise<PrismTrashManifest | null> {
+  try {
+    return await readManifest(dir);
+  } catch (error) {
+    if (isNotFound(error)) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 /** Whether `at` is `item` or inside it, both paths in a batch. */
@@ -55,12 +75,7 @@ export function unlistedFiles(files: string[], listed: string[]): string[] {
  * saves, as when the app was quit, leaves such files.
  */
 export async function itemsOf(dir: string): Promise<PrismTrashManifest['items']> {
-  const manifest = await readManifest(dir).catch((error: unknown) => {
-    if (isNotFound(error)) {
-      return null;
-    }
-    throw error;
-  });
+  const manifest = await readManifestIfAny(dir);
   const listed = manifest?.items ?? [];
   const files = (await readdir(dir, { recursive: true, withFileTypes: true }))
     .filter((entry) => !entry.isDirectory())
@@ -75,6 +90,23 @@ export async function itemsOf(dir: string): Promise<PrismTrashManifest['items']>
   return [...listed, ...unlisted];
 }
 
+/** Saves `manifest` beside the batch's items. */
 export async function saveManifest(dir: string, manifest: PrismTrashManifest) {
   await writeFile(path.join(dir, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+/**
+ * Saves `manifest` beside the batch's items as `saveManifest` does, and waits until the disk
+ * itself holds it, for a save a rename follows: after a power cut, the rename must never be on the
+ * disk without the manifest. Runs and Put Back save with `saveManifest`, as they save often and
+ * each wait for the disk on a share of spinning disks would add up.
+ */
+export async function saveManifestToDisk(dir: string, manifest: PrismTrashManifest) {
+  const file = await open(path.join(dir, MANIFEST), 'w');
+  try {
+    await file.writeFile(`${JSON.stringify(manifest, null, 2)}\n`);
+    await file.sync();
+  } finally {
+    await file.close();
+  }
 }
