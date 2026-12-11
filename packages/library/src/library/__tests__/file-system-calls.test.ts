@@ -182,6 +182,8 @@ test('rating a photo with no XMP copies it once, and swaps the copy in', async (
 test('rating a photo again writes it in place, looking at it before and after', async () => {
   const library = launch(root, catalog, 60_000);
   const cache = thumbnailCache(path.join(cacheFolder, 'rating'));
+  // Closed before the scratch folder goes: Windows can't delete a database file that is open.
+  onTestFinished(() => closeThumbnailCache(cache));
   const [, photo = ''] = photosIn(1);
   // The first rating gives it XMP with room for the next.
   await rateEntry({ cache, entryId: photo, library, stars: 3 });
