@@ -22,7 +22,7 @@ function inTrips(id: string) {
 
 /** A photo inside `Big` that the catalog knew and is gone now. */
 function goneInBig(index: number) {
-  const id = path.join('Big', `${index}.jpg`);
+  const id = `Big/${index}.jpg`;
   return {
     entry: null,
     id,
