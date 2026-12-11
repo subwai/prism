@@ -1,3 +1,4 @@
+import { keepLog } from '#support/evidence';
 import { freshApp, test } from '#support/fixtures';
 import { VIDEO } from '#support/global-setup';
 import {
@@ -221,7 +222,7 @@ describe('Phase 1 host sync smoke test', () => {
   test(
     'pairs with a spawned Prism Host, syncs and streams media, and keeps browsing cached data offline',
     { timeout: 60_000 },
-    async ({ page }) => {
+    async ({ onTestFailed, page }) => {
       const tempLibrary = await createTempHostLibrary({
         libraryName: LIBRARY_NAME,
         rootMedia: [...ROOT_PHOTOS, VIDEO],
@@ -229,6 +230,8 @@ describe('Phase 1 host sync smoke test', () => {
         subfolderPhoto: SUBFOLDER_PHOTO,
       });
       let host: SpawnedPrismHost | null = null;
+      // The host's own log says why it couldn't serve something, such as a missing ffmpeg.
+      onTestFailed(({ task }) => keepLog(task, 'host', host?.output() ?? ''));
 
       try {
         host = await startSpawnedHost({

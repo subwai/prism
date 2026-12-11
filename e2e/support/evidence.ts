@@ -63,6 +63,16 @@ function folderOf(task: TestContext['task']) {
 }
 
 /**
+ * Saves `log` as `<name>.log` in a failed test's evidence folder. Tests use it for the output of
+ * processes they start themselves, such as a spawned Prism Host, whose log says why it failed.
+ */
+export async function keepLog(task: TestContext['task'], name: string, log: string) {
+  const folder = folderOf(task);
+  await mkdir(folder, { recursive: true });
+  await writeFile(path.join(folder, `${name}.log`), log);
+}
+
+/**
  * Ends the test's part of `app`'s trace and logs. If the test failed, keeps the trace, a
  * screenshot of the window as the test ended, and the logs, beside those of the test's other
  * apps. If the test closed the app itself, for example to launch it again, only the logs are
@@ -76,11 +86,7 @@ export async function endTest(app: ElectronApplication, task: TestContext['task'
   const failed = task.result?.state === 'fail';
   const folder = folderOf(task);
   if (failed) {
-    await mkdir(folder, { recursive: true });
-    await writeFile(
-      path.join(folder, `${recording.name}.log`),
-      recording.lines.slice(recording.testStartsAt).join(''),
-    );
+    await keepLog(task, recording.name, recording.lines.slice(recording.testStartsAt).join(''));
     const errors = (task.result?.errors ?? []).map((error) => error.stack ?? error.message);
     await writeFile(path.join(folder, 'errors.txt'), errors.join('\n\n'));
   }

@@ -246,7 +246,7 @@ export async function startSpawnedHost(options: SpawnedHostOptions): Promise<Spa
   const child = spawn(process.execPath, args, {
     env: {
       ...process.env,
-      DEBUG: process.env.DEBUG ?? 'host:*',
+      DEBUG: process.env.DEBUG ?? 'prism:host:*',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

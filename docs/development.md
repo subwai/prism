@@ -431,6 +431,10 @@ A window opening or going full screen over another app's on the display takes it
 hover and drags, so files that go full screen form their own Vitest project, which runs one
 file at a time after the rest. List a new one in `ALONE` in `e2e/vitest.config.ts`.
 
+The host sync test runs the built Prism Host as plain Node beside the app, so it needs `ffmpeg`
+on `PATH` for the host's video thumbnails, and the e2e job installs it on its runner. When it
+fails, the host's own log is kept as `host.log` beside the app's.
+
 ## Debug logs
 
 Every process logs what it does through `debug(namespace)` from `@prism/shared`, built on
