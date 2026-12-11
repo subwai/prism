@@ -2,6 +2,7 @@ import { PhotoZoom, ZoomedPhoto, zoomToFit } from '#components/viewer/photo-zoom
 import { PreviewImage } from '#components/viewer/preview-image';
 import { Unavailable } from '#components/viewer/unavailable';
 import { OriginalVideo } from '#components/viewer/video/original-video';
+import { isHostLibrary, shouldUseHostPreview } from '#data/hosts/host-media-urls';
 import { setViewerPreferences, useViewerPreferences } from '#data/preferences/viewer-preferences';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
 import { runCommand, useCommands } from '#keyboard/commands';
@@ -20,10 +21,12 @@ import type { ReactZoomPanPinchContentRef } from 'react-zoom-pan-pinch';
 function OriginalPhoto({
   entry,
   url,
+  onZoomIn,
   onShown,
 }: {
   entry: PhotoEntry;
   url: string | null | undefined;
+  onZoomIn?: () => void;
   onShown?: () => void;
 }) {
   const { fit } = useViewerPreferences();
@@ -36,9 +39,13 @@ function OriginalPhoto({
   const failed = status === 'error' || url === null;
   /** Between fit and actual size, zooming in around `point` when there is one. */
   function toggleFit(point?: { clientX: number; clientY: number }) {
-    setViewerPreferences({ fit: !fit });
+    const nextFit = !fit;
+    if (!nextFit) {
+      onZoomIn?.();
+    }
+    setViewerPreferences({ fit: nextFit });
     if (zoom.current) {
-      zoomToFit(zoom.current, !fit, point);
+      zoomToFit(zoom.current, nextFit, point);
     }
   }
   const commands = useCommands({ actualSize: () => toggleFit() }, { fallback: true });
@@ -76,7 +83,16 @@ function OriginalPhoto({
         />
       ) : (
         url && (
-          <PhotoZoom ref={zoom} onFitChange={(fitted) => setViewerPreferences({ fit: fitted })}>
+          <PhotoZoom
+            ref={zoom}
+            onZoomIn={onZoomIn}
+            onFitChange={(fitted) => {
+              if (!fitted) {
+                onZoomIn?.();
+              }
+              setViewerPreferences({ fit: fitted });
+            }}
+          >
             <ZoomedPhoto
               fit={fit}
               className={status === 'ready' ? '' : 'invisible'}
@@ -102,6 +118,10 @@ function OriginalPhoto({
  * The selected photo or video. `active` is false while something covers it; `onFinished`,
  * during a slideshow, moves on once a video has played through. `onShown` is called once the
  * photo has decoded or the video has a frame to show, or either has failed.
+ *
+ * For photos served by a Prism Host, fit-to-screen loads the fast screen-sized preview first and
+ * upgrades seamlessly to the full original as soon as the user zooms in. Direct local/SMB folder
+ * libraries and videos always load the original URL directly.
  */
 export function Original({
   entry,
@@ -115,11 +135,38 @@ export function Original({
   onShown?: () => void;
 }) {
   const library = useLibrary();
+  const { fit } = useViewerPreferences();
+  const [zoomedEntryId, setZoomedEntryId] = useState<string | null>(null);
   const markOnScreen = () => library.markEntryOnScreen(entry.id);
-  // Its original is read once it is wanted on screen, as a thumbnail is. It is not read through
-  // Suspense: React holds back revealing a boundary's content until 300 ms after its fallback
-  // showed, which only the next render cuts short, so the last photo of a held arrow key waited.
-  const url = useQuery(library.originalQuery(entry)).data;
+
+  const isHost = isHostLibrary(library.root);
+  const isHostPhoto = isHost && entry.kind === 'image';
+  const wantsOriginal = !fit || zoomedEntryId === entry.id;
+  const usePreviewFirst = shouldUseHostPreview({
+    entryKind: entry.kind,
+    isHost,
+    wantsOriginal,
+  });
+
+  // Its preview/original is read once it is wanted on screen, as a thumbnail is. It is not read
+  // through Suspense: React holds back revealing a boundary's content until 300 ms after its
+  // fallback showed, which only the next render cuts short, so the last photo of a held arrow key
+  // waited.
+  const preview = useQuery({
+    ...library.media.previewQuery(library.root.session, entry),
+    enabled: isHostPhoto,
+  });
+  const original = useQuery({
+    ...library.originalQuery(entry),
+    enabled: !usePreviewFirst || preview.data === null,
+  });
+
+  // For a host photo, keep the decoded preview visible while the full original decodes on zoom so
+  // upgrading never flashes blank. If the preview failed, fall back to the original result.
+  const url = isHostPhoto
+    ? (original.data ?? (preview.data === null ? original.data : preview.data))
+    : original.data;
+
   return (
     <span ref={markOnScreen} className="contents">
       {entry.kind === 'video' ? (
@@ -132,7 +179,13 @@ export function Original({
           onShown={onShown}
         />
       ) : (
-        <OriginalPhoto key={entry.id} entry={entry} url={url} onShown={onShown} />
+        <OriginalPhoto
+          key={entry.id}
+          entry={entry}
+          url={url}
+          onZoomIn={isHostPhoto ? () => setZoomedEntryId(entry.id) : undefined}
+          onShown={onShown}
+        />
       )}
     </span>
   );

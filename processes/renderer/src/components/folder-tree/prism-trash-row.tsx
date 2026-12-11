@@ -1,3 +1,4 @@
+import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { prismTrashQuery } from '#data/trash/prism-trash';
 import { useLibrary } from '#hooks/use-library';
 import { Badge, SidebarRow } from '@prism/design-system';
@@ -14,7 +15,7 @@ export function PrismTrashRow() {
   const location = useLocation();
   const { data: trash } = useQuery({
     ...prismTrashQuery(library),
-    enabled: library.root.location === 'network',
+    enabled: library.root.location === 'network' && !isHostLibrary(library.root),
   });
   if (!trash || trash.batches.length === 0) {
     return null;

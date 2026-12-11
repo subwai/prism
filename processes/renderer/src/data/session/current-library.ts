@@ -43,3 +43,11 @@ export async function openLibrary() {
   library = new LibrarySession(root, globalThis.app.photos, globalThis.app.trash);
   return true;
 }
+
+/** Opens a library served by a paired Prism Host, replacing any currently open session. */
+export async function openHostLibrary(hostId: string, libraryId: string) {
+  const root = await globalThis.app.photos.openHostLibrary(hostId, libraryId);
+  library?.close();
+  library = new LibrarySession(root, globalThis.app.photos, globalThis.app.trash);
+  return true;
+}

@@ -25,6 +25,7 @@ export function Select<Value extends string>({
   value,
   options,
   onChange,
+  disabled = false,
   showLabel = false,
 }: {
   label: string;
@@ -33,6 +34,7 @@ export function Select<Value extends string>({
   value: Value;
   options: SelectOption<Value>[];
   onChange: (value: Value) => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="flex items-center gap-1.5 text-sm whitespace-nowrap">
@@ -45,6 +47,7 @@ export function Select<Value extends string>({
       <select
         aria-label={label}
         value={value}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.value as Value)}
         // The menu is placed below the button by the browser, flipped if it does not fit. The
         // button shows the chosen option's label, without its check mark.

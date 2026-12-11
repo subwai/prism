@@ -1,9 +1,10 @@
 import { type ListVirtualizer, scrollOf } from '#components/capped-scroll/capped-scroll';
-import { QueryValue } from '#components/query-value';
 import { Unavailable } from '#components/viewer/unavailable';
+import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
 import { cn } from '@prism/design-system';
 import type { PhotoEntry } from '@prism/shared';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 // A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
@@ -79,33 +80,43 @@ function PagePhoto({ entry, url }: { entry: PhotoEntry; url: string }) {
   );
 }
 
+function PageContent({ entry, url }: { entry: PhotoEntry; url: string | null | undefined }) {
+  if (url) {
+    return <PagePhoto entry={entry} url={url} />;
+  }
+  if (url === null) {
+    return (
+      <div className="aspect-page relative">
+        <Unavailable
+          title="Unable to display this page"
+          shortTitle="Can’t open this page"
+          description="The original may be missing or use an unsupported format."
+        />
+      </div>
+    );
+  }
+  return <PageThumbnail entry={entry} />;
+}
+
 /** A page's photo at the column's width, or its thumbnail, scaled up, until it has decoded. */
 export function Page({ entry }: { entry: PhotoEntry }) {
   const library = useLibrary();
+  const isHostPhoto = isHostLibrary(library.root) && entry.kind === 'image';
   // The original and thumbnail are read only while the page is rendered, so pages scrolled
   // past quickly leave the queue to the one the reader stops on.
   const markOnScreen = () => library.markEntryOnScreen(entry.id);
+  const preview = useQuery({
+    ...library.media.previewQuery(library.root.session, entry),
+    enabled: isHostPhoto,
+  });
+  const original = useQuery({
+    ...library.originalQuery(entry),
+    enabled: !isHostPhoto || preview.data === null,
+  });
+  const url = isHostPhoto ? (preview.data ?? original.data) : original.data;
   return (
     <div ref={markOnScreen}>
-      <QueryValue query={library.originalQuery(entry)}>
-        {(url) => {
-          if (url) {
-            return <PagePhoto entry={entry} url={url} />;
-          }
-          if (url === null) {
-            return (
-              <div className="aspect-page relative">
-                <Unavailable
-                  title="Unable to display this page"
-                  shortTitle="Can’t open this page"
-                  description="The original may be missing or use an unsupported format."
-                />
-              </div>
-            );
-          }
-          return <PageThumbnail entry={entry} />;
-        }}
-      </QueryValue>
+      <PageContent entry={entry} url={url} />
     </div>
   );
 }

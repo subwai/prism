@@ -19,7 +19,7 @@ import * as gridRoute from '#routes/_browser+/library+/grid';
 import * as readerRoute from '#routes/_browser+/library+/reader';
 import { readKeybindings } from '@prism/keybindings';
 import defaultKeybindings from '@prism/keybindings/default-keybindings.jsonc?raw';
-import type { AppAPI, FolderLocation, KeybindingsState } from '@prism/shared';
+import type { AppAPI, FolderLocation, KeybindingsState, PhotoRoot } from '@prism/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { type ComponentType, type ReactNode, useEffect } from 'react';
 import {
@@ -87,7 +87,12 @@ export function saveKeybindings(user: unknown, error: string | null = null) {
  * What the preload script gives the window on `platform`, with the photos answered by `photos`
  * and moving to the Trash by `trash`.
  */
-function fakeApp(photos: AppAPI['photos'], trash: AppAPI['trash'], platform = 'darwin'): AppAPI {
+function fakeApp(
+  photos: AppAPI['photos'],
+  trash: AppAPI['trash'],
+  platform = 'darwin',
+  hosts: AppAPI['hosts'] = fakeHosts(),
+): AppAPI {
   return {
     appearance: {
       getAccentColor: () => Promise.resolve(null),
@@ -96,7 +101,7 @@ function fakeApp(photos: AppAPI['photos'], trash: AppAPI['trash'], platform = 'd
     debug: '',
     development: true,
     fullScreen: fakeFullScreen(),
-    hosts: fakeHosts(),
+    hosts,
     keybindings: {
       get: () => Promise.resolve(keybindings),
       onChange: (listener) => {
@@ -124,22 +129,24 @@ export async function renderInLibrary(
   ui: ReactNode,
   {
     api = fakeAPI(),
+    hosts = fakeHosts(),
     trash = fakeTrashAPI(),
     width = 800,
     height = 600,
     platform = 'darwin',
     location = 'local' as FolderLocation,
+    root = undefined as Partial<PhotoRoot> | undefined,
     loader = undefined as
       | ((args: { library: LibrarySession; request: Request }) => Promise<unknown>)
       | undefined,
   } = {},
 ) {
-  globalThis.app = fakeApp(api, trash, platform);
+  globalThis.app = fakeApp(api, trash, platform, hosts);
   await loadKeymap();
   saveKeybindings([]);
   onTestFinished(startCommands());
   const library = new LibrarySession(
-    { id: '.', location, name: 'Pictures', session: 'test' },
+    { id: '.', location, name: 'Pictures', session: 'test', ...root },
     api,
     trash,
   );
@@ -250,6 +257,7 @@ let started = false;
  */
 export async function renderApp({
   api = fakeFolder(PHOTOS),
+  hosts = fakeHosts(),
   open = true,
   saved = {} as Record<string, object>,
 } = {}) {
@@ -263,7 +271,7 @@ export async function renderApp({
       localStorage.setItem(key, JSON.stringify(value));
     }
   }
-  globalThis.app = fakeApp(api, fakeTrashAPI());
+  globalThis.app = fakeApp(api, fakeTrashAPI(), 'darwin', hosts);
   // The root route loads the keymap, and starts the commands, as the app does.
   saveKeybindings([]);
   await page.viewport(WINDOW.width, WINDOW.height);

@@ -38,7 +38,12 @@ export function ViewerToolbar({
   fullScreen: boolean;
   onFullScreen: () => void;
   /** The rating of what is shown, to change with its stars; left out where nothing is rated. */
-  rating?: { rating: Rating | undefined; choose: (stars: Rating) => void; error?: string };
+  rating?: {
+    rating: Rating | undefined;
+    choose: (stars: Rating) => void;
+    error?: string;
+    readOnly?: boolean;
+  };
   /** Whether the Info panel shows, which its button toggles; left out where there is none. */
   showInfo?: boolean;
 }) {
@@ -79,8 +84,10 @@ export function ViewerToolbar({
       {rating && (
         <>
           <StarRating
+            label={rating.readOnly ? 'Rating (read-only)' : 'Rating'}
             value={rating.rating}
             onChoose={(stars) => rating.choose(stars)}
+            disabled={rating.readOnly}
             error={rating.error}
           />
           <FloatingToolbarDivider />

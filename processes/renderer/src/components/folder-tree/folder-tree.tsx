@@ -7,7 +7,9 @@ import { trailOf, type TreeRow } from '#components/folder-tree/tree-rows';
 import { useTreeCursor } from '#components/folder-tree/use-tree-cursor';
 import { type Slide, useTreeMotion } from '#components/folder-tree/use-tree-motion';
 import { useTreeRows } from '#components/folder-tree/use-tree-rows';
+import { LibraryHostsButton } from '#components/hosts/library-hosts-button';
 import type { ViewMode } from '#data/entries';
+import { isHostLibrary, isReadOnlyLibrary } from '#data/hosts/host-media-urls';
 import { useLayoutPreference } from '#data/preferences/layout-preferences';
 import type { FolderTrail } from '#data/tree/trails';
 import { useViewParams } from '#hooks/use-view-params';
@@ -35,6 +37,13 @@ import { type CSSProperties, type KeyboardEvent, useId, useMemo, useRef } from '
 const ROW_PADDING = 12;
 
 const LOCATION_LABELS = { local: 'Local', network: 'Network' } as const;
+
+function scopeBadgeLabel(depth: string, root: PhotoRoot): string {
+  if (depth === 'deep') {
+    return 'All photos';
+  }
+  return isHostLibrary(root) ? 'Host' : LOCATION_LABELS[root.location];
+}
 
 export function FolderTree({
   root,
@@ -182,12 +191,16 @@ export function FolderTree({
         >
           {tree.anyExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
         </IconButton>
+        <LibraryHostsButton hostId={root.source?.kind === 'host' ? root.source.hostId : null} />
         <OpenFolderButton />
       </SidebarTitleBar>
       <SidebarHeading
         accessory={
           // A deep view shows every photo inside the folder chosen here.
-          <Badge>{depth === 'deep' ? 'All photos' : LOCATION_LABELS[root.location]}</Badge>
+          <span className="flex items-center gap-1">
+            {isReadOnlyLibrary(root) && <Badge>Read-only</Badge>}
+            <Badge>{scopeBadgeLabel(depth, root)}</Badge>
+          </span>
         }
       >
         Folders
@@ -225,6 +238,7 @@ export function FolderTree({
       <PrismTrashRow />
       <FolderTreeFooter
         name={root.name}
+        isHost={isHostLibrary(root)}
         coverSize={coverSize}
         onCoverSize={(size) => {
           setCoverSize(size);

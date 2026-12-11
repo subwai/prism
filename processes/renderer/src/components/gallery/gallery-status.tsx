@@ -2,7 +2,9 @@ import { ActivityStatus } from '#components/gallery/activity-status';
 import { PhotoPath } from '#components/gallery/photo-path';
 import { useShareOffline } from '#data/activity/activity-store';
 import { PAGE_WIDTH, THUMBNAIL_SIZE, type ViewMode } from '#data/entries';
+import { isHostLibrary } from '#data/hosts/host-media-urls';
 import type { FolderTrail } from '#data/tree/trails';
+import { useLibrary } from '#hooks/use-library';
 import { useRating } from '#hooks/use-rating';
 import { useShortcutLabel } from '#keyboard/shortcuts';
 import { Slider, StarRating, StatusBar } from '@prism/design-system';
@@ -23,7 +25,12 @@ function statusText(
     unread,
     unsupported,
   }: Pick<ViewState, 'count' | 'loading' | 'unread' | 'unsupported'>,
-  { offline, pending, reading }: { offline: boolean; pending: boolean; reading: boolean },
+  {
+    isHost,
+    offline,
+    pending,
+    reading,
+  }: { isHost: boolean; offline: boolean; pending: boolean; reading: boolean },
 ) {
   let status = `${count.toLocaleString()} ${COUNTED[mode]}`;
   if (unsupported > 0) {
@@ -34,7 +41,7 @@ function statusText(
     return 'Loading…';
   }
   if (offline) {
-    return `${status} · Share offline`;
+    return `${status} · ${isHost ? 'Host offline' : 'Share offline'}`;
   }
   if (loading) {
     // Large folders take a while, so say how far the read has got once it has found something.
@@ -66,11 +73,12 @@ export function GalleryStatus({
   size: number;
   onSize: (size: number) => void;
 }) {
+  const isHost = isHostLibrary(useLibrary().root);
   const { loading, unread } = state;
-  // The folder's read and photos' details wait for the share, so the view shows what it has.
+  // The folder's read and photos' details wait for the share or host, so the view shows what it has.
   const offline = useShareOffline();
   const reading = details && unread > 0 && !offline;
-  const status = statusText(mode, state, { offline, pending, reading });
+  const status = statusText(mode, state, { isHost, offline, pending, reading });
   const label = useShortcutLabel();
   const rating = useRating(selected);
   let hint = 'Arrow keys to browse';
@@ -90,8 +98,10 @@ export function GalleryStatus({
       {/* The filmstrip's viewer rates what it shows already. */}
       {selected && mode === 'grid' && (
         <StarRating
+          label={rating.readOnly ? 'Rating (read-only)' : 'Rating'}
           value={rating.rating}
           onChoose={(stars) => rating.choose(stars)}
+          disabled={rating.readOnly}
           error={rating.error}
         />
       )}

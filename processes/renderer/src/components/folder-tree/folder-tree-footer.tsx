@@ -1,20 +1,26 @@
 import { COVER_SIZE } from '#data/entries';
 import { SidebarFooter, Slider } from '@prism/design-system';
-import { FolderOpen, SlidersHorizontal } from 'lucide-react';
+import { FolderOpen, Server, SlidersHorizontal } from 'lucide-react';
 
 /** Names the open library and sizes the tree's folder covers. */
 export function FolderTreeFooter({
   name,
+  isHost = false,
   coverSize,
   onCoverSize,
 }: {
   name: string;
+  isHost?: boolean;
   coverSize: number;
   onCoverSize: (size: number) => void;
 }) {
   return (
     <SidebarFooter>
-      <FolderOpen size={14} className="shrink-0" />
+      {isHost ? (
+        <Server size={14} className="shrink-0" aria-hidden />
+      ) : (
+        <FolderOpen size={14} className="shrink-0" aria-hidden />
+      )}
       <span className="truncate">{name}</span>
       <span className="ml-auto shrink-0">
         <Slider

@@ -1,39 +1,224 @@
-import type { AppAPI } from '@prism/shared';
+import type {
+  AppAPI,
+  DiscoveredHost,
+  HostFolderBrowseResult,
+  HostStatusInfo,
+  LocalDeviceInfo,
+  PairedDeviceInfo,
+  PairingWindowInfo,
+  SavedHost,
+} from '@prism/shared';
+import { vi } from 'vitest';
 
-function unsubscribe() {
-  // Nothing to stop.
+const DEFAULT_LOCAL_DEVICE: LocalDeviceInfo = {
+  deviceId: 'test-device',
+  deviceName: 'Test Mac',
+  fingerprint: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+};
+
+/** Options for seeding a stateful `fakeHosts` fixture in component tests. */
+export interface FakeHostsOptions {
+  discovered?: DiscoveredHost[];
+  saved?: SavedHost[];
+  localDevice?: LocalDeviceInfo;
+  statuses?: Record<string, HostStatusInfo>;
+  devices?: Record<string, PairedDeviceInfo[]>;
+  folders?: Record<string, HostFolderBrowseResult>;
 }
 
-function unavailable(): Promise<never> {
-  return Promise.reject(new Error('No Prism Host in this test.'));
-}
+/**
+ * Stateful fake `HostsAPI` for component tests: tracks saved and discovered hosts, notifies live
+ * subscribers, and exposes spies on every IPC call.
+ */
+export function fakeHosts(options: FakeHostsOptions = {}) {
+  let saved = [...(options.saved ?? [])];
+  let discovered = [...(options.discovered ?? [])];
+  const statuses = new Map<string, HostStatusInfo>(Object.entries(options.statuses ?? {}));
+  const devices = new Map<string, PairedDeviceInfo[]>(
+    Object.entries(options.devices ?? {}).map(([hostId, list]) => [hostId, [...list]]),
+  );
+  const folders = new Map<string, HostFolderBrowseResult>(Object.entries(options.folders ?? {}));
+  const savedListeners = new Set<(hosts: SavedHost[]) => void>();
+  const discoveredListeners = new Set<(hosts: DiscoveredHost[]) => void>();
+  const localDevice = options.localDevice ?? DEFAULT_LOCAL_DEVICE;
 
-/** A fake hosts API with no paired or discovered hosts for component tests. */
-export function fakeHosts(): AppAPI['hosts'] {
-  return {
-    browseFolders: unavailable,
-    closePairingWindow: unavailable,
-    discoveredHosts: () => Promise.resolve([]),
-    getStatus: unavailable,
-    listDevices: unavailable,
-    localDevice: () =>
-      Promise.resolve({
-        deviceId: 'test-device',
-        deviceName: 'Test Mac',
-        fingerprint: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
-      }),
-    onDiscoveredHostsChange: () => unsubscribe,
-    onSavedHostsChange: () => unsubscribe,
-    openPairingWindow: unavailable,
-    pair: () => Promise.resolve({ error: 'No Prism Host in this test.', kind: 'failed' }),
-    removeSavedHost: () => Promise.resolve(),
-    renameDevice: unavailable,
-    revokeDevice: unavailable,
-    savedHosts: () => Promise.resolve([]),
-    setLibraryRoot: unavailable,
-    startDiscovery: () => Promise.resolve(),
-    stopDiscovery: () => Promise.resolve(),
-    updateAddresses: unavailable,
-    updateDeviceRole: unavailable,
-  };
+  function emitSaved() {
+    const snapshot = [...saved];
+    for (const listener of savedListeners) {
+      listener(snapshot);
+    }
+  }
+
+  function emitDiscovered() {
+    const snapshot = [...discovered];
+    for (const listener of discoveredListeners) {
+      listener(snapshot);
+    }
+  }
+
+  const api = {
+    browseFolders: vi.fn<AppAPI['hosts']['browseFolders']>((hostId, folderPath) => {
+      const key = `${hostId}:${folderPath ?? ''}`;
+      const result = folders.get(key) ?? folders.get(folderPath ?? '');
+      if (!result) {
+        return Promise.reject(new Error(`Folder not found: ${folderPath ?? 'drives'}`));
+      }
+      return Promise.resolve(result);
+    }),
+    closePairingWindow: vi.fn<AppAPI['hosts']['closePairingWindow']>((hostId) => {
+      const status = statuses.get(hostId);
+      if (status) {
+        statuses.set(hostId, { ...status, pairingOpen: false });
+      }
+      return Promise.resolve();
+    }),
+    discoveredHosts: vi.fn<AppAPI['hosts']['discoveredHosts']>(() =>
+      Promise.resolve([...discovered]),
+    ),
+    getStatus: vi.fn<AppAPI['hosts']['getStatus']>((hostId) => {
+      const status = statuses.get(hostId);
+      if (!status) {
+        return Promise.reject(new Error('Host is offline.'));
+      }
+      return Promise.resolve(status);
+    }),
+    listDevices: vi.fn<AppAPI['hosts']['listDevices']>((hostId) => {
+      const list = devices.get(hostId);
+      if (!list) {
+        return Promise.reject(new Error('Could not reach host.'));
+      }
+      return Promise.resolve([...list]);
+    }),
+    localDevice: vi.fn<AppAPI['hosts']['localDevice']>(() => Promise.resolve(localDevice)),
+    onDiscoveredHostsChange: vi.fn<AppAPI['hosts']['onDiscoveredHostsChange']>((listener) => {
+      discoveredListeners.add(listener);
+      return () => {
+        discoveredListeners.delete(listener);
+      };
+    }),
+    onSavedHostsChange: vi.fn<AppAPI['hosts']['onSavedHostsChange']>((listener) => {
+      savedListeners.add(listener);
+      return () => {
+        savedListeners.delete(listener);
+      };
+    }),
+    openPairingWindow: vi.fn<AppAPI['hosts']['openPairingWindow']>(({ hostId, role }) => {
+      const status = statuses.get(hostId);
+      if (status) {
+        statuses.set(hostId, { ...status, pairingOpen: true });
+      }
+      const info: PairingWindowInfo = {
+        code: 'K7M9-P4X2',
+        expiresAtMs: Date.now() + 5 * 60_000,
+        maxAttempts: 5,
+        role,
+      };
+      return Promise.resolve(info);
+    }),
+    pair: vi.fn<AppAPI['hosts']['pair']>(() =>
+      Promise.resolve({ error: 'No Prism Host in this test.', kind: 'failed' }),
+    ),
+    removeSavedHost: vi.fn<AppAPI['hosts']['removeSavedHost']>((hostId) => {
+      saved = saved.filter((host) => host.hostId !== hostId);
+      emitSaved();
+      return Promise.resolve();
+    }),
+    renameDevice: vi.fn<AppAPI['hosts']['renameDevice']>(({ deviceId, hostId, name }) => {
+      const list = devices.get(hostId) ?? [];
+      const existing = list.find((device) => device.deviceId === deviceId);
+      if (!existing) {
+        return Promise.reject(new Error('Device not found.'));
+      }
+      const updated = { ...existing, name };
+      devices.set(
+        hostId,
+        list.map((device) => (device.deviceId === deviceId ? updated : device)),
+      );
+      return Promise.resolve(updated);
+    }),
+    revokeDevice: vi.fn<AppAPI['hosts']['revokeDevice']>(({ deviceId, hostId }) => {
+      const list = devices.get(hostId) ?? [];
+      const activeOwners = list.filter(
+        (device) => device.role === 'owner' && device.revokedAtMs === null,
+      );
+      const target = list.find((device) => device.deviceId === deviceId);
+      if (!target) {
+        return Promise.reject(new Error('Device not found.'));
+      }
+      if (target.role === 'owner' && activeOwners.length <= 1) {
+        return Promise.reject(new Error('Cannot revoke the last owner device.'));
+      }
+      const revoked = { ...target, revokedAtMs: Date.now() };
+      devices.set(
+        hostId,
+        list.map((device) => (device.deviceId === deviceId ? revoked : device)),
+      );
+      return Promise.resolve();
+    }),
+    savedHosts: vi.fn<AppAPI['hosts']['savedHosts']>(() => Promise.resolve([...saved])),
+    setLibraryRoot: vi.fn<AppAPI['hosts']['setLibraryRoot']>(({ hostId, path }) => {
+      const name =
+        path
+          .replace(/[\\/]+$/u, '')
+          .split(/[\\/]/u)
+          .at(-1) || path;
+      const libraryId = `lib-${hostId}`;
+      saved = saved.map((host) =>
+        host.hostId === hostId ? { ...host, libraryId, libraryName: name } : host,
+      );
+      emitSaved();
+      return Promise.resolve({ hostId, libraryId, libraryName: name });
+    }),
+    startDiscovery: vi.fn<AppAPI['hosts']['startDiscovery']>(() => Promise.resolve()),
+    stopDiscovery: vi.fn<AppAPI['hosts']['stopDiscovery']>(() => Promise.resolve()),
+    updateAddresses: vi.fn<AppAPI['hosts']['updateAddresses']>(
+      ({ customAddress, hostId, port }) => {
+        const existing = saved.find((host) => host.hostId === hostId);
+        if (!existing) {
+          return Promise.reject(new Error('Saved host not found.'));
+        }
+        const updated: SavedHost = {
+          ...existing,
+          addresses: {
+            ...existing.addresses,
+            custom: customAddress === undefined ? existing.addresses.custom : customAddress,
+          },
+          port: port ?? existing.port,
+        };
+        saved = saved.map((host) => (host.hostId === hostId ? updated : host));
+        emitSaved();
+        return Promise.resolve(updated);
+      },
+    ),
+    updateDeviceRole: vi.fn<AppAPI['hosts']['updateDeviceRole']>(({ deviceId, hostId, role }) => {
+      const list = devices.get(hostId) ?? [];
+      const activeOwners = list.filter(
+        (device) => device.role === 'owner' && device.revokedAtMs === null,
+      );
+      const target = list.find((device) => device.deviceId === deviceId);
+      if (!target) {
+        return Promise.reject(new Error('Device not found.'));
+      }
+      if (target.role === 'owner' && role !== 'owner' && activeOwners.length <= 1) {
+        return Promise.reject(new Error('Cannot demote the last owner device.'));
+      }
+      const updated = { ...target, role };
+      devices.set(
+        hostId,
+        list.map((device) => (device.deviceId === deviceId ? updated : device)),
+      );
+      return Promise.resolve(updated);
+    }),
+  } satisfies AppAPI['hosts'];
+
+  return Object.assign(api, {
+    pushDiscovered(next: DiscoveredHost[]) {
+      discovered = [...next];
+      emitDiscovered();
+    },
+    pushSaved(next: SavedHost[]) {
+      saved = [...next];
+      emitSaved();
+    },
+  });
 }

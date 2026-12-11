@@ -7,6 +7,7 @@ import { TrashSheet } from '#components/trash/sheet/trash-sheet';
 import { useShareOffline } from '#data/activity/activity-store';
 import { VIEW_MODES, type ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
+import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useLayoutPreference } from '#data/preferences/layout-preferences';
 import type { GalleryData } from '#data/route-loaders';
 import { folderAt, type FolderTrail } from '#data/tree/trails';
@@ -16,9 +17,9 @@ import { useKnownFolders, useLibrary, useShownTrail } from '#hooks/use-library';
 import { useViewState } from '#hooks/use-view';
 import { useViewParams } from '#hooks/use-view-params';
 import { useGlobalCommands } from '#keyboard/commands';
-import { Button, EmptyState } from '@prism/design-system';
+import { Banner, Button, EmptyState } from '@prism/design-system';
 import { needsDetails, type PhotoEntry } from '@prism/shared';
-import { Image as ImageIcon } from 'lucide-react';
+import { Image as ImageIcon, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useLocation, useNavigation, useSubmit } from 'react-router';
 
@@ -47,6 +48,7 @@ export function EmptyCollection({
     hasSubfolders: subfoldersIn(tree, folderId).length > 0,
     isFiltered: filtersAnything(filter),
     isFolderRead: tile?.read ?? false,
+    isHost: isHostLibrary(library.root),
     isLoading: loading,
     isOffline,
     isSearching: search !== '',
@@ -81,6 +83,7 @@ export function GalleryFrame({
   selected: PhotoEntry | null;
   children: ReactNode;
 }) {
+  const library = useLibrary();
   const state = useViewState(data.view);
   const submit = useSubmit();
   const location = useLocation();
@@ -129,6 +132,11 @@ export function GalleryFrame({
         refreshes={refreshes}
         onRefresh={refresh}
       />
+      {library.root.updateRequired && (
+        <Banner icon={<TriangleAlert size={14} aria-hidden />}>
+          {library.root.updateRequired}
+        </Banner>
+      )}
       <ScanProblems
         scan={state}
         scanKey={data.view}
