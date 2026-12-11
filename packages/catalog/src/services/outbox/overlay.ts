@@ -184,7 +184,8 @@ function folderAndName(id: string) {
 
 /** The overlay of the catalog of `library` read through `connections`. */
 export function overlayOf(connections: CatalogConnections, library: number): Overlay {
-  if (connections.kind === 'standalone' && connections.outbox) {
+  // A newer build's outbox is never attached, so it lays nothing over the catalog.
+  if (connections.kind === 'standalone' && connections.outbox.kind === 'ready') {
     const separator = connections.outbox.idSeparator;
     return outboxOverlay(catalogDatabase(connections.index), { library, separator });
   }

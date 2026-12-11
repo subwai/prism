@@ -1,4 +1,4 @@
-import { attachOutbox, prepareOutbox } from '#database/outbox/open';
+import { attachOutbox, type OutboxCheck, prepareOutbox } from '#database/outbox/open';
 import { openIndexToRead, openIndexToWrite } from '#database/photo-index/open';
 import { openRatingsToRead, openRatingsToWrite } from '#database/ratings/open';
 import type { IdSeparator } from '#repositories/queries/library-paths';
@@ -32,10 +32,23 @@ export interface OutboxFile {
   idSeparator: IdSeparator;
 }
 
-/** What a connection with an outbox attached knows of it; see `OutboxFile`. */
-export interface AttachedOutbox {
-  idSeparator: IdSeparator;
-}
+/**
+ * A catalog connection's outbox: `none` for a catalog without one, `ready` once attached, or
+ * `newer` for one a newer build migrated, which is never attached; see `OutboxCheck`.
+ */
+export type ConnectedOutbox =
+  | { kind: 'none' }
+  | { kind: 'ready'; idSeparator: IdSeparator }
+  | Extract<OutboxCheck, { kind: 'newer' }>;
+
+/**
+ * What the app can say of a catalog's outbox: it has none, it is in use, or a newer build wrote it,
+ * so the app asks to update Prism to see and send the notes waiting in it.
+ */
+export type OutboxState =
+  | { kind: 'none' }
+  | { kind: 'ready' }
+  | Extract<OutboxCheck, { kind: 'newer' }>;
 
 /** The files a shared local/SMB catalog keeps: the photo index and the separate ratings file. */
 export interface CatalogFiles {
@@ -57,8 +70,8 @@ export type CatalogConnections =
       kind: 'standalone';
       index: DatabaseSync;
       readOnly: boolean;
-      /** The outbox attached to `index`, if the catalog has one. */
-      outbox: AttachedOutbox | null;
+      /** The catalog's outbox, attached to `index` if this build can read it. */
+      outbox: ConnectedOutbox;
     };
 
 /** Whether `files` refers to a standalone per-host catalog file. */
@@ -104,15 +117,17 @@ function withOutbox(
 ): Extract<CatalogConnections, { kind: 'standalone' }> {
   const readOnly = files.readOnly === true;
   if (files.outbox === undefined) {
-    return { index, kind: 'standalone', outbox: null, readOnly };
+    return { index, kind: 'standalone', outbox: { kind: 'none' }, readOnly };
   }
   try {
-    attachOutbox(index, files.outbox.file);
+    const check = attachOutbox(index, files.outbox.file);
+    const outbox: ConnectedOutbox =
+      check.kind === 'current' ? { idSeparator: files.outbox.idSeparator, kind: 'ready' } : check;
+    return { index, kind: 'standalone', outbox, readOnly };
   } catch (error) {
     index.close();
     throw error;
   }
-  return { index, kind: 'standalone', outbox: { idSeparator: files.outbox.idSeparator }, readOnly };
 }
 
 /**

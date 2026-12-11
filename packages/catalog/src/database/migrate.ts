@@ -234,7 +234,17 @@ export type MigrationCheck =
 
 /** Compares `database`'s applied migrations against this build's photo-index migrations. */
 export function checkIndexMigrations(database: DatabaseSync): MigrationCheck {
-  const known = knownIndexMigrations();
+  return checkMigrations(database, INDEX_FILES);
+}
+
+/** Compares `database`'s applied migrations against this build's outbox migrations. */
+export function checkOutboxMigrations(database: DatabaseSync): MigrationCheck {
+  return checkMigrations(database, OUTBOX_FILES);
+}
+
+/** Compares `database`'s applied migrations against those of `files` this build bundles. */
+function checkMigrations(database: DatabaseSync, files: Record<string, string>): MigrationCheck {
+  const known = migrations(files).map((migration) => migration.name);
   const knownSet = new Set(known);
   const had = applied(database);
   const unknownMigrations = had.filter((name) => !knownSet.has(name));

@@ -1,5 +1,5 @@
 import type { CatalogDatabase } from '#database/catalog-database';
-import type { AttachedOutbox, CatalogConnections } from '#database/connections';
+import type { CatalogConnections, ConnectedOutbox, OutboxState } from '#database/connections';
 import type { SettledAdd } from '#repositories/outbox/adds';
 import { type HostChange, type OutboxNote, unconfirmedNotes } from '#repositories/outbox/notes';
 import {
@@ -19,6 +19,8 @@ import type { TreeChanges } from '#services/writes/write-result';
 import type { CatalogOutboxAPI } from '#threads/writer-api';
 
 const NO_OUTBOX = 'This catalog has no outbox: only a host connection keeps one.';
+const NEWER_OUTBOX =
+  'This catalog’s outbox was written by a newer version of Prism. Update Prism to see and send its edits.';
 const NO_TREE_CHANGE: TreeChanges = { folders: [], tiles: [] };
 
 /** The methods the writer's thread sends to its `OutboxWriter` rather than to the writer. */
@@ -29,6 +31,7 @@ export const OUTBOX_METHODS: ReadonlySet<string> = new Set<keyof CatalogOutboxAP
   'confirmNotes',
   'dropSettledAdds',
   'notesToSend',
+  'outboxState',
 ]);
 
 /** What the outbox's writer works with, from the catalog's writer. */
@@ -36,8 +39,8 @@ interface OutboxTarget {
   /** The writer's connection, with the outbox attached; see `attachOutbox`. */
   db: CatalogDatabase;
   library: number;
-  /** The outbox attached to `db`; `null` if the catalog has none. */
-  outbox: AttachedOutbox | null;
+  /** The catalog's outbox, attached to `db` if this build can read it. */
+  outbox: ConnectedOutbox;
   /** Reports a write as the catalog's writer reports its own, so views and the tree read again. */
   report: (changes: TreeChanges) => void;
 }
@@ -50,13 +53,31 @@ interface OutboxTarget {
 export class OutboxWriter implements CatalogOutboxAPI {
   constructor(private readonly target: OutboxTarget) {}
 
-  /** Where the outbox's writes go; throws if the catalog has no outbox. */
+  /**
+   * Where the outbox's reads and writes go. Throws if the catalog has no outbox, or if a newer build
+   * wrote it, which this build never reads or changes.
+   */
   #catalog() {
     const { db, library, outbox } = this.target;
-    if (!outbox) {
-      throw new Error(NO_OUTBOX);
+    switch (outbox.kind) {
+      case 'ready': {
+        return { db, library, separator: outbox.idSeparator };
+      }
+      case 'newer': {
+        throw new Error(NEWER_OUTBOX);
+      }
+      case 'none': {
+        throw new Error(NO_OUTBOX);
+      }
+      default: {
+        return outbox satisfies never;
+      }
     }
-    return { db, library, separator: outbox.idSeparator };
+  }
+
+  outboxState(): OutboxState {
+    const { outbox } = this.target;
+    return outbox.kind === 'ready' ? { kind: 'ready' } : outbox;
   }
 
   #db() {
@@ -98,7 +119,7 @@ export class OutboxWriter implements CatalogOutboxAPI {
    * opens and after each catch-up; it is not among `OUTBOX_METHODS`.
    */
   dropSettledNotes(): void {
-    if (this.target.outbox) {
+    if (this.target.outbox.kind === 'ready') {
       dropSettledNotes(this.target.db);
     }
   }
@@ -113,7 +134,8 @@ export function openOutboxWriter(
   connections: CatalogConnections,
   target: Omit<OutboxTarget, 'outbox'>,
 ): OutboxWriter {
-  const outbox = connections.kind === 'standalone' ? connections.outbox : null;
+  const outbox: ConnectedOutbox =
+    connections.kind === 'standalone' ? connections.outbox : { kind: 'none' };
   const writer = new OutboxWriter({ ...target, outbox });
   writer.dropSettledNotes();
   return writer;
