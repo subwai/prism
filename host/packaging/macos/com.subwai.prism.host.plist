@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The launchd agent that runs Prism Host for the user who installed it, whenever they're signed
+  in, also with Prism's window closed. The installer copies it into ~/Library/LaunchAgents. The
+  host keeps its data in ~/Library/Application Support/Prism Host, its default on a Mac.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.subwai.prism.host</string>
+  <!--
+    Through the shell, which expands $HOME for the log, a path launchd can't take from a
+    variable. `exec` hands the shell's place to Node, so launchd stops Node itself.
+  -->
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>-c</string>
+    <string>exec "/Library/Application Support/Prism Host/runtime/node" "/Library/Application Support/Prism Host/app/index.js" &gt;&gt; "$HOME/Library/Logs/Prism Host.log" 2&gt;&amp;1</string>
+  </array>
+  <!-- The bundled ffmpeg, which makes video stills, is found on the path, beside the system's sips. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key>
+    <string>/Library/Application Support/Prism Host/runtime:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <!-- Started again if it stops, at most every 10 seconds. -->
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>10</integer>
+</dict>
+</plist>

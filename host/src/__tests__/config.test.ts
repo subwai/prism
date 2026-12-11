@@ -12,18 +12,17 @@ describe('host CLI config parsing', () => {
       PRISM_HOST_NAME: 'Env Host',
       PRISM_HOST_PORT: '9443',
       PRISM_HOST_REMOTE_ACCESS: '0',
-      PRISM_HOST_RESET_OWNERSHIP: 'true',
     });
 
     expect(fromEnv).toEqual({
       allowedBrowseRoots: ['/photos', '/videos'],
       announce: false,
+      command: 'serve',
       dataDir: path.resolve('/var/lib/prism-host'),
       host: '127.0.0.1',
       name: 'Env Host',
       port: 9443,
       remoteAccess: false,
-      resetOwnership: true,
     });
 
     const overridden = loadHostConfig(
@@ -47,12 +46,12 @@ describe('host CLI config parsing', () => {
     expect(overridden).toEqual({
       allowedBrowseRoots: ['/mnt/library'],
       announce: false,
+      command: 'reset-ownership',
       dataDir: path.resolve('/tmp/custom-host'),
       host: '::1',
       name: 'Flag Host',
       port: 0,
       remoteAccess: false,
-      resetOwnership: true,
     });
   });
 
@@ -62,7 +61,8 @@ describe('host CLI config parsing', () => {
     expect(defaults.port).toBe(DEFAULT_HOST_PORT);
     expect(defaults.announce).toBe(true);
     expect(defaults.remoteAccess).toBe(true);
-    expect(defaults.resetOwnership).toBe(false);
+    expect(defaults.command).toBe('serve');
+    expect(loadHostConfig(['--version'], {}).command).toBe('print-version');
 
     expect(() => loadHostConfig(['--port', '70000'], {})).toThrow();
     expect(() => loadHostConfig(['--unknown'], {})).toThrow();

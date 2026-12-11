@@ -1,0 +1,31 @@
+<!--
+  WinSW's settings for the Prism Host service. WinSW reads them from the XML file named like its
+  own program, PrismHostService.exe, beside it, and expands %BASE% to that folder.
+-->
+<service>
+  <id>PrismHost</id>
+  <name>Prism Host</name>
+  <description>Serves a Prism photo library to the Prism desktop app.</description>
+  <executable>%BASE%\runtime\node.exe</executable>
+  <arguments>"%BASE%\app\index.js"</arguments>
+  <!-- Starts with Windows, with nobody signed in. -->
+  <startmode>Automatic</startmode>
+  <!-- A built-in account with few rights: it can read the library but not change Windows. -->
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <!-- Started again after a crash, waiting longer each time. -->
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="60 sec" />
+  <resetfailure>1 hour</resetfailure>
+  <!-- The bundled ffmpeg, which makes video stills, is found on the path. -->
+  <env name="PATH" value="%BASE%\runtime;%PATH%" />
+  <!-- The installer lets only this account and administrators into this folder. -->
+  <env name="PRISM_HOST_DATA_DIR" value="%ProgramData%\Prism Host\data" />
+  <logpath>%ProgramData%\Prism Host\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

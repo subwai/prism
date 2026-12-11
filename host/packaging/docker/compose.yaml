@@ -1,0 +1,24 @@
+# Prism Host in Docker Compose. Set the Prism release and the library's folder, then start it:
+#   PRISM_VERSION=0.21.0 PHOTOS=/path/to/photos docker compose up --detach
+# The first start shows a one-time setup code in the log, for the Prism desktop app:
+#   docker compose logs prism-host
+# If every owner device is lost, revoke them all, and start again for a new code:
+#   docker compose run --rm prism-host --reset-ownership
+#   docker compose restart prism-host
+services:
+  prism-host:
+    # An exact release, never `latest`: hosts update in a set order, which the app shows.
+    image: ghcr.io/subwai/prism-host:${PRISM_VERSION:?Set PRISM_VERSION to a Prism release}
+    restart: unless-stopped
+    # At home, the host's own network, so Prism on your Macs finds it and the router opens its
+    # port. On a cloud server, publish the port instead and leave the router alone:
+    #   ports: ['8443:8443']
+    #   environment: { PRISM_HOST_REMOTE_ACCESS: '0' }
+    network_mode: host
+    volumes:
+      # The host's catalog, thumbnails and keys. Keep this on an SSD.
+      - prism-host-data:/data
+      # The library, read-only.
+      - ${PHOTOS:?Set PHOTOS to the library's folder}:/library:ro
+volumes:
+  prism-host-data:

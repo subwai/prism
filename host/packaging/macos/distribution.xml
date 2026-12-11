@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Mac installer's pages, for productbuild: the license, then the conclusion with the next
+  steps. It installs the one package that `build-installer.ts` makes with pkgbuild, which runs on
+  both kinds of Mac.
+-->
+<installer-gui-script minSpecVersion="2">
+  <title>Prism Host</title>
+  <license file="LICENSE" mime-type="text/plain" />
+  <conclusion file="conclusion.html" mime-type="text/html" />
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64" />
+  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true" />
+  <choices-outline>
+    <line choice="com.subwai.prism.host" />
+  </choices-outline>
+  <choice id="com.subwai.prism.host" visible="false">
+    <pkg-ref id="com.subwai.prism.host" />
+  </choice>
+  <pkg-ref id="com.subwai.prism.host">prism-host.pkg</pkg-ref>
+</installer-gui-script>

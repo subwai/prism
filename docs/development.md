@@ -84,6 +84,9 @@ pnpm turbo boundaries    # Imports that leave their package or skip its dependen
 pnpm turbo build         # Compile all processes and generate the renderer SPA
 pnpm turbo start         # Build, then open the production build
 pnpm turbo dist          # Build installers and update metadata under out/release/
+pnpm turbo dist:mac -F @prism/host      # Build Prism Host's Mac installer, on a Mac
+pnpm turbo dist:windows -F @prism/host  # Build its Windows installer, on Windows with NSIS
+pnpm turbo docker:build -F @prism/host  # Build its Docker image
 pnpm changeset           # Record a patch, minor, or major app change
 pnpm turbo db:generate   # Write the photo and thumbnail indexes' next migrations from their schemas
 pnpm turbo icons         # Render the app icons from @prism/brand's vector layers

@@ -173,8 +173,102 @@ jobs:
       - if: matrix.platform == 'win' && steps.windows-store.outputs.cache-hit != 'true'
         run: pnpm store prune
 
+  # Prism Host's image for Linux machines, NASes and cloud servers, on GitHub's container registry
+  # under the release's exact version only, since hosts update in a set order. Arm builds run
+  # under QEMU, an emulator. Run by hand from another branch, it only builds.
+  host-docker:
+    needs: draft
+    if: needs.draft.outputs.release == 'true' || github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-qemu-action@v4.4.0
+      - uses: docker/setup-buildx-action@v4.4.1
+      - if: needs.draft.outputs.release == 'true'
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: host/packaging/docker/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ needs.draft.outputs.release == 'true' }}
+          tags: ghcr.io/subwai/prism-host:${{ needs.draft.outputs.version }}
+
+  # Prism Host's installers for Windows and Macs, added to the draft beside the app's. Each is
+  # built on its own system, since the host's packages are staged for the system they're on.
+  host-installers:
+    needs: draft
+    if: needs.draft.outputs.release == 'true' || github.ref != 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            platform: mac
+          - os: windows-latest
+            platform: windows
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      # On Windows, the store's content and pnpm on the checkout's drive, as in the build job.
+      - if: matrix.platform == 'windows'
+        uses: actions/cache/restore@v5.1.0
+        with:
+          path: |
+            ${{ runner.temp }}/setup-pnpm/store/*/files
+            ${{ runner.temp }}/setup-pnpm/store/*/index.db
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+      - uses: pnpm/setup@v3.2.0
+        with:
+          cache: ${{ matrix.platform == 'mac' }}
+          save-cache: false
+          require-lockfile: true
+          dest: ${{ matrix.platform == 'windows' && format('{0}/setup-pnpm', runner.temp) || '~/setup-pnpm' }}
+      # The native addons' Cargo dependencies, which the build job saves.
+      - if: matrix.platform == 'windows'
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: |
+            packages/windows-imaging
+            packages/fs-native
+            packages/trash
+          shared-key: windows-imaging
+          save-if: false
+      - if: matrix.platform == 'mac'
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: |
+            packages/fs-native
+            packages/trash
+          shared-key: trash
+          save-if: false
+      # The Mac's native addons are built for both kinds of Mac, as the app's are.
+      - if: matrix.platform == 'mac'
+        run: rustup target add x86_64-apple-darwin
+      # NSIS, which the runner lacks.
+      - if: matrix.platform == 'windows'
+        run: |
+          choco install nsis --version 3.11.0 --yes --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+      - run: pnpm turbo dist:${{ matrix.platform }} -F @prism/host
+      - if: needs.draft.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.draft.outputs.version }}
+        run: gh release upload "$TAG" out/release/prism-host-* --clobber
+
   publish:
-    needs: [draft, build]
+    needs: [draft, build, host-docker, host-installers]
     if: needs.draft.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -183,13 +277,16 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: v${{ needs.draft.outputs.version }}
+      VERSION: ${{ needs.draft.outputs.version }}
     steps:
       # electron-builder skips, rather than fails, when it finds no draft to add to, so check
-      # that every platform's update metadata arrived before the updater can see the release.
+      # that every platform's update metadata, and Prism Host's installers, arrived before the
+      # updater can see the release.
       - name: Check every platform uploaded
         run: |
           assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
-          for file in latest.yml latest-mac.yml latest-linux.yml; do
+          for file in latest.yml latest-mac.yml latest-linux.yml \
+            "prism-host-$VERSION-mac-universal.pkg" "prism-host-$VERSION-win-x64.exe"; do
             grep -qx "$file" <<< "$assets" || { echo "::error::$TAG is missing $file"; exit 1; }
           done
       - name: Publish complete release

@@ -494,6 +494,22 @@ importers:
 
   host:
     dependencies:
+      '@prism/fs-native':
+        specifier: workspace:*
+        version: link:../packages/fs-native
+      '@prism/trash':
+        specifier: workspace:*
+        version: link:../packages/trash
+      '@prism/windows-imaging':
+        specifier: workspace:*
+        version: link:../packages/windows-imaging
+      exiftool-vendored:
+        specifier: 'catalog:'
+        version: 39.0.1
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@24.19.2)
+    devDependencies:
       '@prism/catalog':
         specifier: workspace:*
         version: link:../packages/catalog
@@ -509,16 +525,6 @@ importers:
       '@prism/sync':
         specifier: workspace:*
         version: link:../packages/sync
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7)
-      lru-cache:
-        specifier: 'catalog:'
-        version: 11.5.2
-      valibot:
-        specifier: 'catalog:'
-        version: 1.5.0(@tsc-rs/typescript@0.8.0)
-    devDependencies:
       '@prism/typescript-configs':
         specifier: workspace:*
         version: link:../packages/typescript-configs
@@ -534,12 +540,21 @@ importers:
       drizzle-kit:
         specifier: 'catalog:'
         version: 1.0.0-rc.5(drizzle-orm@1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7))
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7)
+      lru-cache:
+        specifier: 'catalog:'
+        version: 11.5.2
       oxlint:
         specifier: 'catalog:'
         version: 1.89.0
       typescript:
         specifier: 'catalog:'
         version: '@tsc-rs/typescript@0.8.0'
+      valibot:
+        specifier: 'catalog:'
+        version: 1.5.0(@tsc-rs/typescript@0.8.0)
       vite:
         specifier: 'catalog:'
         version: 8.3.5(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)
