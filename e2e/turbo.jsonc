@@ -2,13 +2,13 @@
   "$schema": "https://v2-11-10.turborepo.dev/schema.json",
   "extends": ["//"],
   "tasks": {
-    // Runs against the built app, so its workspace dependencies build first.
+    // Runs against the built app and standalone host, so their builds finish first.
     "test": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "@prism/host#build"],
       "passThroughEnv": ["DISPLAY", "XAUTHORITY"],
     },
     "test:ui": {
-      "dependsOn": ["^build"],
+      "dependsOn": ["^build", "@prism/host#build"],
       "passThroughEnv": ["DISPLAY", "XAUTHORITY"],
     },
   },

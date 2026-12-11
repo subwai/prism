@@ -1,13 +1,13 @@
 /* oxlint-disable no-bitwise -- ASN.1 DER length and serial-number bit masking use bit operations. */
 import { createHash, generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto';
 
-/** A device or host's long-lived TLS identity: Ed25519 keypair, self-signed cert, and SPKI pin. */
+/** A device or host's long-lived TLS identity: ECDSA P-256 keypair, self-signed cert, and SPKI pin. */
 export interface DeviceIdentity {
   /** PEM-encoded self-signed X.509 v3 certificate for TLS and mTLS. */
   certificatePem: string;
   /** SHA-256 fingerprint of the DER SubjectPublicKeyInfo (`sha256:<hex>`). */
   fingerprint: string;
-  /** PEM-encoded PKCS#8 Ed25519 private key. */
+  /** PEM-encoded PKCS#8 ECDSA P-256 private key. */
   privateKeyPem: string;
   /** DER-encoded SubjectPublicKeyInfo bytes. */
   publicKeyDer: Uint8Array;
@@ -33,6 +33,10 @@ export interface SelfSignedCertOptions extends GenerateIdentityOptions {
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const HUNDRED_YEARS_MS = 100 * 365 * ONE_DAY_MS;
 
+// RFC 5758 ecdsa-with-SHA256 AlgorithmIdentifier: SEQUENCE { OID 1.2.840.10045.4.3.2 }, no params.
+// Electron links BoringSSL, which does not support Ed25519 TLS certificates, so device and host
+// TLS identities use ECDSA P-256 (supported by both Electron/BoringSSL and plain Node/OpenSSL).
+const ECDSA_WITH_SHA256_ALG_ID = Buffer.from('300a06082a8648ce3d040302', 'hex');
 // RFC 8410 Ed25519 AlgorithmIdentifier: SEQUENCE { OID 1.3.101.112 } with no parameters.
 const ED25519_ALG_ID = Buffer.from('300506032b6570', 'hex');
 // X.509 v3 version field: [0] EXPLICIT INTEGER 2.
@@ -186,7 +190,7 @@ function derToPem(der: Uint8Array, label: string): string {
   return `-----BEGIN ${label}-----\n${lines.join('\n')}\n-----END ${label}-----\n`;
 }
 
-/** Builds a self-signed X.509 v3 certificate in PEM format for an Ed25519 keypair. */
+/** Builds a self-signed X.509 v3 certificate in PEM format for an ECDSA P-256 or Ed25519 keypair. */
 export function createSelfSignedCertificatePem(options: SelfSignedCertOptions): string {
   const now = Date.now();
   const notBefore = options.notBefore ?? new Date(now - ONE_DAY_MS);
@@ -201,12 +205,15 @@ export function createSelfSignedCertificatePem(options: SelfSignedCertOptions): 
     serialBytes[0] = 1;
   }
 
+  const isEd25519 = options.privateKey.asymmetricKeyType === 'ed25519';
+  const signatureAlgId = isEd25519 ? ED25519_ALG_ID : ECDSA_WITH_SHA256_ALG_ID;
+
   const subject = encodeName(options.commonName);
   const spkiDer = options.publicKey.export({ format: 'der', type: 'spki' });
   const tbsCertificate = derSequence([
     X509_VERSION_V3,
     derPositiveInteger(serialBytes),
-    ED25519_ALG_ID,
+    signatureAlgId,
     subject,
     derSequence([derTime(notBefore), derTime(notAfter)]),
     subject,
@@ -214,14 +221,16 @@ export function createSelfSignedCertificatePem(options: SelfSignedCertOptions): 
     buildExtensions(dnsNames, ipAddresses),
   ]);
 
-  const signature = sign(null, tbsCertificate, options.privateKey);
-  const certificateDer = derSequence([tbsCertificate, ED25519_ALG_ID, derBitString(signature)]);
+  const signature = isEd25519
+    ? sign(null, tbsCertificate, options.privateKey)
+    : sign('sha256', tbsCertificate, options.privateKey);
+  const certificateDer = derSequence([tbsCertificate, signatureAlgId, derBitString(signature)]);
   return derToPem(certificateDer, 'CERTIFICATE');
 }
 
-/** Generates a fresh Ed25519 identity keypair, self-signed X.509 certificate, and SPKI fingerprint. */
+/** Generates a fresh ECDSA P-256 identity keypair, self-signed X.509 certificate, and SPKI fingerprint. */
 export function generateDeviceIdentity(options: GenerateIdentityOptions = {}): DeviceIdentity {
-  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const publicKeyDer = publicKey.export({ format: 'der', type: 'spki' });
   const certificatePem = createSelfSignedCertificatePem({
     commonName: options.commonName ?? 'prism-device',
