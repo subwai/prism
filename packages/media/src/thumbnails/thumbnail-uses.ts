@@ -50,3 +50,12 @@ export function markUsed(cache: ThumbnailCache, key: string, size?: number): voi
   cache.used.set(key, { size: size ?? cache.used.get(key)?.size, usedMs: Date.now() });
   cache.saveTimer ??= setTimeout(() => saveUses(cache), SAVE_AFTER_MS).unref();
 }
+
+/**
+ * Saves the uses still waiting and closes the cache's index, which can't be used after. Windows
+ * can't delete a file that is still open, so the index must be closed before its folder goes.
+ */
+export function closeThumbnailCache(cache: ThumbnailCache): void {
+  saveUses(cache);
+  cache.index.$client.close();
+}

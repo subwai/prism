@@ -7,6 +7,7 @@ import {
   volumeTopOf,
 } from '#disk/trash/prism-trash';
 import { PrismTrashBatch } from '#disk/trash/prism-trash-batch';
+import { entryId } from '#library/__tests__/entry-id';
 import { PhotoLibrary } from '#library/library';
 import { runTrashPlan } from '#trash/run';
 import { putBackBatch, undoTrashRun } from '#trash/undo';
@@ -74,7 +75,7 @@ test('the top of a volume is the highest folder above on the same disk', async (
 });
 
 test('items move into the batch at their paths from the top, which the manifest records', async () => {
-  const { library, top } = await share(['Trips/beach.jpg', 'loose.jpg']);
+  const { library, top } = await share([entryId('Trips/beach.jpg'), 'loose.jpg']);
   const batch = await PrismTrashBatch.open(library, { date: DATE, top });
 
   const landed = await batch.put(path.join(library, 'Trips'));
@@ -82,7 +83,9 @@ test('items move into the batch at their paths from the top, which the manifest 
 
   expect(batch.dir).toBe(path.join(top, '.prism-trash', '2026-11-12T14-03-22Z'));
   expect(landed).toBe(path.join(batch.dir, 'Photos', 'Trips'));
-  await expect(readFile(path.join(landed, 'beach.jpg'), 'utf8')).resolves.toBe('Trips/beach.jpg');
+  await expect(readFile(path.join(landed, 'beach.jpg'), 'utf8')).resolves.toBe(
+    entryId('Trips/beach.jpg'),
+  );
   await expect(manifestOf(batch)).resolves.toEqual({
     items: [{ at: path.join('Photos', 'Trips'), from: path.join(library, 'Trips') }],
     library,
@@ -101,13 +104,17 @@ test('runs a second apart get batches of their own', async () => {
 });
 
 test('a run into Prism’s Trash is undone, and the Trash goes once empty', async () => {
-  const { library, top } = await share(['Trips/beach.jpg', 'Trips/good.jpg', 'loose.jpg']);
+  const { library, top } = await share([
+    entryId('Trips/beach.jpg'),
+    entryId('Trips/good.jpg'),
+    'loose.jpg',
+  ]);
   const photos = PhotoLibrary.open(await realpath(library));
   onTestFinished(() => photos.close());
   const batch = await PrismTrashBatch.open(library, { date: DATE, top });
   const plan = {
     groups: [],
-    moves: [{ id: 'Trips/good.jpg', to: '.' }],
+    moves: [{ id: entryId('Trips/good.jpg'), to: '.' }],
     rescued: NO_COUNTS,
     targets: ['Trips', 'loose.jpg'],
     totals: NO_COUNTS,
@@ -161,7 +168,7 @@ const VIEW = {
 };
 
 test('a batch remembers what its run was of, by the folder from the top', async () => {
-  const { library, top } = await share(['Trips/beach.jpg']);
+  const { library, top } = await share([entryId('Trips/beach.jpg')]);
   const batch = await PrismTrashBatch.open(library, {
     date: DATE,
     top,
@@ -211,10 +218,10 @@ test('no Trash on the share yet lists no batches', async () => {
 
 test('what a batch holds counts every depth, but its manifest and the system’s clutter', async () => {
   const { library, top } = await share([
-    'Trips/beach.jpg',
-    'Trips/clip.mov',
-    'Trips/notes.txt',
-    'Trips/.DS_Store',
+    entryId('Trips/beach.jpg'),
+    entryId('Trips/clip.mov'),
+    entryId('Trips/notes.txt'),
+    entryId('Trips/.DS_Store'),
   ]);
   const batch = await PrismTrashBatch.open(library, { date: DATE, top });
   await batch.put(path.join(library, 'Trips'));
@@ -225,13 +232,16 @@ test('what a batch holds counts every depth, but its manifest and the system’s
     // The batch keeps the item's path from the top: Photos, then Trips.
     folders: 2,
     photos: 1,
-    size: 'Trips/beach.jpg'.length + 'Trips/clip.mov'.length + 'Trips/notes.txt'.length,
+    size:
+      entryId('Trips/beach.jpg').length +
+      entryId('Trips/clip.mov').length +
+      entryId('Trips/notes.txt').length,
     videos: 1,
   });
 });
 
 test('Put Back restores a batch where it came from, beside what took a place, and takes it away', async () => {
-  const { library, top } = await share(['a.jpg', 'Trips/b.jpg']);
+  const { library, top } = await share(['a.jpg', entryId('Trips/b.jpg')]);
   const photos = PhotoLibrary.open(await realpath(library));
   onTestFinished(() => photos.close());
   const batch = await PrismTrashBatch.open(library, { date: DATE, top });
@@ -245,7 +255,9 @@ test('Put Back restores a batch where it came from, beside what took a place, an
     restored: 2,
   });
   expect((await readdir(library)).toSorted()).toEqual(['Trips', 'a (restored).jpg', 'a.jpg']);
-  await expect(readFile(path.join(library, 'Trips', 'b.jpg'), 'utf8')).resolves.toBe('Trips/b.jpg');
+  await expect(readFile(path.join(library, 'Trips', 'b.jpg'), 'utf8')).resolves.toBe(
+    entryId('Trips/b.jpg'),
+  );
   expect(await exists(path.join(top, '.prism-trash'))).toBe(false);
 });
 

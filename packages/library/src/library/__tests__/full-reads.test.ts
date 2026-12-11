@@ -1,5 +1,6 @@
 import type * as ReadFolder from '#disk/read-folder';
 import { readFolder } from '#disk/read-folder';
+import { entryId } from '#library/__tests__/entry-id';
 import { DAY_MS, folder, launch, listed, sizeIn } from '#library/__tests__/launches';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -36,7 +37,7 @@ test('a launch reads every folder in full once a week, for files rewritten in pl
   const inEightDays = launch(root, catalog, 8 * DAY_MS);
   await inEightDays.checkEveryFolder();
   expect(listed()).toEqual(['.', 'Trips']);
-  expect(await sizeIn(inEightDays, 'Trips/a.jpg')).toBe(6);
+  expect(await sizeIn(inEightDays, entryId('Trips/a.jpg'))).toBe(6);
   await inEightDays.close();
 
   // That read counts from when it ended.
@@ -74,7 +75,7 @@ test('a launch takes up a full read the library closed during, leaving the folde
   const again = launch(root, catalog, DAY_MS);
   await again.checkEveryFolder();
   expect(listed()).toEqual(['Album', 'Trips']);
-  expect(await sizeIn(again, 'Trips/a.jpg')).toBe(6);
+  expect(await sizeIn(again, entryId('Trips/a.jpg'))).toBe(6);
   await again.close();
 
   // It got to the end, so the next launch reads only what changed.
@@ -152,7 +153,7 @@ test('reading the library again reads every folder in full once, however often i
   await reading;
   // Folders this session looked at included.
   expect(listed()).toEqual(['.', 'Trips']);
-  expect(await sizeIn(later, 'Trips/a.jpg')).toBe(6);
+  expect(await sizeIn(later, entryId('Trips/a.jpg'))).toBe(6);
   await later.close();
 
   // A week after the launch's full read, but not after this one.

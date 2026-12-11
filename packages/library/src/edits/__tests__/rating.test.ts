@@ -2,6 +2,7 @@ import { rateEntry } from '#edits/rating';
 import { renameEntry } from '#edits/rename';
 import { PhotoLibrary } from '#library/library';
 import {
+  closeThumbnailCache,
   generateThumbnail,
   hasThumbnail,
   readExif,
@@ -32,6 +33,7 @@ async function listed() {
   onTestFinished(() => library.close());
   await library.readFolder('.');
   const cache = thumbnailCache(path.join(root, '.thumbnails'));
+  onTestFinished(() => closeThumbnailCache(cache));
   return { cache, library, root };
 }
 
