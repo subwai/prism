@@ -72,18 +72,26 @@ test('a share check checks at the folder and its mount point on disk', async () 
   ).resolves.toMatchObject({
     state: 'gone',
   });
-  // A mount point on the same disk as the folder holding it has nothing mounted on it.
-  await expect(
-    createShareCheck(root, { mountPoint: path.join(disk, 'Volume') })(),
-  ).resolves.toMatchObject({
-    state: 'offline',
-  });
   await expect(
     createShareCheck(root, { mountPoint: path.join(disk, 'Unmounted') })(),
   ).resolves.toMatchObject({
     state: 'offline',
   });
 });
+
+// Windows has no folder holding its drives and shares, so a mount point is never left behind.
+test.skipIf(process.platform === 'win32')(
+  'a mount point on the same disk as the folder holding it has nothing mounted on it',
+  async () => {
+    const disk = await folder('share-');
+    const root = path.join(disk, 'Volume', 'Library');
+    await mkdir(root, { recursive: true });
+
+    await expect(
+      createShareCheck(root, { mountPoint: path.join(disk, 'Volume') })(),
+    ).resolves.toMatchObject({ state: 'offline' });
+  },
+);
 
 test('a share check says which folder is at the library’s path, by its disk and inode', async () => {
   const disk = await folder('share-');

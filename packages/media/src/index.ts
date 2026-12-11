@@ -30,7 +30,7 @@ export {
 } from '#thumbnails/cache';
 export { storeThumbnailBytes } from '#thumbnails/store-bytes';
 export { upkeepThumbnailCache } from '#thumbnails/cache-upkeep';
-export { markUsed } from '#thumbnails/thumbnail-uses';
+export { closeThumbnailCache, markUsed } from '#thumbnails/thumbnail-uses';
 export {
   type DecodeSlot,
   type StillImageReader,

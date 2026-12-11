@@ -15,7 +15,7 @@ import {
   leastRecentlyUsed,
   recordThumbnail,
 } from '#thumbnails/thumbnail-index/queries';
-import { markUsed } from '#thumbnails/thumbnail-uses';
+import { closeThumbnailCache, markUsed } from '#thumbnails/thumbnail-uses';
 import { mkdir, mkdtemp, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -162,4 +162,18 @@ test('clearing the cache deletes and forgets every thumbnail, while new ones are
 
   expect(indexed(cache)).toEqual([]);
   expect(await exists(clearedDirectory(cache))).toBe(false);
+});
+
+test('closing a cache saves the uses still waiting, then closes its index', async () => {
+  const directory = await fixture();
+  const cache = thumbnailCache(directory);
+  markUsed(cache, keyOf('aa'), 10);
+
+  closeThumbnailCache(cache);
+
+  expect(cache.saveTimer).toBeUndefined();
+  expect(cache.index.$client.isOpen).toBe(false);
+  const reopened = thumbnailCache(directory);
+  onTestFinished(() => closeThumbnailCache(reopened));
+  expect(indexedBytes(reopened.index)).toBe(10);
 });

@@ -75,7 +75,9 @@ test('only changes the capitalization when that is all that differs', async () =
   const { library, root } = await listed();
   const { entry } = await renameEntry(library, PHOTO, 'Photo.jpg');
   expect(entry.id).toBe(path.join('Trips', 'Photo.jpg'));
-  await expect(readdir(path.join(root, 'Trips'))).resolves.toEqual(['Photo.jpg', 'other.jpg']);
+  // Sorted here, as NTFS lists names regardless of case and other disks by their characters.
+  const names = await readdir(path.join(root, 'Trips'));
+  expect(names.toSorted()).toEqual(['Photo.jpg', 'other.jpg']);
 });
 
 test('shows a capitalization change once, on a disk that ignores case', async ({ skip }) => {

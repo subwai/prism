@@ -1,5 +1,6 @@
 import { FolderStates, isDue, wasCheckedBefore } from '#indexer/folder-states';
 import type { FolderRead } from '#indexer/index-run';
+import { entryId } from '#library/__tests__/entry-id';
 import type { FolderTimes } from '@prism/catalog';
 import { expect, test } from 'vitest';
 
@@ -24,9 +25,9 @@ test('folders listed are added once, in the state given, with their folder times
     states.add([{ folderId: 'Trips', readMs: null, times: null }], () => ({ kind: 'to read' })),
   ).toEqual([]);
   expect(states.timesOf('Trips')).toEqual(TIMES);
-  expect(states.addFound('Trips/Beach')).toBe(true);
-  expect(states.stateOf('Trips/Beach')).toEqual({ kind: 'to read' });
-  expect(states.addFound('Trips/Beach')).toBe(false);
+  expect(states.addFound(entryId('Trips/Beach'))).toBe(true);
+  expect(states.stateOf(entryId('Trips/Beach'))).toEqual({ kind: 'to read' });
+  expect(states.addFound(entryId('Trips/Beach'))).toBe(false);
 });
 
 test('a folder to check or to read is due, and one checked, read or failed is not', () => {
@@ -96,24 +97,27 @@ test('a failure forgets the folder times, and is kept until it is cleared, which
 
 test('forgetting a folder forgets every folder inside it, and no other', () => {
   const states = statesOf();
-  for (const id of ['Trips', 'Trips/Beach', 'Trips2']) {
+  for (const id of ['Trips', entryId('Trips/Beach'), 'Trips2']) {
     states.markRead(id, TIMES, 1);
   }
   states.forgetInside('Trips');
   expect(states.isRead('Trips')).toBe(false);
-  expect(states.isRead('Trips/Beach')).toBe(false);
+  expect(states.isRead(entryId('Trips/Beach'))).toBe(false);
   expect(states.isRead('Trips2')).toBe(true);
 });
 
 test('a move keeps what was known inside the folder under the new IDs, but not failures', () => {
   const states = statesOf();
   states.markRead('Trips', TIMES, 1);
-  states.markChecked('Trips/Beach', { ms: 5 });
-  states.markFailed('Trips/Locked', FAILED);
+  states.markChecked(entryId('Trips/Beach'), { ms: 5 });
+  states.markFailed(entryId('Trips/Locked'), FAILED);
   states.moved('Trips', 'Holidays');
   expect(states.isRead('Holidays')).toBe(true);
-  expect(states.stateOf('Holidays/Beach')).toEqual({ checkedAt: { ms: 5 }, kind: 'checked' });
-  expect(states.stateOf('Holidays/Locked')).toEqual({ kind: 'to read' });
+  expect(states.stateOf(entryId('Holidays/Beach'))).toEqual({
+    checkedAt: { ms: 5 },
+    kind: 'checked',
+  });
+  expect(states.stateOf(entryId('Holidays/Locked'))).toEqual({ kind: 'to read' });
   expect(states.stateOf('Trips')).toBeUndefined();
 });
 
