@@ -13,10 +13,11 @@ import { X509Certificate } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 describe('X.509 self-signed identity and pinned public-key verification', () => {
-  it('generates a valid self-signed Ed25519 certificate whose SPKI fingerprint matches its key', () => {
+  it('generates a valid self-signed ECDSA P-256 certificate whose SPKI fingerprint matches its key', () => {
     const identity = generateDeviceIdentity({ commonName: 'prism-host-test' });
     const x509 = new X509Certificate(identity.certificatePem);
 
+    expect(x509.publicKey.asymmetricKeyType).toBe('ec');
     expect(x509.subject).toContain('CN=prism-host-test');
     expect(x509.verify(x509.publicKey)).toBe(true);
     expect(fingerprintCertificate(x509)).toBe(identity.fingerprint);

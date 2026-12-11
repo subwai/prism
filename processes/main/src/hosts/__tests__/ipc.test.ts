@@ -1,5 +1,6 @@
 import { createHostIpcHandlers, requireRendererSender, type SenderCheckEvent } from '#hosts/ipc';
 import { HostManager } from '#hosts/manager';
+import { parseNullableHostPath } from '#hosts/validate';
 import { HOST_CHANNELS } from '@prism/shared';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -106,6 +107,8 @@ describe('Host IPC security and Valibot validation', () => {
         role: 'member',
       }),
     ).toThrow(/device ID/iu);
+    expect(parseNullableHostPath(null)).toBeNull();
+    expect(parseNullableHostPath('/photos')).toBe('/photos');
     expect(() => handlers[HOST_CHANNELS.browseFolders](validEvent, 'host-1', 123)).toThrow(
       /folder path/iu,
     );

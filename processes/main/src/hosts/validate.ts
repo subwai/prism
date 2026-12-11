@@ -105,7 +105,7 @@ const HostPathSchema = pipe(
   maxLength(MAX_PATH_LENGTH, 'Folder path is too long.'),
 );
 
-const NullableHostPathSchema = nullable(HostPathSchema, 'Expected a folder path or null.');
+const NullableHostPathSchema = nullable(HostPathSchema);
 
 const PairingTtlSchema = pipe(
   number('Expected a pairing window duration in milliseconds.'),

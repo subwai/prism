@@ -36,7 +36,13 @@ export default defineConfig({
         NODE_BUILTINS.has(id) ||
         NATIVE_EXTERNALS.some((pkg) => id === pkg || id.startsWith(`${pkg}/`)),
     },
+    // Built for a server, so packages resolve to their Node builds. A browser build bundled by
+    // mistake can't reach the file system or `DEBUG`: it left the host's logs silent and exifr
+    // unable to load `fs`.
+    ssr: true,
     target: 'node24',
   },
   root: import.meta.dirname,
+  // Bundles every dependency, except the externals above, so the host runs from `out/host`.
+  ssr: { noExternal: true },
 });
