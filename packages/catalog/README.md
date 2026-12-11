@@ -54,6 +54,10 @@ never touch. Every connection of the catalog attaches it, so one query reads the
   (see `repositories/queries/settled.ts`). Settled notes are removed as the catalog opens and after
   each catch-up; settled adds are removed when the host worker asks, as it may still need their
   files.
+- **A newer build's outbox:** as with a newer catalog, an older build never guesses. It leaves the
+  file exactly as it is: no connection attaches it, so nothing shows over the catalog, and every
+  outbox write is refused. The library still opens, and `outboxState` says how many notes wait in
+  it, so the app can ask to update Prism to see and send them.
 - **Paths:** notes name files with `/` between names; a host's catalog joins folder paths with its
   own system's separator. The outbox keeps each entry's place as the catalog does, and
   `repositories/queries/library-paths.ts` is the one place that turns one into the other.

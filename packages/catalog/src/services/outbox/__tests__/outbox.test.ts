@@ -14,6 +14,7 @@ import { fingerprintSpkiDer, readNote, readSignedNote } from '@prism/sync';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
 
 const SIGNED_BY = {
@@ -166,4 +167,52 @@ test('a catalog without an outbox refuses notes', async () => {
       signer: SIGNER,
     }),
   ).rejects.toThrow(/no outbox/u);
+});
+
+test('an outbox from a newer build is left as it is: the library opens without it, and nothing writes it', async () => {
+  const files = hostCatalogFiles();
+  const before = openHostCatalog(files);
+  before.write({ entries: [entry('a.jpg')], kind: 'list' });
+  await before.committed();
+  await addNote(before, { file: seen('a.jpg'), kind: 'rate-file', rating: 3 });
+  await before.close();
+  // A newer build's migration, which this build doesn't know.
+  const newer = new DatabaseSync(files.outbox.file);
+  newer
+    .prepare('INSERT INTO __drizzle_migrations (hash, created_at, name) VALUES (?, ?, ?)')
+    .run('hash', 0, '29991231000000_from-a-newer-build');
+  newer.close();
+  const outboxBefore = fileHash(files.outbox.file);
+
+  const after = openHostCatalog(files);
+  expect(await after.call('outboxState')).toEqual({
+    kind: 'newer',
+    unknownMigrations: ['29991231000000_from-a-newer-build'],
+    waitingNotes: 1,
+  });
+  // The rows show as the catalog has them, without the pending rating.
+  expect(await viewRows(after)).toEqual([expect.not.objectContaining({ rating: 3 })]);
+  expect(await after.call('entryAt', 'a.jpg')).toMatchObject({ id: 'a.jpg' });
+  const refused = /newer version of Prism/u;
+  await expect(
+    after.call('addNote', {
+      edit: { file: seen('a.jpg'), kind: 'rate-file', rating: 1 },
+      signer: SIGNER,
+    }),
+  ).rejects.toThrow(refused);
+  await expect(after.call('notesToSend', 10)).rejects.toThrow(refused);
+  await expect(
+    after.call('confirmNotes', { change: await nextHostChange(after), throughSequence: 1 }),
+  ).rejects.toThrow(refused);
+  await after.close();
+
+  expect(fileHash(files.outbox.file)).toBe(outboxBefore);
+});
+
+test('a catalog’s outbox state says whether it has one in use', async () => {
+  const withOutbox = openHostCatalog(hostCatalogFiles());
+  expect(await withOutbox.call('outboxState')).toEqual({ kind: 'ready' });
+  const { file } = hostCatalogFiles();
+  const without = openHostCatalog({ file, kind: 'standalone' });
+  expect(await without.call('outboxState')).toEqual({ kind: 'none' });
 });

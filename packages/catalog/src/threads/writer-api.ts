@@ -1,3 +1,4 @@
+import type { OutboxState } from '#database/connections';
 import type { CatalogMeta } from '#repositories/catalog-meta';
 import type { UnreadPhoto } from '#repositories/entries/details';
 import type { LastFolderRead } from '#repositories/indexed-folders';
@@ -94,9 +95,16 @@ export interface CatalogWriterAPI {
 
 /**
  * What the writer's thread answers of a host connection's outbox, beside the writer's own calls;
- * see `OutboxWriter`. Each throws on a catalog without an outbox.
+ * see `OutboxWriter`. Each but `outboxState` throws on a catalog without an outbox, or with one a
+ * newer build wrote.
  */
 export interface CatalogOutboxAPI {
+  /**
+   * Whether the catalog has an outbox this build uses. One a newer build wrote is left as it is:
+   * nothing shows over the catalog and every other call here throws, so the app asks to update
+   * Prism to see and send the notes waiting in it.
+   */
+  outboxState: () => OutboxState;
   /**
    * Stores a note of an edit made through a host connection in the outbox, numbered and signed by
    * `signer`, so the edit shows at once and across restarts until the catalog holds it.

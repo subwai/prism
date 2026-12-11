@@ -9,6 +9,7 @@ export {
   isReadOnly,
   isStandalone,
   type OutboxFile,
+  type OutboxState,
   STANDALONE_ROOT,
   type StandaloneCatalogFiles,
 } from '#database/connections';
