@@ -5,6 +5,9 @@
     "build": {
       "inputs": ["src/**/*.rs", "Cargo.toml", "Cargo.lock", "build.rs", "scripts/build.ts"],
       "outputs": ["*.node"],
+      // Where Rust is installed, when it isn't in the home folder, as in the Docker image. Only
+      // passed through, so the cache doesn't depend on it.
+      "passThroughEnv": ["CARGO_HOME", "RUSTUP_HOME"],
     },
     // The tests run the addon, which builds first.
     "test": {
