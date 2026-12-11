@@ -75,3 +75,17 @@ code itself.
   on rebuild or rollback so clients know when to take a fresh snapshot instead of catching up. See
   `@prism/catalog`'s [README](../packages/catalog/README.md) for how change numbers, 90-day
   tombstones and copy-on-write clone swaps work.
+- **Edit notes and the outbox:** Through a host, an edit is not written into the photo on the Mac.
+  It becomes a small signed _note_, such as "rate `2019/Beach/IMG_0412.jpg` 4 stars", that records
+  what the device saw (the file's path, size and modified time) and waits in the Mac's _outbox_
+  until the primary host applies it. A note is applied only to a file that still matches what it
+  saw; otherwise it is set aside and shown. A bulk Trash run is one _scope note_ that lists the
+  files it planned, rather than thousands of notes. See `@prism/sync`'s
+  [README](../packages/sync/README.md) for the note format.
+- **Hybrid logical clock (HLC):** A timestamp made of the wall clock plus a small counter that
+  never goes backwards, even when a device's clock is wrong. It decides which of two edits came
+  later; when two devices read the same time, the device ID breaks the tie.
+- **Merge rules:** When notes from different devices touch the same thing, fixed rules decide, so
+  nobody ever resolves a conflict by hand: the later edit wins, Trash wins over an edit while
+  keeping the edit for Put Back, and a name already taken gets " (2)". The rules are part of the
+  note format version, so two builds never merge differently.
