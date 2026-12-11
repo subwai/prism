@@ -1817,6 +1817,23 @@ file, the share connection keeps its Trash where it always has, and writes nothi
 library. If the ID file can't be looked at, as when the share is offline, no run goes anywhere:
 a missing answer is not a missing file.
 
+A batch's manifest comes in two versions, both read by every build from this one on:
+
+- **Version 1**, at the top of a share, as Prism always wrote it there: full paths as the
+  connection that trashed them named them, and places in the batch with that system's separators.
+  Older builds read it, so the share connection keeps writing it there.
+- **Version 2**, in the library's own Trash: library paths only, with `/` between folders, for
+  where each item was and its place in the batch, and no full paths. Each connection puts an item
+  back under its own path to the library's root, so a batch a Windows host made comes back right
+  on a Mac over the share, and the other way round. Paths are checked as `@prism/sync`'s library
+  paths, so one that leads outside the library is refused. Names keep their exact characters and
+  are never normalized, as the plan's notes do: a normalized name is only for matching, and could
+  name another file on a disk that tells the two forms apart. A name with a backslash, which only
+  a Mac or Linux disk can hold and a library path can't tell from a separator, never goes into the
+  library's Trash. A version 2 manifest also carries an empty `items` list: older builds read
+  `items` without checking the version, and with none listed they find each item by its place in
+  the batch, which in the library's Trash is right, instead of taking a library path for a full one.
+
 #### Moving the share's Trash into the library, once
 
 When a share connection opens a library with an ID file below the share's top, its worker starts
@@ -1830,7 +1847,7 @@ four steps, each leaving a state the next try finishes from:
 
 1. Its manifest at the share's top is saved listing every item, including any a stopped run left
    unlisted, and marked as moving.
-2. The new manifest, listing the items by entry ID, is saved inside the library's folder of the
+2. The new manifest, version 2, listing the items by library path, is saved inside the library's folder of the
    batch, and the move waits until the disk holds it, so the batch is whole the moment it appears
    in the library's Trash, even after a power cut.
 3. That folder is renamed into the library's Trash under the batch's name, or `-2`, `-3`, … if a

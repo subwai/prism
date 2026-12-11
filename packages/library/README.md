@@ -39,6 +39,11 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   library with an ID file, where batches hold items by entry ID; at the top of a network share
   with no ID file, as always; or the system's Trash for a plain local folder. Moving into and out
   of it is always a rename, never a copy.
+- **Manifest versions:** A batch at the top of a share keeps a version 1 manifest of full paths,
+  which older builds read. A batch in the library's own Trash keeps version 2, of library paths
+  with `/` and the names' exact characters, so a Mac over the share and a Windows host each put
+  its items back under their own path to the library. One module in `disk/trash/` reads and
+  writes both.
 - **The one-time move of the share's Trash:** Once a library has an ID file, the share
   connection moves the older batches at the share's top into the library's Trash, in a background
   scheduler job. Each batch moves in a few steps that each leave a state the next try can finish

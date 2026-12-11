@@ -1,6 +1,7 @@
 import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import {
   itemsOf,
+  libraryPathOf,
   MANIFEST,
   type PrismTrashManifest,
   readManifestIfAny,
@@ -22,8 +23,8 @@ import path from 'node:path';
 // leaves a state the next try can finish from:
 // 1. The batch's manifest at the share's top is saved listing every item, and marked as moving.
 //    From then on, a manifest inside its `Photos` folder can only be the move's own.
-// 2. The new manifest is saved inside the `Photos` folder, so the batch is whole the moment it
-//    appears in the library's Trash.
+// 2. The new manifest, version 2 by library paths, is saved inside the `Photos` folder, so the
+//    batch is whole the moment it appears in the library's Trash.
 // 3. The `Photos` folder is renamed into the library's Trash, never over another batch.
 // 4. What is left of the batch at the share's top, its manifest and empty folders, is removed.
 // A marked batch whose `Photos` folder is gone has done step 3, and only needs step 4.
@@ -57,6 +58,16 @@ function isInsideLibrary(libraryFolder: string, at: string) {
   return at.startsWith(`${libraryFolder}${path.sep}`);
 }
 
+/** Whether the library's Trash can record `entryId` by its library path; see `libraryPathOf`. */
+function hasLibraryPath(entryId: string) {
+  try {
+    libraryPathOf(entryId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a folder is at `dir`, as a batch's items folder is until it moves. */
 async function isFolderThere(dir: string) {
   try {
@@ -78,7 +89,13 @@ async function manifestForUnrecordedBatch(
   libraryRoot: string,
 ): Promise<PrismTrashManifest> {
   const { mtime } = await lstat(batch);
-  return { items: [], library: libraryRoot, trashedAt: mtime.toISOString(), version: 1 };
+  return {
+    items: [],
+    library: libraryRoot,
+    top: path.dirname(path.dirname(batch)),
+    trashedAt: mtime.toISOString(),
+    version: 1,
+  };
 }
 
 /**
@@ -97,6 +114,9 @@ async function markForMove(move: BatchToMove): Promise<Marking> {
   // The new manifest goes there, so an item there would be written over.
   if (items.some(({ at }) => at === path.join(libraryFolder, MANIFEST))) {
     return { kind: 'left', reason: `It holds a ${MANIFEST} from the library’s top folder.` };
+  }
+  if (!items.every(({ at }) => hasLibraryPath(path.relative(libraryFolder, at)))) {
+    return { kind: 'left', reason: 'It holds a name the library’s Trash can’t record.' };
   }
   const recorded =
     (await readManifestIfAny(batch)) ?? (await manifestForUnrecordedBatch(batch, libraryRoot));
@@ -121,20 +141,19 @@ function viewInLibrary(manifest: PrismTrashManifest, libraryFolder: string) {
 }
 
 /**
- * The manifest of the batch once in the library's Trash: each item by its entry ID, and where it
- * goes back to in the library, which is where it came from on the share.
+ * The manifest of the batch once in the library's Trash, version 2: each item by its entry ID,
+ * and where it goes back to in the library, which is where it came from on the share.
  */
 function manifestInLibrary(manifest: PrismTrashManifest, move: BatchToMove): PrismTrashManifest {
   const { libraryFolder, libraryRoot } = move;
-  const { items, library, trashedAt, version } = manifest;
   return {
-    items: items.map(({ at }) => {
+    items: manifest.items.map(({ at }) => {
       const entryId = path.relative(libraryFolder, at);
       return { at: entryId, from: path.join(libraryRoot, entryId) };
     }),
-    library,
-    trashedAt,
-    version,
+    top: libraryRoot,
+    trashedAt: manifest.trashedAt,
+    version: 2,
     ...viewInLibrary(manifest, libraryFolder),
   };
 }

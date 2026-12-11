@@ -24,6 +24,7 @@
     "@prism/fs-native": "workspace:*",
     "@prism/media": "workspace:*",
     "@prism/shared": "workspace:*",
+    "@prism/sync": "workspace:*",
     "@prism/trash": "workspace:*",
     "p-limit": "catalog:"
   },

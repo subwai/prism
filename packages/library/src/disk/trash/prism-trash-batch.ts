@@ -1,4 +1,9 @@
-import { MANIFEST, type PrismTrashManifest, saveManifest } from '#disk/trash/batch-manifest';
+import {
+  libraryPathOf,
+  MANIFEST,
+  type PrismTrashManifest,
+  saveManifest,
+} from '#disk/trash/batch-manifest';
 import {
   batchName,
   claimFreeBatchFolder,
@@ -17,6 +22,16 @@ import path from 'node:path';
 // to the share.
 const SAVE_EVERY_ITEMS = 100;
 const SAVE_EVERY_MS = 1000;
+
+/** A run a batch is made for: when it began, its clock, and the view it was of. */
+interface BatchRun {
+  /** When the run began, which names the batch. */
+  date?: Date;
+  /** Tells the time for when to save the manifest. */
+  now?: () => number;
+  /** The view the run was of, its folder a real path. */
+  view?: TrashedView;
+}
 
 /**
  * A batch of Prism's Trash for one run, which items move into by renames on their own volume:
@@ -45,27 +60,39 @@ export class PrismTrashBatch {
   /**
    * A new batch in the Trash at the top of the volume `library` is on, or of `top`, for a run
    * begun at `date` of `view`, whose folder is a path on that volume. `now` tells the time for
-   * when to save the manifest.
+   * when to save the manifest. Its manifest is version 1, as older Prism builds read it there.
    */
   static async open(
     library: string,
-    {
-      date = new Date(),
-      now = Date.now,
-      top,
-      view,
-    }: { date?: Date; now?: () => number; top?: string; view?: TrashedView } = {},
+    { top, ...run }: { top?: string } & BatchRun = {},
   ): Promise<PrismTrashBatch> {
-    // Real paths, as the library's are, so items keep their place under the top.
     const root = await realpath(top ?? (await volumeTopOf(library)));
+    return PrismTrashBatch.start(root, { library, top: root, trashedAt: '', version: 1 }, run);
+  }
+
+  /**
+   * A new batch in the Trash inside the library at `root`, a real path, as a host keeps it and a
+   * share with a library ID file does, for a run as `open` takes. Its items keep their entry IDs as
+   * their places, and its manifest is version 2, by library paths only.
+   */
+  static openInLibrary(root: string, run: BatchRun = {}): Promise<PrismTrashBatch> {
+    return PrismTrashBatch.start(root, { top: root, trashedAt: '', version: 2 }, run);
+  }
+
+  /** Makes the batch's folder in the Trash at `kept.top`, with what its manifest records. */
+  private static async start(
+    root: string,
+    kept: Omit<PrismTrashManifest, 'items'>,
+    { date = new Date(), now = Date.now, view }: BatchRun,
+  ): Promise<PrismTrashBatch> {
     // Runs a second apart get batches of their own.
     const dir = await claimFreeBatchFolder(path.join(root, PRISM_TRASH), batchName(date), (free) =>
       mkdir(free),
     );
     const manifest = {
-      library,
+      ...kept,
       trashedAt: date.toISOString(),
-      version: 1 as const,
+      // Real paths, as the library's are, so items keep their place under the top.
       ...(view && {
         view: { ...view, folder: path.relative(root, await realpath(view.folder)) },
       }),
@@ -85,6 +112,10 @@ export class PrismTrashBatch {
       throw new Error(
         `Prism’s Trash keeps its record as “${MANIFEST}”, so one at the top can’t go into it.`,
       );
+    }
+    if (this.manifest.version === 2) {
+      // Checked before it moves, as the manifest can't record it by library path afterwards.
+      libraryPathOf(at);
     }
     const landed = path.join(this.dir, at);
     await this.makeFolder(path.dirname(landed));

@@ -793,6 +793,9 @@ importers:
       '@prism/shared':
         specifier: workspace:*
         version: link:../shared
+      '@prism/sync':
+        specifier: workspace:*
+        version: link:../sync
       '@prism/trash':
         specifier: workspace:*
         version: link:../trash

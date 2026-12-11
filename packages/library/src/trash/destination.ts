@@ -55,7 +55,11 @@ export async function trashDestinationFor(
     return SYSTEM_TRASH;
   }
   try {
-    const batch = await PrismTrashBatch.open(root, { top: place.top, ...(view && { view }) });
+    const run = view && { view };
+    const batch =
+      place.kind === 'library'
+        ? await PrismTrashBatch.openInLibrary(root, run)
+        : await PrismTrashBatch.open(root, { top: place.top, ...run });
     return {
       batch: batch.dir,
       keepSaved: () => batch.keepSaved(),

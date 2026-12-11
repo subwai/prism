@@ -99,14 +99,16 @@ test('moves a batch into the library’s Trash, by entry IDs, and Put Back still
 
   const moved = path.join(opened.root, '.prism-trash', BATCH);
   expect(await exists(opened.shareTrash)).toBe(false);
-  expect(await readManifest(moved)).toEqual({
-    items: [
-      { at: 'a.jpg', from: path.join(opened.root, 'a.jpg') },
-      { at: path.join('2019', 'b.jpg'), from: path.join(opened.root, '2019', 'b.jpg') },
+  // Library paths with `/` on every system, and no full paths.
+  const kept: unknown = JSON.parse(await readFile(path.join(moved, 'manifest.json'), 'utf8'));
+  expect(kept).toEqual({
+    items: [],
+    libraryItems: [
+      { at: 'a.jpg', from: 'a.jpg' },
+      { at: '2019/b.jpg', from: '2019/b.jpg' },
     ],
-    library: opened.root,
     trashedAt: DATE.toISOString(),
-    version: 1,
+    version: 2,
   });
   await expect(putBackBatch(opened.library, moved)).resolves.toEqual({
     renamed: [],
@@ -229,9 +231,9 @@ test('a move stopped after the rename only clears what it left behind', async ()
   await fsNative.moveWithoutReplacing(path.join(batch, 'Photos'), moved);
   await saveManifest(moved, {
     items: [{ at: 'a.jpg', from: path.join(opened.root, 'a.jpg') }],
-    library: opened.root,
+    top: opened.root,
     trashedAt: DATE.toISOString(),
-    version: 1,
+    version: 2,
   });
 
   await expect(moveBatchIntoLibraryTrash(batch, opened.root)).resolves.toEqual({
