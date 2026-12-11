@@ -13,8 +13,9 @@ RequestExecutionLevel admin
 !include "x64.nsh"
 
 !define SERVICE "$INSTDIR\PrismHostService.exe"
-; The data and log folders, which PrismHostService.xml names too.
-!define DATA_ROOT "$COMMONAPPDATA\Prism Host"
+; The data and log folders, which PrismHostService.xml names too: %ProgramData%, which NSIS calls
+; $APPDATA once `SetShellVarContext all` picks the folders shared by every user.
+!define DATA_ROOT "$APPDATA\Prism Host"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PrismHost"
 !define FIREWALL_RULE "Prism Host"
 !define POWERSHELL "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
@@ -34,8 +35,10 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
 ; The last page offers to show the setup code, which the Prism desktop app asks for.
 !define MUI_FINISHPAGE_TITLE "Prism Host is running"
 !define MUI_FINISHPAGE_TEXT "Prism Host runs as a Windows service, also with nobody signed in.$\r$\n$\r$\nTo set it up, choose it in Prism on your computer and enter its setup code. Show Setup Code in the Start menu shows it again later."
-!define MUI_FINISHPAGE_RUN "${POWERSHELL}"
-!define MUI_FINISHPAGE_RUN_PARAMETERS '${SCRIPT_ARGS} "$INSTDIR\show-setup-code.ps1"'
+; Through a function, since MUI's own run option puts the program and its arguments inside one
+; double-quoted string, which the quoted script path would end early.
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION ShowSetupCode
 !define MUI_FINISHPAGE_RUN_TEXT "Show the setup code"
 !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
 !insertmacro MUI_PAGE_DIRECTORY
@@ -52,6 +55,10 @@ Function .onInit
   ${EndIf}
   SetRegView 64
   SetShellVarContext all
+FunctionEnd
+
+Function ShowSetupCode
+  Exec '"${POWERSHELL}" ${SCRIPT_ARGS} "$INSTDIR\show-setup-code.ps1"'
 FunctionEnd
 
 Function un.onInit

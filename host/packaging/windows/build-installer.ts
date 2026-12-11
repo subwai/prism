@@ -55,6 +55,8 @@ async function buildWindowsInstaller(): Promise<string> {
   mkdirSync(path.dirname(installer), { recursive: true });
   runCommand('makensis', [
     '/V2',
+    // Warnings fail the build: makensis keeps an unknown `$NAME` as plain text with only a warning.
+    '/WX',
     `/DVERSION=${version}`,
     `/DFILE_VERSION=${windowsFileVersion(version)}`,
     `/DPAYLOAD=${payload}`,

@@ -13,9 +13,11 @@ FROM node:24.22.1-trixie-slim AS build
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends build-essential ca-certificates \
   && rm -rf /var/lib/apt/lists/*
-COPY --from=rust /usr/local/cargo /usr/local/cargo
-COPY --from=rust /usr/local/rustup /usr/local/rustup
-ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH
+# In rustup's default folders under the home folder: Turborepo passes a task only the variables
+# it is told about, so the addons' builds wouldn't see RUSTUP_HOME or CARGO_HOME, only HOME.
+COPY --from=rust /usr/local/cargo /root/.cargo
+COPY --from=rust /usr/local/rustup /root/.rustup
+ENV PATH=/root/.cargo/bin:$PATH
 # The image has no Git, so the Git hooks aren't installed.
 ENV LEFTHOOK=0
 RUN npm install --global pnpm@12.15.0
