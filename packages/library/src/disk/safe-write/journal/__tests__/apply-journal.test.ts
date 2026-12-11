@@ -1,5 +1,5 @@
-import { ApplyJournal } from '#disk/safe-write/apply-journal';
-import { openJournal, tempLibrary } from './temp-library.ts';
+import { openJournal, tempLibrary } from '#disk/safe-write/__tests__/temp-library';
+import { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test } from 'vitest';
 

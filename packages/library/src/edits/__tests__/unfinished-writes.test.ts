@@ -1,4 +1,4 @@
-import { ApplyJournal } from '#disk/safe-write/apply-journal';
+import { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { Share, type ShareState } from '#disk/share/share';
 import { recoverUnfinishedWrites } from '#edits/unfinished-writes';
 import { folder } from '#library/__tests__/launches';
@@ -27,7 +27,7 @@ async function libraryWithUnfinishedWrite(state: ShareState) {
     throw new Error('in use');
   }
   const library = PhotoLibrary.open(root, {
-    applyJournal: opening.journal,
+    openApplyJournal: () => Promise.resolve(opening.journal),
     share: new Share(() => Promise.resolve({ state })),
   });
   onTestFinished(async () => {

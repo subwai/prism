@@ -1,4 +1,5 @@
-import type { ApplyJournal } from '#disk/safe-write/apply-journal';
+import { isNotFound } from '#disk/fs-errors';
+import { putAtFreePath } from '#disk/put-at-free-path';
 import { asidePathIn } from '#disk/safe-write/aside-folder';
 import {
   type ExpectedFile,
@@ -6,11 +7,12 @@ import {
   isAsExpected,
   readFileState,
 } from '#disk/safe-write/file-state';
+import type { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { toLibraryPath } from '#disk/safe-write/library-path';
+import { finishNewCopy, newFilePathBeside } from '#disk/safe-write/new-copy';
 import { type BusyRetries, retryWhileBusy } from '#disk/safe-write/retry-while-busy';
-import { copyFileMetadata, moveWithoutReplacing, readFileId } from '@prism/fs-native';
-import { randomUUID } from 'node:crypto';
-import { mkdir, open, rm, stat, unlink, utimes } from 'node:fs/promises';
+import { moveWithoutReplacing, readFileId } from '@prism/fs-native';
+import { mkdir, rm, unlink } from 'node:fs/promises';
 import path from 'node:path';
 
 // A change that alters a file's length can't be written where the file is, so the file is
@@ -26,8 +28,8 @@ import path from 'node:path';
 // 4. Move the original aside, into the aside folder at the library's root. It is renamed, never
 //    copied.
 // 5. Move the new copy to the file's name.
-// 6. Check the file at the name is the new copy, delete the original, and delete the journal's
-//    record.
+// 6. Check the file at the name is the new copy, record that only the original is left to delete,
+//    delete it, and delete the journal's record.
 //
 // The aside folder is removed again once no swap is using it, so the share connection leaves no
 // new folder in the library.
@@ -58,7 +60,10 @@ export type SwapOutcome =
       after: FileState;
     }
   | {
-      /** The new copy has the file's name, but the original couldn't be deleted. */
+      /**
+       * The new copy has the file's name, but the original couldn't be deleted yet; the journal
+       * keeps its record, and the next recovery tries again.
+       */
       kind: 'swapped-aside-left';
       oldFileId: string;
       after: FileState;
@@ -96,17 +101,6 @@ export interface WrittenSwap extends SwapUnderWay {
   newFileId: string;
 }
 
-/** One second, by which the new copy's modified time is put after the original's if need be. */
-const ONE_SECOND_MS = 1000;
-
-/**
- * A free, hidden name beside `file` for its new copy. It starts with a dot and has no extension,
- * so the library never lists it as a photo or video.
- */
-function newFilePathBeside(file: string): string {
-  return path.join(path.dirname(file), `.prism-new-${randomUUID()}`);
-}
-
 /** Step 1: records the swap of `file`, as `before` describes it, in `journal`. */
 export function startSwap({
   root,
@@ -130,28 +124,6 @@ export function startSwap({
   return { asideFile, before, entryId, file, newFile };
 }
 
-/** Waits until the disk holds everything written to `file`. */
-async function flushToDisk(file: string) {
-  // Windows flushes only a file open for writing.
-  const handle = await open(file, 'r+');
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
-}
-
-/**
- * Puts the new copy's modified time after the original's if it isn't, as for a photo whose time
- * was ahead of the clock, so whatever looks for changed files by their times sees the change.
- */
-async function moveModifiedTimeAfter(newFile: string, before: FileState) {
-  const written = await stat(newFile);
-  if (written.mtimeMs <= before.mtimeMs) {
-    await utimes(newFile, written.atime, new Date(before.mtimeMs + ONE_SECOND_MS));
-  }
-}
-
 /** Step 2: writes the new copy whole, flushes it, and records its file ID in `journal`. */
 export async function writeNewFileBeside(
   swap: SwapUnderWay,
@@ -159,10 +131,7 @@ export async function writeNewFileBeside(
   journal: ApplyJournal,
 ): Promise<WrittenSwap> {
   await writeNewFile(swap.newFile);
-  await copyFileMetadata(swap.file, swap.newFile);
-  await moveModifiedTimeAfter(swap.newFile, swap.before);
-  await flushToDisk(swap.newFile);
-  const newFileId = await readFileId(swap.newFile);
+  const newFileId = await finishNewCopy(swap);
   journal.recordNewFileId(swap.entryId, newFileId);
   return { ...swap, newFileId };
 }
@@ -177,20 +146,36 @@ export async function moveOriginalAside(
   swap: WrittenSwap,
   retries: BusyRetries,
 ): Promise<'moved' | 'busy'> {
-  await mkdir(path.dirname(swap.asideFile), { recursive: true });
-  const moved = await retryWhileBusy(
-    () => moveWithoutReplacing(swap.file, swap.asideFile),
-    retries,
-  );
+  const moveAside = async () => {
+    await mkdir(path.dirname(swap.asideFile), { recursive: true });
+    await moveWithoutReplacing(swap.file, swap.asideFile);
+  };
+  const moved = await retryWhileBusy(async () => {
+    try {
+      await moveAside();
+    } catch (error) {
+      if (!isNotFound(error)) {
+        throw error;
+      }
+      // Another writer, such as a Mac over the share, may have removed the folder as empty just
+      // before the move, so it is made again, once. If the file itself is gone, this fails too.
+      await moveAside();
+    }
+  }, retries);
   return moved.kind === 'done' ? 'moved' : 'busy';
 }
 
-/** Moves the original back from the aside folder after a swap that failed. */
+/**
+ * Moves the original back from the aside folder after a swap that failed, to its name, or beside
+ * it under a free one if another file took the name, so it never stays hidden. Throws in the
+ * second case, saying where it is.
+ */
 async function moveOriginalBack(swap: WrittenSwap) {
-  try {
-    await moveWithoutReplacing(swap.asideFile, swap.file);
-  } catch (error) {
-    throw new Error(`It couldn’t be put back, and is at ${swap.asideFile}.`, { cause: error });
+  const at = await putAtFreePath(swap.file, (target) =>
+    moveWithoutReplacing(swap.asideFile, target),
+  );
+  if (at !== swap.file) {
+    throw new Error(`Another file took its name. The original is now at ${at}.`);
   }
 }
 
@@ -216,7 +201,11 @@ export async function moveNewFileIn(
   return 'moved';
 }
 
-/** Step 6: checks the new copy has the file's name, deletes the original and the record. */
+/**
+ * Step 6: checks the new copy has the file's name, records that only the original is left to
+ * delete, deletes it, and then the record. An original that can't be deleted keeps its record, so
+ * the next recovery tries again.
+ */
 async function finishSwap(swap: WrittenSwap, journal: ApplyJournal): Promise<SwapOutcome> {
   const after = await readFileState(swap.file);
   if (after.fileId !== swap.newFileId) {
@@ -224,12 +213,11 @@ async function finishSwap(swap: WrittenSwap, journal: ApplyJournal): Promise<Swa
       `Another file took its name during the swap. The original is at ${swap.asideFile}.`,
     );
   }
+  journal.recordSwapped(swap.entryId);
   const swapped = { after, oldFileId: swap.before.fileId };
   try {
     await unlink(swap.asideFile);
   } catch (error) {
-    // The swap still counts: the original is only left behind in the aside folder.
-    journal.remove(swap.entryId);
     return { ...swapped, asideFile: swap.asideFile, error, kind: 'swapped-aside-left' };
   }
   journal.remove(swap.entryId);

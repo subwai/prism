@@ -1,9 +1,10 @@
+import { lstatExactly } from '#disk/exact-stats';
 import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import { entryKindOf, metadataOf } from '#disk/read-folder';
 import { requireString } from '#library/entry-ids';
+import type { FileStats } from '@prism/media';
 import type { PhotoEntry } from '@prism/shared';
-import type { Stats } from 'node:fs';
-import { lstat, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 // `lstat` reads what the disk records of a file: its size, its times and its number on the disk,
@@ -56,9 +57,9 @@ export async function entryOnDisk(
   parentId: string,
 ): Promise<PhotoEntry | null> {
   const file = path.join(root, id);
-  let info: Stats;
+  let info: FileStats;
   try {
-    info = await lstat(file);
+    info = await lstatExactly(file);
   } catch (error) {
     if (isNotFoundOrNotAFolder(error)) {
       return null;

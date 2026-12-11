@@ -72,12 +72,17 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   size and modified time, and the old bytes or the copy's and original's paths. A record is
   deleted once its change is checked. One writer owns a journal at a time; whatever it finds there
   when it opens it was left by a writer that is gone, and recovery finishes or undoes each such
-  change once the library's folder can be reached.
+  change once the library's folder can be reached. An original a swap couldn't delete keeps its
+  record until it is deleted, and one whose name another file took is put back beside it, so none
+  stays hidden in the aside folder. The desktop app names its journals after the library's ID, or
+  the folder's path if it has none.
 - **Library path:** A file's path relative to the library's root with `/` between names on every
   system, as the journal keeps it. Unlike an entry ID, it never uses the system's own separator.
   One module in `disk/safe-write/` converts between the two.
 - **File ID:** A file's own number on its disk, read through `@prism/fs-native` so it is exact,
-  even ReFS's 128-bit IDs. A swap gives a file a new one, which the safe writer reports.
+  even ReFS's 128-bit IDs. A swap gives a file a new one, which the safe writer reports. Node
+  rounds inodes above 53 bits, so any look at a file whose inode is kept goes through the helpers
+  in `disk/` that read it exactly.
 - **Missing is not empty (identity checks):** An unmounted drive, a drive letter that arrives late
   after a reboot, or an empty mount-point folder left behind must look offline to a host, never
   like an empty library whose photos were deleted. A writing host checks the library ID file; a

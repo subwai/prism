@@ -1,9 +1,16 @@
+import { statExactly } from '#disk/exact-stats';
 import { refusalMessages } from '#disk/refusal-messages';
 import type { SafeWriter, WriteResult } from '#disk/safe-write/safe-writer';
-import { mediaKind, planPhotoRating, rewritePhotoWithRating, writeVideoRating } from '@prism/media';
+import {
+  type FileStats,
+  mediaKind,
+  planPhotoRating,
+  rewritePhotoWithRating,
+  writeVideoRating,
+} from '@prism/media';
 import { debug, errorMessage, type Rating } from '@prism/shared';
-import { constants, type Stats } from 'node:fs';
-import { copyFile, stat } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 
 const FAILURE_MESSAGES = refusalMessages('change');
 
@@ -11,8 +18,8 @@ const log = debug('worker:ratings');
 
 /** The photo or video file's size and times, from just before and just after its rating was written. */
 export interface RatingRewrite {
-  before: Stats;
-  after: Stats;
+  before: FileStats;
+  after: FileStats;
 }
 
 /** What rating one file needs: the file, the stars, and the library's writer. */
@@ -33,7 +40,7 @@ function requireWritten(file: string, result: WriteResult) {
       return;
     }
     case 'swapped-aside-left': {
-      // The rating is in the photo; only the original is left behind in the aside folder.
+      // The rating is in the photo; the next recovery tries again to delete the original.
       log(
         'rated %s, but left its original at %s: %s',
         file,
@@ -65,7 +72,7 @@ function requireWritten(file: string, result: WriteResult) {
  * Writes `stars` into the photo at `file`, which `before` describes, through the library's safe
  * writer: in place where its XMP has room, else in a new copy swapped in for it.
  */
-async function ratePhoto({ file, stars, writer }: RatingInFile, before: Stats) {
+async function ratePhoto({ file, stars, writer }: RatingInFile, before: FileStats) {
   const expected = { mtimeMs: before.mtimeMs, size: before.size };
   const inPlace = await writer.changeInPlace({
     expected,
@@ -93,7 +100,7 @@ async function ratePhoto({ file, stars, writer }: RatingInFile, before: Stats) {
  * tags are written by `@prism/media` straight into the file, at their own length or at its end,
  * outside the safe writer for now.
  */
-async function writeRatingOrExplain(rating: RatingInFile, before: Stats) {
+async function writeRatingOrExplain(rating: RatingInFile, before: FileStats) {
   try {
     await (mediaKind(rating.file) === 'video'
       ? writeVideoRating(rating.file, rating.stars)
@@ -111,8 +118,8 @@ async function writeRatingOrExplain(rating: RatingInFile, before: Stats) {
  * the file as it was before and after, which name its thumbnail before and after the rewrite.
  */
 export async function writeRatingIntoFile(rating: RatingInFile): Promise<RatingRewrite> {
-  const before = await stat(rating.file);
+  const before = await statExactly(rating.file);
   await writeRatingOrExplain(rating, before);
-  const after = await stat(rating.file);
+  const after = await statExactly(rating.file);
   return { after, before };
 }

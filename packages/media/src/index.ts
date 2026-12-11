@@ -45,6 +45,7 @@ export {
   generateThumbnail,
 } from '#thumbnails/generate-thumbnail';
 export {
+  type FileStats,
   inodeOf,
   type ListedFile,
   listedThumbnailKey,

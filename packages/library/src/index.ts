@@ -20,8 +20,8 @@ export {
   readFolderNative,
   type ReadFolderOptions,
 } from '#disk/read-folder';
-export { ApplyJournal, type JournalOpening } from '#disk/safe-write/apply-journal';
-export { openJournalForLibrary } from '#disk/safe-write/journal-for-library';
+export { ApplyJournal, type JournalOpening } from '#disk/safe-write/journal/apply-journal';
+export { openJournalForLibrary } from '#disk/safe-write/journal/journal-for-library';
 export type { RecoveryOutcome } from '#disk/safe-write/recovery';
 export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';

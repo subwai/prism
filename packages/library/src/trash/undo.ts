@@ -1,42 +1,12 @@
-import { isNameTaken } from '#disk/fs-errors';
+import { putAtFreePath } from '#disk/put-at-free-path';
 import { itemsOf } from '#disk/trash/batch-manifest';
-import { makeParentFolders, moveOnDisk } from '#disk/trash/entry-moves';
+import { moveOnDisk } from '#disk/trash/entry-moves';
 import { restoreFromBatch } from '#disk/trash/prism-trash';
 import { putBackFromSystemTrash } from '#disk/trash/system-trash';
 import type { PhotoLibrary } from '#library/library';
 import { locateEntry, type TrashRun } from '#trash/run';
 import { errorMessage, type TrashUndoSummary } from '@prism/shared';
 import path from 'node:path';
-
-/** `name` as one put back beside the entry that took its place: `photo (restored).jpg`, … */
-export function restoredName(name: string, attempt: number) {
-  const extension = path.extname(name);
-  const stem = extension === name ? name : name.slice(0, name.length - extension.length);
-  return `${stem} (restored${attempt > 1 ? ` ${attempt}` : ''})${extension}`;
-}
-
-/**
- * Runs `put` at `file`, or under a restored name beside it if that name is already taken (even
- * when another writer claims it mid-flight). Resolves with the path where the entry landed.
- */
-async function putAtFreePath(file: string, put: (target: string) => Promise<void>) {
-  await makeParentFolders(file);
-  for (let attempt = 0; ; attempt += 1) {
-    const target =
-      attempt === 0
-        ? file
-        : path.join(path.dirname(file), restoredName(path.basename(file), attempt));
-    try {
-      await put(target);
-      return target;
-    } catch (error) {
-      if (isNameTaken(error)) {
-        continue;
-      }
-      throw error;
-    }
-  }
-}
 
 /** `file`'s ID in `library`, or `null` if it is outside it. */
 function entryIdIn(library: PhotoLibrary, file: string) {

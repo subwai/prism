@@ -30,7 +30,11 @@ async function photoAndWriter() {
   const { root, journalFile } = await tempLibrary();
   const file = await fileIn(root, '2019/photo.jpg', 'rating=1 rest');
   const journal = openJournal(journalFile);
-  const writer = new SafeWriter({ busyRetries: { attempts: 3, delayMs: 5 }, journal, root });
+  const writer = new SafeWriter({
+    busyRetries: { attempts: 3, delayMs: 5 },
+    openJournal: () => Promise.resolve(journal),
+    root,
+  });
   const { size, mtimeMs } = await stat(file);
   const write = () =>
     writer.changeInPlace({

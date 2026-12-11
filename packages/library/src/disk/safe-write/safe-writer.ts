@@ -1,4 +1,3 @@
-import type { ApplyJournal } from '#disk/safe-write/apply-journal';
 import { removeAsideFolderIfEmpty } from '#disk/safe-write/aside-folder';
 import { readFreeBytes } from '#disk/safe-write/free-space';
 import {
@@ -6,6 +5,7 @@ import {
   type InPlaceChange,
   type InPlaceOutcome,
 } from '#disk/safe-write/in-place-change';
+import type { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { toLibraryPath } from '#disk/safe-write/library-path';
 import { recoverUnfinishedWrites, type RecoveryOutcome } from '#disk/safe-write/recovery';
 import { type BusyRetries, retryWhileBusy } from '#disk/safe-write/retry-while-busy';
@@ -40,12 +40,16 @@ export type WriteResult =
       neededBytes: number;
     };
 
-/** How a `SafeWriter` writes; every option but `root` and `journal` has a default. */
+/** How a `SafeWriter` writes; every option but `root` and `openJournal` has a default. */
 export interface SafeWriterOptions {
   /** The library's root folder. */
   root: string;
-  /** Where each write is recorded before it starts, on a disk other than the library's. */
-  journal: ApplyJournal;
+  /**
+   * Opens the journal each write is recorded in before it starts, on a disk other than the
+   * library's. Called at the first write or recovery, never sooner, as finding a library's
+   * journal may read its ID file from a slow share, and called again only if it failed.
+   */
+  openJournal: () => Promise<ApplyJournal>;
   /** How many writes may start each second. */
   writesPerSecond?: number;
   /** How many bytes a write that needs room must leave free on the disk. */
@@ -79,7 +83,9 @@ const BUSY_RETRIES: BusyRetries = { attempts: 5, delayMs: 50 };
 /** Writes into the originals of one library; see the top of this file. */
 export class SafeWriter {
   readonly #root: string;
-  readonly #journal: ApplyJournal;
+  readonly #openJournal: () => Promise<ApplyJournal>;
+  /** The journal, once asked for. */
+  #journal: Promise<ApplyJournal> | undefined;
   readonly #pace: SteadyPace;
   readonly #minimumFreeBytes: number;
   readonly #retries: BusyRetries;
@@ -88,13 +94,13 @@ export class SafeWriter {
 
   constructor({
     root,
-    journal,
+    openJournal,
     writesPerSecond = WRITES_PER_SECOND,
     minimumFreeBytes = MINIMUM_FREE_BYTES,
     busyRetries = BUSY_RETRIES,
   }: SafeWriterOptions) {
     this.#root = root;
-    this.#journal = journal;
+    this.#openJournal = openJournal;
     this.#pace = new SteadyPace(writesPerSecond);
     this.#minimumFreeBytes = minimumFreeBytes;
     this.#retries = busyRetries;
@@ -106,6 +112,8 @@ export class SafeWriter {
    */
   async changeInPlace(change: InPlaceChange): Promise<WriteResult> {
     await this.#pace.waitForTurn();
+    // Opened before the file is, so the lock is held only for the write.
+    const journal = await this.#openedJournal();
     const libraryPath = toLibraryPath(this.#root, change.file);
     const opened = await retryWhileBusy(() => openWithWriteLock(change.file), this.#retries);
     if (opened.kind === 'busy') {
@@ -113,7 +121,7 @@ export class SafeWriter {
     }
     const locked = opened.value;
     try {
-      return await changeThroughLockedFile({ change, journal: this.#journal, libraryPath, locked });
+      return await changeThroughLockedFile({ change, journal, libraryPath, locked });
     } finally {
       await locked.close();
     }
@@ -130,7 +138,7 @@ export class SafeWriter {
     this.#swapsUnderWay += 1;
     try {
       return await swapInNewFile({
-        journal: this.#journal,
+        journal: await this.#openedJournal(),
         request: swap,
         retries: this.#retries,
         root: this.#root,
@@ -147,12 +155,22 @@ export class SafeWriter {
    */
   async recoverUnfinishedWrites(): Promise<RecoveryOutcome[]> {
     const outcomes = await recoverUnfinishedWrites({
-      journal: this.#journal,
+      journal: await this.#openedJournal(),
       retries: this.#retries,
       root: this.#root,
     });
     await this.#tidyAsideFolder();
     return outcomes;
+  }
+
+  /** The journal, opened the first time it is asked for. */
+  #openedJournal(): Promise<ApplyJournal> {
+    this.#journal ??= this.#openJournal().catch((error: unknown) => {
+      // Asked for again at the next write, as the share may only have been away.
+      this.#journal = undefined;
+      throw error;
+    });
+    return this.#journal;
   }
 
   /**

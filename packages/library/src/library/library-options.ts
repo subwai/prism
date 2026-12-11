@@ -1,6 +1,6 @@
 import type { ExpectedLibraryIdentity } from '#disk/library-identity';
 import type { DirectoryReaderOption } from '#disk/read-folder';
-import { ApplyJournal } from '#disk/safe-write/apply-journal';
+import { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { SafeWriter } from '#disk/safe-write/safe-writer';
 import { createShareCheck, Share } from '#disk/share/share';
 import { Catalog, type CatalogFiles } from '@prism/catalog';
@@ -31,11 +31,11 @@ export interface LibraryOptions {
    */
   directoryReader?: DirectoryReaderOption;
   /**
-   * Where writes into originals are recorded before they start, opened with `ApplyJournal.open`
-   * on a disk other than the library's; whoever opened it closes it. One for this session only,
-   * in memory, by default, as tests keep it.
+   * Opens the journal where writes into originals are recorded before they start, on a disk other
+   * than the library's; see `SafeWriterOptions.openJournal`. Whoever opens it closes it. One for
+   * this session only, in memory, by default, as tests keep it.
    */
-  applyJournal?: ApplyJournal;
+  openApplyJournal?: () => Promise<ApplyJournal>;
 }
 
 /** Resolved options with defaults filled in, passed to `PhotoLibrary`'s constructor. */
@@ -46,7 +46,7 @@ export interface ResolvedLibraryOptions {
   now: () => number;
   share: Share;
   verifyIdentityBeforeRead: boolean;
-  /** Writes into the library's originals, recording each write in `applyJournal` first. */
+  /** Writes into the library's originals, recording each write in its journal first. */
   writer: SafeWriter;
 }
 
@@ -54,12 +54,12 @@ export interface ResolvedLibraryOptions {
 const IN_MEMORY: CatalogFiles = { index: ':memory:', ratings: ':memory:' };
 
 /** A journal kept in memory, for a library opened without one. */
-function journalInMemory(): ApplyJournal {
+function openJournalInMemory(): Promise<ApplyJournal> {
   const opening = ApplyJournal.open(':memory:');
   if (opening.kind !== 'opened') {
     throw new Error('A journal in memory is never in use elsewhere.');
   }
-  return opening.journal;
+  return Promise.resolve(opening.journal);
 }
 
 /** `options` for the folder at `root`, with the app's defaults for those left out. */
@@ -74,6 +74,6 @@ export function resolveLibraryOptions(
     now: options.now ?? Date.now,
     share: options.share ?? new Share(createShareCheck(root, { identity: options.identityCheck })),
     verifyIdentityBeforeRead: options.identityCheck !== undefined,
-    writer: new SafeWriter({ journal: options.applyJournal ?? journalInMemory(), root }),
+    writer: new SafeWriter({ openJournal: options.openApplyJournal ?? openJournalInMemory, root }),
   };
 }

@@ -1,5 +1,5 @@
-import type { ApplyJournal } from '#disk/safe-write/apply-journal';
 import { readFileState } from '#disk/safe-write/file-state';
+import type { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { SafeWriter } from '#disk/safe-write/safe-writer';
 import {
   moveNewFileIn,
@@ -11,7 +11,7 @@ import {
 } from '#disk/safe-write/swap-in-file';
 import { fileIn, openJournal, tempLibrary } from './temp-library.ts';
 import { PRISM_ASIDE } from '@prism/media';
-import { readdir, readFile, rm, unlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, unlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 
@@ -41,7 +41,7 @@ async function recoverAfterCrash({
   const next = openJournal(journalFile);
   const outcomes = await new SafeWriter({
     busyRetries: RETRIES,
-    journal: next,
+    openJournal: () => Promise.resolve(next),
     root,
   }).recoverUnfinishedWrites();
   return { outcomes, recordsLeft: next.count() };
@@ -200,17 +200,69 @@ describe('a swap', () => {
     await expect(readFile(library.file, 'utf8')).resolves.toBe('new photo');
   });
 
-  test('whose name another file took while the original was aside keeps the original aside', async () => {
+  test('whose name another file took puts the original beside it, where the library lists it', async () => {
     const library = await startedSwap();
     const written = await library.writeNew();
     await moveOriginalAside(written, RETRIES);
     await writeFile(library.file, 'another app’s new file');
-    await expect(recoverAfterCrash(library)).resolves.toMatchObject({
-      outcomes: [{ asideFile: written.asideFile, kind: 'left-aside' }],
+    await expect(recoverAfterCrash(library)).resolves.toEqual({
+      outcomes: [
+        {
+          besidePath: '2019/photo (restored).jpg',
+          kind: 'original-beside',
+          path: '2019/photo.jpg',
+        },
+      ],
       recordsLeft: 0,
     });
     await expect(readFile(library.file, 'utf8')).resolves.toBe('another app’s new file');
-    await expect(readFile(written.asideFile, 'utf8')).resolves.toBe('old photo');
+    const beside = path.join(path.dirname(library.file), 'photo (restored).jpg');
+    await expect(readFile(beside, 'utf8')).resolves.toBe('old photo');
+    const names = await namesLeft(library);
+    expect(names.aside).toEqual([]);
+    expect(names.folder.toSorted()).toEqual(['photo (restored).jpg', 'photo.jpg']);
+  });
+});
+
+/** A swap that is done and checked, stopped before its original was deleted. */
+async function swapLeftToClean() {
+  const library = await startedSwap();
+  const written = await library.writeNew();
+  await moveOriginalAside(written, RETRIES);
+  await moveNewFileIn(written, RETRIES);
+  library.journal.recordSwapped(written.entryId);
+  return { ...library, written };
+}
+
+describe('an original left to delete', () => {
+  test('is deleted, and not brought back for a photo renamed since', async () => {
+    const library = await swapLeftToClean();
+    await rename(library.file, path.join(path.dirname(library.file), 'renamed.jpg'));
+    await expect(recoverAfterCrash(library)).resolves.toMatchObject({
+      outcomes: [{ kind: 'swapped', newFileId: library.written.newFileId }],
+      recordsLeft: 0,
+    });
+    await expect(namesLeft(library)).resolves.toEqual({ aside: [], folder: ['renamed.jpg'] });
+  });
+
+  test('that the disk refuses to delete keeps its record, and holds up no other recovery', async () => {
+    const library = await swapLeftToClean();
+    // A folder in its place makes the delete fail on every system.
+    await rm(library.written.asideFile);
+    await mkdir(library.written.asideFile);
+    const other = await fileIn(library.root, '2019/other.jpg', 'rating=1');
+    library.journal.recordInPlace({
+      before: await readFileState(other),
+      changes: [{ after: Buffer.from('4'), before: Buffer.from('1'), position: 7 }],
+      path: '2019/other.jpg',
+    });
+    await expect(recoverAfterCrash(library)).resolves.toMatchObject({
+      outcomes: [
+        { kind: 'failed', path: '2019/photo.jpg' },
+        { kind: 'undone', path: '2019/other.jpg' },
+      ],
+      recordsLeft: 1,
+    });
   });
 });
 
@@ -218,7 +270,7 @@ test('recovery leaves alone the changes of the writer doing it', async () => {
   const library = await libraryWithPhoto('rating=1 rest');
   const writer = new SafeWriter({
     busyRetries: RETRIES,
-    journal: library.journal,
+    openJournal: () => Promise.resolve(library.journal),
     root: library.root,
   });
   library.journal.recordInPlace({

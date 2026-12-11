@@ -1,4 +1,4 @@
-import { ApplyJournal } from '#disk/safe-write/apply-journal';
+import { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';

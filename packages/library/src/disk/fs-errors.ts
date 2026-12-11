@@ -71,3 +71,8 @@ export function isBusy(error: unknown): boolean {
 export function isNotEmpty(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOTEMPTY';
 }
+
+/** Whether `error` came from a system call, which gives its errors a code, rather than from Prism. */
+export function isSystemError(error: unknown): boolean {
+  return (error as NodeJS.ErrnoException | undefined)?.code !== undefined;
+}

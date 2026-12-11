@@ -123,7 +123,8 @@ test('an original that can’t be deleted is left in the aside folder, and the s
   const asideFile = swapped.kind === 'swapped-aside-left' ? swapped.asideFile : '';
   expect(path.dirname(asideFile)).toBe(path.join(root, PRISM_ASIDE));
   await expect(readFile(asideFile, 'utf8')).resolves.toBe('old photo');
-  expect(journal.count()).toBe(0);
+  // Its record stays, so the next recovery tries again to delete it.
+  expect(journal.count()).toBe(1);
 });
 
 // Linux has no call that sets a file's creation time.

@@ -1,5 +1,5 @@
-import type { ApplyJournal } from '#disk/safe-write/apply-journal';
 import { type ExpectedFile, type FileState, isAsExpected } from '#disk/safe-write/file-state';
+import type { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import type { LockedFile } from '@prism/fs-native';
 import type { ByteChange, ByteRange, PositionedFile } from '@prism/media';
 

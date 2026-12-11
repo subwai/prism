@@ -1,13 +1,15 @@
 import type { FileState } from '#disk/safe-write/file-state';
+import { openJournalDatabase } from '#disk/safe-write/journal/journal-database';
 import type { ByteChange } from '@prism/media';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 
 // The apply journal is a small SQLite file that records each change to an original before the
 // change starts: which file, as it was, and what is about to happen to it. A power cut or crash
 // partway through a change then leaves a record of it, and on the next start the writer looks at
 // the disk, works out how far the change got, and finishes or undoes it (see `recovery.ts`).
 // Once a change is done and checked, its record is deleted, so the journal holds only the few
-// changes under way, however many files have ever been written.
+// changes under way, however many files have ever been written, and any original a swap couldn't
+// delete, until it is.
 //
 // The journal belongs on a disk other than the library's, such as a host's SSD, and never inside
 // the library: it must survive whatever happens to the library's own disk.
@@ -43,6 +45,23 @@ export type JournalEntry =
       asidePath: string;
       /** The new copy's file ID, once it is written whole, which the swapped-in file keeps. */
       newFileId: string | null;
+    }
+  | {
+      /**
+       * A swap that is done and checked, whose original still waits in the aside folder to be
+       * deleted. The file itself is never looked at again: it may have been renamed, moved to
+       * the Trash or written since, and none of that brings the original back.
+       */
+      kind: 'delete-original';
+      id: number;
+      /** The file that was swapped, as a library path. */
+      path: string;
+      /** The original, as it was before the swap. */
+      before: FileState;
+      /** Where the original waits, as a library path. */
+      asidePath: string;
+      /** The new copy's file ID. */
+      newFileId: string;
     };
 
 /** What a change of each kind records before it starts. */
@@ -52,58 +71,9 @@ type SwapRecord = Omit<Extract<JournalEntry, { kind: 'swap' }>, 'id' | 'kind' | 
 /** What opening a journal gives: the journal, or that another writer has it open. */
 export type JournalOpening = { kind: 'opened'; journal: ApplyJournal } | { kind: 'in-use' };
 
-/**
- * How the file is opened. The exclusive lock keeps it to one writer. WAL, SQLite's write-ahead
- * log, puts each commit in a log beside the file. `synchronous = FULL` waits for the disk at every
- * commit, so a record is on disk before the change it describes starts, and `fullfsync` makes
- * macOS really flush its disk's cache rather than only hand the data to the disk. The log is
- * copied back into the file every 100 pages (400 KB) rather than SQLite's usual 1,000, which
- * keeps the journal under half a MB on disk: 5,000 ratings in a row grew the log to 4 MB with the
- * usual setting.
- */
-const SETTINGS = `
-  PRAGMA locking_mode = EXCLUSIVE;
-  PRAGMA journal_mode = WAL;
-  PRAGMA synchronous = FULL;
-  PRAGMA fullfsync = ON;
-  PRAGMA wal_autocheckpoint = 100;
-  PRAGMA journal_size_limit = 409600;
-  PRAGMA foreign_keys = ON;
-  BEGIN EXCLUSIVE;
-  COMMIT;
-`;
-
-/** The tables, as version 1 of the journal's format. Table names match the types above. */
-const TABLES = `
-  CREATE TABLE journal_entries (
-    id INTEGER PRIMARY KEY,
-    kind TEXT NOT NULL CHECK (kind IN ('in-place', 'swap')),
-    path TEXT NOT NULL,
-    file_id TEXT NOT NULL,
-    size INTEGER NOT NULL,
-    mtime_ms REAL NOT NULL,
-    new_path TEXT,
-    aside_path TEXT,
-    new_file_id TEXT
-  ) STRICT;
-  CREATE TABLE byte_changes (
-    entry_id INTEGER NOT NULL REFERENCES journal_entries (id) ON DELETE CASCADE,
-    position INTEGER NOT NULL,
-    before BLOB NOT NULL,
-    after BLOB NOT NULL,
-    PRIMARY KEY (entry_id, position)
-  ) STRICT, WITHOUT ROWID;
-  PRAGMA user_version = 1;
-`;
-
-const FORMAT_VERSION = 1;
-
-/** SQLite's code for a file another connection has locked. */
-const SQLITE_BUSY = 5;
-
 interface EntryRow {
   id: number;
-  kind: 'in-place' | 'swap';
+  kind: JournalEntry['kind'];
   path: string;
   file_id: string;
   size: number;
@@ -117,23 +87,6 @@ interface ByteChangeRow {
   position: number;
   before: Uint8Array;
   after: Uint8Array;
-}
-
-/** Brings the file's tables to the current format, or refuses a newer one. */
-function migrate(database: DatabaseSync) {
-  const { user_version: version } = database.prepare('PRAGMA user_version').get() as {
-    user_version: number;
-  };
-  if (version === 0) {
-    database.exec(`BEGIN; ${TABLES} COMMIT;`);
-  } else if (version > FORMAT_VERSION) {
-    throw new Error(`The apply journal is from a newer Prism (format ${version}). Update Prism.`);
-  }
-}
-
-/** Whether `error` is SQLite saying another connection has the file locked. */
-function isLocked(error: unknown): boolean {
-  return (error as { errcode?: number }).errcode === SQLITE_BUSY;
 }
 
 /** A write-ahead record of changes to originals; see the top of this file. */
@@ -152,19 +105,8 @@ export class ApplyJournal {
    * `:memory:` keeps one for this session only, as tests do.
    */
   static open(file: string): JournalOpening {
-    // No waiting: a journal in use stays in use until its writer closes.
-    const database = new DatabaseSync(file, { timeout: 0 });
-    try {
-      database.exec(SETTINGS);
-      migrate(database);
-      return { journal: new ApplyJournal(database), kind: 'opened' };
-    } catch (error) {
-      database.close();
-      if (isLocked(error)) {
-        return { kind: 'in-use' };
-      }
-      throw error;
-    }
+    const database = openJournalDatabase(file);
+    return database ? { journal: new ApplyJournal(database), kind: 'opened' } : { kind: 'in-use' };
   }
 
   /** Records a change of bytes in place, before it is written, and returns its entry's ID. */
@@ -191,6 +133,13 @@ export class ApplyJournal {
     this.#database
       .prepare('UPDATE journal_entries SET new_file_id = ? WHERE id = ?')
       .run(newFileId, id);
+  }
+
+  /** Records that a swap is done and checked, and only its original is left to delete. */
+  recordSwapped(id: number): void {
+    this.#database
+      .prepare("UPDATE journal_entries SET kind = 'delete-original' WHERE id = ?")
+      .run(id);
   }
 
   /** Deletes the record of a change that is done and checked, or undone. */
@@ -273,6 +222,16 @@ export class ApplyJournal {
           kind: row.kind,
           newFileId: row.new_file_id,
           newPath: row.new_path ?? '',
+          path: row.path,
+        };
+      }
+      case 'delete-original': {
+        return {
+          asidePath: row.aside_path ?? '',
+          before,
+          id: row.id,
+          kind: row.kind,
+          newFileId: row.new_file_id ?? '',
           path: row.path,
         };
       }

@@ -1758,8 +1758,10 @@ applies. It has two paths, each a short list of steps written out at the top of 
   which every connection ignores, and the copy is moved to its name, both without replacing
   anything. The journal records the copy's file ID before the swap, since a swap gives the file a
   new one, and the result says which, so whatever keeps files by ID can follow. The original is
-  deleted once the copy is in place, and the aside folder too once no swap uses it, so the share
-  connection leaves no new folder in the library.
+  deleted once the copy is in place; if it can't be, its record stays and the next recovery tries
+  again. The aside folder goes too once no swap uses it, so the share connection leaves no new
+  folder in the library. Another writer may remove it at the wrong moment, so a move that finds it
+  gone makes it again.
 
 **The narrow write lock.** On Windows, `@prism/fs-native` opens the file sharing only reading
 (`FILE_SHARE_READ`) for the length of one write, about 10 ms: others can read it but not write it,
@@ -1775,18 +1777,24 @@ time, and the old and new bytes or the copy's and the original's paths. Each com
 disk (`synchronous = FULL`, and `fullfsync` on macOS). Its location is the caller's: the desktop app
 keeps it in its own data folder, under `apply-journals/`, and a host on its SSD, never in the
 library. A record is deleted once its change is checked, so the journal holds only the changes
-under way, and its write-ahead log is checkpointed every 100 pages, which keeps it under half a MB.
+under way and any original still to delete, and its write-ahead log is checkpointed every 100 pages, which keeps it under half a MB.
 One writer owns a journal at a time, through SQLite's exclusive lock; the desktop app opens each
 window's library in a worker of its own, so a library has a few numbered journals and a worker
-takes the first one free.
+takes the first one free. They are named after the library's ID where it has an ID file, so a
+crash is still recovered when macOS mounts the share under another name, and after the folder's
+path otherwise. Finding the name reads the share, so the journal is opened at the first write or
+recovery, and opening a library still waits for nothing.
 
 **Recovery.** When a writer opens a journal, every record already in it was left by a writer that
 is gone. Once the library's folder can be reached (on an offline share every file looks gone),
 recovery looks at the disk for each and finishes or undoes it: new bytes all there are finished by
 moving the time forward; old bytes, or a mix of old and new from a write cut short, are put back;
-a swap is finished if its copy was written whole, else the original goes back to its name. A file
-someone else changed since is left as they left it, and the change counts as lost. The desktop
-worker runs recovery as it starts.
+a swap is finished if its copy was written whole, else the original goes back to its name, or
+beside it as `photo (restored).jpg` if another file took the name, so it never stays hidden. Once a
+swap is checked, its record says only that the original is left to delete, so a photo renamed or
+trashed since isn't brought back. A file someone else changed since is left as they left it, and
+the change counts as lost. A step the disk refuses keeps its record for the next start, and holds
+up no other. The desktop worker runs recovery as it starts.
 
 **Pacing and room.** Writes take turns at 20 a second, so a run of thousands never floods the
 share's spinning disks: an in-place rating costs 3 or 4 small disk operations, and more on a

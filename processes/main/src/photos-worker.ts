@@ -48,10 +48,10 @@ const index = prepareIndex(indexFile, () => {
   port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
 });
 const library = PhotoLibrary.open(root, {
-  // Closed as the worker's process ends, which lets the next worker for this folder take it.
-  applyJournal: openJournalForLibrary({ folder: applyJournals, root }),
   connect: Catalog.threaded(path.join(import.meta.dirname, 'catalog-thread.js')),
   files: { index, ratings: prepareRatings(ratingsFile) },
+  // Closed as the worker's process ends, which lets the next worker for this library take it.
+  openApplyJournal: () => openJournalForLibrary({ folder: applyJournals, root }),
 });
 const views = new LibraryViews(library);
 const backend = new WorkerBackend({

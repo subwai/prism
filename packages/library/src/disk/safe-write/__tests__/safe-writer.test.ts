@@ -1,9 +1,10 @@
 import { readFileState } from '#disk/safe-write/file-state';
 import type { ChangePlan, OpenedFile } from '#disk/safe-write/in-place-change';
+import type { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { SafeWriter, type SafeWriterOptions } from '#disk/safe-write/safe-writer';
 import { fileIn, openJournal, tempLibrary } from './temp-library.ts';
-import { open, readFile, stat, writeFile } from 'node:fs/promises';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { open as openFile, readFile, stat, writeFile } from 'node:fs/promises';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
 const isWindows = process.platform === 'win32';
 
@@ -14,7 +15,7 @@ async function photoAndWriter(options: Partial<SafeWriterOptions> = {}) {
   const journal = openJournal(journalFile);
   const writer = new SafeWriter({
     busyRetries: { attempts: 3, delayMs: 10 },
-    journal,
+    openJournal: () => Promise.resolve(journal),
     root,
     ...options,
   });
@@ -134,12 +135,39 @@ test('a change in place needs no room, so a full disk doesn’t stop it', async 
   expect(result.kind).toBe('written');
 });
 
+test('the journal is opened once, at the first write, and asked for again if it failed', async () => {
+  const { root, journalFile } = await tempLibrary();
+  const file = await fileIn(root, '2019/photo.jpg', 'rating=1 rest');
+  const journal = openJournal(journalFile);
+  const openIt = vi
+    .fn<() => Promise<ApplyJournal>>()
+    .mockRejectedValueOnce(new Error('The share is away.'))
+    .mockResolvedValue(journal);
+  const writer = new SafeWriter({ openJournal: openIt, root });
+  expect(openIt).not.toHaveBeenCalled();
+  const rate = async (from: string, to: string) =>
+    writer.changeInPlace({
+      expected: await expectedOf(file),
+      file,
+      planChanges: ratingByte(from, to),
+    });
+  await expect(rate('1', '4')).rejects.toThrow('away');
+  await expect(rate('1', '4')).resolves.toMatchObject({ kind: 'written' });
+  await expect(rate('4', '5')).resolves.toMatchObject({ kind: 'written' });
+  expect(openIt).toHaveBeenCalledTimes(2);
+});
+
 test('writes take turns at the writer’s pace', async () => {
   const { root, journalFile } = await tempLibrary();
   const files = await Promise.all(
     ['a', 'b', 'c'].map((name) => fileIn(root, `2019/${name}.jpg`, 'rating=1 rest')),
   );
-  const writer = new SafeWriter({ journal: openJournal(journalFile), root, writesPerSecond: 5 });
+  const journal = openJournal(journalFile);
+  const writer = new SafeWriter({
+    openJournal: () => Promise.resolve(journal),
+    root,
+    writesPerSecond: 5,
+  });
   const start = performance.now();
   await Promise.all(
     files.map(async (file) =>
@@ -158,7 +186,7 @@ describe.runIf(isWindows)('on Windows, a write waits for another writer', () => 
   test('a write that collides with another writer’s handle goes through once it closes', async () => {
     const { file, writer } = await photoAndWriter({ busyRetries: { attempts: 10, delayMs: 50 } });
     const expected = await expectedOf(file);
-    const otherWriter = await open(file, 'r+');
+    const otherWriter = await openFile(file, 'r+');
     setTimeout(() => {
       otherWriter.close().catch(() => null);
     }, 120);
@@ -173,7 +201,7 @@ describe.runIf(isWindows)('on Windows, a write waits for another writer', () => 
   test('a writer that holds the file throughout is reported busy, and nothing is written', async () => {
     const { file, journal, writer } = await photoAndWriter();
     const expected = await expectedOf(file);
-    const otherWriter = await open(file, 'r+');
+    const otherWriter = await openFile(file, 'r+');
     onTestFinished(() => otherWriter.close());
     const result = await writer.changeInPlace({
       expected,

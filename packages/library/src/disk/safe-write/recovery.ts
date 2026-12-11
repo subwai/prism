@@ -1,5 +1,5 @@
 import { isNotFound } from '#disk/fs-errors';
-import type { ApplyJournal, JournalEntry } from '#disk/safe-write/apply-journal';
+import { putAtFreePath } from '#disk/put-at-free-path';
 import { readFileStateIfThere } from '#disk/safe-write/file-state';
 import {
   holdsBytes,
@@ -7,7 +7,8 @@ import {
   readBytes,
   writeBytes,
 } from '#disk/safe-write/in-place-change';
-import { fromLibraryPath } from '#disk/safe-write/library-path';
+import type { ApplyJournal, JournalEntry } from '#disk/safe-write/journal/apply-journal';
+import { fromLibraryPath, toLibraryPath } from '#disk/safe-write/library-path';
 import { type BusyRetries, retryWhileBusy } from '#disk/safe-write/retry-while-busy';
 import { type LockedFile, moveWithoutReplacing, openWithWriteLock } from '@prism/fs-native';
 import type { ByteChange } from '@prism/media';
@@ -53,16 +54,22 @@ export type RecoveryOutcome =
       path: string;
     }
   | {
-      /** Another file took the name while the original was aside; the original is kept there. */
-      kind: 'left-aside';
+      /** Another file took the name while the original was aside, so the original is beside it. */
+      kind: 'original-beside';
       path: string;
-      /** Where the original is, by its full path. */
-      asideFile: string;
+      /** Where the original is now, as a library path. */
+      besidePath: string;
     }
   | {
       /** Another writer held the file throughout; its record is kept for the next recovery. */
       kind: 'busy';
       path: string;
+    }
+  | {
+      /** The disk refused a step; its record is kept for the next recovery. */
+      kind: 'failed';
+      path: string;
+      error: unknown;
     };
 
 /** Where an in-place change's bytes stand on disk now. */
@@ -151,6 +158,34 @@ async function recoverInPlaceEntry(
   }
 }
 
+/** Deletes the original of a swap that is done, unless it is gone already. */
+async function deleteOriginal(
+  root: string,
+  entry: Extract<JournalEntry, { kind: 'delete-original' }>,
+): Promise<RecoveryOutcome> {
+  await rm(fromLibraryPath(root, entry.asidePath), { force: true });
+  const { before, newFileId, path } = entry;
+  return { kind: 'swapped', newFileId, oldFileId: before.fileId, path };
+}
+
+/**
+ * Moves a swap's original out of the aside folder, to its own name, or beside it under a free one
+ * if another file has the name, where the library lists it.
+ */
+async function putOriginalBack(
+  root: string,
+  entry: Extract<JournalEntry, { kind: 'swap' }>,
+): Promise<RecoveryOutcome> {
+  const { path } = entry;
+  const file = fromLibraryPath(root, path);
+  const asideFile = fromLibraryPath(root, entry.asidePath);
+  const at = await putAtFreePath(file, (target) => moveWithoutReplacing(asideFile, target));
+  await rm(fromLibraryPath(root, entry.newPath), { force: true });
+  return at === file
+    ? { kind: 'undone', path }
+    : { besidePath: toLibraryPath(root, at), kind: 'original-beside', path };
+}
+
 /**
  * Finishes or undoes a swap, by which of its three files are on disk: the file's own name, the
  * new copy beside it, and the original in the aside folder.
@@ -158,58 +193,55 @@ async function recoverInPlaceEntry(
 async function recoverSwap(
   root: string,
   entry: Extract<JournalEntry, { kind: 'swap' }>,
+  journal: ApplyJournal,
 ): Promise<RecoveryOutcome> {
-  const { path, before, newFileId } = entry;
+  const { path, newFileId } = entry;
   const file = fromLibraryPath(root, path);
   const newFile = fromLibraryPath(root, entry.newPath);
-  const asideFile = fromLibraryPath(root, entry.asidePath);
   const [atName, atNewFile, atAside] = await Promise.all([
     readFileStateIfThere(file),
     readFileStateIfThere(newFile),
-    readFileStateIfThere(asideFile),
+    readFileStateIfThere(fromLibraryPath(root, entry.asidePath)),
   ]);
-  const swappedTo = (id: string): RecoveryOutcome => ({
-    kind: 'swapped',
-    newFileId: id,
-    oldFileId: before.fileId,
-    path,
-  });
+  const isNewCopyWaiting = newFileId !== null && atNewFile?.fileId === newFileId;
 
-  if (atAside === null) {
-    // The original never moved aside, or the swap was done and the original deleted.
-    if (newFileId !== null && atName?.fileId === newFileId) {
-      return swappedTo(newFileId);
-    }
-    await rm(newFile, { force: true });
-    return atName === null ? { kind: 'gone', path } : { kind: 'undone', path };
+  if (atAside !== null && atName === null && isNewCopyWaiting) {
+    // Stopped between the two moves, with the new copy written whole: it goes in.
+    await moveWithoutReplacing(newFile, file);
+    journal.recordSwapped(entry.id);
+    return deleteOriginal(root, { ...entry, kind: 'delete-original', newFileId });
   }
-  if (atName === null) {
-    // Stopped between the two moves: the new copy, if written whole, goes in; else the original goes back.
-    if (newFileId !== null && atNewFile?.fileId === newFileId) {
-      await moveWithoutReplacing(newFile, file);
-      await rm(asideFile);
-      return swappedTo(newFileId);
-    }
-    await moveWithoutReplacing(asideFile, file);
-    await rm(newFile, { force: true });
-    return { kind: 'undone', path };
+  if (newFileId !== null && atName?.fileId === newFileId) {
+    // The new copy is in: only the original is left to delete, if it isn't already.
+    journal.recordSwapped(entry.id);
+    return deleteOriginal(root, { ...entry, kind: 'delete-original', newFileId });
   }
-  if (newFileId !== null && atName.fileId === newFileId) {
-    await rm(asideFile);
-    return swappedTo(newFileId);
+  if (atAside !== null) {
+    return putOriginalBack(root, entry);
   }
+  // The original never moved aside.
   await rm(newFile, { force: true });
-  return { asideFile, kind: 'left-aside', path };
+  return atName === null ? { kind: 'gone', path } : { kind: 'undone', path };
+}
+
+/** What recovery works on: the library at `root`, what `journal` records, and how to retry. */
+interface Recovery {
+  root: string;
+  journal: ApplyJournal;
+  retries: BusyRetries;
 }
 
 /** Finishes or undoes one unfinished change. */
-function recoverEntry(root: string, entry: JournalEntry, retries: BusyRetries) {
+function settleEntry({ root, journal, retries }: Recovery, entry: JournalEntry) {
   switch (entry.kind) {
     case 'in-place': {
       return recoverInPlaceEntry(root, entry, retries);
     }
     case 'swap': {
-      return recoverSwap(root, entry);
+      return recoverSwap(root, entry, journal);
+    }
+    case 'delete-original': {
+      return deleteOriginal(root, entry);
     }
     default: {
       // Never reached: TypeScript stops the build here if a kind is added without its own case.
@@ -218,24 +250,27 @@ function recoverEntry(root: string, entry: JournalEntry, retries: BusyRetries) {
   }
 }
 
+/** Settles one unfinished change, or says why the disk refused. */
+async function recoverEntry(recovery: Recovery, entry: JournalEntry): Promise<RecoveryOutcome> {
+  try {
+    return await settleEntry(recovery, entry);
+  } catch (error) {
+    return { error, kind: 'failed', path: entry.path };
+  }
+}
+
 /**
  * Finishes or undoes every change a writer that is gone left in `journal`, in the library at
- * `root`, and deletes each record once its file is settled. A change still busy keeps its record
- * for next time. Resolves with what was done with each.
+ * `root`, and deletes each record once its file is settled. A change still busy, or that the disk
+ * refused, keeps its record for next time and doesn't hold up the others. Resolves with what was
+ * done with each.
  */
-export async function recoverUnfinishedWrites({
-  root,
-  journal,
-  retries,
-}: {
-  root: string;
-  journal: ApplyJournal;
-  retries: BusyRetries;
-}): Promise<RecoveryOutcome[]> {
+export async function recoverUnfinishedWrites(recovery: Recovery): Promise<RecoveryOutcome[]> {
+  const { journal } = recovery;
   const outcomes: RecoveryOutcome[] = [];
   for (const entry of journal.leftOver()) {
-    const outcome = await recoverEntry(root, entry, retries);
-    if (outcome.kind !== 'busy') {
+    const outcome = await recoverEntry(recovery, entry);
+    if (outcome.kind !== 'busy' && outcome.kind !== 'failed') {
       journal.remove(entry.id);
     }
     outcomes.push(outcome);
