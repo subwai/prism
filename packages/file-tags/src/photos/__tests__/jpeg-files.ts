@@ -1,4 +1,4 @@
-import type { ByteRange } from '#photo-rating';
+import type { ByteRange } from '#photos/photo-rating';
 import { expect } from 'vitest';
 
 // JPEG files built byte by byte, so each test shows the segments it is about.

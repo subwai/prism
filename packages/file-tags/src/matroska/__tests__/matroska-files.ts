@@ -1,5 +1,5 @@
-import { encodeElement, encodeId, encodeUnsigned, parseElements } from '#ebml';
-import { FRAMES } from './files.ts';
+import { encodeElement, encodeId, encodeUnsigned, parseElements } from '#matroska/ebml';
+import { FRAMES } from '../../__tests__/files.ts';
 
 // Matroska files built byte by byte for tests, around frames no write may change.
 

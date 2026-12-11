@@ -1,8 +1,15 @@
-import { type Box, encodeBox, encodeFreeBox, freeTypeAt, parseBoxes, readBoxes } from '#iso-bmff';
+import {
+  type Box,
+  encodeBox,
+  encodeFreeBox,
+  freeTypeAt,
+  parseBoxes,
+  readBoxes,
+} from '#quicktime/iso-bmff';
+import { encodeXtra, parseXtra, type XtraEntry } from '#quicktime/xtra-box';
 import { refuse, TagsError } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
 import { decodePacket, emptyPacket, encodePacket, encodePacketWithRoom } from '#xmp-packet';
-import { encodeXtra, parseXtra, type XtraEntry } from '#xtra-box';
 
 // The tags of MP4, MOV and M4V files, which are laid out as ISO-BMFF boxes; see `iso-bmff.ts`.
 //

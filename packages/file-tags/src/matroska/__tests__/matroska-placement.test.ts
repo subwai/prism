@@ -1,6 +1,6 @@
-import { encodeVoid, VOID_ID } from '#ebml';
 import { readFileTags, TagsError, writeFileTags } from '#index';
-import { bytesOf, changedBytes, fileOf } from './files.ts';
+import { encodeVoid, VOID_ID } from '#matroska/ebml';
+import { bytesOf, changedBytes, fileOf } from '../../__tests__/files.ts';
 import { CLUSTER, ID, INFO, keepsFrames, matroskaFile, tagsOf } from './matroska-files.ts';
 import { expect, test } from 'vitest';
 

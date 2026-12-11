@@ -9,7 +9,7 @@ import {
   readUnsigned,
   VOID_ID,
   voidHeader,
-} from '#ebml';
+} from '#matroska/ebml';
 import {
   childrenWith,
   MATROSKA_IDS as IDS,
@@ -17,7 +17,7 @@ import {
   readData,
   refuseChecksums,
   spaceOf,
-} from '#matroska-layout';
+} from '#matroska/matroska-layout';
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
 

@@ -1,4 +1,11 @@
-import { CRC32_ID, type Element, parseElements, readElement, readUnsigned, VOID_ID } from '#ebml';
+import {
+  CRC32_ID,
+  type Element,
+  parseElements,
+  readElement,
+  readUnsigned,
+  VOID_ID,
+} from '#matroska/ebml';
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
 

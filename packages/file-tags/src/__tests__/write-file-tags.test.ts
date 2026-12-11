@@ -1,5 +1,5 @@
 import { readFileTags, type SiteCounts, TagsError, writeFileTags } from '#index';
-import { parseBoxes } from '#iso-bmff';
+import { parseBoxes } from '#quicktime/iso-bmff';
 import { bytesOf, changedBytes, copyOfFixture } from './files.ts';
 import { stat } from 'node:fs/promises';
 import { expect, test } from 'vitest';

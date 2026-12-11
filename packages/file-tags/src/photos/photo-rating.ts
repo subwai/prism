@@ -1,4 +1,4 @@
-import { findJpegRatingPacket, type PacketInFile } from '#jpeg-xmp';
+import { findJpegRatingPacket, type PacketInFile } from '#photos/jpeg-xmp';
 import type { Stars } from '#stars';
 import { refuse, TagsError } from '#tags-error';
 import { WindowedFile } from '#windowed-file';

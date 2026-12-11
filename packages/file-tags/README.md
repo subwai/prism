@@ -135,28 +135,23 @@ How it keeps the photo safe:
 
 ## Layout
 
-One module per format, each a general mechanism that knows nothing of ratings, and a module per
-container on top of them:
+A folder per kind of file, holding the general mechanism that reads its format, which knows
+nothing of ratings, and the module on top that finds and edits its tags. What more than one kind
+shares stays at the top of `src/`.
 
-| Module              | What it is                                                                           |
-| ------------------- | ------------------------------------------------------------------------------------ |
-| `iso-bmff.ts`       | Reads and writes ISO-BMFF boxes.                                                     |
-| `ebml.ts`           | Reads and writes EBML elements and their variable-length numbers.                    |
-| `xmp-packet.ts`     | Reads and edits properties of an XMP packet as text, keeping its length.             |
-| `xtra-box.ts`       | Reads and writes the entries of Windows' Xtra box.                                   |
-| `site-counts.ts`    | Checks a site's counts, and turns them into each format's tags and back.             |
-| `windowed-file.ts`  | Reads a file 64 KB at a time, so headers next to each other cost one read.           |
-| `jpeg-segments.ts`  | Reads the list of a JPEG's segments before its image data.                           |
-| `tiff-ifd.ts`       | Reads which tags the first directory of TIFF data, such as EXIF, holds.              |
-| `jpeg-xmp.ts`       | Where a JPEG keeps the XMP packet that holds its rating.                             |
-| `photo-rating.ts`   | How a photo's rating is written in place.                                            |
-| `quicktime-tags.ts` | Where an MP4's tags are, and how an edit is written.                                 |
-| `matroska-*.ts`     | Where a Matroska file's tags are, where a new Tags goes, and how an edit is written. |
+| Folder           | What it holds                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `src/`           | The entry point, `index.ts`, and what the kinds share: XMP packets, site counts, stars, windowed reads, `TagsError`. |
+| `src/photos/`    | JPEG segments, EXIF's TIFF directories, where a JPEG keeps its XMP, and how a photo's rating is written in place.    |
+| `src/quicktime/` | ISO-BMFF boxes, Windows' Xtra box, and where an MP4, MOV or M4V keeps its tags and how an edit is written.           |
+| `src/matroska/`  | EBML elements, and where a WebM or MKV keeps its tags, where a new Tags goes, and how an edit is written.            |
+
+A new kind of file gets a folder of its own; a format two kinds share moves to the top.
 
 ## Tests
 
-Tests are in `src/__tests__`, with their fixture videos and a JPEG with EXIF and XMP in
-`src/__tests__/fixtures`. Most build the boxes, elements or segments of a file in the test itself,
+Tests are in a `__tests__` folder beside the code they test. The fixtures, two videos and a JPEG
+with EXIF and XMP, and the helpers that copy them into a test's folder, are in `src/__tests__`. Most build the boxes, elements or segments of a file in the test itself,
 so each layout is shown byte by byte. That ExifTool and the details reader read back a photo's
 rating as written is checked in `@prism/media`'s tests.
 

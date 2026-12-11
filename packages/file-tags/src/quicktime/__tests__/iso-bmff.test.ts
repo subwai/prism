@@ -1,7 +1,7 @@
-import { encodeBox, encodeFreeBox, parseBoxes, readBoxes } from '#iso-bmff';
+import { encodeBox, encodeFreeBox, parseBoxes, readBoxes } from '#quicktime/iso-bmff';
 import { TagsError } from '#tags-error';
 import { WindowedFile } from '#windowed-file';
-import { fileOf } from './files.ts';
+import { fileOf } from '../../__tests__/files.ts';
 import { open } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 
