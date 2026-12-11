@@ -19,9 +19,13 @@
     "test:ui": "vitest watch --ui"
   },
   "dependencies": {
+    "@prism/catalog": "workspace:*",
+    "@prism/library": "workspace:*",
+    "@prism/media": "workspace:*",
     "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*",
     "drizzle-orm": "catalog:",
+    "lru-cache": "catalog:",
     "valibot": "catalog:"
   },
   "devDependencies": {

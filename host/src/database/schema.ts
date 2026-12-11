@@ -33,6 +33,13 @@ export const hostIdentity = sqliteTable('host_identity', {
   libraryId: text('library_id'),
   /** Role this host serves (`read-only` in Phase 1; `primary` or `mirror` in later phases). */
   role: text('role').$type<HostRole>().notNull().default('read-only'),
+  /**
+   * Persistent disk volume serial or UUID recorded when a read-only host sets its library root,
+   * used for the "missing is not empty" guard without writing into the photo library folder.
+   */
+  libraryVolumeId: text('library_volume_id'),
+  /** Unsigned decimal file ID (inode or NTFS/ReFS file ID) of the configured library root folder. */
+  libraryRootFileId: text('library_root_file_id'),
 });
 
 /**

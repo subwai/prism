@@ -16,6 +16,7 @@ import {
   UpdateDeviceRoleRequestSchema,
 } from '#server/api-schemas';
 import type { HostRouteContext } from '#server/routes';
+import { readVolumeIdentity } from '@prism/library';
 import {
   HOST_API_VERSION,
   HostFolderBrowseRequestSchema,
@@ -223,6 +224,7 @@ export async function handleLibraryRootRoute(
     response.sendError(validation.status, validation.message);
     return;
   }
+  const volume = await readVolumeIdentity(validation.path);
   const current = context.getHostIdentity();
   const libraryId =
     current.libraryRootPath === validation.path && current.libraryId
@@ -230,9 +232,12 @@ export async function handleLibraryRootRoute(
       : randomUUID();
   updateHostLibraryRoot(context.db, {
     libraryId,
+    libraryRootFileId: volume.rootFileId,
     libraryRootPath: validation.path,
+    libraryVolumeId: volume.volumeId,
   });
   const updated = context.refreshHostIdentity();
+  await context.onLibraryRootConfigured(updated);
   context.onHostStateChanged();
   sendJson(response, 200, {
     libraryId: updated.libraryId,

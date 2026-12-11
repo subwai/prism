@@ -1,16 +1,27 @@
-import type { LoadedHostIdentity } from '#auth/identity';
-import { isPairingWindowOpen, type PairingState } from '#auth/pairing-window';
+import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identity';
+import {
+  isPairingWindowOpen,
+  openHostPairingWindow,
+  type PairingState,
+} from '#auth/pairing-window';
 import { DEFAULT_HOST_BIND } from '#config';
+import type { HostDatabase } from '#database/open';
 import {
   buildLocalHostname,
   buildServiceInstanceLabel,
   collectLocalNetworkAddresses,
   type MdnsServiceRecord,
 } from '#discovery/dns-packet';
-import type { HostAdvertiser } from '#discovery/mdns-advertiser';
-import type { HostPortMapper } from '#discovery/remote/port-mapper';
+import { type HostAdvertiser, MdnsAdvertiser } from '#discovery/mdns-advertiser';
+import { type HostPortMapper, RouterPortMapper } from '#discovery/remote/port-mapper';
+import type { HostEventBroadcaster } from '#library/event-broadcaster';
+import type { HostLibraryRuntime } from '#library/host-library';
+import { countActiveOwners } from '#repositories/paired-devices';
 import { authorizeHostRequest, handleHostRequest, type HostRouteContext } from '#server/routes';
+import type { VideoStillOptions } from '@prism/media';
 import { type DeviceRole, Http2SyncServer } from '@prism/sync';
+
+const DEFAULT_PRISM_VERSION = '0.20.3';
 
 export interface PrismHostOptions {
   /** Optional custom advertiser (for tests); ignored when `announce` is `false`. */
@@ -19,10 +30,18 @@ export interface PrismHostOptions {
   allowedBrowseRoots?: readonly string[];
   /** Whether to announce on the local network via mDNS. Defaults to `true`. */
   announce?: boolean;
-  /** Private SSD directory holding `host.db`. */
+  /** Minimum delay between `catalog-changed` NDJSON pushes (default 1000 ms). */
+  catalogChangeThrottleMs?: number;
+  /** Private SSD directory holding `host.db`, `library-catalog.db`, `thumbnails/`, and `snapshots/`. */
   dataDir: string;
+  /** Optional ffmpeg binary configuration for plain-Node video thumbnail extraction. */
+  ffmpeg?: VideoStillOptions;
+  /** Periodic heartbeat interval for `/api/v1/events` in ms (`0` disables; default 30 s). */
+  heartbeatIntervalMs?: number;
   /** Bind address for the HTTP/2 mTLS server. Defaults to `'::'` (falling back to `'0.0.0.0'`). */
   host?: string;
+  /** Force in-process catalog mode instead of spawning `catalog-thread.js` (useful in tests). */
+  inProcessCatalog?: boolean;
   name?: string;
   nowMs?: () => number;
   onSetupCode?: (info: { code: string; expiresAtMs: number; role: DeviceRole }) => void;
@@ -34,6 +53,8 @@ export interface PrismHostOptions {
   /** Whether to map a router port once an owner pairs. Defaults to `false` (CLI enables it). */
   remoteAccess?: boolean;
   setupWindowTtlMs?: number;
+  /** Interval between scheduled snapshot rebuilds in ms (`0` disables; default 15 min). */
+  snapshotIntervalMs?: number;
 }
 
 /** Formats a bound bind address and port as an `https://` origin string. */
@@ -103,5 +124,101 @@ export function buildHostServiceRecord(
     port,
     role: identity.role,
     spkiFingerprint: identity.spkiFingerprint,
+  };
+}
+
+/** Opens the one-time owner setup window on first boot when no owner device is paired yet. */
+export function openInitialSetupWindowIfNeeded(
+  db: HostDatabase,
+  pairingState: PairingState,
+  options: PrismHostOptions,
+  nowMs: () => number,
+): string | null {
+  if (countActiveOwners(db) > 0) {
+    return null;
+  }
+  const setupWindow = openHostPairingWindow(pairingState, {
+    nowMs: nowMs(),
+    role: 'owner',
+    ttlMs: options.setupWindowTtlMs,
+  });
+  options.onSetupCode?.({
+    code: setupWindow.formattedCode,
+    expiresAtMs: setupWindow.expiresAtMs,
+    role: setupWindow.role,
+  });
+  return setupWindow.formattedCode;
+}
+
+/** Creates the optional mDNS advertiser and router port mapper once the HTTP/2 server is bound. */
+export function createDiscoveryServices(params: {
+  identity: LoadedHostIdentity;
+  nowMs: () => number;
+  options: PrismHostOptions;
+  pairingState: PairingState;
+  port: number;
+}): { advertiser: HostAdvertiser | null; portMapper: HostPortMapper | null } {
+  const { identity, nowMs, options, pairingState, port } = params;
+  const advertiser =
+    options.announce === false
+      ? null
+      : (options.advertiser ??
+        new MdnsAdvertiser(buildHostServiceRecord(identity, port, pairingState, nowMs())));
+  const portMapper =
+    options.remoteAccess === true
+      ? (options.portMapper ?? new RouterPortMapper({ internalPort: port, nowMs }))
+      : null;
+  return { advertiser, portMapper };
+}
+
+/** Builds the `HostRouteContext` bound to live `PrismHost` callbacks and startup fallbacks. */
+export function createHostRouteContext(params: {
+  db: HostDatabase;
+  events: HostEventBroadcaster;
+  getHost: () => {
+    configureLibraryRuntime: (updated: LoadedHostIdentity) => Promise<void>;
+    identity: LoadedHostIdentity;
+    library: HostLibraryRuntime | null;
+    publicAddress: string | null;
+    recordDeviceSeen: (deviceId: string) => void;
+    refreshAfterStateChange: () => void;
+    setIdentity: (identity: LoadedHostIdentity) => void;
+  } | null;
+  getPortMapper: () => HostPortMapper | null;
+  initialIdentity: LoadedHostIdentity;
+  initialLibrary: HostLibraryRuntime | null;
+  nowMs: () => number;
+  options: PrismHostOptions;
+  pairingState: PairingState;
+}): HostRouteContext {
+  let fallbackIdentity = params.initialIdentity;
+  return {
+    allowedBrowseRoots: params.options.allowedBrowseRoots,
+    dataDir: params.options.dataDir,
+    db: params.db,
+    events: params.events,
+    ffmpeg: params.options.ffmpeg,
+    getHostIdentity: () => params.getHost()?.identity ?? fallbackIdentity,
+    getLibraryRuntime: () => params.getHost()?.library ?? params.initialLibrary,
+    getPublicAddress: () =>
+      params.getHost()?.publicAddress ?? params.getPortMapper()?.publicAddress ?? null,
+    nowMs: params.nowMs,
+    onHostStateChanged: () => {
+      params.getHost()?.refreshAfterStateChange();
+    },
+    onLibraryRootConfigured: async (updated) => {
+      await params.getHost()?.configureLibraryRuntime(updated);
+    },
+    pairingState: params.pairingState,
+    prismVersion: params.options.prismVersion ?? DEFAULT_PRISM_VERSION,
+    recordDeviceSeen: (deviceId) => {
+      params.getHost()?.recordDeviceSeen(deviceId);
+    },
+    refreshHostIdentity: () => {
+      const reloaded = loadOrCreateHostIdentity(params.db);
+      params.getHost()?.setIdentity(reloaded);
+      fallbackIdentity = reloaded;
+      return reloaded;
+    },
   };
 }

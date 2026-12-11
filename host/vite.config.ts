@@ -21,8 +21,12 @@ export default defineConfig({
   build: {
     emptyOutDir: true,
     lib: {
-      entry: path.join(import.meta.dirname, 'src/index.ts'),
-      fileName: () => 'index.js',
+      entry: {
+        // Standalone catalog worker thread (writer + reader, views disabled on Prism Host).
+        'catalog-thread': path.join(import.meta.dirname, 'src/catalog-thread.ts'),
+        index: path.join(import.meta.dirname, 'src/index.ts'),
+      },
+      fileName: (_format, entryName) => `${entryName}.js`,
       formats: ['es'],
     },
     outDir: path.resolve(import.meta.dirname, '../out/host'),

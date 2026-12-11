@@ -10,7 +10,9 @@ export interface HostIdentityRecord {
   certificatePem: string;
   hostId: string;
   libraryId: string | null;
+  libraryRootFileId: string | null;
   libraryRootPath: string | null;
+  libraryVolumeId: string | null;
   name: string;
   privateKeyPem: string;
   role: HostRole;
@@ -24,7 +26,9 @@ export function readHostIdentity(db: HostDatabase): HostIdentityRecord | null {
       certificatePem: hostIdentity.certificatePem,
       hostId: hostIdentity.hostId,
       libraryId: hostIdentity.libraryId,
+      libraryRootFileId: hostIdentity.libraryRootFileId,
       libraryRootPath: hostIdentity.libraryRootPath,
+      libraryVolumeId: hostIdentity.libraryVolumeId,
       name: hostIdentity.name,
       privateKeyPem: hostIdentity.privateKeyPem,
       role: hostIdentity.role,
@@ -44,7 +48,9 @@ export function insertHostIdentity(db: HostDatabase, record: HostIdentityRecord)
       hostId: record.hostId,
       id: SINGLETON_ID,
       libraryId: record.libraryId,
+      libraryRootFileId: record.libraryRootFileId,
       libraryRootPath: record.libraryRootPath,
+      libraryVolumeId: record.libraryVolumeId,
       name: record.name,
       privateKeyPem: record.privateKeyPem,
       role: record.role,
@@ -53,15 +59,36 @@ export function insertHostIdentity(db: HostDatabase, record: HostIdentityRecord)
     .run();
 }
 
-/** Updates the host's configured library folder path and library ID. */
+/** Updates the host's configured library folder path, library ID, and read-only volume identity. */
 export function updateHostLibraryRoot(
   db: HostDatabase,
-  options: { libraryId: string; libraryRootPath: string },
+  options: {
+    libraryId: string;
+    libraryRootFileId?: string | null;
+    libraryRootPath: string;
+    libraryVolumeId?: string | null;
+  },
 ): void {
   db.update(hostIdentity)
     .set({
       libraryId: options.libraryId,
+      libraryRootFileId: options.libraryRootFileId ?? null,
       libraryRootPath: options.libraryRootPath,
+      libraryVolumeId: options.libraryVolumeId ?? null,
+    })
+    .where(eq(hostIdentity.id, SINGLETON_ID))
+    .run();
+}
+
+/** Updates the recorded volume identity for the currently configured library root. */
+export function updateHostLibraryVolumeIdentity(
+  db: HostDatabase,
+  options: { libraryRootFileId: string; libraryVolumeId: string },
+): void {
+  db.update(hostIdentity)
+    .set({
+      libraryRootFileId: options.libraryRootFileId,
+      libraryVolumeId: options.libraryVolumeId,
     })
     .where(eq(hostIdentity.id, SINGLETON_ID))
     .run();

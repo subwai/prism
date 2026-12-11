@@ -494,6 +494,15 @@ importers:
 
   host:
     dependencies:
+      '@prism/catalog':
+        specifier: workspace:*
+        version: link:../packages/catalog
+      '@prism/library':
+        specifier: workspace:*
+        version: link:../packages/library
+      '@prism/media':
+        specifier: workspace:*
+        version: link:../packages/media
       '@prism/shared':
         specifier: workspace:*
         version: link:../packages/shared
@@ -503,6 +512,9 @@ importers:
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.5(valibot@1.5.0(@tsc-rs/typescript@0.8.0))(zod@4.6.7)
+      lru-cache:
+        specifier: 'catalog:'
+        version: 11.5.2
       valibot:
         specifier: 'catalog:'
         version: 1.5.0(@tsc-rs/typescript@0.8.0)

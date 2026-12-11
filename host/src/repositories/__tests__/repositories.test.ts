@@ -30,7 +30,9 @@ describe('host repositories', () => {
         certificatePem: 'CERT',
         hostId: 'host-1',
         libraryId: null,
+        libraryRootFileId: null,
         libraryRootPath: null,
+        libraryVolumeId: null,
         name: 'Home NAS',
         privateKeyPem: 'KEY',
         role: 'read-only',
@@ -41,18 +43,27 @@ describe('host repositories', () => {
         certificatePem: 'CERT',
         hostId: 'host-1',
         libraryId: null,
+        libraryRootFileId: null,
         libraryRootPath: null,
+        libraryVolumeId: null,
         name: 'Home NAS',
         privateKeyPem: 'KEY',
         role: 'read-only',
         spkiFingerprint: 'sha256:host1',
       });
 
-      updateHostLibraryRoot(db, { libraryId: 'lib-1', libraryRootPath: '/Photos' });
+      updateHostLibraryRoot(db, {
+        libraryId: 'lib-1',
+        libraryRootFileId: '42',
+        libraryRootPath: '/Photos',
+        libraryVolumeId: 'vol-uuid-1',
+      });
       updateHostName(db, 'Studio NAS');
       expect(readHostIdentity(db)).toMatchObject({
         libraryId: 'lib-1',
+        libraryRootFileId: '42',
         libraryRootPath: '/Photos',
+        libraryVolumeId: 'vol-uuid-1',
         name: 'Studio NAS',
       });
     } finally {
