@@ -1,3 +1,4 @@
+import { StartScreenHosts } from '#components/hosts/start-screen-hosts';
 import { requireLibrary, restoreLibrary } from '#data/session/current-library';
 import { openingURL } from '#data/views/last-view';
 import { Button, PrismMark, TitleBar } from '@prism/design-system';
@@ -16,7 +17,7 @@ export default function Welcome() {
   const open = useFetcher({ key: 'open-library' });
   const opening = open.state !== 'idle';
   return (
-    <main className="bg-window relative flex flex-1 flex-col items-center justify-center p-8">
+    <main className="bg-window relative flex flex-1 flex-col items-center justify-center overflow-auto p-8">
       <TitleBar />
       <PrismMark className="mb-6 w-40" />
       <span className="eyebrow">Your photos, where they are</span>
@@ -33,6 +34,7 @@ export default function Welcome() {
         </Button>
       </open.Form>
       <span className="text-label-tertiary mt-4 text-xs">No imports. No library to maintain.</span>
+      <StartScreenHosts />
     </main>
   );
 }

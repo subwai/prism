@@ -7,8 +7,10 @@ export interface EmptyView {
   depth: ViewDepth;
   /** Whether the view's folder is still being read. */
   isLoading: boolean;
-  /** Whether the share is offline, so no read can go on until it is back. */
+  /** Whether the share or host is offline, so no read can go on until it is back. */
   isOffline: boolean;
+  /** Whether the library is served by a Prism Host rather than a local/SMB folder. */
+  isHost?: boolean;
   /** Whether the catalog has read the whole folder, so what it lists is final. */
   isFolderRead: boolean;
   /** Whether the folder holds folders, according to the catalog. */
@@ -34,10 +36,15 @@ export function emptyViewMessage(view: EmptyView): EmptyViewMessage {
     return message('Looking around…', 'Photos will appear as they are found.');
   }
   if (view.isOffline && !view.isFolderRead) {
-    return message(
-      'Share offline',
-      'Prism has not read this folder yet. It will once the share is back.',
-    );
+    return view.isHost
+      ? message(
+          'Host offline',
+          'Prism has not synced this folder yet. It will once the host is back.',
+        )
+      : message(
+          'Share offline',
+          'Prism has not read this folder yet. It will once the share is back.',
+        );
   }
   if (view.isSearching) {
     return message('No matches', 'Try a different search.');

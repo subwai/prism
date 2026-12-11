@@ -88,16 +88,17 @@ function lastCheckStatus(check: FolderCheck | null, now: number): Omit<StatusDet
  */
 function foldersRow(
   { lastCheck, offline, walk }: Activity,
-  { jobs, now, paused }: { jobs: JobCounts; now: number; paused: boolean },
+  { isHost, jobs, now, paused }: { isHost: boolean; jobs: JobCounts; now: number; paused: boolean },
 ): StatusDetail {
   const label = 'Folders';
+  const offlineLabel = isHost ? 'Host offline' : 'Share offline';
   if (walk) {
     const how = walk.fullRead ? 'Reading all' : 'Checking';
     const counts = `${walk.looked.toLocaleString()} of ${walk.found.toLocaleString()}`;
-    // A walk waits while the share is offline, rather than failing, and while it is paused.
+    // A walk waits while the share or host is offline, rather than failing, and while it is paused.
     let state = how;
     if (offline) {
-      state = 'Share offline';
+      state = offlineLabel;
     } else if (paused) {
       state = PAUSED;
     }
@@ -110,7 +111,7 @@ function foldersRow(
   }
   const last = lastCheckStatus(lastCheck, now);
   if (offline) {
-    return { ...last, label, value: 'Share offline' };
+    return { ...last, label, value: offlineLabel };
   }
   if (jobs.running + jobs.waiting > 0) {
     return { ...jobsRow(label, jobs, paused), progress: last.progress };
@@ -207,6 +208,8 @@ function forgettingDetailsRow({ done, total }: ForgetProgress) {
 export interface RowContext {
   /** How long reading the remaining photos' details will take, if known. */
   detailsLeft: number | null;
+  /** Whether the active library is served by a Prism Host rather than a local/SMB folder. */
+  isHost?: boolean;
   /** The time, for saying how long ago the folders were checked. */
   now: number;
   /** Whether the user paused background work, as the main process says. */
@@ -216,7 +219,7 @@ export interface RowContext {
 /** The activity panel's rows: one per kind of work, always in the same order. */
 export function activityDetails(
   activity: Activity,
-  { detailsLeft, now, paused }: RowContext,
+  { detailsLeft, isHost = false, now, paused }: RowContext,
 ): StatusDetail[] {
   const { details, forgettingDetails, jobs, unsavedEntries, rebuildingTree, rebuildingViews } =
     activity;
@@ -225,7 +228,7 @@ export function activityDetails(
   // job of its own, so those decoding are taken out of the ones reading.
   const reading = Math.max(0, thumbnail.running - decode.running - decode.waiting);
   return [
-    foldersRow(activity, { jobs: jobs.folder, now, paused }),
+    foldersRow(activity, { isHost, jobs: jobs.folder, now, paused }),
     forgettingDetails
       ? forgettingDetailsRow(forgettingDetails)
       : photoDetailsRow({

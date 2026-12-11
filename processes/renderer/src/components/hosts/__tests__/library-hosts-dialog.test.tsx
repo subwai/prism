@@ -1,0 +1,165 @@
+import { fakeHosts } from '#components/__tests__/fake-hosts';
+import { renderInLibrary } from '#components/__tests__/render';
+import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
+import type { HostStatusInfo, PairedDeviceInfo, SavedHost } from '@prism/shared';
+import { describe, expect, test } from 'vitest';
+import { userEvent } from 'vitest/browser';
+
+const OWNER_HOST: SavedHost = {
+  addresses: { custom: 'home.example.com', local: '192.168.1.50', public: '203.0.113.20:8443' },
+  displayName: 'Windows NAS',
+  fingerprint: 'sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+  hostId: 'host-win',
+  lastConnectedMs: 1_700_000_000_000,
+  libraryId: 'lib-main',
+  libraryName: 'Family Archive',
+  pairedAtMs: 1_700_000_000_000,
+  port: 8443,
+  role: 'owner',
+};
+
+const HOST_STATUS: HostStatusInfo = {
+  capabilities: {
+    apiVersions: [1],
+    catalogEpoch: 'epoch-1',
+    catalogMigrations: [],
+    changeFormats: [1],
+    hostRole: 'read-only',
+    libraryId: 'lib-main',
+    noteFormats: [],
+    prismVersion: '0.12.0',
+    snapshotFormats: [1],
+  },
+  catalogEpoch: 'epoch-1',
+  diskSpace: { freeBytes: 2_400_000_000_000, totalBytes: 18_100_000_000_000 },
+  hostId: 'host-win',
+  latestChangeNumber: 420,
+  libraryId: 'lib-main',
+  libraryOnline: true,
+  name: 'Windows NAS',
+  pairedDeviceCount: 2,
+  pairingOpen: false,
+  publicAddress: '203.0.113.20:8443',
+  role: 'read-only',
+};
+
+const PAIRED_DEVICES: PairedDeviceInfo[] = [
+  {
+    deviceId: 'test-device',
+    lastSeenMs: Date.now() - 60_000,
+    name: 'Test Mac',
+    pairedAtMs: 1_700_000_000_000,
+    publicKeyFingerprint: 'sha256:11111111111111112222222222222222',
+    revokedAtMs: null,
+    role: 'owner',
+  },
+  {
+    deviceId: 'laptop-2',
+    lastSeenMs: Date.now() - 3_600_000,
+    name: 'Travel Laptop',
+    pairedAtMs: 1_700_000_100_000,
+    publicKeyFingerprint: 'sha256:33333333333333334444444444444444',
+    revokedAtMs: null,
+    role: 'member',
+  },
+];
+
+describe('LibraryHostsDialog', () => {
+  test('displays live host status, edits custom hostname, opens/closes pairing window, and manages paired devices', async () => {
+    const hosts = fakeHosts({
+      devices: { 'host-win': PAIRED_DEVICES },
+      saved: [OWNER_HOST],
+      statuses: { 'host-win': HOST_STATUS },
+    });
+
+    const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, {
+      hosts,
+    });
+
+    await expect.element(screen.getByRole('heading', { name: 'Library hosts' })).toBeVisible();
+    await expect.element(screen.getByText('2.4 TB free of 18.1 TB')).toBeVisible();
+    await expect
+      .element(screen.getByRole('region', { name: 'Host status' }).getByText('203.0.113.20:8443'))
+      .toBeVisible();
+    await expect.element(screen.getByText('This device')).toBeVisible();
+
+    // Update custom hostname and port.
+    const customInput = screen.getByLabelText('Custom hostname');
+    await userEvent.clear(customInput);
+    await userEvent.fill(customInput, 'photos.myrouter.net');
+    await screen.getByRole('button', { name: 'Save address' }).click();
+    expect(hosts.updateAddresses).toHaveBeenCalledWith({
+      customAddress: 'photos.myrouter.net',
+      hostId: 'host-win',
+      port: 8443,
+    });
+    await expect.element(screen.getByText('Address saved')).toBeVisible();
+
+    // Open a pairing window with viewer role, see one-time code, and close it.
+    await screen.getByLabelText('Role for new device').selectOptions('viewer');
+    await screen.getByRole('button', { name: 'Create pairing code' }).click();
+    expect(hosts.openPairingWindow).toHaveBeenCalledWith({ hostId: 'host-win', role: 'viewer' });
+    await expect.element(screen.getByTestId('pairing-window-code')).toHaveTextContent('K7M9-P4X2');
+    await expect.element(screen.getByText(/Grants role: Viewer/u)).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Close window' }).click();
+    expect(hosts.closePairingWindow).toHaveBeenCalledWith('host-win');
+
+    // Rename Travel Laptop.
+    await screen.getByRole('button', { name: 'Rename' }).nth(1).click();
+    const renameInput = screen.getByLabelText('New name for Travel Laptop');
+    await userEvent.clear(renameInput);
+    await userEvent.fill(renameInput, 'MacBook Air');
+    await screen.getByRole('button', { name: 'Save' }).click();
+    expect(hosts.renameDevice).toHaveBeenCalledWith({
+      deviceId: 'laptop-2',
+      hostId: 'host-win',
+      name: 'MacBook Air',
+    });
+    await expect.element(screen.getByText('MacBook Air')).toBeVisible();
+
+    // Change MacBook Air's role to viewer.
+    await screen.getByLabelText('Role for MacBook Air').selectOptions('viewer');
+    expect(hosts.updateDeviceRole).toHaveBeenCalledWith({
+      deviceId: 'laptop-2',
+      hostId: 'host-win',
+      role: 'viewer',
+    });
+
+    // Attempting to demote the last owner surfaces clear protection error.
+    await screen.getByLabelText('Role for Test Mac').selectOptions('member');
+    await expect
+      .element(screen.getByRole('alert').getByText(/At least one owner must remain/u))
+      .toBeVisible();
+
+    // Revoke MacBook Air with inline confirmation.
+    await screen.getByRole('button', { name: 'Revoke' }).nth(1).click();
+    await screen.getByRole('button', { name: 'Confirm revoke' }).click();
+    expect(hosts.revokeDevice).toHaveBeenCalledWith({
+      deviceId: 'laptop-2',
+      hostId: 'host-win',
+    });
+    await expect.element(screen.getByText('Revoked')).toBeVisible();
+  });
+
+  test('hides owner-only controls for viewer role and lets user forget host', async () => {
+    const hosts = fakeHosts({
+      devices: { 'host-win': PAIRED_DEVICES },
+      saved: [{ ...OWNER_HOST, role: 'viewer' }],
+      statuses: { 'host-win': HOST_STATUS },
+    });
+
+    const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, {
+      hosts,
+    });
+
+    await expect.element(screen.getByText('2.4 TB free of 18.1 TB')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create pairing code' }).query()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Rename' }).query()).toBeNull();
+
+    await screen.getByRole('button', { name: 'Forget host' }).click();
+    await screen.getByRole('button', { name: 'Confirm forget' }).click();
+    expect(hosts.removeSavedHost).toHaveBeenCalledWith('host-win');
+    await expect.element(screen.getByText('No Prism Hosts paired yet')).toBeVisible();
+  });
+});

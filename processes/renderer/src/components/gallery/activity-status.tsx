@@ -1,6 +1,8 @@
 import { activityDetails, IDLE_ROWS } from '#data/activity/activity-rows';
 import { useActivity, useMinuteClock } from '#data/activity/activity-store';
 import { pauseBackgroundWork, useBackgroundWorkPaused } from '#data/activity/background-work-store';
+import { isHostLibrary } from '#data/hosts/host-media-urls';
+import { useLibrary } from '#hooks/use-library';
 import { Button, StatusIndicator } from '@prism/design-system';
 import { Pause, Play } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -11,23 +13,29 @@ import type { ReactNode } from 'react';
  */
 function titleOf({
   checked,
+  isHost,
   offline,
   paused,
   working,
 }: {
   checked: boolean;
+  isHost: boolean;
   offline: boolean;
   paused: boolean;
   working: boolean;
 }) {
+  const offlineSubject = isHost ? 'host' : 'share';
+  const offlineHeading = isHost ? 'Host offline' : 'Share offline';
   if (paused) {
-    return offline ? 'Background work paused · share offline' : 'Background work paused';
+    return offline
+      ? `Background work paused · ${offlineSubject} offline`
+      : 'Background work paused';
   }
   if (offline) {
-    return 'Share offline · showing the catalog';
+    return `${offlineHeading} · showing the catalog`;
   }
   if (working) {
-    return 'Working in the background';
+    return isHost ? 'Host working in the background' : 'Working in the background';
   }
   return checked ? 'Nothing running · catalog up to date' : 'Nothing running';
 }
@@ -48,17 +56,23 @@ function PauseButton({ paused }: { paused: boolean }) {
 /**
  * The status bar's indicator, busy while the view is, as `busy` says, or while the folder's
  * worker is busy with anything else, which hovering it lists. Only it reads what the worker is
- * busy with, so the gallery does not render again each time that changes. While the share is
- * offline, the work waits for it rather than running, so it does not spin for it. While the user
+ * busy with, so the gallery does not render again each time that changes. While the share or host
+ * is offline, the work waits for it rather than running, so it does not spin for it. While the user
  * has paused background work, it shows a pause sign instead. Its popover has a button to pause
  * or resume, and stays open while the pointer is over it.
  */
 export function ActivityStatus({ busy, children }: { busy: boolean; children: ReactNode }) {
+  const isHost = isHostLibrary(useLibrary().root);
   const reported = useActivity();
   const now = useMinuteClock();
   const paused = useBackgroundWorkPaused();
   const items = reported
-    ? activityDetails(reported.activity, { detailsLeft: reported.detailsLeft, now, paused })
+    ? activityDetails(reported.activity, {
+        detailsLeft: reported.detailsLeft,
+        isHost,
+        now,
+        paused,
+      })
     : IDLE_ROWS;
   const offline = reported?.activity.offline ?? false;
   const checked = reported?.activity.lastCheck?.complete ?? false;
@@ -70,7 +84,7 @@ export function ActivityStatus({ busy, children }: { busy: boolean; children: Re
       details={{
         action: <PauseButton paused={paused} />,
         items,
-        title: titleOf({ checked, offline, paused, working }),
+        title: titleOf({ checked, isHost, offline, paused, working }),
       }}
     >
       {children}

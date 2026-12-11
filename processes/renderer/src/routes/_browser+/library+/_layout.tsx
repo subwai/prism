@@ -5,7 +5,12 @@ import { QueryValue } from '#components/query-value';
 import { TrashToast } from '#components/trash/trash-toast';
 import { VIEW_MODES } from '#data/entries';
 import { isSessionIntent, sessionAction } from '#data/session/actions';
-import { loadLibrary, openLibrary, requireLibrary } from '#data/session/current-library';
+import {
+  loadLibrary,
+  openHostLibrary,
+  openLibrary,
+  requireLibrary,
+} from '#data/session/current-library';
 import { trailIn } from '#data/tree/trails';
 import { folderURL } from '#data/urls';
 import { openingURL } from '#data/views/last-view';
@@ -13,7 +18,7 @@ import { useFolderChanges } from '#hooks/use-folder-changes';
 import { LibraryContext, useKnownFolders } from '#hooks/use-library';
 import type { Route } from '#types/routes/_browser+/library+/+types/_layout';
 import { Button, EmptyState } from '@prism/design-system';
-import { isEntryKind } from '@prism/shared';
+import { errorMessage, isEntryKind } from '@prism/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
   Link,
@@ -90,6 +95,21 @@ async function chooseLibrary() {
   }
 }
 
+/** Opens a library served by a paired Prism Host, and goes to where it was last left. */
+async function chooseHostLibrary(form: FormData) {
+  const hostId = String(form.get('hostId') ?? '').trim();
+  const libraryId = String(form.get('libraryId') ?? '').trim();
+  if (!hostId || !libraryId) {
+    return { error: 'Could not open that host library.' };
+  }
+  try {
+    await openHostLibrary(hostId, libraryId);
+    return redirect(await openingURL(requireLibrary()));
+  } catch (error) {
+    return { error: errorMessage(error) || 'Could not open that host library. Please try again.' };
+  }
+}
+
 export async function clientAction({ request }: Route.ClientActionArgs) {
   const form = await request.formData();
   const intent = form.get('intent');
@@ -97,6 +117,9 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
     return sessionAction(requireLibrary(), form);
   }
   switch (intent) {
+    case 'open-host': {
+      return chooseHostLibrary(form);
+    }
     case 'rename': {
       return renameEntry(form);
     }

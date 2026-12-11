@@ -39,10 +39,13 @@ export function zoomToFit(
 export function PhotoZoom({
   ref,
   onFitChange,
+  onZoomIn,
   children,
 }: {
   ref: Ref<ReactZoomPanPinchContentRef>;
   onFitChange: (fit: boolean) => void;
+  /** Called as soon as the user zooms past fit-to-screen, so host photos upgrade to full originals. */
+  onZoomIn?: () => void;
   children: ReactNode;
 }) {
   return (
@@ -56,6 +59,11 @@ export function PhotoZoom({
       trackPadPanning={{ disabled: false }}
       // The viewer toggles between fit and actual size itself.
       doubleClick={{ disabled: true }}
+      onZoom={({ state }) => {
+        if (state.scale > 1) {
+          onZoomIn?.();
+        }
+      }}
       onZoomStop={({ instance, state }) => {
         // A zoom the viewer starts says it stopped on a timer, which on a busy machine can come
         // before its first frame, while the photo still looks fitted. The viewer has already

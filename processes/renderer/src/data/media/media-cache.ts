@@ -1,3 +1,4 @@
+import { hostPreviewURL } from '#data/hosts/host-media-urls';
 import { decodeImage } from '#data/media/decode-image';
 import { RequestQueue } from '#data/media/request-queue';
 import { captureOpeningStillImage, captureStillImage } from '#data/media/video-still-images';
@@ -15,6 +16,10 @@ const MAX_KEPT_RESULTS = 10_000;
 
 function originalKey(entryId: string) {
   return ['original', entryId] as const;
+}
+
+function previewKey(entryId: string) {
+  return ['preview', entryId] as const;
 }
 
 /** Thumbnails and originals: what the session has read of each photo's and video's contents. */
@@ -195,16 +200,42 @@ export class MediaCache {
   }
 
   /**
-   * Once the share is back online, reads again the originals that could not be read while it was
-   * gone: those on screen at once, the rest when next shown. Only originals still cached are
-   * touched, once per reconnect, so this costs at most what the cache holds.
+   * Screen-sized (~2560 px) preview URL for a photo served by a Prism Host, `null` if it cannot
+   * be decoded. Settles once the preview has decoded so stepping through photos away from home is
+   * fast and upgrading to the full original on zoom never flashes blank.
+   */
+  previewQuery(sessionId: string, entry: PhotoEntry) {
+    return queryOptions({
+      queryFn: ({ signal }) =>
+        this.originals.run(
+          entry.id,
+          async () => {
+            try {
+              const revision = this.revisions.get(entry.id) ?? 0;
+              const url = hostPreviewURL(sessionId, entry.id, revision);
+              await decodeImage(url);
+              return url;
+            } catch {
+              return null;
+            }
+          },
+          signal,
+        ),
+      queryKey: previewKey(entry.id),
+    });
+  }
+
+  /**
+   * Once the share or host is back online, reads again the originals and previews that could not
+   * be read while it was gone: those on screen at once, the rest when next shown. Only entries
+   * still cached are touched, once per reconnect, so this costs at most what the cache holds.
    */
   followShareOffline(isOffline: boolean) {
     if (this.wasShareOffline && !isOffline) {
       this.queries
         .invalidateQueries({
-          predicate: ({ state }) => state.data === null,
-          queryKey: ['original'],
+          predicate: ({ queryKey, state }) =>
+            (queryKey[0] === 'original' || queryKey[0] === 'preview') && state.data === null,
         })
         .catch(() => null);
     }
@@ -245,7 +276,9 @@ export class MediaCache {
     }
     const ids = new Set(entryIds);
     this.queries
-      .invalidateQueries({ predicate: ({ queryKey }) => isQueryAbout(queryKey, ['original'], ids) })
+      .invalidateQueries({
+        predicate: ({ queryKey }) => isQueryAbout(queryKey, ['original', 'preview'], ids),
+      })
       .catch(() => null);
   }
 

@@ -1,3 +1,4 @@
+import { isHostLibrary, shouldUseHostPreview } from '#data/hosts/host-media-urls';
 import { decodeImage } from '#data/media/decode-image';
 import type { LibrarySession } from '#data/session/library-session';
 import { cachedThumbnailURL, type FolderCover, type PhotoEntry } from '@prism/shared';
@@ -59,8 +60,13 @@ function withinBudget(work: Promise<unknown>) {
 export async function preloadPages(library: LibrarySession, pages: PhotoEntry[]) {
   // Marked as on screen until they arrive. By then the pages on screen have marked them too.
   const releases = pages.map((page) => library.markEntryOnScreen(page.id));
+  const isHost = isHostLibrary(library.root);
   const loads = Promise.allSettled(
-    pages.map((page) => library.queries.fetchQuery(library.originalQuery(page))),
+    pages.map((page) =>
+      shouldUseHostPreview({ entryKind: page.kind, isHost, wantsOriginal: false })
+        ? library.queries.fetchQuery(library.media.previewQuery(library.root.session, page))
+        : library.queries.fetchQuery(library.originalQuery(page)),
+    ),
   ).finally(() => {
     for (const release of releases) {
       release();

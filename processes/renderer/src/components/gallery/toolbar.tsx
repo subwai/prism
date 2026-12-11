@@ -3,12 +3,15 @@ import { useGalleryNavigation } from '#components/gallery/use-gallery-navigation
 import { TrashButton } from '#components/trash/trash-button';
 import type { ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
+import { isReadOnlyLibrary, readOnlyReason } from '#data/hosts/host-media-urls';
 import { SITE_COUNT_LABELS } from '#data/site-counts';
 import type { FolderTrail } from '#data/tree/trails';
 import type { GalleryView } from '#data/views/gallery-view';
+import { useLibrary } from '#hooks/use-library';
 import { useViewParams } from '#hooks/use-view-params';
 import { useShortcut } from '#keyboard/shortcuts';
 import {
+  Badge,
   Breadcrumbs,
   IconButton,
   SegmentedControl,
@@ -60,6 +63,8 @@ export function Toolbar({
   /** Missing while the view loads, which leaves nothing to refresh yet. */
   onRefresh?: () => void;
 }) {
+  const library = useLibrary();
+  const readOnly = isReadOnlyLibrary(library.root);
   const shortcut = useShortcut();
   const navigation = useGalleryNavigation(mode, trail);
   const view = useViewParams();
@@ -101,6 +106,11 @@ export function Toolbar({
           }
         }}
       />
+      {readOnly && (
+        <span title={readOnlyReason(library.root)} className="shrink-0">
+          <Badge>Read-only</Badge>
+        </span>
+      )}
       <ToolbarGroup>
         <Select
           label="Sort by"
