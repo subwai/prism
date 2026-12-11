@@ -1,0 +1,76 @@
+#!/bin/sh
+# Looks after the Prism Host that runs as this user's launchd agent:
+#   prism-host setup-code       shows the one-time code that the Prism desktop app asks for
+#   prism-host reset-ownership  revokes every owner device, for when all of them are lost
+#   sudo prism-host uninstall   removes Prism Host, keeping its data; the library is untouched
+set -eu
+
+INSTALL_FOLDER="/Library/Application Support/Prism Host"
+LABEL=com.subwai.prism.host
+NODE="$INSTALL_FOLDER/runtime/node"
+# Written by the host while it waits for an owner.
+CODE_FILE="$HOME/Library/Application Support/Prism Host/setup-code.json"
+
+# Prints the setup code if the host has written one that still works.
+print_setup_code() {
+  [ -f "$CODE_FILE" ] && "$NODE" --input-type=module --eval '
+    import { readFileSync } from "node:fs";
+    const setup = JSON.parse(readFileSync(process.argv[1], "utf8"));
+    if (Date.parse(setup.expiresAt) <= Date.now()) process.exit(1);
+    const until = new Date(setup.expiresAt).toLocaleTimeString();
+    console.log(`To set up "${setup.hostName}", choose it in Prism and enter: ${setup.code}`);
+    console.log(`The code works until ${until}.`);
+  ' "$CODE_FILE"
+}
+
+# Waits up to $1 seconds for a setup code, and prints it.
+wait_for_setup_code() {
+  seconds=0
+  while [ "$seconds" -lt "$1" ]; do
+    print_setup_code && return 0
+    sleep 1
+    seconds=$((seconds + 1))
+  done
+  return 1
+}
+
+show_setup_code() {
+  # A just-started host may still be starting.
+  wait_for_setup_code 5 && return 0
+  # A code works for a few minutes. A host with no owner shows a new one each time it starts.
+  launchctl kickstart -k "gui/$(id -u)/$LABEL"
+  wait_for_setup_code 30 && return 0
+  echo "This host already has an owner. To add a device, open Library hosts in Prism on an"
+  echo "owner's device. If every owner device is lost, run: prism-host reset-ownership"
+  return 1
+}
+
+reset_ownership() {
+  launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+  "$NODE" "$INSTALL_FOLDER/app/index.js" --reset-ownership
+  launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/$LABEL.plist"
+  show_setup_code
+}
+
+uninstall() {
+  if [ "$(id -u)" -ne 0 ] || [ -z "${SUDO_USER:-}" ]; then
+    echo "Run it as: sudo prism-host uninstall"
+    exit 1
+  fi
+  home=$(dscl . -read "/Users/$SUDO_USER" NFSHomeDirectory | awk '{ print $2 }')
+  launchctl bootout "gui/$(id -u "$SUDO_USER")/$LABEL" 2>/dev/null || true
+  rm -f "$home/Library/LaunchAgents/$LABEL.plist" /usr/local/bin/prism-host
+  rm -rf "$INSTALL_FOLDER"
+  pkgutil --forget "$LABEL" >/dev/null
+  echo "Removed Prism Host. Its data stays in $home/Library/Application Support/Prism Host."
+}
+
+case "${1:-}" in
+  setup-code) show_setup_code ;;
+  reset-ownership) reset_ownership ;;
+  uninstall) uninstall ;;
+  *)
+    sed -n '2,5p' "$0" | sed 's/^# //'
+    exit 1
+    ;;
+esac

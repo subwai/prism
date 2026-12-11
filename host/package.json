@@ -2,6 +2,7 @@
   "name": "@prism/host",
   "version": "0.0.0",
   "private": true,
+  "files": [],
   "type": "module",
   "imports": {
     "#*": [
@@ -14,28 +15,37 @@
     "build": "vite build",
     "check": "tsc",
     "db:generate": "drizzle-kit generate",
+    "dist:mac": "node packaging/macos/build-installer.ts",
+    "dist:windows": "node packaging/windows/build-installer.ts",
+    "docker:build": "docker buildx build --file packaging/docker/Dockerfile ..",
     "lint": "oxlint",
+    "stage": "node packaging/stage-host.ts",
     "test": "vitest run",
     "test:ui": "vitest watch --ui"
   },
   "dependencies": {
+    "@prism/fs-native": "workspace:*",
+    "@prism/trash": "workspace:*",
+    "@prism/windows-imaging": "workspace:*",
+    "exiftool-vendored": "catalog:",
+    "sharp": "catalog:"
+  },
+  "devDependencies": {
     "@prism/catalog": "workspace:*",
     "@prism/library": "workspace:*",
     "@prism/media": "workspace:*",
     "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*",
-    "drizzle-orm": "catalog:",
-    "lru-cache": "catalog:",
-    "valibot": "catalog:"
-  },
-  "devDependencies": {
     "@prism/typescript-configs": "workspace:*",
     "@prism/vitest-config": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/ui": "catalog:",
     "drizzle-kit": "catalog:",
+    "drizzle-orm": "catalog:",
+    "lru-cache": "catalog:",
     "oxlint": "catalog:",
     "typescript": "catalog:",
+    "valibot": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
   }

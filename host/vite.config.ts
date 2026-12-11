@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
 import { defineConfig } from 'vite';
@@ -16,6 +17,11 @@ const NODE_BUILTINS = new Set([
   ...builtinModules,
   ...builtinModules.map((moduleName) => `node:${moduleName}`),
 ]);
+
+// The root package's version, which the host reports as its own: see `src/version.ts`.
+const rootPackage = JSON.parse(
+  readFileSync(path.resolve(import.meta.dirname, '../package.json'), 'utf8'),
+) as { version: string };
 
 export default defineConfig({
   build: {
@@ -42,6 +48,7 @@ export default defineConfig({
     ssr: true,
     target: 'node24',
   },
+  define: { PRISM_VERSION: JSON.stringify(rootPackage.version) },
   root: import.meta.dirname,
   // Bundles every dependency, except the externals above, so the host runs from `out/host`.
   ssr: { noExternal: true },

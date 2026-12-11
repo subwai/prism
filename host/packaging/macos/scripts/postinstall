@@ -1,0 +1,25 @@
+#!/bin/sh
+# Runs as root once the Mac installer has copied Prism Host into place: starts it as a launchd
+# agent for the user who is signed in, and puts the `prism-host` command on the path.
+set -eu
+
+INSTALL_FOLDER="/Library/Application Support/Prism Host"
+LABEL=com.subwai.prism.host
+
+mkdir -p /usr/local/bin
+ln -sf "$INSTALL_FOLDER/bin/prism-host" /usr/local/bin/prism-host
+
+user=$(stat -f %Su /dev/console)
+if [ "$user" = root ] || [ "$user" = loginwindow ]; then
+  echo "No one is signed in, so Prism Host isn't started. Sign in and install it again."
+  exit 0
+fi
+uid=$(id -u "$user")
+home=$(dscl . -read "/Users/$user" NFSHomeDirectory | awk '{ print $2 }')
+
+agents="$home/Library/LaunchAgents"
+sudo -u "$user" mkdir -p "$agents" "$home/Library/Logs"
+sudo -u "$user" cp "$INSTALL_FOLDER/$LABEL.plist" "$agents/$LABEL.plist"
+# An update replaces the running host.
+launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
+launchctl bootstrap "gui/$uid" "$agents/$LABEL.plist"

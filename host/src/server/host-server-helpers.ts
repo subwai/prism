@@ -18,10 +18,9 @@ import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { countActiveOwners } from '#repositories/paired-devices';
 import { authorizeHostRequest, handleHostRequest, type HostRouteContext } from '#server/routes';
+import { HOST_PRISM_VERSION } from '#version';
 import type { VideoStillOptions } from '@prism/media';
 import { type DeviceRole, Http2SyncServer } from '@prism/sync';
-
-const DEFAULT_PRISM_VERSION = '0.20.3';
 
 export interface PrismHostOptions {
   /** Optional custom advertiser (for tests); ignored when `announce` is `false`. */
@@ -210,7 +209,7 @@ export function createHostRouteContext(params: {
       await params.getHost()?.configureLibraryRuntime(updated);
     },
     pairingState: params.pairingState,
-    prismVersion: params.options.prismVersion ?? DEFAULT_PRISM_VERSION,
+    prismVersion: params.options.prismVersion ?? HOST_PRISM_VERSION,
     recordDeviceSeen: (deviceId) => {
       params.getHost()?.recordDeviceSeen(deviceId);
     },

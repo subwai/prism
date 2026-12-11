@@ -6,27 +6,36 @@ export const DEFAULT_HOST_PORT = 8443;
 /** Default dual-stack bind address for Prism Host (accepts both IPv6 and IPv4 where supported). */
 export const DEFAULT_HOST_BIND = '::';
 
+/**
+ * What the Prism Host program does when started:
+ * - `serve` runs the host until it is stopped;
+ * - `print-version` prints the Prism version the host was built from, then exits;
+ * - `reset-ownership` revokes every owner device, then exits. The next start has no owner, so it
+ *   shows a new setup code. The installers' reset helpers run it while the host is stopped.
+ */
+type HostCommand = 'print-version' | 'reset-ownership' | 'serve';
+
 /** Resolved runtime configuration for the Prism Host CLI process. */
 export interface HostCliConfig {
   allowedBrowseRoots?: string[];
   announce: boolean;
+  command: HostCommand;
   dataDir: string;
   host: string;
   name?: string;
   port: number;
   remoteAccess: boolean;
-  resetOwnership: boolean;
 }
 
 interface MutableHostConfig {
   announce: boolean;
   browseRoots: string[];
+  command: HostCommand;
   dataDir: string;
   host: string;
   name?: string;
   port: number;
   remoteAccess: boolean;
-  resetOwnership: boolean;
 }
 
 /** Returns the default SSD data directory for Prism Host on the current operating system. */
@@ -104,7 +113,11 @@ function applyCliArg(config: MutableHostConfig, argv: readonly string[], index: 
       return 0;
     }
     case '--reset-ownership': {
-      config.resetOwnership = true;
+      config.command = 'reset-ownership';
+      return 0;
+    }
+    case '--version': {
+      config.command = 'print-version';
       return 0;
     }
     default: {
@@ -128,12 +141,12 @@ export function loadHostConfig(
           .map((entry) => entry.trim())
           .filter((entry) => entry.length > 0)
       : [],
+    command: 'serve',
     dataDir: env.PRISM_HOST_DATA_DIR?.trim() || defaultHostDataDir(env),
     host: env.PRISM_HOST_BIND?.trim() || DEFAULT_HOST_BIND,
     name: env.PRISM_HOST_NAME?.trim() || undefined,
     port: env.PRISM_HOST_PORT ? parsePort(env.PRISM_HOST_PORT) : DEFAULT_HOST_PORT,
     remoteAccess: parseBooleanFlag(env.PRISM_HOST_REMOTE_ACCESS, true),
-    resetOwnership: parseBooleanFlag(env.PRISM_HOST_RESET_OWNERSHIP, false),
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -143,11 +156,11 @@ export function loadHostConfig(
   return {
     allowedBrowseRoots: config.browseRoots.length > 0 ? config.browseRoots : undefined,
     announce: config.announce,
+    command: config.command,
     dataDir: path.resolve(config.dataDir),
     host: config.host,
     name: config.name,
     port: config.port,
     remoteAccess: config.remoteAccess,
-    resetOwnership: config.resetOwnership,
   };
 }

@@ -24,7 +24,11 @@ HTTP/2 + mTLS API.
 ## Concepts
 
 - **One-time setup code and owner role:** When a new host starts with no owner yet, it opens a
-  single-use pairing window and prints a short setup code. The first device to complete PAKE
+  single-use pairing window and prints a short setup code. While that window is open it also
+  writes the code to `setup-code.json` in its data folder, for the installers' helpers to show:
+  the Windows installer's last page and Start menu, and `prism-host setup-code` on a Mac. Docker
+  hosts show it in the container's log. A code lasts five minutes, so the helpers restart the host
+  for a new one. The first device to complete PAKE
   pairing becomes an _owner_—the only role allowed to pick the library folder, open new pairing
   windows, and rename, change roles of, or revoke other devices—and the setup code stops working
   immediately.
@@ -32,7 +36,8 @@ HTTP/2 + mTLS API.
   An _owner_ manages the host and its devices, a _member_ can browse and (in later phases) edit or
   upload photos, and a _viewer_ has read-only access. Revoking or demoting the last active owner
   over the network is blocked so a host cannot be locked out by accident; recovering from losing
-  every owner device requires a local ownership reset on the host itself.
+  every owner device requires a local ownership reset on the host itself: with the host stopped,
+  `index.js --reset-ownership` revokes every owner, and the next start shows a new setup code.
 - **Host private SSD database (`host.db`):** A small SQLite database in WAL (write-ahead log) mode
   kept in the host's own data directory rather than inside the photo library folder. It holds the
   host's TLS identity key, configured library root, and paired devices so none of that is ever
@@ -78,6 +83,16 @@ HTTP/2 + mTLS API.
   and listen on `/api/v1/events` for live NDJSON pushes (throttled to at most once per second for
   catalog changes).
 
+- **Packaged host:** every package runs the same staged folder with plain Node: the built
+  `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the
+  native addons), and the license. `pnpm deploy` copies those packages from the lockfile, for the
+  system it runs on, so each installer is built on its own system. The Windows installer runs it
+  as a service under the LocalService account, keeping data in `%ProgramData%\Prism Host`, which
+  only that account and administrators can open. The Mac installer runs it as a launchd agent for
+  the user who installed it, so it runs while they are signed in, and keeps data in
+  `~/Library/Application Support/Prism Host`. The Docker image keeps data in `/data` and reads the
+  library from `/library`. Installers and images are unsigned, as Prism's test builds are.
+
 ## Rules
 
 - **Plain Node only:** never import `electron`, `@prism/main`, or `@prism/renderer`. The build
@@ -92,6 +107,11 @@ HTTP/2 + mTLS API.
   addresses, never trust unpinned certificates outside an open pairing window, never open an outside
   router port before at least one owner is paired, and enforce owner permissions and last-owner
   protection on device management.
+- **Dependencies:** `dependencies` lists exactly what the built host loads at run time, the
+  packages the build leaves out, since the packaging ships those and nothing else. Everything
+  the build bundles is a dev dependency.
+- **Bundled programs:** a program an installer bundles is downloaded from its own project's
+  releases and pinned by SHA-256, never fetched by a moving name such as `latest`.
 - **Tests:** every folder keeps unit tests in a sibling `__tests__/` directory, using temp
   directories, `announce: false`, and `remoteAccess: false` by default (or injected mock UDP/HTTP
   transports) so tests never touch user libraries, multicast sockets, or real routers.

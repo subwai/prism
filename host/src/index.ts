@@ -1,5 +1,8 @@
-import { loadHostConfig } from '#config';
+import { revokeAllOwners } from '#auth/devices';
+import { type HostCliConfig, loadHostConfig } from '#config';
+import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
 import { type PrismHost, startPrismHost } from '#server/host-server';
+import { HOST_PRISM_VERSION } from '#version';
 import { errorMessage } from '@prism/shared';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -37,8 +40,23 @@ function printSetupCode(code: string, expiresAtMs: number): void {
   );
 }
 
-async function runHostCli(): Promise<void> {
-  const config = loadHostConfig();
+/**
+ * Revokes every owner device, for when all of them are lost. The host must be stopped: the next
+ * start has no owner, so it opens a setup window and shows a new code.
+ */
+function resetOwnership(dataDir: string): void {
+  const db = openHostDatabase(path.join(dataDir, HOST_DB_FILE_NAME));
+  try {
+    const revokedOwnerCount = revokeAllOwners(db);
+    process.stdout.write(
+      `Revoked ${revokedOwnerCount} owner device(s). Start Prism Host again for a new setup code.\n`,
+    );
+  } finally {
+    closeHostDatabase(db);
+  }
+}
+
+async function serve(config: HostCliConfig): Promise<void> {
   let host: PrismHost | null = null;
   let shuttingDown = false;
 
@@ -79,13 +97,26 @@ async function runHostCli(): Promise<void> {
   });
 
   process.stdout.write(
-    `Prism Host "${host.identity.name}" listening at ${host.origin} (fingerprint ${host.identity.spkiFingerprint}).\n`,
+    `Prism Host ${HOST_PRISM_VERSION} "${host.identity.name}" listening at ${host.origin} (fingerprint ${host.identity.spkiFingerprint}).\n`,
   );
+}
 
-  if (config.resetOwnership) {
-    const reset = host.resetOwnership();
-    process.stdout.write(`Ownership reset (revoked ${reset.revokedOwnerCount} owner device(s)).\n`);
-    printSetupCode(reset.code, reset.expiresAtMs);
+async function runHostCli(): Promise<void> {
+  const config = loadHostConfig();
+  switch (config.command) {
+    case 'print-version': {
+      process.stdout.write(`${HOST_PRISM_VERSION}\n`);
+      break;
+    }
+    case 'reset-ownership': {
+      resetOwnership(config.dataDir);
+      break;
+    }
+    case 'serve': {
+      await serve(config);
+      break;
+    }
+    // No default
   }
 }
 

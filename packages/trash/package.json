@@ -2,6 +2,11 @@
   "name": "@prism/trash",
   "version": "0.0.0",
   "private": true,
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "*.node"
+  ],
   "type": "module",
   "exports": {
     ".": {

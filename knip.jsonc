@@ -1,8 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // A test of the photo worker makes a named pipe with the system's own `mkfifo`, and the file
-  // tags' tests check that videos still decode with ffmpeg and ffprobe where they are installed.
-  "ignoreBinaries": ["mkfifo", "ffmpeg", "ffprobe"],
+  // A test of the photo worker makes a named pipe with the system's own `mkfifo`, the file
+  // tags' tests check that videos still decode with ffmpeg and ffprobe where they are installed,
+  // and Prism Host's packaging tests check the Mac installer's plist with macOS's `plutil`.
+  "ignoreBinaries": ["mkfifo", "ffmpeg", "ffprobe", "plutil"],
   "workspaces": {
     ".": {
       // electron-builder ships the root package's dependencies with the app, and the bundled main
@@ -23,6 +24,16 @@
         "@prism/preload",
         "@prism/renderer",
         "@prism/test-media",
+      ],
+    },
+    "host": {
+      // The host's build leaves these out, and its packaging ships them from `dependencies`.
+      "ignoreDependencies": [
+        "@prism/fs-native",
+        "@prism/trash",
+        "@prism/windows-imaging",
+        "exiftool-vendored",
+        "sharp",
       ],
     },
     "packages/catalog": {

@@ -1,0 +1,13 @@
+# What the Dockerfile beside this doesn't need from the repository: Git, caches, builds and the
+# native addons built for this computer, which the image builds again for Linux.
+.git
+.context
+.plans
+.turbo
+.vite
+.vitest
+**/node_modules
+**/target
+**/*.node
+out
+e2e/test-results

@@ -1,6 +1,7 @@
 import { resetHostOwnership } from '#auth/devices';
 import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identity';
 import { createPairingState } from '#auth/pairing-window';
+import { removeSetupCodeFile, updateSetupCodeFile } from '#auth/setup-code-file';
 import { DEFAULT_HOST_BIND } from '#config';
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
 import type { HostAdvertiser } from '#discovery/mdns-advertiser';
@@ -162,6 +163,7 @@ export class PrismHost {
         hostInstance.syncRemoteAccess();
         await hostInstance.waitForRemoteAccessSync();
       }
+      updateSetupCodeFile(hostInstance.deps, identity);
       log('started %s at %s', identity.name, hostInstance.origin);
       return hostInstance;
     } catch (error) {
@@ -181,8 +183,7 @@ export class PrismHost {
       nowMs: this.deps.nowMs(),
       ttlMs,
     });
-    this.refreshAdvertisement();
-    this.syncRemoteAccess();
+    this.refreshState();
     return {
       code: result.window.formattedCode,
       expiresAtMs: result.window.expiresAtMs,
@@ -196,6 +197,7 @@ export class PrismHost {
       return;
     }
     this.closed = true;
+    removeSetupCodeFile(this.dataDir);
     await stopServerResources({
       advertiser: this.deps.advertiser,
       events: this.deps.events,
@@ -225,8 +227,7 @@ export class PrismHost {
         this.recordDeviceSeen(deviceId);
       },
       refreshAfterStateChange: () => {
-        this.refreshAdvertisement();
-        this.syncRemoteAccess();
+        this.refreshState();
       },
       setIdentity: (reloaded: LoadedHostIdentity) => {
         this.currentIdentity = reloaded;
@@ -265,6 +266,13 @@ export class PrismHost {
     }
     this.lastSeenWrittenAtMs.set(deviceId, now);
     touchPairedDeviceLastSeen(this.deps.db, deviceId, now);
+  }
+
+  /** Brings everything that depends on pairing and owners up to date after either changes. */
+  private refreshState(): void {
+    updateSetupCodeFile(this.deps, this.currentIdentity);
+    this.refreshAdvertisement();
+    this.syncRemoteAccess();
   }
 
   private refreshAdvertisement(): void {

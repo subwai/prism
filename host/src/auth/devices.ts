@@ -172,8 +172,16 @@ export function revokeHostPairedDevice(
 }
 
 /**
- * Local-only ownership reset (for when every owner device is lost): revokes all active owners and
- * opens a fresh one-time `owner` setup window while leaving the photo library untouched.
+ * Revokes every active owner device, for when all of them are lost, and returns how many. Only
+ * someone on the host itself can do this. The photo library is untouched.
+ */
+export function revokeAllOwners(db: HostDatabase, nowMs: number = Date.now()): number {
+  return runHostTransaction(db, () => revokeAllActiveOwners(db, nowMs));
+}
+
+/**
+ * Local-only ownership reset on a running host: revokes all active owners and opens a fresh
+ * one-time `owner` setup window.
  */
 export function resetHostOwnership(
   db: HostDatabase,
@@ -181,7 +189,7 @@ export function resetHostOwnership(
   options: { nowMs?: number; ttlMs?: number } = {},
 ): { revokedOwnerCount: number; window: PairingWindowState } {
   const nowMs = options.nowMs ?? Date.now();
-  const revokedOwnerCount = runHostTransaction(db, () => revokeAllActiveOwners(db, nowMs));
+  const revokedOwnerCount = revokeAllOwners(db, nowMs);
   const window = openHostPairingWindow(pairingState, {
     nowMs,
     role: 'owner',

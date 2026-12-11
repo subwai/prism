@@ -3,11 +3,33 @@
   "extends": ["//"],
   "tasks": {
     "build": {
+      // The build writes in the root package's version, which the host ships on.
+      "inputs": ["$TURBO_ROOT$/package.json", "$TURBO_DEFAULT$"],
       "outputs": ["$TURBO_ROOT$/out/host/**"],
     },
-    // The host's library tests use the native addons via @prism/library, which must build first.
+    // The tests use the native addons, which `build` builds first as the host's dependencies,
+    // and the packaging tests start the built host.
     "test": {
-      "dependsOn": ["transit", "@prism/fs-native#build", "@prism/trash#build"],
+      "dependsOn": ["transit", "build"],
+    },
+    // A runnable copy of the host, which the Docker image is made from. Not cached: it holds the
+    // host's runtime packages, about 70 MB.
+    "stage": {
+      "dependsOn": ["build"],
+      "cache": false,
+    },
+    // The Docker image, which builds the host inside itself, so it needs nothing built first.
+    "docker:build": {
+      "cache": false,
+    },
+    // The installers, into `out/release`. Each downloads the pinned programs it bundles.
+    "dist:mac": {
+      "dependsOn": ["build"],
+      "cache": false,
+    },
+    "dist:windows": {
+      "dependsOn": ["build"],
+      "cache": false,
     },
   },
 }

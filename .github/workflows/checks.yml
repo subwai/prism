@@ -48,6 +48,29 @@ jobs:
       - run: pnpm turbo boundaries
       - run: pnpm turbo lint check test $AFFECTED --filter='!@prism/e2e'
 
+  # Prism Host's Docker image, built for x64 as the Release workflow builds it, without pushing.
+  # The image starts the host once as its last step, so an image that builds also runs.
+  host-docker:
+    runs-on: ubuntu-latest
+    steps:
+      # The history, without the files' contents, so Turborepo can compare the branch with main.
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/setup@v3.2.0
+        with:
+          cache: true
+          save-cache: false
+          require-lockfile: true
+      # Docker's own checks of the Dockerfile and the Compose example, which are quick.
+      - run: docker build --check --file host/packaging/docker/Dockerfile .
+      - run: docker compose --file host/packaging/docker/compose.yaml config --quiet
+        env:
+          PRISM_VERSION: 0.0.0
+          PHOTOS: /tmp
+      - run: pnpm turbo docker:build -F @prism/host $AFFECTED
+
   # The end-to-end tests take the longest, so they run beside the other checks.
   e2e:
     # On Ubuntu 26.04, which `ubuntu-latest` became in November 2026, the photo worker crashes
@@ -155,4 +178,15 @@ jobs:
       - run: choco install ffmpeg --yes --no-progress
       # In bash, which reads `$AFFECTED` from the environment, as PowerShell would not.
       - run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags $AFFECTED
+        shell: bash
+      # Prism Host's packaging tests, which stage the host and start it here, on Windows.
+      - run: pnpm turbo test -F @prism/host $AFFECTED -- --project packaging
+        shell: bash
+      # NSIS, which the Prism Host installer is built with, and which the runner lacks. The
+      # installer is built to check it compiles, and never installed.
+      - run: |
+          choco install nsis --version 3.11.0 --yes --no-progress
+          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
+        shell: bash
+      - run: pnpm turbo dist:windows -F @prism/host $AFFECTED
         shell: bash

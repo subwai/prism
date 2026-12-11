@@ -4,6 +4,7 @@
 
 - [Checks](#checks)
 - [Making a release](#making-a-release)
+- [Prism Host packages](#prism-host-packages)
 - [Release app setup](#release-app-setup)
 - [Automatic updates](#automatic-updates)
 - [Self-signed macOS test builds](#self-signed-macos-test-builds)
@@ -14,8 +15,10 @@
 The Checks workflow runs lint, type checking, tests, formatting and package boundaries on pull
 requests targeting `main`. The end-to-end tests run in a job beside the rest, under Xvfb so they
 have a display. The Windows imaging addon builds and runs its tests on a Windows runner,
-restoring the Cargo dependencies that the release's Windows build saves on `main`. These checks
-are separate from release builds.
+restoring the Cargo dependencies that the release's Windows build saves on `main`. The same
+Windows job runs Prism Host's packaging tests and builds its Windows installer without
+installing it, and a job of its own builds the host's Docker image for x64 without pushing it.
+These checks are separate from release builds.
 
 On a pull request, each job runs only the tasks its changes affect, with Turborepo's
 `--affected`, which compares the branch with `main`. A change to a package runs its own tasks
@@ -51,6 +54,24 @@ that `@changesets/changelog-github` looks up for every changeset, set in small t
 summary: `- Summary <sub>by @author in #123</sub>`. The version action renames the changelog's
 headings for people using the app and gives each an icon: ✨ New, 🔧 Improvements and fixes
 and 💎 Major changes.
+
+## Prism Host packages
+
+Prism Host ships on the app's version, in the same release. Beside the app's builds, the release
+workflow builds:
+
+- the **Docker image**, for x64 and Arm (Arm under QEMU, an emulator), pushed to GitHub's
+  container registry as `ghcr.io/subwai/prism-host:<version>`. It gets no `latest` tag: hosts
+  update in a set order, so each one names its exact version. The first push makes a private
+  package, which has to be made public once in the package's settings;
+- the **Windows installer**, `prism-host-<version>-win-x64.exe`, built with NSIS on Windows;
+- the **Mac installer**, `prism-host-<version>-mac-universal.pkg`, one package for both kinds of
+  Mac, built with `pkgbuild` and `productbuild` on a Mac.
+
+Both installers are added to the draft, and the workflow publishes only once they and the app's
+update metadata are there. Like the app's test builds, they are unsigned, so Windows and macOS
+ask people to approve them once. Run by hand from another branch, the workflow builds them all
+and uploads or pushes nothing.
 
 ## Release app setup
 
