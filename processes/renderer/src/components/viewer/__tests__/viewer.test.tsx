@@ -80,7 +80,10 @@ describe('photo viewer browsing', () => {
           if (kind === 'original' && String(id).endsWith('small.jpg') && event.query.state.data) {
             stopWatching();
             // TanStack Query tells the viewer of the original in one batch, which this joins
-            // last. React renders what the batch changed before the next task.
+            // last. The viewer's `useQuery` hears of it through `useSyncExternalStore`, whose
+            // updates React always renders at once, in a microtask before the next task. Unlike
+            // a transition or a deferred value, they are never split across tasks, however busy
+            // the machine is.
             notifyManager.schedule(() => {
               setTimeout(() => resolve(region.querySelector('img[alt="small.jpg"]') !== null), 0);
             });
