@@ -1,5 +1,11 @@
 # prism
 
+## 0.20.4
+
+### Patch Changes
+
+- Turning to the last page in the reader now always shows it as the page you're on, in the counter and the status bar, even on a busy machine where the turn's last frame came late. <sub>by [@subwai](https://github.com/subwai) in [#407](https://github.com/subwai/prism/pull/407)</sub>
+
 ## 0.20.3
 
 ### Patch Changes
