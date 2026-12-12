@@ -1,9 +1,7 @@
 import { contentSignature, type ShownFiles } from '#changes/shown-files';
 import { entryOnDisk } from '#disk/entry-on-disk';
-import { isInsideAny } from '#library/entry-ids';
 import type { CatalogEntry } from '@prism/catalog';
-import type { FolderChange, PhotoEntry } from '@prism/shared';
-import path from 'node:path';
+import { type FolderChange, isInsideAny, parentIdOf, type PhotoEntry } from '@prism/shared';
 import pLimit from 'p-limit';
 
 // Paths a burst of events names are looked at this many at a time.
@@ -98,7 +96,7 @@ export async function observeChanges({
 export function changedFolders(described: FolderChange[]): string[] {
   const changed = new Set<string>();
   for (const { parentId } of described.filter((change) => change.folderContentsChanged)) {
-    for (let id = parentId; !changed.has(id); id = path.dirname(id)) {
+    for (let id = parentId; !changed.has(id); id = parentIdOf(id)) {
       changed.add(id);
     }
   }

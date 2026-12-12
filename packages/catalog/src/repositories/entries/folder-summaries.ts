@@ -2,15 +2,9 @@ import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { entries, folders } from '#database/photo-index/schema';
 import { wasReadToEnd } from '#repositories/indexed-folders';
 import { KIND_CODES } from '#repositories/queries/codes';
-import {
-  atPlaceholderId,
-  entryId,
-  folderAt,
-  parentPath,
-  placeOf,
-} from '#repositories/queries/entry-ids';
+import { atPlaceholderId, folderAt, parentPath } from '#repositories/queries/entry-ids';
 import { isIn, parseNumbers } from '#repositories/queries/sql-helpers';
-import type { FolderCover } from '@prism/shared';
+import { type FolderCover, joinEntryId, placeOf } from '@prism/shared';
 import { sql } from 'drizzle-orm';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
@@ -191,7 +185,7 @@ export function coversByNumber(db: CatalogDatabase, numbers: number[]): Map<numb
         metadata.inode = row.inode;
       }
       const kind = row.kind === KIND_CODES.video ? 'video' : 'image';
-      return [row.entry, { id: entryId(row.parentId, row.name), kind, metadata }];
+      return [row.entry, { id: joinEntryId(row.parentId, row.name), kind, metadata }];
     }),
   );
 }

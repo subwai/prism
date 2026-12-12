@@ -1,7 +1,8 @@
 import type { PathChange } from '#changes/describe-changes';
 import type { Share } from '#disk/share/share';
 import { isIgnored } from '@prism/media';
-import { debug, DelayedCall } from '@prism/shared';
+import { debug, DelayedCall, ID_SEPARATOR, parentIdOf } from '@prism/shared';
+import { entryIdOfRelativePath } from '@prism/shared/entry-files';
 import { type FSWatcher, watch } from 'node:fs';
 import path from 'node:path';
 
@@ -57,12 +58,12 @@ export function watchFolder({ root, share, signal, report }: FolderToWatch): voi
       if (filename === null) {
         everything = true;
       } else {
-        const id = path.normalize(filename);
+        const id = entryIdOfRelativePath(path.normalize(filename));
         // Anything inside an ignored folder too, such as Prism's Trash.
-        if (id.split(path.sep).some((segment) => isIgnored(segment))) {
+        if (id.split(ID_SEPARATOR).some((name) => isIgnored(name))) {
           return;
         }
-        changed.set(id, { id, parentId: path.dirname(id) });
+        changed.set(id, { id, parentId: parentIdOf(id) });
         everything ||= changed.size > MAX_CHANGES;
       }
       flushSoon.request();

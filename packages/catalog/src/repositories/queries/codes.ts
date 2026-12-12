@@ -1,5 +1,4 @@
-import type { PhotoEntry } from '@prism/shared';
-import path from 'node:path';
+import { ID_SEPARATOR, type PhotoEntry } from '@prism/shared';
 
 /** Entry kinds as the catalog stores them; folders are 0, so they come first. */
 export const KIND_CODES: Record<PhotoEntry['kind'], number> = {
@@ -68,7 +67,7 @@ export function parentKey(parentId: string): string {
     return '';
   }
   return parentId
-    .split(path.sep)
+    .split(ID_SEPARATOR)
     .map((name) => nameKey(name))
     .join(KEY_SEPARATOR);
 }

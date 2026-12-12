@@ -10,7 +10,14 @@ import {
   listable,
   mediaKind,
 } from '@prism/media';
-import { errorMessage, type PhotoEntry, type PhotoMetadata, type ReadError } from '@prism/shared';
+import {
+  errorMessage,
+  joinEntryId,
+  type PhotoEntry,
+  type PhotoMetadata,
+  type ReadError,
+} from '@prism/shared';
+import { entryIdOfRelativePath, fileOfEntry } from '@prism/shared/entry-files';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import pLimit from 'p-limit';
@@ -135,7 +142,7 @@ async function readFolderTimesAt(directory: string): Promise<FolderTimes> {
  * inside it, and a folder that became a link has different times.
  */
 export function readFolderTimes(root: string, directoryId: string): Promise<FolderTimes> {
-  return readFolderTimesAt(path.join(root, directoryId));
+  return readFolderTimesAt(fileOfEntry(root, directoryId));
 }
 
 /**
@@ -151,7 +158,7 @@ export async function* readFolder(
   { signal, resolve }: ReadFolderOptions,
 ): AsyncGenerator<FolderReadPart, void> {
   const directory = await fileCalls(() => resolve(directoryId));
-  const base = path.relative(root, directory);
+  const base = entryIdOfRelativePath(path.relative(root, directory));
   // Taken before the folder's contents are read, so a change during the read leaves the folder to
   // the next read.
   const times = await readFolderTimesAt(directory);
@@ -165,7 +172,7 @@ export async function* readFolder(
     for (const [offset, dirent] of chunk.entries()) {
       signal.throwIfAborted();
       const entry: PhotoEntry = {
-        id: path.join(base, dirent.name),
+        id: joinEntryId(base, dirent.name),
         kind: entryKindOf(dirent.name, dirent),
         name: dirent.name,
         parentId: directoryId,
@@ -210,7 +217,7 @@ export async function* readFolderNative(
   { signal, resolve }: ReadFolderOptions,
 ): AsyncGenerator<FolderReadPart, void> {
   const directory = await fileCalls(() => resolve(directoryId));
-  const base = path.relative(root, directory);
+  const base = entryIdOfRelativePath(path.relative(root, directory));
   // Taken before the folder's contents are read, so a change during the read leaves the folder to
   // the next read.
   const times = await readFolderTimesAt(directory);
@@ -227,7 +234,7 @@ export async function* readFolderNative(
       continue;
     }
     const entry: PhotoEntry = {
-      id: path.join(base, item.name),
+      id: joinEntryId(base, item.name),
       kind: nativeEntryKindOf(item.name, item.kind),
       metadata: nativeMetadataOf(item),
       name: item.name,

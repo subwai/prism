@@ -24,18 +24,26 @@ export function statementsOf(name: string) {
   return (migration?.sql ?? '').split('--> statement-breakpoint');
 }
 
-/** An index at `file` as builds before the folders' migration left it, with nothing in it. */
-export function beforeFolders(file: string) {
+/**
+ * An index at `file` as builds before the migration `migration` left it, with nothing in it, so
+ * a test can fill it as those builds did and then migrate it.
+ */
+export function indexBefore(file: string, migration: string) {
   const database = new DatabaseSync(file);
   database.exec(`PRAGMA journal_mode = WAL;
     CREATE TABLE __drizzle_migrations (id INTEGER PRIMARY KEY, hash text NOT NULL,
       created_at numeric, name text, applied_at TEXT)`);
   const record = database.prepare('INSERT INTO __drizzle_migrations (hash, name) VALUES (?, ?)');
-  for (const { name, sql } of MIGRATIONS.filter((each) => each.name < FOLDERS)) {
+  for (const { name, sql } of MIGRATIONS.filter((each) => each.name < migration)) {
     database.exec(sql.split('--> statement-breakpoint').join('\n'));
     record.run('', name);
   }
   return database;
+}
+
+/** An index at `file` as builds before the folders' migration left it, with nothing in it. */
+export function beforeFolders(file: string) {
+  return indexBefore(file, FOLDERS);
 }
 
 /**
@@ -79,8 +87,11 @@ export function libraryIds() {
 
 /**
  * Writes `ids` into `library` as builds before the folders' migration did, a tile on each folder.
+ * In one transaction: a commit waits for the disk, and thousands of them took over a minute on
+ * the Windows runner.
  */
 export function writeBeforeFolders(database: DatabaseSync, library: number, ids: string[]) {
+  database.exec('BEGIN');
   const insert = database.prepare(`INSERT INTO items (library, id, parent_id, name, name_key,
     name_fold, kind, grp, size, modified_ms, exif_read, exif, rating, inode, has_entries,
     has_subfolders, covers, parent_key)
@@ -110,6 +121,7 @@ export function writeBeforeFolders(database: DatabaseSync, library: number, ids:
       parentKey(parentId),
     );
   }
+  database.exec('COMMIT');
 }
 
 /** Every entry of the index as builds before the folders' migration read it, by number. */

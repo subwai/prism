@@ -1,10 +1,10 @@
 import { restoredName } from '#disk/put-at-free-path';
-import { entryId } from '#library/__tests__/entry-id';
 import { PhotoLibrary } from '#library/library';
 import { deleteForGood, SYSTEM_TRASH } from '#trash/destination';
 import { runTrashPlan } from '#trash/run';
 import { undoTrashRun } from '#trash/undo';
 import type { TrashPlan } from '@prism/shared';
+import { entryIdOfRelativePath } from '@prism/shared/entry-files';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -55,23 +55,20 @@ async function filesOf(photos: PhotoLibrary) {
   const found = await readdir(photos.root, { recursive: true, withFileTypes: true });
   return found
     .filter((entry) => entry.isFile() && !entry.parentPath.includes('.data'))
-    .map((entry) => path.relative(photos.root, path.join(entry.parentPath, entry.name)))
+    .map((entry) =>
+      entryIdOfRelativePath(path.relative(photos.root, path.join(entry.parentPath, entry.name))),
+    )
     .toSorted();
 }
 
 test('rescues move out first, then the rest goes to the Trash, and Undo puts it all back', async () => {
-  const photos = await library([
-    entryId('Trips/bad.jpg'),
-    entryId('Trips/good.jpg'),
-    entryId('Trips/good.xmp'),
-    'loose.jpg',
-  ]);
+  const photos = await library(['Trips/bad.jpg', 'Trips/good.jpg', 'Trips/good.xmp', 'loose.jpg']);
   const ran = await run(
     photos,
     plan(
       [
-        { id: entryId('Trips/good.jpg'), to: '.' },
-        { id: entryId('Trips/good.xmp'), to: '.' },
+        { id: 'Trips/good.jpg', to: '.' },
+        { id: 'Trips/good.xmp', to: '.' },
       ],
       ['Trips', 'loose.jpg'],
     ),
@@ -80,20 +77,20 @@ test('rescues move out first, then the rest goes to the Trash, and Undo puts it 
   expect(ran.error).toBeUndefined();
   expect(await filesOf(photos)).toEqual(['good.jpg', 'good.xmp']);
   expect(ran.run.moved).toEqual([
-    { from: entryId('Trips/good.jpg'), to: 'good.jpg' },
-    { from: entryId('Trips/good.xmp'), to: 'good.xmp' },
+    { from: 'Trips/good.jpg', to: 'good.jpg' },
+    { from: 'Trips/good.xmp', to: 'good.xmp' },
   ]);
   expect(ran.onProgress.mock.calls).toEqual([[{ done: 1, total: 2 }], [{ done: 2, total: 2 }]]);
   const [trip] = ran.run.trashed;
   await expect(readFile(path.join(trip?.landed ?? '', 'bad.jpg'), 'utf8')).resolves.toBe(
-    entryId('Trips/bad.jpg'),
+    'Trips/bad.jpg',
   );
 
   await expect(undoTrashRun(photos, ran.run)).resolves.toEqual({ renamed: [], restored: 4 });
   expect(await filesOf(photos)).toEqual([
-    entryId('Trips/bad.jpg'),
-    entryId('Trips/good.jpg'),
-    entryId('Trips/good.xmp'),
+    'Trips/bad.jpg',
+    'Trips/good.jpg',
+    'Trips/good.xmp',
     'loose.jpg',
   ]);
 });
@@ -108,12 +105,12 @@ test('entries gone since the plan was made are left out', async () => {
 });
 
 test('a rescue that can’t move out stops the run before anything goes', async () => {
-  const photos = await library([entryId('Trips/good.jpg'), 'good.jpg']);
-  const ran = await run(photos, plan([{ id: entryId('Trips/good.jpg'), to: '.' }], ['Trips']));
+  const photos = await library(['Trips/good.jpg', 'good.jpg']);
+  const ran = await run(photos, plan([{ id: 'Trips/good.jpg', to: '.' }], ['Trips']));
 
   expect(ran.error).toBe('Couldn’t move “good.jpg” out: “good.jpg” is in the top folder already.');
   expect(ran.run).toEqual({ batch: null, moved: [], trashed: [] });
-  expect(await filesOf(photos)).toEqual([entryId('Trips/good.jpg'), 'good.jpg']);
+  expect(await filesOf(photos)).toEqual(['Trips/good.jpg', 'good.jpg']);
 });
 
 test('Undo puts an entry back beside one that took its place', async () => {
@@ -133,22 +130,22 @@ test('Undo puts an entry back beside one that took its place', async () => {
 
 test('deleting for good takes what goes, folders whole, after the rescues', async () => {
   const photos = await library([
-    entryId('Trips/bad.jpg'),
-    entryId('Trips/good.jpg'),
-    entryId('Trips/deep/a.jpg'),
+    'Trips/bad.jpg',
+    'Trips/good.jpg',
+    'Trips/deep/a.jpg',
     'loose.jpg',
   ]);
 
   const { error, run: deleted } = await runTrashPlan(photos, {
     destination: await deleteForGood(photos.root),
     onProgress: vi.fn(),
-    plan: plan([{ id: entryId('Trips/good.jpg'), to: '.' }], ['Trips', 'loose.jpg']),
+    plan: plan([{ id: 'Trips/good.jpg', to: '.' }], ['Trips', 'loose.jpg']),
   });
 
   expect(error).toBeUndefined();
   expect(deleted).toMatchObject({
     batch: null,
-    moved: [{ from: entryId('Trips/good.jpg'), to: 'good.jpg' }],
+    moved: [{ from: 'Trips/good.jpg', to: 'good.jpg' }],
   });
   expect(await filesOf(photos)).toEqual(['good.jpg']);
 });

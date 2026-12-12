@@ -7,7 +7,7 @@ import {
   summaryAt,
 } from '#repositories/entries/folder-summaries';
 import { librarySummary, storeLibrarySummary } from '#repositories/libraries';
-import path from 'node:path';
+import { depthOf } from '@prism/shared';
 
 // Enough to get past a few files that turn out to have no picture.
 const MAX_COVERS = 4;
@@ -35,11 +35,6 @@ function sameSummary(left: StoredSummary | null, right: StoredSummary) {
     left.hasSubfolders === right.hasSubfolders &&
     sameCovers(left.covers, right.covers)
   );
-}
-
-/** How deep `id` is in its library. The library's own folder, `.`, is at depth 0. */
-function depthOf(id: string) {
-  return id === '.' ? 0 : id.split(path.sep).length;
 }
 
 /** What `refreshSummaries` works out again after a write. */

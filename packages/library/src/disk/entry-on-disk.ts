@@ -1,9 +1,10 @@
 import { lstatExactly } from '#disk/exact-stats';
 import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import { entryKindOf, metadataOf } from '#disk/read-folder';
-import { requireString } from '#library/entry-ids';
+import { requireString } from '#library/input-checks';
 import type { FileStats } from '@prism/media';
-import type { PhotoEntry } from '@prism/shared';
+import { isInsideLibrary, nameOf, type PhotoEntry } from '@prism/shared';
+import { fileOfEntry } from '@prism/shared/entry-files';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -22,8 +23,11 @@ function isWithin(root: string, file: string): boolean {
 /** Finds the entry `entryId` on disk, checking it is inside `root`, even after following links. */
 export async function resolveIn(root: string, entryId: string): Promise<string> {
   requireString(entryId);
-  const candidate = path.resolve(root, entryId);
-  if (path.isAbsolute(entryId) || !isWithin(root, candidate)) {
+  if (!isInsideLibrary(entryId)) {
+    throw new Error('Entry is outside the selected folder.');
+  }
+  const candidate = fileOfEntry(root, entryId);
+  if (!isWithin(root, candidate)) {
     throw new Error('Entry is outside the selected folder.');
   }
   const canonical = await realpath(candidate);
@@ -56,7 +60,7 @@ export async function entryOnDisk(
   id: string,
   parentId: string,
 ): Promise<PhotoEntry | null> {
-  const file = path.join(root, id);
+  const file = fileOfEntry(root, id);
   let info: FileStats;
   try {
     info = await lstatExactly(file);
@@ -69,6 +73,6 @@ export async function entryOnDisk(
   if (info.isSymbolicLink() || !(await isListedUnderOwnName(file))) {
     return null;
   }
-  const name = path.basename(id);
+  const name = nameOf(id);
   return { id, kind: entryKindOf(name, info), metadata: metadataOf(info), name, parentId };
 }

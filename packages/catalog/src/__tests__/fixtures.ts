@@ -80,7 +80,15 @@ export interface TestCatalog {
   touch: () => void;
 }
 
-export function openCatalog(root = '/library', database = openDatabase()): TestCatalog {
+/**
+ * The folder test libraries are at, as a full path of the system the tests run on: `/library` on
+ * a Mac, `D:\library` or so on Windows. The ratings file keys ratings by full paths, which a
+ * library's real, canonical root always is, so a root such as `/library` would not find them on
+ * Windows.
+ */
+export const LIBRARY_ROOT = path.resolve('/library');
+
+export function openCatalog(root = LIBRARY_ROOT, database = openDatabase()): TestCatalog {
   const db = catalogDatabase(database);
   const library = registerLibrary(db, root);
   const ratings = openRatingsToWrite(':memory:');

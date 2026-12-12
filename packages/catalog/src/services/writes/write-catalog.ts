@@ -25,8 +25,7 @@ import {
   storeUnreadable,
 } from '#services/writes/write-details';
 import type { WriteResult } from '#services/writes/write-result';
-import type { PhotoEntry } from '@prism/shared';
-import path from 'node:path';
+import { parentIdOf, type PhotoEntry } from '@prism/shared';
 
 /** What changes the catalog, applied in order and together. */
 export type CatalogWrite =
@@ -175,9 +174,9 @@ function applyWrite(
         const folder = removeEntry(db, library, id);
         unmarkIndexedInside(db, library, id);
         // IDs are paths inside the library's folder, so a removed entry's folder is its path's.
-        effects.folders.add(path.dirname(id));
+        effects.folders.add(parentIdOf(id));
         if (folder) {
-          effects.subfolders.add(path.dirname(id));
+          effects.subfolders.add(parentIdOf(id));
         }
       }
       return;

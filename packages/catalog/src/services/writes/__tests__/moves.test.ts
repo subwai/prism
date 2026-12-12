@@ -9,7 +9,6 @@ import { tileOf } from '#services/tree/read-summaries';
 import { moveInCatalog } from '#services/writes/moves';
 import { entriesIn } from '#threads/__tests__/client-fixtures';
 import { Catalog } from '#threads/client';
-import path from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
 
 const TIMES = { changedMs: 2000, inode: '42', modifiedMs: 1000 };
@@ -123,7 +122,7 @@ test("the writer moves an entry's kept ratings, and everything's inside it, with
   const [folder] = await entriesIn(catalog, 'Trips');
   expect(folder).toMatchObject({ id: 'Trips/Roma', rating: 4 });
   const [day] = await entriesIn(catalog, 'Trips/Roma');
-  expect(day).toMatchObject({ id: path.join('Trips/Roma', 'Day one'), rating: 3 });
+  expect(day).toMatchObject({ id: 'Trips/Roma/Day one', rating: 3 });
   expect(news).toContain('Trips/Roma');
 
   // A move the catalog cannot make still takes the ratings along.

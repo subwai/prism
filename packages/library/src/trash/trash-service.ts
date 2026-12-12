@@ -6,7 +6,7 @@ import {
   listBatches,
   whyNoPrismTrash,
 } from '#disk/trash/prism-trash';
-import { requireString } from '#library/entry-ids';
+import { requireString } from '#library/input-checks';
 import type { PhotoLibrary } from '#library/library';
 import {
   deleteForGood,

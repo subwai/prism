@@ -1,5 +1,4 @@
-import { idsWithin, isInsideAny, movedId } from '#library/entry-ids';
-import type { FolderChange } from '@prism/shared';
+import { type FolderChange, idsWithin, isInsideAny, movedId } from '@prism/shared';
 
 /**
  * The files whose original or thumbnail the window was shown, by their content signature at

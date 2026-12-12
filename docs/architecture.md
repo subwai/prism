@@ -1339,9 +1339,16 @@ is for, the rules each keeps, and where new code goes.
   entry is in whose row is not in yet. An entry's ID is its folder's path and its name joined,
   which the repositories work out as they read, so everything outside them keeps IDs that are
   paths. Triggers on `entries` keep `folders` as rows come, go and change kind: a folder's path is
-  its parent's and its name, joined by the library's separator, and a folder whose row goes keeps
+  its parent's and its name, joined by `/`, and a folder whose row goes keeps
   its number until the last entry in it goes too. Kept in every row's columns and indexes instead,
   paths took two fifths of a 1.8 million-entry catalog; this way it is nearly a third smaller.
+- **IDs join names with `/` on every system.** A catalog a Windows build writes holds the same
+  IDs a Mac's would, so a host's catalog and notes read the same everywhere. Builds before
+  December 2026 joined a Windows library's folder paths with `\`; a migration rewrites them once,
+  only in libraries whose own path doesn't start with `/`, so a Mac's catalog pays nothing and a
+  `\` inside a Mac name stays part of the name. Only folders' paths and the few tables keyed by
+  them change, never the entry rows: on a synthetic catalog of 2.04 million entries in 40,821
+  folders it took 195 ms and grew the file by 0.2 MB, and 2 ms, with no growth, on a Mac's.
 - **Sorts read straight from an index.** Each scope's order by name or date taken comes from an
   index, gathered with `json_group_array`, in about 100 ms for 1.5 million entries; the other
   sorts sort what they read.
@@ -1772,7 +1779,7 @@ it never drops a write quietly. Video tag writes, which append a new box and fre
 be such a change in length under the lock, once they move onto the safe writer.
 
 **The apply journal.** A small SQLite file that records each change before it starts: the file's
-library path (relative to the library, with `/` on every system), its file ID, size and modified
+library path (its entry ID, with `/` on every system), its file ID, size and modified
 time, and the old and new bytes or the copy's and the original's paths. Each commit waits for the
 disk (`synchronous = FULL`, and `fullfsync` on macOS). Its location is the caller's: the desktop app
 keeps it in its own data folder, under `apply-journals/`, and a host on its SSD, never in the

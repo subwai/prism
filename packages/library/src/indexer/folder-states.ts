@@ -1,6 +1,6 @@
 import type { FolderRead } from '#indexer/index-run';
-import { idsWithin, movedId } from '#library/entry-ids';
 import type { FolderTimes, LastFolderRead } from '@prism/catalog';
+import { idsWithin, movedId } from '@prism/shared';
 
 /**
  * What the indexer knows of a folder this session:

@@ -1,7 +1,4 @@
 import { entry, spec } from '#__tests__/fixtures';
-import { catalogDatabase } from '#database/catalog-database';
-import { openIndexToWrite } from '#database/photo-index/open';
-import { registerLibrary } from '#repositories/libraries';
 import {
   addedFile,
   addNote,
@@ -211,47 +208,4 @@ test('a note gives an open view a new version, which the window reads again', as
   expect(versions).toContain(refreshed?.version);
   const rows = await catalog.call('viewRows', viewId, refreshed?.version ?? 0, 0, 10);
   expect(rows?.find(({ id }) => id === 'elder.jpg')).toMatchObject({ rating: 3 });
-});
-
-test('notes, which name files with `/`, find their entries in a host catalog that joins names with `\\`', async () => {
-  const files = hostCatalogFiles('\\');
-  // A Windows host's library, whose folder paths the catalog joins with `\`.
-  const database = openIndexToWrite(files.file);
-  registerLibrary(catalogDatabase(database), String.raw`C:\Library`);
-  database.close();
-  const catalog = openHostCatalog(files);
-  catalog.write({
-    entries: [
-      entry('Trips'),
-      entry('Trips/2019'),
-      entry(String.raw`Trips\2019/beach.jpg`),
-      entry(String.raw`Trips\2019/Day 1`),
-      entry(String.raw`Trips\2019\Day 1/sunset.jpg`),
-      entry('Trips/mountain.jpg'),
-    ],
-    kind: 'list',
-  });
-  await catalog.committed();
-  expect(await viewIds(catalog, { recursive: true, show: 'media' })).toEqual([
-    'Trips/mountain.jpg',
-    String.raw`Trips\2019/beach.jpg`,
-    String.raw`Trips\2019\Day 1/sunset.jpg`,
-  ]);
-
-  await addNote(catalog, { file: seen('Trips/2019/beach.jpg'), kind: 'rate-file', rating: 4 });
-  expect(await catalog.call('entryAt', String.raw`Trips\2019/beach.jpg`)).toMatchObject({
-    rating: 4,
-  });
-
-  await addNote(catalog, trashEdit(['Trips/2019']));
-  expect(await viewIds(catalog, { recursive: true, show: 'media' })).toEqual([
-    'Trips/mountain.jpg',
-  ]);
-  expect(await catalog.call('entryAt', String.raw`Trips\2019\Day 1/sunset.jpg`)).toBeNull();
-  expect((await catalog.call('listSubfolders', ['Trips'])).folders).toEqual([['Trips', []]]);
-
-  await catalog.call('addFile', { file: addedFile('Trips/2019', 'new.jpg'), signer: SIGNER });
-  expect(await catalog.call('entryAt', String.raw`Trips\2019/new.jpg`)).toMatchObject({
-    name: 'new.jpg',
-  });
 });

@@ -8,12 +8,7 @@ import {
 } from '#repositories/outbox/note-entries';
 import { insertNote, type OutboxNote } from '#repositories/outbox/notes';
 import { KIND_CODES } from '#repositories/queries/codes';
-import {
-  folderPathOfLibraryPath,
-  type IdSeparator,
-  placeOfLibraryPath,
-} from '#repositories/queries/library-paths';
-import type { PhotoEntry } from '@prism/shared';
+import { type PhotoEntry, placeOf } from '@prism/shared';
 import {
   CLOCK_START,
   createOpId,
@@ -47,9 +42,17 @@ export interface AddedFile {
   localPath: string;
 }
 
-/** What `edit` changes of each entry, for reads to lay over a catalog using `separator`. */
-function entriesChangedBy(edit: OutboxEdit, separator: IdSeparator): NoteEntry[] {
-  const placeOfPath = (libraryPath: string) => placeOfLibraryPath(libraryPath, separator);
+/**
+ * Where the entry at `libraryPath` is, as the outbox keeps it. A note's library path is the
+ * entry's ID, as both join names with `/` on every system.
+ */
+function placeOfPath(libraryPath: string) {
+  const { parentId, name } = placeOf(libraryPath);
+  return { folderPath: parentId, name };
+}
+
+/** What `edit` changes of each entry, for reads to lay over the catalog. */
+function entriesChangedBy(edit: OutboxEdit): NoteEntry[] {
   switch (edit.kind) {
     case 'rate-file': {
       return [{ ...placeOfPath(edit.file.path), kind: 'rating', rating: edit.rating }];
@@ -120,21 +123,20 @@ export interface AddedNote {
   treeFolders: string[];
 }
 
-/** Where an outbox write goes: the library's catalog, which joins names with `separator`. */
+/** Where an outbox write goes: the library's catalog. */
 interface OutboxCatalog {
   db: CatalogDatabase;
   library: number;
-  separator: IdSeparator;
 }
 
 /** Stores a note of `edit`, signed by `signer`, with what it changes for reads to show. */
 export function addNote(
-  { db, library, separator }: OutboxCatalog,
+  { db, library }: OutboxCatalog,
   { signer, edit, nowMs }: { signer: NoteSigner; edit: OutboxEdit; nowMs: number },
 ): AddedNote {
   return transaction(db, () => {
     const note = storeNextNote(db, { edit, nowMs, signer });
-    const changes = entriesChangedBy(edit, separator);
+    const changes = entriesChangedBy(edit);
     insertNoteEntries(db, { changes, library, sequence: note.sequence });
     return { note, treeFolders: foldersHoldingChangedFolders(db, note.sequence) };
   });
@@ -145,7 +147,7 @@ export function addNote(
  * show where the file will go until the catalog holds it.
  */
 export function addFile(
-  { db, separator }: OutboxCatalog,
+  { db }: OutboxCatalog,
   { signer, file, nowMs }: { signer: NoteSigner; file: AddedFile; nowMs: number },
 ): OutboxNote {
   const edit: NoteEdit = {
@@ -159,7 +161,7 @@ export function addFile(
     const stored = storeNextNote(db, { edit, nowMs, signer });
     insertAdd(db, {
       contentHash: file.contentHash,
-      folderPath: folderPathOfLibraryPath(file.folderPath, separator),
+      folderPath: file.folderPath,
       kind: KIND_CODES[file.kind],
       localPath: file.localPath,
       modifiedMs: file.modifiedMs,

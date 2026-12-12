@@ -1,4 +1,4 @@
-import { followRenames, movedId, withRename } from '#data/edits/renames';
+import { followRenames, withRename } from '#data/edits/renames';
 import { expect, test } from 'vitest';
 
 test('follows renamed entries, and entries inside renamed folders', () => {
@@ -11,17 +11,12 @@ test('follows renamed entries, and entries inside renamed folders', () => {
   expect(followRenames(renames, 'Trips/Rome/day.jpg')).toBe('Holidays/Rome/day.jpg');
   expect(followRenames(renames, 'Trips/beach.jpg')).toBe('Holidays/sand.jpg');
   expect(followRenames(renames, 'Trips 2')).toBe('Trips 2');
-  expect(followRenames(renames, String.raw`Trips\Rome`)).toBe(String.raw`Holidays\Rome`);
+  // A `\` is part of a name, as a Mac's names may hold one, never a separator.
+  expect(followRenames(renames, String.raw`Trips\Rome`)).toBe(String.raw`Trips\Rome`);
 });
 
 test('a name renamed back to leads nowhere', () => {
   const renames = withRename(withRename(new Map(), 'a.jpg', 'b.jpg'), 'b.jpg', 'a.jpg');
   expect(followRenames(renames, 'a.jpg')).toBe('a.jpg');
   expect(followRenames(renames, 'b.jpg')).toBe('a.jpg');
-});
-
-test('moves an entry, or one inside a folder renamed, to its new ID', () => {
-  expect(movedId('Trips', 'Trips', 'Holidays')).toBe('Holidays');
-  expect(movedId('Trips/Rome/Day 1', 'Trips', 'Holidays')).toBe('Holidays/Rome/Day 1');
-  expect(movedId('Trips 2/Rome', 'Trips', 'Holidays')).toBe('Trips 2/Rome');
 });

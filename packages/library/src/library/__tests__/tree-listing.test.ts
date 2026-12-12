@@ -1,4 +1,3 @@
-import { entryId } from '#library/__tests__/entry-id';
 import { PhotoLibrary } from '#library/library';
 import { type SerializedTreeListing, treeListingFromText } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
@@ -34,17 +33,17 @@ test("the tree's folders come from the catalog, and reads tell whose subfolders 
   await library.readFolder('Trips');
   // Told for their subfolders, and apart, for the folders whose tiles changed.
   expect(new Set(changedFolders)).toEqual(new Set(['.', 'Trips']));
-  expect(new Set(retiled)).toEqual(new Set(['.', 'Trips', entryId('Trips/Beach')]));
+  expect(new Set(retiled)).toEqual(new Set(['.', 'Trips', 'Trips/Beach']));
   const treeListing = treeListingFromText(await library.listWholeTree());
   // One set of covers, a line of its own.
   expect(JSON.parse(treeListing.covers)).toEqual([
-    [entryId('Trips/a.jpg'), 'image', 0, expect.any(Number), expect.any(String)],
+    ['Trips/a.jpg', 'image', 0, expect.any(Number), expect.any(String)],
   ]);
   expect(treeListing).toEqual({
     covers: expect.stringMatching(/\n$/u),
     folders: [
       ['.', [['Trips', 'Trips', [true, true, 0, true]]]],
-      ['Trips', [[entryId('Trips/Beach'), 'Beach', [false, false, -1, false]]]],
+      ['Trips', [['Trips/Beach', 'Beach', [false, false, -1, false]]]],
     ],
     // The library's folder borrows Trips' covers.
     root: [true, true, 0, true],

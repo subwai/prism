@@ -118,7 +118,7 @@ test('filesystem access rejects traversal and symlinks outside the selected root
   await symlink(outside, path.join(root, 'outside'), 'dir');
   const library = await openLibrary(root);
   await expect(library.resolve('../escape')).rejects.toThrow(/outside/u);
-  await expect(library.original(path.join('outside', 'private.png'))).rejects.toThrow(/outside/u);
+  await expect(library.original('outside/private.png')).rejects.toThrow(/outside/u);
   await expect(library.resolve(path.join(outside, 'private.png'))).rejects.toThrow(/outside/u);
 });
 

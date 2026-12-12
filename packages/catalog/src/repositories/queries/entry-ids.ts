@@ -1,41 +1,46 @@
 import { entries, folders } from '#database/photo-index/schema';
 import { matchAll } from '#repositories/queries/sql-helpers';
+import { ID_SEPARATOR, placeOf } from '@prism/shared';
 import { eq, type Placeholder, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import path from 'node:path';
 
 /**
- * How the catalog finds an entry from its ID. An ID is a path inside the library's folder, but
- * the catalog keeps an entry by its folder's number and its name, so these turn one into the
- * other, inside the SQL or before it runs.
+ * How the catalog finds an entry from its ID. An ID is a path inside the library's folder, with
+ * `/` between names on every system (see `@prism/shared`'s `entry-ids.ts`), but the catalog keeps
+ * an entry by its folder's number and its name, so these turn one into the other, inside the SQL
+ * or before it runs.
  */
 
-// The character after the separator, which ends the range of IDs inside a folder.
-const AFTER_SEPARATOR = String.fromCodePoint((path.sep.codePointAt(0) ?? 0) + 1);
+// The character after `/`, which ends the range of IDs inside a folder.
+const AFTER_SEPARATOR = String.fromCodePoint((ID_SEPARATOR.codePointAt(0) ?? 0) + 1);
 
 /**
  * The IDs inside `folderId`, as a range of the index rather than a scan of every row: from its
- * name and a separator up to its name and the character after the separator.
+ * name and a `/` up to its name and the character after it. Every ID inside the folder sorts
+ * in that range, as each starts with the folder's ID and a `/`.
  */
 export function pathRangeInside(folderId: string): { start: string; end: string } {
-  return { end: `${folderId}${AFTER_SEPARATOR}`, start: `${folderId}${path.sep}` };
+  return { end: `${folderId}${AFTER_SEPARATOR}`, start: `${folderId}${ID_SEPARATOR}` };
 }
 
 /**
- * The ID of the entry named `name` in the folder at `parentId`: the catalog keeps an entry by
- * its folder and its name, and its ID is the two joined, as the indexer lists it.
+ * The paths of the folders inside the folder at `folderPath`, however deep, worked out inside the
+ * SQL as `pathRangeInside` works them out before it runs.
  */
-export function entryId(parentId: string, name: string): string {
-  return parentId === '.' ? name : `${parentId}${path.sep}${name}`;
+export function pathRangeInsideIn(folderPath: SQL): { start: SQL; end: SQL } {
+  return {
+    end: sql`${folderPath} || ${AFTER_SEPARATOR}`,
+    start: sql`${folderPath} || ${ID_SEPARATOR}`,
+  };
 }
 
-/** `entryId` worked out inside the SQL: the ID of the entry in the folder at `parentId`. */
+/** `joinEntryId` worked out inside the SQL: the ID of the entry `name` in the folder at `parentId`. */
+export function joinedIdIn(parentId: SQLWrapper | string, name: SQLWrapper): SQL {
+  return sql`iif(${parentId} = '.', ${name}, ${parentId} || ${ID_SEPARATOR} || ${name})`;
+}
+
+/** The ID of the entry in the folder at `parentId`, worked out inside the SQL. */
 export function entryIdIn(parentId: SQLWrapper | string): SQL {
-  return sql`iif(${parentId} = '.', ${entries.name}, ${parentId} || ${path.sep} || ${entries.name})`;
-}
-
-/** The folder the entry at `id` is in, and its name, as the catalog keeps it. */
-export function placeOf(id: string): { parentId: string; name: string } {
-  return { name: path.basename(id), parentId: path.dirname(id) };
+  return joinedIdIn(parentId, entries.name);
 }
 
 /** The number of the folder at `folderId` in `library`, or `NULL` if the catalog has none. */

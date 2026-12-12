@@ -5,14 +5,15 @@ import { restoreFromBatch } from '#disk/trash/prism-trash';
 import { putBackFromSystemTrash } from '#disk/trash/system-trash';
 import type { PhotoLibrary } from '#library/library';
 import { locateEntry, type TrashRun } from '#trash/run';
-import { errorMessage, type TrashUndoSummary } from '@prism/shared';
+import {
+  errorMessage,
+  joinEntryId,
+  nameOf,
+  parentIdOf,
+  type TrashUndoSummary,
+} from '@prism/shared';
+import { entryIdOfFile, fileOfEntry } from '@prism/shared/entry-files';
 import path from 'node:path';
-
-/** `file`'s ID in `library`, or `null` if it is outside it. */
-function entryIdIn(library: PhotoLibrary, file: string) {
-  const id = path.relative(library.root, file);
-  return id === '' || id.startsWith('..') || path.isAbsolute(id) ? null : id;
-}
 
 /**
  * Puts back everything the batch of Prism's Trash at `batch` holds where its manifest says it
@@ -33,8 +34,8 @@ export async function putBackBatch(
       restored += 1;
       if (target !== from) {
         renamed.push(path.basename(target));
-        const was = entryIdIn(library, from);
-        const is = entryIdIn(library, target);
+        const was = entryIdOfFile(library.root, from);
+        const is = entryIdOfFile(library.root, target);
         if (was !== null && is !== null) {
           await library.moveRatings(was, is).catch(() => null);
         }
@@ -56,10 +57,10 @@ export async function undoTrashRun(library: PhotoLibrary, run: TrashRun) {
   const renamed: string[] = [];
   /** Puts an entry back at `entryId`, or beside it; resolves with the ID it came back at. */
   const putBack = async (entryId: string, put: (target: string) => Promise<void>) => {
-    const target = await putAtFreePath(path.join(library.root, entryId), put);
-    const id = path.join(path.dirname(entryId), path.basename(target));
+    const target = await putAtFreePath(fileOfEntry(library.root, entryId), put);
+    const id = joinEntryId(parentIdOf(entryId), path.basename(target));
     if (id !== entryId) {
-      renamed.push(path.basename(id));
+      renamed.push(nameOf(id));
     }
     restored += 1;
     return id;
@@ -79,10 +80,10 @@ export async function undoTrashRun(library: PhotoLibrary, run: TrashRun) {
     for (const { from, to } of run.moved.toReversed()) {
       const source = await locateEntry(library, to);
       await putBack(from, async (target) => {
-        const at = path.relative(library.root, target);
+        const at = joinEntryId(parentIdOf(from), path.basename(target));
         await library.move(to, at, async () => {
           await moveOnDisk(source, target);
-          return library.entryAt(at, path.dirname(at));
+          return library.entryAt(at, parentIdOf(at));
         });
       });
     }

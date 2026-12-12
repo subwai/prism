@@ -64,7 +64,10 @@ test('an index a newer build migrated is left for that build', async () => {
     .prepare('INSERT INTO __drizzle_migrations (hash, created_at, name) VALUES (?, ?, ?)')
     .run('', Date.now(), '29991231000000_from-the-future');
   database.close();
-  expect(() => migrateIndex(new DatabaseSync(file))).toThrow(NewerIndexError);
+  // Closed before the folder goes: Windows can't delete a file a connection still has open.
+  const newer = new DatabaseSync(file);
+  expect(() => migrateIndex(newer)).toThrow(NewerIndexError);
+  newer.close();
 
   const before = await stat(file);
   vi.spyOn(process, 'emitWarning').mockImplementation(() => null);
@@ -123,7 +126,9 @@ test('an index upgraded by a migration that frees much of it is vacuumed, and on
   before.prepare('INSERT INTO libraries (root, used_ms) VALUES (?, 0)').run('/library');
   writeBeforeFolders(before, 1, libraryIds());
   before.close();
-  const sizeBefore = pages(new DatabaseSync(file));
+  const measuring = new DatabaseSync(file);
+  const sizeBefore = pages(measuring);
+  measuring.close();
 
   const database = new DatabaseSync(file);
   onTestFinished(() => database.close());

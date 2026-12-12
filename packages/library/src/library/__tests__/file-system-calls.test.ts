@@ -4,7 +4,6 @@ import { PrismTrashBatch } from '#disk/trash/prism-trash-batch';
 import { watchFolder } from '#disk/watcher';
 import { rateEntry } from '#edits/rating';
 import { renameEntry } from '#edits/rename';
-import { entryId } from '#library/__tests__/entry-id';
 import { DAY_MS, launch } from '#library/__tests__/launches';
 import { PhotoLibrary } from '#library/library';
 import { deleteForGood } from '#trash/destination';
@@ -35,8 +34,9 @@ const ENTRIES = FOLDERS - 1 + PHOTOS;
 
 /** The IDs of the photos in subfolder `sub` of the first top folder. */
 function photosIn(sub: number) {
-  return Array.from({ length: PHOTOS_PER_FOLDER }, (_unused, index) =>
-    entryId(`top-0/sub-${sub}/${index}.jpg`),
+  return Array.from(
+    { length: PHOTOS_PER_FOLDER },
+    (_unused, index) => `top-0/sub-${sub}/${index}.jpg`,
   );
 }
 
@@ -152,8 +152,8 @@ test("the weekly full read reads every folder again, finding each folder's real 
 test('opening a folder reads it once, looking at each entry once', async () => {
   const library = launch(root, catalog, 60_000);
   const calls = await callsOf(root, async () => {
-    await library.folderState(entryId('top-1/sub-0'));
-    await library.readFolder(entryId('top-1/sub-0'));
+    await library.folderState('top-1/sub-0');
+    await library.readFolder('top-1/sub-0');
   });
   expect(calls).toEqual({ lstat: 1, readdir: 1, realpath: 1, stat: PHOTOS_PER_FOLDER });
 });

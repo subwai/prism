@@ -6,8 +6,8 @@ import {
   dropRemovedDetailsOf,
   removedDetailsOf,
 } from '#repositories/removed-details';
-import type { PhotoExif } from '@prism/shared';
-import path from 'node:path';
+import { LIBRARY_FOLDER_ID, type PhotoExif } from '@prism/shared';
+import { entryIdOfFile } from '@prism/shared/entry-files';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // The details of rows removed this long ago, such as of photos deleted since, are dropped.
@@ -34,9 +34,8 @@ export interface ReadDetails {
 
 /** The ID of the file at `file` in the library at `root`, if it is inside it. */
 function idIn(root: string, file: string): string | undefined {
-  const id = path.relative(root, file);
-  const outside = id === '' || id === '..' || id.startsWith(`..${path.sep}`) || path.isAbsolute(id);
-  return outside ? undefined : id;
+  const id = entryIdOfFile(root, file);
+  return id === null || id === LIBRARY_FOLDER_ID ? undefined : id;
 }
 
 /**
