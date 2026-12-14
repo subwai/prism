@@ -168,6 +168,26 @@ test('keys typed before the URL has the text before them are kept', async () => 
   await expect.element(search).toHaveValue('canon');
 });
 
+test('clicking the suggestions outside one leaves the field in use, however slow the URL is', async () => {
+  // Holds every navigation until released, as a busy machine can for longer than a click.
+  const navigations = { done: Promise.resolve(null) };
+  const { screen } = await renderToolbar(FACETS, { loader: () => navigations.done });
+  const output = screen.getByTestId('params');
+  const search = screen.getByRole('combobox', { name: 'Search current view' });
+  await search.click();
+  await userEvent.keyboard('zzz');
+  await expect.poll(() => output.element().textContent).toBe('suggest=1&q=zzz');
+  const held = Promise.withResolvers<null>();
+  navigations.done = held.promise;
+  // The list takes focus, and hands it straight back to the field.
+  await screen.getByText(/No filters match/u).click();
+  await expect.element(search).toHaveFocus();
+  held.resolve(null);
+  await userEvent.keyboard('y');
+  await expect.poll(() => output.element().textContent).toContain('q=zzzy');
+  expect(output.element().textContent).toContain('suggest=1');
+});
+
 test('a suggestion stays highlighted while the view of what is typed counts again', async () => {
   const api = fakeAPI();
   // The first view's counts come at once; those of the views typing makes take their time.

@@ -62,3 +62,38 @@ test('a change made before the last one reaches the URL keeps that one too', asy
   held.resolve(null);
   await expect.element(params).toHaveTextContent('suggest=1&q=beach');
 });
+
+/** The search field taken, then left and taken again in one task, and a search typed into it. */
+function LeaveAndReturn() {
+  const view = useViewParams();
+  return (
+    <>
+      <button type="button" onClick={() => view.suggestFilters(true)}>
+        Use
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          view.suggestFilters(false);
+          view.suggestFilters(true);
+        }}
+      >
+        Leave and return
+      </button>
+      <button type="button" onClick={() => view.setSearch('beach')}>
+        Search
+      </button>
+      <output data-testid="params">{view.params.toString()}</output>
+    </>
+  );
+}
+
+test('the search field left and taken again at once stays in use', async () => {
+  const { screen } = await renderInLibrary(<LeaveAndReturn />);
+  const params = screen.getByTestId('params');
+  await screen.getByRole('button', { name: 'Use' }).click();
+  await expect.element(params).toHaveTextContent('suggest=1');
+  await screen.getByRole('button', { name: 'Leave and return' }).click();
+  await screen.getByRole('button', { name: 'Search' }).click();
+  await expect.element(params).toHaveTextContent('suggest=1&q=beach');
+});
