@@ -7,6 +7,7 @@ import {
   isAsExpected,
   readFileState,
 } from '#disk/safe-write/file-state';
+import { flushFoldersOf } from '#disk/safe-write/flush-folders';
 import type { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { toLibraryPath } from '#disk/safe-write/library-path';
 import { finishNewCopy, newFilePathBeside } from '#disk/safe-write/new-copy';
@@ -28,8 +29,9 @@ import path from 'node:path';
 // 4. Move the original aside, into the aside folder at the library's root. It is renamed, never
 //    copied.
 // 5. Move the new copy to the file's name.
-// 6. Check the file at the name is the new copy, record that only the original is left to delete,
-//    delete it, and delete the journal's record.
+// 6. Check the file at the name is the new copy, flush both folders, record that only the
+//    original is left to delete, delete it, flush the aside folder, and delete the journal's
+//    record. Each flush comes before the journal step that relies on it; see `flush-folders.ts`.
 //
 // The aside folder is removed again once no swap is using it, so the share connection leaves no
 // new folder in the library.
@@ -174,6 +176,8 @@ async function moveOriginalBack(swap: WrittenSwap) {
   const at = await putAtFreePath(swap.file, (target) =>
     moveWithoutReplacing(swap.asideFile, target),
   );
+  // Before the record goes, or a power cut could hide the original again with none.
+  await flushFoldersOf(at, swap.asideFile);
   if (at !== swap.file) {
     throw new Error(`Another file took its name. The original is now at ${at}.`);
   }
@@ -213,6 +217,7 @@ async function finishSwap(swap: WrittenSwap, journal: ApplyJournal): Promise<Swa
       `Another file took its name during the swap. The original is at ${swap.asideFile}.`,
     );
   }
+  await flushFoldersOf(swap.file, swap.asideFile);
   journal.recordSwapped(swap.entryId);
   const swapped = { after, oldFileId: swap.before.fileId };
   try {
@@ -220,6 +225,7 @@ async function finishSwap(swap: WrittenSwap, journal: ApplyJournal): Promise<Swa
   } catch (error) {
     return { ...swapped, asideFile: swap.asideFile, error, kind: 'swapped-aside-left' };
   }
+  await flushFoldersOf(swap.asideFile);
   journal.remove(swap.entryId);
   return { ...swapped, kind: 'swapped' };
 }

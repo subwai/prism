@@ -42,6 +42,8 @@ pub fn errno_code(errno: i32) -> &'static str {
     libc::EMLINK => "EMLINK",
     libc::ENOSYS => "ENOSYS",
     libc::ENOTSUP => "ENOTSUP",
+    libc::ENOTTY => "ENOTTY",
+    libc::EBADF => "EBADF",
     // On macOS, EOPNOTSUPP (102) is distinct from ENOTSUP (45); on Linux they share one value.
     #[cfg(target_os = "macos")]
     libc::EOPNOTSUPP => "ENOTSUP",
@@ -661,12 +663,33 @@ pub fn open_with_write_lock(path: &Path) -> Result<fs::File, FsError> {
 }
 
 /// Waits until the disk holds the names in `folder`, such as a file just moved into it, by
-/// syncing the open folder: `fsync` on Linux, and on macOS `F_FULLFSYNC`, which Rust's
-/// `sync_all` uses there so the drive's own cache is written out too.
+/// syncing the open folder; see `sync_folder`.
 pub fn flush_folder(folder: &Path) -> Result<(), FsError> {
-  fs::File::open(folder)
-    .and_then(|handle| handle.sync_all())
-    .map_err(error_from_io)
+  let handle = fs::File::open(folder).map_err(error_from_io)?;
+  sync_folder(&handle).map_err(error_from_io)
+}
+
+/// On macOS, `F_FULLFSYNC`, which also makes the drive write out its own cache. A filesystem that
+/// can't do that for a folder refuses it: Apple's SMB client does, as only the server can commit
+/// a rename on a share. A plain `fsync` is then the most it can do, and the SMB client answers it
+/// at once. Rust's `sync_all` is `F_FULLFSYNC` alone, so this falls back by hand, as SQLite does.
+#[cfg(target_os = "macos")]
+fn sync_folder(handle: &fs::File) -> io::Result<()> {
+  use std::os::fd::AsRawFd;
+  let fd = handle.as_raw_fd();
+  if unsafe { libc::fcntl(fd, libc::F_FULLFSYNC) } != -1 {
+    return Ok(());
+  }
+  if unsafe { libc::fsync(fd) } == 0 {
+    return Ok(());
+  }
+  Err(io::Error::last_os_error())
+}
+
+/// On Linux, a plain `fsync`, which is what Rust's `sync_all` is there.
+#[cfg(not(target_os = "macos"))]
+fn sync_folder(handle: &fs::File) -> io::Result<()> {
+  handle.sync_all()
 }
 
 /// The inode of the open `file`, as an exact decimal string.

@@ -66,9 +66,11 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   new copy under a hidden `.prism-new-…` name beside the file, flushed and checked, and swapped in:
   just before the swap the file is checked against its journal entry, the original is renamed
   into the `.prism-aside` folder at the library's root, the copy moved to its name, both without
-  replacing anything, and the original deleted. The steps are written out at the top of each
-  module. Writes take turns at a steady pace, and a new copy is refused while its disk is nearly
-  full; the defaults, and where they come from, are in the writer's module.
+  replacing anything, and the original deleted. Each move is flushed to disk, folder by folder,
+  before the journal records it done or forgets it, so a power cut can't leave the journal ahead
+  of the disk. The steps are written out at the top of each module. Writes take turns at a steady
+  pace, and a new copy is refused while its disk is nearly full; the defaults, and where they come
+  from, are in the writer's module.
 - **Apply journal:** A SQLite file, whose place the caller chooses on a disk other than the
   library's, that records each change before it starts: the file's library path, its file ID,
   size and modified time, and the old bytes or the copy's and original's paths. A record is

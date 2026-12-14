@@ -817,7 +817,10 @@ pub fn open_with_write_lock(path: &Path) -> Result<fs::File, FsError> {
 /// out a few seconds later, so a power cut in between can undo it. `FlushFileBuffers` on the
 /// folder writes that log out. Windows flushes only a handle opened to write, and opens a folder
 /// at all only with `FILE_FLAG_BACKUP_SEMANTICS`; opening a folder to write needs the right to
-/// add files to it, which a writer moving files into it has anyway.
+/// add files to it, which a writer moving files into it has anyway. On a network share this
+/// becomes an SMB2 FLUSH, which only the server can act on: a Samba server allows it on a folder
+/// opened to add files, and what a Windows server answers is not verified. A refusal that says
+/// the call isn't supported comes back as `ENOTSUP` or `EINVAL`.
 pub fn flush_folder(folder: &Path) -> Result<(), FsError> {
   fs::OpenOptions::new()
     .write(true)

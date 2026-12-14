@@ -59,7 +59,8 @@ export function copyFileMetadata(source: string, target: string): Promise<void>;
  * Waits until the disk holds the names in `folder`, such as a file just moved into it, so a power
  * cut can't undo the move. Rejects with standard Node errno codes (`ENOENT`, `EACCES`, and so on).
  *
- * - macOS: `fsync` with `F_FULLFSYNC` on the open folder.
+ * - macOS: `fcntl` with `F_FULLFSYNC` on the open folder, falling back to a plain `fsync` where the
+ *   filesystem refuses it, as Apple's SMB client does for a folder.
  * - Linux: `fsync` on the open folder.
  * - Windows: `FlushFileBuffers` on the folder opened to write with `FILE_FLAG_BACKUP_SEMANTICS`,
  *   which writes out NTFS's log of renames. It needs the right to add files to the folder.
