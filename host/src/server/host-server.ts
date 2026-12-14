@@ -247,7 +247,7 @@ export class PrismHost {
       const previous = this.libraryRuntime;
       this.libraryRuntime = null;
       this.libraryRuntime = await switchHostLibraryRuntime({
-        dataDir: this.dataDir,
+        db: this.deps.db,
         events: this.deps.events,
         isClosed: () => this.closed,
         nowMs: this.deps.nowMs,

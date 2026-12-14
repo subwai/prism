@@ -10,16 +10,17 @@ HTTP/2 + mTLS API.
 `src/catalog-thread.ts` as the plain-Node worker thread entry for `@prism/catalog`, and
 `drizzle.config.ts` configuring SQLite migrations.
 
-| Folder          | What it is for                                                                                                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                    |
-| `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                                   |
-| `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                    |
-| `disk/`         | Safe host-side folder browsing and library root path validation.                                                      |
-| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                          |
-| `library/`      | Read-only `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events. |
-| `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                   |
-| `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                    |
+| Folder          | What it is for                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                |
+| `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                               |
+| `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                |
+| `disk/`         | Safe host-side folder browsing and library root path validation.                                                  |
+| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                      |
+| `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.   |
+| `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                               |
+| `notes/`        | What a primary host does with devices' edits and adds; `uploads/` stages uploads and files them into the library. |
+| `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                |
 
 ## Concepts
 
@@ -33,8 +34,8 @@ HTTP/2 + mTLS API.
   windows, and rename, change roles of, or revoke other devices—and the setup code stops working
   immediately.
 - **Device roles (`owner`, `member`, `viewer`):** Three permission levels stored per paired device.
-  An _owner_ manages the host and its devices, a _member_ can browse and (in later phases) edit or
-  upload photos, and a _viewer_ has read-only access. Revoking or demoting the last active owner
+  An _owner_ manages the host and its devices, a _member_ can browse, upload photos to a primary
+  host and (in a later phase) edit them, and a _viewer_ has read-only access. Revoking or demoting the last active owner
   over the network is blocked so a host cannot be locked out by accident; recovering from losing
   every owner device requires a local ownership reset on the host itself: with the host stopped,
   `index.js --reset-ownership` revokes every owner, and the next start shows a new setup code.
@@ -82,6 +83,15 @@ HTTP/2 + mTLS API.
   HTTP `Range` and `If-Match`. Clients then page through indexed changes up to 4,096 rows at a time
   and listen on `/api/v1/events` for live NDJSON pushes (throttled to at most once per second for
   catalog changes).
+
+- **Uploads, staging and filing:** Only a _primary_ host writes into its library, so only a
+  primary takes uploads. A device sends a file it added to the upload path named by the file's
+  content hash and size, in as many requests as it takes; the host keeps it in `.prism-uploads`
+  at the library's root, working out its hash as the bytes arrive and checking it once the last
+  byte is in. When the add's note is applied, the filer checks the library for the same file
+  (same size, then the same first and last 64 KB, then the same full hash, kept in `host.db` by
+  file ID, size and modified time) and either says where it already is or moves it into its folder
+  under a free name. `docs/architecture.md` has the steps, costs and limits.
 
 - **Packaged host:** every package runs the same staged folder with plain Node: the built
   `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the

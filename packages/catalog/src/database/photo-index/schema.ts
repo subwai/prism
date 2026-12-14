@@ -149,6 +149,11 @@ export const entries = sqliteTable(
       table.kind,
     ),
     index('entries_kind').on(table.library, table.kind),
+    // The files of each size, so Prism Host finds the few files an upload may duplicate without
+    // reading any other: nearly every size is held by no file or one.
+    index('entries_size')
+      .on(table.library, table.size)
+      .where(sql`${table.kind} <> 0`),
     // The photos and videos whose details are still to read; see `KINDS_WITH_DETAILS`.
     index('entries_unread')
       .on(table.library, table.entry)

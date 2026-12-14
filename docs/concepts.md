@@ -125,6 +125,15 @@ code itself.
   and after a restart. A note stops showing once it is _settled_: the primary has confirmed it and
   the Mac's catalog has caught up with the change. See `@prism/catalog`'s
   [README](../packages/catalog/README.md#the-outbox).
+- **Uploads and staging (`.prism-uploads`):** A photo added on a Mac through a host is sent to
+  the primary host as an _upload_, named by a hash of its bytes and its size, so a cut-off upload
+  carries on where it stopped and two devices sending the same file share one upload. It waits in
+  a hidden `.prism-uploads` folder at the library's root, on the same disk as the library, so
+  putting it in its folder is a rename rather than a copy. Every connection ignores that folder.
+- **Duplicate check:** Before filing an upload, the primary checks whether the library already
+  holds the same file: first files of the same size, then their first and last 64 KB, and only then
+  a hash of the whole file, which it keeps so no file is read whole twice. A duplicate is kept once,
+  and the device is told where it already is.
 - **Hybrid logical clock (HLC):** A timestamp made of the wall clock plus a small counter that
   never goes backwards, even when a device's clock is wrong. It decides which of two edits came
   later; when two devices read the same time, the device ID breaks the tie.

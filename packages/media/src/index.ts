@@ -15,6 +15,7 @@ export {
   mediaType,
   PRISM_ASIDE,
   PRISM_TRASH,
+  PRISM_UPLOADS,
   systemRendersVideo,
 } from '#kinds';
 export { closeExifTool } from '#exiftool';

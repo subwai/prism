@@ -9,6 +9,8 @@ export const PRISM_HEADERS = {
   fileSize: 'x-prism-file-size',
   snapshotFormat: 'x-prism-snapshot-format',
   snapshotSha256: 'x-prism-snapshot-sha256',
+  /** Where an upload request's bytes start in the file; see `protocol/uploads.ts`. */
+  uploadOffset: 'x-prism-upload-offset',
 } as const;
 
 /** An inclusive byte range (`bytes=start-` or `bytes=start-end`). */

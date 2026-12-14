@@ -4,6 +4,7 @@ import {
   listable,
   mediaKind,
   mediaType,
+  PRISM_UPLOADS,
   systemRendersVideo,
 } from '#kinds';
 import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -18,6 +19,7 @@ test('lists each name once, even when the system lists it again', async () => {
   await writeFile(path.join(root, 'photo.jpg'), '');
   await writeFile(path.join(root, '.DS_Store'), '');
   await writeFile(path.join(root, LIBRARY_ID_FILE), '{}');
+  await mkdir(path.join(root, PRISM_UPLOADS));
   await symlink(root, path.join(root, 'loop'), 'dir');
   const contents = await readdir(root, { withFileTypes: true });
   // A network share after its connection comes back.

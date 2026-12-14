@@ -1,4 +1,5 @@
 import type { CatalogLookupConnection } from '#database/open';
+import { STANDALONE_ROOT } from '@prism/catalog';
 
 /** Catalog entry metadata resolved by its numeric host entry ID. */
 export interface HostCatalogEntryRecord {
@@ -80,4 +81,59 @@ export function findCatalogEntriesByNumbers(
     }
   }
   return result;
+}
+
+/** The library's own number in a host catalog, which holds that one library at the root `/`. */
+const HOST_LIBRARY = `(SELECT library FROM libraries WHERE root = '${STANDALONE_ROOT}')`;
+
+/**
+ * Up to `limit` of the catalog's files of exactly `sizeBytes`, after the entry numbered `after`,
+ * in order of entry number, through the `entries_size` index. Paged, as a size that uncompressed
+ * scans share can have thousands of files.
+ */
+export function findCatalogFilesOfSize(
+  connection: CatalogLookupConnection,
+  query: { after: number; limit: number; sizeBytes: number },
+): HostCatalogEntryRecord[] {
+  return connection
+    .prepare(
+      `SELECT
+         e.entry AS entry,
+         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
+         e.inode AS inode,
+         e.kind AS kind,
+         e.modified_ms AS modifiedMs,
+         e.size AS size
+       FROM entries e INDEXED BY entries_size
+       JOIN folders f ON f.folder = e.parent
+       WHERE e.library = ${HOST_LIBRARY} AND e.size = ? AND e.kind <> 0 AND e.entry > ?
+       ORDER BY e.entry
+       LIMIT ?`,
+    )
+    .all(query.sizeBytes, query.after, query.limit) as unknown as HostCatalogEntryRecord[];
+}
+
+/**
+ * The entry named `name` in the folder whose ID is `folderId` (`.` for the library's own), through
+ * the `folders_path` and `entries_name` indexes, or `null` if the catalog holds none.
+ */
+export function findCatalogEntryInFolder(
+  connection: CatalogLookupConnection,
+  place: { folderId: string; name: string },
+): HostCatalogEntryRecord | null {
+  const row = connection
+    .prepare(
+      `SELECT
+         e.entry AS entry,
+         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
+         e.inode AS inode,
+         e.kind AS kind,
+         e.modified_ms AS modifiedMs,
+         e.size AS size
+       FROM folders f INDEXED BY folders_path
+       JOIN entries e INDEXED BY entries_name ON e.parent = f.folder AND e.name = ?
+       WHERE f.library = ${HOST_LIBRARY} AND f.path = ?`,
+    )
+    .get(place.name, place.folderId) as HostCatalogEntryRecord | undefined;
+  return row ?? null;
 }
