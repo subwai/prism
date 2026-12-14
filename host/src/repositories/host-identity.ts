@@ -98,3 +98,8 @@ export function updateHostLibraryVolumeIdentity(
 export function updateHostName(db: HostDatabase, name: string): void {
   db.update(hostIdentity).set({ name }).where(eq(hostIdentity.id, SINGLETON_ID)).run();
 }
+
+/** Sets what this host is for its library; only a `primary` writes into it. */
+export function updateHostRole(db: HostDatabase, role: HostRole): void {
+  db.update(hostIdentity).set({ role }).where(eq(hostIdentity.id, SINGLETON_ID)).run();
+}

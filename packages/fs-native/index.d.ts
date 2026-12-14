@@ -56,6 +56,17 @@ export function moveWithoutReplacing(source: string, target: string): Promise<vo
 export function copyFileMetadata(source: string, target: string): Promise<void>;
 
 /**
+ * Waits until the disk holds the names in `folder`, such as a file just moved into it, so a power
+ * cut can't undo the move. Rejects with standard Node errno codes (`ENOENT`, `EACCES`, and so on).
+ *
+ * - macOS: `fsync` with `F_FULLFSYNC` on the open folder.
+ * - Linux: `fsync` on the open folder.
+ * - Windows: `FlushFileBuffers` on the folder opened to write with `FILE_FLAG_BACKUP_SEMANTICS`,
+ *   which writes out NTFS's log of renames. It needs the right to add files to the folder.
+ */
+export function flushFolder(folder: string): Promise<void>;
+
+/**
  * Lists the direct children of `dir` with each entry's kind, size, modified time, and file ID.
  *
  * On Windows, this reads the whole folder in 64 KiB batches from a single directory handle without

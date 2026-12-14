@@ -1,0 +1,1 @@
+CREATE INDEX `entries_size` ON `entries` (`library`,`size`) WHERE "entries"."kind" <> 0;

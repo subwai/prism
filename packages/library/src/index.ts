@@ -12,6 +12,7 @@ export {
   type VolumeIdentity,
   writeLibraryIdFile,
 } from '#disk/library-identity';
+export { isNameTaken, isNotFound, isNotFoundOrNotAFolder } from '#disk/fs-errors';
 export {
   type DirectoryReaderOption,
   type FolderReader,
@@ -22,7 +23,9 @@ export {
 } from '#disk/read-folder';
 export { ApplyJournal, type JournalOpening } from '#disk/safe-write/journal/apply-journal';
 export { openJournalForLibrary } from '#disk/safe-write/journal/journal-for-library';
+export { readFreeBytes } from '#disk/safe-write/free-space';
 export type { RecoveryOutcome } from '#disk/safe-write/recovery';
+export { MINIMUM_FREE_BYTES } from '#disk/safe-write/safe-writer';
 export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';
 export { ShareOfflineError } from '#disk/share/share-offline-error';

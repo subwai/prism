@@ -112,3 +112,16 @@ export {
   type VersionCompatibility,
   type VersionMismatchArea,
 } from '#protocol/versions';
+export {
+  buildUploadPath,
+  CatalogChangePointSchema,
+  CONTENT_HASH_ALGORITHM,
+  FiledAddSchema,
+  isCheckableContentHash,
+  parseUploadPath,
+  UploadStateSchema,
+  type FiledAdd,
+  type UploadName,
+  type UploadPathResult,
+  type UploadState,
+} from '#protocol/uploads';

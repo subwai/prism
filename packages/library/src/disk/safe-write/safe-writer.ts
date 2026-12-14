@@ -72,7 +72,7 @@ const WRITES_PER_SECOND = 20;
  * last of a disk that the system, other apps and the share's other users still need. A copy of a
  * video can be several GB, which is added on top.
  */
-const MINIMUM_FREE_BYTES = 1024 ** 3;
+export const MINIMUM_FREE_BYTES = 1024 ** 3;
 
 /**
  * Tries for a busy file: 5 tries 50 ms apart wait out a host's narrow write lock, which lasts

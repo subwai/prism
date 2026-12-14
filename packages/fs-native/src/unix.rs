@@ -660,6 +660,15 @@ pub fn open_with_write_lock(path: &Path) -> Result<fs::File, FsError> {
     .map_err(error_from_io)
 }
 
+/// Waits until the disk holds the names in `folder`, such as a file just moved into it, by
+/// syncing the open folder: `fsync` on Linux, and on macOS `F_FULLFSYNC`, which Rust's
+/// `sync_all` uses there so the drive's own cache is written out too.
+pub fn flush_folder(folder: &Path) -> Result<(), FsError> {
+  fs::File::open(folder)
+    .and_then(|handle| handle.sync_all())
+    .map_err(error_from_io)
+}
+
 /// The inode of the open `file`, as an exact decimal string.
 pub fn file_id_of_open_file(file: &fs::File) -> Result<String, FsError> {
   Ok(file.metadata().map_err(error_from_io)?.ino().to_string())

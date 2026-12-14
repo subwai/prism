@@ -29,6 +29,8 @@ export const HOST_API_PATHS = {
   snapshotMeta: '/api/v1/catalog/snapshot/meta',
   status: '/api/v1/status',
   thumbnailsStream: '/api/v1/thumbnails/stream',
+  /** Followed by `<content hash>/<size>`; see `buildUploadPath`. */
+  uploadPrefix: '/api/v1/uploads/',
 } as const;
 
 export const MAX_SHORT_TEXT = 512;

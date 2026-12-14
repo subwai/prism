@@ -35,6 +35,20 @@ name keeps what the user sees of the file.
 Node's own `copyFile` keeps neither once the copy is rewritten by another tool, and doesn't copy
 Finder's tags on macOS in the first place.
 
+### Flushing a folder
+
+Moving a file into a folder changes the folder's list of names, which the system first keeps
+only in memory and writes out a few seconds later. A power cut in between can undo the move, as
+if it never happened. Flushing the folder waits until the disk holds it, so a writer can say a
+file is in place, and the device that sent it can let go of its copy, only once a power cut can't
+take it back.
+
+| Platform | Mechanism                                                                                                                                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS    | `fsync` with `F_FULLFSYNC` on the open folder, so the drive's own cache is written out too                                                                                                                 |
+| Linux    | `fsync` on the open folder                                                                                                                                                                                 |
+| Windows  | `FlushFileBuffers` on the folder, opened to write with `FILE_FLAG_BACKUP_SEMANTICS`, which writes out the NTFS log that records renames. Node can't open a folder to write, so it can't do this on its own |
+
 ### Fast directory listing
 
 Reading a folder with Node's `readdir` and `stat` opens every file one by one. On Windows,

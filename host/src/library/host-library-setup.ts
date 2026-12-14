@@ -1,11 +1,14 @@
 import {
   type CatalogLookupConnection,
   closeCatalogLookup,
+  type HostDatabase,
   openCatalogLookup,
 } from '#database/open';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
+import { filingLibraryOf } from '#library/filing-library';
 import { HostMediaPass } from '#library/media-pass';
 import { HostPreviewCache } from '#library/preview-cache';
+import { HostUploads } from '#notes/uploads/host-uploads';
 import { SnapshotManager } from '#snapshots/snapshot-manager';
 import {
   Catalog,
@@ -20,6 +23,7 @@ import {
   type PackedThumbnailStore,
   type VideoStillOptions,
 } from '@prism/media';
+import type { HostRole } from '@prism/sync';
 import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -36,6 +40,10 @@ export interface HostLibraryRuntimeOptions {
   dataDir: string;
   events: HostEventBroadcaster;
   ffmpeg?: VideoStillOptions;
+  /** The host's own database, which keeps the hashes of library files uploads were checked against. */
+  hostDb: HostDatabase;
+  /** What this host is for the library; only a primary takes uploads. */
+  hostRole: HostRole;
   identityCheck?: ExpectedLibraryIdentity;
   inProcessCatalog?: boolean;
   libraryId: string;
@@ -59,12 +67,15 @@ export interface OpenedHostLibraryResources {
   packedStore: PackedThumbnailStore;
   previewCache: HostPreviewCache;
   snapshots: SnapshotManager;
+  uploads: HostUploads | null;
 }
 
 /** Callbacks forwarded from background components back to the owning runtime. */
 export interface HostLibraryResourceHooks {
   onDetailsWritten: () => void;
   onActivityChanged: () => void;
+  /** Files were added to the library and its catalog, as the upload filer does. */
+  onEntriesAdded: () => void;
 }
 
 function resolveCatalogThreadScript(): string | null {
@@ -144,6 +155,18 @@ export async function openHostLibraryResources(
       snapshotsDir,
     });
     await snapshots.start();
+    const uploads =
+      options.hostRole === 'primary'
+        ? await HostUploads.open({
+            db: options.hostDb,
+            library: filingLibraryOf({
+              library: openedLibrary,
+              lookupDb,
+              mediaPass,
+              onEntriesAdded: hooks.onEntriesAdded,
+            }),
+          })
+        : null;
 
     return {
       catalogFile,
@@ -159,6 +182,7 @@ export async function openHostLibraryResources(
       packedStore,
       previewCache,
       snapshots,
+      uploads,
     };
   } catch (error) {
     await snapshots?.close().catch(() => null);

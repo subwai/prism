@@ -47,6 +47,16 @@ export async function copyFileMetadata(source, target) {
   }
 }
 
+export async function flushFolder(folder) {
+  if (!addon) {
+    return unbuilt();
+  }
+  const failure = await addon.flushFolder(folder);
+  if (failure) {
+    throw systemError(failure);
+  }
+}
+
 export async function listDirectory(dir) {
   if (!addon) {
     return unbuilt();

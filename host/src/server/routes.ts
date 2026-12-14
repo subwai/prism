@@ -30,6 +30,7 @@ import {
   handleEventsRoute,
   handleStatusRoute,
 } from '#server/status-routes';
+import { handleUploadRoute } from '#server/upload-routes';
 import type { VideoStillOptions } from '@prism/media';
 import {
   HOST_API_PATHS,
@@ -199,6 +200,9 @@ async function dispatchHostRequest(
     return;
   }
   if (await handleDeviceActionRoute(context, request, response)) {
+    return;
+  }
+  if (await handleUploadRoute(context, request, response)) {
     return;
   }
   response.sendError(404, 'Not found.');

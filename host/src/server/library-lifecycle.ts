@@ -4,12 +4,13 @@ import type { HostDatabase } from '#database/open';
 import type { HostAdvertiser } from '#discovery/mdns-advertiser';
 import type { HostPortMapper } from '#discovery/remote/port-mapper';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
+import { HostLibraryRuntime } from '#library/host-library';
 import {
-  HostLibraryRuntime,
   LIBRARY_CATALOG_FILE_NAME,
   SNAPSHOTS_DIR_NAME,
   THUMBNAILS_DIR_NAME,
-} from '#library/host-library';
+} from '#library/host-library-setup';
+import { deleteAllFileHashes } from '#repositories/file-hashes';
 import { updateHostLibraryVolumeIdentity } from '#repositories/host-identity';
 import type { PrismHostOptions } from '#server/host-server-helpers';
 import { type ExpectedLibraryIdentity, readVolumeIdentity } from '@prism/library';
@@ -58,12 +59,13 @@ async function clearPreviousLibraryState(dataDir: string): Promise<void> {
 
 /** Opens a `HostLibraryRuntime` for an already-persisted `identity`, or returns `null`. */
 function openHostLibraryForIdentity(params: {
+  db: HostDatabase;
   events: HostEventBroadcaster;
   identity: LoadedHostIdentity;
   nowMs: () => number;
   options: PrismHostOptions;
 }): Promise<HostLibraryRuntime | null> {
-  const { events, identity, nowMs, options } = params;
+  const { db, events, identity, nowMs, options } = params;
   if (!identity.libraryRootPath || !identity.libraryId) {
     return Promise.resolve(null);
   }
@@ -71,6 +73,8 @@ function openHostLibraryForIdentity(params: {
     dataDir: options.dataDir,
     events,
     ffmpeg: options.ffmpeg,
+    hostDb: db,
+    hostRole: identity.role,
     identityCheck: volumeIdentityCheckOf(identity),
     inProcessCatalog: options.inProcessCatalog,
     libraryId: identity.libraryId,
@@ -106,6 +110,7 @@ export async function openStartupLibraryRuntime(params: {
     }
   }
   const runtime = await openHostLibraryForIdentity({
+    db: params.db,
     events: params.events,
     identity,
     nowMs: params.nowMs,
@@ -131,10 +136,10 @@ export async function stopServerResources(resources: {
 
 /**
  * Transitions the host from `previous` to a new `HostLibraryRuntime` for `updated`, clearing old
- * catalog/snapshot/thumbnail files when `libraryId` changes.
+ * catalog/snapshot/thumbnail files and kept file hashes when `libraryId` changes.
  */
 export async function switchHostLibraryRuntime(params: {
-  dataDir: string;
+  db: HostDatabase;
   events: HostEventBroadcaster;
   isClosed: () => boolean;
   nowMs: () => number;
@@ -142,14 +147,16 @@ export async function switchHostLibraryRuntime(params: {
   previous: HostLibraryRuntime | null;
   updated: LoadedHostIdentity;
 }): Promise<HostLibraryRuntime | null> {
-  const { dataDir, events, isClosed, nowMs, options, previous, updated } = params;
+  const { db, events, isClosed, nowMs, options, previous, updated } = params;
   const libraryChanged = previous !== null && previous.libraryId !== updated.libraryId;
   await previous?.close().catch(() => null);
   if (libraryChanged) {
-    await clearPreviousLibraryState(dataDir);
+    await clearPreviousLibraryState(options.dataDir);
+    // Kept by file ID, which another library's disk gives other files.
+    deleteAllFileHashes(db);
   }
   if (isClosed()) {
     return null;
   }
-  return openHostLibraryForIdentity({ events, identity: updated, nowMs, options });
+  return openHostLibraryForIdentity({ db, events, identity: updated, nowMs, options });
 }

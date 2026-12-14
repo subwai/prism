@@ -7,6 +7,7 @@ import {
 } from '#library/host-library-setup';
 import type { HostMediaPass } from '#library/media-pass';
 import type { HostPreviewCache } from '#library/preview-cache';
+import type { HostUploads } from '#notes/uploads/host-uploads';
 import {
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
@@ -19,19 +20,13 @@ import type { PackedThumbnailStore } from '@prism/media';
 import { debug, errorMessage, OneAfterAnother } from '@prism/shared';
 import type { HostActivity } from '@prism/sync';
 
-export {
-  type HostLibraryRuntimeOptions,
-  LIBRARY_CATALOG_FILE_NAME,
-  SNAPSHOTS_DIR_NAME,
-  THUMBNAILS_DIR_NAME,
-} from '#library/host-library-setup';
-
 const log = debug('host:library');
 
 /**
- * Owns the live read-only library runtime inside Prism Host: standalone catalog (`views: false`),
+ * Owns the live library runtime inside Prism Host: standalone catalog (`views: false`),
  * native-walk `PhotoLibrary` with volume-identity guard, single-pass packed thumbnails, scheduled
- * zstd snapshots, bounded previews, and live NDJSON change/activity notifications.
+ * zstd snapshots, bounded previews, live NDJSON change/activity notifications, and on a primary
+ * host the uploads waiting to be filed.
  */
 export class HostLibraryRuntime {
   readonly catalogFile: string;
@@ -43,6 +38,8 @@ export class HostLibraryRuntime {
   readonly packedStore: PackedThumbnailStore;
   readonly previewCache: HostPreviewCache;
   readonly snapshots: SnapshotManager;
+  /** The uploads waiting to be filed, on a primary host; `null` on any other, which takes none. */
+  readonly uploads: HostUploads | null;
 
   readonly #events: HostEventBroadcaster;
   readonly #lookupDb: CatalogLookupConnection;
@@ -66,6 +63,7 @@ export class HostLibraryRuntime {
     this.packedStore = resources.packedStore;
     this.previewCache = resources.previewCache;
     this.snapshots = resources.snapshots;
+    this.uploads = resources.uploads;
     this.#events = resources.events;
     this.#lookupDb = resources.lookupDb;
     this.#nowMs = resources.nowMs;
@@ -83,6 +81,9 @@ export class HostLibraryRuntime {
       },
       onDetailsWritten: () => {
         runtimeRef?.scheduleCatalogChangeCheck(false);
+      },
+      onEntriesAdded: () => {
+        runtimeRef?.scheduleCatalogChangeCheck(true);
       },
     });
     const runtime = new HostLibraryRuntime(resources);
@@ -170,6 +171,7 @@ export class HostLibraryRuntime {
       return;
     }
     this.#closed = true;
+    this.uploads?.close();
     for (const stop of this.#unsubscribe.splice(0)) {
       stop();
     }

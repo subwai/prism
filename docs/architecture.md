@@ -1811,6 +1811,76 @@ would be left with less than 1 GiB free beyond the copy; a change in place needs
 waiting for the journal's and the photo's flushes, so the pace, about 4 minutes for 5,000, sets
 the time.
 
+### Files added through a host
+
+A photo or video added on a Mac through Prism Host travels to the primary host as an upload, and
+the primary files it into the library when it applies the add's note. Only a primary takes
+uploads, and only from an owner's or a member's device; a read-only host writes nothing into its
+library, so it refuses them. The pieces live in `host/src/notes/uploads/`, each a short list of
+steps written out at the top of its module.
+
+**Staging.** An upload is named by its content hash (`sha256:<hex>`, the algorithm named in every
+hash) and its size, not by the device or the add, so an upload cut off midway carries on where it
+stopped, and two devices adding the same file send its bytes into one upload rather than two. A
+device asks how much the host holds and sends the rest, saying where its bytes start; bytes that
+don't start there are refused with the place to carry on from. The bytes go into one file per
+upload in `.prism-uploads` at the library's root, on the library's own disk, so filing it later is
+a rename, not a copy, and every connection and the indexer ignore the folder, as they ignore
+`.prism-aside` and the Trash. The hash is worked out as the bytes arrive, each write given to the
+hasher only once it is in the file, and a request that fails is cut back to its last whole write,
+so a resumed upload's hash carries on without a second read; after a restart, the hash of what
+arrived is worked out again from the file once. A complete upload whose hash doesn't match is
+dropped; one that matches is flushed and renamed complete. Requests for one upload take turns, an
+upload is refused while the disk would be left with less than 1 GiB free beyond it (the safe
+writer's minimum), and an hourly sweep, which also runs at start, removes partial uploads left a
+day and complete ones left a week unfiled, as their devices still hold the files.
+
+**The duplicate check.** Before filing, the primary looks for the same file in the library in
+three steps, each run only on what the step before let through:
+
+1. Its size, through the catalog's `entries_size` index: nearly every size is held by no file or
+   one. Read a page of 256 at a time, as uncompressed scans of one size can share it by the
+   thousand.
+2. The first and last 64 KB of the upload against each such file's: two short reads each.
+3. The full hash of each file whose ends matched. A library file's hash is kept in `host.db`'s
+   `file_hashes` by its file ID, size and modified time, so it is read whole at most once while
+   it is unchanged, and the hash of every file the filer moves in is kept as it goes in.
+
+If the library holds the file, the upload is dropped and the device told where the file already
+is, and as which entry. Measured on synthetic data on a Mac's SSD, with a load average of 9 to 28
+from other work: the size lookup takes 0.004 ms against an index of 1.85M files; comparing the ends
+of an upload and one library file took 1–2 ms, and a full hash 2 ms for a 2.2 MB photo and 84 ms
+for a 185 MB video. On the host's spinning disks the reads set the cost instead: about 20–25 ms of
+seeks for the ends of each same-size file, and for a duplicate that has never been hashed, about
+15 ms for a photo and 1.2 s for a 185 MB video at 150 MB/s, once. The size index takes 24 MB for
+1.85M files, and the hash cache 252 MB if every file were hashed, both on the SSD, with no memory
+beyond SQLite's page cache. On a copy of the installed app's catalog (1.89M entries, 900 MB) the
+index added 26 MB and took 2.6 s to build, once, at a load average of about 4.
+
+Files sharing one size cost one look at their ends each, and those reads aren't paced. On the
+installed app's catalog a file shares its size with 2.2 files on average, and the most shared size
+is held by 700 files. Filing one upload against 5,000 files of its size took 448 ms on a Mac's SSD
+with the files in memory; on spinning disks that is about 10–20 ms of seeks a file, so about 7–14 s
+for 700 and 50–100 s for 5,000, during which other filings wait.
+
+**Filing.** The filer makes the add's folder if the library lacks it, moves the upload in under
+its own name or the first free one like it (`IMG_0001 (2).jpg`, with names compared ignoring case
+and Unicode form, and Prism's own folder names never taken) through `moveWithoutReplacing`, never
+over another file, and flushes the folder, so a power cut can't undo the move. On Windows the
+flush is `@prism/fs-native`'s `flushFolder`, as NTFS keeps renames in a log it writes out only
+seconds later and Node can't flush a folder there. It then writes the new folders and file into the
+catalog, and answers with the catalog's epoch and change number that hold it: the device's outbox
+drops its own copy only once the file is in the library and its own copy of the catalog has caught
+up to that change.
+
+The move and the catalog write are two steps, and a host that stops between them would leave a
+file the catalog, and so the duplicate check, doesn't know of, and the device would send it again
+and have it filed twice. So the filer records each move in `host.db` before it starts, by the
+upload's file ID, which a rename keeps, and deletes the record once the catalog holds the file.
+Before each filing it finishes any record left behind: it looks for that file ID in the record's
+folder, through one folder listing, and writes the file into the catalog if it is there. Adds are filed one at a time, so two of the same file can't both miss each
+other, and at 10 a second, about half of one spinning disk.
+
 ## Moving to the Trash
 
 What a search or filter finds in a folder can be moved to the Trash at once, as deep as the
