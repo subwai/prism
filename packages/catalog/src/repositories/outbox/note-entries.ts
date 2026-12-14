@@ -2,12 +2,7 @@ import type { CatalogDatabase } from '#database/catalog-database';
 import { noteEntries, notes } from '#database/outbox/schema';
 import { entries, folders } from '#database/photo-index/schema';
 import { KIND_CODES } from '#repositories/queries/codes';
-import {
-  folderPathIn,
-  type IdSeparator,
-  pathRangeInsideIn,
-  type Place,
-} from '#repositories/queries/library-paths';
+import { joinedIdIn, pathRangeInsideIn } from '#repositories/queries/entry-ids';
 import { isPending } from '#repositories/queries/settled';
 import { isIn, parseNumbers } from '#repositories/queries/sql-helpers';
 import type { Rating } from '@prism/shared';
@@ -20,6 +15,12 @@ type EntryEdit =
   | { kind: 'trash' };
 
 /** An entry a note changes, and how. */
+/** Where an entry is, as the outbox keeps it: the ID of its folder, and its name. */
+export interface Place {
+  folderPath: string;
+  name: string;
+}
+
 export type NoteEntry = Place & EntryEdit;
 
 /** A pending change of an entry, with the number of the note that makes it. */
@@ -157,18 +158,12 @@ export function pendingCatalogEdits(
 
 /**
  * The numbers of the entries of `library` that pending Trash notes take: those they name, and
- * everything inside the folders among them, however deep, in a catalog using `separator`.
+ * everything inside the folders among them, however deep.
  */
-export function pendingTrashedEntries(
-  db: CatalogDatabase,
-  { library, separator }: { library: number; separator: IdSeparator },
-): number[] {
+export function pendingTrashedEntries(db: CatalogDatabase, library: number): number[] {
   const trashedFolders = sql`${noteEntries.kind} = 'trash' AND ${noteEntries.entryKind} = ${FOLDER}`;
-  const trashedFolder = folderPathIn(
-    { folderPath: sql`${noteEntries.folderPath}`, name: sql`${noteEntries.name}` },
-    separator,
-  );
-  const inside = pathRangeInsideIn(trashedFolder, separator);
+  const trashedFolder = joinedIdIn(noteEntries.folderPath, noteEntries.name);
+  const inside = pathRangeInsideIn(trashedFolder);
   const insideFolders = (folderMatch: SQL) => sql`
     SELECT inside.entry FROM ${noteEntries} INDEXED BY note_entries_trashed_folders
     ${ofPendingNote}

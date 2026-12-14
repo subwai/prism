@@ -86,8 +86,8 @@ test('a library whose share is offline opens from its catalog, and checks every 
   await library.share.check();
   await checked;
   expect((await entriesIn(library, 'Trips')).map(({ id }) => id)).toEqual([
-    path.join('Trips', 'a.jpg'),
-    path.join('Trips', 'c.jpg'),
+    'Trips/a.jpg',
+    'Trips/c.jpg',
   ]);
 });
 

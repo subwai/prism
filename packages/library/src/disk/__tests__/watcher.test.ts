@@ -42,8 +42,8 @@ test('reports changes in nested folders by entry and parent, in batches', async 
   await vi.waitFor(
     () => {
       const changed = reports.flatMap((report) => report.changed);
-      expect(changed).toContainEqual({ id: path.join('Trips', 'a.jpg'), parentId: 'Trips' });
-      expect(changed).toContainEqual({ id: path.join('Trips', 'b.jpg'), parentId: 'Trips' });
+      expect(changed).toContainEqual({ id: 'Trips/a.jpg', parentId: 'Trips' });
+      expect(changed).toContainEqual({ id: 'Trips/b.jpg', parentId: 'Trips' });
     },
     { timeout: 5000 },
   );

@@ -10,8 +10,7 @@ import type { Share } from '#disk/share/share';
 import type { Indexer } from '#indexer/indexer';
 import { ALWAYS_VISIBLE } from '#scheduler/scheduler';
 import type { Catalog } from '@prism/catalog';
-import { type FolderChange, OneAfterAnother, type PhotoEntry } from '@prism/shared';
-import path from 'node:path';
+import { type FolderChange, OneAfterAnother, parentIdOf, type PhotoEntry } from '@prism/shared';
 
 export interface LibraryChangeSources {
   root: string;
@@ -94,7 +93,7 @@ export class LibraryChanges {
       if (!entry) {
         return null;
       }
-      const left = { contentChanged: false, entry: null, id: from, parentId: path.dirname(from) };
+      const left = { contentChanged: false, entry: null, id: from, parentId: parentIdOf(from) };
       const changes: FolderChange[] = [
         { ...left, folderContentsChanged: true },
         {

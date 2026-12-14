@@ -1,15 +1,16 @@
 import { writeRatingIntoFile } from '#disk/rating-file';
 import { ENTRY_GONE } from '#disk/refusal-messages';
-import { requireEntryId, requireRating } from '#library/entry-ids';
+import { requireEntryId, requireRating } from '#library/input-checks';
 import type { PhotoLibrary } from '#library/library';
 import { carryThumbnail, readExif, type ThumbnailCache, thumbnailKey } from '@prism/media';
 import {
   keepsRatingInFile,
+  LIBRARY_FOLDER_ID,
   OneAfterAnotherPerKey,
+  parentIdOf,
   type PhotoEntry,
   type Rating,
 } from '@prism/shared';
-import path from 'node:path';
 
 /** What a rating changes, and where. */
 export interface RatingRequest {
@@ -65,7 +66,7 @@ async function rateInFile(
 
 async function applyRating(request: RatingRequest): Promise<PhotoEntry> {
   const { library, entryId, stars } = request;
-  const entry = await library.entryAt(entryId, path.dirname(entryId));
+  const entry = await library.entryAt(entryId, parentIdOf(entryId));
   if (!entry) {
     throw new Error(ENTRY_GONE);
   }
@@ -85,7 +86,7 @@ export function rateEntry(request: RatingRequest): Promise<PhotoEntry> {
   const { entryId, stars } = request;
   requireEntryId(entryId);
   requireRating(stars);
-  if (path.normalize(entryId) === '.') {
+  if (entryId === LIBRARY_FOLDER_ID) {
     return Promise.reject(new Error('The open folder can’t be rated here.'));
   }
   return ratingsInTurn.run(entryId, () => applyRating(request));

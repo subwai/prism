@@ -58,9 +58,9 @@ never touch. Every connection of the catalog attaches it, so one query reads the
   file exactly as it is: no connection attaches it, so nothing shows over the catalog, and every
   outbox write is refused. The library still opens, and `outboxState` says how many notes wait in
   it, so the app can ask to update Prism to see and send them.
-- **Paths:** notes name files with `/` between names; a host's catalog joins folder paths with its
-  own system's separator. The outbox keeps each entry's place as the catalog does, and
-  `repositories/queries/library-paths.ts` is the one place that turns one into the other.
+- **Paths:** notes name files with `/` between names, as entry IDs do on every system, so a note's
+  path is the entry's ID. The outbox keeps each entry's place as the catalog does: its folder's
+  path and its name.
 - **Cost:** an empty outbox costs a read about nothing. Measured on a copy of a 1.9M-entry catalog
   with a 50,000-photo Trash note, 2,000 ratings, 200 renames and 1,000 adds pending (30 MB of
   outbox): reading what views lay over their orders took 63 ms once a generation; laying it over a
@@ -117,6 +117,10 @@ on the writer's connection, so outbox writes queue with the catalog's and never 
   index to rename it, so time a rename on a copy of a large catalog. Drizzle-kit drops and makes
   the indexes after renaming the table, but SQLite refuses to rename a table that a partial
   index's condition names, so move the index drops before the renames.
+- **IDs join names with `/` on every system.** SQL that joins a folder's path and a name, or finds
+  what is inside a folder by a range of paths, uses `repositories/queries/entry-ids.ts`, and code
+  outside the SQL uses `@prism/shared`'s ID steps, never `node:path`. The ratings file is the one
+  exception: it keeps ratings by full paths of this system's own.
 - **No layer suffix in file names.** The folder names the layer: `repositories/folders.ts`, not
   `folders-repository.ts`.
 

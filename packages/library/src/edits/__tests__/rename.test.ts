@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
 
-const PHOTO = path.join('Trips', 'photo.jpg');
+const PHOTO = 'Trips/photo.jpg';
 
 async function listed() {
   const root = await mkdtemp(path.join(tmpdir(), 'photo-rename-'));
@@ -24,7 +24,7 @@ async function listed() {
 
 test('renames a photo in its folder, and reports it moved', async () => {
   const { library, root } = await listed();
-  const renamed = path.join('Trips', 'beach.jpg');
+  const renamed = 'Trips/beach.jpg';
   const { entry, changes } = await renameEntry(library, PHOTO, 'beach.jpg');
   expect(entry).toMatchObject({ id: renamed, kind: 'image', name: 'beach.jpg', parentId: 'Trips' });
   expect(changes).toEqual([
@@ -51,9 +51,7 @@ test('renames a folder, and finds what is inside under its new name', async () =
   const { library } = await listed();
   const { entry } = await renameEntry(library, 'Trips', 'Holidays');
   expect(entry).toMatchObject({ id: 'Holidays', kind: 'directory' });
-  await expect(library.resolve(path.join('Holidays', 'photo.jpg'))).resolves.toMatch(
-    /photo\.jpg$/u,
-  );
+  await expect(library.resolve('Holidays/photo.jpg')).resolves.toMatch(/photo\.jpg$/u);
 });
 
 test('answers once the catalog lists the entry under its new name, for the window to read', async () => {
@@ -74,7 +72,7 @@ test('never replaces another entry', async () => {
 test('only changes the capitalization when that is all that differs', async () => {
   const { library, root } = await listed();
   const { entry } = await renameEntry(library, PHOTO, 'Photo.jpg');
-  expect(entry.id).toBe(path.join('Trips', 'Photo.jpg'));
+  expect(entry.id).toBe('Trips/Photo.jpg');
   // Sorted here, as NTFS lists names regardless of case and other disks by their characters.
   const names = await readdir(path.join(root, 'Trips'));
   expect(names.toSorted()).toEqual(['Photo.jpg', 'other.jpg']);
@@ -106,10 +104,7 @@ test('shows a capitalization change once, on a disk that ignores case', async ({
   }
   const rows = await library.catalog.call('viewRows', viewId, view.version, 0, 10);
   await library.catalog.call('closeView', viewId);
-  expect(rows?.map(({ id }) => id)).toEqual([
-    path.join('Trips', 'other.jpg'),
-    path.join('Trips', 'Photo.jpg'),
-  ]);
+  expect(rows?.map(({ id }) => id)).toEqual(['Trips/other.jpg', 'Trips/Photo.jpg']);
 });
 
 test('keeping the same name changes nothing', async () => {

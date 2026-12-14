@@ -3,7 +3,6 @@ import type { OutboxFile, StandaloneCatalogFiles } from '#database/connections';
 import { outboxFileBeside } from '#database/outbox/open';
 import { prepareHostCatalog } from '#database/photo-index/open';
 import type { HostChange } from '#repositories/outbox/notes';
-import type { IdSeparator } from '#repositories/queries/library-paths';
 import type { AddedFile, NoteSigner, OutboxEdit } from '#services/outbox/write-notes';
 import { Catalog } from '#threads/client';
 import type { ViewSpec } from '@prism/shared';
@@ -23,17 +22,14 @@ export const SIGNER: NoteSigner = {
 };
 
 /**
- * A per-host catalog file and its outbox, in a folder of their own, as the host worker keeps them,
- * of a host whose catalog joins names with `idSeparator`.
+ * A per-host catalog file and its outbox, in a folder of their own, as the host worker keeps them.
  */
-export function hostCatalogFiles(
-  idSeparator: IdSeparator = '/',
-): StandaloneCatalogFiles & { outbox: OutboxFile } {
+export function hostCatalogFiles(): StandaloneCatalogFiles & { outbox: OutboxFile } {
   const folder = mkdtempSync(path.join(tmpdir(), 'outbox-'));
   onTestFinished(() => rmSync(folder, { force: true, recursive: true }));
   const file = path.join(folder, 'host-library.db');
   const prepared = prepareHostCatalog(file);
-  return { ...prepared.files, outbox: { file: outboxFileBeside(file), idSeparator } };
+  return { ...prepared.files, outbox: { file: outboxFileBeside(file) } };
 }
 
 /** A host connection's catalog of `files`, on this thread, closed when the test ends. */

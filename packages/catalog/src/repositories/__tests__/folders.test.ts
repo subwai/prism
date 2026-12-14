@@ -158,16 +158,12 @@ test('the last reads of the folders inside a folder are searched for by path and
   }
 });
 
-test("a folder's path is joined as the library's paths are, with `\\` on Windows", () => {
+test("a folder's path is joined with `/`, in a library a Windows build opened too", () => {
   const { database, root } = openLibrary(String.raw`C:\Photos`);
   insert(database, root, 'Trips', 0);
   const [, trips] = foldersOf(database);
   insert(database, trips?.folder ?? 0, 'Beach', 0);
-  expect(foldersOf(database).map((row) => row.path)).toEqual([
-    '.',
-    'Trips',
-    String.raw`Trips\Beach`,
-  ]);
+  expect(foldersOf(database).map((row) => row.path)).toEqual(['.', 'Trips', 'Trips/Beach']);
 });
 
 test('a folder whose row goes keeps its number while entries are in it, and goes with the last', () => {

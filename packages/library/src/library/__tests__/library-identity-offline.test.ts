@@ -51,9 +51,7 @@ test('read-only volume identity check treats a replaced folder as offline and re
 
   // Catalog keeps all original entries and never indexes the wrong folder's files.
   expect((await listedIn(library, '.')).map(({ id }) => id)).toEqual(['Trips', 'b.jpg']);
-  expect((await listedIn(library, 'Trips')).map(({ id }) => id)).toEqual([
-    path.join('Trips', 'a.jpg'),
-  ]);
+  expect((await listedIn(library, 'Trips')).map(({ id }) => id)).toEqual(['Trips/a.jpg']);
 
   // Watcher reports of missing files while identity fails also remove nothing.
   await expect(library.describeChanges([{ id: 'b.jpg', parentId: '.' }])).resolves.toEqual([]);
@@ -95,9 +93,7 @@ test('read-only volume identity check treats a missing root folder as offline in
     missing: false,
     read: true,
   });
-  expect((await listedIn(library, 'Trips')).map(({ id }) => id)).toEqual([
-    path.join('Trips', 'a.jpg'),
-  ]);
+  expect((await listedIn(library, 'Trips')).map(({ id }) => id)).toEqual(['Trips/a.jpg']);
 
   await rename(`${root}-real`, root);
   await expect(library.share.check()).resolves.toBe('online');

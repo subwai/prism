@@ -7,8 +7,8 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { expect, onTestFinished, test } from 'vitest';
 
-const PHOTO = path.join('Trips', 'photo.png');
-const ADDED = path.join('Trips', 'added.png');
+const PHOTO = 'Trips/photo.png';
+const ADDED = 'Trips/added.png';
 
 function image(file: string, width = 800) {
   return sharp({ create: { background: '#4678ab', channels: 3, height: 600, width } })
@@ -22,7 +22,7 @@ function inTrips(id: string) {
 
 /** A photo inside `Big` that the catalog knew and is gone now. */
 function goneInBig(index: number) {
-  const id = path.join('Big', `${index}.jpg`);
+  const id = `Big/${index}.jpg`;
   return {
     entry: null,
     id,
@@ -48,7 +48,7 @@ async function listed() {
 
 test('leaves out events that changed nothing, and files that came and went unseen', async () => {
   const { library } = await listed();
-  const changes = [inTrips(PHOTO), inTrips(path.join('Trips', 'gone.png'))];
+  const changes = [inTrips(PHOTO), inTrips('Trips/gone.png')];
   await expect(library.describeChanges(changes)).resolves.toEqual([]);
 });
 

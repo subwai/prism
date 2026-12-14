@@ -19,6 +19,7 @@ import {
   unstoreRating,
 } from '#repositories/ratings';
 import { keepsRatingInFile, type PhotoEntry, type Rating } from '@prism/shared';
+import { entryIdOfRelativePath, fileOfEntry } from '@prism/shared/entry-files';
 import path from 'node:path';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -51,14 +52,17 @@ export function storedRatingsOf(
   }
 }
 
-/** Where the entry `id` is on disk; IDs are paths relative to the library's folder. */
+// The ratings file keeps each rating by the full path of its entry on this system, so it reads
+// the same as before entry IDs used `/` on every system.
+
+/** Where the entry `id` is on disk. */
 function pathOf(root: string, id: string) {
-  return id === '.' ? root : path.join(root, id);
+  return fileOfEntry(root, id);
 }
 
 /** The ID of the entry at `file`, inside the library's folder. */
 function idOf(root: string, file: string) {
-  return file === root ? '.' : path.relative(root, file);
+  return entryIdOfRelativePath(path.relative(root, file));
 }
 
 /** The ratings kept of entries inside the library, by ID. */

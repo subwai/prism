@@ -61,7 +61,7 @@ export class OutboxWriter implements CatalogOutboxAPI {
     const { db, library, outbox } = this.target;
     switch (outbox.kind) {
       case 'ready': {
-        return { db, library, separator: outbox.idSeparator };
+        return { db, library };
       }
       case 'newer': {
         throw new Error(NEWER_OUTBOX);

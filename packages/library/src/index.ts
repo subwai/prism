@@ -34,13 +34,7 @@ export type { IndexRun } from '#indexer/index-run';
 export type { Indexer } from '#indexer/indexer';
 export { fileInfoOf } from '#info/file-info';
 export { activityOf } from '#library/activity';
-export {
-  isInsideLibrary,
-  isString,
-  MAX_ID_LENGTH,
-  requireEntryId,
-  requireString,
-} from '#library/entry-ids';
+export { isString, MAX_ID_LENGTH, requireEntryId, requireString } from '#library/input-checks';
 export { PhotoLibrary } from '#library/library';
 export type { LibraryOptions } from '#library/library-options';
 export { LIMITS, type Priority } from '#scheduler/limits';

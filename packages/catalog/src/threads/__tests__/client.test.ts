@@ -1,4 +1,4 @@
-import { details, entry, spec } from '#__tests__/fixtures';
+import { details, entry, LIBRARY_ROOT, spec } from '#__tests__/fixtures';
 import { catalogDatabase } from '#database/catalog-database';
 import { openIndexToRead, openIndexToWrite } from '#database/photo-index/open';
 import { registerLibrary } from '#repositories/libraries';
@@ -8,9 +8,9 @@ import {
   catalogFiles,
   entriesIn,
   folders,
-  heldCalls,
   ids,
   openCatalog,
+  openCatalogWithHeldCalls,
 } from '#threads/__tests__/client-fixtures';
 import { inProcessHost } from '#threads/channels';
 import { Catalog } from '#threads/client';
@@ -25,8 +25,7 @@ test('the reader reads the index beside the writer, without writing to it', () =
 });
 
 test('the window reads while the writer is at a write, then sees it once it is committed', async () => {
-  const { connect, release } = heldCalls('write');
-  const catalog = openCatalog(catalogFiles(), connect);
+  const { catalog, release } = openCatalogWithHeldCalls('write');
   const number = catalog.write({ entries: [entry('a.jpg')], kind: 'list' });
   const committed = catalog.committed(number);
   let done = false;
@@ -44,8 +43,7 @@ test('the window reads while the writer is at a write, then sees it once it is c
 });
 
 test('the window reads while the writer counts the photos whose details are read, which is unknown until then', async () => {
-  const { connect, release } = heldCalls('countDetails');
-  const catalog = openCatalog(catalogFiles(), connect);
+  const { catalog, release } = openCatalogWithHeldCalls('countDetails');
   expect(await ids(catalog)).toEqual([]);
   expect(catalog.activity().details).toBeNull();
   release();
@@ -73,8 +71,7 @@ test('the window reads while another connection holds a write transaction open',
 
 test('the writer builds the tree listing while the window reads, and the reader reads a stored one', async () => {
   const files = catalogFiles();
-  const { connect, release } = heldCalls('write');
-  const catalog = openCatalog(files, connect);
+  const { catalog, release } = openCatalogWithHeldCalls('write', files);
   catalog.write({ entries: [entry('Trips'), entry('a.jpg')], kind: 'list' });
   const listed = catalog.committed();
   release();
@@ -96,7 +93,8 @@ test('the writer builds the tree listing while the window reads, and the reader 
   const writer = openIndexToWrite(files.index);
   onTestFinished(() => writer.close());
   const db = catalogDatabase(writer);
-  storeTreeListing(db, registerLibrary(db, '/library'));
+  // The library the catalog has open, at the same root, so the listing is its own.
+  storeTreeListing(db, registerLibrary(db, LIBRARY_ROOT));
   catalog.write({ entries: [entry('b.jpg')], kind: 'list' });
   const committed = catalog.committed();
   expect(folders(await catalog.listWholeTree())).toEqual(['Album', 'Trips']);
@@ -216,8 +214,7 @@ test('a write that changes no row leaves views as they are, and one that does ma
 });
 
 test('the catalog says what it is busy with: entries to write, views it makes again, and photos read', async () => {
-  const { connect, release } = heldCalls('write');
-  const catalog = openCatalog(catalogFiles(), connect);
+  const { catalog, release } = openCatalogWithHeldCalls('write');
   const views: boolean[] = [];
   catalog.onActivity(() => views.push(catalog.activity().rebuildingViews));
   catalog.write({ entries: [entry('a.jpg'), entry('b.jpg')], kind: 'list' });

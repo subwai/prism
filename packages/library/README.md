@@ -9,15 +9,15 @@ files carry no layer suffix.
 
 ## The layers
 
-| Folder                                                          | What it's for                                                                                               |
-| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `library/`                                                      | The library as a whole: opening a folder, entry-ID checks, activity reporting, and joining the parts below. |
-| `indexer/`, `details/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                       |
-| `disk/`                                                         | Every call to the file system, as plain functions named for what they do on disk.                           |
-| `disk/share/`                                                   | What only a network share does: whether it is online, and whether a folder is on one.                       |
-| `disk/trash/`                                                   | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.     |
-| `disk/safe-write/`                                              | The safe writer: every write into an original, its apply journal, and recovery after a crash.               |
-| `scheduler/`                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.    |
+| Folder                                                          | What it's for                                                                                                               |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `library/`                                                      | The library as a whole: opening a folder, checks of what the window sends, activity reporting, and joining the parts below. |
+| `indexer/`, `details/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                                       |
+| `disk/`                                                         | Every call to the file system, as plain functions named for what they do on disk.                                           |
+| `disk/share/`                                                   | What only a network share does: whether it is online, and whether a folder is on one.                                       |
+| `disk/trash/`                                                   | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.                     |
+| `disk/safe-write/`                                              | The safe writer: every write into an original, its apply journal, and recovery after a crash.                               |
+| `scheduler/`                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.                    |
 
 `src/index.ts` is the package's entry point. The catalog has no folder here: the library reaches it
 only through `@prism/catalog`'s client, so no catalog SQL lives in this package. The one database
@@ -26,8 +26,10 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
 
 ## Concepts
 
-- **Entry ID:** A file or folder's path relative to the library's root folder, with `.` for the
-  root itself. Every ID is checked to stay inside the library before touching the disk.
+- **Entry ID:** A file or folder's path relative to the library's root folder, with `/` between
+  names on every system and `.` for the root itself (see `@prism/shared`'s `entry-ids.ts`). Every
+  ID from the window is checked to stay inside the library before touching the disk, and an ID
+  becomes a path of this system's own only through `@prism/shared/entry-files`.
 - **Inode:** The number a file system gives a file or folder, which stays the same when it is
   renamed or moved on the same disk.
 - **Scope:** The folders a read covers: either one folder on its own, or that folder and every
@@ -76,9 +78,9 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   record until it is deleted, and one whose name another file took is put back beside it, so none
   stays hidden in the aside folder. The desktop app names its journals after the library's ID, or
   the folder's path if it has none.
-- **Library path:** A file's path relative to the library's root with `/` between names on every
-  system, as the journal keeps it. Unlike an entry ID, it never uses the system's own separator.
-  One module in `disk/safe-write/` converts between the two.
+- **Library path:** A file's entry ID, as the apply journal and Trash manifests keep it. The
+  journal's own module in `disk/safe-write/` is stricter than an ID: a record always names a file,
+  never the library's own folder, and one that leads outside the library is refused.
 - **File ID:** A file's own number on its disk, read through `@prism/fs-native` so it is exact,
   even ReFS's 128-bit IDs. A swap gives a file a new one, which the safe writer reports. Node
   rounds inodes above 53 bits, so any look at a file whose inode is kept goes through the helpers
@@ -98,6 +100,10 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
 
 ## The rules
 
+- **IDs are never paths.** An ID is built and taken apart with `@prism/shared`'s ID steps, never
+  `node:path`, which would use `\` on Windows. It becomes a file's path only through
+  `fileOfEntry`, and a path from the disk becomes an ID only through `entryIdOfRelativePath` or
+  `entryIdOfFile`, all in `@prism/shared/entry-files`.
 - **No Electron or UI imports.** This package runs in plain Node and in Electron's utility process,
   so it must never import `electron`, `@prism/main`, or `@prism/renderer`.
 - **Only `disk/` touches the file system.** No other folder imports `node:fs`, `@prism/fs-native`,

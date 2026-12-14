@@ -15,10 +15,8 @@ import {
   pendingTrashedEntries,
 } from '#repositories/outbox/note-entries';
 import { kindOf } from '#repositories/queries/codes';
-import { entryId, placeOf } from '#repositories/queries/entry-ids';
-import { idsAbove, type IdSeparator } from '#repositories/queries/library-paths';
 import type { Scope } from '#repositories/queries/scope';
-import type { PhotoEntry, Rating } from '@prism/shared';
+import { idsAbove, joinEntryId, type PhotoEntry, placeOf, type Rating } from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
@@ -86,7 +84,7 @@ export function viewNumberOfAdd(add: number): number {
 /** A pending add as the window shows it: a file of the folder it goes into, with no details. */
 function entryOfAdd({ folderPath, kind, modifiedMs, name, size }: PendingAdd): PhotoEntry {
   return {
-    id: entryId(folderPath, name),
+    id: joinEntryId(folderPath, name),
     kind: kindOf(kind),
     metadata: { accessedMs: modifiedMs, createdMs: modifiedMs, modifiedMs, size },
     name,
@@ -98,7 +96,7 @@ function entryOfAdd({ folderPath, kind, modifiedMs, name, size }: PendingAdd): P
 function latestEdits(edits: PendingEntryEdit[]): Map<string, PendingEdits> {
   const latest = new Map<string, PendingEdits>();
   for (const edit of edits.toSorted((left, right) => left.sequence - right.sequence)) {
-    const id = entryId(edit.folderPath, edit.name);
+    const id = joinEntryId(edit.folderPath, edit.name);
     const found = latest.get(id) ?? { isTrashed: false };
     switch (edit.kind) {
       case 'rating': {
@@ -135,13 +133,9 @@ function latestOfEach(edits: PendingCatalogEdit[]): PendingCatalogEdit[] {
 }
 
 /**
- * The overlay of the catalog of `library` on `db`, which has its outbox attached, and joins the
- * names in its folders' paths with `separator`.
+ * The overlay of the catalog of `library` on `db`, which has its outbox attached.
  */
-function outboxOverlay(
-  db: CatalogDatabase,
-  { library, separator }: { library: number; separator: IdSeparator },
-): Overlay {
+function outboxOverlay(db: CatalogDatabase, library: number): Overlay {
   return {
     addAt(id) {
       const add = pendingAddAt(db, library, folderAndName(id));
@@ -164,13 +158,13 @@ function outboxOverlay(
         ),
       ),
     folderEdits: () => latestEdits(pendingFolderEdits(db)),
-    idsAbove: (id) => idsAbove(id, separator),
+    idsAbove,
     viewChanges() {
       const ratings = latestOfEach(pendingCatalogEdits(db, library, 'rating'));
       return {
         ratings: new Map(ratings.map(({ entry, rating }) => [entry, rating])),
         renamed: latestOfEach(pendingCatalogEdits(db, library, 'name')),
-        trashed: pendingTrashedEntries(db, { library, separator }),
+        trashed: pendingTrashedEntries(db, library),
       };
     },
   };
@@ -186,8 +180,7 @@ function folderAndName(id: string) {
 export function overlayOf(connections: CatalogConnections, library: number): Overlay {
   // A newer build's outbox is never attached, so it lays nothing over the catalog.
   if (connections.kind === 'standalone' && connections.outbox.kind === 'ready') {
-    const separator = connections.outbox.idSeparator;
-    return outboxOverlay(catalogDatabase(connections.index), { library, separator });
+    return outboxOverlay(catalogDatabase(connections.index), library);
   }
   return NO_OVERLAY;
 }

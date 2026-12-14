@@ -1,6 +1,5 @@
 import type * as ReadFolder from '#disk/read-folder';
 import { readFolderTimes } from '#disk/read-folder';
-import { entryId } from '#library/__tests__/entry-id';
 import { folder, launch, listed, sizeIn } from '#library/__tests__/launches';
 import { PhotoLibrary } from '#library/library';
 import { prepareIndex, prepareRatings } from '@prism/catalog';
@@ -46,17 +45,17 @@ test('a walk of every folder reads only those that changed, and a full read read
   const again = launch(root, catalog);
   await indexScope(again, '.', true);
   // Its own folder is on show, so it is read in full.
-  expect(listed()).toEqual(['.', entryId('Trips/Beach')]);
+  expect(listed()).toEqual(['.', 'Trips/Beach']);
   // As is a folder the window opens.
   await indexScope(again, 'Trips');
   expect(listed()).toEqual(['Trips']);
-  expect(await sizeIn(again, entryId('Trips/a.jpg'))).toBe(6);
+  expect(await sizeIn(again, 'Trips/a.jpg')).toBe(6);
 
   await writeFile(path.join(root, 'Trips', 'a.jpg'), 'longer still');
   again.forget();
   await indexScope(again, '.', true, true);
-  expect(listed()).toEqual(['.', 'Trips', entryId('Trips/Beach')]);
-  expect(await sizeIn(again, entryId('Trips/a.jpg'))).toBe(12);
+  expect(listed()).toEqual(['.', 'Trips', 'Trips/Beach']);
+  expect(await sizeIn(again, 'Trips/a.jpg')).toBe(12);
 });
 
 test("a scope walk opened after a launch's check looks at no folder's times again", async () => {
@@ -92,7 +91,7 @@ test("a scope walk during a full read looks up no folder's times, and reads each
   vi.mocked(readFolderTimes).mockClear();
   await Promise.all([again.readEveryFolder(), indexScope(again, '.', true)]);
   expect(readFolderTimes).not.toHaveBeenCalled();
-  expect(listed()).toEqual(['.', 'Album', 'Trips', entryId('Trips/Beach')]);
+  expect(listed()).toEqual(['.', 'Album', 'Trips', 'Trips/Beach']);
 });
 
 test('a scope walk looks again at the times of folders found unchanged over ten minutes ago', async () => {
@@ -120,9 +119,7 @@ test('a scope walk looks again at the times of folders found unchanged over ten 
 
   clock.nowMs += 2 * 60 * 1000;
   await indexScope(library, 'Trips', true);
-  expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toEqual([
-    entryId('Trips/Beach'),
-  ]);
+  expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toEqual(['Trips/Beach']);
 });
 
 test('a scope walk right after a slow check looks nothing up, as the ten minutes count from its end', async () => {
@@ -156,7 +153,5 @@ test('a scope walk right after a slow check looks nothing up, as the ten minutes
 
   clock.nowMs += 11 * 60 * 1000;
   await indexScope(library, 'Trips', true);
-  expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toEqual([
-    entryId('Trips/Beach'),
-  ]);
+  expect(vi.mocked(readFolderTimes).mock.calls.map(([, id]) => id)).toEqual(['Trips/Beach']);
 });

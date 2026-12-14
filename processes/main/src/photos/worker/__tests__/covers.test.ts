@@ -29,9 +29,9 @@ function picture(channels: 3 | 4) {
 
 test('a folder with photos and videos takes a photo as its cover', async () => {
   const { library: photos } = await library({
-    [path.join('album', 'a clip.mp4')]: 'video',
-    [path.join('album', 'b photo.png')]: await picture(3),
-    [path.join('album', 'c clip.mp4')]: 'video',
+    'album/a clip.mp4': 'video',
+    'album/b photo.png': await picture(3),
+    'album/c clip.mp4': 'video',
   });
   await photos.readFolder('.');
   await readTile(

@@ -1,4 +1,4 @@
-import { spec } from '#__tests__/fixtures';
+import { LIBRARY_ROOT, spec } from '#__tests__/fixtures';
 import type { CatalogFiles } from '#database/connections';
 import { prepareIndex } from '#database/photo-index/open';
 import { prepareRatings } from '#database/ratings/open';
@@ -20,15 +20,15 @@ export function catalogFiles(): CatalogFiles {
   };
 }
 
-/** A catalog of the library at `/library`, its hosts started by `connect`. */
+/** A catalog of the library at `LIBRARY_ROOT`, its hosts started by `connect`. */
 export function openCatalog(files = catalogFiles(), connect: Connect = inProcessHost) {
-  const catalog = new Catalog(files, '/library', connect);
+  const catalog = new Catalog(files, LIBRARY_ROOT, connect);
   onTestFinished(() => catalog.close());
   return catalog;
 }
 
 /** Hosts on this thread whose writer answers nothing from a call to `method` until `release`. */
-export function heldCalls(method: string) {
+function heldCalls(method: string) {
   const held: (() => void)[] = [];
   const connect: Connect = (role, receive) => {
     const channel = inProcessHost(role, receive);
@@ -52,6 +52,19 @@ export function heldCalls(method: string) {
       }
     },
   };
+}
+
+/**
+ * A catalog whose writer answers nothing from a call to `method` until `release`, and `release`.
+ * Closing a catalog waits for its writes, so whatever is still held when the test ends, as when
+ * it fails partway, is let through first: Vitest runs `onTestFinished` hooks last added first, so
+ * this one runs before the catalog's close, and that before its folder is removed.
+ */
+export function openCatalogWithHeldCalls(method: string, files = catalogFiles()) {
+  const { connect, release } = heldCalls(method);
+  const catalog = openCatalog(files, connect);
+  onTestFinished(release);
+  return { catalog, release };
 }
 
 /** The IDs of the folders a tree listing sent as text holds. */

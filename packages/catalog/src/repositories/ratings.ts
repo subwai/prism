@@ -17,7 +17,8 @@ export interface StoredRating {
   rating: Rating;
 }
 
-// The character after the separator, which ends the range of paths inside a folder.
+// Ratings are kept by full paths on this system, so ranges use its own separator, not that of
+// entry IDs. The character after it ends the range of paths inside a folder.
 const AFTER_SEPARATOR = String.fromCodePoint((path.sep.codePointAt(0) ?? 0) + 1);
 
 /** `folder` and every path inside it, as a range of the primary key rather than a scan. */
