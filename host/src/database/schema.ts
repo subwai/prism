@@ -78,3 +78,16 @@ export const fileHashes = sqliteTable('file_hashes', {
   /** The hash of the whole file, naming its algorithm, as `sha256:<hex>`. */
   contentHash: text('content_hash').notNull(),
 });
+
+/**
+ * Uploads the filer has started moving into the library but not yet written into its catalog.
+ * A row is written just before the move and deleted once the catalog holds the file, so one a
+ * crash leaves behind is finished before the next filing: otherwise that file, missing from the
+ * catalog, would be missed by the duplicate check and filed a second time.
+ */
+export const unfinishedFilings = sqliteTable('unfinished_filings', {
+  /** The upload's file ID on the library's disk, which the move keeps. */
+  fileId: text('file_id').primaryKey(),
+  /** The entry ID of the folder it is moved into, `.` for the library's own. */
+  folderPath: text('folder_path').notNull(),
+});

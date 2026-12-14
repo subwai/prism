@@ -1854,15 +1854,31 @@ for a 185 MB video. On the host's spinning disks the reads set the cost instead:
 seeks for the ends of each same-size file, and for a duplicate that has never been hashed, about
 15 ms for a photo and 1.2 s for a 185 MB video at 150 MB/s, once. The size index takes 24 MB for
 1.85M files, and the hash cache 252 MB if every file were hashed, both on the SSD, with no memory
-beyond SQLite's page cache.
+beyond SQLite's page cache. On a copy of the installed app's catalog (1.89M entries, 900 MB) the
+index added 26 MB and took 2.6 s to build, once, at a load average of about 4.
+
+Files sharing one size cost one look at their ends each, and those reads aren't paced. On the
+installed app's catalog a file shares its size with 2.2 files on average, and the most shared size
+is held by 700 files. Filing one upload against 5,000 files of its size took 448 ms on a Mac's SSD
+with the files in memory; on spinning disks that is about 10–20 ms of seeks a file, so about 7–14 s
+for 700 and 50–100 s for 5,000, during which other filings wait.
 
 **Filing.** The filer makes the add's folder if the library lacks it, moves the upload in under
 its own name or the first free one like it (`IMG_0001 (2).jpg`, with names compared ignoring case
 and Unicode form, and Prism's own folder names never taken) through `moveWithoutReplacing`, never
-over another file, and flushes the folder. It then writes the new folders and file into the
+over another file, and flushes the folder, so a power cut can't undo the move. On Windows the
+flush is `@prism/fs-native`'s `flushFolder`, as NTFS keeps renames in a log it writes out only
+seconds later and Node can't flush a folder there. It then writes the new folders and file into the
 catalog, and answers with the catalog's epoch and change number that hold it: the device's outbox
 drops its own copy only once the file is in the library and its own copy of the catalog has caught
-up to that change. Adds are filed one at a time, so two of the same file can't both miss each
+up to that change.
+
+The move and the catalog write are two steps, and a host that stops between them would leave a
+file the catalog, and so the duplicate check, doesn't know of, and the device would send it again
+and have it filed twice. So the filer records each move in `host.db` before it starts, by the
+upload's file ID, which a rename keeps, and deletes the record once the catalog holds the file.
+Before each filing it finishes any record left behind: it looks for that file ID in the record's
+folder, through one folder listing, and writes the file into the catalog if it is there. Adds are filed one at a time, so two of the same file can't both miss each
 other, and at 10 a second, about half of one spinning disk.
 
 ## Moving to the Trash

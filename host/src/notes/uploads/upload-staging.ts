@@ -1,5 +1,5 @@
 import { contentHashOf, createContentHasher, hashFileStart } from '#notes/uploads/content-hash';
-import { flushFile } from '#notes/uploads/flush-to-disk';
+import { flushFile } from '#notes/uploads/flush-file';
 import { appendHashed, type HashedLength } from '#notes/uploads/hashed-append';
 import { isNotFound, MINIMUM_FREE_BYTES, readFreeBytes } from '@prism/library';
 import { OneAfterAnotherPerKey } from '@prism/shared';

@@ -25,12 +25,8 @@ export type MadeFolders =
 
 /** Makes the folder `folderId` inside the library at `root`, and every folder on the way to it. */
 export async function makeFolders(root: string, folderId: string): Promise<MadeFolders> {
-  if (folderId === LIBRARY_FOLDER_ID) {
-    return { kind: 'made', newFolderIds: [] };
-  }
-  const outermostFirst = [...idsAbove(folderId).toReversed().slice(1), folderId];
   const newFolderIds: string[] = [];
-  for (const id of outermostFirst) {
+  for (const id of foldersDownTo(folderId)) {
     if (isIgnored(nameOf(id))) {
       return { id, kind: 'not-a-folder' };
     }
@@ -44,6 +40,14 @@ export async function makeFolders(root: string, folderId: string): Promise<MadeF
     }
   }
   return { kind: 'made', newFolderIds };
+}
+
+/** The IDs of the folders from the library's top down to `folderId`, not the library's own. */
+export function foldersDownTo(folderId: string): string[] {
+  if (folderId === LIBRARY_FOLDER_ID) {
+    return [];
+  }
+  return [...idsAbove(folderId).toReversed().slice(1), folderId];
 }
 
 /** Makes `folder` if nothing is there, and says whether it did, found one, or found a file. */

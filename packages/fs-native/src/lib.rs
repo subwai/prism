@@ -218,6 +218,26 @@ impl Task for CopyingMetadata {
   }
 }
 
+pub struct FlushingFolder {
+  folder: PathBuf,
+}
+
+impl Task for FlushingFolder {
+  type Output = Option<FsFailure>;
+  type JsValue = Option<FsFailure>;
+
+  fn compute(&mut self) -> Result<Option<FsFailure>> {
+    match system::flush_folder(&self.folder) {
+      Ok(()) => Ok(None),
+      Err(error) => Ok(Some(error.into())),
+    }
+  }
+
+  fn resolve(&mut self, _env: Env, output: Option<FsFailure>) -> Result<Option<FsFailure>> {
+    Ok(output)
+  }
+}
+
 pub struct ListingDirectory {
   dir: PathBuf,
 }
@@ -323,6 +343,15 @@ pub fn copy_file_metadata(source: String, target: String) -> AsyncTask<CopyingMe
   AsyncTask::new(CopyingMetadata {
     source: source.into(),
     target: target.into(),
+  })
+}
+
+/// Waits until the disk holds the names in `folder`, such as a file just moved into it. Resolves
+/// with `null` on success, or with an `FsFailure` describing the system error code and message.
+#[napi]
+pub fn flush_folder(folder: String) -> AsyncTask<FlushingFolder> {
+  AsyncTask::new(FlushingFolder {
+    folder: folder.into(),
   })
 }
 

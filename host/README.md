@@ -91,7 +91,8 @@ HTTP/2 + mTLS API.
   byte is in. When the add's note is applied, the filer checks the library for the same file
   (same size, then the same first and last 64 KB, then the same full hash, kept in `host.db` by
   file ID, size and modified time) and either says where it already is or moves it into its folder
-  under a free name. `docs/architecture.md` has the steps, costs and limits.
+  under a free name. Each move is recorded in `host.db` until the catalog holds its file, so one a
+  crash cut short is finished before the next filing. `docs/architecture.md` has the steps, costs and limits.
 
 - **Packaged host:** every package runs the same staged folder with plain Node: the built
   `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the

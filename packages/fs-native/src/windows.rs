@@ -811,6 +811,23 @@ pub fn open_with_write_lock(path: &Path) -> Result<fs::File, FsError> {
     .map_err(error_from_io)
 }
 
+/// Waits until the disk holds the names in `folder`, such as a file just moved into it.
+///
+/// A rename on NTFS is first recorded only in memory, in the volume's log, which Windows writes
+/// out a few seconds later, so a power cut in between can undo it. `FlushFileBuffers` on the
+/// folder writes that log out. Windows flushes only a handle opened to write, and opens a folder
+/// at all only with `FILE_FLAG_BACKUP_SEMANTICS`; opening a folder to write needs the right to
+/// add files to it, which a writer moving files into it has anyway.
+pub fn flush_folder(folder: &Path) -> Result<(), FsError> {
+  fs::OpenOptions::new()
+    .write(true)
+    .share_mode(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0)
+    .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+    .open(folder)
+    .and_then(|handle| handle.sync_all())
+    .map_err(error_from_io)
+}
+
 /// The file ID of the open `file`, as an exact decimal string, read the same way as
 /// `volume_identity`'s so the two always match.
 pub fn file_id_of_open_file(file: &fs::File) -> Result<String, FsError> {

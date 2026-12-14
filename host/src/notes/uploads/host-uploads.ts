@@ -35,6 +35,7 @@ export class HostUploads {
   static async open(options: { db: HostDatabase; library: FilingLibrary }): Promise<HostUploads> {
     const staging = new UploadStaging({ folder: path.join(options.library.root, PRISM_UPLOADS) });
     const filer = new UploadFiler({
+      db: options.db,
       hashCache: new FileHashCache(options.db),
       library: options.library,
       staging,

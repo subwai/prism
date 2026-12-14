@@ -1,9 +1,12 @@
+import type { HostDatabase } from '#database/open';
 import { findDuplicate, type LibraryFile } from '#notes/uploads/duplicate-check';
 import type { FileHashCache } from '#notes/uploads/file-hash-cache';
-import { flushFolder } from '#notes/uploads/flush-to-disk';
 import { makeFolders } from '#notes/uploads/make-folders';
 import { moveUnderFreeName } from '#notes/uploads/move-under-free-name';
+import { finishUnfinishedFilings } from '#notes/uploads/unfinished-filings';
 import type { UploadStaging } from '#notes/uploads/upload-staging';
+import { deleteUnfinishedFiling, insertUnfinishedFiling } from '#repositories/unfinished-filings';
+import { flushFolder, readFileId } from '@prism/fs-native';
 import { errorMessage, joinEntryId, OneAfterAnother, SteadyPace } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import type { FiledAdd, UploadName } from '@prism/sync';
@@ -11,15 +14,17 @@ import type { FiledAdd, UploadName } from '@prism/sync';
 // Files a complete upload into the library, as an add note asks: once, and never over another
 // file. The steps:
 //
-// 1. Find the upload, complete and checked, in the staging folder.
+// 1. Finish any filing a crash left halfway; see `unfinished-filings.ts`. Then find the upload,
+//    complete and checked, in the staging folder.
 // 2. Look for the same file in the library; see `duplicate-check.ts`. If it is there, the upload
 //    is dropped and the device told where the file already is.
-// 3. Make the add's folder if the library lacks it, and move the upload in under its own name or
-//    a free one like it. Staging is on the library's disk, so the move is a rename.
-// 4. Flush the folder, so a power cut can't lose the move, and keep the file's hash.
-// 5. Write the new file into the catalog, and answer with where the catalog holds it, so the
-//    device drops its own copy only once the file is safely in the library and its catalog
-//    shows it.
+// 3. Make the add's folder if the library lacks it, record the move, and move the upload in under
+//    its own name or a free one like it. Staging is on the library's disk, so the move is a
+//    rename.
+// 4. Flush the folder, so a power cut can't undo the move, and keep the file's hash.
+// 5. Write the new file into the catalog, forget the record, and answer with where the catalog
+//    holds it, so the device drops its own copy only once the file is safely in the library and
+//    its catalog shows it.
 //
 // Adds are filed one at a time, so two of the same file can't both miss each other, and at a
 // steady pace, so a thousand added at once never crowd out what people browse.
@@ -69,6 +74,8 @@ export type FilingResult =
 
 /** What `UploadFiler` needs; `filingsPerSecond` has a default. */
 export interface UploadFilerOptions {
+  /** The host's own database, where each move is recorded until the catalog holds its file. */
+  db: HostDatabase;
   library: FilingLibrary;
   staging: UploadStaging;
   hashCache: FileHashCache;
@@ -86,6 +93,7 @@ const FILINGS_PER_SECOND = 10;
 
 /** Files complete uploads into the library; see the top of this file. */
 export class UploadFiler {
+  readonly #db: HostDatabase;
   readonly #library: FilingLibrary;
   readonly #staging: UploadStaging;
   readonly #hashCache: FileHashCache;
@@ -93,11 +101,13 @@ export class UploadFiler {
   readonly #pace: SteadyPace;
 
   constructor({
+    db,
     library,
     staging,
     hashCache,
     filingsPerSecond = FILINGS_PER_SECOND,
   }: UploadFilerOptions) {
+    this.#db = db;
     this.#library = library;
     this.#staging = staging;
     this.#hashCache = hashCache;
@@ -116,6 +126,7 @@ export class UploadFiler {
     if (!(await this.#library.checkOnline())) {
       return { kind: 'library-offline' };
     }
+    await finishUnfinishedFilings({ db: this.#db, library: this.#library });
     const stagedFile = await this.#staging.verifiedFile(add);
     if (stagedFile === null) {
       return { kind: 'not-uploaded' };
@@ -146,11 +157,14 @@ export class UploadFiler {
       return { kind: 'cannot-file-there', reason: `“${folders.id}” is not a folder.` };
     }
     const folder = fileOfEntry(root, add.folderPath);
+    const fileId = await readFileId(stagedFile);
+    insertUnfinishedFiling(this.#db, { fileId, folderPath: add.folderPath });
     const name = await moveUnderFreeName({ desiredName: add.fileName, file: stagedFile, folder });
     await flushFolder(folder);
     const id = joinEntryId(add.folderPath, name);
     await this.#hashCache.remember(fileOfEntry(root, id), add.contentHash);
     const change = await this.#library.addToCatalog([...folders.newFolderIds, id]);
+    deleteUnfinishedFiling(this.#db, fileId);
     const entry = this.#library.entryAt(id);
     if (!entry) {
       throw new Error(`The catalog didn't take in “${id}” after it was filed.`);
