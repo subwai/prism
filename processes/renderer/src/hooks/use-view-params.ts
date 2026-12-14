@@ -63,6 +63,15 @@ function searchToChange(fromKey: string, rendered: URLSearchParams) {
 }
 
 /**
+ * The search the changes asked so far will leave, from the entry `fromKey` showing `rendered`:
+ * what was last asked, with the batch still being gathered applied on top.
+ */
+function searchAsAsked(fromKey: string, rendered: URLSearchParams) {
+  const asked = searchToChange(fromKey, rendered);
+  return pendingBatch ? applyChanges(asked, pendingBatch.changes) : asked;
+}
+
+/**
  * The view as the URL holds it, and ways to change it: what a search and filters let through of the
  * folder, how it sorts, which entry is previewed, as whose cover, and whether a slideshow runs.
  * Opening a preview is a step in history, so Back closes it; every other change replaces the
@@ -163,7 +172,11 @@ export function useViewParams() {
     sort: sortOrder(params),
     /** Has the worker read soon what filters the search can suggest, while `suggesting`. */
     suggestFilters(suggesting: boolean) {
-      if (params.has(SUGGESTING) !== suggesting) {
+      // Compared with the URL as asked, not as rendered. Clicking the suggestions outside one
+      // hands focus to the list and straight back to the field, and on a busy machine that is
+      // before the URL that left the field has rendered. The rendered URL would still say the
+      // field is in use, so taking it again would ask for nothing, and it would stay without.
+      if (searchAsAsked(location.key, params).has(SUGGESTING) !== suggesting) {
         update({ [SUGGESTING]: suggesting ? '1' : null });
       }
     },
