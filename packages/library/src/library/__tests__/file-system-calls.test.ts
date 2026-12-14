@@ -10,7 +10,7 @@ import { deleteForGood } from '#trash/destination';
 import { runTrashPlan } from '#trash/run';
 import { prepareIndex, prepareRatings } from '@prism/catalog';
 import { closeThumbnailCache, thumbnailCache } from '@prism/media';
-import type { TrashPlan } from '@prism/shared';
+import { parentIdOf, type TrashPlan } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -207,7 +207,7 @@ test('renaming moves through the native addon without pre-checking, and lists it
 
 test('the watcher looks at each changed path once, with its spelling', async () => {
   const library = launch(root, catalog, 60_000);
-  const changed = photosIn(2).map((id) => ({ id, parentId: path.dirname(id) }));
+  const changed = photosIn(2).map((id) => ({ id, parentId: parentIdOf(id) }));
   const calls = await callsOf(root, () => library.describeChanges(changed));
   expect(calls).toEqual({ lstat: changed.length, realpath: changed.length });
 });

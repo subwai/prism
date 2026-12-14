@@ -4,7 +4,7 @@ import type * as ReadTile from '#photos/worker/on-screen/read-tile';
 import { readTile } from '#photos/worker/on-screen/read-tile';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { ALWAYS_VISIBLE, LIMITS, PhotoLibrary } from '@prism/library';
-import type { FolderSummary } from '@prism/shared';
+import { type FolderSummary, parentIdOf } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -45,12 +45,12 @@ async function list(library: PhotoLibrary, directoryId: string) {
  * contents of the folder holding it have it.
  */
 async function tileOf(library: PhotoLibrary, id: string) {
-  await list(library, path.dirname(id));
+  await list(library, parentIdOf(id));
   await readTile(
     { catalog: library.catalog, indexer: library.indexer, priority: ALWAYS_VISIBLE },
     id,
   );
-  const entries = await list(library, path.dirname(id));
+  const entries = await list(library, parentIdOf(id));
   return entries.find((entry) => entry.id === id)?.summary;
 }
 

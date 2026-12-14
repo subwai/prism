@@ -3,7 +3,7 @@ import { readFolder } from '#disk/read-folder';
 import { renameEntry } from '#edits/rename';
 import { listedIn } from '#library/__tests__/launches';
 import { PhotoLibrary } from '#library/library';
-import { emptyFilter } from '@prism/shared';
+import { emptyFilter, joinEntryId, parentIdOf } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,10 +28,11 @@ beforeEach(() => {
     .mockImplementation(async function* fakePhotos(root, directoryId, options) {
       for await (const part of actual.readFolder(root, directoryId, options)) {
         // Before the times, which comes last, as every photo is listed by then.
-        if (part.kind === 'folder-times' && path.dirname(directoryId) !== '.') {
+        if (part.kind === 'folder-times' && parentIdOf(directoryId) !== '.') {
           for (let photo = 0; photo < PHOTOS_EACH; photo += 1) {
             const name = `${photo}.jpg`;
-            const id = path.join(directoryId, name);
+            // IDs join names with `/` on every system, as the folder readers list them.
+            const id = joinEntryId(directoryId, name);
             yield {
               entry: { id, kind: 'image', metadata: METADATA, name, parentId: directoryId },
               kind: 'entry',

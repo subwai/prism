@@ -1,7 +1,7 @@
 import { readFolder } from '#disk/read-folder';
 import { PhotoLibrary } from '#library/library';
 import { prepareIndex, prepareRatings } from '@prism/catalog';
-import { emptyFilter } from '@prism/shared';
+import { emptyFilter, parentIdOf } from '@prism/shared';
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -70,7 +70,7 @@ export async function entriesIn(library: PhotoLibrary, folderId: string) {
 }
 
 export async function sizeIn(library: PhotoLibrary, id: string) {
-  const entries = await entriesIn(library, path.dirname(id));
+  const entries = await entriesIn(library, parentIdOf(id));
   return entries.find((entry) => entry.id === id)?.metadata?.size;
 }
 
