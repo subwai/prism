@@ -1,6 +1,7 @@
 import { isNotFound } from '#disk/fs-errors';
 import { putAtFreePath } from '#disk/put-at-free-path';
 import { readFileStateIfThere } from '#disk/safe-write/file-state';
+import { flushFoldersOf } from '#disk/safe-write/flush-folders';
 import {
   holdsBytes,
   moveModifiedTimeForward,
@@ -163,7 +164,9 @@ async function deleteOriginal(
   root: string,
   entry: Extract<JournalEntry, { kind: 'delete-original' }>,
 ): Promise<RecoveryOutcome> {
-  await rm(fromLibraryPath(root, entry.asidePath), { force: true });
+  const asideFile = fromLibraryPath(root, entry.asidePath);
+  await rm(asideFile, { force: true });
+  await flushFoldersOf(asideFile);
   const { before, newFileId, path } = entry;
   return { kind: 'swapped', newFileId, oldFileId: before.fileId, path };
 }
@@ -181,6 +184,7 @@ async function putOriginalBack(
   const asideFile = fromLibraryPath(root, entry.asidePath);
   const at = await putAtFreePath(file, (target) => moveWithoutReplacing(asideFile, target));
   await rm(fromLibraryPath(root, entry.newPath), { force: true });
+  await flushFoldersOf(at, asideFile);
   return at === file
     ? { kind: 'undone', path }
     : { besidePath: toLibraryPath(root, at), kind: 'original-beside', path };
@@ -198,16 +202,18 @@ async function recoverSwap(
   const { path, newFileId } = entry;
   const file = fromLibraryPath(root, path);
   const newFile = fromLibraryPath(root, entry.newPath);
+  const asideFile = fromLibraryPath(root, entry.asidePath);
   const [atName, atNewFile, atAside] = await Promise.all([
     readFileStateIfThere(file),
     readFileStateIfThere(newFile),
-    readFileStateIfThere(fromLibraryPath(root, entry.asidePath)),
+    readFileStateIfThere(asideFile),
   ]);
   const isNewCopyWaiting = newFileId !== null && atNewFile?.fileId === newFileId;
 
   if (atAside !== null && atName === null && isNewCopyWaiting) {
     // Stopped between the two moves, with the new copy written whole: it goes in.
     await moveWithoutReplacing(newFile, file);
+    await flushFoldersOf(file, asideFile);
     journal.recordSwapped(entry.id);
     return deleteOriginal(root, { ...entry, kind: 'delete-original', newFileId });
   }

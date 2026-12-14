@@ -1767,7 +1767,11 @@ applies. It has two paths, each a short list of steps written out at the top of 
   new one, and the result says which, so whatever keeps files by ID can follow. The original is
   deleted once the copy is in place; if it can't be, its record stays and the next recovery tries
   again. The aside folder goes too once no swap uses it, so the share connection leaves no new
-  folder in the library. Another writer may remove it at the wrong moment, so a move that finds it
+  folder in the library. A move reaches the disk only once its folder is flushed, which on
+  Windows takes `@prism/fs-native`'s `flushFolder`, so both folders are flushed before the journal
+  records the swap done, and the aside folder again before the record goes: otherwise a power cut
+  could leave the journal ahead of the disk, and recovery would delete an original whose copy
+  never got its name. Recovery flushes the moves it finishes the same way. Another writer may remove it at the wrong moment, so a move that finds it
   gone makes it again.
 
 **The narrow write lock.** On Windows, `@prism/fs-native` opens the file sharing only reading
