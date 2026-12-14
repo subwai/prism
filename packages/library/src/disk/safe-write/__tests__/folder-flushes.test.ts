@@ -8,7 +8,7 @@ import {
   writeNewFileBeside,
 } from '#disk/safe-write/swap-in-file';
 import { fileIn, openJournal, tempLibrary } from './temp-library.ts';
-import { stat, writeFile } from 'node:fs/promises';
+import { readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -16,14 +16,25 @@ import { beforeEach, expect, test, vi } from 'vitest';
 // is done, or forgets it, must come after the flush of the folders it moved between. These tests
 // record the order of the two.
 
-/** Folder flushes and journal steps, in the order they happened. */
-const steps = vi.hoisted(() => ({ list: [] as string[], root: '' }));
+/**
+ * Folder flushes and journal steps, in the order they happened, and the error code folder
+ * flushes fail with, if any, as on a filesystem that can't flush folders.
+ */
+const steps = vi.hoisted(() => ({
+  failFlushesWith: null as string | null,
+  list: [] as string[],
+  root: '',
+}));
 
 vi.mock(import('@prism/fs-native'), async (importOriginal) => {
   const original = await importOriginal();
   return {
     ...original,
     flushFolder: async (folder: string) => {
+      if (steps.failFlushesWith !== null) {
+        const code = steps.failFlushesWith;
+        throw Object.assign(new Error(`${code}: the folder can't be flushed`), { code });
+      }
       await original.flushFolder(folder);
       steps.list.push(`flush ${path.relative(steps.root, folder)}`);
     },
@@ -32,6 +43,7 @@ vi.mock(import('@prism/fs-native'), async (importOriginal) => {
 
 beforeEach(() => {
   steps.list = [];
+  steps.failFlushesWith = null;
 });
 
 const RETRIES = { attempts: 2, delayMs: 1 };
@@ -59,10 +71,10 @@ async function libraryWithPhoto() {
   return { file, journal: openJournal(journalFile), journalFile, root };
 }
 
-test('a swap flushes both folders before it records the swap done, and the aside folder before it forgets it', async () => {
-  const { file, journal, root } = await libraryWithPhoto();
+/** Swaps `2019/photo.jpg` for a copy that reads `new photo`. */
+async function swapPhoto({ file, journal, root }: Awaited<ReturnType<typeof libraryWithPhoto>>) {
   const { size, mtimeMs } = await stat(file);
-  const swapped = await swapInNewFile({
+  return swapInNewFile({
     journal: watchJournal(journal),
     request: {
       expected: { mtimeMs, size },
@@ -72,6 +84,26 @@ test('a swap flushes both folders before it records the swap done, and the aside
     retries: RETRIES,
     root,
   });
+}
+
+test('a swap on a filesystem that can’t flush folders, such as a share, still finishes', async () => {
+  const library = await libraryWithPhoto();
+  steps.failFlushesWith = 'ENOTSUP';
+  await expect(swapPhoto(library)).resolves.toMatchObject({ kind: 'swapped' });
+  await expect(readFile(library.file, 'utf8')).resolves.toBe('new photo');
+  expect(library.journal.count()).toBe(0);
+});
+
+test('a flush that fails for another reason stops the swap, keeping its record for recovery', async () => {
+  const library = await libraryWithPhoto();
+  steps.failFlushesWith = 'EIO';
+  await expect(swapPhoto(library)).rejects.toMatchObject({ code: 'EIO' });
+  expect(steps.list).not.toContain('record swapped');
+  expect(library.journal.count()).toBe(1);
+});
+
+test('a swap flushes both folders before it records the swap done, and the aside folder before it forgets it', async () => {
+  const swapped = await swapPhoto(await libraryWithPhoto());
   expect(swapped).toMatchObject({ kind: 'swapped' });
   expect(steps.list).toEqual([
     'flush 2019',
