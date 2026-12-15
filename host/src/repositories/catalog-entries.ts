@@ -137,3 +137,29 @@ export function findCatalogEntryInFolder(
     .get(place.name, place.folderId) as HostCatalogEntryRecord | undefined;
   return row ?? null;
 }
+
+/**
+ * How many entries the catalog holds inside the folder `folderId`, at any depth, counting at most
+ * `limit`. Its folders are found through `folders_path`, as the paths inside `a/b` sort from
+ * `a/b/` up to `a/b0`, and their entries through `entries_name`, so the count reads at most
+ * `limit` entry rows however large the folder is.
+ */
+export function countCatalogEntriesInside(
+  connection: CatalogLookupConnection,
+  query: { folderId: string; limit: number },
+): number {
+  const { folderId, limit } = query;
+  const row = connection
+    .prepare(
+      `SELECT count(*) AS count FROM (
+         SELECT 1
+         FROM folders f INDEXED BY folders_path
+         JOIN entries e INDEXED BY entries_name ON e.parent = f.folder
+         WHERE f.library = ${HOST_LIBRARY}
+           AND (f.path = ? OR (f.path >= ? AND f.path < ?))
+         LIMIT ?
+       )`,
+    )
+    .get(folderId, `${folderId}/`, `${folderId}0`, limit) as { count: number } | undefined;
+  return row?.count ?? 0;
+}

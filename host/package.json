@@ -36,6 +36,7 @@
     "@prism/media": "workspace:*",
     "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*",
+    "@prism/test-media": "workspace:*",
     "@prism/typescript-configs": "workspace:*",
     "@prism/vitest-config": "workspace:*",
     "@types/node": "catalog:",

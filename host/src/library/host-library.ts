@@ -6,7 +6,10 @@ import {
   openHostLibraryResources,
 } from '#library/host-library-setup';
 import type { HostMediaPass } from '#library/media-pass';
+import { packedThumbnailProgress } from '#library/packed-thumbnail-progress';
 import type { HostPreviewCache } from '#library/preview-cache';
+import { describeWatchedChanges } from '#library/watched-changes';
+import type { HostNotes } from '#notes/host-notes';
 import type { HostUploads } from '#notes/uploads/host-uploads';
 import {
   findCatalogEntriesByNumbers,
@@ -26,7 +29,7 @@ const log = debug('host:library');
  * Owns the live library runtime inside Prism Host: standalone catalog (`views: false`),
  * native-walk `PhotoLibrary` with volume-identity guard, single-pass packed thumbnails, scheduled
  * zstd snapshots, bounded previews, live NDJSON change/activity notifications, and on a primary
- * host the uploads waiting to be filed.
+ * host the uploads waiting to be filed and the notes it applies.
  */
 export class HostLibraryRuntime {
   readonly catalogFile: string;
@@ -38,8 +41,9 @@ export class HostLibraryRuntime {
   readonly packedStore: PackedThumbnailStore;
   readonly previewCache: HostPreviewCache;
   readonly snapshots: SnapshotManager;
-  /** The uploads waiting to be filed, on a primary host; `null` on any other, which takes none. */
+  /** On a primary, the uploads waiting to be filed and its notes; `null` on any other host. */
   readonly uploads: HostUploads | null;
+  readonly notes: HostNotes | null;
 
   readonly #events: HostEventBroadcaster;
   readonly #lookupDb: CatalogLookupConnection;
@@ -64,6 +68,7 @@ export class HostLibraryRuntime {
     this.previewCache = resources.previewCache;
     this.snapshots = resources.snapshots;
     this.uploads = resources.uploads;
+    this.notes = resources.notes;
     this.#events = resources.events;
     this.#lookupDb = resources.lookupDb;
     this.#nowMs = resources.nowMs;
@@ -82,7 +87,7 @@ export class HostLibraryRuntime {
       onDetailsWritten: () => {
         runtimeRef?.scheduleCatalogChangeCheck(false);
       },
-      onEntriesAdded: () => {
+      onLibraryWritten: () => {
         runtimeRef?.scheduleCatalogChangeCheck(true);
       },
     });
@@ -127,16 +132,9 @@ export class HostLibraryRuntime {
   /** Builds the current `HostActivity` snapshot for `/api/v1/activity` and `/api/v1/events`. */
   currentActivity(): HostActivity {
     const activity = this.library.activity.current();
-    let packedThumbnails: HostActivity['packedThumbnails'] = null;
-    if (!this.#closed) {
-      try {
-        const { count } = this.packedStore.stats();
-        const total = activity.details ? Math.max(activity.details.photos, count) : count;
-        packedThumbnails = { built: count, total };
-      } catch {
-        packedThumbnails = null;
-      }
-    }
+    const packedThumbnails = this.#closed
+      ? null
+      : packedThumbnailProgress(this.packedStore, activity.details);
     return {
       connectedClients: this.#events.connectedClients,
       details: activity.details,
@@ -171,6 +169,7 @@ export class HostLibraryRuntime {
       return;
     }
     this.#closed = true;
+    await this.notes?.close();
     this.uploads?.close();
     for (const stop of this.#unsubscribe.splice(0)) {
       stop();
@@ -251,7 +250,8 @@ export class HostLibraryRuntime {
           this.library.forget();
           await this.library.checkEveryFolder();
         } else if (changes.changed.length > 0) {
-          await this.library.describeChanges(changes.changed);
+          const sources = { library: this.library, lookupDb: this.#lookupDb, notes: this.notes };
+          await describeWatchedChanges(sources, changes.changed);
         }
         await this.library.catalog.committed();
         this.mediaPass.wake();

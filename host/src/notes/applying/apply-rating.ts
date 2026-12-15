@@ -1,0 +1,44 @@
+import type { ApplyContext } from '#notes/applying/apply-context';
+import { checkFileEdit, checkFolderEdit } from '#notes/applying/edit-checks';
+import { applied, type EditOutcome, setAside } from '#notes/applying/edit-outcome';
+import type { Note, NoteEdit } from '@prism/sync';
+
+type RateFile = Extract<NoteEdit, { kind: 'rate-file' }>;
+type RateFolder = Extract<NoteEdit, { kind: 'rate-folder' }>;
+
+/** Writes a note's rating into its photo or video, in place where the file has room. */
+export async function applyFileRating(
+  context: ApplyContext,
+  note: Note,
+  edit: RateFile,
+): Promise<EditOutcome> {
+  const { path } = edit.file;
+  const check = await checkFileEdit(context, { file: edit.file, note, value: 'rating' });
+  if (check.kind === 'stop') {
+    return check.outcome;
+  }
+  await context.library.rate(path, edit.rating);
+  const after = await context.library.look(path);
+  return applied({
+    editedValues: [{ path, value: 'rating' }],
+    writtenFile: after?.kind === 'file' ? { path, ...after } : null,
+  });
+}
+
+/** Keeps a note's rating of a folder, which the catalog holds. */
+export async function applyFolderRating(
+  context: ApplyContext,
+  note: Note,
+  edit: RateFolder,
+): Promise<EditOutcome> {
+  const { path } = edit.folder;
+  if (path === '.') {
+    return setAside('cannot-apply', 'The library’s own folder can’t be rated.');
+  }
+  const check = await checkFolderEdit(context, { folder: edit.folder, note, value: 'rating' });
+  if (check.kind === 'stop') {
+    return check.outcome;
+  }
+  await context.library.rate(path, edit.rating);
+  return applied({ editedValues: [{ path, value: 'rating' }] });
+}

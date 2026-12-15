@@ -1885,6 +1885,75 @@ Before each filing it finishes any record left behind: it looks for that file ID
 folder, through one folder listing, and writes the file into the catalog if it is there. Adds are filed one at a time, so two of the same file can't both miss each
 other, and at 10 a second, about half of one spinning disk.
 
+### Edits applied by the primary
+
+A Mac editing through Prism Host doesn't write into the photo. It sends a signed note (see
+`@prism/sync`'s README), and the primary host applies it. Only a primary takes notes, and only
+from an owner's or a member's device: a viewer's are refused, and a read-only host takes none. The
+pieces live in `host/src/notes/`: receiving, applying, the pause in writing, and the uploads above.
+
+**Receiving.** A device sends its notes in order, up to 256 a request. Each is checked to be
+signed, unchanged, by the sending device's own paired key, in a note format this host reads, and is
+committed to `host.db`'s `notes` table before the device hears it was kept. Each device numbers its
+notes 1, 2, 3… with no gaps, and the host keeps a device's highest applied number, so a note sent
+again counts once, and a second note with a number already taken, as a copied device would send, is
+refused.
+
+**Applying.** The host applies each device's notes only in an unbroken run, one note at a time,
+with devices taking turns. Before a note is applied, it is held:
+
+- while the host's writing is paused (below);
+- while its clock is more than a day ahead of the host's, until the host's clock catches up or an
+  owner sets it aside, so one bad clock doesn't stop the device's run for good;
+- while it moves or renames more than 500 items, counting a folder with everything inside it, until
+  an owner confirms it or sets it aside. Counting stops at 501 catalog rows, so a note about a
+  folder of a million photos costs a count of about 500;
+- while the library's folder can't be reached, or an add's upload hasn't arrived whole.
+
+A held note holds the device's later notes behind it, as notes apply in the order they were made.
+Then the merge rules apply ([Concepts](concepts.md#prism-host-and-sync)): a file that no longer
+matches what the note saw, by size and modified time, is set aside if it changed outside Prism,
+and merged by clock if another note changed it; the later of two edits of one value wins. A Trash
+note's scope is planned again from the host's catalog, without a views' thread, and the note is set
+aside if the plan now sends other entries, or if a planned file changed since. A rename to a taken
+name takes the first free "name (2)". Keywords are written only into MP4, MOV and M4V videos for
+now; a keyword note for a photo is set aside, as no photo keyword writer exists yet.
+
+Every write into an original goes through the safe writer ([Safe writes to originals](#safe-writes-to-originals)),
+whose apply journal is `apply-journal.db` in the host's data folder, on its SSD. At start, before any
+note is applied, the journal's unfinished writes are finished or undone. A note's row is marked
+just before its write starts; a note found marked after a crash may have reached the library
+already, so a file that changed is taken as its own write rather than set aside, a rename already
+made counts as done, and a Trash run goes on with what it planned and is still there.
+
+The note's result, its outcome and the host catalog's epoch and change number that hold it, is
+kept in `note_results` in the same transaction that ends its turn and deletes it. Kept with it are
+what the merge rules need later: the clock of the last note applied to each edited value
+(`last_edits`), and how the last note left each file it wrote (`edited_files`), both moved along
+when a note renames. These grow with what was ever edited, not with the library or the edits. A
+device asks for its results after the last one it has, which tells the host to forget those, and
+drops each note once its own catalog has caught up to the result's change point, as the outbox's
+confirm and drop steps expect.
+
+Measured on synthetic data on a Mac's SSD (December 2026, load average 2.5 to 9 from other work):
+taking in 1,000 rating notes took 82 ms. Applying them took 106 s for photos with no room for a
+rating in their XMP, each rewritten whole by ExifTool and swapped in (about 108 ms each), and
+about 50 s for photos rated in place, 49 ms each, which is the safe writer's pace of 20 writes a
+second; the host's own steps, the checks, catalog write and result, add under a millisecond a
+note. A Trash note of 500 photos took 221 ms, planning its scope again, checking it, moving the
+photos into Prism's Trash and writing the catalog. On the host's spinning parity disks the writes
+and moves cost more, while the pace keeps a run to about one disk's worth.
+
+**The pause in writing.** An older Prism build rates a photo over the share by writing it whole
+again in place, which a host writing the same photo at the same moment could damage. Today's
+builds never do: a rating in place keeps the file's length, and one that needs more room is a new
+copy swapped in, with a new file ID. So when the watcher reports a photo that kept its file ID but
+changed its length, the primary stops writing into its library: notes are still kept and wait, and
+uploads are refused, until an owner turns writing back on once the Macs are updated. The pause is
+kept in `host.db`, so a restart doesn't end it. Videos are left out, as today's builds write a
+video's tags at the end of its file. The check costs one catalog read for each changed photo before
+and after the watcher's change is written, and no look at the disk.
+
 ## Moving to the Trash
 
 What a search or filter finds in a folder can be moved to the Trash at once, as deep as the

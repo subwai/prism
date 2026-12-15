@@ -1,5 +1,9 @@
 import { closeCatalogLookup, openCatalogLookup } from '#database/open';
-import { findCatalogEntryInFolder, findCatalogFilesOfSize } from '#repositories/catalog-entries';
+import {
+  countCatalogEntriesInside,
+  findCatalogEntryInFolder,
+  findCatalogFilesOfSize,
+} from '#repositories/catalog-entries';
 import { Catalog, prepareHostCatalog, STANDALONE_ROOT } from '@prism/catalog';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -72,4 +76,14 @@ test('finds files by size and entries by path through their named indexes', asyn
   );
   expect(byPath).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
   expect(byPath).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name/u);
+});
+
+test('counts what a folder holds through its named indexes, never the whole library', async () => {
+  const lookup = await openEmptyHostCatalog();
+  const [inside = ''] = plansOf(lookup, () =>
+    countCatalogEntriesInside(lookup, { folderId: 'Trips', limit: 501 }),
+  );
+  expect(inside).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
+  expect(inside).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);
+  expect(inside).not.toMatch(/SCAN e/u);
 });

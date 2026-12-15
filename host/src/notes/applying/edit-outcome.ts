@@ -1,0 +1,38 @@
+import type { FileState } from '#notes/applying/notes-library';
+import type { EditedValue } from '#repositories/last-edits';
+import type { NoteOutcome, NoteWait, SetAsideReason } from '@prism/sync';
+
+/** What the applier keeps of an applied note, beside its result. */
+export interface EditRecords {
+  /** The values whose last edit is now the note's. */
+  editedValues: EditedValue[];
+  /** A file the note wrote, and how it left it. */
+  writtenFile: ({ path: string } & FileState) | null;
+  /** A file or folder the note moved, whose kept edits move with it. */
+  moved: { from: string; to: string } | null;
+}
+
+/** How applying one note's edit went; see each kind. */
+export type EditOutcome =
+  /** The note's turn is over: its outcome, and what to keep of it. */
+  | { kind: 'done'; outcome: NoteOutcome; records: EditRecords }
+  /** It can't be applied yet; it is tried again later. */
+  | { kind: 'wait'; wait: NoteWait };
+
+/** Nothing to keep beyond the result. */
+export const NO_RECORDS: EditRecords = { editedValues: [], moved: null, writtenFile: null };
+
+/** A note set aside for `reason`, never applied; `detail` says why in words. */
+export function setAside(reason: SetAsideReason, detail: string): EditOutcome {
+  return { kind: 'done', outcome: { detail, kind: 'set-aside', reason }, records: NO_RECORDS };
+}
+
+/** A note that changed nothing, as a later edit of the same value came first. */
+export function superseded(laterDeviceId: string): EditOutcome {
+  return { kind: 'done', outcome: { kind: 'superseded', laterDeviceId }, records: NO_RECORDS };
+}
+
+/** A note applied, keeping `records`. */
+export function applied(records: Partial<EditRecords>): EditOutcome {
+  return { kind: 'done', outcome: { kind: 'applied' }, records: { ...NO_RECORDS, ...records } };
+}
