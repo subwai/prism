@@ -3,6 +3,7 @@ import { prepareHostCatalog } from '#database/photo-index/open';
 import { type Connect, inProcessHost } from '#threads/channels';
 import { Catalog } from '#threads/client';
 import type { HostRole } from '#threads/host';
+import { defaultTrashChoices } from '@prism/shared';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -41,6 +42,25 @@ test('Catalog with views: false never spawns a views host while supporting reads
 
   // View operations fail clearly when views are disabled.
   await expect(catalog.call('openView', 'v1', spec())).rejects.toThrow(/Views are disabled/u);
+});
+
+test('a Trash plan of a scope is made with views disabled, as Prism Host checks Trash notes', async () => {
+  const files = await standaloneFiles();
+  const catalog = new Catalog(files, '/', inProcessHost, { views: false });
+  onTestFinished(() => catalog.close());
+  catalog.write({
+    entries: [entry('Trips'), entry('Trips/a.jpg'), entry('Trips/b.jpg'), entry('Trips/keep.png')],
+    kind: 'list',
+  });
+  await catalog.committed();
+
+  const plan = await catalog.call(
+    'scopeTrashPlan',
+    spec({ directoryId: 'Trips', search: '.jpg' }),
+    defaultTrashChoices('direct'),
+  );
+
+  expect(plan.targets.toSorted()).toEqual(['Trips/a.jpg', 'Trips/b.jpg']);
 });
 
 test('Catalog with default views: true still opens views normally', async () => {

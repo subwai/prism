@@ -30,7 +30,7 @@ export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';
 export { ShareOfflineError } from '#disk/share/share-offline-error';
 export { type PathChanges, watchFolder } from '#disk/watcher';
-export { rateEntry } from '#edits/rating';
+export { type CarryThumbnail, rateEntry } from '#edits/rating';
 export { recoverUnfinishedWrites } from '#edits/unfinished-writes';
 export { renameEntry } from '#edits/rename';
 export type { IndexRun } from '#indexer/index-run';

@@ -2,7 +2,7 @@ import { writeRatingIntoFile } from '#disk/rating-file';
 import { ENTRY_GONE } from '#disk/refusal-messages';
 import { requireEntryId, requireRating } from '#library/input-checks';
 import type { PhotoLibrary } from '#library/library';
-import { carryThumbnail, readExif, type ThumbnailCache, thumbnailKey } from '@prism/media';
+import { readExif, thumbnailKey } from '@prism/media';
 import {
   keepsRatingInFile,
   LIBRARY_FOLDER_ID,
@@ -12,12 +12,18 @@ import {
   type Rating,
 } from '@prism/shared';
 
+/**
+ * Gives a rewritten file's thumbnail its new key, the key of the file as rewritten, so it isn't
+ * made again: the desktop app copies it in its thumbnail cache, Prism Host in its packed store.
+ */
+export type CarryThumbnail = (keys: { from: string; to: string }) => Promise<void>;
+
 /** What a rating changes, and where. */
 export interface RatingRequest {
   /** The library the entry is in. */
   library: PhotoLibrary;
-  /** The thumbnail cache, where a photo's or video's thumbnail carries over to its rewritten file. */
-  cache: ThumbnailCache;
+  /** Where a photo's or video's thumbnail carries over to its rewritten file. */
+  carryThumbnail: CarryThumbnail;
   entryId: string;
   /** The rating to give it, or `null` to take its rating away. */
   stars: Rating | null;
@@ -42,18 +48,17 @@ function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry {
  * library notes the rewrite as seen.
  */
 async function rateInFile(
-  { library, cache, stars }: RatingRequest,
+  { library, carryThumbnail, stars }: RatingRequest,
   entry: PhotoEntry,
 ): Promise<PhotoEntry> {
   const file = await library.resolve(entry.id);
   const { before, after } = await writeRatingIntoFile({ file, stars, writer: library.writer });
   const exif = await readExif(file);
   const isVideo = entry.kind === 'video';
-  await carryThumbnail(
-    cache,
-    thumbnailKey({ file, info: before }, isVideo),
-    thumbnailKey({ file, info: after }, isVideo),
-  ).catch(() => null);
+  await carryThumbnail({
+    from: thumbnailKey({ file, info: before }, isVideo),
+    to: thumbnailKey({ file, info: after }, isVideo),
+  }).catch(() => null);
   const now = (await library.entryAt(entry.id, entry.parentId)) ?? entry;
   library.storeRewrite(now, after, {
     exif,

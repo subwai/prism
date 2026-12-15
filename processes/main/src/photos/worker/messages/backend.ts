@@ -28,6 +28,7 @@ import {
   type StillImageReader,
   type ThumbnailCache,
   thumbnailCache,
+  thumbnailCarrierOf,
 } from '@prism/media';
 import type {
   FileInfoGroup,
@@ -175,7 +176,8 @@ export class WorkerBackend implements PhotoBackend {
   }
 
   rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
-    return rateEntry({ cache: this.#cache, entryId, library: this.#library, stars: rating });
+    const carryThumbnail = thumbnailCarrierOf(this.#cache);
+    return rateEntry({ carryThumbnail, entryId, library: this.#library, stars: rating });
   }
 
   readFileInfo(entryId: string): Promise<FileInfoGroup[]> {

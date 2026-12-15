@@ -29,7 +29,8 @@ migrations, storing library-relative paths and embedded folder ratings inside th
 swapping a snapshot is atomic and touches no other library. If a host catalog carries migrations
 newer than the running build knows, it opens read-only and signals that an update is required
 rather than falling back to memory. Prism Host also runs the catalog without a views thread, since
-it has no window.
+it has no window; to check a Trash note it plans the note's scope once on the reader instead, at
+the cost of making that scope's order, about half a second for a whole library.
 
 A client's host catalog has an outbox beside it, a file of its own that snapshot swaps and catch-up
 never touch. Every connection of the catalog attaches it, so one query reads the two together.

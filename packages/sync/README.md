@@ -55,6 +55,12 @@ Prism Host and the desktop app's main process and host worker.
   wins over an edit but the edit is still written, so Put Back restores it; a name already taken
   becomes "name (2)". The rules belong to the note format version, so two builds reading one
   version always merge the same way.
+- **Sending notes and their results:** A device sends its notes to the primary in order, and the
+  host answers note by note whether it kept each. Later the device asks for its results after the
+  last one it has: each names what became of the note (applied, superseded by a later edit, filed,
+  or set aside with a reason) and the host catalog's change point that holds it, and the answer
+  says why the device's next note waits, if it does. Asking also tells the host it may forget the
+  results before. The wire format is in `protocol/notes.ts`.
 - **HTTP/2 multiplexing and range requests:** _HTTP/2_ carries many thumbnail and API requests at
   once over one encrypted connection. _Range requests_ fetch a specific byte slice of a file so
   videos can scrub and large snapshot downloads can resume.
