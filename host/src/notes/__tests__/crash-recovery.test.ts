@@ -7,7 +7,7 @@ import {
 } from '#notes/__tests__/primary-library';
 import { makeNote, pairDevice, resultsOf, sendNotes } from '#notes/__tests__/test-notes';
 import { findNextNote } from '#notes/device-sequence';
-import { makeBytes, makeTempFolder } from '#notes/uploads/__tests__/upload-temp';
+import { expectSameBytes, makeBytes, makeTempFolder } from '#notes/uploads/__tests__/upload-temp';
 import { markApplyStarted } from '#repositories/notes';
 import { readFileId } from '@prism/fs-native';
 import { ApplyJournal } from '@prism/library';
@@ -44,7 +44,7 @@ describe('a crash midway through applying a note', () => {
     const { close, notes } = await openPrimaryLibrary({}, { dataDir, root });
     await applyNotes(notes);
 
-    expect(await readFile(file)).toEqual(bytes);
+    expectSameBytes(await readFile(file), bytes);
     await close();
     const reopened = ApplyJournal.open(path.join(dataDir, APPLY_JOURNAL_FILE_NAME));
     expect(reopened.kind === 'opened' && reopened.journal.count()).toBe(0);

@@ -1,4 +1,5 @@
 import {
+  expectSameBytes,
   hashOfBytes,
   makeBytes,
   makeTempFolder,
@@ -42,7 +43,7 @@ describe('UploadStaging', () => {
     });
     expect(rest).toEqual({ kind: 'verified' });
     const file = await staging.verifiedFile(upload);
-    expect(file && (await readFile(file))).toEqual(bytes);
+    expectSameBytes(file ? await readFile(file) : null, bytes);
   });
 
   it('resumes after a restart, working the hash out again from what arrived', async () => {

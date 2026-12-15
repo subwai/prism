@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 
 /** A temp folder removed when the test finishes. */
 export async function makeTempFolder(prefix = 'prism-uploads-'): Promise<string> {
@@ -46,4 +46,14 @@ export function streamOf(
       }
     })(),
   );
+}
+
+/**
+ * Checks that `actual` holds exactly `expected`'s bytes. It compares them with `Buffer.equals`:
+ * Vitest's `toEqual` walks a buffer one element at a time, which took 6 s for 3 MB on a busy
+ * machine, all in one go, so a test's timeout couldn't even end it.
+ */
+export function expectSameBytes(actual: Buffer | null | undefined, expected: Buffer): void {
+  const found = actual ? { isSame: actual.equals(expected), sizeBytes: actual.byteLength } : null;
+  expect(found).toEqual({ isSame: true, sizeBytes: expected.byteLength });
 }

@@ -2,6 +2,7 @@ import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#databas
 import { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HostLibraryRuntime } from '#library/host-library';
 import {
+  expectSameBytes,
   hashOfBytes,
   makeBytes,
   makeTempFolder,
@@ -93,7 +94,7 @@ describe('UploadFiler', () => {
     if (result.kind !== 'filed') {
       return;
     }
-    expect(await readFile(path.join(root, 'Trips', '2026', 'IMG_1.jpg'))).toEqual(bytes);
+    expectSameBytes(await readFile(path.join(root, 'Trips', '2026', 'IMG_1.jpg')), bytes);
     expect(runtime.findEntryByNumber(result.entry)?.id).toBe('Trips/2026/IMG_1.jpg');
     // The device drops its copy once its catalog reaches this change, which holds the file.
     expect(result.change.epoch).toBe(runtime.catalogEpoch);
