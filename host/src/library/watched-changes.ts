@@ -34,15 +34,19 @@ export async function describeWatchedChanges(
   await library.catalog.committed();
   const changedPhotos: ChangedPhoto[] = photos.map(({ id }, index) => ({
     after: listedStateOf(lookupDb, id),
-    before: before[index] ?? { fileId: null, sizeBytes: null },
+    before: before[index] ?? { fileId: null, modifiedMs: null, sizeBytes: null },
     path: id,
   }));
   notes.checkForWholeRewrites(changedPhotos);
 }
 
-/** How the catalog lists the file at `id`: its file ID and size, or nulls if it lists none. */
+/** How the catalog lists the file at `id`: its file ID, size and time, or nulls if it lists none. */
 function listedStateOf(lookupDb: CatalogLookupConnection, id: string): ListedFileState {
   const { name, parentId } = placeOf(id);
   const entry = findCatalogEntryInFolder(lookupDb, { folderId: parentId, name });
-  return { fileId: entry?.inode ?? null, sizeBytes: entry?.size ?? null };
+  return {
+    fileId: entry?.inode ?? null,
+    modifiedMs: entry?.modifiedMs ?? null,
+    sizeBytes: entry?.size ?? null,
+  };
 }

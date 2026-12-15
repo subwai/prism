@@ -1,13 +1,11 @@
+import { applyNotes, MEDIA, openPrimaryLibrary } from '#notes/__tests__/primary-library';
 import {
-  applyNotes,
   identityOf,
   makeNote,
-  MEDIA,
-  openPrimaryLibrary,
   pairDevice,
   resultsOf,
   sendNotes,
-} from '#notes/__tests__/primary-library';
+} from '#notes/__tests__/test-notes';
 import { makeBytes } from '#notes/uploads/__tests__/upload-temp';
 import { readExif } from '@prism/media';
 import { defaultTrashChoices, emptyFilter } from '@prism/shared';
@@ -23,8 +21,8 @@ describe('the note applier', () => {
     const { hostDb, notes, root, runtime } = await openPrimaryLibrary({
       'Trips/beach.jpg': MEDIA.photo,
       'Trips/clip.mp4': MEDIA.clip,
-      'Trips/old.jpg': MEDIA.smallPhoto,
-      'Trips/rename-me.jpg': MEDIA.smallPhoto,
+      'Trips/old.jpg': MEDIA.photo,
+      'Trips/rename-me.jpg': MEDIA.photo,
     });
     const laptop = pairDevice(hostDb, 'laptop');
     const old = await identityOf(root, 'Trips/old.jpg');
@@ -155,8 +153,8 @@ describe('the note applier', () => {
 
   it('sets aside a note about a file changed outside Prism, or gone', async () => {
     const { hostDb, notes, root } = await openPrimaryLibrary({
-      'a.jpg': MEDIA.smallPhoto,
-      'b.jpg': MEDIA.smallPhoto,
+      'a.jpg': MEDIA.photo,
+      'b.jpg': MEDIA.photo,
     });
     const laptop = pairDevice(hostDb, 'laptop');
     const sawA = await identityOf(root, 'a.jpg');
@@ -180,7 +178,7 @@ describe('the note applier', () => {
   it('renames to a free name when the one asked for is taken', async () => {
     const { hostDb, notes, root } = await openPrimaryLibrary({
       'Beach.jpg': MEDIA.photo,
-      'IMG_1.jpg': MEDIA.smallPhoto,
+      'IMG_1.jpg': MEDIA.photo,
     });
     const laptop = pairDevice(hostDb, 'laptop');
     sendNotes(hostDb, laptop, [
@@ -200,8 +198,8 @@ describe('the note applier', () => {
 
   it('sets aside a Trash note whose scope covers other files now', async () => {
     const { hostDb, notes, root } = await openPrimaryLibrary({
-      'Trips/old-1.jpg': MEDIA.smallPhoto,
-      'Trips/old-2.jpg': MEDIA.smallPhoto,
+      'Trips/old-1.jpg': MEDIA.photo,
+      'Trips/old-2.jpg': MEDIA.photo,
     });
     const laptop = pairDevice(hostDb, 'laptop');
     const planned = await identityOf(root, 'Trips/old-1.jpg');

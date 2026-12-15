@@ -18,7 +18,7 @@ export type GateCheck =
   | {
       kind: 'held';
       wait: NoteWait;
-      question: Pick<OwnerQuestion, 'itemCount' | 'waiting'> | null;
+      question: Pick<OwnerQuestion, 'decisions' | 'itemCount' | 'waiting'> | null;
     }
   /** Its turn ends unapplied, as an owner chose. */
   | { kind: 'ended'; outcome: EditOutcome };
@@ -43,15 +43,15 @@ export function checkNoteGates(gated: GatedNote): GateCheck {
   if (isWritingPaused) {
     return { kind: 'held', question: null, wait: { kind: 'writing-paused' } };
   }
-  const clock = acceptReceivedTime({ last: CLOCK_START, received: note.clock, wallNowMs: nowMs });
-  if (clock.kind === 'too-far-ahead') {
+  const aheadByMs = clockAheadBy(note, nowMs);
+  if (aheadByMs !== null) {
     if (stored.ownerDecision === 'set-aside') {
       return ended(setAside('by-owner', 'An owner set it aside: its clock was too far ahead.'));
     }
-    const aheadByMs = Math.round(clock.aheadByMs);
     return {
       kind: 'held',
-      question: { itemCount: 0, waiting: 'clock-too-far-ahead' },
+      // Applied, it would beat every later edit of the same value until its time came.
+      question: { decisions: ['set-aside'], itemCount: 0, waiting: 'clock-too-far-ahead' },
       wait: { aheadByMs, kind: 'clock-too-far-ahead', opId: note.opId },
     };
   }
@@ -70,7 +70,7 @@ export function checkNoteGates(gated: GatedNote): GateCheck {
       const { itemCount } = gate;
       return {
         kind: 'held',
-        question: { itemCount, waiting: 'too-many-items' },
+        question: { decisions: ['apply', 'set-aside'], itemCount, waiting: 'too-many-items' },
         wait: { itemCount, kind: 'waiting-for-owner', opId: note.opId },
       };
     }
@@ -78,6 +78,15 @@ export function checkNoteGates(gated: GatedNote): GateCheck {
       return gate satisfies never;
     }
   }
+}
+
+/**
+ * How far the note's clock is ahead of the host's wall clock at `nowMs`, in whole milliseconds, if
+ * it is more than the hybrid clock accepts (a day); `null` if it is within that.
+ */
+export function clockAheadBy(note: Note, nowMs: number): number | null {
+  const clock = acceptReceivedTime({ last: CLOCK_START, received: note.clock, wallNowMs: nowMs });
+  return clock.kind === 'too-far-ahead' ? Math.round(clock.aheadByMs) : null;
 }
 
 function ended(outcome: EditOutcome): GateCheck {

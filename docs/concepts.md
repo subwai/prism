@@ -142,9 +142,10 @@ code itself.
   large Trash run or the rename of a big folder, waits until an owner confirms it in the app, so one
   mistaken run can't reshape the library on its own. An owner can also set aside a note whose clock
   is more than a day ahead.
-- **Read-only fallback (pause in writing):** If a primary host sees a photo written whole again in
-  place, as older Prism builds rate photos over the share, it stops writing into its library until
-  an owner turns writing back on, so its own writes can never meet such a rewrite in the same file.
+- **Read-only fallback (pause in writing):** If a primary host sees a photo that had sat unchanged
+  written whole again in place, as older Prism builds rate photos over the share, it stops writing
+  into its library until an owner turns writing back on, so its own writes can never meet such a
+  rewrite in the same file. A photo still being copied in doesn't count.
 - **Hybrid logical clock (HLC):** A timestamp made of the wall clock plus a small counter that
   never goes backwards, even when a device's clock is wrong. It decides which of two edits came
   later; when two devices read the same time, the device ID breaks the tie.

@@ -1,7 +1,7 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
 import { HOST_MANAGEMENT_PATHS, OpenPairingWindowResponseSchema, startPrismHost } from '#index';
-import { makeNote, type TestDevice } from '#notes/__tests__/primary-library';
+import { makeNote, type TestDevice } from '#notes/__tests__/test-notes';
 import { updateHostRole } from '#repositories/host-identity';
 import {
   cleanupTempDirs,
@@ -196,7 +196,11 @@ describe('note routes', () => {
           path: NOTE_API_PATHS.notesForOwner,
           schema: NotesForOwnerResponseSchema,
         });
-        expect(forOwner.body).toEqual({ questions: [], writing: { kind: 'writing' } });
+        expect(forOwner.body).toEqual({
+          failedDevices: [],
+          questions: [],
+          writing: { kind: 'writing' },
+        });
       } finally {
         await client.close();
         await host.close();

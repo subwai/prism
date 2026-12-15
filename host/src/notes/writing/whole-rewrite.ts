@@ -5,23 +5,44 @@
 // could have its in-place write land in the middle of a photo being rewritten, so seeing one turns
 // the host's writing off; see `HostWriting`.
 //
+// A photo still being copied into the library looks the same if the watcher catches it partway:
+// one file, listed at 1 MB, then at 6 MB. So a photo counts only if the catalog had listed it
+// settled: its modified time, as the catalog listed it before the change, was at least five
+// minutes before the change was seen. A file being copied in was written moments before, so it
+// never counts, and neither does one the catalog first saw partway, whatever time a copy gives it
+// at the end. An older build rates photos that have sat untouched, so its rewrites still count.
+// A rewrite within five minutes of the photo's last change is missed; another app that rewrites
+// a settled photo in place, such as Windows Explorer setting a rating, counts too, as a host's
+// write could meet it the same way.
+//
 // Videos are left out: today's builds also write a video's tags at the end of the file, which
 // changes its length where it is.
 
-/** A file as the catalog listed it: its exact file ID and its size. */
+/** How long a photo must have gone unchanged, as the catalog listed it, for a rewrite to count. */
+export const SETTLED_FOR_MS = 5 * 60 * 1000;
+
+/** A file as the catalog listed it: its exact file ID, its size and its modified time. */
 export interface ListedFileState {
   /** The file's exact ID on its disk, or `null` if the listing didn't say. */
   fileId: string | null;
   sizeBytes: number | null;
+  modifiedMs: number | null;
 }
 
 /**
- * Whether a photo was rewritten whole where it is: it is the same file, by its ID, with another
- * length. Anything the listing doesn't say counts as no.
+ * Whether a settled photo was rewritten whole where it is: it is the same file, by its ID, with
+ * another length, and had gone unchanged for `SETTLED_FOR_MS` before `seenAtMs`. Anything the
+ * listing doesn't say counts as no.
  */
-export function isRewrittenWholeInPlace(before: ListedFileState, after: ListedFileState): boolean {
-  if (before.fileId === null || before.sizeBytes === null || after.sizeBytes === null) {
+export function isRewrittenWholeInPlace(change: {
+  before: ListedFileState;
+  after: ListedFileState;
+  seenAtMs: number;
+}): boolean {
+  const { before, after, seenAtMs } = change;
+  if (before.fileId === null || before.sizeBytes === null || before.modifiedMs === null) {
     return false;
   }
-  return before.fileId === after.fileId && before.sizeBytes !== after.sizeBytes;
+  const wasSettled = before.modifiedMs <= seenAtMs - SETTLED_FOR_MS;
+  return wasSettled && before.fileId === after.fileId && before.sizeBytes !== after.sizeBytes;
 }

@@ -115,6 +115,7 @@ export function handleNotesForOwnerRoute(
     return;
   }
   const answer: NotesForOwnerResponse = {
+    failedDevices: allowed.notes.applier.failedDevices(),
     questions: allowed.notes.applier.ownerQuestions(),
     writing: allowed.notes.writing.state,
   };
@@ -131,12 +132,24 @@ export async function handleNoteDecisionRoute(
   if (!allowed) {
     return;
   }
-  const decision = await request.readJson(NoteDecisionRequestSchema);
-  if (!allowed.notes.applier.decide(decision)) {
-    response.sendError(404, 'The host holds no such note.');
-    return;
+  const decided = allowed.notes.decide(await request.readJson(NoteDecisionRequestSchema));
+  switch (decided.kind) {
+    case 'recorded': {
+      response.sendJson(200, {}, API_VERSION_HEADERS);
+      return;
+    }
+    case 'not-found': {
+      response.sendError(404, 'The host holds no such note.');
+      return;
+    }
+    case 'refused': {
+      response.sendError(409, decided.reason);
+      return;
+    }
+    default: {
+      decided satisfies never;
+    }
   }
-  response.sendJson(200, {}, API_VERSION_HEADERS);
 }
 
 /** `POST /api/v1/notes/writing/resume`: an owner turns the host's writing back on. */

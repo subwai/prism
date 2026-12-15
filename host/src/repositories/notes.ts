@@ -103,6 +103,12 @@ export function findDeviceNote(
   return row ? storedNoteOf(row) : null;
 }
 
+/** The note with `opId`, if the host holds it, by the primary key. */
+export function findNote(db: HostDatabase, opId: string): StoredNote | null {
+  const row = db.select(storedColumns).from(notes).where(eq(notes.opId, opId)).get();
+  return row ? storedNoteOf(row) : null;
+}
+
 /** The devices the host holds notes from, through `notes_device_sequence`. */
 export function listDevicesWithNotes(db: HostDatabase): string[] {
   return db

@@ -1904,18 +1904,28 @@ with devices taking turns. Before a note is applied, it is held:
 
 - while the host's writing is paused (below);
 - while its clock is more than a day ahead of the host's, until the host's clock catches up or an
-  owner sets it aside, so one bad clock doesn't stop the device's run for good;
+  owner sets it aside, so one bad clock doesn't stop the device's run for good. An owner can't
+  apply it early: it would beat every later edit of the same value until its time came;
 - while it moves or renames more than 500 items, counting a folder with everything inside it, until
   an owner confirms it or sets it aside. Counting stops at 501 catalog rows, so a note about a
   folder of a million photos costs a count of about 500;
-- while the library's folder can't be reached, or an add's upload hasn't arrived whole.
+- while the library's folder can't be reached, or an add's upload hasn't arrived whole;
+- after a turn failed in a way the host didn't expect, such as a stored note that no longer reads.
+  Only that device is held, with the reason, which it and an owner see, and the other devices'
+  notes go on; the note is tried again at the next look.
 
 A held note holds the device's later notes behind it, as notes apply in the order they were made.
 Then the merge rules apply ([Concepts](concepts.md#prism-host-and-sync)): a file that no longer
 matches what the note saw, by size and modified time, is set aside if it changed outside Prism,
 and merged by clock if another note changed it; the later of two edits of one value wins. A Trash
-note's scope is planned again from the host's catalog, without a views' thread, and the note is set
-aside if the plan now sends other entries, or if a planned file changed since. A rename to a taken
+note's scope is planned again from the host's catalog, and the note is set aside if the plan now
+sends other entries, or if a planned file changed since. The host has no views' thread, so the
+plan is made on the catalog's writer thread, never its reader, which serves clients' reads such as
+the change feed. Measured on a copy of the installed app's catalog (1.89M entries) at a load
+average of about 4: a folder of 361 entries took 20 ms, and the whole library 15 s, during which
+2,435 reads on the reader took at most 0.5 ms (69 s and 6 ms at a load average of 11.5). Writes
+wait meanwhile; on a host they are background work, and a Trash note that large has waited for an
+owner's confirmation first. A rename to a taken
 name takes the first free "name (2)". Keywords are written only into MP4, MOV and M4V videos for
 now; a keyword note for a photo is set aside, as no photo keyword writer exists yet.
 
@@ -1947,12 +1957,20 @@ and moves cost more, while the pace keeps a run to about one disk's worth.
 **The pause in writing.** An older Prism build rates a photo over the share by writing it whole
 again in place, which a host writing the same photo at the same moment could damage. Today's
 builds never do: a rating in place keeps the file's length, and one that needs more room is a new
-copy swapped in, with a new file ID. So when the watcher reports a photo that kept its file ID but
-changed its length, the primary stops writing into its library: notes are still kept and wait, and
-uploads are refused, until an owner turns writing back on once the Macs are updated. The pause is
-kept in `host.db`, so a restart doesn't end it. Videos are left out, as today's builds write a
-video's tags at the end of its file. The check costs one catalog read for each changed photo before
-and after the watcher's change is written, and no look at the disk.
+copy swapped in, with a new file ID. So when the watcher reports a settled photo that kept its file
+ID but changed its length, the primary stops writing into its library: notes are still kept and
+wait, and uploads are refused, until an owner turns writing back on once the Macs are updated. The
+pause is kept in `host.db`, so a restart doesn't end it.
+
+A photo counts as settled only if the catalog had listed it with a modified time at least five
+minutes before the change was seen. A photo still being copied into the library, which the watcher
+can catch at 1 MB and then at 6 MB, was written moments before, so it never counts, and nor does
+one the catalog first saw partway, whatever time the copy gives it at the end. A rewrite within
+five minutes of a photo's last change is missed, and another app rewriting a settled photo in
+place, such as Windows Explorer setting a rating, pauses writing too, as a host's write could meet
+it the same way. Videos are left out, as today's builds write a video's tags at the end of its
+file. The check costs one catalog read for each changed photo before and after the watcher's change
+is written, and no look at the disk.
 
 ## Moving to the Trash
 

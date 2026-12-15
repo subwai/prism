@@ -1,5 +1,5 @@
 import { openHostDatabase } from '#database/open';
-import { makeNote, pairDevice } from '#notes/__tests__/primary-library';
+import { makeNote, pairDevice } from '#notes/__tests__/test-notes';
 import { receiveNotes } from '#notes/receiving/note-intake';
 import { createPrivateKey, sign } from 'node:crypto';
 import { expect, test } from 'vitest';

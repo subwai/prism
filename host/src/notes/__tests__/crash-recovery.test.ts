@@ -2,13 +2,10 @@ import { closeHostDatabase, openHostDatabase } from '#database/open';
 import { APPLY_JOURNAL_FILE_NAME } from '#library/host-library-setup';
 import {
   applyNotes,
-  makeNote,
   openPrimaryLibrary,
-  pairDevice,
-  resultsOf,
-  sendNotes,
   writeLibraryFiles,
 } from '#notes/__tests__/primary-library';
+import { makeNote, pairDevice, resultsOf, sendNotes } from '#notes/__tests__/test-notes';
 import { findNextNote } from '#notes/device-sequence';
 import { makeBytes, makeTempFolder } from '#notes/uploads/__tests__/upload-temp';
 import { markApplyStarted } from '#repositories/notes';
