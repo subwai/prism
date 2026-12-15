@@ -10,12 +10,6 @@ import {
 interface Suites {
   /** Adds the component suite, with the Vite plugins its components need, such as Tailwind. */
   component?: { plugins?: ViteUserConfig['plugins'] };
-  /**
-   * How long each unit test may take, in milliseconds: Vitest's 5 s unless given. A package whose
-   * unit tests each start a whole server may give them longer, as on a busy CI runner they take
-   * several times as long as they do on a developer's machine.
-   */
-  unitTestTimeoutMs?: number;
 }
 
 /**
@@ -26,15 +20,11 @@ interface Suites {
  * `@prism/vitest-config#browsers`, which installs it. The component suite also has the
  * commands in `./browser.ts`, such as `mouse`.
  */
-export function defineTestConfig({ component, unitTestTimeoutMs }: Suites = {}) {
+export function defineTestConfig({ component }: Suites = {}) {
   const projects: TestProjectInlineConfiguration[] = [
     {
       plugins: [uncachedGlobs()],
-      test: {
-        include: ['src/**/__tests__/*.test.ts'],
-        name: 'unit',
-        ...(unitTestTimeoutMs === undefined ? {} : { testTimeout: unitTestTimeoutMs }),
-      },
+      test: { include: ['src/**/__tests__/*.test.ts'], name: 'unit' },
     },
   ];
   if (component) {
