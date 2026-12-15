@@ -126,6 +126,7 @@ export {
   type UploadState,
 } from '#protocol/uploads';
 export {
+  FailedDeviceSchema,
   MAX_NOTES_PER_REQUEST,
   MAX_NOTES_REQUEST_BYTES,
   NOTE_API_PATHS,
@@ -138,11 +139,13 @@ export {
   NoteResultsResponseSchema,
   NotesForOwnerResponseSchema,
   NoteWaitSchema,
+  OWNER_DECISIONS,
   OwnerQuestionSchema,
   SendNotesRequestSchema,
   SendNotesResponseSchema,
   SET_ASIDE_REASONS,
   WritingStateSchema,
+  type FailedDevice,
   type NoteDecisionRequest,
   type NoteOutcome,
   type NoteReceipt,

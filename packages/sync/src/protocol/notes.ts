@@ -202,6 +202,15 @@ export const NoteWaitSchema = variant('kind', [
     /** The host has stopped writing into the library; an owner turns it back on. */
     kind: literal('writing-paused'),
   }),
+  strictObject({
+    /** What went wrong, in words. */
+    detail: string(),
+    /**
+     * Applying the device's next note failed in a way the host didn't expect, such as a note it
+     * can no longer read. The host tries again at its next look, and an owner sees it too.
+     */
+    kind: literal('failed'),
+  }),
 ]);
 export type NoteWait = InferOutput<typeof NoteWaitSchema>;
 
@@ -234,8 +243,16 @@ export const WritingStateSchema = variant('kind', [
 ]);
 export type WritingState = InferOutput<typeof WritingStateSchema>;
 
+/** What an owner can say of a held note: apply it, or set it aside unapplied. */
+export const OWNER_DECISIONS = ['apply', 'set-aside'] as const;
+
 /** A note that waits for an owner's word. */
 export const OwnerQuestionSchema = strictObject({
+  /**
+   * What the owner can say of it. A note held for its clock can only be set aside: applied, it
+   * would beat every later edit of the same value until its time came.
+   */
+  decisions: array(picklist(OWNER_DECISIONS)),
   deviceId: NonEmptyShortText,
   /** How many items it moves or renames. */
   itemCount: NonNegativeInt,
@@ -248,7 +265,15 @@ export const OwnerQuestionSchema = strictObject({
 });
 export type OwnerQuestion = InferOutput<typeof OwnerQuestionSchema>;
 
+/** A device whose next note failed to apply; see the `failed` wait. */
+export const FailedDeviceSchema = strictObject({
+  detail: string(),
+  deviceId: NonEmptyShortText,
+});
+export type FailedDevice = InferOutput<typeof FailedDeviceSchema>;
+
 export const NotesForOwnerResponseSchema = strictObject({
+  failedDevices: array(FailedDeviceSchema),
   questions: array(OwnerQuestionSchema),
   writing: WritingStateSchema,
 });
@@ -256,7 +281,7 @@ export type NotesForOwnerResponse = InferOutput<typeof NotesForOwnerResponseSche
 
 /** An owner's word on a waiting note: apply it, or set it aside unapplied. */
 export const NoteDecisionRequestSchema = strictObject({
-  decision: picklist(['apply', 'set-aside']),
+  decision: picklist(OWNER_DECISIONS),
   opId: OpIdSchema,
 });
 export type NoteDecisionRequest = InferOutput<typeof NoteDecisionRequestSchema>;

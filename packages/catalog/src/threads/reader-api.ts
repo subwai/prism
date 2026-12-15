@@ -59,11 +59,6 @@ export interface CatalogReaderAPI {
   viewTrashPlan: (viewId: string, version: number, choices: TrashChoices) => TrashPlan | null;
   /** Every entry that plan would move, one by one. */
   viewTrashFiles: (viewId: string, version: number, choices: TrashChoices) => TrashFileList | null;
-  /**
-   * What moving the entries `spec` shows to the Trash would move, worked out once with no open
-   * view, so it works with views disabled, as on Prism Host.
-   */
-  scopeTrashPlan: (spec: ViewSpec, choices: TrashChoices) => TrashPlan;
   closeView: (viewId: string) => void;
   /** Hears that the writer committed a write, which views may have to show. */
   changed: (onlyDetails: boolean, unread: number | undefined) => void;
@@ -86,7 +81,6 @@ export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAP
   'readChangesSince',
   'recommendCatchUp',
   'refreshView',
-  'scopeTrashPlan',
   'storedTreeListing',
   'subfolderIds',
   'tile',

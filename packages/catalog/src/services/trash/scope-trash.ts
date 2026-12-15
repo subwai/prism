@@ -9,7 +9,7 @@ import type { TrashChoices, TrashPlan, ViewSpec } from '@prism/shared';
  *
  * Prism Host uses it to check a Trash note: it has no window, so no views' thread, and it plans a
  * note's scope again only once per note. Making the scope's order costs what opening the same
- * view does: about half a second for a whole library of 2M entries, on the thread that calls it.
+ * view does, on the writer's thread; see `threads/trash-scope-planner.ts`.
  */
 export function planScopeTrash(
   sources: ViewSources,

@@ -25,13 +25,11 @@ import {
   storedRatingsOf,
   withStoredRatings,
 } from '#services/ratings/stored-ratings';
-import { planScopeTrash } from '#services/trash/scope-trash';
 import { tileOf } from '#services/tree/read-summaries';
 import { listFoldersById, listSubfolders, storedTreeListing } from '#services/tree/tree-listing';
 import {
   CatalogViews,
   type ViewFileRange,
-  type ViewSources,
   viewSources,
   type ViewVersion,
 } from '#services/views/catalog-views';
@@ -63,7 +61,6 @@ export class CatalogReader implements CatalogReaderAPI {
   readonly #overlay: Overlay;
   readonly #library: number;
   readonly #emit: (event: ReaderEvent) => void;
-  readonly #sources: ViewSources;
   readonly #views: CatalogViews;
   readonly #queue: ViewQueue | null;
   readonly #thread: ViewThread | null;
@@ -81,8 +78,7 @@ export class CatalogReader implements CatalogReaderAPI {
     this.#overlay = overlayOf(connections, library);
     this.#library = library;
     this.#emit = emit;
-    this.#sources = viewSources(connections, root, library);
-    this.#views = new CatalogViews(this.#sources);
+    this.#views = new CatalogViews(viewSources(connections, root, library));
     this.#thread = thread;
     this.#queue = thread
       ? new ViewQueue(
@@ -201,10 +197,6 @@ export class CatalogReader implements CatalogReaderAPI {
       return Promise.reject(new Error(VIEWS_DISABLED));
     }
     return this.#queue.want(viewId);
-  }
-
-  scopeTrashPlan(spec: ViewSpec, choices: TrashChoices): TrashPlan {
-    return planScopeTrash(this.#sources, { choices, spec });
   }
 
   subfolderIds(directoryIds: string[]): string[] {
