@@ -2,6 +2,12 @@ import { keepLog } from '#support/evidence';
 import { freshApp, test } from '#support/fixtures';
 import { VIDEO } from '#support/global-setup';
 import {
+  pairWithHost,
+  pickHostLibraryFolder,
+  SYNC_TIMEOUT,
+  waitForThumbnailLoaded,
+} from '#support/host-pairing';
+import {
   createTempHostLibrary,
   type SpawnedPrismHost,
   startSpawnedHost,
@@ -17,49 +23,6 @@ const ROOT_PHOTOS = ['landscape.jpg', 'portrait.jpg', 'small.jpg'] as const;
 const LANDSCAPE_NATURAL_WIDTH = 4000;
 const SCREEN_PREVIEW_MAX_WIDTH = 2560;
 const VIDEO_SEEK_SECONDS = 5;
-const SYNC_TIMEOUT = { timeout: 20_000 };
-
-/** Pairs the desktop app with the spawned host through the start screen's manual address flow. */
-async function pairWithHost(page: Page, host: SpawnedPrismHost): Promise<void> {
-  await page.getByRole('button', { name: 'Connect by address…' }).click();
-  await page.getByRole('heading', { name: 'Pair with a Prism Host' }).waitFor();
-  await page.getByLabel('Host address').fill(host.host);
-  await page.getByLabel('Port').fill(String(host.port));
-  await page.getByLabel('One-time pairing code').fill(host.setupCode);
-  await page.getByRole('button', { name: 'Pair host' }).click();
-}
-
-/** Walks the owner folder picker dialog to select `libraryName` inside the allowed browse root. */
-async function pickHostLibraryFolder(
-  page: Page,
-  hostName: string,
-  rootLabel: string,
-  libraryName: string,
-): Promise<void> {
-  await page.getByRole('heading', { name: `Choose library folder on ${hostName}` }).waitFor();
-  const folderList = page.getByRole('list', { name: 'Folders on host' });
-  await folderList.getByRole('button', { name: rootLabel }).waitFor();
-  await folderList.getByRole('button', { name: 'Open' }).first().click();
-
-  const libraryButton = folderList.getByRole('button', { name: libraryName });
-  await libraryButton.waitFor();
-  await libraryButton.click();
-  await expect.poll(() => libraryButton.getAttribute('aria-pressed')).toBe('true');
-
-  await page.getByRole('button', { name: 'Use this folder' }).click();
-}
-
-/** Polls until the gallery tile for `entryName` decodes a non-empty thumbnail image. */
-async function waitForThumbnailLoaded(page: Page, entryName: string): Promise<void> {
-  const image = page.getByRole('option', { name: entryName }).locator('img');
-  await image.waitFor(SYNC_TIMEOUT);
-  await expect
-    .poll(
-      () => image.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0),
-      SYNC_TIMEOUT,
-    )
-    .toBe(true);
-}
 
 /**
  * Opens `landscape.jpg` in the viewer, checks that fit-to-screen loads the fast `media://preview/`

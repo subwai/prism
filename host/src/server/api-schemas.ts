@@ -35,6 +35,8 @@ const PairingTtlSchema = pipe(
 /** Host-management routes complementing `@prism/sync`'s `HOST_API_PATHS`. */
 export const HOST_MANAGEMENT_PATHS = {
   devices: '/api/v1/devices',
+  /** Owner-only: makes this host the library's primary, the one host that writes into it. */
+  libraryPrimary: '/api/v1/library/primary',
   libraryRoot: '/api/v1/library/root',
   pairingWindow: '/api/v1/pairing/window',
 } as const;

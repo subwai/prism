@@ -110,6 +110,14 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       return Promise.resolve([...list]);
     }),
     localDevice: vi.fn<AppAPI['hosts']['localDevice']>(() => Promise.resolve(localDevice)),
+    makePrimary: vi.fn<AppAPI['hosts']['makePrimary']>((hostId) => {
+      const status = statuses.get(hostId);
+      if (!status || status.role !== 'read-only') {
+        return Promise.reject(new Error('The library already has a primary.'));
+      }
+      statuses.set(hostId, { ...status, role: 'primary' });
+      return Promise.resolve();
+    }),
     onDiscoveredHostsChange: vi.fn<AppAPI['hosts']['onDiscoveredHostsChange']>((listener) => {
       discoveredListeners.add(listener);
       return () => {

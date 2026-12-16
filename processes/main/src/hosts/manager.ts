@@ -10,6 +10,7 @@ import {
   setHostLibraryRoot,
   updateHostDeviceRole,
 } from '#hosts/host-api';
+import { makeHostPrimary } from '#hosts/make-primary';
 import { MdnsHostBrowser } from '#hosts/mdns-browser';
 import { decideHostEdit, fetchEditsForOwner, resumeHostWriting } from '#hosts/owner-edits';
 import { pairWithHost } from '#hosts/pairing';
@@ -252,6 +253,10 @@ export class HostManager {
       identityFile: this.store.identityFilePath,
       prismVersion: this.prismVersion,
     };
+  }
+
+  makePrimary(hostId: string): Promise<void> {
+    return makeHostPrimary(this.apiDeps(), hostId);
   }
 
   editsForOwner(hostId: string): Promise<EditsForOwner> {

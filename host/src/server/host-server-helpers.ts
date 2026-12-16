@@ -205,7 +205,7 @@ export function createHostRouteContext(params: {
     onHostStateChanged: () => {
       params.getHost()?.refreshAfterStateChange();
     },
-    onLibraryRootConfigured: async (updated) => {
+    onLibraryConfigured: async (updated) => {
       await params.getHost()?.configureLibraryRuntime(updated);
     },
     pairingState: params.pairingState,

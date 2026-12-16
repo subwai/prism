@@ -135,6 +135,21 @@ export async function stopServerResources(resources: {
 }
 
 /**
+ * Whether the host's library runtime must open again for `updated`: its folder changed, or its
+ * role did, as only a primary's runtime takes notes and uploads.
+ */
+export function needsNewLibraryRuntime(
+  current: HostLibraryRuntime | null,
+  updated: LoadedHostIdentity,
+): boolean {
+  return (
+    current?.libraryId !== updated.libraryId ||
+    current.libraryRootPath !== updated.libraryRootPath ||
+    (current.notes !== null) !== (updated.role === 'primary')
+  );
+}
+
+/**
  * Transitions the host from `previous` to a new `HostLibraryRuntime` for `updated`, clearing old
  * catalog/snapshot/thumbnail files and kept file hashes when `libraryId` changes.
  */

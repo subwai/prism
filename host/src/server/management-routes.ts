@@ -8,7 +8,7 @@ import {
 import { closeHostPairingWindow, openHostPairingWindow } from '#auth/pairing-window';
 import { browseHostFolders } from '#disk/browse-folders';
 import { validateLibraryRootPath } from '#disk/path-safety';
-import { updateHostLibraryRoot } from '#repositories/host-identity';
+import { updateHostLibraryRoot, updateHostRole } from '#repositories/host-identity';
 import {
   OpenPairingWindowRequestSchema,
   RenameDeviceRequestSchema,
@@ -237,10 +237,62 @@ export async function handleLibraryRootRoute(
     libraryVolumeId: volume.volumeId,
   });
   const updated = context.refreshHostIdentity();
-  await context.onLibraryRootConfigured(updated);
+  await context.onLibraryConfigured(updated);
   context.onHostStateChanged();
   sendJson(response, 200, {
     libraryId: updated.libraryId,
     libraryRootPath: updated.libraryRootPath,
   });
+}
+
+/** Why this host can't be made the library's primary now, or `null` if it can. */
+function refusalToMakePrimary(context: HostRouteContext): string | null {
+  const { libraryId, role } = context.getHostIdentity();
+  if (!libraryId) {
+    return 'Choose the library folder on this host first.';
+  }
+  switch (role) {
+    case 'read-only': {
+      return null;
+    }
+    case 'primary': {
+      return 'This host is already the library’s primary.';
+    }
+    case 'mirror': {
+      // Moving the primary between hosts is its own, later step, with its own checks.
+      return 'A mirror can’t be made the primary here.';
+    }
+    default: {
+      return role satisfies never;
+    }
+  }
+}
+
+/**
+ * Handles `POST /api/v1/library/primary` (owner-only): makes this host the library's primary,
+ * while the library has none, so it starts taking devices' edits and uploads and writing them
+ * into the library. Its library runtime is opened again as a primary's.
+ */
+export async function handleMakePrimaryRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  if (!requireOwner(context, request, response)) {
+    return;
+  }
+  if (request.method !== 'POST') {
+    response.sendError(405, 'Method not allowed.');
+    return;
+  }
+  const refusal = refusalToMakePrimary(context);
+  if (refusal) {
+    response.sendError(409, refusal);
+    return;
+  }
+  updateHostRole(context.db, 'primary');
+  const updated = context.refreshHostIdentity();
+  await context.onLibraryConfigured(updated);
+  context.onHostStateChanged();
+  sendJson(response, 200, { hostRole: updated.role });
 }

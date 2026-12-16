@@ -91,6 +91,10 @@ export function createHostIpcHandlers(
       checkSender(event);
       return manager.resumeWriting(parseHostId(hostId));
     },
+    [HOST_CHANNELS.makePrimary]: (event, hostId) => {
+      checkSender(event);
+      return manager.makePrimary(parseHostId(hostId));
+    },
     [HOST_CHANNELS.openPairingWindow]: (event, input) => {
       checkSender(event);
       return manager.openPairingWindow(parseOpenPairingWindowInput(input));

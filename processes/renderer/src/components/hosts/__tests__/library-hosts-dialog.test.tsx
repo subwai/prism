@@ -157,10 +157,37 @@ describe('LibraryHostsDialog', () => {
     await expect.element(screen.getByText('2.4 TB free of 18.1 TB')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Create pairing code' }).query()).toBeNull();
     expect(screen.getByRole('button', { name: 'Rename' }).query()).toBeNull();
+    expect(screen.getByRole('button', { name: 'Make Primary…' }).query()).toBeNull();
 
     await screen.getByRole('button', { name: 'Forget host' }).click();
     await screen.getByRole('button', { name: 'Confirm forget' }).click();
     expect(hosts.removeSavedHost).toHaveBeenCalledWith('host-win');
     await expect.element(screen.getByText('No Prism Hosts paired yet')).toBeVisible();
+  });
+
+  test('an owner makes a read-only host the library’s primary, after confirming', async () => {
+    const hosts = fakeHosts({
+      devices: { 'host-win': PAIRED_DEVICES },
+      saved: [OWNER_HOST],
+      statuses: { 'host-win': HOST_STATUS },
+    });
+    const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, {
+      hosts,
+    });
+    const status = screen.getByRole('region', { name: 'Host status' });
+    await expect.element(status.getByText('Read-only host')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Make Primary…' }).click();
+    const confirm = screen.getByRole('dialog', {
+      name: 'Make “Windows NAS” the library’s primary?',
+    });
+    await expect.element(confirm.getByText(/start writing edits into the library/u)).toBeVisible();
+    expect(hosts.makePrimary).not.toHaveBeenCalled();
+    await confirm.getByRole('button', { exact: true, name: 'Make Primary' }).click();
+
+    expect(hosts.makePrimary).toHaveBeenCalledWith('host-win');
+    await expect.element(status.getByText('Primary host')).toBeVisible();
+    // Once the library has a primary, nothing offers to make one again.
+    expect(screen.getByRole('button', { name: 'Make Primary…' }).query()).toBeNull();
   });
 });

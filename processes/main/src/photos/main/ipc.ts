@@ -232,19 +232,17 @@ export function registerPhotosAPI(): void {
       if (!window || typeof entryId !== 'string') {
         return null;
       }
+      // The open folder itself, whose ID is '.', is renamed by opening its parent instead.
+      const isLibraryFolder = entryId === '.';
       switch (session.kind) {
         case 'folder': {
-          // The open folder itself, whose ID is '.', is renamed by opening its parent instead.
-          return popUpEntryMenu(
-            window,
-            () => session.client.call('resolve', entryId),
-            entryId !== '.',
-            position,
-          );
+          const locate = () => session.client.call('resolve', entryId);
+          const entry = { kind: 'on-disk', locate, renamable: !isLibraryFolder } as const;
+          return popUpEntryMenu(window, { entry, position });
         }
         case 'host': {
-          // Host entries live on a remote machine so Finder/Explorer reveal does not apply.
-          return null;
+          const renamable = session.isEditable && !isLibraryFolder;
+          return popUpEntryMenu(window, { entry: { kind: 'on-host', renamable }, position });
         }
         // No default
       }
