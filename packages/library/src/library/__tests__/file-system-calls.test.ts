@@ -9,7 +9,7 @@ import { PhotoLibrary } from '#library/library';
 import { deleteForGood } from '#trash/destination';
 import { runTrashPlan } from '#trash/run';
 import { prepareIndex, prepareRatings } from '@prism/catalog';
-import { closeThumbnailCache, thumbnailCache } from '@prism/media';
+import { closeThumbnailCache, thumbnailCache, thumbnailCarrierOf } from '@prism/media';
 import { parentIdOf, type TrashPlan } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -163,7 +163,9 @@ test('rating a photo with no XMP copies it once, and swaps the copy in', async (
   const cache = thumbnailCache(path.join(cacheFolder, 'rating'));
   onTestFinished(() => closeThumbnailCache(cache));
   const [photo = ''] = photosIn(1);
-  const calls = await callsOf(root, () => rateEntry({ cache, entryId: photo, library, stars: 3 }));
+  const calls = await callsOf(root, () =>
+    rateEntry({ carryThumbnail: thumbnailCarrierOf(cache), entryId: photo, library, stars: 3 }),
+  );
   // Looked at before and after, as any rating is, and its details read. The safe writer checks
   // the disk has room, copies it, checks the copy's time and flushes it, checks the photo is
   // unchanged just before the swap and the copy has its name after, makes the aside folder,
@@ -190,8 +192,10 @@ test('rating a photo again writes it in place, looking at it before and after', 
   onTestFinished(() => closeThumbnailCache(cache));
   const [, photo = ''] = photosIn(1);
   // The first rating gives it XMP with room for the next.
-  await rateEntry({ cache, entryId: photo, library, stars: 3 });
-  const calls = await callsOf(root, () => rateEntry({ cache, entryId: photo, library, stars: 5 }));
+  await rateEntry({ carryThumbnail: thumbnailCarrierOf(cache), entryId: photo, library, stars: 3 });
+  const calls = await callsOf(root, () =>
+    rateEntry({ carryThumbnail: thumbnailCarrierOf(cache), entryId: photo, library, stars: 5 }),
+  );
   // The write itself goes through the narrow write lock in `@prism/fs-native`, outside Node's
   // `fs`; the one open is reading its details after.
   expect(calls).toEqual({ lstat: 2, open: 1, realpath: 3, stat: 2 });

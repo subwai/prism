@@ -15,6 +15,11 @@ import {
   READER_METHODS,
   type ReaderEvent,
 } from '#threads/reader';
+import {
+  PLANNER_METHODS,
+  trashScopePlanner,
+  type TrashScopePlannerAPI,
+} from '#threads/trash-scope-planner';
 import { CatalogWriter } from '#threads/writer';
 import type { CatalogOutboxAPI, CatalogWriterAPI, WriterEvent } from '#threads/writer-api';
 import { serve, WorkerClient, type WorkerRequest, type WorkerResponse } from '@prism/shared';
@@ -25,7 +30,8 @@ import { serve, WorkerClient, type WorkerRequest, type WorkerResponse } from '@p
 /** What the catalog answers its callers, whichever of its reader and writer answers each. */
 export type CatalogAPI = Omit<CatalogReaderAPI, 'changed'> &
   Omit<CatalogWriterAPI, 'library' | 'useOrders'> &
-  CatalogOutboxAPI;
+  CatalogOutboxAPI &
+  TrashScopePlannerAPI;
 
 /** What the catalog tells its callers unasked: a view has a new version. */
 export type CatalogEvent = Extract<ReaderEvent, { kind: 'view' }>;
@@ -52,12 +58,21 @@ export type HostRole = { files: CatalogStore; root: string } & (
   | { role: 'all'; views?: boolean }
 );
 
-/** What answers `request` on the writer's thread: the outbox's writer, or the catalog's. */
+/** What answers on the writer's thread: the catalog's writer, and the two beside it. */
+interface WriterThread {
+  writer: CatalogWriter;
+  planner: TrashScopePlannerAPI;
+}
+
+/** What answers `request` on the writer's thread: the outbox's writer, the planner, or the writer. */
 function writerOf(
-  writer: CatalogWriter,
+  { writer, planner }: WriterThread,
   request: WorkerRequest,
-): CatalogWriterAPI | CatalogOutboxAPI {
-  return OUTBOX_METHODS.has(request.method) ? writer.outbox : writer;
+): CatalogWriterAPI | CatalogOutboxAPI | TrashScopePlannerAPI {
+  if (OUTBOX_METHODS.has(request.method)) {
+    return writer.outbox;
+  }
+  return PLANNER_METHODS.has(request.method) ? planner : writer;
 }
 
 /** A host of the catalog, as its thread runs it. */
@@ -89,6 +104,7 @@ function hostAll(
     }
   });
   const library = writer.library();
+  const planner = trashScopePlanner(viewSources(connections, root, library));
   const orders = enableViews ? new ViewOrders(viewSources(connections, root, library)) : null;
   const reader = new CatalogReader(
     connections,
@@ -118,7 +134,10 @@ function hostAll(
       return Promise.resolve();
     },
     serve: (request) =>
-      serve(READER_METHODS.has(request.method) ? reader : writerOf(writer, request), request),
+      serve(
+        READER_METHODS.has(request.method) ? reader : writerOf({ planner, writer }, request),
+        request,
+      ),
   };
 }
 
@@ -186,13 +205,14 @@ export function openHost(
   if (role.role === 'writer') {
     const connections = writerConnections(role.files);
     const writer = new CatalogWriter(connections, role.root, emit);
+    const planner = trashScopePlanner(viewSources(connections, role.root, writer.library()));
     return {
       close() {
         writer.close();
         closeConnections(connections);
         return Promise.resolve();
       },
-      serve: (request) => serve(writerOf(writer, request), request),
+      serve: (request) => serve(writerOf({ planner, writer }, request), request),
     };
   }
   const connections = readerConnections(role.files);

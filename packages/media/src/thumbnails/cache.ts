@@ -180,6 +180,16 @@ export async function carryThumbnail(
   }
 }
 
+/**
+ * `carryThumbnail` in `cache`, in the shape a rating's rewrite asks for it; see `@prism/library`'s
+ * `CarryThumbnail`.
+ */
+export function thumbnailCarrierOf(
+  cache: ThumbnailCache,
+): (keys: { from: string; to: string }) => Promise<void> {
+  return ({ from, to }) => carryThumbnail(cache, from, to);
+}
+
 /** Removes the temporaries in the cache folder that no write has used for a while. */
 async function removeStaleTemporaries(directory: string) {
   for (const name of await readdir(directory).catch(() => [])) {
