@@ -1,3 +1,4 @@
+import { handOver } from '#hand-over';
 import { hosts } from '#hosts';
 import { listenOnChannel } from '#ipc-listeners';
 import { photos } from '#photos';
@@ -37,6 +38,7 @@ const api: MainProcessAPI = {
     onChange: (listener) => listenOnChannel<boolean>(FULL_SCREEN_CHANNELS.changed, listener),
     set: (fullScreen) => ipcRenderer.invoke(FULL_SCREEN_CHANNELS.set, fullScreen),
   },
+  handOver,
   hosts,
   keybindings: {
     get: () => ipcRenderer.invoke(KEYBINDING_CHANNELS.get),

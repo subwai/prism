@@ -12,3 +12,9 @@ export {
   type NoteExchangeOptions,
   type NoteToSend,
 } from '#client/note-exchange';
+export {
+  handOverCatalog,
+  type HandOverEnd,
+  type HandOverOptions,
+  type PageToHandOver,
+} from '#client/hand-over';

@@ -10,6 +10,8 @@ export function createMainConfig(root: string): MainViteConfig {
         entry: {
           // The catalog of a folder's photos, on a thread of the library worker.
           'catalog-thread': path.join(root, 'src/catalog-thread.ts'),
+          // Reads what a hand-over sends a host from this Mac's catalog, off main's event loop.
+          'hand-over-thread': path.join(root, 'src/hand-over-thread.ts'),
           // Dedicated utility process for a library opened from a paired Prism Host.
           'host-worker': path.join(root, 'src/host-worker.ts'),
           index: path.join(root, 'src/index.ts'),

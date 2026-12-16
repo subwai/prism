@@ -11,6 +11,7 @@ import {
   handleSnapshotDownloadRoute,
   handleSnapshotMetaRoute,
 } from '#server/catalog-routes';
+import { handleHandOverPagesRoute, handleHandOverRoute } from '#server/hand-over-routes';
 import {
   handleBrowseFoldersRoute,
   handleDeviceActionRoute,
@@ -185,6 +186,8 @@ const EXACT_ROUTES: Readonly<
   [HOST_API_PATHS.catalogChanges]: handleCatalogChangesRoute,
   [HOST_API_PATHS.events]: handleEventsRoute,
   [HOST_API_PATHS.foldersBrowse]: handleBrowseFoldersRoute,
+  [HOST_API_PATHS.handOver]: handleHandOverRoute,
+  [HOST_API_PATHS.handOverPages]: handleHandOverPagesRoute,
   [HOST_API_PATHS.pairingFinish]: handlePairingFinish,
   [HOST_API_PATHS.pairingStart]: handlePairingStart,
   [HOST_API_PATHS.snapshotDownload]: handleSnapshotDownloadRoute,

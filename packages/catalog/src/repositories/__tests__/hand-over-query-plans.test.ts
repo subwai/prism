@@ -1,7 +1,7 @@
 import { openDatabase } from '#__tests__/fixtures';
 import { explainPlans } from '#__tests__/query-plans';
 import { catalogDatabase } from '#database/catalog-database';
-import { detailsReadAfter } from '#repositories/entries/hand-over-entries';
+import { countDetailsReadAfter, detailsReadAfter } from '#repositories/entries/hand-over-entries';
 import {
   countHandedOverFiles,
   dropHandedOverFile,
@@ -19,9 +19,13 @@ test('a hand-over page is a range of entries_kind, in order of entry number', ()
 
   const plans = explainPlans(database, () => {
     detailsReadAfter(db, 1, { after: 0, kind: 1, limit: 500 });
+    countDetailsReadAfter(db, 1, { after: 0, kind: 1 });
   });
 
-  expect(plans).toHaveLength(1);
+  expect(plans).toHaveLength(2);
+  expect(plans[1]).toMatch(
+    /SEARCH entries USING INDEX entries_kind \(library=\? AND kind=\? AND rowid>\?\)/u,
+  );
   expect(plans[0]).toMatch(
     /SEARCH entries USING INDEX entries_kind \(library=\? AND kind=\? AND rowid>\?\)/u,
   );

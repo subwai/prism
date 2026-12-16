@@ -119,6 +119,8 @@ export {
   HandOverPageSchema,
   HandOverStateSchema,
   MAX_HAND_OVER_PAGE,
+  MAX_HAND_OVER_PAGE_BYTES,
+  MAX_THUMBNAIL_BASE64,
   type HandedOverFile,
   type HandOverPage,
   type HandOverState,

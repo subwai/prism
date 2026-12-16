@@ -1,3 +1,4 @@
+import type { HandOverAPI } from '#hand-over';
 import type { HostsAPI } from '#hosts';
 import type { OutboxAPI } from '#outbox';
 import type { PhotosAPI } from '#photos';
@@ -53,6 +54,8 @@ export interface AppAPI {
   onCommand: (listener: (command: Command) => void) => () => void;
   /** Discovering, pairing with, and managing Prism Hosts in the main process. */
   hosts: HostsAPI;
+  /** Handing this Mac's catalog of a library on a share to its Prism Host. */
+  handOver: HandOverAPI;
   keybindings: {
     get: () => Promise<KeybindingsState>;
     /** Subscribes to edits of `keybindings.json`; returns the unsubscribe function. */

@@ -1168,8 +1168,16 @@ which a Mac keeps a copy of, to the share connection.
 - **Thumbnails:** adoption returns the key the handed-over thumbnail waits under, and the caller
   keeps it under the key the file has here: the Mac copies it in its cache, the host moves it in
   its packed store. One that didn't come is made when it is shown.
+- **Share to host:** an owner starts it from the host's panel, picking the share folder that holds
+  the library. Main reads the Mac's catalog on a thread of its own, with a connection of its own,
+  so neither main's event loop nor the window's reads wait for a page. Each page carries 250
+  files with the thumbnails the cache holds of them, about 4 MB, and goes over main's connection
+  to the host, one at a time, so an original the window asks for waits behind one page at most.
+  The hand-over is named by the host and the share folder, so starting it again after it stopped
+  carries on from the host's last kept page. The activity panel shows how many photos and videos
+  have reached the host.
 - **Cost:** on a copy of the installed build's catalog, 1.17M photos with details, at a load
-  average of 2.5–3.4: reading them out took 3.4 s in 2,347 pages of 500 (slowest 42 ms) on a
+  average of 2.5–3.4: reading them out took 3.4 s in 2,347 pages of 500, without thumbnails (slowest 42 ms) on a
   connection of its own, never the window's reader; keeping them took 3.0 s (slowest page 20 ms);
   adopting them all took 31 s in 3,585 writes of 512 photos, 8.8 ms each and 221 ms at most.
 

@@ -49,6 +49,21 @@ export function detailsReadAfter(
     .map((row) => detailsToHandOver(row));
 }
 
+/** How many entries of `kind` in `library` numbered after `after` have their details read. */
+export function countDetailsReadAfter(
+  db: CatalogDatabase,
+  library: number,
+  from: { kind: number; after: number },
+): number {
+  const row = db.get<{ count: number }>(sql`
+    SELECT count(*) AS count FROM ${entries} INDEXED BY entries_kind
+    WHERE ${entries.library} = ${library} AND ${entries.kind} = ${from.kind}
+      AND ${entries.entry} > ${from.after}
+      AND ${entries.exifRead} = ${DETAILS_CODES.read} AND ${entries.exif} IS NOT NULL
+      AND ${entries.size} IS NOT NULL AND ${entries.modifiedMs} IS NOT NULL`);
+  return row?.count ?? 0;
+}
+
 function detailsToHandOver({ parentId, name, inode, ...row }: DetailsRow): DetailsToHandOver {
   return { ...row, id: joinEntryId(parentId, name), inode: inode ?? '0' };
 }

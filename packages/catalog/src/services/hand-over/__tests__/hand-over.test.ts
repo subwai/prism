@@ -3,7 +3,7 @@ import { entryNumberOf } from '#repositories/entries/entries';
 import { entriesInOrder } from '#repositories/entries/photo-entries';
 import { countHandedOverFiles } from '#repositories/handed-over-files';
 import type { PhotoFile } from '#services/details/reusable-details';
-import { readHandOverPage } from '#services/hand-over/export-pages';
+import { countLeftToHandOver, readHandOverPage } from '#services/hand-over/export-pages';
 import { handOverState } from '#services/hand-over/hand-over-state';
 import {
   type HandOverPageToKeep,
@@ -114,6 +114,9 @@ test('a catalog hands over the photos and videos whose details it read, photos f
     ['trip/clip.mov', true],
   ]);
   expect(pages.at(-1)?.isLast).toBe(true);
+  const sender = senderWithDetails();
+  expect(countLeftToHandOver(sender.db, sender.library, '')).toBe(3);
+  expect(countLeftToHandOver(sender.db, sender.library, firstOf(pages).resumeFrom)).toBe(2);
   expect(pages[0]?.files[0]).toMatchObject({ inode: '11', modifiedMs: 1000, size: 50 });
 });
 

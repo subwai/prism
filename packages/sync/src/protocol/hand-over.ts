@@ -20,12 +20,14 @@ import {
 // each page as it comes and adopts a photo's details when its own read of the folders lists the
 // same file: the same path, the same size and a modified time within the tolerance.
 
-/** The most files one hand-over page holds. A page with every thumbnail is about 8 MB. */
-export const MAX_HAND_OVER_PAGE = 500;
+/** The most files one hand-over page holds. A page with every thumbnail is about 4 MB. */
+export const MAX_HAND_OVER_PAGE = 250;
+/** The largest a hand-over page's request may be, for thumbnails larger than most. */
+export const MAX_HAND_OVER_PAGE_BYTES = 32 * 1024 * 1024;
 /** The longest a photo's details may be, as JSON text. Most are a few hundred bytes. */
 const MAX_DETAILS_TEXT = 64 * 1024;
-/** A thumbnail's longest, base64-encoded. Thumbnails average 12 KB. */
-const MAX_THUMBNAIL_BASE64 = 512 * 1024;
+/** A thumbnail's longest, base64-encoded: 72 KB of WebP. Thumbnails average 12 KB. */
+export const MAX_THUMBNAIL_BASE64 = 96 * 1024;
 /** Where a sender is in its catalog, which only it reads; see `HandOverPage.resumeFrom`. */
 const MAX_CURSOR_TEXT = 256;
 

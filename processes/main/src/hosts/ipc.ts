@@ -144,7 +144,7 @@ export function createHostIpcHandlers(
 
 let activeManager: HostManager | null = null;
 
-function broadcastToWindows(channel: string, payload: unknown): void {
+export function broadcastToWindows(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.webContents.isDestroyed()) {
       window.webContents.send(channel, payload);

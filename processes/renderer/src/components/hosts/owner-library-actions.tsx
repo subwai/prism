@@ -1,11 +1,13 @@
+import { HandOverButton } from '#components/hosts/hand-over-button';
 import { MakePrimaryButton } from '#components/hosts/make-primary-button';
 import { Button } from '@prism/design-system';
 import type { HostStatusInfo, SavedHost } from '@prism/shared';
 import { HardDrive } from 'lucide-react';
 
 /**
- * An owner's actions on the host's library: picking its folder, and making the host the
- * library's primary while it only shares the library for viewing.
+ * An owner's actions on the host's library: picking its folder, handing it this Mac's catalog of
+ * the library on the share, and making the host the library's primary while it only shares the
+ * library for viewing.
  */
 export function OwnerLibraryActions({
   host,
@@ -33,6 +35,15 @@ export function OwnerLibraryActions({
           {libraryId ? 'Change library folder…' : 'Choose library folder…'}
         </Button>
       </div>
+      {libraryId && (
+        <div className="border-separator flex items-center justify-between gap-2 border-t pt-3">
+          <span className="text-label-secondary text-sm">
+            Already opened this library from a share on this Mac? Hand its catalog over, so the host
+            doesn’t read every photo again.
+          </span>
+          <HandOverButton hostId={host.hostId} />
+        </div>
+      )}
       {status.role === 'read-only' && libraryId && (
         <div className="border-separator flex items-center justify-between gap-2 border-t pt-3">
           <span className="text-label-secondary text-sm">
