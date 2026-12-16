@@ -13,7 +13,7 @@ import type { PhotoChanges } from '#services/writes/write-result';
  * Stores a photo's details and its tags. Returns the photo's number if its file changed since
  * they were read, so they were left out, and the catalog has it.
  */
-function storeDetails(
+export function storeDetails(
   db: CatalogDatabase,
   library: number,
   details: ReadDetails,

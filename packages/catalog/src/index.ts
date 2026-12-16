@@ -71,6 +71,12 @@ export {
   type SnapshotRequiredReason,
 } from '#services/catch-up/types';
 export type { PhotoFile, ReadDetails } from '#services/details/reusable-details';
+export { HandOverSource } from '#services/hand-over/hand-over-source';
+export { HandOverTarget } from '#services/hand-over/hand-over-target';
+export type { FileToHandOver, HandOverExportPage } from '#services/hand-over/export-pages';
+export type { CatalogHandOverState } from '#services/hand-over/hand-over-state';
+export type { HandOverPageToKeep, KeptPage } from '#services/hand-over/keep-pages';
+export type { AdoptedPhoto } from '#services/writes/write-result';
 export {
   type BuildSnapshotOptions,
   buildSnapshotFromFile,

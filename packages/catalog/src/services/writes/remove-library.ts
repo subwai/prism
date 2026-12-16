@@ -7,6 +7,7 @@ import { deleteIndexedFoldersOfLibrary } from '#repositories/indexed-folders';
 import { deleteLibrary } from '#repositories/libraries';
 import { deleteRemovedRowsOfLibrary } from '#repositories/removed-rows';
 import { deleteStoredTreeListing } from '#repositories/tree-listings';
+import { forgetHandOver } from '#services/hand-over/keep-pages';
 
 /**
  * Removes `library` and everything the catalog holds of it. Its own row goes first, so its
@@ -21,4 +22,5 @@ export function removeLibrary(db: CatalogDatabase, library: number): void {
   deleteFolderRatingsOfLibrary(db, library);
   deleteRemovedRowsOfLibrary(db, library);
   deleteStoredTreeListing(db, library);
+  forgetHandOver(db, library);
 }

@@ -1,8 +1,8 @@
 import { DetailsReader } from '#details/details-reader';
 import { createShareCheck, Share } from '#disk/share/share';
 import { Scheduler } from '#scheduler/scheduler';
-import type { Catalog, CatalogWrite, UnreadPhoto } from '@prism/catalog';
-import { closeExifTool, writeVideoRating } from '@prism/media';
+import type { AdoptedPhoto, Catalog, CatalogWrite, PhotoFile, UnreadPhoto } from '@prism/catalog';
+import { closeExifTool, listedThumbnailKey, writeVideoRating } from '@prism/media';
 import { execFileSync } from 'node:child_process';
 import { getEventListeners } from 'node:events';
 import { copyFile, mkdir, mkdtemp, open, rm, stat, writeFile } from 'node:fs/promises';
@@ -38,10 +38,15 @@ function idsSettledBy(write: CatalogWrite): string[] {
  * A details reader of the library at `root`, over a catalog that lists `photos` as unread until
  * the reader stores them, marks them unreadable or skips them, and notes what it is sent.
  */
-function detailsReader(root = '/nowhere', photos = [unread('a.jpg')]) {
+function detailsReader(
+  root = '/nowhere',
+  photos = [unread('a.jpg')],
+  handedOver: AdoptedPhoto[] = [],
+) {
   const controller = new AbortController();
   onTestFinished(() => controller.abort());
   const written: CatalogWrite[] = [];
+  const carried: { from: string; to: string }[] = [];
   const skipped: number[][] = [];
   const settled = new Set<number>();
   const settle = (ids: string[]) => {
@@ -55,6 +60,12 @@ function detailsReader(root = '/nowhere', photos = [unread('a.jpg')]) {
         case 'photosToRead': {
           const limit = args[0] as number;
           return Promise.resolve(photos.filter(({ entry }) => !settled.has(entry)).slice(0, limit));
+        }
+        case 'adoptHandedOver': {
+          const ids = new Set((args[0] as PhotoFile[]).map(({ id }) => id));
+          const adopted = handedOver.filter(({ id }) => ids.has(id));
+          settle(adopted.map(({ id }) => id));
+          return Promise.resolve(adopted);
         }
         case 'reuseDetails': {
           return Promise.resolve((args[0] as { id: string }[]).map(({ id }) => id));
@@ -78,12 +89,23 @@ function detailsReader(root = '/nowhere', photos = [unread('a.jpg')]) {
   } as unknown as Catalog;
   const scheduler = new Scheduler(controller.signal);
   const share = new Share(createShareCheck(root));
-  const reader = new DetailsReader({ catalog, root, scheduler, share, signal: controller.signal });
+  const carryThumbnail = (keys: { from: string; to: string }) => {
+    carried.push(keys);
+    return Promise.resolve();
+  };
+  const reader = new DetailsReader({
+    carryThumbnail,
+    catalog,
+    root,
+    scheduler,
+    share,
+    signal: controller.signal,
+  });
   reader.start();
   /** Waits for every photo to be stored, marked unreadable or skipped. */
   const done = async () => {
     await expect.poll(() => settled.size, { timeout: 5000 }).toBe(photos.length);
-    return { skipped, written };
+    return { carried, skipped, written };
   };
   return { controller, done, reader, scheduler, written };
 }
@@ -104,6 +126,20 @@ test("a video's details are the rating it keeps in its file", async () => {
   const { written } = await done();
   const stored = written.flatMap((write) => (write.kind === 'storeDetails' ? write.details : []));
   expect(stored).toEqual([expect.objectContaining({ exif: { rating: 4 }, id: 'clip.mp4' })]);
+});
+
+test('photos a hand-over brought are not read, and their thumbnails take their keys here', async () => {
+  const root = await library();
+  const photos = [{ ...unread('a.jpg', 1), inode: '77' }, unread('gone.jpg', 2)];
+  const handedOver = [{ id: 'a.jpg', thumbnailKey: 'f'.repeat(64) }];
+  const { done } = detailsReader(root, photos, handedOver);
+  const { carried, written } = await done();
+
+  // Only the photo the hand-over did not bring is read; its file is gone.
+  const marked = written.flatMap((write) => (write.kind === 'markUnreadable' ? write.files : []));
+  expect(marked.map(({ id }) => id)).toEqual(['gone.jpg']);
+  const listed = { file: path.join(root, 'a.jpg'), inode: '77', modifiedMs: 1000, size: 50 };
+  expect(carried).toEqual([{ from: 'f'.repeat(64), to: listedThumbnailKey(listed, false) }]);
 });
 
 test('photos whose files cannot be read are kept as unreadable, at the file as listed', async () => {

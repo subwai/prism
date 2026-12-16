@@ -1,6 +1,7 @@
 export {
   type CurrentFile,
   type FileMatch,
+  isSameFileState,
   type LastPrismWrite,
   matchNoteToFile,
   MODIFIED_TIME_TOLERANCE_MS,

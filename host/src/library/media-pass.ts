@@ -1,4 +1,6 @@
 import { entryThumbnailKey, renderVideoThumbnailBytes } from '#library/entry-thumbnail-key';
+import { withoutHandedOver } from '#library/handed-over-photos';
+import { fileAsListed } from '#library/listed-photo-file';
 import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
 import { type PhotoLibrary, type Priority, ShareOfflineError } from '@prism/library';
 import {
@@ -50,14 +52,6 @@ function isOfflineErrorCode(error: unknown): boolean {
   }
   const { code } = error as { code?: unknown };
   return typeof code === 'string' && OFFLINE_ERROR_CODES.has(code);
-}
-
-function fileAsListed(root: string, photo: UnreadPhoto): PhotoFile | null {
-  const { id, modifiedMs, size } = photo;
-  if (size === null || modifiedMs === null) {
-    return null;
-  }
-  return { file: fileOfEntry(root, id), id, inode: photo.inode ?? '0', modifiedMs, size };
 }
 
 async function resolvePhotoFile(root: string, photo: UnreadPhoto): Promise<PhotoFile> {
@@ -181,9 +175,13 @@ export class HostMediaPass {
       const listed = await catalog
         .call('photosToRead', BATCH_SIZE + this.#reading.size)
         .catch((): UnreadPhoto[] => []);
-      const fresh = listed.filter((photo) => !this.#reading.has(photo.entry));
-      if (fresh.length === 0) {
+      const waiting = listed.filter((photo) => !this.#reading.has(photo.entry));
+      if (waiting.length === 0) {
         return [];
+      }
+      const fresh = await withoutHandedOver(this.#options, waiting);
+      if (fresh.length === 0) {
+        continue;
       }
 
       // Only reuse cached EXIF for entries whose thumbnail is already packed; others need one read.

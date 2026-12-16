@@ -97,6 +97,8 @@ export {
 export {
   CHANGE_FORMAT_VERSION,
   checkVersionCompatibility,
+  DETAILS_FORMAT_VERSION,
+  READABLE_DETAILS_FORMATS,
   ClientCapabilitiesSchema,
   DEVICE_ROLES,
   DeviceRoleSchema,
@@ -112,6 +114,15 @@ export {
   type VersionCompatibility,
   type VersionMismatchArea,
 } from '#protocol/versions';
+export {
+  HandedOverFileSchema,
+  HandOverPageSchema,
+  HandOverStateSchema,
+  MAX_HAND_OVER_PAGE,
+  type HandedOverFile,
+  type HandOverPage,
+  type HandOverState,
+} from '#protocol/hand-over';
 export {
   buildUploadPath,
   CatalogChangePointSchema,

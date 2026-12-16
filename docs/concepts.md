@@ -113,6 +113,11 @@ code itself.
   on rebuild or rollback so clients know when to take a fresh snapshot instead of catching up. See
   `@prism/catalog`'s [README](../packages/catalog/README.md) for how change numbers, 90-day
   tombstones and copy-on-write clone swaps work.
+- **Catalog hand-over:** A one-time gift of what one connection's catalog read to the other's, when
+  the same library is reached both through the share and through a host, so the receiver doesn't
+  read every photo again. Only photos' details and thumbnails travel; the receiver adopts each
+  when its own read finds the same file: same path, same size, modified time within 2 seconds.
+  See [architecture](architecture.md#handing-a-catalog-over).
 - **Edit notes and the outbox:** Through a host, an edit is not written into the photo on the Mac.
   It becomes a small signed _note_, such as "rate `2019/Beach/IMG_0412.jpg` 4 stars", that records
   what the device saw (the file's path, size and modified time) and waits in the Mac's _outbox_
