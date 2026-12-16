@@ -14,8 +14,10 @@ export {
   type StandaloneCatalogFiles,
 } from '#database/connections';
 export { outboxFileBeside } from '#database/outbox/open';
-export type { SettledAdd } from '#repositories/outbox/adds';
-export type { HostChange, OutboxNote } from '#repositories/outbox/notes';
+export type { SettledAdd, UnfiledAdd } from '#repositories/outbox/adds';
+export type { OutboxNote } from '#repositories/outbox/notes';
+export type { SetAsideNote } from '#repositories/outbox/set-aside-notes';
+export type { OutboxSummary } from '#services/outbox/note-results';
 export type { AddedFile, NoteSigner, OutboxEdit } from '#services/outbox/write-notes';
 export { knownIndexMigrations, type MigrationCheck, NewerIndexError } from '#database/migrate';
 export type { CatalogMeta } from '#repositories/catalog-meta';

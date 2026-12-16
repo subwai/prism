@@ -36,6 +36,7 @@ export interface HostAddressPatch {
 /** Partial update applied to a saved host's metadata after talking to it. */
 export interface HostMetadataPatch {
   displayName?: string;
+  hostRole?: SavedHost['hostRole'];
   lastConnectedMs?: number | null;
   libraryId?: string | null;
   libraryName?: string | null;
@@ -243,6 +244,7 @@ export class HostStore {
       const updated: SavedHost = {
         ...existing,
         displayName: patch.displayName ?? existing.displayName,
+        hostRole: patch.hostRole ?? existing.hostRole,
         lastConnectedMs:
           patch.lastConnectedMs === undefined ? existing.lastConnectedMs : patch.lastConnectedMs,
         libraryId: patch.libraryId === undefined ? existing.libraryId : patch.libraryId,
@@ -251,6 +253,7 @@ export class HostStore {
       };
       const unchanged =
         updated.displayName === existing.displayName &&
+        updated.hostRole === existing.hostRole &&
         updated.lastConnectedMs === existing.lastConnectedMs &&
         updated.libraryId === existing.libraryId &&
         updated.libraryName === existing.libraryName &&

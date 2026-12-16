@@ -16,6 +16,7 @@ import {
   type ViewPreferences,
   type ViewSpec,
 } from '@prism/shared';
+import path from 'node:path';
 import {
   array,
   boolean,
@@ -144,6 +145,25 @@ const FOLDER_IDS = pipe(
   maxLength(MAX_OPENED_FOLDERS, `Ask about at most ${MAX_OPENED_FOLDERS} folders.`),
 );
 
+// Files added to a host library at once, more than anyone picks in one go.
+const MAX_ADDED_FILES = 10_000;
+// The longest path any of the systems Prism runs on allows.
+const MAX_PATH_LENGTH = 32_768;
+
+/** A file on this computer, by its full path. */
+const FILE_PATH = pipe(
+  string(),
+  nonEmpty(),
+  maxLength(MAX_PATH_LENGTH),
+  checkThat((value) => path.isAbsolute(value) && !value.includes('\0'), 'Expected a full path.'),
+);
+
+/** Files on this computer that the person picked to add to a library. */
+const FILE_PATHS = pipe(
+  array(FILE_PATH),
+  maxLength(MAX_ADDED_FILES, `Add at most ${MAX_ADDED_FILES} files at once.`),
+);
+
 /** A version, or a place in a view's rows. */
 const COUNT = pipe(number(INVALID_VIEW), safeInteger(INVALID_VIEW), minValue(0, INVALID_VIEW));
 
@@ -216,6 +236,11 @@ export function requireScreenContents(value: unknown): asserts value is ScreenCo
 /** Checks the folders the window asks the subfolders of. */
 export function requireFolderIds(value: unknown): asserts value is string[] {
   check(FOLDER_IDS, value);
+}
+
+/** Checks the files on this computer picked to add to a library. */
+export function requireFilePaths(value: unknown): asserts value is string[] {
+  check(FILE_PATHS, value);
 }
 
 /** Whether `value`, say as a file kept it, is the folders the tree opened or closed by hand. */

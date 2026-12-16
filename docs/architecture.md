@@ -1972,6 +1972,50 @@ it the same way. Videos are left out, as today's builds write a video's tags at 
 file. The check costs one catalog read for each changed photo before and after the watcher's change
 is written, and no look at the disk.
 
+### A Mac sending its edits
+
+On the Mac, a library opened from a host is edited through its outbox, never its files. The host
+worker answers the window's edits by storing signed notes, and its outbox sync sends them to the
+primary in the background. The pieces live in `processes/main/src/photos/host-worker/`.
+
+**Who may edit.** A library opens editable only if this Mac is an owner or a member of the host,
+and the host was the library's primary when the Mac last reached it. Main remembers the host's
+role on the saved host, from pairing, from the host's status and from each connection the worker
+makes, so the library opens at once with the right rights, without asking the network. Otherwise
+the window shows why it is read-only.
+
+**Edits become notes.** A rating, a rename or a run to the Trash becomes one note, naming the file
+or folder where this Mac shows it, with the size and modified time its catalog has. A Trash run is
+one note for its whole scope, listing every entry its plan moves, as the view's plan showed them,
+and a hash of their paths; the primary plans it again and sets it aside if the plan changed. A
+rename keeps the entry's ID until the catalog catches up, so the window has no folders to patch.
+Undoing a run, Put Back and Prism's Trash of a host library aren't offered from the Mac yet, and
+deleting for good is never a note.
+
+**Added photos.** Adding a photo copies it beside the catalog, into a folder of its own, hashing it
+as the bytes go by, so it is read once and the source, such as a camera's card, can go at once.
+Its add note and its row in the outbox go in together, and it shows at once where it will go.
+
+**Sending.** Whenever a note goes in, the host comes back, or a timer fires while notes wait, the
+outbox sync makes one exchange: it sends the notes this connection hasn't sent yet, in order, and
+stops at a refused one; it asks for the results after those the outbox holds and records them; and
+it uploads the added files the primary hasn't filed, oldest first, 8 MB a request, each from where
+the host's copy ends, so a cut-off upload resumes. It looks again after a second while the host is
+applying or waiting for an upload, and after 15 s while notes wait for something slower, such as
+an owner's confirmation of a run of more than 500 items. While the host can't be reached it waits
+for the worker's reconnect, with no timer of its own. These steps are `@prism/sync`'s client
+functions, which the host's tests run against a real primary.
+
+**Results.** A result confirms its note, which keeps showing until this Mac's catalog has caught
+up to the result's change point. A set-aside note is kept in the outbox's `set_aside_notes`, to
+show the user until they dismiss it; an add set aside stops showing at once. Once the catalog
+holds a filed add, its copy is deleted, and only ever from the added-files folder.
+
+**What waits** shows in the activity panel: edits and added photos still waiting, their bytes,
+edits set aside, and why the next edit waits (the host offline, applying, an upload, an owner, a
+clock too far ahead, the library offline, writing paused, or a refusal). It is counted from the
+outbox, a handful of rows, never per entry of the library.
+
 ## Moving to the Trash
 
 What a search or filter finds in a folder can be moved to the Trash at once, as deep as the

@@ -10,6 +10,7 @@ const OWNER_HOST: SavedHost = {
   displayName: 'Windows NAS',
   fingerprint: 'sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
   hostId: 'host-win',
+  hostRole: null,
   lastConnectedMs: 1_700_000_000_000,
   libraryId: 'lib-main',
   libraryName: 'Family Archive',

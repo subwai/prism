@@ -2,6 +2,7 @@ import {
   type Catalog,
   type CatalogActivity,
   type CatalogEvent,
+  outboxFileBeside,
   prepareHostCatalog,
   STANDALONE_ROOT,
   type StandaloneCatalogFiles,
@@ -237,7 +238,9 @@ export class HostCatalogStore {
       this.#unknownMigrations = [];
     }
     const generation = this.#generation;
-    const catalog = this.#connect(prepared.files, STANDALONE_ROOT);
+    // The outbox beside the catalog keeps this Mac's edits until the host's catalog holds them.
+    const outbox = { file: outboxFileBeside(this.catalogFile) };
+    const catalog = this.#connect({ ...prepared.files, outbox }, STANDALONE_ROOT);
     this.#unsubscribeView = catalog.onEvent((event) => {
       this.#viewListeners.tell({ event, generation });
     });

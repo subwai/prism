@@ -68,6 +68,44 @@ export interface ForgetProgress {
 }
 
 /**
+ * Why the next of this Mac's edits waits to be applied by a library's primary host. See each kind.
+ */
+export type OutboxWait =
+  /** The host can't be reached now; edits wait here until it can. */
+  | { kind: 'host-offline' }
+  /** The host has the edits and is applying them, or will in a moment. */
+  | { kind: 'applying' }
+  /** A file this Mac added is still being uploaded. */
+  | { kind: 'uploading' }
+  /** An edit moves or renames `itemCount` items, more than about 500, so an owner must confirm it. */
+  | { kind: 'waiting-for-owner'; itemCount: number }
+  /** This Mac's clock was more than a day ahead when it made an edit; an owner can set it aside. */
+  | { kind: 'clock-too-far-ahead' }
+  /** The library's folder can't be reached on the host. */
+  | { kind: 'library-offline' }
+  /** The host has stopped writing into the library until an owner turns it back on. */
+  | { kind: 'writing-paused' }
+  /** The host refused an edit, or failed to apply one, for the reason `detail` gives. */
+  | { kind: 'refused'; detail: string };
+
+/**
+ * What waits to go to the primary host from this Mac, for a library opened from a Prism Host.
+ * Edits and added photos show at once from the outbox and wait there until the host has them.
+ */
+export interface OutboxActivity {
+  /** Edits the host hasn't applied yet. */
+  waitingEdits: number;
+  /** Photos and videos added on this Mac that the host hasn't filed yet. */
+  waitingAdds: number;
+  /** Their size, in bytes. */
+  waitingAddBytes: number;
+  /** Edits the host set aside rather than applied, which the user hasn't dismissed yet. */
+  setAsideEdits: number;
+  /** Why the next edit waits; `null` while nothing waits. */
+  wait: OutboxWait | null;
+}
+
+/**
  * What a library's worker and its catalog are busy with now, which the status bar shows. The
  * worker counts it from the work it already schedules, and sends it when it changes, at most a
  * few times a second. The window turns it into words.
@@ -98,6 +136,8 @@ export interface Activity {
    * a launch's check of every folder, which goes first.
    */
   waitingForLaunchCheck: boolean;
+  /** What waits to go to the primary host, for a library opened from one; else `null`. */
+  outbox: OutboxActivity | null;
 }
 
 /** An activity with nothing running, as for a worker that has not reported yet. */
@@ -110,6 +150,7 @@ export const IDLE_ACTIVITY: Activity = {
   >,
   lastCheck: null,
   offline: false,
+  outbox: null,
   rebuildingTree: false,
   rebuildingViews: false,
   unsavedEntries: 0,

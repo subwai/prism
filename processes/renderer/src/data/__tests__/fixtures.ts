@@ -109,7 +109,7 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
         id: '.',
         location: 'network',
         name: 'Host Library',
-        readOnly: true,
+        readOnlyReason: 'This host shares the library for viewing.',
         session: 'host-test',
         source: { hostId, kind: 'host', libraryId },
       }),

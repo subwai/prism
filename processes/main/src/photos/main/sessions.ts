@@ -1,4 +1,4 @@
-import type { HostWorkerConfig } from '#photos/host-config';
+import { hostEditingOf, type HostWorkerConfig } from '#photos/host-config';
 import {
   applyJournalsFolder,
   hostCatalogFile,
@@ -9,7 +9,7 @@ import { PhotoBackendClient } from '#photos/main/client';
 import { HostBackendClient } from '#photos/main/host-client';
 import { thumbnailDirectory } from '#photos/main/thumbnail-directory';
 import type { Command } from '@prism/keybindings';
-import { COMMAND_CHANNEL, Listeners, type SavedHost } from '@prism/shared';
+import { COMMAND_CHANNEL, type HostRole, Listeners, type SavedHost } from '@prism/shared';
 import { type MessagePortMain, webContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 
@@ -124,6 +124,8 @@ export interface OpenHostLibraryOptions {
   libraryId: string;
   prismVersion: string;
   upgrading: () => void;
+  /** Told the role the host holds, when the worker finds it differs from the saved one. */
+  hostRoleSeen: (hostRole: HostRole) => void;
 }
 
 /**
@@ -134,12 +136,13 @@ export function openHostLibrary(
   owner: number,
   options: OpenHostLibraryOptions,
 ): { client: HostBackendClient; session: HostSession } {
-  const { host, identityFile, libraryId, prismVersion, upgrading } = options;
+  const { host, identityFile, libraryId, prismVersion, upgrading, hostRoleSeen } = options;
   const config: HostWorkerConfig = {
     addresses: { ...host.addresses },
     cacheDirectory: thumbnailDirectory(),
     catalogFile: hostCatalogFile(host.hostId, libraryId),
     displayName: host.displayName,
+    editing: hostEditingOf(host),
     fingerprint: host.fingerprint,
     hostId: host.hostId,
     identityFile,
@@ -148,7 +151,7 @@ export function openHostLibrary(
     port: host.port,
     prismVersion,
   };
-  const client = new HostBackendClient(config, upgrading);
+  const client = new HostBackendClient(config, { hostRoleSeen, upgrading });
   const session = openHostSession(owner, {
     client,
     hostId: host.hostId,

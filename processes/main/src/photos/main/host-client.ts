@@ -1,7 +1,7 @@
 import type { HostPhotoBackend, HostWorkerConfig } from '#photos/host-config';
 import { waitForWorkerStart } from '#photos/main/worker-start';
 import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/messages';
-import { debug, type PhotoBackend, WorkerClient } from '@prism/shared';
+import { debug, type HostRole, type PhotoBackend, WorkerClient } from '@prism/shared';
 import { MessageChannelMain, type MessagePortMain, utilityProcess } from 'electron';
 import path from 'node:path';
 
@@ -19,7 +19,10 @@ export class HostBackendClient {
   readonly folder: Promise<OpenedRoot>;
   private stopped = false;
 
-  constructor(config: HostWorkerConfig, upgrading: () => void) {
+  constructor(
+    config: HostWorkerConfig,
+    events: { upgrading: () => void; hostRoleSeen: (hostRole: HostRole) => void },
+  ) {
     this.child = utilityProcess.fork(path.join(import.meta.dirname, 'host-worker.js'), [], {
       serviceName: 'Prism Host library',
     });
@@ -34,6 +37,10 @@ export class HostBackendClient {
           this.client.receive(message);
           break;
         }
+        case 'hostRole': {
+          events.hostRoleSeen(message.hostRole);
+          break;
+        }
         default: {
           // Startup (`upgrading` / `ready`) is handled by `waitForWorkerStart`.
           break;
@@ -41,7 +48,7 @@ export class HostBackendClient {
       }
     });
     this.child.once('exit', () => this.stop());
-    this.folder = waitForWorkerStart(this.child, upgrading);
+    this.folder = waitForWorkerStart(this.child, events.upgrading);
     this.folder.catch(() => this.stop());
     // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
     this.child.postMessage({ config, kind: 'init' } satisfies HostMainMessage);

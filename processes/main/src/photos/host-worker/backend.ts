@@ -1,11 +1,18 @@
 import type { HostPhotoBackend } from '#photos/host-config';
 import { buildCatalogFileInfo } from '#photos/host-worker/catalog-file-info';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import type { HostEdits } from '#photos/host-worker/host-edits';
 import type { HostSyncClient } from '#photos/host-worker/sync-client';
 import type { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import type { HostViews } from '#photos/host-worker/views';
-import { requireEntryId, requireFolderIds, requireScreenContents } from '#photos/validate';
+import {
+  requireEntryId,
+  requireFilePaths,
+  requireFolderIds,
+  requireScreenContents,
+} from '#photos/validate';
 import type {
+  AddFilesResult,
   FileInfoGroup,
   FolderChange,
   FolderState,
@@ -30,45 +37,61 @@ import type {
   ViewState,
 } from '@prism/shared';
 
-/** Message returned when a user attempts a write operation against a Phase 1 read-only host. */
-export const READ_ONLY_HOST_ERROR =
-  'This host is read-only. Editing through Prism Host is coming in a later update.';
+/** What the parts of Prism's Trash a host library doesn't offer yet say. */
+export const HOST_TRASH_ERROR =
+  'Prism’s Trash of a library on a host can’t be opened or undone from this Mac yet.';
 
-const HOST_ORIGINAL_ERROR = 'Host library originals are streamed directly from Prism Host.';
-const HOST_THUMBNAIL_STORE_ERROR = 'Host libraries receive thumbnails from Prism Host.';
+/** Why a host library refuses the calls that only a folder library answers. */
+const REFUSALS = {
+  deletes: 'Deleting for good isn’t done through a host.',
+  details: 'A host reads its photos’ details itself.',
+  original: 'Host library originals are streamed directly from Prism Host.',
+  thumbnailStore: 'Host libraries receive thumbnails from Prism Host.',
+  trash: HOST_TRASH_ERROR,
+};
 
 /** Dependencies wired into `HostWorkerBackend`. */
 export interface HostWorkerBackendOptions {
   catalogStore: HostCatalogStore;
+  edits: HostEdits;
+  /** The library's name, which the Trash confirmation names Prism's Trash by. */
+  libraryName: string;
   syncClient: HostSyncClient;
   thumbnails: HostThumbnailStreamer;
   views: HostViews;
 }
 
 /**
- * Implements `PhotoBackend` (plus `resolveEntryNumber`) for a library served by a paired Prism
- * Host. Every read answers directly from the local standalone per-host catalog and local 5 GB
- * thumbnail cache with zero network waits; Phase 1 write methods reject cleanly as read-only.
+ * Implements `PhotoBackend` (plus `resolveEntryNumber` and `addFiles`) for a library served by a
+ * paired Prism Host. Every read answers directly from the local standalone per-host catalog and
+ * local 5 GB thumbnail cache with zero network waits. Edits go into the outbox as notes, which
+ * the primary host applies; see `HostEdits`.
  */
 export class HostWorkerBackend implements HostPhotoBackend {
   readonly #catalogStore: HostCatalogStore;
   readonly #views: HostViews;
   readonly #syncClient: HostSyncClient;
   readonly #thumbnails: HostThumbnailStreamer;
-  readonly #readOnlyMessage = READ_ONLY_HOST_ERROR;
-  readonly #originalMessage = HOST_ORIGINAL_ERROR;
-  readonly #thumbnailStoreMessage = HOST_THUMBNAIL_STORE_ERROR;
-  readonly #prismTrashResult: PrismTrash | null = null;
+  readonly #edits: HostEdits;
+  readonly #libraryName: string;
+  readonly #refusals = REFUSALS;
+  // The host's Trash can't be browsed from here yet, so the window offers none.
+  readonly #prismTrash: PrismTrash | null = null;
 
   constructor(options: HostWorkerBackendOptions) {
     this.#catalogStore = options.catalogStore;
     this.#views = options.views;
     this.#syncClient = options.syncClient;
     this.#thumbnails = options.thumbnails;
+    this.#edits = options.edits;
+    this.#libraryName = options.libraryName;
   }
 
-  #rejectReadOnly<Result>(): Promise<Result> {
-    return Promise.reject(new Error(this.#readOnlyMessage));
+  /** Adds the photos and videos at `sourcePaths` on this Mac into the folder `folderId`. */
+  addFiles(folderId: string, sourcePaths: string[]): Promise<AddFilesResult> {
+    requireEntryId(folderId);
+    requireFilePaths(sourcePaths);
+    return this.#edits.addFiles(folderId, sourcePaths);
   }
 
   /** Resolves a library-relative entry ID to the host's numeric entry ID for `media:` streaming. */
@@ -83,11 +106,11 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   storeThumbnail(_stillImage: ThumbnailStillImage): Promise<ThumbnailResult> {
-    return Promise.reject(new Error(this.#thumbnailStoreMessage));
+    return Promise.reject(new Error(this.#refusals.thumbnailStore));
   }
 
   convertedOriginal(_entryId: string): Promise<{ data: Uint8Array; type: string }> {
-    return Promise.reject(new Error(this.#originalMessage));
+    return Promise.reject(new Error(this.#refusals.original));
   }
 
   reportScreenContents(contents: ScreenContents): Promise<void> {
@@ -136,11 +159,11 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   original(_entryId: string): Promise<string> {
-    return Promise.reject(new Error(this.#originalMessage));
+    return Promise.reject(new Error(this.#refusals.original));
   }
 
-  rate(_entryId: string, _rating: Rating | null): Promise<PhotoEntry> {
-    return this.#rejectReadOnly();
+  rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
+    return this.#edits.rate(entryId, rating);
   }
 
   async readFileInfo(entryId: string): Promise<FileInfoGroup[]> {
@@ -158,7 +181,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   forgetDetails(): Promise<void> {
-    return this.#rejectReadOnly();
+    return Promise.reject(new Error(this.#refusals.details));
   }
 
   refresh(): void {
@@ -166,12 +189,12 @@ export class HostWorkerBackend implements HostPhotoBackend {
     this.#syncClient.refresh();
   }
 
-  rename(_entryId: string, _name: string): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
-    return this.#rejectReadOnly();
+  rename(entryId: string, name: string): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
+    return this.#edits.rename(entryId, name);
   }
 
   resolve(_entryId: string): Promise<string> {
-    return Promise.reject(new Error(this.#originalMessage));
+    return Promise.reject(new Error(this.#refusals.original));
   }
 
   viewErrors(viewId: string): Promise<ReadError[]> {
@@ -196,56 +219,56 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   viewTrashFiles(
-    _viewId: string,
-    _version: number,
-    _choices: TrashChoices,
+    viewId: string,
+    version: number,
+    choices: TrashChoices,
   ): Promise<TrashFileList | null> {
-    return this.#rejectReadOnly();
+    return this.#views.trashFiles(viewId, version, choices);
   }
 
-  viewTrashPlan(
-    _viewId: string,
-    _version: number,
-    _choices: TrashChoices,
-  ): Promise<TrashPlan | null> {
-    return this.#rejectReadOnly();
+  viewTrashPlan(viewId: string, version: number, choices: TrashChoices): Promise<TrashPlan | null> {
+    return this.#views.trashPlan(viewId, version, choices);
   }
 
+  /** A host keeps Prism's Trash inside its library, so every run goes there. */
   getTrashLocation(): Promise<TrashLocation> {
-    return this.#rejectReadOnly();
+    return Promise.resolve({ destination: 'prism', share: this.#libraryName });
   }
 
   trashView(
-    _viewId: string,
-    _version: number,
-    _choices: TrashChoices,
-    _destination: TrashDestination,
+    viewId: string,
+    version: number,
+    choices: TrashChoices,
+    destination: TrashDestination,
   ): Promise<TrashRunSummary> {
-    return this.#rejectReadOnly();
+    if (destination !== 'prism') {
+      return Promise.reject(new Error('A host moves entries only to Prism’s Trash.'));
+    }
+    return this.#edits.trashView(viewId, version, choices);
   }
 
   undoTrash(_runId: string): Promise<TrashUndoSummary> {
-    return this.#rejectReadOnly();
+    return Promise.reject(new Error(this.#refusals.trash));
   }
 
   prismTrash(): Promise<PrismTrash | null> {
-    return Promise.resolve(this.#prismTrashResult);
+    return Promise.resolve(this.#prismTrash);
   }
 
   prismTrashContents(_batchId: string): Promise<TrashCounts> {
-    return this.#rejectReadOnly();
+    return Promise.reject(new Error(this.#refusals.trash));
   }
 
   putBackTrashBatch(_batchId: string): Promise<TrashUndoSummary> {
-    return this.#rejectReadOnly();
+    return Promise.reject(new Error(this.#refusals.trash));
   }
 
   deleteTrashBatch(_batchId: string): Promise<void> {
-    return this.#rejectReadOnly();
+    return Promise.reject(new Error(this.#refusals.deletes));
   }
 
   emptyPrismTrash(): Promise<void> {
-    return this.#rejectReadOnly();
+    return Promise.reject(new Error(this.#refusals.deletes));
   }
 
   async saveBeforeQuitting(): Promise<void> {

@@ -20,6 +20,7 @@ const NEW_OWNER_HOST: SavedHost = {
   displayName: 'Home NAS',
   fingerprint: 'sha256:111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0000',
   hostId: 'host-nas',
+  hostRole: null,
   lastConnectedMs: 1_700_000_000_000,
   libraryId: null,
   libraryName: null,

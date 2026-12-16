@@ -148,6 +148,7 @@ export async function startMediaHostFixture(): Promise<MediaHostFixture> {
     displayName: 'Media Host',
     fingerprint: hostIdentity.fingerprint,
     hostId,
+    hostRole: null,
     lastConnectedMs: Date.now(),
     libraryId: 'lib-media-1',
     libraryName: 'Media Library',

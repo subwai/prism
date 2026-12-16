@@ -15,6 +15,7 @@ import {
   type HostEvent,
   type HostStatus,
   PRISM_HEADERS,
+  READABLE_NOTE_FORMATS,
   SNAPSHOT_FORMAT_VERSION,
   type SyncServerRequest,
   type SyncServerResponse,
@@ -43,7 +44,10 @@ function idleHostActivity(connectedClients: number, nowMs: number): HostActivity
   };
 }
 
-/** Builds the live Phase 1 `HostCapabilities` document advertised to clients. */
+/**
+ * Builds the live `HostCapabilities` document advertised to clients. Only a primary takes notes,
+ * so only a primary names the note formats it reads; a client sends notes to no other host.
+ */
 export function buildHostCapabilities(
   identity: LoadedHostIdentity,
   prismVersion: string,
@@ -56,7 +60,7 @@ export function buildHostCapabilities(
     changeFormats: [CHANGE_FORMAT_VERSION],
     hostRole: identity.role,
     libraryId: identity.libraryId,
-    noteFormats: [],
+    noteFormats: identity.role === 'primary' ? [...READABLE_NOTE_FORMATS] : [],
     prismVersion,
     snapshotFormats: [SNAPSHOT_FORMAT_VERSION],
   };

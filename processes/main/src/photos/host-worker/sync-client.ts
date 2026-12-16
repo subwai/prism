@@ -14,7 +14,7 @@ import {
   waitWithBackoff,
 } from '#photos/host-worker/sync-connection';
 import { type Activity, debug, errorMessage, JoinableRun, Listeners } from '@prism/shared';
-import type { HostActivity, HostEvent, SyncTransportClient } from '@prism/sync';
+import type { HostActivity, HostCapabilities, HostEvent, SyncTransportClient } from '@prism/sync';
 
 export type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
 export type { HostSyncClientOptions, HostSyncStatus } from '#photos/host-worker/sync-connection';
@@ -37,7 +37,7 @@ export class HostSyncClient {
   readonly #controller = new AbortController();
   readonly #activityListeners = new Listeners();
   readonly #statusListeners = new Listeners<HostSyncStatus>();
-  readonly #onlineListeners = new Listeners();
+  readonly #onlineListeners = new Listeners<HostCapabilities>();
   readonly #syncRun: JoinableRun<void>;
 
   #identityPromise: Promise<ClientTlsIdentity> | null = null;
@@ -77,7 +77,8 @@ export class HostSyncClient {
   onActivityChange = (listener: () => void): (() => void) => this.#activityListeners.add(listener);
   onStatusChange = (listener: (status: HostSyncStatus) => void): (() => void) =>
     this.#statusListeners.add(listener);
-  onOnline = (listener: () => void): (() => void) => this.#onlineListeners.add(listener);
+  onOnline = (listener: (capabilities: HostCapabilities) => void): (() => void) =>
+    this.#onlineListeners.add(listener);
 
   /** Starts the background connection, sync, and live-event loop. Safe to call once. */
   start(): void {
@@ -178,7 +179,7 @@ export class HostSyncClient {
         this.#client = client;
         backoffMs = initialBackoffMs;
         this.#markConnectedStatus();
-        this.#onlineListeners.tell();
+        this.#onlineListeners.tell(capabilities);
         // Open the live event stream before the initial sync so pushes arriving during a snapshot
         // download are never missed and host activity streams immediately.
         const eventStream = await openHostEventStream({

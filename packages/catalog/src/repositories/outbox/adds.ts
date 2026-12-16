@@ -123,3 +123,39 @@ export function settledAdds(db: CatalogDatabase): (SettledAdd & { add: number })
 export function deleteAdds(db: CatalogDatabase, numbers: number[]): void {
   db.delete(adds).where(isIn(adds.add, numbers)).run();
 }
+
+/** An add still to upload and file, with where its file waits on this Mac. */
+export interface UnfiledAdd {
+  opId: string;
+  contentHash: string;
+  size: number;
+  localPath: string;
+}
+
+/** Up to `limit` adds the primary has not filed yet, in the order they were added. */
+export function unfiledAdds(db: CatalogDatabase, limit: number): UnfiledAdd[] {
+  return db.all<UnfiledAdd>(sql`
+    SELECT ${adds.opId} AS opId, ${adds.contentHash} AS contentHash, ${adds.size} AS size,
+      ${adds.localPath} AS localPath
+    FROM ${adds} INDEXED BY adds_unconfirmed
+    WHERE ${adds.confirmedChangeNumber} IS NULL
+    ORDER BY ${adds.add} LIMIT ${limit}`);
+}
+
+/** How many adds the primary has not filed yet, and their bytes. */
+export function countUnfiledAdds(db: CatalogDatabase): { count: number; bytes: number } {
+  const row = db.get<{ count: number; bytes: number | null }>(sql`
+    SELECT count(*) AS count, sum(${adds.size}) AS bytes FROM ${adds} INDEXED BY adds_unconfirmed
+    WHERE ${adds.confirmedChangeNumber} IS NULL`);
+  return { bytes: row?.bytes ?? 0, count: row?.count ?? 0 };
+}
+
+/** Removes the add of the note `opId`; returns where its file waits, or `null` if none. */
+export function deleteAddOf(db: CatalogDatabase, opId: string): string | null {
+  const row = db
+    .delete(adds)
+    .where(isIn(adds.opId, [opId]))
+    .returning({ localPath: adds.localPath })
+    .get();
+  return row?.localPath ?? null;
+}

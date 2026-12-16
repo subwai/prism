@@ -1,4 +1,4 @@
-import { closeHosts, getHostLaunchInfo, hostsWritten } from '#hosts';
+import { closeHosts, getHostLaunchInfo, hostsWritten, rememberHostRole } from '#hosts';
 import { popUpEntryMenu } from '#photos/main/entry-menu';
 import { originalURL, registerMediaProtocol } from '#photos/main/media-protocol/media-protocol';
 import { currentFolder, rememberCurrentFolder } from '#photos/main/remembered/current-folder';
@@ -70,6 +70,9 @@ async function openHost(
   const { host, identityFile, prismVersion } = await getHostLaunchInfo(hostId);
   const { client, session } = openHostLibrary(owner, {
     host,
+    hostRoleSeen: (hostRole) => {
+      rememberHostRole(hostId, hostRole).catch(() => null);
+    },
     identityFile,
     libraryId,
     prismVersion,

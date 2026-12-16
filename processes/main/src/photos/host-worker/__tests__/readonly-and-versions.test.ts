@@ -1,10 +1,5 @@
-import {
-  hostCandidateOrigins,
-  type HostWorkerConfig,
-  parseHostWorkerConfig,
-} from '#photos/host-config';
+import { hostCandidateOrigins, parseHostWorkerConfig } from '#photos/host-config';
 import { startLoopbackHost } from '#photos/host-worker/__tests__/loopback-host';
-import { HostWorkerBackend, READ_ONLY_HOST_ERROR } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import {
   type AffectedTreeFolders,
@@ -12,11 +7,10 @@ import {
   toCatchUpPageResult,
 } from '#photos/host-worker/change-page-adapter';
 import { HostSyncClient, type HostSyncStatus } from '#photos/host-worker/sync-client';
-import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
 import { Catalog, prepareHostCatalog, STANDALONE_ROOT } from '@prism/catalog';
 import { storeThumbnailBytes, thumbnailCache } from '@prism/media';
-import { emptyFilter, type PhotoEntry, type TrashChoices, type ViewSpec } from '@prism/shared';
+import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
 import { openSqlite } from '@prism/shared/sqlite';
 import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -39,12 +33,6 @@ function makeEntry(id: string): PhotoEntry {
   };
 }
 
-const SAMPLE_TRASH_CHOICES: TrashChoices = {
-  decisions: {},
-  defaults: { conflict: 'keep', empty: 'keep', inside: 'keep', leftover: 'keep' },
-  depth: 'direct',
-};
-
 const ROOT_SPEC: ViewSpec = {
   descending: false,
   directoryId: '.',
@@ -56,61 +44,7 @@ const ROOT_SPEC: ViewSpec = {
   suggesting: false,
 };
 
-describe('host-worker read-only rejections, version mismatch guidance, and readOnlyNewer catalogs', () => {
-  it('rejects every Phase 1 write call cleanly with a read-only host message', async () => {
-    const dir = await tempDirectory();
-    const catalogFile = path.join(dir, 'readonly.db');
-    const cacheDir = path.join(dir, 'thumbs');
-    const catalogStore = new HostCatalogStore({
-      catalogFile,
-      connect: (files, root) => Catalog.inProcess(files, root, { views: true }),
-    });
-    const views = new HostViews(catalogStore);
-    const config: HostWorkerConfig = {
-      addresses: { custom: null, local: '127.0.0.1', public: null },
-      cacheDirectory: cacheDir,
-      catalogFile,
-      displayName: 'Read-Only Host',
-      fingerprint: 'sha256:00',
-      hostId: 'host-ro',
-      identityFile: path.join(dir, 'id.json'),
-      libraryId: 'lib-ro',
-      libraryName: 'Read-Only Library',
-      port: 8443,
-      prismVersion: '0.20.3',
-    };
-    const syncClient = new HostSyncClient({
-      catalogStore,
-      config,
-      onCatalogUpdated: () => Promise.resolve(),
-    });
-    const thumbnails = new HostThumbnailStreamer({
-      cache: thumbnailCache(cacheDir),
-      catalogStore,
-      getClient: () => null,
-      sendThumbnail: () => null,
-    });
-    const backend = new HostWorkerBackend({ catalogStore, syncClient, thumbnails, views });
-    onTestFinished(async () => {
-      thumbnails.close();
-      await syncClient.close();
-      views.closeAll();
-      await catalogStore.close();
-    });
-
-    await expect(backend.rate('photo.jpg', 5)).rejects.toThrow(READ_ONLY_HOST_ERROR);
-    await expect(backend.rename('photo.jpg', 'renamed.jpg')).rejects.toThrow(READ_ONLY_HOST_ERROR);
-    await expect(backend.trashView('v1', 1, SAMPLE_TRASH_CHOICES, 'prism')).rejects.toThrow(
-      READ_ONLY_HOST_ERROR,
-    );
-    await expect(backend.undoTrash('run-1')).rejects.toThrow(READ_ONLY_HOST_ERROR);
-    await expect(backend.putBackTrashBatch('batch-1')).rejects.toThrow(READ_ONLY_HOST_ERROR);
-    await expect(backend.deleteTrashBatch('batch-1')).rejects.toThrow(READ_ONLY_HOST_ERROR);
-    await expect(backend.emptyPrismTrash()).rejects.toThrow(READ_ONLY_HOST_ERROR);
-    await expect(backend.forgetDetails()).rejects.toThrow(READ_ONLY_HOST_ERROR);
-    expect(await backend.prismTrash()).toBeNull();
-  });
-
+describe('host-worker version mismatch guidance and readOnlyNewer catalogs', () => {
   it('surfaces explicit Update Prism guidance on version mismatch without guessing or retrying', async () => {
     const dir = await tempDirectory();
     const host = await startLoopbackHost(dir);
@@ -132,6 +66,7 @@ describe('host-worker read-only rejections, version mismatch guidance, and readO
         cacheDirectory: path.join(dir, 'thumbs'),
         catalogFile,
         displayName: 'Newer Host',
+        editing: { kind: 'allowed' },
         fingerprint: host.hostIdentity.fingerprint,
         hostId: 'host-newer',
         identityFile: path.join(dir, 'unused.json'),

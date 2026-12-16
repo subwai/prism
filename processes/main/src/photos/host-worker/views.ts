@@ -1,10 +1,19 @@
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
-import { requireString, requireViewRange, requireViewSpec } from '#photos/validate';
-import type { ViewVersion } from '@prism/catalog';
 import {
+  requireString,
+  requireTrashChoices,
+  requireViewRange,
+  requireViewSpec,
+} from '#photos/validate';
+import type { Catalog, ViewVersion } from '@prism/catalog';
+import {
+  isTrashPlanView,
   Listeners,
   type PhotoEntry,
   type ReadError,
+  type TrashChoices,
+  type TrashFileList,
+  type TrashPlan,
   type ViewFacets,
   type ViewSpec,
   type ViewState,
@@ -117,34 +126,70 @@ export class HostViews {
     count: number,
   ): Promise<PhotoEntry[] | null> {
     requireViewRange(externalVersion, start, count);
-    const open = this.#requireOpen(viewId);
-    const ref = open.versions.get(externalVersion);
-    if (!ref) {
-      return null;
-    }
-    return await this.#catalogStore.withCatalog((catalog, generation) => {
-      if (generation !== ref.generation) {
-        return Promise.resolve(null);
-      }
-      return catalog.call('viewRows', viewId, ref.catalogVersion, start, count);
-    });
+    return await this.#readAtVersion(viewId, externalVersion, (catalog, version) =>
+      catalog.call('viewRows', viewId, version, start, count),
+    );
   }
 
   /** Returns the index of `entryId` in `viewId` at `externalVersion`, or `null` if stale. */
   async indexOf(viewId: string, externalVersion: number, entryId: string): Promise<number | null> {
-    requireViewRange(externalVersion, 0, 0);
     requireString(entryId);
-    const open = this.#requireOpen(viewId);
-    const ref = open.versions.get(externalVersion);
+    return await this.#readAtVersion(viewId, externalVersion, (catalog, version) =>
+      catalog.call('viewIndexOf', viewId, version, entryId),
+    );
+  }
+
+  /**
+   * What moving the entries `viewId` shows at `externalVersion` to the Trash would move, or
+   * `null` if that version is gone. Only a view of everything inside a folder has one.
+   */
+  trashPlan(
+    viewId: string,
+    externalVersion: number,
+    choices: TrashChoices,
+  ): Promise<TrashPlan | null> {
+    this.#requireTrashPlanView(viewId, choices);
+    return this.#readAtVersion(viewId, externalVersion, (catalog, version) =>
+      catalog.call('viewTrashPlan', viewId, version, choices),
+    );
+  }
+
+  /** Every entry `trashPlan` with the same arguments would move, one by one. */
+  trashFiles(
+    viewId: string,
+    externalVersion: number,
+    choices: TrashChoices,
+  ): Promise<TrashFileList | null> {
+    this.#requireTrashPlanView(viewId, choices);
+    return this.#readAtVersion(viewId, externalVersion, (catalog, version) =>
+      catalog.call('viewTrashFiles', viewId, version, choices),
+    );
+  }
+
+  #requireTrashPlanView(viewId: string, choices: TrashChoices): void {
+    requireTrashChoices(choices);
+    if (!isTrashPlanView(this.#requireOpen(viewId).spec)) {
+      throw new Error('Only a view of everything inside a folder can be moved to the Trash.');
+    }
+  }
+
+  /**
+   * Reads `viewId` at `externalVersion` with `read`, given the catalog's own version number for
+   * it; `null` if that version is gone, as after a catalog swap.
+   */
+  async #readAtVersion<Result>(
+    viewId: string,
+    externalVersion: number,
+    read: (catalog: Catalog, version: number) => Promise<Result>,
+  ): Promise<Result | null> {
+    requireViewRange(externalVersion, 0, 0);
+    const ref = this.#requireOpen(viewId).versions.get(externalVersion);
     if (!ref) {
       return null;
     }
-    return await this.#catalogStore.withCatalog((catalog, generation) => {
-      if (generation !== ref.generation) {
-        return Promise.resolve(null);
-      }
-      return catalog.call('viewIndexOf', viewId, ref.catalogVersion, entryId);
-    });
+    return await this.#catalogStore.withCatalog((catalog, generation) =>
+      generation === ref.generation ? read(catalog, ref.catalogVersion) : Promise.resolve(null),
+    );
   }
 
   /** Returns filter facets for `viewId` from the local catalog. */

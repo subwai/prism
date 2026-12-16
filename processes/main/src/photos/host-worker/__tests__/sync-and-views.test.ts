@@ -3,6 +3,7 @@ import {
   makeLoopbackConfig,
   makeTestEntry,
   makeTestSpec,
+  testHostEdits,
   testTempDirectory,
 } from '#photos/host-worker/__tests__/loopback-wire';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
@@ -102,7 +103,14 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
       getClient: () => syncClient.getClient(),
       sendThumbnail: () => null,
     });
-    const backend = new HostWorkerBackend({ catalogStore, syncClient, thumbnails, views });
+    const backend = new HostWorkerBackend({
+      catalogStore,
+      edits: testHostEdits({ catalogStore, views }),
+      libraryName: 'Family Photos',
+      syncClient,
+      thumbnails,
+      views,
+    });
     onTestFinished(async () => {
       thumbnails.close();
       await syncClient.close();

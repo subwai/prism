@@ -12,7 +12,7 @@ describe('host media URLs and capabilities', () => {
   test('identifies host libraries and read-only status', () => {
     const folderRoot = { source: { kind: 'folder' as const, root: '/Users/test/Photos' } };
     const hostRoot = {
-      readOnly: true,
+      readOnlyReason: 'This host shares the library for viewing.',
       source: { hostId: 'host-1', kind: 'host' as const, libraryId: 'lib-1' },
     };
     expect(isHostLibrary({})).toBe(false);
@@ -23,10 +23,10 @@ describe('host media URLs and capabilities', () => {
     expect(isReadOnlyLibrary({ updateRequired: 'Update Prism to write to this catalog.' })).toBe(
       true,
     );
-    expect(readOnlyReason(hostRoot)).toContain('read-only');
+    expect(readOnlyReason(hostRoot)).toBe('This host shares the library for viewing.');
     expect(
       readOnlyReason({
-        source: hostRoot.source,
+        readOnlyReason: hostRoot.readOnlyReason,
         updateRequired: 'Update Prism to open this newer catalog for writing.',
       }),
     ).toBe('Update Prism to open this newer catalog for writing.');

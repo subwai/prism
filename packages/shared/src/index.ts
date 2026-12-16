@@ -43,6 +43,7 @@ export { findStaleEntryIds } from '#photos';
 export { HOST_CHANNELS } from '#host-channels';
 export { DEVICE_ROLES, HOST_ROLES } from '#hosts';
 export type {
+  AddFilesResult,
   DeviceRole,
   DiscoveredHost,
   HostAddresses,
@@ -103,6 +104,8 @@ export type {
   FolderCheck,
   JobCounts,
   JobKind,
+  OutboxActivity,
+  OutboxWait,
   WalkProgress,
 } from '#activity';
 export type { VisibleRows, ScreenContents } from '#screen-contents';
