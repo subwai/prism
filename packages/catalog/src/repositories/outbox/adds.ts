@@ -1,6 +1,6 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { adds } from '#database/outbox/schema';
-import { folders } from '#database/photo-index/schema';
+import { entries, folders } from '#database/photo-index/schema';
 import type { HostChange } from '#repositories/outbox/notes';
 import { pathRangeInside } from '#repositories/queries/entry-ids';
 import { isWholeLibrary, type Scope } from '#repositories/queries/scope';
@@ -57,6 +57,21 @@ function withFolder(library: number): SQL {
     ON ${folders.library} = ${library} AND ${folders.path} = ${adds.folderPath}`;
 }
 
+/**
+ * Whether a pending add still shows: the primary hasn't confirmed it, or this catalog hasn't
+ * caught up to the change it named (see `isPending`), and the catalog doesn't list the filed file
+ * yet. Catch-up can bring the host's row before the host's answer, so the add and the file
+ * would show as two tiles for a moment. The file is the entry with the add's folder, name and
+ * size; one with another size is a different file that had the name already, and the host files
+ * the add beside it under a free name. Reads the add's folder from `withFolder`.
+ */
+function stillShows(): SQL {
+  return sql`${isPending(adds)} AND NOT EXISTS (
+    SELECT 1 FROM ${entries} INDEXED BY entries_name
+    WHERE ${entries.parent} = ${folders.folder} AND ${entries.name} = ${adds.name}
+      AND ${entries.size} = ${adds.size})`;
+}
+
 /** Stores a file added on this Mac; returns its number. */
 export function insertAdd(db: CatalogDatabase, add: NewAdd): number {
   const row = db.insert(adds).values(add).returning({ add: adds.add }).get();
@@ -68,7 +83,7 @@ export function pendingAddsIn(db: CatalogDatabase, library: number, scope: Scope
   const read = (where: SQL) =>
     db.all<PendingAdd>(sql`
       SELECT ${pendingColumns} FROM ${adds} INDEXED BY adds_place ${withFolder(library)}
-      WHERE ${where} AND ${isPending(adds)}`);
+      WHERE ${where} AND ${stillShows()}`);
   if (isWholeLibrary(scope)) {
     return read(sql`1`);
   }
@@ -91,7 +106,7 @@ export function pendingAddsByNumber(
   }
   return db.all<PendingAdd>(sql`
     SELECT ${pendingColumns} FROM ${adds} ${withFolder(library)}
-    WHERE ${isIn(adds.add, numbers)} AND ${isPending(adds)}`);
+    WHERE ${isIn(adds.add, numbers)} AND ${stillShows()}`);
 }
 
 /** The pending add named `name` in the folder at `folderPath`, if one waits there. */
@@ -103,7 +118,7 @@ export function pendingAddAt(
   return (
     db.get<PendingAdd>(sql`
       SELECT ${pendingColumns} FROM ${adds} INDEXED BY adds_place ${withFolder(library)}
-      WHERE ${adds.folderPath} = ${folderPath} AND ${adds.name} = ${name} AND ${isPending(adds)}
+      WHERE ${adds.folderPath} = ${folderPath} AND ${adds.name} = ${name} AND ${stillShows()}
       ORDER BY ${adds.add} DESC LIMIT 1`) ?? null
   );
 }

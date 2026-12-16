@@ -126,14 +126,17 @@ test('every outbox query searches the index it names, and never reads a table wh
     },
     { indexes: ['sqlite_autoindex_note_entries_1'], run: () => deleteNoteEntries(db, [1]) },
     {
-      indexes: ['adds_place', 'folders_path'],
+      indexes: ['adds_place', 'folders_path', 'entries_name'],
       run: () => pendingAddsIn(db, library, { directoryId: 'Trips', recursive: true }),
     },
     {
-      indexes: ['adds_place', 'folders_path'],
+      indexes: ['adds_place', 'folders_path', 'entries_name'],
       run: () => pendingAddAt(db, library, { folderPath: 'Trips', name: 'a.jpg' }),
     },
-    { indexes: ['folders_path'], run: () => pendingAddsByNumber(db, library, [1]) },
+    {
+      indexes: ['folders_path', 'entries_name'],
+      run: () => pendingAddsByNumber(db, library, [1]),
+    },
     { indexes: ['sqlite_autoindex_adds_1'], run: () => confirmAdds(db, ['op'], CHANGE) },
     { indexes: ['adds_confirmed'], run: () => settledAdds(db) },
     { indexes: ['sqlite_autoindex_adds_1'], run: () => deleteAddOf(db, 'op') },
