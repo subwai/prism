@@ -1,4 +1,4 @@
-import { hostEditingOf, type HostWorkerConfig } from '#photos/host-config';
+import { hostEditingOf, type HostWorkerConfig, type PinnedCopy } from '#photos/host-config';
 import {
   applyJournalsFolder,
   hostCatalogFile,
@@ -52,6 +52,8 @@ export interface HostSession {
   resolveEntryNumber?: (entryId: string) => Promise<number | null> | number | null;
   /** Adds files on this computer to a folder of the library, through its outbox. */
   addFiles?: (folderId: string, sourcePaths: string[]) => Promise<AddFilesResult>;
+  /** The copy this computer keeps of an original, if its folder is pinned; see `PinnedCopy`. */
+  pinnedCopy?: (entryId: string) => Promise<PinnedCopy | null>;
   /** Whether this computer may edit the library; see `hostEditingOf`. */
   isEditable: boolean;
 }
@@ -67,6 +69,7 @@ export interface OpenHostSessionOptions {
   libraryId: string;
   resolveEntryNumber?: HostSession['resolveEntryNumber'];
   addFiles?: HostSession['addFiles'];
+  pinnedCopy?: HostSession['pinnedCopy'];
   isEditable?: boolean;
 }
 
@@ -170,6 +173,7 @@ export function openHostLibrary(
     hostId: host.hostId,
     isEditable: config.editing.kind === 'allowed',
     libraryId,
+    pinnedCopy: (entryId) => client.pinnedCopy(entryId),
     resolveEntryNumber: (entryId) => client.resolveEntryNumber(entryId),
   });
   return { client, session };
@@ -187,6 +191,7 @@ export function openHostSession(owner: number, options: OpenHostSessionOptions):
     libraryId: options.libraryId,
     resolveEntryNumber: options.resolveEntryNumber,
     ...(options.addFiles ? { addFiles: options.addFiles } : {}),
+    ...(options.pinnedCopy ? { pinnedCopy: options.pinnedCopy } : {}),
   };
   session.client?.pauseBackgroundWork(backgroundPaused);
   sessions.set(owner, session);

@@ -4,6 +4,7 @@ import { catalogDatabase } from '#database/catalog-database';
 import {
   changedEntriesSince,
   countStructuralEntryChangesSince,
+  foldersWithMediaChangedSince,
 } from '#repositories/entries/sync-entries';
 import { changedEntryTagsSince } from '#repositories/entry-tags';
 import { changedFolderRatingsSince } from '#repositories/folder-ratings';
@@ -33,6 +34,7 @@ test('all catch-up range queries use their named change-number indexes with no t
           upToChangeNumber: 100,
         });
         countStructuralEntryChangesSince(db, 1, 0, 1000);
+        foldersWithMediaChangedSince(db, 1, 0);
       },
     },
     {

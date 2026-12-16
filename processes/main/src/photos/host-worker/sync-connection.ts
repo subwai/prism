@@ -215,6 +215,7 @@ export function mapHostActivity(
     lastCheck: hostActivity.lastCheck,
     offline: offline || hostActivity.offline,
     outbox: null,
+    pinned: null,
     rebuildingTree: localActivity.rebuildingTree,
     rebuildingViews: localActivity.rebuildingViews,
     unsavedEntries: 0,

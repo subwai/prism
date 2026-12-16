@@ -1,5 +1,6 @@
+import { isInAddedFilesFolder } from '#photos/host-worker/added-files';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
-import type { OutboxSummary } from '@prism/catalog';
+import type { OutboxSummary, SettledAdd } from '@prism/catalog';
 import {
   debug,
   errorMessage,
@@ -38,6 +39,8 @@ export interface OutboxSyncOptions {
   hostTakesNotes: () => boolean;
   /** Where added files wait on this Mac; nothing outside it is ever deleted. */
   addedFilesFolder: string;
+  /** Keeps a filed added file as a pinned copy rather than deleting it; says whether it did. */
+  keepAddedFile: (add: SettledAdd) => Promise<boolean>;
   lookDelaysMs?: { busy: number; waiting: number };
 }
 
@@ -153,14 +156,19 @@ export class OutboxSync {
   }
 
   /**
-   * After the catalog caught up with the host: lets go of the added files it now holds, and
-   * counts again what waits.
+   * After the catalog caught up with the host: lets go of the added files it now holds, and counts
+   * again what waits. A file in a pinned folder becomes the copy of its original instead.
    */
   async catalogUpdated(): Promise<void> {
     const settled = await this.#options.catalogStore.withCatalog((catalog) =>
       catalog.call('dropSettledAdds'),
     );
-    await this.#deleteAddedFiles(settled.map(({ localPath }) => localPath));
+    for (const add of settled) {
+      const { addedFilesFolder, keepAddedFile } = this.#options;
+      if (!(isInAddedFilesFolder(addedFilesFolder, add.localPath) && (await keepAddedFile(add)))) {
+        await this.#deleteAddedFiles([add.localPath]);
+      }
+    }
     await this.#countWaiting();
   }
 
@@ -282,11 +290,9 @@ export class OutboxSync {
 
   /** Deletes added files the host has filed, or will never file; only from their own folder. */
   async #deleteAddedFiles(files: string[]): Promise<void> {
-    const folder = path.resolve(this.#options.addedFilesFolder);
     for (const file of files) {
-      const resolved = path.resolve(file);
-      if (path.dirname(resolved) === folder) {
-        await rm(resolved, { force: true });
+      if (isInAddedFilesFolder(this.#options.addedFilesFolder, file)) {
+        await rm(path.resolve(file), { force: true });
       }
     }
   }

@@ -142,6 +142,21 @@ export function catalogEntriesIn(
     .map((row) => catalogEntryOf(row));
 }
 
+/** `catalogEntriesIn`, with each entry's number, which a host's URL for its original needs. */
+export function numberedEntriesIn(
+  db: CatalogDatabase,
+  library: number,
+  directoryId: string,
+): NumberedCatalogEntry[] {
+  const scope = { directoryId, recursive: false };
+  return db
+    .all<Parameters<typeof catalogEntryOf>[0] & { entry: number }>(
+      sql`SELECT ${knownSelection}, ${entries.entry} AS entry
+        FROM ${readFrom(scope)} WHERE ${inScope(library, scope)}`,
+    )
+    .map(({ entry, ...row }) => Object.assign(catalogEntryOf(row), { entry }));
+}
+
 /** What the catalog knows of the entries at `ids`, leaving out those it has none of. */
 export function catalogEntriesAt(
   db: CatalogDatabase,

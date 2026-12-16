@@ -41,6 +41,10 @@ export interface PendingAdd {
 export interface SettledAdd {
   opId: string;
   localPath: string;
+  /** The folder it went into and its name, as added; the host may have filed it under another. */
+  folderPath: string;
+  name: string;
+  size: number;
 }
 
 const pendingColumns = sql`${adds.add} AS "add", ${adds.folderPath} AS folderPath,
@@ -115,7 +119,8 @@ export function confirmAdds(db: CatalogDatabase, opIds: string[], change: HostCh
 /** The adds this catalog holds now, in no order. */
 export function settledAdds(db: CatalogDatabase): (SettledAdd & { add: number })[] {
   return db.all<SettledAdd & { add: number }>(sql`
-    SELECT ${adds.add} AS "add", ${adds.opId} AS opId, ${adds.localPath} AS localPath
+    SELECT ${adds.add} AS "add", ${adds.opId} AS opId, ${adds.localPath} AS localPath,
+      ${adds.folderPath} AS folderPath, ${adds.name} AS name, ${adds.size} AS size
     FROM ${adds} INDEXED BY adds_confirmed WHERE ${isSettled(adds)}`);
 }
 

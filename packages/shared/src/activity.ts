@@ -1,3 +1,5 @@
+import type { PinnedOriginalsActivity } from '#pinned-originals';
+
 /**
  * The kinds of disk work a library's worker schedules. Each kind has its own limit on how many
  * jobs run at once, because each strains something different: decoding uses the CPU, while
@@ -138,6 +140,8 @@ export interface Activity {
   waitingForLaunchCheck: boolean;
   /** What waits to go to the primary host, for a library opened from one; else `null`. */
   outbox: OutboxActivity | null;
+  /** The originals this Mac keeps of a library opened from a host; else `null`. */
+  pinned: PinnedOriginalsActivity | null;
 }
 
 /** An activity with nothing running, as for a worker that has not reported yet. */
@@ -151,6 +155,7 @@ export const IDLE_ACTIVITY: Activity = {
   lastCheck: null,
   offline: false,
   outbox: null,
+  pinned: null,
   rebuildingTree: false,
   rebuildingViews: false,
   unsavedEntries: 0,

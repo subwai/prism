@@ -1,10 +1,11 @@
 import { openHostMediaStream } from '#hosts';
-import { fileResponse } from '#photos/main/media-protocol/file-response';
-import {
-  hostMediaResponse,
-  type HostMediaStreamOpener,
-} from '#photos/main/media-protocol/host-media-response';
+import type { HostMediaStreamOpener } from '#photos/main/media-protocol/host-media-response';
+import { hostOriginalResponse } from '#photos/main/media-protocol/host-original-response';
 import { listedKeyOf, listedThumbnailFile } from '#photos/main/media-protocol/listed-thumbnail';
+import {
+  localMediaResponse,
+  type MediaContent,
+} from '#photos/main/media-protocol/local-media-response';
 import { type FolderSession, type Session, sessionWithId } from '#photos/main/sessions';
 import { mainThumbnailCache } from '#photos/main/thumbnail-directory';
 import { rendererOrigin } from '#renderer-url';
@@ -85,11 +86,6 @@ const MAX_KNOWN_THUMBNAILS = 50_000;
  */
 const knownThumbnails = new LRUCache<string, string>({ max: MAX_KNOWN_THUMBNAILS });
 
-/** What a local `media:` URL serves: a file on disk, or bytes the worker converted. */
-type MediaContent =
-  | { kind: 'file'; file: string }
-  | { kind: 'bytes'; data: Uint8Array; type: string };
-
 /**
  * The thumbnail a `media://thumbnail/` URL names: by its key, or an entry's thumbnail if it is
  * cached (see `cachedThumbnailURL`). Host sessions serve cached thumbnails straight from the
@@ -165,25 +161,6 @@ async function folderOriginalContent(
   return { file: await session.client.call('original', entryId), kind: 'file' };
 }
 
-async function localMediaResponse(
-  content: MediaContent | null,
-  request: Request,
-  headers: Headers,
-): Promise<Response> {
-  switch (content?.kind) {
-    case 'bytes': {
-      headers.set('Content-Type', content.type);
-      return new Response(request.method === 'HEAD' ? null : content.data, { headers });
-    }
-    case 'file': {
-      return await fileResponse(content.file, request, headers);
-    }
-    default: {
-      return new Response('', { status: NOT_FOUND });
-    }
-  }
-}
-
 async function originalOrPreviewResponse(options: {
   entryId: string;
   headers: Headers;
@@ -199,15 +176,7 @@ async function originalOrPreviewResponse(options: {
       return await localMediaResponse(content, options.request, options.headers);
     }
     case 'host': {
-      return await hostMediaResponse({
-        entryId: options.entryId,
-        headers: options.headers,
-        mode: options.mode,
-        openStream: options.openStream,
-        request: options.request,
-        session: options.session,
-        url: options.url,
-      });
+      return await hostOriginalResponse({ ...options, session: options.session });
     }
     // No default
   }

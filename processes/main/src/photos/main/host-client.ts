@@ -1,4 +1,4 @@
-import type { HostPhotoBackend, HostWorkerConfig } from '#photos/host-config';
+import type { HostPhotoBackend, HostWorkerConfig, PinnedCopy } from '#photos/host-config';
 import { waitForWorkerStart } from '#photos/main/worker-start';
 import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/messages';
 import {
@@ -72,6 +72,12 @@ export class HostBackendClient {
   async resolveEntryNumber(entryId: string): Promise<number | null> {
     await this.folder;
     return this.client.call('resolveEntryNumber', entryId);
+  }
+
+  /** The copy this Mac keeps of the original `entryId`, if its folder is pinned; see `PinnedCopy`. */
+  async pinnedCopy(entryId: string): Promise<PinnedCopy | null> {
+    await this.folder;
+    return this.client.call('pinnedCopy', entryId);
   }
 
   /** Adds files on this computer to the folder `folderId`, through the library's outbox. */

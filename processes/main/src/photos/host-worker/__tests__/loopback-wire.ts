@@ -1,10 +1,15 @@
 import type { HostEditing, HostWorkerConfig } from '#photos/host-config';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { HostEdits } from '#photos/host-worker/host-edits';
+import { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
 import type { HostViews } from '#photos/host-worker/views';
 import type { CatchUpPage } from '@prism/catalog';
 import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
-import { type CatalogChangesResponse, CHANGE_FORMAT_VERSION } from '@prism/sync';
+import {
+  type CatalogChangesResponse,
+  CHANGE_FORMAT_VERSION,
+  type SyncTransportClient,
+} from '@prism/sync';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -169,4 +174,19 @@ export function testHostEdits(options: {
     readSigner: () => Promise.reject(new Error('This test signs no notes.')),
     views: options.views,
   });
+}
+
+/** The pinned originals of a host library in a test, kept beside its catalog, with room to spare. */
+export function testPinnedOriginals(options: {
+  catalogStore: HostCatalogStore;
+  getClient?: () => SyncTransportClient | null;
+}): PinnedOriginals {
+  const pinned = new PinnedOriginals({
+    catalogFile: options.catalogStore.catalogFile,
+    catalogStore: options.catalogStore,
+    freeBytes: () => Promise.resolve(Number.MAX_SAFE_INTEGER),
+    getClient: options.getClient ?? (() => null),
+  });
+  onTestFinished(() => pinned.close());
+  return pinned;
 }

@@ -5,6 +5,7 @@ import {
   type PhotoRoot,
   type PhotosAPI,
   type PhotosMainAPI,
+  type PinnedOriginalsAPI,
   type TrashAPI,
 } from '@prism/shared';
 
@@ -96,6 +97,13 @@ export function outboxAPI(main: Pick<OutboxAPI, 'addPhotos'>, worker: LibraryWor
     addPhotos: (folderId) => main.addPhotos(folderId),
     dismissSetAsideEdits: (opIds) => worker.call('dismissSetAsideEdits', opIds),
     setAsideEdits: () => worker.call('setAsideEdits'),
+  };
+}
+
+/** Which folders of a library on a host this Mac keeps the originals of, asked of its `worker`. */
+export function pinnedOriginalsAPI(worker: LibraryWorker): PinnedOriginalsAPI {
+  return {
+    setFolderPinned: (folderId, isPinned) => worker.call('setFolderPinned', folderId, isPinned),
   };
 }
 

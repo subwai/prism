@@ -7,10 +7,12 @@ import {
   entryNumberOf,
   type NumberedCatalogEntry,
   numberedEntriesAt,
+  numberedEntriesIn,
 } from '#repositories/entries/entries';
 import { subfoldersOf } from '#repositories/entries/folder-contents';
 import type { StoredSummary } from '#repositories/entries/folder-summaries';
 import { entryAt } from '#repositories/entries/photo-entries';
+import { foldersWithMediaChangedSince } from '#repositories/entries/sync-entries';
 import { isIndexed } from '#repositories/indexed-folders';
 import { type FullReads, fullReads } from '#repositories/libraries';
 import { isWholeLibrary } from '#repositories/queries/scope';
@@ -175,6 +177,14 @@ export class CatalogReader implements CatalogReaderAPI {
 
   numberedEntriesAt(ids: string[]): NumberedCatalogEntry[] {
     return numberedEntriesAt(this.#db, this.#library, ids);
+  }
+
+  foldersWithMediaChangedSince(changeNumber: number): string[] {
+    return foldersWithMediaChangedSince(this.#db, this.#library, changeNumber);
+  }
+
+  numberedEntriesIn(directoryId: string): NumberedCatalogEntry[] {
+    return numberedEntriesIn(this.#db, this.#library, directoryId);
   }
 
   async openView(viewId: string, spec: ViewSpec): Promise<ViewVersion> {

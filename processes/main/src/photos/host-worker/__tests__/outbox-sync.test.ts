@@ -111,6 +111,7 @@ async function hostLibraryWithOutbox(options: {
     catalogStore,
     getClient: options.getClient,
     hostTakesNotes: options.hostTakesNotes,
+    keepAddedFile: () => Promise.resolve(false),
     lookDelaysMs: { busy: 5, waiting: 5 },
   });
   const views = new HostViews(catalogStore);

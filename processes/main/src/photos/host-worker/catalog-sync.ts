@@ -28,6 +28,7 @@ export type CatalogSyncUpdate =
   | { kind: 'snapshot' }
   | {
       folders: string[];
+      hasRemovedEntries: boolean;
       hasRemovedFolders: boolean;
       kind: 'catchUp';
       onlyDetails: boolean;
@@ -102,6 +103,7 @@ export async function runCatalogSyncPass(
 
   const affected: AffectedTreeFolders = {
     folders: new Set(),
+    hasRemovedEntries: false,
     hasRemovedFolders: false,
     tiles: new Set(),
   };
@@ -147,6 +149,7 @@ export async function runCatalogSyncPass(
         readOnlyNewer: false,
         update: {
           folders: [...affected.folders],
+          hasRemovedEntries: affected.hasRemovedEntries,
           hasRemovedFolders: affected.hasRemovedFolders,
           kind: 'catchUp',
           onlyDetails: outcome.result.onlyDetails,

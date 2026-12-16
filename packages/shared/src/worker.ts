@@ -86,6 +86,8 @@ export interface PhotoWorkerAPI {
   /** See `OutboxAPI`; a folder library has none. */
   setAsideEdits: () => Promise<SetAsideEdit[]>;
   dismissSetAsideEdits: (opIds: string[]) => Promise<void>;
+  /** See `PinnedOriginalsAPI`; a folder library has its originals at hand, so it pins none. */
+  setFolderPinned: (folderId: string, isPinned: boolean) => Promise<string[]>;
 }
 
 /**
@@ -154,6 +156,7 @@ export const WINDOW_METHODS: ReadonlySet<string> = new Set([
   'rename',
   'reportScreenContents',
   'setAsideEdits',
+  'setFolderPinned',
   'storeThumbnail',
   'trashView',
   'undoTrash',

@@ -1,3 +1,8 @@
+import {
+  answerOriginal,
+  isOriginalRequest,
+  type OriginalBytes,
+} from '#photos/host-worker/__tests__/loopback-originals';
 import { pageToWireResponse } from '#photos/host-worker/__tests__/loopback-wire';
 import {
   buildSnapshotFromFile,
@@ -36,6 +41,8 @@ import { Readable } from 'node:stream';
 
 interface LoopbackHostControl {
   capabilitiesOverride?: Partial<HostCapabilities>;
+  /** The originals, for `GET /api/v1/originals/<entry>`; see `OriginalBytes`. */
+  originalBytes?: OriginalBytes;
   /** Optional custom handler for `POST /api/v1/thumbnails/stream`. */
   onThumbnailStream?: (
     items: readonly ThumbnailStreamItem[],
@@ -57,6 +64,8 @@ export interface LoopbackHostFixture {
   rebuildSnapshot: () => Promise<SnapshotMetadata>;
   snapshotRequests: { range?: string }[];
   thumbnailRequests: ThumbnailStreamItem[][];
+  /** The originals asked for, by entry number, in the order asked. */
+  originalRequests: number[];
 }
 
 /** Starts a loopback pinned-mTLS `Http2SyncServer` backed by a real `@prism/catalog` instance. */
@@ -75,6 +84,7 @@ export async function startLoopbackHost(directory: string): Promise<LoopbackHost
   const eventSinks = new Set<SyncEventSink>();
   const snapshotRequests: { range?: string }[] = [];
   const thumbnailRequests: ThumbnailStreamItem[][] = [];
+  const originalRequests: number[] = [];
   const control: LoopbackHostControl = {};
 
   let snapshotBytes = Buffer.alloc(0);
@@ -249,6 +259,11 @@ export async function startLoopbackHost(directory: string): Promise<LoopbackHost
           return;
         }
         default: {
+          if (isOriginalRequest(request)) {
+            const { originalBytes } = control;
+            await answerOriginal({ originalBytes, request, requests: originalRequests, response });
+            return;
+          }
           response.sendError(404, 'Not found');
         }
       }
@@ -270,6 +285,7 @@ export async function startLoopbackHost(directory: string): Promise<LoopbackHost
     control,
     hostIdentity,
     libraryId,
+    originalRequests,
     port: server.address.port,
     pushEvent: async (event) => {
       for (const sink of eventSinks) {
