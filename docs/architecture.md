@@ -1165,10 +1165,10 @@ which a Mac keeps a copy of, to the share connection.
   different precisions) takes the details, never matched by inode, which a share and the host's
   own disk report differently. The row goes either way: a file that changed is read as any other.
   Rows nothing listed are dropped a month after the hand-over's last page, by the host's media
-  pass each time it runs out of photos to read.
+  pass or the Mac's details reader each time it runs out of photos to read.
 - **Thumbnails:** adoption returns the key the handed-over thumbnail waits under, and the caller
-  keeps it under the key the file has here: the Mac copies it in its cache, the host moves it
-  into its packed store. One that didn't come is made when it is shown. On the host they wait in
+  keeps it under the key the file has here: the Mac copies it in its cache, as the host library's
+  own thumbnail stays there too, and the host moves it into its packed store. One that didn't come is made when it is shown. On the host they wait in
   a pack of their own, `hand-over-thumbnails/` in its data folder, so none is left in the
   library's pack for good: adoption also returns the keys of rows it dropped unadopted, which the
   host deletes, and once no handed-over file waits, as after the monthly prune or when another
@@ -1182,6 +1182,15 @@ which a Mac keeps a copy of, to the share connection.
   The hand-over is named by the host and the share folder, so starting it again after it stopped
   carries on from the host's last kept page. The activity panel shows how many photos and videos
   have reached the host.
+- **Host to share:** an owner starts it from the same panel, picking the share folder again. No
+  page crosses the network: this Mac already keeps a copy of the host's catalog, and caches the
+  thumbnails it fetched of the host's photos under their files' IDs and the host's inodes. The
+  hand-over thread opens that copy to read and the share's catalog to keep pages, on connections
+  of its own, adding the library to the share's catalog if it isn't there yet; the library
+  worker's writer waits for a page as it waits for another library's write. The share's details
+  reader then adopts each photo as its walk lists it, and copies its thumbnail from the host's key
+  to the share file's key. It is named by the host and the share folder too, and carries on from
+  the share catalog's last kept page. A host this Mac has never opened has no copy to hand over.
 - **Cost:** on a copy of the installed build's catalog, 1.17M photos with details, at a load
   average of 2.5–3.4: reading them out took 3.4 s in 2,347 pages of 500, without thumbnails (slowest 42 ms) on a
   connection of its own, never the window's reader; keeping them took 3.0 s (slowest page 20 ms);

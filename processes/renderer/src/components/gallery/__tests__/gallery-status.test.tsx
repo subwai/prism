@@ -134,13 +134,19 @@ test('a hand-over to a host shows in the hint, and keeps the indicator busy whil
   const handOver = fakeHandOver();
   const { screen } = await renderInLibrary(status(1234), { handOver });
   await expect.poll(() => handOver.onActivity.mock.calls.length).toBe(1);
-  handOver.emit({ hostName: 'Attic', kind: 'sending', sent: 1500, total: 6000 });
+  handOver.emit({
+    direction: 'to-host',
+    hostName: 'Attic',
+    kind: 'sending',
+    sent: 1500,
+    total: 6000,
+  });
   await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'true');
   const hint = await hintOf(screen.getByRole('button', { name: '1,234 photos' }));
   expect(hint?.textContent).toContain('Hand-over to AtticSending');
   expect(hint?.textContent).toContain('1,500 of 6,000 photos and videos');
 
-  handOver.emit({ hostName: 'Attic', kind: 'done', sent: 6000 });
+  handOver.emit({ direction: 'to-host', hostName: 'Attic', kind: 'done', sent: 6000 });
   await expect.element(screen.getByRole('status')).toHaveAttribute('aria-busy', 'false');
 });
 

@@ -1,4 +1,9 @@
-import type { FileToHandOver, HandOverSource } from '@prism/catalog';
+import type {
+  HandOverThreadWork,
+  ToHostThreadAPI,
+  ToHostThreadData,
+} from '#hosts/hand-over/thread-api';
+import { type FileToHandOver, HandOverSource } from '@prism/catalog';
 import { listedThumbnailKey, thumbnailFile } from '@prism/media';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import {
@@ -61,4 +66,23 @@ async function cachedThumbnailOf(
   const bytes = await readFile(thumbnailFile(sources.thumbnailDirectory, key)).catch(() => null);
   const base64 = bytes?.toString('base64');
   return base64 && base64.length <= MAX_THUMBNAIL_BASE64 ? { bytes: base64, key } : null;
+}
+
+/** The hand-over thread's work for a hand-over of this Mac's catalog of the share to a host. */
+export function toHostWork(data: ToHostThreadData): HandOverThreadWork<ToHostThreadAPI> {
+  const { root, thumbnailDirectory } = data;
+  const source = HandOverSource.open(data.catalogFile, root);
+  return {
+    api: {
+      countLeft: (resumeFrom) => source?.countLeft(resumeFrom) ?? 0,
+      hasLibrary: () => source !== null,
+      readPage: (resumeFrom) => {
+        if (!source) {
+          throw new Error('This Mac’s catalog holds no library at that folder.');
+        }
+        return readPageToHandOver({ root, source, thumbnailDirectory }, resumeFrom);
+      },
+    },
+    close: () => source?.close(),
+  };
 }

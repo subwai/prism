@@ -30,7 +30,6 @@ import {
   convertedPhoto,
   type StillImageReader,
   type ThumbnailCache,
-  thumbnailCache,
   thumbnailCarrierOf,
 } from '@prism/media';
 import type {
@@ -70,7 +69,7 @@ export interface WorkerBackendOptions {
   /** The views open in this worker's windows. */
   views: LibraryViews;
   /** Where generated thumbnails are cached on disk. */
-  cacheDirectory: string;
+  cache: ThumbnailCache;
   /** Reads video still images from the system; the window takes the ones it cannot. */
   stillImage?: StillImageReader;
   /** Sends the window events it did not ask for, such as thumbnails and Trash progress. */
@@ -91,14 +90,14 @@ export class WorkerBackend implements PhotoBackend {
   readonly #trash: TrashService;
 
   constructor(options: WorkerBackendOptions) {
-    const { cacheDirectory, library, sendEvent = () => null, stillImage, views } = options;
+    const { cache, library, sendEvent = () => null, stillImage, views } = options;
     this.#library = library;
     this.#views = views;
     this.#trashPlans = trashPlans(library.catalog, views);
     this.#trash = trashService(library, (progress) =>
       sendEvent({ kind: 'trashProgress', progress }),
     );
-    this.#cache = thumbnailCache(cacheDirectory);
+    this.#cache = cache;
     this.#work = new WindowWork({
       cache: this.#cache,
       library,

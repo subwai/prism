@@ -7,14 +7,16 @@ function filesOf(sent: number, total: number): string {
 }
 
 /**
- * The row of the hand-over of this Mac's catalog to a host: how many photos and videos have
- * reached it. None until one starts. A stopped one says why; starting it again carries on.
+ * The row of a hand-over between this Mac's catalog of a share and a host, either way: how many
+ * photos and videos have reached the other catalog. None until one starts. A stopped one says
+ * why; starting it again carries on.
  */
 export function handOverRows(activity: HandOverActivity | null): StatusDetail[] {
   if (!activity) {
     return [];
   }
-  const label = `Hand-over to ${activity.hostName}`;
+  const towards = activity.direction === 'to-host' ? 'to' : 'from';
+  const label = `Hand-over ${towards} ${activity.hostName}`;
   switch (activity.kind) {
     case 'counting': {
       return [{ active: true, label, note: '', progress: 0, value: 'Counting' }];

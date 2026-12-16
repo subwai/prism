@@ -15,6 +15,7 @@ import {
   recoverUnfinishedWrites,
   watchFolder,
 } from '@prism/library';
+import { thumbnailCache, thumbnailCarrierOf } from '@prism/media';
 import { debug, serve, type WorkerEvent, type WorkerRequest } from '@prism/shared';
 import type { MessagePortMain } from 'electron';
 import path from 'node:path';
@@ -47,7 +48,10 @@ const index = prepareIndex(indexFile, () => {
   // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
   port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
 });
+const cache = thumbnailCache(cacheDirectory);
 const library = PhotoLibrary.open(root, {
+  // Keeps a thumbnail a hand-over brought, as from the host's copy, under the share file's key.
+  carryThumbnail: thumbnailCarrierOf(cache),
   connect: Catalog.threaded(path.join(import.meta.dirname, 'catalog-thread.js')),
   files: { index, ratings: prepareRatings(ratingsFile) },
   // Closed as the worker's process ends, which lets the next worker for this library take it.
@@ -55,7 +59,7 @@ const library = PhotoLibrary.open(root, {
 });
 const views = new LibraryViews(library);
 const backend = new WorkerBackend({
-  cacheDirectory,
+  cache,
   library,
   sendEvent: (event) => broadcast(event),
   // Quick Look and the Windows shell render still images of videos and HEIF photos, but only the

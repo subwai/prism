@@ -2,7 +2,7 @@ import { openWindow } from '#photos/worker/__tests__/window';
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { PhotoLibrary } from '@prism/library';
-import { thumbnailFile } from '@prism/media';
+import { thumbnailCache, thumbnailFile } from '@prism/media';
 import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -79,7 +79,7 @@ test.runIf(process.platform === 'darwin')(
     await heif(file, 800, 400);
     const library = await openLibrary(root);
     const backend = new WorkerBackend({
-      cacheDirectory: path.join(root, 'cache'),
+      cache: thumbnailCache(path.join(root, 'cache')),
       library,
       views: new LibraryViews(library),
     });

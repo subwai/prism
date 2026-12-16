@@ -1,6 +1,7 @@
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { PhotoLibrary } from '@prism/library';
+import { thumbnailCache } from '@prism/media';
 import { defaultTrashChoices, emptyFilter, type ViewState } from '@prism/shared';
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -38,7 +39,7 @@ test('a window runs the plan of the version it was shown, and can undo the run o
   const photos = await library(['Trips/beach.jpg', 'clip.mov']);
   const views = new LibraryViews(photos);
   const backend = new WorkerBackend({
-    cacheDirectory: path.join(photos.root, '.data', 'cache'),
+    cache: thumbnailCache(path.join(photos.root, '.data', 'cache')),
     library: photos,
     views,
   });

@@ -2,6 +2,7 @@ import { WorkerBackend } from '#photos/worker/messages/backend';
 import { reportChanges } from '#photos/worker/messages/report-changes';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { PhotoLibrary } from '@prism/library';
+import { thumbnailCache } from '@prism/media';
 import type { WorkerEvent } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -31,7 +32,7 @@ test('a photo on show that is rewritten is sent as stale, and only then made aga
   const sendEvent = vi.fn<(event: WorkerEvent) => void>();
   const views = new LibraryViews(library);
   const backend = new WorkerBackend({
-    cacheDirectory: path.join(root, 'cache'),
+    cache: thumbnailCache(path.join(root, 'cache')),
     library,
     sendEvent,
     views,

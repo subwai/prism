@@ -1,7 +1,7 @@
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import type { PhotoLibrary } from '@prism/library';
-import type { StillImageReader } from '@prism/media';
+import { type StillImageReader, thumbnailCache } from '@prism/media';
 import type { ThumbnailResult } from '@prism/shared';
 
 /**
@@ -17,7 +17,7 @@ export function openWindow(
   const listeners = new Set<(entryId: string, result: ThumbnailResult) => void>();
   const views = new LibraryViews(library);
   const backend = new WorkerBackend({
-    cacheDirectory,
+    cache: thumbnailCache(cacheDirectory),
     library,
     sendEvent: (event) => {
       if (event.kind === 'thumbnail') {
