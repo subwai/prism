@@ -79,9 +79,11 @@ Prism Host and the desktop app's main process and host worker.
   taken over that text.
 - **Epochs:** A clean handover to a mirror that has pulled everything carries the log on
   unbroken. When the primary is dead and an owner promotes a mirror anyway, the promoted mirror
-  may lack the last entries, so the log goes on from where it was in the next epoch. Another mirror
-  that had got further sees the new epoch start before its last entry and stops with the entries
-  the new primary never had, for an owner to settle.
+  may lack the last entries, so the log goes on from where it was in the next epoch. The signed
+  primary record that starts the epoch names that point (`continuesAfter`), and a mirror judges a
+  later epoch's entries by it, not by their own numbers: one that had got further sees the epoch
+  start before its last entry and stops with the entries the new primary never had, for an owner
+  to settle.
 - **Block hashes and content hashes:** Files over 16 MiB keep a table of the SHA-256 of each
   4 MiB block, stored in a compact binary form (14 bytes plus 32 per block). Comparing a file's
   table from before and after an outside change shows which blocks to send. A file's content hash
@@ -104,7 +106,9 @@ Prism Host and the desktop app's main process and host worker.
 - **Mass-change pause:** A mirror stops before an entry that would take it past 500 files deleted
   for good, or 500 files rewritten outside Prism, within a day of the primary's log times, counted
   since an owner's last go-ahead. Moves, Trash, Put Back, adds and Prism's own edits never count,
-  since they lose nothing on a mirror.
+  since they lose nothing on a mirror. Emptying more than 500 items from the Trash, which an owner
+  already confirms on the primary, so pauses every mirror for a second go-ahead; whether a mirror
+  should accept the primary's confirmation instead is left to the mirror's puller (Task 3.3).
 - **HTTP/2 multiplexing and range requests:** _HTTP/2_ carries many thumbnail and API requests at
   once over one encrypted connection. _Range requests_ fetch a specific byte slice of a file so
   videos can scrub and large snapshot downloads can resume.

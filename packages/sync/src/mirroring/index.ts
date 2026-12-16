@@ -9,5 +9,6 @@ export {
 export {
   type AppliedLogPoint,
   checkNextOperation,
+  type LogPoint,
   type NextOperationCheck,
 } from '#mirroring/operation-order';

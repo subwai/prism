@@ -3,72 +3,117 @@ import {
   checkMassChange,
   checkNextOperation,
   countMassChangeFiles,
+  type LogPoint,
   MASS_CHANGE_FILE_LIMIT,
 } from '#mirroring';
 import type { FileState, OperationChange, OperationEntry } from '#operations';
 import { describe, expect, it } from 'vitest';
 
+const HASH_37 = `sha256:${'3'.repeat(64)}`;
 const HASH_40 = `sha256:${'4'.repeat(64)}`;
 const OTHER_HASH = `sha256:${'f'.repeat(64)}`;
 const LAST: AppliedLogPoint = { epoch: 1, hash: HASH_40, sequence: 40 };
 
-function pulled(epoch: number, sequence: number, previousHash: string | null) {
-  return { epoch, previousHash, sequence };
+/**
+ * Checks an entry pulled after the mirror's last one, `LAST` unless given. `epochStart` is
+ * where the entry's epoch began, as its primary record says.
+ */
+function check(options: {
+  entry: [epoch: number, sequence: number, previousHash: string | null];
+  epochStart?: LogPoint | null;
+  lastApplied?: AppliedLogPoint | null;
+}) {
+  const [epoch, sequence, previousHash] = options.entry;
+  return checkNextOperation({
+    entry: { epoch, previousHash, sequence },
+    entryEpochStartsAfter: options.epochStart ?? null,
+    lastApplied: options.lastApplied === undefined ? LAST : options.lastApplied,
+  });
 }
 
 describe('checking the next operation', () => {
   it('applies the entry that links to the last one', () => {
-    expect(checkNextOperation({ entry: pulled(1, 41, HASH_40), lastApplied: LAST })).toEqual({
-      kind: 'next',
-    });
+    expect(check({ entry: [1, 41, HASH_40] })).toEqual({ kind: 'next' });
   });
 
   it('starts an empty log at entry 1', () => {
-    expect(checkNextOperation({ entry: pulled(1, 1, null), lastApplied: null })).toEqual({
-      kind: 'next',
-    });
-    expect(checkNextOperation({ entry: pulled(1, 3, OTHER_HASH), lastApplied: null })).toEqual({
+    expect(check({ entry: [1, 1, null], lastApplied: null })).toEqual({ kind: 'next' });
+    expect(check({ entry: [1, 3, OTHER_HASH], lastApplied: null })).toEqual({
       kind: 'waiting-for-earlier',
       missingFrom: 1,
     });
   });
 
   it('drops an entry it applied before', () => {
-    expect(checkNextOperation({ entry: pulled(1, 40, OTHER_HASH), lastApplied: LAST })).toEqual({
-      kind: 'already-applied',
-    });
+    expect(check({ entry: [1, 40, OTHER_HASH] })).toEqual({ kind: 'already-applied' });
   });
 
   it('waits for missing entries rather than skipping them', () => {
-    expect(checkNextOperation({ entry: pulled(1, 43, OTHER_HASH), lastApplied: LAST })).toEqual({
+    expect(check({ entry: [1, 43, OTHER_HASH] })).toEqual({
       kind: 'waiting-for-earlier',
       missingFrom: 41,
     });
   });
 
   it('stops at an entry that names a different entry before it', () => {
-    expect(checkNextOperation({ entry: pulled(1, 41, OTHER_HASH), lastApplied: LAST })).toEqual({
-      kind: 'broken-chain',
-    });
+    expect(check({ entry: [1, 41, OTHER_HASH] })).toEqual({ kind: 'broken-chain' });
   });
 
   it('refuses entries from an epoch that has ended', () => {
-    const last = { ...LAST, epoch: 2 };
-    expect(checkNextOperation({ entry: pulled(1, 41, HASH_40), lastApplied: last })).toEqual({
-      kind: 'older-epoch',
-    });
+    const lastApplied = { ...LAST, epoch: 2 };
+    expect(check({ entry: [1, 41, HASH_40], lastApplied })).toEqual({ kind: 'older-epoch' });
   });
+});
+
+describe('checking an entry of a later epoch', () => {
+  const startsAtLast: LogPoint = { hash: HASH_40, sequence: 40 };
 
   it('follows a new epoch that starts where the mirror is', () => {
-    expect(checkNextOperation({ entry: pulled(2, 41, HASH_40), lastApplied: LAST })).toEqual({
+    expect(check({ entry: [2, 41, HASH_40], epochStart: startsAtLast })).toEqual({
       kind: 'next',
     });
   });
 
-  it('reports a new epoch that starts before the mirror’s last entry', () => {
-    expect(checkNextOperation({ entry: pulled(2, 38, OTHER_HASH), lastApplied: LAST })).toEqual({
+  it('reports the usual fork: the next number, from an epoch that began earlier', () => {
+    // The mirror applied epoch 1 up to 40; a mirror promoted at 37 began epoch 2 there, and
+    // this mirror is sent epoch 2's entry 41, the first after its own last one.
+    const epochStart = { hash: HASH_37, sequence: 37 };
+    expect(check({ entry: [2, 41, OTHER_HASH], epochStart })).toEqual({
       forkedAfterSequence: 37,
       kind: 'forked',
+    });
+  });
+
+  it('reports a fork when the new epoch began an empty log', () => {
+    expect(check({ entry: [2, 1, null], epochStart: null })).toEqual({
+      forkedAfterSequence: 0,
+      kind: 'forked',
+    });
+  });
+
+  it('pulls the old epoch’s entries first when the new one began later', () => {
+    const epochStart = { hash: OTHER_HASH, sequence: 45 };
+    expect(check({ entry: [2, 46, OTHER_HASH], epochStart })).toEqual({
+      kind: 'waiting-for-earlier',
+      missingFrom: 41,
+    });
+  });
+
+  it('stops when the epoch began at the mirror’s number but on another entry', () => {
+    const epochStart = { hash: OTHER_HASH, sequence: 40 };
+    expect(check({ entry: [2, 41, OTHER_HASH], epochStart })).toEqual({ kind: 'broken-chain' });
+  });
+
+  it('stops at an entry numbered before its own epoch’s start', () => {
+    expect(check({ entry: [2, 40, HASH_37], epochStart: startsAtLast })).toEqual({
+      kind: 'broken-chain',
+    });
+  });
+
+  it('waits for missing entries of the new epoch', () => {
+    expect(check({ entry: [2, 43, OTHER_HASH], epochStart: startsAtLast })).toEqual({
+      kind: 'waiting-for-earlier',
+      missingFrom: 41,
     });
   });
 });
