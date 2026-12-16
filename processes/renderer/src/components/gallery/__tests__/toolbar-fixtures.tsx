@@ -29,7 +29,7 @@ export const FACETS: ViewFacets = {
 };
 
 /** The toolbar of a view of the root, once it has opened. */
-function ViewToolbar({ onRefresh }: { onRefresh?: () => void }) {
+export function ViewToolbar({ onRefresh }: { onRefresh?: () => void }) {
   const library = useLibrary();
   const view = use(library.view(folderSpec('.')));
   return (

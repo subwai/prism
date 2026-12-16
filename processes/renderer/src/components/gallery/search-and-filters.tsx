@@ -59,7 +59,13 @@ function useTypedSearch(search: string, setSearch: (search: string) => void) {
 export function SearchAndFilters({ gallery }: { gallery: GalleryView | null }) {
   const shortcut = useShortcut();
   const view = useViewParams();
-  const [search, setSearch] = useTypedSearch(view.search, view.setSearch);
+  // Typing or choosing in the field means it is in use, so each change also asks for `suggest`.
+  // The URL can lose it while the field keeps focus, as going Back to a step that never used the
+  // field does, and only leaving the field and coming back would otherwise ask for it again.
+  const [search, setSearch] = useTypedSearch(view.search, (text) => {
+    view.suggestFilters(true);
+    view.setSearch(text);
+  });
   // Counted only while the field is in use, and again with each version of the view.
   const version = useViewVersion(gallery);
   const facetsQuery = gallery?.facetsQuery(version);
@@ -80,7 +86,8 @@ export function SearchAndFilters({ gallery }: { gallery: GalleryView | null }) {
       tokens={FILTER_FIELDS.flatMap((field) =>
         view.filter[field].map((value) => ({ field, value })),
       )}
-      onTokensChange={(tokens) =>
+      onTokensChange={(tokens) => {
+        view.suggestFilters(true);
         view.setFilter(
           Object.fromEntries(
             FILTER_FIELDS.map((field) => [
@@ -88,8 +95,8 @@ export function SearchAndFilters({ gallery }: { gallery: GalleryView | null }) {
               tokens.filter((token) => token.field === field).map((token) => token.value),
             ]),
           ) as PhotoFilter,
-        )
-      }
+        );
+      }}
       groups={groups}
       empty={emptyMessage(reading, search)}
       onFocus={() => view.suggestFilters(true)}
