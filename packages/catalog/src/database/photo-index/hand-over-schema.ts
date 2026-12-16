@@ -14,7 +14,11 @@ export const handedOverFiles = sqliteTable(
   'handed_over_files',
   {
     library: integer('library').notNull(),
-    /** The file's ID, its path inside the library's folder. */
+    /**
+     * The file's ID, its path inside the library's folder. Named `path`, as `folders.path` and
+     * `folder_ratings.path` name the same kind of value, and as the hand-over's page does; not
+     * `entry`, which is a row's number in `entries`, and which this connection numbers its own way.
+     */
     path: text('path').notNull(),
     size: integer('size').notNull(),
     modifiedMs: real('modified_ms').notNull(),

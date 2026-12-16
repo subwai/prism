@@ -227,7 +227,13 @@ function applyWrite(
       return;
     }
     case 'adoptHandedOver': {
-      adoptHandedOverFiles(db, library, write.photos, done, changeNumber);
+      const { adopted, changedSinceRead } = adoptHandedOverFiles(db, {
+        changeNumber,
+        library,
+        photos: write.photos,
+      });
+      done.adopted.push(...adopted);
+      done.changedSinceRead.push(...changedSinceRead);
       return;
     }
     case 'startForgettingDetails': {
