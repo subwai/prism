@@ -63,6 +63,23 @@ export async function moveInAsCopy({
 }
 
 /**
+ * Moves the folder of copies at `from` to `to`, as the host renamed it, so its copies needn't be
+ * downloaded again. Moves nothing if there is nothing at `from`, or already something at `to`.
+ */
+export async function moveLocalFolder(from: string, to: string): Promise<boolean> {
+  const [source, target] = await Promise.all([
+    lstat(from).catch(() => null),
+    lstat(to).catch(() => null),
+  ]);
+  if (!source?.isDirectory() || target) {
+    return false;
+  }
+  await makeLocalFolder(path.dirname(to));
+  await rename(from, to);
+  return true;
+}
+
+/**
  * Deletes every copy and folder in `copiesFolder` that no pin in `pinned` covers, as after a
  * folder is unpinned. It goes down only through the folders that hold a pin, so it reads a few
  * folders, however many copies the pins keep.

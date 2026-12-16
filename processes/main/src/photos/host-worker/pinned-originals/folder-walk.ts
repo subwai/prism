@@ -12,6 +12,7 @@ import { listLocalItems } from '#photos/host-worker/pinned-originals/local-copie
 
 /** A folder a pass reads: where its copies are, what they are, and what to do there. */
 export interface VisitedFolder {
+  folderId: string;
   /** The folder of copies on this Mac's disk. */
   folder: string;
   local: LocalItem[];
@@ -29,7 +30,7 @@ export function folderReader(catalogStore: HostCatalogStore, copiesFolder: strin
     );
     const folder = copyPathOf(copiesFolder, folderId);
     const local = await listLocalItems(folder);
-    return { folder, local, plan: planFolder(listed, local) };
+    return { folder, folderId, local, plan: planFolder(listed, local) };
   };
 }
 

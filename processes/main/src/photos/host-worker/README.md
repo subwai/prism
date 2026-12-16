@@ -35,7 +35,7 @@ has the steps.
 `pinned-originals/` keeps read-only copies of the originals in the folders the user pinned, in a
 folder beside the catalog that mirrors the library's paths, so they open with no host in reach.
 The files on disk are the record of what is held; the catalog says what should be. Its general
-steps (the pin list, the copies folder, what a folder needs, one download) are files of their
+steps (the saved pins and progress, the copies folder, what a folder needs, one download) are files of their
 own, and `PinnedOriginals` strings them into passes. `docs/architecture.md` (Pinned originals)
 has the flow and how disk use is bounded.
 

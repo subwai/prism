@@ -107,6 +107,8 @@ on the writer's connection, so outbox writes queue with the catalog's and never 
   without copy-on-write clones, catch-up falls back to 4,096-row transactions with WAL checkpoints
   between batches and a final truncate checkpoint. Past about 10% structural changes (not counting
   details-only updates such as EXIF or site counts), catch-up recommends a fresh snapshot instead.
+  A catch-up's result names the folders that entries or subfolders left, and the folders renamed,
+  by their paths before it, since the catalog keeps no record of where a removed row was.
 
 ## Hand-overs
 

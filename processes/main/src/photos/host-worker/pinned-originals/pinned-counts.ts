@@ -10,9 +10,18 @@ export const NO_COUNTS: PinnedCounts = {
   wantedFiles: 0,
 };
 
-/** Whether this Mac holds every file the counts say the pinned folders hold. */
-export function hasEverything(counts: PinnedCounts | null): boolean {
-  return counts !== null && counts.heldFiles === counts.wantedFiles;
+/** Whether this Mac holds every file the counts say the folders hold. */
+export function isFullyHeld(counts: PinnedCounts): boolean {
+  return counts.heldFiles >= counts.wantedFiles;
+}
+
+export function isSameCounts(first: PinnedCounts, second: PinnedCounts): boolean {
+  return (
+    first.heldBytes === second.heldBytes &&
+    first.heldFiles === second.heldFiles &&
+    first.wantedBytes === second.wantedBytes &&
+    first.wantedFiles === second.wantedFiles
+  );
 }
 
 export function sumOfCounts(first: PinnedCounts, second: PinnedCounts): PinnedCounts {

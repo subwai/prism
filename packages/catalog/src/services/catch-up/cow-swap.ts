@@ -10,17 +10,17 @@ import {
 import { firstLibrary } from '#repositories/libraries';
 import {
   applyCatchUpPage,
-  type CatchUpApplyResult,
-  type CatchUpProgress,
   finishCatchUp,
   startCatchUpProgress,
 } from '#services/catch-up/apply-changes';
 import {
   CATCH_UP_PAGE_SIZE,
   CATCH_UP_SNAPSHOT_RATIO,
+  type CatchUpApplyResult,
   type CatchUpCursor,
   type CatchUpPage,
   type CatchUpPageResult,
+  type CatchUpProgress,
   DEFAULT_MIN_ENTRIES_FOR_SNAPSHOT_RATIO,
   type SnapshotRequiredReason,
 } from '#services/catch-up/types';

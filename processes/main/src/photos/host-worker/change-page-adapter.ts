@@ -35,11 +35,6 @@ export interface AffectedTreeFolders {
    * parent paths, so the renderer rereads the whole sidebar tree to remove nested deleted folders.
    */
   hasRemovedFolders: boolean;
-  /**
-   * True when any file's tombstone was received, which names it only by number, so pinned
-   * originals go through every pinned folder to delete its copy.
-   */
-  hasRemovedEntries: boolean;
   /** Folders whose tile summary or covers changed. */
   tiles: Set<string>;
 }
@@ -225,9 +220,6 @@ export function recordAffectedFolders(
   }
   if (response.removed.some((row) => row.table === 'folders')) {
     affected.hasRemovedFolders = true;
-  }
-  if (response.removed.some((row) => row.table === 'entries')) {
-    affected.hasRemovedEntries = true;
   }
 }
 

@@ -203,6 +203,19 @@ export function upsertSyncedFolder(db: CatalogDatabase, library: number, row: Sy
   );
 }
 
+const folderPathQuery = preparedOnce((db) =>
+  db
+    .select({ path: folders.path })
+    .from(folders)
+    .where(eq(folders.folder, sql.placeholder('folder')))
+    .prepare(),
+);
+
+/** The path of the folder with host number `folder`, if it is here. */
+export function pathOfFolder(db: CatalogDatabase, folder: number): string | null {
+  return folderPathQuery(db).get({ folder })?.path ?? null;
+}
+
 const byFolderBeforeChange = and(
   eq(folders.folder, sql.placeholder('folder')),
   sql`${folders.changeNumber} < ${sql.placeholder('beforeChangeNumber')}`,

@@ -124,6 +124,23 @@ const entryExistsQuery = preparedOnce((db) =>
   db.select({ entry: entries.entry }).from(entries).where(byEntryNumber).prepare(),
 );
 
+const entryFolderQuery = preparedOnce((db) =>
+  db
+    .select({ folder: folders.folder, path: folders.path })
+    .from(entries)
+    .innerJoin(folders, eq(folders.folder, entries.parent))
+    .where(byEntryNumber)
+    .prepare(),
+);
+
+/** The folder that holds the entry with host number `entry`, by number and path, if it is here. */
+export function folderOfEntry(
+  db: CatalogDatabase,
+  entry: number,
+): { folder: number; path: string } | null {
+  return entryFolderQuery(db).get({ entry }) ?? null;
+}
+
 /** Whether an entry row with host number `entry` currently exists in `entries`. */
 export function hasEntryNumber(db: CatalogDatabase, entry: number): boolean {
   return entryExistsQuery(db).get({ entry }) !== undefined;

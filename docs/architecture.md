@@ -2076,23 +2076,41 @@ A library opened from a host streams each original from the host as it opens. Th
 a folder, or the whole library, so this Mac keeps a read-only copy of its originals, which open
 when no host can be reached. The host worker does the work, in its `pinned-originals/` folder.
 
-**Where they live.** The pinned folders are a small JSON list beside the library's catalog, and
-the copies sit in a folder beside it that mirrors the library's paths. There is no table of
+**Where they live.** The pinned folders and how far their copies got are a small JSON file beside
+the library's catalog, and the copies sit in a folder beside it that mirrors the library's paths. There is no table of
 copies: the files are the record. A copy is up to date when its size matches the catalog's row
 and its modified time is within 2 ms, as the host sets each download's time to the original's.
 Only photos and videos are kept. Two names that differ only in case or Unicode form would land on
 one file on the Mac's disk, so neither is kept.
 
-**Bringing them up to date.** A pass goes through the pinned folders in two steps. It first counts
-what they hold and what this Mac already has, deleting copies of what is gone, and then downloads
-the rest, 4 at a time, each to a partial file that is renamed into place once its size checks
-out. The download asks the host for the size and time the catalog has, so a file changed since is
-refused rather than saved under the wrong time. When the counts show every file is here, it
-doesn't walk again to download. A full pass runs when the worker starts, when a pin changes, after
-a snapshot, and after a catch-up that removed entries or folders or changed folder rows, as the
-catalog no longer says where those copies were. Any other catch-up visits only the folders inside
-the pins whose photos changed since the last pass, which the catalog finds through its change
-index, so a catch-up of a few photos reads a few folders, not 40,000.
+**Bringing them up to date.** A pass counts what the pinned folders hold and what this Mac
+already has, deleting copies of what is gone, and then downloads the rest, 4 at a time, each to a
+partial file that is renamed into place once its size checks out. The download asks the host for
+the size and time the catalog has, so a file changed since is refused rather than saved under the
+wrong time.
+
+The count looks only at the folders that may have changed, so a catch-up of a few photos reads a
+few folders, not 40,000, on a pin of the whole library:
+
+- the folders inside the pins whose photos changed since the last count, which the catalog finds
+  through its change index;
+- the folders that photos or subfolders left, removed or moved away. The catalog no longer says
+  where those were, so each catch-up names them, by their paths before it.
+
+Every other folder counted as exactly the copies it holds, except the ones with downloads still to
+do, whose counts are kept. So the totals are known without reading those folders, and the
+download step reads only the folders with downloads still to do, stopping once downloads stop. A
+folder whose files no longer match its kept counts is counted again at once. A folder renamed on
+the host has its copies moved along to the new name, rather than downloaded again.
+
+The counts and the change number the count reached are saved with the pins once the count is
+done, so a launch picks up from there. While a count is under way nothing is saved, as an
+interrupted one leaves some folders counted and some not. A full count, reading every pinned
+folder and listing every copy, runs only when that progress can't be trusted: on the first
+launch, after a crash or a stop while counting, after a pin change or a snapshot, and when a
+pinned folder was renamed or removed on the host. On a library of 1.8M photos and videos in
+41,000 folders, a full count took about 6.6 s with a copy of each on the Mac's disk or with none,
+most of it catalog reads.
 
 **How disk use is bounded.** The copies are never more than what the pinned folders hold, as
 counted before any download, and unpinning a folder deletes its copies. Downloads stop while
