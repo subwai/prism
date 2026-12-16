@@ -98,10 +98,11 @@ HTTP/2 + mTLS API.
 - **Taking a Mac's catalog:** an owner can hand the host what their Mac already read of the
   library over the share, once, so the host doesn't read every photo again. Any host takes one,
   read-only too, as it writes nothing into the library. `GET /api/v1/hand-over` says how far the
-  last one got, and `POST /api/v1/hand-over/pages` keeps the next page: its thumbnails go into the
-  packed store under the Mac's keys, and its details into the catalog's staging table. The media
-  pass adopts each photo its own walk lists at the same path, size and modified time, and moves
-  its thumbnail to the key it has here. `docs/architecture.md` has the steps and costs.
+  last one got, and `POST /api/v1/hand-over/pages` keeps the next page: its thumbnails wait in a
+  pack of their own under the Mac's keys, and its details in the catalog's staging table. The
+  media pass adopts each photo its own walk lists at the same path, size and modified time, and
+  moves its thumbnail into the library's pack under the key it has here. Thumbnails of files it
+  drops unadopted are deleted, and the waiting pack goes once nothing waits. `docs/architecture.md` has the steps and costs.
 
 - **Becoming the primary:** a host starts out read-only, writing nothing into its library. An
   owner makes it the library's primary from the app, once (`POST /api/v1/library/primary`),

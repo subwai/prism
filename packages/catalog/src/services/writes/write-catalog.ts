@@ -227,13 +227,14 @@ function applyWrite(
       return;
     }
     case 'adoptHandedOver': {
-      const { adopted, changedSinceRead } = adoptHandedOverFiles(db, {
+      const { adopted, changedSinceRead, leftThumbnails } = adoptHandedOverFiles(db, {
         changeNumber,
         library,
         photos: write.photos,
       });
       done.adopted.push(...adopted);
       done.changedSinceRead.push(...changedSinceRead);
+      done.leftThumbnails.push(...leftThumbnails);
       return;
     }
     case 'startForgettingDetails': {
@@ -263,6 +264,7 @@ export function writeCatalog(
       adopted: [],
       changedSinceRead: [],
       effects: noEffects(),
+      leftThumbnails: [],
       newlyUnread: [],
       // A photo found unreadable changes only how far its details got, which views only count.
       onlyDetails: writes.every((write) => DETAILS_KINDS.has(write.kind)),

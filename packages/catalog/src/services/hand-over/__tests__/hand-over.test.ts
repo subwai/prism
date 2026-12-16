@@ -162,7 +162,7 @@ test('the receiver adopts the details of the same files, by path, size and time'
   expect(countHandedOverFiles(receiver.db, receiver.library)).toBe(0);
 });
 
-test('a file whose time moved past the tolerance is read rather than adopted', () => {
+test('a file whose time moved past the tolerance is read rather than adopted, leaving its thumbnail', () => {
   const receiver = openCatalog('/host');
   const page = firstOf(allPages(senderWithDetails(), 1));
   keepHandOverPage(receiver.db, receiver.library, toKeep(page), 0);
@@ -174,6 +174,7 @@ test('a file whose time moved past the tolerance is read rather than adopted', (
   ]);
 
   expect(written.adopted).toEqual([]);
+  expect(written.leftThumbnails).toEqual(['key-of-trip/a.jpg']);
   expect(exifAt(receiver, 'trip/a.jpg')).toBeUndefined();
 });
 

@@ -1,5 +1,5 @@
 import { entryThumbnailKey, renderVideoThumbnailBytes } from '#library/entry-thumbnail-key';
-import { withoutHandedOver } from '#library/handed-over-photos';
+import type { HandOverIntake } from '#library/hand-over-intake';
 import { fileAsListed } from '#library/listed-photo-file';
 import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
 import { type PhotoLibrary, type Priority, ShareOfflineError } from '@prism/library';
@@ -37,6 +37,8 @@ const OFFLINE_ERROR_CODES = new Set([
 /** Options for creating the host's single-pass details + packed thumbnail reader. */
 export interface HostMediaPassOptions {
   ffmpeg?: VideoStillOptions;
+  /** Adopts what hand-overs from Macs' catalogs brought, before photos are read. */
+  handOver: HandOverIntake;
   library: PhotoLibrary;
   onDetailsWritten?: () => void;
   onThumbnailPacked?: () => void;
@@ -70,6 +72,8 @@ async function resolvePhotoFile(root: string, photo: UnreadPhoto): Promise<Photo
  * plus opening-frame ffmpeg thumbnails without scanning the whole video.
  */
 export class HostMediaPass {
+  /** Takes hand-overs from Macs' catalogs, whose files this pass adopts as its walk lists them. */
+  readonly handOver: HandOverIntake;
   readonly #options: HostMediaPassOptions;
   readonly #reading = new Set<number>();
   #waiting: UnreadPhoto[] = [];
@@ -81,6 +85,7 @@ export class HostMediaPass {
 
   constructor(options: HostMediaPassOptions) {
     this.#options = options;
+    this.handOver = options.handOver;
     this.#idle.resolve(null);
   }
 
@@ -177,9 +182,11 @@ export class HostMediaPass {
         .catch((): UnreadPhoto[] => []);
       const waiting = listed.filter((photo) => !this.#reading.has(photo.entry));
       if (waiting.length === 0) {
+        // In the background, so the pass goes idle as soon as nothing is left to read.
+        this.handOver.reclaim().catch(() => null);
         return [];
       }
-      const fresh = await withoutHandedOver(this.#options, waiting);
+      const fresh = await this.handOver.withoutHandedOver(waiting);
       if (fresh.length === 0) {
         continue;
       }

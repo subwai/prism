@@ -83,7 +83,6 @@ function writerThread(
   const handOver = handOverWriter({
     db: catalogDatabase(connections.index),
     library,
-    readOnly: connections.kind === 'standalone' && connections.readOnly,
     write: (writes) => writer.write(writes),
   });
   const planner = trashScopePlanner(viewSources(connections, root, library));

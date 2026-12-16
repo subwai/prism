@@ -5,6 +5,7 @@ import {
   openCatalogLookup,
 } from '#database/open';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
+import { HandOverIntake } from '#library/hand-over-intake';
 import { type HostPrimary, openHostPrimary } from '#library/host-primary';
 import { HostMediaPass } from '#library/media-pass';
 import { HostPreviewCache } from '#library/preview-cache';
@@ -31,6 +32,8 @@ import path from 'node:path';
 export const LIBRARY_CATALOG_FILE_NAME = 'library-catalog.db';
 /** Subdirectory under `<dataDir>/` holding the packed thumbnail store and `pack-index.db`. */
 export const THUMBNAILS_DIR_NAME = 'thumbnails';
+/** Where thumbnails a hand-over brought wait until their files are adopted; see `HandOverIntake`. */
+const HAND_OVER_THUMBNAILS_DIR_NAME = 'hand-over-thumbnails';
 /** Subdirectory under `<dataDir>/` holding compressed zstd catalog snapshots. */
 export const SNAPSHOTS_DIR_NAME = 'snapshots';
 /**
@@ -142,8 +145,16 @@ export async function openHostLibraryResources(
 
     const initialMeta = await openedLibrary.catalog.call('catalogMeta');
     const previewCache = new HostPreviewCache();
+    const handOver = new HandOverIntake({
+      directory: path.join(options.dataDir, HAND_OVER_THUMBNAILS_DIR_NAME),
+      library: openedLibrary,
+      onDetailsWritten: hooks.onDetailsWritten,
+      onThumbnailPacked: hooks.onActivityChanged,
+      packedStore,
+    });
     const mediaPass = new HostMediaPass({
       ffmpeg: options.ffmpeg,
+      handOver,
       library: openedLibrary,
       onDetailsWritten: hooks.onDetailsWritten,
       onThumbnailPacked: hooks.onActivityChanged,

@@ -196,7 +196,10 @@ export class DetailsReader {
     const { catalog, root } = this.sources;
     const listed = photos.map((photo) => fileAsListed(root, photo));
     const known = listed.filter((file) => file !== null);
-    const adopted = await catalog.call('adoptHandedOver', known).catch((): AdoptedPhoto[] => []);
+    // The thumbnails of photos it didn't adopt stay: on a Mac they are the host library's own.
+    const { adopted } = await catalog
+      .call('adoptHandedOver', known)
+      .catch(() => ({ adopted: [] as AdoptedPhoto[] }));
     this.#carryAdoptedThumbnails(adopted, known);
     const adoptedIds = new Set(adopted.map(({ id }) => id));
     const rest = known.filter(({ id }) => !adoptedIds.has(id));

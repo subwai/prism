@@ -22,12 +22,19 @@ function isSameFile(row: HandedOverRow, photo: PhotoFile): boolean {
   );
 }
 
+/** Whether `photo` may take the details handed over as `row`: the same file, in a format read here. */
+function isAdoptable(row: HandedOverRow, photo: PhotoFile): boolean {
+  return READABLE_DETAILS_FORMATS.includes(row.detailsFormat) && isSameFile(row, photo);
+}
+
 /** What adopting found of the photos it was given. */
 export interface AdoptedFiles {
   /** Photos that took the details handed over of them. */
   adopted: AdoptedPhoto[];
   /** The numbers of photos whose files changed since the details were read, which are read here. */
   changedSinceRead: number[];
+  /** The keys of the thumbnails that came with files that weren't adopted, which nothing will use. */
+  leftThumbnails: string[];
 }
 
 /**
@@ -41,22 +48,30 @@ export function adoptHandedOverFiles(
   options: { library: number; photos: PhotoFile[]; changeNumber: number },
 ): AdoptedFiles {
   const { library, changeNumber } = options;
-  const found: AdoptedFiles = { adopted: [], changedSinceRead: [] };
+  const found: AdoptedFiles = { adopted: [], changedSinceRead: [], leftThumbnails: [] };
   for (const photo of options.photos) {
     const row = handedOverFileAt(db, library, photo.id);
     if (!row) {
       continue;
     }
     dropHandedOverFile(db, library, photo.id);
-    if (!READABLE_DETAILS_FORMATS.includes(row.detailsFormat) || !isSameFile(row, photo)) {
-      continue;
-    }
-    const exif = JSON.parse(row.exif) as PhotoExif;
-    const changed = storeDetails(db, library, { ...photo, exif }, changeNumber);
+    const changed = isAdoptable(row, photo)
+      ? storeDetails(
+          db,
+          library,
+          { ...photo, exif: JSON.parse(row.exif) as PhotoExif },
+          changeNumber,
+        )
+      : null;
     if (changed === undefined) {
       found.adopted.push({ id: photo.id, thumbnailKey: row.thumbnailKey });
-    } else {
+      continue;
+    }
+    if (changed !== null) {
       found.changedSinceRead.push(changed);
+    }
+    if (row.thumbnailKey !== null) {
+      found.leftThumbnails.push(row.thumbnailKey);
     }
   }
   return found;

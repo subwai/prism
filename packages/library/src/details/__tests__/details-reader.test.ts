@@ -65,7 +65,7 @@ function detailsReader(
           const ids = new Set((args[0] as PhotoFile[]).map(({ id }) => id));
           const adopted = handedOver.filter(({ id }) => ids.has(id));
           settle(adopted.map(({ id }) => id));
-          return Promise.resolve(adopted);
+          return Promise.resolve({ adopted, leftThumbnails: [] });
         }
         case 'reuseDetails': {
           return Promise.resolve((args[0] as { id: string }[]).map(({ id }) => id));
