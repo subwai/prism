@@ -19,8 +19,11 @@ export interface EditRecords {
 export type EditOutcome =
   /** The note's turn is over: its outcome, and what to keep of it. */
   | { kind: 'done'; outcome: NoteOutcome; records: EditRecords }
-  /** It can't be applied yet; it is tried again later. */
-  | { kind: 'wait'; wait: NoteWait };
+  /**
+   * It can't be applied yet; it is tried again later. `fileChanges` are what it changed before it
+   * had to stop, such as a Trash run cut short, logged now since the next try won't redo them.
+   */
+  | { kind: 'wait'; wait: NoteWait; fileChanges: PendingChange[] };
 
 /** Nothing to keep beyond the result. */
 export const NO_RECORDS: EditRecords = {
@@ -44,6 +47,11 @@ export function setAside(
     outcome: { detail, kind: 'set-aside', reason },
     records: { ...NO_RECORDS, ...records },
   };
+}
+
+/** A note that can't be applied yet, for the reason `wait`, having changed nothing. */
+export function waitFor(wait: NoteWait): EditOutcome {
+  return { fileChanges: [], kind: 'wait', wait };
 }
 
 /** A note that changed nothing, as a later edit of the same value came first. */

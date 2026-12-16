@@ -1,7 +1,7 @@
 import { type HostDatabase, runHostTransaction } from '#database/open';
 import type { ApplyContext } from '#notes/applying/apply-context';
 import { applyEdit } from '#notes/applying/apply-edit';
-import { type EditOutcome, setAside } from '#notes/applying/edit-outcome';
+import { type EditOutcome, setAside, waitFor } from '#notes/applying/edit-outcome';
 import { keepEditRecords } from '#notes/applying/edit-records';
 import type { NotesLibrary } from '#notes/applying/notes-library';
 import { findNextNote, finishNoteTurn, waitOfNextNote } from '#notes/device-sequence';
@@ -9,6 +9,7 @@ import { HeldNotes } from '#notes/held-notes';
 import { checkNoteGates } from '#notes/note-gates';
 import { readStoredNote } from '#notes/read-stored-note';
 import type { HostWriting } from '#notes/writing/host-writing';
+import type { PendingChange } from '#operations/pending-change';
 import { addChangesToLog } from '#operations/waiting-changes';
 import { insertNoteResult } from '#repositories/note-results';
 import { listDevicesWithNotes, markApplyStarted, type StoredNote } from '#repositories/notes';
@@ -220,7 +221,7 @@ export class NoteApplier {
       return await applyEdit(context, note);
     } catch (error) {
       if (!(await this.#library.checkOnline())) {
-        return { kind: 'wait', wait: { kind: 'library-offline' } };
+        return waitFor({ kind: 'library-offline' });
       }
       log('could not apply note %s: %s', note.opId, errorMessage(error));
       return setAside('cannot-apply', errorMessage(error));
@@ -231,17 +232,17 @@ export class NoteApplier {
   async #endOrHold(stored: StoredNote, note: Note, outcome: EditOutcome): Promise<TurnEnd> {
     switch (outcome.kind) {
       case 'wait': {
+        if (outcome.fileChanges.length > 0) {
+          runHostTransaction(this.#db, () => this.#addToLog(outcome.fileChanges));
+          this.#onChangesToLog();
+        }
         return { kind: 'held', question: null, wait: outcome.wait };
       }
       case 'done': {
         const change = await this.#library.catalogChange();
         runHostTransaction(this.#db, () => {
           keepEditRecords(this.#db, note, outcome.records);
-          addChangesToLog(this.#db, {
-            changes: outcome.records.fileChanges,
-            readyAtMs: this.#nowMs(),
-            source: 'prism',
-          });
+          this.#addToLog(outcome.records.fileChanges);
           const result = {
             change,
             opId: note.opId,
@@ -260,6 +261,11 @@ export class NoteApplier {
         return outcome satisfies never;
       }
     }
+  }
+
+  /** Leaves what a note changed in the library's files waiting for the operation log. */
+  #addToLog(changes: PendingChange[]): void {
+    addChangesToLog(this.#db, { changes, readyAtMs: this.#nowMs(), source: 'prism' });
   }
 }
 

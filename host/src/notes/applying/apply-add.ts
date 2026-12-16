@@ -1,5 +1,5 @@
 import type { ApplyContext } from '#notes/applying/apply-context';
-import { type EditOutcome, NO_RECORDS, setAside } from '#notes/applying/edit-outcome';
+import { type EditOutcome, NO_RECORDS, setAside, waitFor } from '#notes/applying/edit-outcome';
 import type { PendingChange } from '#operations/pending-change';
 import type { Note, NoteEdit } from '@prism/sync';
 
@@ -31,10 +31,10 @@ export async function applyAdd(
       };
     }
     case 'not-uploaded': {
-      return { kind: 'wait', wait: { kind: 'waiting-for-upload', opId: note.opId } };
+      return waitFor({ kind: 'waiting-for-upload', opId: note.opId });
     }
     case 'library-offline': {
-      return { kind: 'wait', wait: { kind: 'library-offline' } };
+      return waitFor({ kind: 'library-offline' });
     }
     case 'cannot-file-there': {
       return setAside('cannot-apply', filing.reason);

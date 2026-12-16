@@ -247,6 +247,8 @@ export function activityDetails(
     ]),
     jobsRow('Folder covers', jobs.tile, paused),
     jobsRow('Conversions', jobs.conversion, paused),
+    // A primary host reads each file it changed whole, to log it for mirrors.
+    ...(isHost ? [jobsRow('Change log', jobs.hash, paused)] : []),
     statusRow(
       'Catalog writes',
       counted(unsavedEntries, unsavedEntries === 1 ? 'entry' : 'entries'),

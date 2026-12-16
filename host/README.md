@@ -128,7 +128,8 @@ HTTP/2 + mTLS API.
   The note applier only records the change as waiting, in the transaction that ends the note's
   turn, so logging never slows it; a background logger then hashes the files it needs and appends
   the entry, chained to the one before. Each file's hash is kept by path, size and modified time,
-  so a file is read whole at most once while it stays the same. Entries are kept while a mirror
+  so a file is read whole at most once while it stays the same. Those reads are background jobs of the
+  library's scheduler. Entries are kept while a mirror
   still needs them, but never past 90 days or 1 GB. `docs/architecture.md` has the steps, costs
   and limits.
 
