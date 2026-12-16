@@ -2,7 +2,6 @@ import { authorizeRequestDevice } from '#auth/devices';
 import type { HostLibraryRuntime } from '#library/host-library';
 import type { HostRouteContext } from '#server/routes';
 import {
-  type HandOverPage,
   HandOverPageSchema,
   type HandOverState,
   HOST_API_VERSION,
@@ -61,8 +60,8 @@ export async function handleHandOverRoute(
 }
 
 /**
- * Handles `POST /api/v1/hand-over/pages`: keeps a page's thumbnails in the packed store under the
- * Mac's keys, then its details in the catalog, and wakes the media pass to adopt them.
+ * Handles `POST /api/v1/hand-over/pages`: keeps a page, its thumbnails to wait for adoption and
+ * its details in the catalog, and wakes the media pass to adopt them; see `HandOverIntake`.
  */
 export async function handleHandOverPagesRoute(
   context: HostRouteContext,
@@ -86,30 +85,7 @@ export async function handleHandOverPagesRoute(
     );
     return;
   }
-  await keepThumbnails(runtime, page);
-  await runtime.library.catalog.call('keepHandOverPage', {
-    detailsFormat: page.detailsFormat,
-    files: page.files.map((file) => ({
-      exif: file.details,
-      modifiedMs: file.modifiedTimeMs,
-      path: file.path,
-      size: file.sizeBytes,
-      thumbnailKey: file.thumbnail?.key ?? null,
-    })),
-    handOverId: page.handOverId,
-    isLast: page.isLast,
-    resumeFrom: page.resumeFrom,
-  });
+  await runtime.mediaPass.handOver.keepPage(page);
   runtime.mediaPass.wake();
   response.sendJson(200, await handOverState(runtime), API_VERSION_HEADERS);
-}
-
-/** Keeps the page's thumbnails under the keys the Mac kept them under, until each is adopted. */
-async function keepThumbnails(runtime: HostLibraryRuntime, page: HandOverPage): Promise<void> {
-  const { packedStore } = runtime;
-  for (const { thumbnail } of page.files) {
-    if (thumbnail && !packedStore.has(thumbnail.key)) {
-      await packedStore.put(thumbnail.key, Buffer.from(thumbnail.bytes, 'base64'));
-    }
-  }
 }

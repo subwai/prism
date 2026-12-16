@@ -78,6 +78,7 @@ export function moveInCatalog(
       adopted: [],
       changedSinceRead: [],
       effects,
+      leftThumbnails: [],
       newlyUnread: [],
       onlyDetails: false,
       toRead: [],

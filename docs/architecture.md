@@ -1164,10 +1164,16 @@ which a Mac keeps a copy of, to the share connection.
   same size and a modified time within 2 s (`MODIFIED_TIME_TOLERANCE_MS`, for NTFS, HFS+ and FAT's
   different precisions) takes the details, never matched by inode, which a share and the host's
   own disk report differently. The row goes either way: a file that changed is read as any other.
-  Rows nothing listed are dropped a month after the hand-over's last page.
+  Rows nothing listed are dropped a month after the hand-over's last page, by the host's media
+  pass each time it runs out of photos to read.
 - **Thumbnails:** adoption returns the key the handed-over thumbnail waits under, and the caller
-  keeps it under the key the file has here: the Mac copies it in its cache, the host moves it in
-  its packed store. One that didn't come is made when it is shown.
+  keeps it under the key the file has here: the Mac copies it in its cache, the host moves it
+  into its packed store. One that didn't come is made when it is shown. On the host they wait in
+  a pack of their own, `hand-over-thumbnails/` in its data folder, so none is left in the
+  library's pack for good: adoption also returns the keys of rows it dropped unadopted, which the
+  host deletes, and once no handed-over file waits, as after the monthly prune or when another
+  hand-over starts over, the host deletes the whole waiting pack. Up to 1.17M thumbnails, about
+  13 GB, may wait there during a hand-over.
 - **Share to host:** an owner starts it from the host's panel, picking the share folder that holds
   the library. Main reads the Mac's catalog on a thread of its own, with a connection of its own,
   so neither main's event loop nor the window's reads wait for a page. Each page carries 250

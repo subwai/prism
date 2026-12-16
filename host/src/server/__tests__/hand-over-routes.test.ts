@@ -10,6 +10,7 @@ import {
   makeTrackedTempDir,
   pairClientOverHttp2,
 } from '#server/__tests__/helpers';
+import { openPackedThumbnailStore } from '@prism/media';
 import {
   generateDeviceIdentity,
   handOverCatalog,
@@ -20,9 +21,9 @@ import {
   type PageToHandOver,
   SyncTransportError,
 } from '@prism/sync';
-import { mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const tempDirs: string[] = [];
 
@@ -109,6 +110,16 @@ async function connectViewer(
   });
 }
 
+/** Whether the hand-over pack at `directory` holds the thumbnail kept under `key`. */
+async function isWaiting(directory: string, key: string): Promise<boolean> {
+  const waiting = await openPackedThumbnailStore(directory);
+  try {
+    return waiting.has(key);
+  } finally {
+    await waiting.close();
+  }
+}
+
 describe('hand-over routes', () => {
   it(
     'keep a Mac’s catalog in pages, carry on where one stopped, and adopt it as the files show up',
@@ -117,10 +128,16 @@ describe('hand-over routes', () => {
       const dataDir = makeTrackedTempDir(tempDirs, 'prism-host-hand-over-data-');
       const libraryRoot = makeTrackedTempDir(tempDirs, 'prism-host-hand-over-photos-');
       const stagingDir = makeTrackedTempDir(tempDirs, 'prism-host-hand-over-staging-');
-      const photos = [
+      const waitingDir = path.join(dataDir, 'hand-over-thumbnails');
+      const same = [
         stagePhoto(stagingDir, '2026/alpha.png', 'a'),
         stagePhoto(stagingDir, '2026/beta.png', 'b'),
       ];
+      // A file that changed after the Mac read it, and one the host never lists.
+      const read = stagePhoto(stagingDir, '2026/changed.png', 'c');
+      const changed = { ...read, file: { ...read.file, sizeBytes: read.file.sizeBytes + 1 } };
+      const neverListed = stagePhoto(stagingDir, '2026/never-listed.png', 'd');
+      const photos = [...same, changed, neverListed];
       const host = await startPrismHost({ ...HOST_OPTIONS, dataDir });
       const { client } = await pairAndConfigureLibrary(host, libraryRoot, 'owner-hand-over-1');
       const runtime = requirePresent(host.library, 'host.library');
@@ -161,13 +178,12 @@ describe('hand-over routes', () => {
             return readPage(resumeFrom);
           },
         });
-        expect(pagesRead).toEqual(['1']);
-        expect(end).toEqual({ files: 1, kind: 'handed-over' });
-        expect(runtime.packedStore.has('a'.repeat(64))).toBe(true);
+        expect(pagesRead).toEqual(['1', '2', '3']);
+        expect(end).toEqual({ files: 3, kind: 'handed-over' });
 
         // The files show up as the host reads its folders, which adopts what the Mac read.
         mkdirSync(path.join(libraryRoot, '2026'));
-        for (const photo of photos) {
+        for (const photo of [...same, changed]) {
           renameSync(photo.staged, path.join(libraryRoot, photo.id));
         }
         await runtime.library.readFolder('.');
@@ -176,7 +192,7 @@ describe('hand-over routes', () => {
         await runtime.mediaPass.whenIdle();
         await runtime.library.catalog.committed();
 
-        for (const photo of photos) {
+        for (const photo of same) {
           const entry = await runtime.library.catalog.call('entryAt', photo.id);
           expect(entry?.exif?.camera).toBe(CAMERA_ON_THE_MAC);
           const { thumbnailKey } = await requireEntryAndKey(runtime, photo.id);
@@ -184,10 +200,20 @@ describe('hand-over routes', () => {
           expect(Buffer.from(requirePresent(thumbnail, 'thumbnail'))).toEqual(
             THUMBNAIL_FROM_THE_MAC,
           );
-          expect(
-            runtime.packedStore.has(requirePresent(photo.file.thumbnail, 'thumbnail').key),
-          ).toBe(false);
         }
+        // The changed file was read here, and its handed-over thumbnail dropped with its row.
+        const changedEntry = await runtime.library.catalog.call('entryAt', changed.id);
+        expect(changedEntry?.exif?.camera).toBeUndefined();
+        await runtime.mediaPass.handOver.close();
+        expect(await isWaiting(waitingDir, 'a'.repeat(64))).toBe(false);
+        expect(await isWaiting(waitingDir, 'c'.repeat(64))).toBe(false);
+        expect(await isWaiting(waitingDir, 'd'.repeat(64))).toBe(true);
+
+        // A month on, the prune drops the file never listed, and with it the whole waiting pack.
+        vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000);
+        await runtime.mediaPass.handOver.reclaim();
+        vi.restoreAllMocks();
+        expect(existsSync(waitingDir)).toBe(false);
 
         // A page in a details format the host can't read is refused, and nothing of it kept.
         const unreadable: HandOverPage = {
@@ -210,7 +236,7 @@ describe('hand-over routes', () => {
           path: HOST_API_PATHS.handOver,
           schema: HandOverStateSchema,
         });
-        expect(state.body).toMatchObject({ handOverId: 'hand-over-1', isFinished: true });
+        expect(state.body).toMatchObject({ handOverId: null });
       } finally {
         await client.close();
         await host.close();

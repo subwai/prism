@@ -20,6 +20,8 @@ export interface AdoptedPhoto {
 export interface PhotoChanges {
   /** Photos whose details the write adopted from a hand-over. */
   adopted: AdoptedPhoto[];
+  /** The keys of handed-over thumbnails whose files the write didn't adopt; see `AdoptedFiles`. */
+  leftThumbnails: string[];
   /**
    * Photos whose details the write left out, because their files changed after they were read
    * or found unreadable.
