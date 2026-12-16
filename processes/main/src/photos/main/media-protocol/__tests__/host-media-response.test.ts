@@ -4,6 +4,7 @@ import {
   startMediaHostFixture,
   VIDEO_PAYLOAD,
 } from '#photos/main/media-protocol/__tests__/fake-media-host';
+import type { HostMediaStreamOpener } from '#photos/main/media-protocol/host-media-response';
 import {
   handleMediaRequest,
   originalURL,
@@ -19,6 +20,7 @@ import { thumbnailCache, thumbnailFile } from '@prism/media';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { describe, expect, onTestFinished, test } from 'vitest';
 
 const TEST_ORIGIN = 'app://app';
@@ -201,5 +203,82 @@ describe('Host session and media: protocol streaming', () => {
 
     await reader?.cancel();
     await expect(fixture.slowStreamAborted).resolves.toBe(true);
+  });
+});
+
+/** A host that answers every stream with `bytes`, or can't be reached when `bytes` is `null`. */
+function fakeHost(bytes: string | null) {
+  const asked: string[] = [];
+  const openHostStream: HostMediaStreamOpener = (_hostId, options) => {
+    asked.push(options.path);
+    if (bytes === null) {
+      return Promise.reject(new Error('connect ECONNREFUSED'));
+    }
+    return Promise.resolve({
+      body: Readable.from([Buffer.from(bytes)]),
+      close: () => null,
+      headers: { 'content-type': 'image/jpeg' },
+      status: 200,
+    });
+  };
+  return { asked, deps: { openHostStream, origin: () => TEST_ORIGIN } };
+}
+
+async function sessionWithCopy(isCurrent: boolean) {
+  const directory = await mkdtemp(path.join(tmpdir(), 'prism-pinned-copy-'));
+  onTestFinished(() => rm(directory, { force: true, recursive: true }));
+  const file = path.join(directory, 'IMG_1.jpg');
+  await writeFile(file, 'kept-on-this-mac');
+  const owner = 9100;
+  const session = openHostSession(owner, {
+    hostId: 'host-pinned',
+    libraryId: 'lib-pinned',
+    pinnedCopy: (entryId) =>
+      Promise.resolve(entryId === 'Trips/IMG_1.jpg' ? { file, isCurrent } : null),
+    resolveEntryNumber: () => 7,
+  });
+  onTestFinished(() => closeSession(owner));
+  return session;
+}
+
+describe('pinned originals', () => {
+  test('an up-to-date copy is served with no call to the host, for the original and its preview', async () => {
+    const session = await sessionWithCopy(true);
+    const host = fakeHost('from-host');
+    const original = await handleMediaRequest(
+      new Request(originalURL(session.id, 'Trips/IMG_1.jpg')),
+      host.deps,
+    );
+    expect(await original.text()).toBe('kept-on-this-mac');
+    const preview = await handleMediaRequest(
+      new Request(previewURL(session.id, 'Trips/IMG_1.jpg', { maxDimensionPx: 2560 })),
+      host.deps,
+    );
+    expect(await preview.text()).toBe('kept-on-this-mac');
+    expect(host.asked).toEqual([]);
+  });
+
+  test('an older copy shows only while the host can’t be reached', async () => {
+    const session = await sessionWithCopy(false);
+    const online = fakeHost('from-host');
+    const streamed = await handleMediaRequest(
+      new Request(originalURL(session.id, 'Trips/IMG_1.jpg')),
+      online.deps,
+    );
+    expect(await streamed.text()).toBe('from-host');
+
+    const offline = fakeHost(null);
+    const kept = await handleMediaRequest(
+      new Request(originalURL(session.id, 'Trips/IMG_1.jpg')),
+      offline.deps,
+    );
+    expect(kept.status).toBe(200);
+    expect(await kept.text()).toBe('kept-on-this-mac');
+
+    const unpinned = await handleMediaRequest(
+      new Request(originalURL(session.id, 'Trips/IMG_2.jpg')),
+      offline.deps,
+    );
+    expect(unpinned.status).toBe(502);
   });
 });

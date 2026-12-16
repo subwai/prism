@@ -93,6 +93,7 @@ export { JoinableRun } from '#mechanisms/joinable-run';
 export { Listeners } from '#mechanisms/listeners';
 export { OneAfterAnother } from '#mechanisms/one-after-another';
 export { OneAfterAnotherPerKey } from '#mechanisms/one-after-another-per-key';
+export { RepeatingRun } from '#mechanisms/repeating-run';
 export { runAFewAtATime } from '#mechanisms/run-a-few-at-a-time';
 export { RisingCount } from '#mechanisms/rising-count';
 export { SteadyPace } from '#mechanisms/steady-pace';
@@ -109,6 +110,13 @@ export type {
 } from '#activity';
 export type { VisibleRows, ScreenContents } from '#screen-contents';
 export type { AddFilesResult, OutboxAPI, SetAsideEdit } from '#outbox';
+export { pinnedFolderHolding, withFolderPinned } from '#pinned-originals';
+export type {
+  PinnedCounts,
+  PinnedOriginalsActivity,
+  PinnedOriginalsAPI,
+  PinnedWait,
+} from '#pinned-originals';
 export type { DecideEditInput, EditForOwner, EditsForOwner, OwnerDecision } from '#owner-edits';
 export type {
   EntryMenuAction,

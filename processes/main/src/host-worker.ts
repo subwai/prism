@@ -5,6 +5,8 @@ import { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { HostEdits } from '#photos/host-worker/host-edits';
 import { readNoteSigner } from '#photos/host-worker/note-signer';
 import { OutboxSync } from '#photos/host-worker/outbox-sync';
+import { freeBytesOnDisk } from '#photos/host-worker/pinned-originals/local-copies';
+import { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
 import { type CatalogSyncUpdate, HostSyncClient } from '#photos/host-worker/sync-client';
 import { hostTakesNotes } from '#photos/host-worker/sync-connection';
 import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
@@ -49,8 +51,9 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
 
   const views = new HostViews(catalogStore);
   const windows = new Set<MessagePortMain>();
-  // Made once the sync client it sends through is; a catalog update can only come after that.
+  // Made once the sync client they use is; a catalog update can only come after that.
   let outboxSync: OutboxSync | null = null;
+  let pinned: PinnedOriginals | null = null;
   // What the host said it supports when last reached; the outbox sync sends notes only to a primary.
   let hostCapabilities: HostCapabilities | null = null;
 
@@ -70,7 +73,9 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
 
   async function handleCatalogUpdated(update: CatalogSyncUpdate): Promise<void> {
     const refreshedViews = await views.reloadAfterCatalogSwap();
+    // First, so an added file the host filed into a pinned folder is kept, not downloaded again.
     await outboxSync?.catalogUpdated();
+    pinned?.catalogUpdated(update);
     switch (update.kind) {
       case 'snapshot': {
         broadcast({
@@ -115,12 +120,21 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     },
   });
 
+  const pinnedOriginals = new PinnedOriginals({
+    catalogFile: config.catalogFile,
+    catalogStore,
+    freeBytes: freeBytesOnDisk,
+    getClient: () => syncClient.getClient(),
+  });
+  pinned = pinnedOriginals;
+
   const addedFilesFolder = addedFilesFolderBeside(config.catalogFile);
   const outbox = new OutboxSync({
     addedFilesFolder,
     catalogStore,
     getClient: () => syncClient.getClient(),
     hostTakesNotes: () => hostTakesNotes(hostCapabilities),
+    keepAddedFile: (add) => pinnedOriginals.keepAddedFile(add),
   });
   outboxSync = outbox;
 
@@ -136,13 +150,18 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     hostCapabilities = capabilities;
     thumbnails.onHostOnline();
     outbox.connected();
+    pinnedOriginals.hostOnline();
     // Main remembers the host's role, so the library opens with the right edit rights next time.
     // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
     port.postMessage({ hostRole: capabilities.hostRole, kind: 'hostRole' } satisfies WorkerMessage);
   });
 
   const activity = activityReports(
-    () => ({ ...syncClient.activity(), outbox: outbox.activity() }),
+    () => ({
+      ...syncClient.activity(),
+      outbox: outbox.activity(),
+      pinned: pinnedOriginals.activity(),
+    }),
     (now) => {
       logActivity('%o', now);
       broadcast({ activity: now, kind: 'activity' });
@@ -151,6 +170,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   syncClient.onActivityChange(activity.changed);
   catalogStore.onActivity(activity.changed);
   outbox.onChange(activity.changed);
+  pinnedOriginals.onChange(activity.changed);
 
   const edits = new HostEdits({
     addedFilesFolder,
@@ -165,6 +185,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     catalogStore,
     edits,
     libraryName,
+    pinned: pinnedOriginals,
     syncClient,
     thumbnails,
     views,
@@ -204,12 +225,18 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   syncClient.start();
   // Counts what waits, and sends it once the host is reached.
   outbox.wake();
+  pinnedOriginals
+    .start()
+    .catch((error: unknown) => logActivity('pinned originals failed to start: %o', error));
 
   return {
     activity,
     backend,
     connectWindow,
-    setPaused: (paused) => syncClient.setPaused(paused),
+    setPaused: (paused) => {
+      syncClient.setPaused(paused);
+      pinnedOriginals.setPaused(paused);
+    },
   };
 }
 

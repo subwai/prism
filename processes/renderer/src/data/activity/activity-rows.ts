@@ -1,5 +1,6 @@
 import { timeLeft } from '#data/activity/details-estimate';
 import { outboxRows } from '#data/activity/outbox-rows';
+import { pinnedRows } from '#data/activity/pinned-rows';
 import { timeAgo } from '#data/time-ago';
 import type { StatusDetail } from '@prism/design-system';
 import {
@@ -253,6 +254,7 @@ export function activityDetails(
     statusRow('View order', rebuildingViews ? ['Sorting'] : []),
     statusRow('Folder tree', rebuildingTree ? ['Rebuilding'] : []),
     ...outboxRows(activity.outbox),
+    ...pinnedRows(activity.pinned, paused),
   ];
 }
 

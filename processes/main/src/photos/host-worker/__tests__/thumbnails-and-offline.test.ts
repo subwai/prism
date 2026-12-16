@@ -1,6 +1,6 @@
 import type { HostWorkerConfig } from '#photos/host-config';
 import { startLoopbackHost } from '#photos/host-worker/__tests__/loopback-host';
-import { testHostEdits } from '#photos/host-worker/__tests__/loopback-wire';
+import { testHostEdits, testPinnedOriginals } from '#photos/host-worker/__tests__/loopback-wire';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { HostSyncClient } from '#photos/host-worker/sync-client';
@@ -143,6 +143,7 @@ describe('host-worker thumbnail streaming, fast-scroll cancel, and offline brows
       catalogStore,
       edits: testHostEdits({ catalogStore, views }),
       libraryName: 'Family Photos',
+      pinned: testPinnedOriginals({ catalogStore }),
       syncClient,
       thumbnails,
       views,

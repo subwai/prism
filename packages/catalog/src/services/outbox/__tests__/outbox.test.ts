@@ -141,7 +141,9 @@ test('a filed add shows from the outbox until the catalog has the file, and is t
   catalog.write({ entries: [entry('new.jpg')], kind: 'list' });
   await catalog.committed();
   expect((await viewRows(catalog)).map(({ id }) => id)).toEqual(['new.jpg']);
-  expect(await catalog.call('dropSettledAdds')).toEqual([{ localPath: '/tmp/new.jpg', opId }]);
+  expect(await catalog.call('dropSettledAdds')).toEqual([
+    { folderPath: '.', localPath: '/tmp/new.jpg', name: 'new.jpg', opId, size: 10 },
+  ]);
 });
 
 test('a snapshot swap replaces the catalog and leaves the outbox as it was', async () => {

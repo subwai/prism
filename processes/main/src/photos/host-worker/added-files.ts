@@ -16,6 +16,11 @@ export function addedFilesFolderBeside(catalogFile: string): string {
   return path.join(dir, `${name}.added`);
 }
 
+/** Whether `file` is directly in the added-files folder `folder`, the only one Prism deletes from. */
+export function isInAddedFilesFolder(folder: string, file: string): boolean {
+  return path.dirname(path.resolve(file)) === path.resolve(folder);
+}
+
 /** A file copied into the added-files folder, with what its add note needs. */
 export interface CopiedFile {
   localPath: string;

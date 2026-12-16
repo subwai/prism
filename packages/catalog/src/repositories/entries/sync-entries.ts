@@ -1,5 +1,6 @@
 import { type CatalogDatabase, preparedOnce, prepareStatement } from '#database/catalog-database';
-import { entries } from '#database/photo-index/schema';
+import { entries, folders } from '#database/photo-index/schema';
+import { KIND_CODES } from '#repositories/queries/codes';
 import { matchAll } from '#repositories/queries/sql-helpers';
 import { eq, sql } from 'drizzle-orm';
 
@@ -91,6 +92,26 @@ export function countStructuralEntryChangesSince(
       LIMIT ${cap}
     )`);
   return row?.count ?? 0;
+}
+
+/**
+ * The folders holding photos or videos whose rows changed after `sinceChangeNumber`, found
+ * through `entries_change`, so the work grows with what changed, not with the library.
+ */
+export function foldersWithMediaChangedSince(
+  db: CatalogDatabase,
+  library: number,
+  sinceChangeNumber: number,
+): string[] {
+  return db
+    .all<{ path: string }>(sql`
+      SELECT ${folders.path} AS path FROM ${folders}
+      WHERE ${folders.folder} IN (
+        SELECT DISTINCT ${entries.parent} FROM ${entries} INDEXED BY entries_change
+        WHERE ${entries.library} = ${library}
+          AND ${entries.changeNumber} > ${sinceChangeNumber}
+          AND ${entries.kind} IN (${KIND_CODES.image}, ${KIND_CODES.video}))`)
+    .map((row) => row.path);
 }
 
 const byEntryNumber = eq(entries.entry, sql.placeholder('entry'));

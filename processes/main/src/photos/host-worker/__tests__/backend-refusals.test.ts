@@ -1,7 +1,8 @@
 import type { HostWorkerConfig } from '#photos/host-config';
-import { testHostEdits } from '#photos/host-worker/__tests__/loopback-wire';
-import { HOST_TRASH_ERROR, HostWorkerBackend } from '#photos/host-worker/backend';
+import { testHostEdits, testPinnedOriginals } from '#photos/host-worker/__tests__/loopback-wire';
+import { HostWorkerBackend } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import { HOST_TRASH_ERROR } from '#photos/host-worker/host-refusals';
 import { HostSyncClient } from '#photos/host-worker/sync-client';
 import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
@@ -70,6 +71,7 @@ describe('a host library’s refusals', () => {
         views,
       }),
       libraryName: 'Family Photos',
+      pinned: testPinnedOriginals({ catalogStore }),
       syncClient,
       thumbnails,
       views,
@@ -93,6 +95,9 @@ describe('a host library’s refusals', () => {
     await expect(backend.deleteTrashBatch('batch-1')).rejects.toThrow(/for good/u);
     await expect(backend.emptyPrismTrash()).rejects.toThrow(/for good/u);
     await expect(backend.forgetDetails()).rejects.toThrow(/reads its photos’ details/u);
+    // With nothing pinned, this Mac keeps no copy to show or convert.
+    expect(await backend.pinnedCopy('photo.jpg')).toBeNull();
+    await expect(backend.convertedOriginal('photo.heic')).rejects.toThrow(/keeps no copy/u);
     expect(await backend.prismTrash()).toBeNull();
     expect(await backend.getTrashLocation()).toEqual({
       destination: 'prism',

@@ -175,6 +175,7 @@ describe('host-worker version mismatch guidance and readOnlyNewer catalogs', () 
 
     const affected: AffectedTreeFolders = {
       folders: new Set(),
+      hasRemovedEntries: false,
       hasRemovedFolders: false,
       tiles: new Set(),
     };
@@ -188,13 +189,17 @@ describe('host-worker version mismatch guidance and readOnlyNewer catalogs', () 
         fromChangeNumber: 1,
         hasMore: false,
         latestChangeNumber: 2,
-        removed: [{ changeNumber: 2, removedMs: 1000, rowId: '42', table: 'folders' }],
+        removed: [
+          { changeNumber: 2, removedMs: 1000, rowId: '42', table: 'folders' },
+          { changeNumber: 2, removedMs: 1000, rowId: '43', table: 'entries' },
+        ],
         requiresSnapshot: false,
         toChangeNumber: 2,
       },
       affected,
     );
     expect(affected.hasRemovedFolders).toBe(true);
+    expect(affected.hasRemovedEntries).toBe(true);
 
     const adapted = toCatchUpPageResult(
       {

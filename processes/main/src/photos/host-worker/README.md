@@ -26,9 +26,21 @@ identically while direct local/SMB folders remain untouched.
 A host library is edited through the outbox beside its catalog, never its files: the worker turns
 each rating, rename, run to the Trash and added photo into a signed note, which shows at once, and
 its outbox sync sends the notes and uploads the added photos to the primary host whenever it can
-be reached. Added photos wait as copies in a folder beside the catalog, the only folder the worker
-ever deletes from. Whether a library may be edited at all is decided by main when it opens it.
-`docs/architecture.md` (A Mac sending its edits) has the steps.
+be reached. Added photos wait as copies in a folder beside the catalog. Whether a library may be
+edited at all is decided by main when it opens it. `docs/architecture.md` (A Mac sending its edits)
+has the steps.
+
+## Pinned originals
+
+`pinned-originals/` keeps read-only copies of the originals in the folders the user pinned, in a
+folder beside the catalog that mirrors the library's paths, so they open with no host in reach.
+The files on disk are the record of what is held; the catalog says what should be. Its general
+steps (the pin list, the copies folder, what a folder needs, one download) are files of their
+own, and `PinnedOriginals` strings them into passes. `docs/architecture.md` (Pinned originals)
+has the flow and how disk use is bounded.
+
+The added-files folder and the pinned copies folder are the only folders the worker ever deletes
+files from.
 
 ## Rules
 

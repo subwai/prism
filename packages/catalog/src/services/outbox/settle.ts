@@ -32,6 +32,12 @@ export function dropSettledAdds(db: CatalogDatabase): SettledAdd[] {
       db,
       settled.map(({ add }) => add),
     );
-    return settled.map(({ opId, localPath }) => ({ localPath, opId }));
+    return settled.map(({ opId, localPath, folderPath, name, size }) => ({
+      folderPath,
+      localPath,
+      name,
+      opId,
+      size,
+    }));
   });
 }

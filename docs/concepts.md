@@ -129,6 +129,11 @@ code itself.
   or a member's Mac, and only while that host is the library's _primary_; otherwise it opens
   read-only and says why. Edits made while the primary can't be reached wait in the outbox and go
   when it is back; the activity panel shows what waits and why.
+- **Pinned originals:** A folder of a host library, or the whole library, that the user asked this
+  Mac to keep the originals of. The Mac downloads a read-only copy of each photo and video in it
+  in the background, so they open with no host in reach. The copies never take more than the
+  pinned folders hold, and downloads stop before the Mac's disk has under 10 GiB free. See
+  [Pinned originals](architecture.md#pinned-originals).
 - **Set-aside notes:** A note the primary didn't apply, because the file changed outside Prism
   since, is gone, or the plan of a Trash run changed, is kept on the Mac to show the user until
   they dismiss it. The edit stops showing once the Mac's catalog catches up.

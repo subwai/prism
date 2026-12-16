@@ -1,17 +1,21 @@
-import type { HostPhotoBackend } from '#photos/host-config';
+import type { HostPhotoBackend, PinnedCopy } from '#photos/host-config';
 import { buildCatalogFileInfo } from '#photos/host-worker/catalog-file-info';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { HostEdits } from '#photos/host-worker/host-edits';
+import { HOST_REFUSALS } from '#photos/host-worker/host-refusals';
+import type { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
 import type { HostSyncClient } from '#photos/host-worker/sync-client';
 import type { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import type { HostViews } from '#photos/host-worker/views';
 import {
+  requireBoolean,
   requireEntryId,
   requireFilePaths,
   requireFolderIds,
   requireOpIds,
   requireScreenContents,
 } from '#photos/validate';
+import type { ConvertedPhoto } from '@prism/media';
 import type {
   AddFilesResult,
   FileInfoGroup,
@@ -39,25 +43,13 @@ import type {
   ViewState,
 } from '@prism/shared';
 
-/** What the parts of Prism's Trash a host library doesn't offer yet say. */
-export const HOST_TRASH_ERROR =
-  'Prism’s Trash of a library on a host can’t be opened or undone from this Mac yet.';
-
-/** Why a host library refuses the calls that only a folder library answers. */
-const REFUSALS = {
-  deletes: 'Deleting for good isn’t done through a host.',
-  details: 'A host reads its photos’ details itself.',
-  original: 'Host library originals are streamed directly from Prism Host.',
-  thumbnailStore: 'Host libraries receive thumbnails from Prism Host.',
-  trash: HOST_TRASH_ERROR,
-};
-
 /** Dependencies wired into `HostWorkerBackend`. */
 export interface HostWorkerBackendOptions {
   catalogStore: HostCatalogStore;
   edits: HostEdits;
   /** The library's name, which the Trash confirmation names Prism's Trash by. */
   libraryName: string;
+  pinned: PinnedOriginals;
   syncClient: HostSyncClient;
   thumbnails: HostThumbnailStreamer;
   views: HostViews;
@@ -76,7 +68,8 @@ export class HostWorkerBackend implements HostPhotoBackend {
   readonly #thumbnails: HostThumbnailStreamer;
   readonly #edits: HostEdits;
   readonly #libraryName: string;
-  readonly #refusals = REFUSALS;
+  readonly #pinned: PinnedOriginals;
+  readonly #refusals = HOST_REFUSALS;
   // The host's Trash can't be browsed from here yet, so the window offers none.
   readonly #prismTrash: PrismTrash | null = null;
 
@@ -87,6 +80,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
     this.#thumbnails = options.thumbnails;
     this.#edits = options.edits;
     this.#libraryName = options.libraryName;
+    this.#pinned = options.pinned;
   }
 
   /** Adds the photos and videos at `sourcePaths` on this Mac into the folder `folderId`. */
@@ -111,8 +105,21 @@ export class HostWorkerBackend implements HostPhotoBackend {
     return Promise.reject(new Error(this.#refusals.thumbnailStore));
   }
 
-  convertedOriginal(_entryId: string): Promise<{ data: Uint8Array; type: string }> {
-    return Promise.reject(new Error(this.#refusals.original));
+  /** A conversion of the pinned copy of the HEIF or TIFF photo `entryId`, which main serves. */
+  convertedOriginal(entryId: string): Promise<ConvertedPhoto> {
+    requireEntryId(entryId);
+    return this.#pinned.copies.convertedCopy(entryId);
+  }
+
+  pinnedCopy(entryId: string): Promise<PinnedCopy | null> {
+    requireEntryId(entryId);
+    return this.#pinned.copies.copyOf(entryId);
+  }
+
+  setFolderPinned(folderId: string, isPinned: boolean): Promise<string[]> {
+    requireEntryId(folderId);
+    requireBoolean(isPinned);
+    return this.#pinned.setFolderPinned(folderId, isPinned);
   }
 
   reportScreenContents(contents: ScreenContents): Promise<void> {
@@ -284,6 +291,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
 
   async saveBeforeQuitting(): Promise<void> {
     this.#thumbnails.close();
+    this.#pinned.close();
     await this.#syncClient.close();
     await this.#catalogStore.saveBeforeQuitting();
   }

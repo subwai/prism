@@ -112,8 +112,8 @@ const HostWorkerConfigSchema = object({
 
 /**
  * Full RPC surface implemented by `host-worker`: the standard `PhotoBackend`, numeric entry ID
- * resolution for main's `media://original/` and `media://preview/` streams, and adding files the
- * person picked in main's open dialog.
+ * resolution for main's `media://original/` and `media://preview/` streams, adding files the
+ * person picked in main's open dialog, and the copies of pinned originals main serves.
  */
 export type HostPhotoBackend = PhotoBackend & {
   /** Resolves a library-relative entry ID to the host's numeric entry ID, or `null` if absent. */
@@ -123,7 +123,18 @@ export type HostPhotoBackend = PhotoBackend & {
    * upload to the primary host; says how many went in and which files it left out.
    */
   addFiles: (folderId: string, sourcePaths: string[]) => Promise<AddFilesResult>;
+  /**
+   * The copy this Mac keeps of the original `entryId`, if its folder is pinned and a copy is
+   * here, and whether it is the version the catalog lists; `null` if there is none.
+   */
+  pinnedCopy: (entryId: string) => Promise<PinnedCopy | null>;
 };
+
+/** A copy of an original this Mac keeps, and whether it is the version the catalog lists. */
+export interface PinnedCopy {
+  file: string;
+  isCurrent: boolean;
+}
 
 /** Validates and returns a `HostWorkerConfig` sent over the parent IPC port. */
 export function parseHostWorkerConfig(value: unknown): HostWorkerConfig {

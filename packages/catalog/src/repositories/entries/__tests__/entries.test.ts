@@ -1,5 +1,5 @@
 import { entry, openCatalog, openDatabase } from '#__tests__/fixtures';
-import { catalogEntriesIn, findInScope } from '#repositories/entries/entries';
+import { catalogEntriesIn, findInScope, numberedEntriesIn } from '#repositories/entries/entries';
 import { entryAt } from '#repositories/entries/photo-entries';
 import { expect, test, vi } from 'vitest';
 
@@ -38,6 +38,13 @@ test("a folder's contents and entries by ID are found through their indexes, nev
   // `entries_kind` would read every entry of the library to find the folder's.
   expect(folderContentsPlan).toMatch(/SEARCH entries USING INDEX entries_parent \(parent=\?\)/u);
   expect(folderContentsPlan).not.toMatch(/entries_kind/u);
+
+  const numbered = numberedEntriesIn(db, library, 'Trips');
+  expect(numbered).toHaveLength(56);
+  expect(numbered.every((numberedEntry) => numberedEntry.entry > 0)).toBe(true);
+  const numberedPlan = plans.splice(0).join('\n');
+  expect(numberedPlan).toMatch(/SEARCH entries USING INDEX entries_parent \(parent=\?\)/u);
+  expect(numberedPlan).not.toMatch(/entries_kind/u);
 
   const asked = ['Trips/1.jpg', 'Trips/Beach/52.mov', 'Album/3.jpg'];
   for (const recursive of [false, true]) {

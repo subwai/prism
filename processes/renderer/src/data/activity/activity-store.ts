@@ -1,5 +1,5 @@
 import { type DetailsSample, msLeft, withSample } from '#data/activity/details-estimate';
-import type { Activity } from '@prism/shared';
+import { type Activity, pinnedFolderHolding } from '@prism/shared';
 import { useSyncExternalStore } from 'react';
 
 const MINUTE_MS = 60_000;
@@ -23,8 +23,25 @@ function receiveActivity(activity: Activity) {
     samples = withSample(samples, { ms: Date.now(), read: details.read });
   }
   latest = { activity, detailsLeft: details && msLeft(samples, details.photos - details.read) };
+  tellListeners();
+}
+
+function tellListeners() {
   for (const listener of listeners) {
     listener();
+  }
+}
+
+/**
+ * Shows `folders` as the pinned folders of a library on a host, as the worker answered a change
+ * to them. Its activity says the same up to 250 ms later, and without this the toolbar's pin
+ * button would flip back for that moment.
+ */
+export function showPinnedFolders(folders: string[]) {
+  const pinned = latest?.activity.pinned;
+  if (latest && pinned) {
+    latest = { ...latest, activity: { ...latest.activity, pinned: { ...pinned, folders } } };
+    tellListeners();
   }
 }
 
@@ -68,6 +85,29 @@ export function useActivity(): ReportedActivity | null {
     subscribe,
     () => latest,
     () => null,
+  );
+}
+
+/** Whether a folder's originals are kept on this Mac: pinned itself, inside a pinned folder, or not. */
+export type FolderPin = 'pinned' | 'inside-pinned' | 'not-pinned';
+
+function folderPinOf(folderId: string): FolderPin {
+  const holding = pinnedFolderHolding(latest?.activity.pinned?.folders ?? [], folderId);
+  if (holding === null) {
+    return 'not-pinned';
+  }
+  return holding === folderId ? 'pinned' : 'inside-pinned';
+}
+
+/**
+ * Whether the folder `folderId` of a library on a host is pinned, as its worker last reported.
+ * It is a plain word, so the toolbar renders again only when it changes, not with every download.
+ */
+export function useFolderPin(folderId: string): FolderPin {
+  return useSyncExternalStore(
+    subscribe,
+    () => folderPinOf(folderId),
+    () => 'not-pinned',
   );
 }
 

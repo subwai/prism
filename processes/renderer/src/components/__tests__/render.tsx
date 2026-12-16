@@ -1,6 +1,7 @@
 import { fakeFolder, PHOTOS } from '#components/__tests__/fake-folder';
 import { fakeHosts } from '#components/__tests__/fake-hosts';
 import { fakeOutbox } from '#components/__tests__/fake-outbox';
+import { fakePinnedOriginals } from '#components/__tests__/fake-pinned-originals';
 import { fakeUpdates } from '#components/__tests__/fake-updates';
 import { EntryMenu } from '#components/entry-menu';
 import { fakeAPI, fakeTrashAPI } from '#data/__tests__/fixtures';
@@ -86,7 +87,8 @@ export function saveKeybindings(user: unknown, error: string | null = null) {
 
 /**
  * What the preload script gives the window on `platform`, with the photos answered by `photos`,
- * moving to the Trash by `trash` and the outbox of a library on a host by `outbox`.
+ * moving to the Trash by `trash`, and the outbox and pinned folders of a library on a host by
+ * `outbox` and `pinnedOriginals`.
  */
 function fakeApp({
   photos,
@@ -94,8 +96,9 @@ function fakeApp({
   platform = 'darwin',
   hosts = fakeHosts(),
   outbox = fakeOutbox(),
+  pinnedOriginals = fakePinnedOriginals(),
 }: Pick<AppAPI, 'photos' | 'trash'> &
-  Partial<Pick<AppAPI, 'hosts' | 'outbox' | 'platform'>>): AppAPI {
+  Partial<Pick<AppAPI, 'hosts' | 'outbox' | 'pinnedOriginals' | 'platform'>>): AppAPI {
   return {
     appearance: {
       getAccentColor: () => Promise.resolve(null),
@@ -116,6 +119,7 @@ function fakeApp({
     onCommand: () => unsubscribe,
     outbox,
     photos,
+    pinnedOriginals,
     platform,
     trash,
     updates: fakeUpdates(),
@@ -135,6 +139,7 @@ export async function renderInLibrary(
     api = fakeAPI(),
     hosts = fakeHosts(),
     outbox = fakeOutbox(),
+    pinnedOriginals = fakePinnedOriginals(),
     trash = fakeTrashAPI(),
     width = 800,
     height = 600,
@@ -146,7 +151,7 @@ export async function renderInLibrary(
       | undefined,
   } = {},
 ) {
-  globalThis.app = fakeApp({ hosts, outbox, photos: api, platform, trash });
+  globalThis.app = fakeApp({ hosts, outbox, photos: api, pinnedOriginals, platform, trash });
   await loadKeymap();
   saveKeybindings([]);
   onTestFinished(startCommands());

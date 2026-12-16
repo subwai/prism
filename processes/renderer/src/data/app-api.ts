@@ -1,4 +1,9 @@
-import { outboxAPI, photosAPI, trashAPI } from '#data/library-worker/library-api';
+import {
+  outboxAPI,
+  photosAPI,
+  pinnedOriginalsAPI,
+  trashAPI,
+} from '#data/library-worker/library-api';
 import { LibraryWorker } from '#data/library-worker/library-worker';
 import { receiveWorkerPorts } from '#data/library-worker/worker-port-handoff';
 import type { AppAPI, MainProcessAPI } from '@prism/shared';
@@ -18,6 +23,7 @@ export function appAPI(
     ...mainProcess,
     outbox: outboxAPI(mainProcess.outbox, worker),
     photos: photosAPI(mainProcess.photos, worker),
+    pinnedOriginals: pinnedOriginalsAPI(worker),
     trash: trashAPI(worker),
   };
 }

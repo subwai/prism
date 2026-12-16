@@ -2012,7 +2012,9 @@ functions, which the host's tests run against a real primary.
 **Results.** A result confirms its note, which keeps showing until this Mac's catalog has caught
 up to the result's change point. A set-aside note is kept in the outbox's `set_aside_notes`, to
 show the user until they dismiss it; an add set aside stops showing at once. Once the catalog
-holds a filed add, its copy is deleted, and only ever from the added-files folder.
+holds a filed add, its copy is deleted, and only ever from the added-files folder, unless its
+folder is pinned and the catalog lists the file where it was added, at the same size: then the copy
+is moved in among the [pinned originals](#pinned-originals) rather than downloaded again.
 
 **What waits** shows in the activity panel: edits and added photos still waiting, their bytes,
 edits set aside, and why the next edit waits (the host offline, applying, an upload, an owner, a
@@ -2027,6 +2029,50 @@ outbox through the worker, to read and dismiss. An owner's Library Hosts panel f
 what waits there for an owner, from every device: runs of more than 500 items to apply or set
 aside, edits held for a clock too far ahead to set aside, devices whose edits failed, and a pause
 in writing to turn off. Those go over main's connection to the host, as other owner actions do.
+
+### Pinned originals
+
+A library opened from a host streams each original from the host as it opens. The user can _pin_
+a folder, or the whole library, so this Mac keeps a read-only copy of its originals, which open
+when no host can be reached. The host worker does the work, in its `pinned-originals/` folder.
+
+**Where they live.** The pinned folders are a small JSON list beside the library's catalog, and
+the copies sit in a folder beside it that mirrors the library's paths. There is no table of
+copies: the files are the record. A copy is up to date when its size matches the catalog's row
+and its modified time is within 2 ms, as the host sets each download's time to the original's.
+Only photos and videos are kept. Two names that differ only in case or Unicode form would land on
+one file on the Mac's disk, so neither is kept.
+
+**Bringing them up to date.** A pass goes through the pinned folders in two steps. It first counts
+what they hold and what this Mac already has, deleting copies of what is gone, and then downloads
+the rest, 4 at a time, each to a partial file that is renamed into place once its size checks
+out. The download asks the host for the size and time the catalog has, so a file changed since is
+refused rather than saved under the wrong time. When the counts show every file is here, it
+doesn't walk again to download. A full pass runs when the worker starts, when a pin changes, after
+a snapshot, and after a catch-up that removed entries or folders or changed folder rows, as the
+catalog no longer says where those copies were. Any other catch-up visits only the folders inside
+the pins whose photos changed since the last pass, which the catalog finds through its change
+index, so a catch-up of a few photos reads a few folders, not 40,000.
+
+**How disk use is bounded.** The copies are never more than what the pinned folders hold, as
+counted before any download, and unpinning a folder deletes its copies. Downloads stop while
+another one would leave under 10 GiB free on the Mac's disk, and while no host can be reached.
+Either way the pass waits and tries again after 5 minutes, or as soon as the host comes back.
+Files the host couldn't send, such as one changed since the catalog caught up, are tried again
+once the catalog next catches up, which brings the change. Pausing background work stops a pass.
+
+**Serving.** For a pinned photo, `media://original/` serves an up-to-date copy at once, without
+asking the host. A copy that is out of date is kept until a new one replaces it, and is served
+only when the host can't be reached, so a photo changed on the host still opens offline. HEIF and
+TIFF copies are converted by the host worker, as a folder library's worker converts its own.
+Mirror hosts confirming they hold a file's hash, which would let this Mac drop a copy it added,
+waits for the mirrors themselves.
+
+**In the window.** The toolbar of a host library, editable or not, has a pin toggle for the
+folder shown; inside a pinned folder it shows pressed and can't be clicked. The activity panel's
+"Originals on this Mac" row shows how much of what the pins hold is here, in bytes and files, and
+whether it is counting, downloading or waiting, and why. It comes from one counts object the
+worker keeps, never per entry.
 
 ## Moving to the Trash
 

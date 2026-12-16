@@ -4,6 +4,7 @@ import {
   makeTestEntry,
   makeTestSpec,
   testHostEdits,
+  testPinnedOriginals,
   testTempDirectory,
 } from '#photos/host-worker/__tests__/loopback-wire';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
@@ -107,6 +108,7 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
       catalogStore,
       edits: testHostEdits({ catalogStore, views }),
       libraryName: 'Family Photos',
+      pinned: testPinnedOriginals({ catalogStore }),
       syncClient,
       thumbnails,
       views,

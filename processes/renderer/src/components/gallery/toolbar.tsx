@@ -1,6 +1,7 @@
 import { SearchAndFilters } from '#components/gallery/search-and-filters';
 import { useGalleryNavigation } from '#components/gallery/use-gallery-navigation';
 import { AddPhotosButton } from '#components/outbox/add-photos-button';
+import { PinFolderButton } from '#components/pinned-originals/pin-folder-button';
 import { TrashButton } from '#components/trash/trash-button';
 import type { ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
@@ -144,6 +145,10 @@ export function Toolbar({
       </div>
       {isHostLibrary(library.root) && !readOnly && (
         <AddPhotosButton folderId={trail.at(-1)?.id ?? LIBRARY_FOLDER_ID} />
+      )}
+      {/* Even a read-only library keeps copies: they are only read. */}
+      {isHostLibrary(library.root) && (
+        <PinFolderButton folderId={trail.at(-1)?.id ?? LIBRARY_FOLDER_ID} />
       )}
       {/* Only what a search or filter found: with nothing filtering, it would be everything. */}
       {(filtersAnything(view.filter) || view.search.trim() !== '') && (

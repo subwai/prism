@@ -46,6 +46,10 @@ export interface CatalogReaderAPI {
   catalogEntriesAt: (ids: string[]) => CatalogEntry[];
   /** What the catalog knows of the entries at `ids`, including their numeric entry IDs. */
   numberedEntriesAt: (ids: string[]) => NumberedCatalogEntry[];
+  /** The folders holding photos or videos changed after `changeNumber`, as catch-up stamps them. */
+  foldersWithMediaChangedSince: (changeNumber: number) => string[];
+  /** What the catalog holds directly inside `directoryId`, including their numeric entry IDs. */
+  numberedEntriesIn: (directoryId: string) => NumberedCatalogEntry[];
   openView: (viewId: string, spec: ViewSpec) => Promise<ViewVersion>;
   /** Makes a view again now if the catalog changed under it, as a read of it ends. */
   refreshView: (viewId: string) => Promise<ViewVersion | null>;
@@ -72,11 +76,13 @@ export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAP
   'closeView',
   'entryAt',
   'entryNumber',
+  'foldersWithMediaChangedSince',
   'fullReads',
   'isIndexed',
   'listFoldersById',
   'listSubfolders',
   'numberedEntriesAt',
+  'numberedEntriesIn',
   'openView',
   'readChangesSince',
   'recommendCatchUp',

@@ -6,6 +6,7 @@ import {
   requireString,
 } from '#photos/validate';
 import { NO_OUTBOX } from '#photos/worker/messages/no-outbox';
+import { NO_PINNED_ORIGINALS } from '#photos/worker/messages/no-pinned-originals';
 import {
   findCachedThumbnail,
   storeVideoStillImage,
@@ -288,6 +289,8 @@ export class WorkerBackend implements PhotoBackend {
 
   readonly setAsideEdits = NO_OUTBOX.setAsideEdits;
   readonly dismissSetAsideEdits = NO_OUTBOX.dismissSetAsideEdits;
+
+  readonly setFolderPinned = NO_PINNED_ORIGINALS.setFolderPinned;
 
   async saveBeforeQuitting(): Promise<void> {
     await Promise.all([this.#trash.saveOpenBatches(), this.#library.storeTreeListingNow()]);
