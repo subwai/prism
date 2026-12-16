@@ -1979,7 +1979,10 @@ worker answers the window's edits by storing signed notes, and its outbox sync s
 primary in the background. The pieces live in `processes/main/src/photos/host-worker/`.
 
 **Who may edit.** A library opens editable only if this Mac is an owner or a member of the host,
-and the host was the library's primary when the Mac last reached it. Main remembers the host's
+and the host was the library's primary when the Mac last reached it. A host starts out only
+sharing its library; an owner makes it the primary from that host's settings in Library Hosts,
+once, while it isn't a primary or a mirror, and the host opens its library again as a primary's,
+which takes notes and uploads. Moving the primary to another host is a later step. Main remembers the host's
 role on the saved host, from pairing, from the host's status and from each connection the worker
 makes, so the library opens at once with the right rights, without asking the network. Otherwise
 the window shows why it is read-only.
@@ -2016,7 +2019,8 @@ edits set aside, and why the next edit waits (the host offline, applying, an upl
 clock too far ahead, the library offline, writing paused, or a refusal). It is counted from the
 outbox, a handful of rows, never per entry of the library.
 
-**In the window.** The toolbar of an editable host library has an Add Photos button, which asks
+**In the window.** A host library's right-click menu offers only Rename…, and only while the
+library is editable, as its files are on another machine. The toolbar of an editable host library has an Add Photos button, which asks
 main to show its open dialog and hand the picked files to the worker; files that aren't photos or
 videos are left out and named. The activity panel offers the set-aside edits, read from the
 outbox through the worker, to read and dismiss. An owner's Library Hosts panel for a primary lists

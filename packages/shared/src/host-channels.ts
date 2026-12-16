@@ -9,6 +9,7 @@ export const HOST_CHANNELS = {
   getStatus: 'hosts:get-status',
   listDevices: 'hosts:list-devices',
   localDevice: 'hosts:local-device',
+  makePrimary: 'hosts:make-primary',
   openPairingWindow: 'hosts:open-pairing-window',
   pair: 'hosts:pair',
   removeSavedHost: 'hosts:remove-saved-host',

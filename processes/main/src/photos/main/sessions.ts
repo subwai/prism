@@ -52,6 +52,8 @@ export interface HostSession {
   resolveEntryNumber?: (entryId: string) => Promise<number | null> | number | null;
   /** Adds files on this computer to a folder of the library, through its outbox. */
   addFiles?: (folderId: string, sourcePaths: string[]) => Promise<AddFilesResult>;
+  /** Whether this computer may edit the library; see `hostEditingOf`. */
+  isEditable: boolean;
 }
 
 /** Open library session for one window: either a local/SMB folder or a paired Prism Host. */
@@ -65,6 +67,7 @@ export interface OpenHostSessionOptions {
   libraryId: string;
   resolveEntryNumber?: HostSession['resolveEntryNumber'];
   addFiles?: HostSession['addFiles'];
+  isEditable?: boolean;
 }
 
 /** The library each window has open, by its web contents' ID. */
@@ -165,6 +168,7 @@ export function openHostLibrary(
     addFiles: (folderId, sourcePaths) => client.addFiles(folderId, sourcePaths),
     client,
     hostId: host.hostId,
+    isEditable: config.editing.kind === 'allowed',
     libraryId,
     resolveEntryNumber: (entryId) => client.resolveEntryNumber(entryId),
   });
@@ -178,6 +182,7 @@ export function openHostSession(owner: number, options: OpenHostSessionOptions):
     client: options.client ?? null,
     hostId: options.hostId,
     id: options.id ?? randomUUID(),
+    isEditable: options.isEditable ?? false,
     kind: 'host',
     libraryId: options.libraryId,
     resolveEntryNumber: options.resolveEntryNumber,

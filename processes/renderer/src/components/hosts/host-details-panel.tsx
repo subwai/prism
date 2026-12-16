@@ -1,6 +1,7 @@
 import { ForgetHostSection, HostAddressesForm } from '#components/hosts/host-addresses-form';
 import { HostDevicesSection } from '#components/hosts/host-devices-section';
 import { OwnerEditsSection } from '#components/hosts/owner-edits-section';
+import { OwnerLibraryActions } from '#components/hosts/owner-library-actions';
 import { PairingWindowCard } from '#components/hosts/pairing-window-card';
 import {
   DEVICE_ROLE_LABELS,
@@ -160,17 +161,13 @@ function HostStatusDetails({
         )}
 
         {isOwner && onlineStatus && (
-          <div className="border-separator flex items-center justify-between gap-2 border-t pt-3">
-            <span className="text-label-secondary text-sm">
-              {libraryId
-                ? 'Change which folder on this host serves your library.'
-                : 'Pick a library folder on this host’s disks to begin indexing.'}
-            </span>
-            <Button onClick={onPickFolder}>
-              <HardDrive />
-              {libraryId ? 'Change library folder…' : 'Choose library folder…'}
-            </Button>
-          </div>
+          <OwnerLibraryActions
+            host={host}
+            libraryId={libraryId}
+            status={onlineStatus}
+            onPickFolder={onPickFolder}
+            onRefresh={onRefresh}
+          />
         )}
       </section>
 

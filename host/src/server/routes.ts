@@ -16,6 +16,7 @@ import {
   handleDeviceActionRoute,
   handleDevicesListRoute,
   handleLibraryRootRoute,
+  handleMakePrimaryRoute,
   handlePairingWindowRoute,
 } from '#server/management-routes';
 import {
@@ -68,7 +69,11 @@ export interface HostRouteContext {
   getPublicAddress: () => string | null;
   nowMs: () => number;
   onHostStateChanged: () => void;
-  onLibraryRootConfigured: (identity: LoadedHostIdentity) => Promise<void>;
+  /**
+   * Opens the library runtime again for `identity` if its folder or its role changed, as after
+   * an owner picks the library folder or makes the host primary.
+   */
+  onLibraryConfigured: (identity: LoadedHostIdentity) => Promise<void>;
   pairingState: PairingState;
   prismVersion: string;
   recordDeviceSeen: (deviceId: string) => void;
@@ -187,6 +192,7 @@ const EXACT_ROUTES: Readonly<
   [HOST_API_PATHS.status]: handleStatusRoute,
   [HOST_API_PATHS.thumbnailsStream]: handleThumbnailStreamRoute,
   [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
+  [HOST_MANAGEMENT_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
   [NOTE_API_PATHS.notes]: handleSendNotesRoute,

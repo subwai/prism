@@ -19,6 +19,7 @@ import {
   type PrismHostOptions,
 } from '#server/host-server-helpers';
 import {
+  needsNewLibraryRuntime,
   openStartupLibraryRuntime,
   type PrismHostDependencies,
   stopServerResources,
@@ -237,11 +238,7 @@ export class PrismHost {
 
   private configureLibraryRuntime(updated: LoadedHostIdentity): Promise<void> {
     return this.librarySwitchQueue.run(async () => {
-      if (
-        this.closed ||
-        (this.libraryRuntime?.libraryId === updated.libraryId &&
-          this.libraryRuntime?.libraryRootPath === updated.libraryRootPath)
-      ) {
+      if (this.closed || !needsNewLibraryRuntime(this.libraryRuntime, updated)) {
         return;
       }
       const previous = this.libraryRuntime;

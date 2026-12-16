@@ -279,6 +279,11 @@ export interface HostsAPI {
   browseFolders: (hostId: string, folderPath: string | null) => Promise<HostFolderBrowseResult>;
   /** Sets the library root folder on a host (owner only). */
   setLibraryRoot: (input: SetHostLibraryRootInput) => Promise<SetHostLibraryRootResult>;
+  /**
+   * Makes a host its library's primary, the one host that writes edits into the library, while
+   * the library has none (owner only).
+   */
+  makePrimary: (hostId: string) => Promise<void>;
   /** The edits waiting on a primary host for an owner, and whether it writes (owner only). */
   editsForOwner: (hostId: string) => Promise<EditsForOwner>;
   /** Applies a waiting edit on a primary host, or sets it aside (owner only). */

@@ -1,5 +1,11 @@
 import type { EntryMenuAction, MenuPosition } from '@prism/shared';
-import { type BrowserWindow, clipboard, Menu, shell } from 'electron';
+import {
+  type BrowserWindow,
+  clipboard,
+  Menu,
+  type MenuItemConstructorOptions,
+  shell,
+} from 'electron';
 
 // What each platform's file manager calls showing a file where it is.
 const REVEAL_LABELS: Partial<Record<NodeJS.Platform, string>> = {
@@ -7,26 +13,16 @@ const REVEAL_LABELS: Partial<Record<NodeJS.Platform, string>> = {
   win32: 'Reveal in File Explorer',
 };
 
-/**
- * The right-click menu for a photo, video or folder. `locate` finds it on disk when an item is
- * chosen, so the menu opens without waiting on the photo worker. Resolves when the menu closes,
- * with the action left to the window, if one was chosen; `renamable` offers renaming. It opens
- * at `position` in the window if given, and at the pointer otherwise.
- */
-export function popUpEntryMenu(
-  window: BrowserWindow,
-  locate: () => Promise<string>,
-  renamable: boolean,
-  position?: MenuPosition,
-): Promise<EntryMenuAction | null> {
-  const chosen = Promise.withResolvers<EntryMenuAction | null>();
-  Menu.buildFromTemplate([
-    ...(renamable
-      ? [
-          { click: () => chosen.resolve('rename'), label: 'Rename…' },
-          { type: 'separator' } as const,
-        ]
-      : []),
+/** The entry a right-click menu is for; see each kind. */
+export type MenuEntry =
+  /** In a folder library: on this computer's disk or a share, so it can be revealed and copied. */
+  | { kind: 'on-disk'; locate: () => Promise<string>; renamable: boolean }
+  /** In a library on a host: on another machine, so the menu offers only what goes as a note. */
+  | { kind: 'on-host'; renamable: boolean };
+
+/** The items that act on a file on this computer: reveal it, and copy its path. */
+function itemsOnDisk(locate: () => Promise<string>): MenuItemConstructorOptions[] {
+  return [
     {
       click: () => {
         // A file deleted while the menu was open has nothing left to reveal.
@@ -44,7 +40,31 @@ export function popUpEntryMenu(
       },
       label: 'Copy Path',
     },
-  ]).popup({
+  ];
+}
+
+/**
+ * The right-click menu for a photo, video or folder. For one on disk, `locate` finds it when an
+ * item is chosen, so the menu opens without waiting on the photo worker. Resolves when the menu
+ * closes, with the action left to the window, if one was chosen, and at once with `null` when it
+ * has no items. It opens at `position` in the window if given, and at the pointer otherwise.
+ */
+export function popUpEntryMenu(
+  window: BrowserWindow,
+  { entry, position }: { entry: MenuEntry; position?: MenuPosition },
+): Promise<EntryMenuAction | null> {
+  const chosen = Promise.withResolvers<EntryMenuAction | null>();
+  const rename: MenuItemConstructorOptions[] = entry.renamable
+    ? [{ click: () => chosen.resolve('rename'), label: 'Rename…' }]
+    : [];
+  const rest = entry.kind === 'on-disk' ? itemsOnDisk(entry.locate) : [];
+  const separator: MenuItemConstructorOptions[] =
+    rename.length > 0 && rest.length > 0 ? [{ type: 'separator' }] : [];
+  const items = [...rename, ...separator, ...rest];
+  if (items.length === 0) {
+    return Promise.resolve(null);
+  }
+  Menu.buildFromTemplate(items).popup({
     // The menu can report closing before the chosen item's click runs, so wait a turn.
     callback: () => setImmediate(() => chosen.resolve(null)),
     window,

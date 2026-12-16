@@ -94,6 +94,11 @@ HTTP/2 + mTLS API.
   under a free name. Each move is recorded in `host.db` until the catalog holds its file, so one a
   crash cut short is finished before the next filing. `docs/architecture.md` has the steps, costs and limits.
 
+- **Becoming the primary:** a host starts out read-only, writing nothing into its library. An
+  owner makes it the library's primary from the app, once (`POST /api/v1/library/primary`),
+  which is refused once it is already a primary or a mirror. The host then opens its library
+  again as a primary's, with notes and uploads.
+
 - **Notes on a primary:** A device's edits arrive as signed notes, which only a primary takes, and
   only from an owner's or member's device. Each is committed to `host.db` before the device hears
   it was kept, and applied in its device's unbroken run, one note at a time, through the safe

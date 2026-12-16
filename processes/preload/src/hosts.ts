@@ -13,6 +13,7 @@ export const hosts: HostsAPI = {
   getStatus: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.getStatus, hostId),
   listDevices: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.listDevices, hostId),
   localDevice: () => ipcRenderer.invoke(HOST_CHANNELS.localDevice),
+  makePrimary: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.makePrimary, hostId),
   onDiscoveredHostsChange: (listener) =>
     listenOnChannel<DiscoveredHost[]>(HOST_CHANNELS.discoveredChanged, listener),
   onSavedHostsChange: (listener) =>
