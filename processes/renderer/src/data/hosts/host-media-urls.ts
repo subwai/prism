@@ -9,22 +9,18 @@ export function isHostLibrary(root: Pick<PhotoRoot, 'source'>): boolean {
 }
 
 /**
- * Whether edits (rating, renaming, moving to Trash) are blocked for `root`, such as a Phase 1
- * read-only Prism Host or a catalog migrated by a newer Prism build.
+ * Whether edits (rating, renaming, moving to Trash) are blocked for `root`, such as a Prism Host
+ * that isn't the library's primary, or a catalog migrated by a newer Prism build.
  */
-export function isReadOnlyLibrary(root: Pick<PhotoRoot, 'readOnly' | 'updateRequired'>): boolean {
-  return Boolean(root.readOnly || root.updateRequired);
+export function isReadOnlyLibrary(
+  root: Pick<PhotoRoot, 'readOnlyReason' | 'updateRequired'>,
+): boolean {
+  return Boolean(root.readOnlyReason || root.updateRequired);
 }
 
 /** Plain-English explanation shown when a user hovers or encounters a disabled edit control. */
-export function readOnlyReason(root: Pick<PhotoRoot, 'source' | 'updateRequired'>): string {
-  if (root.updateRequired) {
-    return root.updateRequired;
-  }
-  if (isHostLibrary(root)) {
-    return 'This Prism Host library is read-only. Editing through a host is not enabled yet.';
-  }
-  return 'This library is open read-only.';
+export function readOnlyReason(root: Pick<PhotoRoot, 'readOnlyReason' | 'updateRequired'>): string {
+  return root.updateRequired ?? root.readOnlyReason ?? 'This library is open read-only.';
 }
 
 /**

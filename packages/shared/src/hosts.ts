@@ -48,6 +48,11 @@ export interface SavedHost {
   port: number;
   /** Role this computer holds on the host. */
   role: DeviceRole;
+  /**
+   * The host's own role for its library as this computer last saw it, or `null` if it hasn't
+   * seen it yet. Only a primary takes edits, so a library on any other host opens read-only.
+   */
+  hostRole: HostRole | null;
   /** Library identifier on the host, or `null` before an owner picks a library folder. */
   libraryId: string | null;
   /** Display name of the library on the host, or `null` if not yet set. */
@@ -272,4 +277,11 @@ export interface HostsAPI {
   browseFolders: (hostId: string, folderPath: string | null) => Promise<HostFolderBrowseResult>;
   /** Sets the library root folder on a host (owner only). */
   setLibraryRoot: (input: SetHostLibraryRootInput) => Promise<SetHostLibraryRootResult>;
+}
+
+/** What adding files to a host library did: how many went into the outbox, and what it left out. */
+export interface AddFilesResult {
+  added: number;
+  /** The names of files that aren't photos or videos, which Prism doesn't add. */
+  skipped: string[];
 }

@@ -125,6 +125,13 @@ code itself.
   and after a restart. A note stops showing once it is _settled_: the primary has confirmed it and
   the Mac's catalog has caught up with the change. See `@prism/catalog`'s
   [README](../packages/catalog/README.md#the-outbox).
+- **Edit rights through a host:** A library opened from a host can be edited only by an owner's
+  or a member's Mac, and only while that host is the library's _primary_; otherwise it opens
+  read-only and says why. Edits made while the primary can't be reached wait in the outbox and go
+  when it is back; the activity panel shows what waits and why.
+- **Set-aside notes:** A note the primary didn't apply, because the file changed outside Prism
+  since, is gone, or the plan of a Trash run changed, is kept on the Mac to show the user until
+  they dismiss it. The edit stops showing once the Mac's catalog catches up.
 - **Uploads and staging (`.prism-uploads`):** A photo added on a Mac through a host is sent to
   the primary host as an _upload_, named by a hash of its bytes and its size, so a cut-off upload
   carries on where it stopped and two devices sending the same file share one upload. It waits in

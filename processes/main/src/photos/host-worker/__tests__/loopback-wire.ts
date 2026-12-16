@@ -1,4 +1,7 @@
-import type { HostWorkerConfig } from '#photos/host-config';
+import type { HostEditing, HostWorkerConfig } from '#photos/host-config';
+import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import { HostEdits } from '#photos/host-worker/host-edits';
+import type { HostViews } from '#photos/host-worker/views';
 import type { CatchUpPage } from '@prism/catalog';
 import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
 import { type CatalogChangesResponse, CHANGE_FORMAT_VERSION } from '@prism/sync';
@@ -64,6 +67,7 @@ export function makeLoopbackConfig(params: {
     cacheDirectory: params.cacheDirectory,
     catalogFile: params.catalogFile,
     displayName: 'Living Room NAS',
+    editing: { kind: 'allowed' },
     fingerprint: params.fingerprint,
     hostId: 'host-1',
     identityFile: params.identityFile,
@@ -148,4 +152,21 @@ export function pageToWireResponse(
     toChangeNumber: page.toChangeNumber,
     totalEntries: page.totalEntries,
   };
+}
+
+/** The edits of a host library in a test; read-only unless `editing` says otherwise. */
+export function testHostEdits(options: {
+  catalogStore: HostCatalogStore;
+  views: HostViews;
+  editing?: HostEditing;
+  addedFilesFolder?: string;
+}): HostEdits {
+  return new HostEdits({
+    addedFilesFolder: options.addedFilesFolder ?? path.join(tmpdir(), 'prism-unused-added'),
+    catalogStore: options.catalogStore,
+    editing: options.editing ?? { kind: 'read-only', reason: 'This host is read-only.' },
+    onNoteAdded: () => null,
+    readSigner: () => Promise.reject(new Error('This test signs no notes.')),
+    views: options.views,
+  });
 }

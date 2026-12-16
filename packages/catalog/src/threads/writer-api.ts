@@ -2,12 +2,14 @@ import type { OutboxState } from '#database/connections';
 import type { CatalogMeta } from '#repositories/catalog-meta';
 import type { UnreadPhoto } from '#repositories/entries/details';
 import type { LastFolderRead } from '#repositories/indexed-folders';
-import type { SettledAdd } from '#repositories/outbox/adds';
-import type { HostChange, OutboxNote } from '#repositories/outbox/notes';
+import type { SettledAdd, UnfiledAdd } from '#repositories/outbox/adds';
+import type { OutboxNote } from '#repositories/outbox/notes';
+import type { SetAsideNote } from '#repositories/outbox/set-aside-notes';
 import type { CatchUpApplyResult } from '#services/catch-up/apply-changes';
 import type { PruneRemovedRowsResult } from '#services/catch-up/prune-tombstones';
 import type { CatchUpPage } from '#services/catch-up/types';
 import type { PhotoFile } from '#services/details/reusable-details';
+import type { OutboxSummary } from '#services/outbox/note-results';
 import type { AddedFile, NoteSigner, OutboxEdit } from '#services/outbox/write-notes';
 import type { BuildSnapshotOptions, SnapshotMetadata } from '#services/snapshots/build-snapshot';
 import type { ViewOrder } from '#services/views/catalog-views';
@@ -16,6 +18,7 @@ import type { CatalogWrite } from '#services/writes/write-catalog';
 import type { TreeChanges } from '#services/writes/write-result';
 import type { BusyChange } from '#threads/busy-change';
 import type { DetailsProgress, ForgetProgress, Rating } from '@prism/shared';
+import type { NoteResult } from '@prism/sync';
 
 /** What the catalog's writer answers. */
 export interface CatalogWriterAPI {
@@ -112,15 +115,30 @@ export interface CatalogOutboxAPI {
   addNote: (options: { signer: NoteSigner; edit: OutboxEdit }) => OutboxNote;
   /** Stores a file added on this Mac in the outbox, with its note; see `addNote`. */
   addFile: (options: { signer: NoteSigner; file: AddedFile }) => OutboxNote;
-  /** Up to `limit` notes the primary host has not confirmed, oldest first, to send in order. */
-  notesToSend: (limit: number) => OutboxNote[];
   /**
-   * Marks the notes up to `throughSequence` confirmed by the primary host, whose catalog holds
-   * their changes at `change`. They show until this catalog has caught up that far.
+   * Up to `limit` notes the primary host has not confirmed, numbered after `afterSequence`,
+   * oldest first, to send in order.
    */
-  confirmNotes: (options: { throughSequence: number; change: HostChange }) => void;
-  /** Marks the adds of the notes `opIds` filed by the primary host; see `confirmNotes`. */
-  confirmFiledAdds: (options: { opIds: string[]; change: HostChange }) => void;
+  notesToSend: (options: { afterSequence: number; limit: number }) => OutboxNote[];
+  /**
+   * The sequence number up to which the outbox holds the primary host's results; the next look
+   * asks for those after it.
+   */
+  noteResultsThrough: () => number;
+  /**
+   * Records the primary host's results of notes, in order with no gaps: confirms them, marks
+   * filed adds filed and keeps set-aside notes to show. Returns the files waiting on this Mac
+   * that are no longer needed, for the caller to delete.
+   */
+  recordNoteResults: (results: NoteResult[]) => string[];
+  /** Up to `limit` added files the primary host has not filed yet, oldest first, to upload. */
+  addsToUpload: (limit: number) => UnfiledAdd[];
+  /** The notes the primary host set aside that the user hasn't dismissed, oldest first. */
+  setAsideNotes: () => SetAsideNote[];
+  /** Forgets the set-aside notes `opIds`, once the user has dismissed them. */
+  dismissSetAsideNotes: (opIds: string[]) => void;
+  /** What waits in the outbox, as the activity panel shows it. */
+  outboxSummary: () => OutboxSummary;
   /** Removes the adds the catalog now holds; returns where their files wait on this Mac. */
   dropSettledAdds: () => SettledAdd[];
 }

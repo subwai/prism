@@ -6,12 +6,15 @@ import { entrySortKey } from '#repositories/entries/sort-keys';
 import { registerLibrary } from '#repositories/libraries';
 import {
   confirmAdds,
+  countUnfiledAdds,
+  deleteAddOf,
   deleteAdds,
   insertAdd,
   pendingAddAt,
   pendingAddsByNumber,
   pendingAddsIn,
   settledAdds,
+  unfiledAdds,
 } from '#repositories/outbox/adds';
 import { readDeviceNumbering, saveDeviceNumbering } from '#repositories/outbox/device';
 import {
@@ -25,8 +28,11 @@ import {
 } from '#repositories/outbox/note-entries';
 import {
   confirmNotesThrough,
+  countUnconfirmedNotes,
   deleteNotes,
+  firstUnconfirmedSequence,
   insertNote,
+  noteJsonOf,
   settledNoteSequences,
   unconfirmedNotes,
 } from '#repositories/outbox/notes';
@@ -72,8 +78,16 @@ test('every outbox query searches the index it names, and never reads a table wh
   const { database, db, library } = attachedCatalog();
   const signedNote = { noteJson: '{}', signature: 'AA==', signerKey: 'AA==' };
   const cases: { indexes: string[]; run: () => unknown }[] = [
-    { indexes: ['notes_unconfirmed'], run: () => unconfirmedNotes(db, 10) },
+    {
+      indexes: ['notes_unconfirmed'],
+      run: () => unconfirmedNotes(db, { afterSequence: 0, limit: 10 }),
+    },
+    { indexes: ['notes_unconfirmed'], run: () => firstUnconfirmedSequence(db) },
+    { indexes: ['notes_unconfirmed'], run: () => countUnconfirmedNotes(db) },
+    { indexes: ['adds_unconfirmed'], run: () => unfiledAdds(db, 10) },
+    { indexes: ['adds_unconfirmed'], run: () => countUnfiledAdds(db) },
     { indexes: ['notes_unconfirmed'], run: () => confirmNotesThrough(db, 1, CHANGE) },
+    { indexes: ['INTEGER PRIMARY KEY'], run: () => noteJsonOf(db, 1) },
     { indexes: ['notes_confirmed'], run: () => settledNoteSequences(db) },
     {
       indexes: ['folders_path', 'entries_name'],
@@ -122,6 +136,7 @@ test('every outbox query searches the index it names, and never reads a table wh
     { indexes: ['folders_path'], run: () => pendingAddsByNumber(db, library, [1]) },
     { indexes: ['sqlite_autoindex_adds_1'], run: () => confirmAdds(db, ['op'], CHANGE) },
     { indexes: ['adds_confirmed'], run: () => settledAdds(db) },
+    { indexes: ['sqlite_autoindex_adds_1'], run: () => deleteAddOf(db, 'op') },
   ];
   // Rows to read, so each query runs as it would.
   saveDeviceNumbering(db, { clock: { counter: 0, wallTimeMs: 0 }, deviceId: 'd', lastSequence: 1 });

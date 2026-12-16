@@ -166,6 +166,7 @@ describe('MdnsHostBrowser', () => {
       displayName: 'Home NAS',
       fingerprint: 'sha256:2222222222222222222222222222222222222222222222222222222222222222',
       hostId: 'host-nas',
+      hostRole: null,
       lastConnectedMs: 40_000,
       libraryId: 'lib-1',
       libraryName: 'Photos',

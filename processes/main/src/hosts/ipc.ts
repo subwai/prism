@@ -11,7 +11,7 @@ import {
   parseUpdatePairedDeviceRoleInput,
 } from '#hosts/validate';
 import { isRendererURL } from '#renderer-url';
-import { HOST_CHANNELS, type SavedHost } from '@prism/shared';
+import { HOST_CHANNELS, type HostRole, type SavedHost } from '@prism/shared';
 import type { StreamRequestOptions, SyncStreamResponse } from '@prism/sync';
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
@@ -172,6 +172,14 @@ export function getHostLaunchInfo(
     return Promise.reject(new Error('Host manager is not initialized.'));
   }
   return activeManager.getLaunchInfo(hostId);
+}
+
+/**
+ * Remembers the role `hostId` holds for its library, as a host worker saw it, so the library
+ * opens with the right edit rights next time.
+ */
+export function rememberHostRole(hostId: string, hostRole: HostRole): Promise<void> {
+  return activeManager ? activeManager.rememberHostRole(hostId, hostRole) : Promise.resolve();
 }
 
 /** Opens a multiplexed HTTP/2 media stream through the active `HostManager`'s connection pool. */

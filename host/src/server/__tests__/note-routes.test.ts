@@ -10,8 +10,11 @@ import {
 } from '#server/__tests__/helpers';
 import {
   generateDeviceIdentity,
+  HOST_API_PATHS,
+  HostCapabilitiesSchema,
   Http2SyncClient,
   NOTE_API_PATHS,
+  NOTE_FORMAT_VERSION,
   NoteResultsResponseSchema,
   NotesForOwnerResponseSchema,
   SendNotesResponseSchema,
@@ -101,6 +104,16 @@ describe('note routes', () => {
       });
       try {
         await host.library?.waitUntilReady();
+        // A primary names the note formats it reads, so clients know they may send it notes.
+        const { body: capabilities } = await client.requestJson({
+          method: 'GET',
+          path: HOST_API_PATHS.capabilities,
+          schema: HostCapabilitiesSchema,
+        });
+        expect(capabilities).toMatchObject({
+          hostRole: 'primary',
+          noteFormats: [NOTE_FORMAT_VERSION],
+        });
         const viewerIdentity = generateDeviceIdentity({ commonName: 'Guest iPad' });
         const window = await client.requestJson({
           body: { role: 'viewer' },

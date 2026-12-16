@@ -21,6 +21,15 @@ identically while direct local/SMB folders remain untouched.
   shared 5 GB thumbnail cache with zero network waits. When the host is unreachable, background
   sync backs off gently without retry storms.
 
+## Edits through the outbox
+
+A host library is edited through the outbox beside its catalog, never its files: the worker turns
+each rating, rename, run to the Trash and added photo into a signed note, which shows at once, and
+its outbox sync sends the notes and uploads the added photos to the primary host whenever it can
+be reached. Added photos wait as copies in a folder beside the catalog, the only folder the worker
+ever deletes from. Whether a library may be edited at all is decided by main when it opens it.
+`docs/architecture.md` (A Mac sending its edits) has the steps.
+
 ## Rules
 
 - **No local disk indexing or `hosts/` imports.** Everything about the library's files comes from

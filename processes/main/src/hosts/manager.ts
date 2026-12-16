@@ -16,6 +16,7 @@ import { HostStore } from '#hosts/store';
 import {
   type DiscoveredHost,
   type HostFolderBrowseResult,
+  type HostRole,
   type HostStatusInfo,
   Listeners,
   type LocalDeviceInfo,
@@ -248,6 +249,11 @@ export class HostManager {
       identityFile: this.store.identityFilePath,
       prismVersion: this.prismVersion,
     };
+  }
+
+  /** Remembers the role `hostId` holds for its library, as a host worker saw it on connecting. */
+  async rememberHostRole(hostId: string, hostRole: HostRole): Promise<void> {
+    await this.store.updateHostMetadata(hostId, { hostRole });
   }
 
   /**

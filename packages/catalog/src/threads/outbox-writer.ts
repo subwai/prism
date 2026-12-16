@@ -1,13 +1,19 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import type { CatalogConnections, ConnectedOutbox, OutboxState } from '#database/connections';
-import type { SettledAdd } from '#repositories/outbox/adds';
-import { type HostChange, type OutboxNote, unconfirmedNotes } from '#repositories/outbox/notes';
+import { type SettledAdd, type UnfiledAdd, unfiledAdds } from '#repositories/outbox/adds';
+import { type OutboxNote, unconfirmedNotes } from '#repositories/outbox/notes';
 import {
-  confirmFiledAdds,
-  confirmNotes,
-  dropSettledAdds,
-  dropSettledNotes,
-} from '#services/outbox/settle';
+  deleteSetAsideNotes,
+  listSetAsideNotes,
+  type SetAsideNote,
+} from '#repositories/outbox/set-aside-notes';
+import {
+  noteResultsThrough,
+  type OutboxSummary,
+  recordNoteResults,
+  summarizeOutbox,
+} from '#services/outbox/note-results';
+import { dropSettledAdds, dropSettledNotes } from '#services/outbox/settle';
 import {
   type AddedFile,
   addFile,
@@ -17,6 +23,7 @@ import {
 } from '#services/outbox/write-notes';
 import type { TreeChanges } from '#services/writes/write-result';
 import type { CatalogOutboxAPI } from '#threads/writer-api';
+import type { NoteResult } from '@prism/sync';
 
 const NO_OUTBOX = 'This catalog has no outbox: only a host connection keeps one.';
 const NEWER_OUTBOX =
@@ -27,11 +34,15 @@ const NO_TREE_CHANGE: TreeChanges = { folders: [], tiles: [] };
 export const OUTBOX_METHODS: ReadonlySet<string> = new Set<keyof CatalogOutboxAPI>([
   'addFile',
   'addNote',
-  'confirmFiledAdds',
-  'confirmNotes',
+  'addsToUpload',
+  'dismissSetAsideNotes',
   'dropSettledAdds',
+  'noteResultsThrough',
   'notesToSend',
   'outboxState',
+  'outboxSummary',
+  'recordNoteResults',
+  'setAsideNotes',
 ]);
 
 /** What the outbox's writer works with, from the catalog's writer. */
@@ -96,18 +107,35 @@ export class OutboxWriter implements CatalogOutboxAPI {
     return note;
   }
 
-  notesToSend(limit: number): OutboxNote[] {
-    return unconfirmedNotes(this.#db(), limit);
+  notesToSend(options: { afterSequence: number; limit: number }): OutboxNote[] {
+    return unconfirmedNotes(this.#db(), options);
   }
 
-  confirmNotes(options: { throughSequence: number; change: HostChange }): void {
-    confirmNotes(this.#db(), options);
-    this.target.report(NO_TREE_CHANGE);
+  noteResultsThrough(): number {
+    return noteResultsThrough(this.#db());
   }
 
-  confirmFiledAdds(options: { opIds: string[]; change: HostChange }): void {
-    confirmFiledAdds(this.#db(), options);
+  recordNoteResults(results: NoteResult[]): string[] {
+    const unneededFiles = recordNoteResults(this.#db(), { nowMs: Date.now(), results });
+    // An add set aside stops showing at once.
     this.target.report(NO_TREE_CHANGE);
+    return unneededFiles;
+  }
+
+  addsToUpload(limit: number): UnfiledAdd[] {
+    return unfiledAdds(this.#db(), limit);
+  }
+
+  setAsideNotes(): SetAsideNote[] {
+    return listSetAsideNotes(this.#db());
+  }
+
+  dismissSetAsideNotes(opIds: string[]): void {
+    deleteSetAsideNotes(this.#db(), opIds);
+  }
+
+  outboxSummary(): OutboxSummary {
+    return summarizeOutbox(this.#db());
   }
 
   dropSettledAdds(): SettledAdd[] {
@@ -128,7 +156,7 @@ export class OutboxWriter implements CatalogOutboxAPI {
 /**
  * The writer of the outbox attached to `connections`, if the catalog has one, having dropped the
  * notes the catalog holds now: it may have caught up while it was closed, as a snapshot swap
- * reopens it.
+ * reopens it. A catalog opened only to read, as one a newer build migrated, changes nothing.
  */
 export function openOutboxWriter(
   connections: CatalogConnections,
@@ -137,6 +165,8 @@ export function openOutboxWriter(
   const outbox: ConnectedOutbox =
     connections.kind === 'standalone' ? connections.outbox : { kind: 'none' };
   const writer = new OutboxWriter({ ...target, outbox });
-  writer.dropSettledNotes();
+  if (!(connections.kind === 'standalone' && connections.readOnly)) {
+    writer.dropSettledNotes();
+  }
   return writer;
 }

@@ -56,6 +56,11 @@ never touch. Every connection of the catalog attaches it, so one query reads the
   (see `repositories/queries/settled.ts`). Settled notes are removed as the catalog opens and after
   each catch-up; settled adds are removed when the host worker asks, as it may still need their
   files.
+- **Results:** the host worker records the primary's results of its notes in one step, in
+  order: each confirms its note, a filed add is marked filed, and a set-aside note is kept in
+  `set_aside_notes` to show the user until they dismiss it (an add set aside stops showing at
+  once). The notes up to the oldest unconfirmed one are those the outbox has results for, so the
+  next ask for results starts after it, with no number kept for it.
 - **A newer build's outbox:** as with a newer catalog, an older build never guesses. It leaves the
   file exactly as it is: no connection attaches it, so nothing shows over the catalog, and every
   outbox write is refused. The library still opens, and `outboxState` says how many notes wait in

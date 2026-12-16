@@ -1,5 +1,6 @@
 import type { HostWorkerConfig } from '#photos/host-config';
 import { startLoopbackHost } from '#photos/host-worker/__tests__/loopback-host';
+import { testHostEdits } from '#photos/host-worker/__tests__/loopback-wire';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { HostSyncClient } from '#photos/host-worker/sync-client';
@@ -110,6 +111,7 @@ describe('host-worker thumbnail streaming, fast-scroll cancel, and offline brows
       cacheDirectory: cacheDir,
       catalogFile: clientCatalogFile,
       displayName: 'Studio Host',
+      editing: { kind: 'allowed' },
       fingerprint: host.hostIdentity.fingerprint,
       hostId: 'host-thumbs',
       identityFile: path.join(dir, 'unused.json'),
@@ -137,7 +139,14 @@ describe('host-worker thumbnail streaming, fast-scroll cancel, and offline brows
       getClient: () => syncClient.getClient(),
       sendThumbnail: (update) => receivedThumbnails.push(update),
     });
-    const backend = new HostWorkerBackend({ catalogStore, syncClient, thumbnails, views });
+    const backend = new HostWorkerBackend({
+      catalogStore,
+      edits: testHostEdits({ catalogStore, views }),
+      libraryName: 'Family Photos',
+      syncClient,
+      thumbnails,
+      views,
+    });
     onTestFinished(async () => {
       thumbnails.close();
       await syncClient.close();

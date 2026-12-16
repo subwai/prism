@@ -1,12 +1,7 @@
 import { type CatalogDatabase, transaction } from '#database/catalog-database';
-import { confirmAdds, deleteAdds, type SettledAdd, settledAdds } from '#repositories/outbox/adds';
+import { deleteAdds, type SettledAdd, settledAdds } from '#repositories/outbox/adds';
 import { deleteNoteEntries } from '#repositories/outbox/note-entries';
-import {
-  confirmNotesThrough,
-  deleteNotes,
-  type HostChange,
-  settledNoteSequences,
-} from '#repositories/outbox/notes';
+import { deleteNotes, settledNoteSequences } from '#repositories/outbox/notes';
 
 // A note or an add is settled once the primary host has confirmed it and this Mac's catalog has
 // caught up with the change; see `repositories/queries/settled.ts`. Reads stop laying it over the
@@ -24,26 +19,6 @@ export function dropSettledNotes(db: CatalogDatabase): void {
       deleteNotes(db, sequences);
     }
   });
-}
-
-/**
- * Marks the notes up to `throughSequence` confirmed, their changes held by the host's catalog at
- * `change`, and removes those the catalog already holds.
- */
-export function confirmNotes(
-  db: CatalogDatabase,
-  { throughSequence, change }: { throughSequence: number; change: HostChange },
-): void {
-  transaction(db, () => confirmNotesThrough(db, throughSequence, change));
-  dropSettledNotes(db);
-}
-
-/** Marks the adds of the notes `opIds` filed by the primary host, held by its catalog at `change`. */
-export function confirmFiledAdds(
-  db: CatalogDatabase,
-  { opIds, change }: { opIds: string[]; change: HostChange },
-): void {
-  transaction(db, () => confirmAdds(db, opIds, change));
 }
 
 /**

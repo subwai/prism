@@ -120,6 +120,7 @@ export async function fetchHostStatus(deps: HostApiDeps, hostId: string): Promis
 
   await deps.store.updateHostMetadata(hostId, {
     displayName: status.name,
+    hostRole: status.role,
     lastConnectedMs: Date.now(),
     libraryId: status.libraryId,
   });

@@ -22,7 +22,8 @@ export interface ActivityParts {
 
 /** What the library is busy with, for the status bar. */
 export function activityOf({ catalog, ...parts }: ActivityParts): Activity {
-  return { ...parts, ...catalog };
+  // A folder library sends its edits straight into the files, so it has no outbox.
+  return { ...parts, ...catalog, outbox: null };
 }
 
 /**

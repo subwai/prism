@@ -1,4 +1,4 @@
-import { DEVICE_ROLES, type SavedHost } from '@prism/shared';
+import { DEVICE_ROLES, HOST_ROLES, type SavedHost } from '@prism/shared';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
@@ -14,6 +14,7 @@ import {
   nullable,
   number,
   object,
+  optional,
   picklist,
   pipe,
   safeInteger,
@@ -50,11 +51,15 @@ const HostAddressesSchema = object({
   public: NullableShortTextSchema,
 });
 
+// Hosts saved before Prism remembered the host's role have none, until it is seen again.
+const SavedHostRoleSchema = optional(nullable(picklist(HOST_ROLES)), null);
+
 const SavedHostSchema: GenericSchema<unknown, SavedHost> = object({
   addresses: HostAddressesSchema,
   displayName: ShortTextSchema,
   fingerprint: ShortTextSchema,
   hostId: ShortTextSchema,
+  hostRole: SavedHostRoleSchema,
   lastConnectedMs: nullable(NonNegativeIntSchema),
   libraryId: NullableShortTextSchema,
   libraryName: NullableShortTextSchema,

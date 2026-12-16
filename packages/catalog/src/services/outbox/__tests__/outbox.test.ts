@@ -31,12 +31,12 @@ test('notes are numbered without gaps, signed, and sent oldest first', async () 
   const first = await addNote(catalog, { file: seen('a.jpg'), kind: 'rate-file', rating: 4 });
   const second = await addNote(catalog, { file: seen('b.jpg'), kind: 'rate-file', rating: 2 });
 
-  const toSend = await catalog.call('notesToSend', 10);
+  const toSend = await catalog.call('notesToSend', { afterSequence: 0, limit: 10 });
   expect(toSend.map(({ sequence }) => sequence)).toEqual([1, 2]);
   expect(toSend.map(({ opId }) => opId)).toEqual([first.opId, second.opId]);
   const read = readSignedNote({ signedNote: toSend[1]?.signedNote, signer: SIGNED_BY });
   expect(read).toMatchObject({ kind: 'valid', note: { deviceId: 'laptop', sequence: 2 } });
-  expect(await catalog.call('notesToSend', 1)).toHaveLength(1);
+  expect(await catalog.call('notesToSend', { afterSequence: 0, limit: 1 })).toHaveLength(1);
 });
 
 test('notes, adds and the clock survive closing and opening the catalog again', async () => {
@@ -55,12 +55,12 @@ test('notes, adds and the clock survive closing and opening the catalog again', 
     },
     signer: SIGNER,
   });
-  const [, added] = await before.call('notesToSend', 10);
+  const [, added] = await before.call('notesToSend', { afterSequence: 0, limit: 10 });
   await before.close();
 
   const after = openHostCatalog(files);
   const third = await addNote(after, { file: seen('b.jpg'), kind: 'rate-file', rating: 1 });
-  const toSend = await after.call('notesToSend', 10);
+  const toSend = await after.call('notesToSend', { afterSequence: 0, limit: 10 });
   expect(toSend.map(({ sequence }) => sequence)).toEqual([1, 2, 3]);
   expect(toSend[1]?.opId).toBe(added?.opId);
   // The clock goes on from the last note's time, never back.
@@ -92,8 +92,12 @@ test('a confirmed note keeps showing until the catalog catches up, and then leav
   await addNote(catalog, { file: seen('a.jpg'), kind: 'rate-file', rating: 4 });
   const change = await nextHostChange(catalog);
 
-  await catalog.call('confirmNotes', { change, throughSequence: 1 });
-  expect(await catalog.call('notesToSend', 10)).toEqual([]);
+  const [sent] = await catalog.call('notesToSend', { afterSequence: 0, limit: 10 });
+  await catalog.call('recordNoteResults', [
+    { change, opId: sent?.opId ?? '', outcome: { kind: 'applied' }, sequence: 1 },
+  ]);
+  expect(await catalog.call('notesToSend', { afterSequence: 0, limit: 10 })).toEqual([]);
+  expect(await catalog.call('noteResultsThrough')).toBe(1);
   expect(await viewRows(catalog)).toMatchObject([{ id: 'a.jpg', rating: 4 }]);
 
   // The host's change arrives, as a catch-up writes it.
@@ -104,9 +108,13 @@ test('a confirmed note keeps showing until the catalog catches up, and then leav
 
   // Settled notes are removed as the catalog opens again.
   const reopened = openHostCatalog(files);
-  expect(await reopened.call('notesToSend', 10)).toEqual([]);
+  expect(await reopened.call('notesToSend', { afterSequence: 0, limit: 10 })).toEqual([]);
   await addNote(reopened, { file: seen('a.jpg'), kind: 'rate-file', rating: 1 });
-  expect((await reopened.call('notesToSend', 10)).map(({ sequence }) => sequence)).toEqual([2]);
+  expect(
+    (await reopened.call('notesToSend', { afterSequence: 0, limit: 10 })).map(
+      ({ sequence }) => sequence,
+    ),
+  ).toEqual([2]);
 });
 
 test('a filed add shows from the outbox until the catalog has the file, and is then dropped', async () => {
@@ -124,7 +132,9 @@ test('a filed add shows from the outbox until the catalog has the file, and is t
     signer: SIGNER,
   });
   const change = await nextHostChange(catalog);
-  await catalog.call('confirmFiledAdds', { change, opIds: [opId] });
+  await catalog.call('recordNoteResults', [
+    { change, opId, outcome: { entry: 7, kind: 'filed', path: 'new.jpg' }, sequence: 1 },
+  ]);
   expect(await catalog.call('dropSettledAdds')).toEqual([]);
   expect((await viewRows(catalog)).map(({ id }) => id)).toEqual(['new.jpg']);
 
@@ -155,7 +165,7 @@ test('a snapshot swap replaces the catalog and leaves the outbox as it was', asy
   expect(fileHash(files.outbox.file)).toBe(outboxBefore);
   const after = openHostCatalog(files);
   expect(await viewRows(after)).toMatchObject([{ id: 'a.jpg', rating: 3 }, { id: 'b.jpg' }]);
-  expect(await after.call('notesToSend', 10)).toHaveLength(1);
+  expect(await after.call('notesToSend', { afterSequence: 0, limit: 10 })).toHaveLength(1);
 });
 
 test('a catalog without an outbox refuses notes', async () => {
@@ -200,10 +210,8 @@ test('an outbox from a newer build is left as it is: the library opens without i
       signer: SIGNER,
     }),
   ).rejects.toThrow(refused);
-  await expect(after.call('notesToSend', 10)).rejects.toThrow(refused);
-  await expect(
-    after.call('confirmNotes', { change: await nextHostChange(after), throughSequence: 1 }),
-  ).rejects.toThrow(refused);
+  await expect(after.call('notesToSend', { afterSequence: 0, limit: 10 })).rejects.toThrow(refused);
+  await expect(after.call('recordNoteResults', [])).rejects.toThrow(refused);
   await after.close();
 
   expect(fileHash(files.outbox.file)).toBe(outboxBefore);
@@ -215,4 +223,76 @@ test('a catalog’s outbox state says whether it has one in use', async () => {
   const { file } = hostCatalogFiles();
   const without = openHostCatalog({ file, kind: 'standalone' });
   expect(await without.call('outboxState')).toEqual({ kind: 'none' });
+});
+
+test('results are asked for after the last one recorded, and set-aside notes are kept to show', async () => {
+  const catalog = openHostCatalog(hostCatalogFiles());
+  catalog.write({ entries: [entry('a.jpg'), entry('b.jpg')], kind: 'list' });
+  await catalog.committed();
+  expect(await catalog.call('noteResultsThrough')).toBe(0);
+  const rated = await addNote(catalog, { file: seen('a.jpg'), kind: 'rate-file', rating: 4 });
+  const renamed = await addNote(catalog, {
+    file: seen('b.jpg'),
+    kind: 'rename-file',
+    newName: 'c.jpg',
+  });
+  const added = await catalog.call('addFile', {
+    file: {
+      contentHash: 'sha256:0123456789abcdef',
+      fileName: 'new.jpg',
+      folderPath: '.',
+      kind: 'image',
+      localPath: '/tmp/new.jpg',
+      modifiedMs: 5000,
+      sizeBytes: 10,
+    },
+    signer: SIGNER,
+  });
+  expect(await catalog.call('outboxSummary')).toEqual({
+    setAsideNotes: 0,
+    waitingAddBytes: 10,
+    waitingAdds: 1,
+    waitingNotes: 3,
+  });
+  expect((await catalog.call('addsToUpload', 10)).map(({ opId }) => opId)).toEqual([added.opId]);
+
+  const change = await nextHostChange(catalog);
+  const unneeded = await catalog.call('recordNoteResults', [
+    { change, opId: rated.opId, outcome: { kind: 'applied' }, sequence: 1 },
+    {
+      change,
+      opId: renamed.opId,
+      outcome: { detail: 'It changed.', kind: 'set-aside', reason: 'changed-outside' },
+      sequence: 2,
+    },
+  ]);
+  expect(unneeded).toEqual([]);
+  expect(await catalog.call('noteResultsThrough')).toBe(2);
+  expect(await catalog.call('setAsideNotes')).toMatchObject([
+    {
+      detail: 'It changed.',
+      editKind: 'rename-file',
+      opId: renamed.opId,
+      path: 'b.jpg',
+      reason: 'changed-outside',
+    },
+  ]);
+
+  // An add set aside is never filed: it stops showing, and its waiting file is no longer needed.
+  expect(
+    await catalog.call('recordNoteResults', [
+      {
+        change,
+        opId: added.opId,
+        outcome: { detail: 'No room.', kind: 'set-aside', reason: 'cannot-apply' },
+        sequence: 3,
+      },
+    ]),
+  ).toEqual(['/tmp/new.jpg']);
+  expect(await catalog.call('addsToUpload', 10)).toEqual([]);
+  expect((await viewRows(catalog)).map(({ id }) => id)).not.toContain('new.jpg');
+  expect(await catalog.call('noteResultsThrough')).toBe(3);
+
+  await catalog.call('dismissSetAsideNotes', [renamed.opId]);
+  expect((await catalog.call('setAsideNotes')).map(({ opId }) => opId)).toEqual([added.opId]);
 });

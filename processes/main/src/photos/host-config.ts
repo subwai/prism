@@ -1,12 +1,14 @@
-import type { HostAddresses, PhotoBackend } from '@prism/shared';
+import type { AddFilesResult, HostAddresses, PhotoBackend, SavedHost } from '@prism/shared';
 import {
   CHANGE_FORMAT_VERSION,
   type ClientCapabilities,
   HOST_API_VERSION,
+  READABLE_NOTE_FORMATS,
   SNAPSHOT_FORMAT_VERSION,
 } from '@prism/sync';
 import { isIPv6 } from 'node:net';
 import {
+  literal,
   maxLength,
   maxValue,
   minValue,
@@ -18,6 +20,7 @@ import {
   safeInteger,
   safeParse,
   string,
+  variant,
 } from 'valibot';
 
 const MAX_SHORT_TEXT = 512;
@@ -34,6 +37,31 @@ const HostAddressesSchema = object({
   public: NullableShortTextSchema,
 });
 
+/**
+ * Whether edits made in a host library go to the host as notes, or why the library is read-only:
+ * only an owner's or a member's device edits, and only the library's primary host takes edits.
+ */
+export type HostEditing = { kind: 'allowed' } | { kind: 'read-only'; reason: string };
+
+/** Whether this computer may edit the library of `host`, as it last saw the host. */
+export function hostEditingOf(host: Pick<SavedHost, 'hostRole' | 'role'>): HostEditing {
+  if (host.role === 'viewer') {
+    return {
+      kind: 'read-only',
+      reason:
+        'This Mac can only view this library. An owner can make it a member in Library Hosts.',
+    };
+  }
+  if (host.hostRole !== 'primary') {
+    return {
+      kind: 'read-only',
+      reason:
+        'This host shares the library for viewing. Only the library’s primary host takes edits.',
+    };
+  }
+  return { kind: 'allowed' };
+}
+
 /** Configuration sent from main to `host-worker` when opening a paired Prism Host library. */
 export interface HostWorkerConfig {
   /** Remembered local, custom, and public addresses for this host. */
@@ -44,6 +72,8 @@ export interface HostWorkerConfig {
   catalogFile: string;
   /** Human-readable name of the host. */
   displayName: string;
+  /** Whether edits go to the host, as main worked it out from the saved host. */
+  editing: HostEditing;
   /** Pinned SHA-256 SPKI fingerprint (`sha256:<hex>`) verified on every TLS handshake. */
   fingerprint: string;
   /** Stable identifier of the paired host. */
@@ -60,11 +90,17 @@ export interface HostWorkerConfig {
   prismVersion: string;
 }
 
+const HostEditingSchema = variant('kind', [
+  object({ kind: literal('allowed') }),
+  object({ kind: literal('read-only'), reason: ShortTextSchema }),
+]);
+
 const HostWorkerConfigSchema = object({
   addresses: HostAddressesSchema,
   cacheDirectory: PathTextSchema,
   catalogFile: PathTextSchema,
   displayName: ShortTextSchema,
+  editing: HostEditingSchema,
   fingerprint: ShortTextSchema,
   hostId: ShortTextSchema,
   identityFile: PathTextSchema,
@@ -75,12 +111,18 @@ const HostWorkerConfigSchema = object({
 });
 
 /**
- * Full RPC surface implemented by `host-worker`: the standard `PhotoBackend` plus numeric entry ID
- * resolution for main's `media://original/` and `media://preview/` streams.
+ * Full RPC surface implemented by `host-worker`: the standard `PhotoBackend`, numeric entry ID
+ * resolution for main's `media://original/` and `media://preview/` streams, and adding files the
+ * person picked in main's open dialog.
  */
 export type HostPhotoBackend = PhotoBackend & {
   /** Resolves a library-relative entry ID to the host's numeric entry ID, or `null` if absent. */
   resolveEntryNumber: (entryId: string) => Promise<number | null>;
+  /**
+   * Adds the photos and videos at `sourcePaths` on this computer into the folder `folderId`, to
+   * upload to the primary host; says how many went in and which files it left out.
+   */
+  addFiles: (folderId: string, sourcePaths: string[]) => Promise<AddFilesResult>;
 };
 
 /** Validates and returns a `HostWorkerConfig` sent over the parent IPC port. */
@@ -156,12 +198,12 @@ export function hostCandidateOrigins(addresses: HostAddresses, port: number): st
   return origins;
 }
 
-/** Capabilities advertised by this desktop build during Phase 1 host compatibility checks. */
+/** Capabilities advertised by this desktop build during host compatibility checks. */
 export function buildClientCapabilities(prismVersion: string): ClientCapabilities {
   return {
     apiVersions: [HOST_API_VERSION],
     changeFormats: [CHANGE_FORMAT_VERSION],
-    noteFormats: [],
+    noteFormats: [...READABLE_NOTE_FORMATS],
     prismVersion,
     snapshotFormats: [SNAPSHOT_FORMAT_VERSION],
   };

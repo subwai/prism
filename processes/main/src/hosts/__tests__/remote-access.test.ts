@@ -40,6 +40,7 @@ function makeSavedHost(overrides: Partial<SavedHost> = {}): SavedHost {
     displayName: 'Home NAS',
     fingerprint: 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
     hostId: 'host-1',
+    hostRole: null,
     lastConnectedMs: null,
     libraryId: null,
     libraryName: null,

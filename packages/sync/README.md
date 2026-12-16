@@ -16,6 +16,7 @@ Prism Host and the desktop app's main process and host worker.
 | `clock/`     | The hybrid logical clock that orders edits from different devices.                   |
 | `notes/`     | The versioned, signed edit-note format: schemas, signing, reading and plan hashes.   |
 | `merge/`     | The fixed merge rules: which edit wins, free names, Trash plans, note-to-file match. |
+| `client/`    | A device's side of sending notes and uploads to the primary, over a transport.       |
 
 ## Concepts
 
@@ -60,7 +61,9 @@ Prism Host and the desktop app's main process and host worker.
   last one it has: each names what became of the note (applied, superseded by a later edit, filed,
   or set aside with a reason) and the host catalog's change point that holds it, and the answer
   says why the device's next note waits, if it does. Asking also tells the host it may forget the
-  results before. The wire format is in `protocol/notes.ts`.
+  results before. The wire format is in `protocol/notes.ts`; `client/` holds the device's steps,
+  which take the device's outbox as an interface, so the host's tests run them against a real
+  primary and a real outbox.
 - **HTTP/2 multiplexing and range requests:** _HTTP/2_ carries many thumbnail and API requests at
   once over one encrypted connection. _Range requests_ fetch a specific byte slice of a file so
   videos can scrub and large snapshot downloads can resume.

@@ -16,6 +16,7 @@ import {
   type HostEvent,
   HostEventSchema,
   Http2SyncClient,
+  NOTE_FORMAT_VERSION,
   PRISM_HEADERS,
   type SyncTransportClient,
   SyncTransportError,
@@ -183,6 +184,16 @@ export async function verifyHostCapabilities(params: {
   return capabilities;
 }
 
+/**
+ * Whether a host that said it supports `capabilities` takes this Mac's notes: it is the library's
+ * primary and reads the note format this build writes.
+ */
+export function hostTakesNotes(capabilities: HostCapabilities | null): boolean {
+  return (
+    capabilities?.hostRole === 'primary' && capabilities.noteFormats.includes(NOTE_FORMAT_VERSION)
+  );
+}
+
 /** Combines remote host activity with local view/tree rebuild activity for the status bar. */
 export function mapHostActivity(
   hostActivity: HostActivity | null,
@@ -203,6 +214,7 @@ export function mapHostActivity(
     jobs: hostActivity.jobs,
     lastCheck: hostActivity.lastCheck,
     offline: offline || hostActivity.offline,
+    outbox: null,
     rebuildingTree: localActivity.rebuildingTree,
     rebuildingViews: localActivity.rebuildingViews,
     unsavedEntries: 0,

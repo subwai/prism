@@ -137,5 +137,30 @@ export const adds = sqliteTable(
     index('adds_confirmed')
       .on(table.add)
       .where(sql`${table.confirmedChangeNumber} IS NOT NULL`),
+    // The adds still to upload and file, in the order they were added.
+    index('adds_unconfirmed')
+      .on(table.add)
+      .where(sql`${table.confirmedChangeNumber} IS NULL`),
   ],
 );
+
+/**
+ * This Mac's notes that the primary host set aside rather than applied, such as a rating of a
+ * photo something outside Prism changed since. They are kept to show the user until they dismiss
+ * them; the notes themselves leave `notes` as any other note the host has answered.
+ */
+export const setAsideNotes = sqliteTable('set_aside_notes', {
+  opId: text('op_id').primaryKey(),
+  /** The note's sequence number, which orders the list. */
+  sequence: integer('sequence').notNull(),
+  /** What the note did, as its edit's `kind`, such as `rate-file` or `trash`. */
+  editKind: text('edit_kind').notNull(),
+  /** The file or folder it edits, or for an add the folder and name it was to have. */
+  path: text('path').notNull(),
+  /** Why, as one of `@prism/sync`'s `SET_ASIDE_REASONS`. */
+  reason: text('reason').notNull(),
+  /** Why, in the host's words. */
+  detail: text('detail').notNull(),
+  /** When this Mac heard it was set aside. */
+  setAsideMs: integer('set_aside_ms').notNull(),
+});

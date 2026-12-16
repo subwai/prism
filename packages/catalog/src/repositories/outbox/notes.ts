@@ -35,8 +35,14 @@ export function insertNote(db: CatalogDatabase, { opId, sequence, signedNote }: 
     .run();
 }
 
-/** Up to `limit` notes the primary has not confirmed, oldest first, as they must be sent. */
-export function unconfirmedNotes(db: CatalogDatabase, limit: number): OutboxNote[] {
+/**
+ * Up to `limit` notes the primary has not confirmed, numbered after `afterSequence`, oldest
+ * first, as they must be sent.
+ */
+export function unconfirmedNotes(
+  db: CatalogDatabase,
+  { afterSequence, limit }: { afterSequence: number; limit: number },
+): OutboxNote[] {
   const rows = db.all<{
     sequence: number;
     opId: string;
@@ -47,7 +53,7 @@ export function unconfirmedNotes(db: CatalogDatabase, limit: number): OutboxNote
     SELECT ${notes.sequence} AS sequence, ${notes.opId} AS opId, ${notes.noteJson} AS noteJson,
       ${notes.signature} AS signature, ${notes.signerKey} AS signerKey
     FROM ${notes} INDEXED BY notes_unconfirmed
-    WHERE ${notes.confirmedChangeNumber} IS NULL
+    WHERE ${notes.confirmedChangeNumber} IS NULL AND ${notes.sequence} > ${afterSequence}
     ORDER BY ${notes.sequence} LIMIT ${limit}`);
   return rows.map(({ noteJson, opId, sequence, signature, signerKey }) => ({
     opId,
@@ -83,4 +89,27 @@ export function settledNoteSequences(db: CatalogDatabase): number[] {
 /** Removes the notes numbered `sequences`. */
 export function deleteNotes(db: CatalogDatabase, sequences: number[]): void {
   db.delete(notes).where(isIn(notes.sequence, sequences)).run();
+}
+
+/** The sequence number of the oldest note the primary has not confirmed, or `null` if none. */
+export function firstUnconfirmedSequence(db: CatalogDatabase): number | null {
+  const row = db.get<{ sequence: number | null }>(sql`
+    SELECT min(${notes.sequence}) AS sequence FROM ${notes} INDEXED BY notes_unconfirmed
+    WHERE ${notes.confirmedChangeNumber} IS NULL`);
+  return row?.sequence ?? null;
+}
+
+/** How many notes the primary has not confirmed. */
+export function countUnconfirmedNotes(db: CatalogDatabase): number {
+  const row = db.get<{ count: number }>(sql`
+    SELECT count(*) AS count FROM ${notes} INDEXED BY notes_unconfirmed
+    WHERE ${notes.confirmedChangeNumber} IS NULL`);
+  return row?.count ?? 0;
+}
+
+/** The JSON text of the note numbered `sequence`, or `null` if the outbox has no such note. */
+export function noteJsonOf(db: CatalogDatabase, sequence: number): string | null {
+  const row = db.get<{ noteJson: string }>(sql`
+    SELECT ${notes.noteJson} AS noteJson FROM ${notes} WHERE ${notes.sequence} = ${sequence}`);
+  return row?.noteJson ?? null;
 }

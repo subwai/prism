@@ -27,7 +27,7 @@ vi.mock(import('#data/hosts/host-media-urls'), async (importOriginal) => {
 const HOST_ROOT: Partial<PhotoRoot> = {
   location: 'network',
   name: 'Home NAS',
-  readOnly: true,
+  readOnlyReason: 'This host shares the library for viewing.',
   session: 'host-sess-1',
   source: { hostId: 'host-1', kind: 'host', libraryId: 'lib-1' },
 };

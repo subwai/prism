@@ -1,7 +1,12 @@
 import { type HostWorkerConfig, parseHostWorkerConfig } from '#photos/host-config';
+import { addedFilesFolderBeside } from '#photos/host-worker/added-files';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import { HostEdits } from '#photos/host-worker/host-edits';
+import { readNoteSigner } from '#photos/host-worker/note-signer';
+import { OutboxSync } from '#photos/host-worker/outbox-sync';
 import { type CatalogSyncUpdate, HostSyncClient } from '#photos/host-worker/sync-client';
+import { hostTakesNotes } from '#photos/host-worker/sync-connection';
 import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
 import type { HostMainMessage, WorkerMessage } from '#photos/messages';
@@ -10,6 +15,7 @@ import { answerWindowCall } from '#photos/worker/messages/window-calls';
 import { Catalog } from '@prism/catalog';
 import { thumbnailCache } from '@prism/media';
 import { debug, serve, type WorkerEvent, type WorkerRequest } from '@prism/shared';
+import type { HostCapabilities } from '@prism/sync';
 import type { MessagePortMain } from 'electron';
 import path from 'node:path';
 
@@ -43,6 +49,10 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
 
   const views = new HostViews(catalogStore);
   const windows = new Set<MessagePortMain>();
+  // Made once the sync client it sends through is; a catalog update can only come after that.
+  let outboxSync: OutboxSync | null = null;
+  // What the host said it supports when last reached; the outbox sync sends notes only to a primary.
+  let hostCapabilities: HostCapabilities | null = null;
 
   function broadcast(event: WorkerEvent): void {
     for (const view of event.kind === 'update' ? event.update.views : []) {
@@ -60,6 +70,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
 
   async function handleCatalogUpdated(update: CatalogSyncUpdate): Promise<void> {
     const refreshedViews = await views.reloadAfterCatalogSwap();
+    await outboxSync?.catalogUpdated();
     switch (update.kind) {
       case 'snapshot': {
         broadcast({
@@ -104,6 +115,15 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     },
   });
 
+  const addedFilesFolder = addedFilesFolderBeside(config.catalogFile);
+  const outbox = new OutboxSync({
+    addedFilesFolder,
+    catalogStore,
+    getClient: () => syncClient.getClient(),
+    hostTakesNotes: () => hostTakesNotes(hostCapabilities),
+  });
+  outboxSync = outbox;
+
   const cache = thumbnailCache(config.cacheDirectory);
   const thumbnails = new HostThumbnailStreamer({
     cache,
@@ -112,10 +132,17 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     sendThumbnail: (thumbnail) => broadcast({ kind: 'thumbnail', thumbnail }),
   });
 
-  syncClient.onOnline(() => thumbnails.onHostOnline());
+  syncClient.onOnline((capabilities) => {
+    hostCapabilities = capabilities;
+    thumbnails.onHostOnline();
+    outbox.connected();
+    // Main remembers the host's role, so the library opens with the right edit rights next time.
+    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
+    port.postMessage({ hostRole: capabilities.hostRole, kind: 'hostRole' } satisfies WorkerMessage);
+  });
 
   const activity = activityReports(
-    () => syncClient.activity(),
+    () => ({ ...syncClient.activity(), outbox: outbox.activity() }),
     (now) => {
       logActivity('%o', now);
       broadcast({ activity: now, kind: 'activity' });
@@ -123,9 +150,21 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   );
   syncClient.onActivityChange(activity.changed);
   catalogStore.onActivity(activity.changed);
+  outbox.onChange(activity.changed);
 
+  const edits = new HostEdits({
+    addedFilesFolder,
+    catalogStore,
+    editing: config.editing,
+    onNoteAdded: () => outbox.wake(),
+    readSigner: () => readNoteSigner(config.identityFile),
+    views,
+  });
+  const libraryName = config.libraryName || config.displayName;
   const backend = new HostWorkerBackend({
     catalogStore,
+    edits,
+    libraryName,
     syncClient,
     thumbnails,
     views,
@@ -154,8 +193,8 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     folder: {
       id: '.',
       location: 'network',
-      name: config.libraryName || config.displayName,
-      readOnly: true,
+      name: libraryName,
+      ...(config.editing.kind === 'read-only' ? { readOnlyReason: config.editing.reason } : {}),
       source: { hostId: config.hostId, kind: 'host', libraryId: config.libraryId },
       ...(updateRequired === undefined ? {} : { updateRequired }),
     },
@@ -163,6 +202,8 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   } satisfies WorkerMessage);
 
   syncClient.start();
+  // Counts what waits, and sends it once the host is reached.
+  outbox.wake();
 
   return {
     activity,

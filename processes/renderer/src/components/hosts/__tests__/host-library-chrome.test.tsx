@@ -10,7 +10,7 @@ import { describe, expect, test } from 'vitest';
 const HOST_ROOT: Partial<PhotoRoot> = {
   location: 'network',
   name: 'Family Archive',
-  readOnly: true,
+  readOnlyReason: 'This host shares the library for viewing.',
   source: { hostId: 'host-1', kind: 'host', libraryId: 'lib-1' },
 };
 
@@ -34,7 +34,7 @@ describe('host library chrome, read-only UX, and host activity', () => {
             id: '.',
             location: 'network',
             name: 'Family Archive',
-            readOnly: true,
+            readOnlyReason: 'This host shares the library for viewing.',
             session: 'test',
             source: { hostId: 'host-1', kind: 'host', libraryId: 'lib-1' },
             updateRequired: updateMessage,
@@ -77,7 +77,7 @@ describe('host library chrome, read-only UX, and host activity', () => {
 
     // Library hosts button is accessible from the sidebar chrome.
     await expect.element(screen.getByRole('button', { name: 'Library hosts' })).toBeVisible();
-    expect(library.root.readOnly).toBe(true);
+    expect(library.root.readOnlyReason).toBe('This host shares the library for viewing.');
   });
 
   test('shows host background activity and Host offline status in the activity panel', async () => {

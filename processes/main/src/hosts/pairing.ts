@@ -188,6 +188,7 @@ export async function pairWithHost(
       displayName: finishResponse.hostName,
       fingerprint: observedHostFingerprint,
       hostId: finishResponse.hostId,
+      hostRole: finishResponse.capabilities.hostRole,
       lastConnectedMs: nowMs,
       libraryId: finishResponse.capabilities.libraryId,
       libraryName: existing?.libraryName ?? null,
