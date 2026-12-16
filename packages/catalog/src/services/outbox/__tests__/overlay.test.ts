@@ -1,4 +1,4 @@
-import { entry, spec } from '#__tests__/fixtures';
+import { changedAt, entry, spec } from '#__tests__/fixtures';
 import {
   addedFile,
   addNote,
@@ -193,6 +193,28 @@ test('a pending add shows where it will go, sorted, searched, and on its own', a
     kind: 'image',
     metadata: { modifiedMs: 1500, size: 10 },
   });
+});
+
+test('a pending add stops showing once the catalog lists its file, before the host confirms it', async () => {
+  const catalog = await library();
+  await catalog.call('addFile', { file: addedFile('Trips', 'new.jpg'), signer: SIGNER });
+  // A file of the same name but another size was there already: the host files the add beside it.
+  await catalog.call('addFile', { file: addedFile('.', 'apple.jpg'), signer: SIGNER });
+  const shown = () => viewIds(catalog, { recursive: true, show: 'media' });
+  expect((await shown()).filter((id) => id === 'Trips/new.jpg')).toHaveLength(1);
+
+  // Catch-up brings the host's row for the filed file before the host's answer to the add.
+  catalog.write({
+    entries: [entry('Trips/new.jpg', { metadata: changedAt(5000, 10) })],
+    kind: 'list',
+  });
+  await catalog.committed();
+
+  expect((await shown()).filter((id) => id === 'Trips/new.jpg')).toHaveLength(1);
+  expect(await catalog.call('entryAt', 'Trips/new.jpg')).toMatchObject({
+    metadata: { modifiedMs: 5000, size: 10 },
+  });
+  expect((await shown()).filter((id) => id === 'apple.jpg')).toHaveLength(2);
 });
 
 test('a note gives an open view a new version, which the window reads again', async () => {

@@ -55,7 +55,10 @@ never touch. Every connection of the catalog attaches it, so one query reads the
   epoch and change number of its catalog that hold it, and this catalog has caught up to that point
   (see `repositories/queries/settled.ts`). Settled notes are removed as the catalog opens and after
   each catch-up; settled adds are removed when the host worker asks, as it may still need their
-  files.
+  files. An add also stops showing as soon as the catalog lists a file with its folder, name and
+  size, as catch-up can bring the host's row before the host's answer; otherwise the add and its
+  file would show as two tiles for a moment. A file of that name but another size was there
+  before, and the add keeps showing beside it.
 - **Results:** the host worker records the primary's results of its notes in one step, in
   order: each confirms its note, a filed add is marked filed, and a set-aside note is kept in
   `set_aside_notes` to show the user until they dismiss it (an add set aside stops showing at
