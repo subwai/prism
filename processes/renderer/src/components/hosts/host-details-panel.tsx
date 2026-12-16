@@ -1,5 +1,6 @@
 import { ForgetHostSection, HostAddressesForm } from '#components/hosts/host-addresses-form';
 import { HostDevicesSection } from '#components/hosts/host-devices-section';
+import { OwnerEditsSection } from '#components/hosts/owner-edits-section';
 import { PairingWindowCard } from '#components/hosts/pairing-window-card';
 import {
   DEVICE_ROLE_LABELS,
@@ -9,7 +10,9 @@ import {
   HOST_ROLE_LABELS,
 } from '#data/hosts/host-formatting';
 import {
+  type EditsForOwnerResult,
   type HostStatusResult,
+  loadEditsForOwner,
   loadHostStatus,
   loadPairedDevices,
   type PairedDevicesResult,
@@ -91,6 +94,7 @@ function HostStatusDetails({
   host,
   statusPromise,
   devicesPromise,
+  ownerEditsPromise,
   localDevicePromise,
   onPickFolder,
   onRefresh,
@@ -100,6 +104,7 @@ function HostStatusDetails({
   host: SavedHost;
   statusPromise: Promise<HostStatusResult>;
   devicesPromise: Promise<PairedDevicesResult>;
+  ownerEditsPromise: Promise<EditsForOwnerResult>;
   localDevicePromise: Promise<LocalDeviceInfo | null>;
   onPickFolder: () => void;
   onRefresh: () => void;
@@ -178,6 +183,17 @@ function HostStatusDetails({
         />
       )}
 
+      {isOwner && onlineStatus?.role === 'primary' && (
+        <Suspense fallback={<LoadingState label="Loading what waits for an owner…" />}>
+          <OwnerEditsSection
+            hostId={host.hostId}
+            waitingPromise={ownerEditsPromise}
+            devicesPromise={devicesPromise}
+            onReload={onRefresh}
+          />
+        </Suspense>
+      )}
+
       {onlineStatus && (
         <Suspense fallback={<LoadingState label="Loading paired devices…" />}>
           <HostDevicesSection
@@ -191,6 +207,23 @@ function HostStatusDetails({
       )}
     </div>
   );
+}
+
+/**
+ * Starts loading what the panel shows of `host`: its status and devices, and for an owner what
+ * waits on it for an owner. Each request turns its failure into data, for Suspense to show.
+ */
+function loadHostDetails(host: SavedHost) {
+  const nothingWaits: EditsForOwnerResult = {
+    kind: 'loaded',
+    waiting: { edits: [], failedDevices: [], writing: { kind: 'writing' } },
+  };
+  return {
+    devices: loadPairedDevices(host.hostId),
+    ownerEdits:
+      host.role === 'owner' ? loadEditsForOwner(host.hostId) : Promise.resolve(nothingWaits),
+    status: loadHostStatus(host.hostId),
+  };
 }
 
 /** Detail pane for the selected Prism Host inside `LibraryHostsDialog`. */
@@ -209,16 +242,10 @@ export function HostDetailsPanel({
   onOpenLibrary: (hostId: string, libraryId: string) => void;
   openingLibrary: boolean;
 }) {
-  const [requests, setRequests] = useState(() => ({
-    devices: loadPairedDevices(host.hostId),
-    status: loadHostStatus(host.hostId),
-  }));
+  const [requests, setRequests] = useState(() => loadHostDetails(host));
 
   function refresh() {
-    setRequests({
-      devices: loadPairedDevices(host.hostId),
-      status: loadHostStatus(host.hostId),
-    });
+    setRequests(loadHostDetails(host));
   }
 
   return (
@@ -233,6 +260,7 @@ export function HostDetailsPanel({
           host={host}
           statusPromise={requests.status}
           devicesPromise={requests.devices}
+          ownerEditsPromise={requests.ownerEdits}
           localDevicePromise={localDevicePromise}
           onPickFolder={onPickFolder}
           onRefresh={refresh}

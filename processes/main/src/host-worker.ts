@@ -156,7 +156,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     addedFilesFolder,
     catalogStore,
     editing: config.editing,
-    onNoteAdded: () => outbox.wake(),
+    onOutboxChanged: () => outbox.wake(),
     readSigner: () => readNoteSigner(config.identityFile),
     views,
   });

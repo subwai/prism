@@ -1,4 +1,5 @@
 import { closeHosts, getHostLaunchInfo, hostsWritten, rememberHostRole } from '#hosts';
+import { addPhotosFromDialog } from '#photos/main/add-photos';
 import { popUpEntryMenu } from '#photos/main/entry-menu';
 import { originalURL, registerMediaProtocol } from '#photos/main/media-protocol/media-protocol';
 import { currentFolder, rememberCurrentFolder } from '#photos/main/remembered/current-folder';
@@ -142,6 +143,11 @@ export function registerPhotosAPI(): void {
         choosing.delete(owner);
       }
     }
+  });
+  ipcMain.handle(PHOTO_CHANNELS.addPhotos, (event, folderId: unknown) => {
+    const owner = ownerOf(event);
+    requireString(folderId);
+    return addPhotosFromDialog(event, { folderId, owner });
   });
   ipcMain.handle(
     PHOTO_CHANNELS.openHostLibrary,

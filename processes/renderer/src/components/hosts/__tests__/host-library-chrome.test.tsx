@@ -74,6 +74,8 @@ describe('host library chrome, read-only UX, and host activity', () => {
     await expect.element(ratingGroup).toBeVisible();
     await expect.element(ratingGroup.getByRole('button', { name: '1 star' })).toBeDisabled();
     expect(api.rateEntry).not.toHaveBeenCalled();
+    // Nothing can be added to a library this Mac can't edit.
+    expect(screen.getByRole('button', { name: 'Add Photos…' }).query()).toBeNull();
 
     // Library hosts button is accessible from the sidebar chrome.
     await expect.element(screen.getByRole('button', { name: 'Library hosts' })).toBeVisible();

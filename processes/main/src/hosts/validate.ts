@@ -1,5 +1,6 @@
 import { normalizeNetworkAddress } from '#hosts/validate-address';
 import {
+  type DecideEditInput,
   DEVICE_ROLES,
   type OpenPairingWindowInput,
   type PairHostInput,
@@ -23,6 +24,7 @@ import {
   optional,
   picklist,
   pipe,
+  regex,
   safeInteger,
   safeParse,
   string,
@@ -153,6 +155,15 @@ const UpdatePairedDeviceRoleInputSchema: GenericSchema<unknown, UpdatePairedDevi
     'Invalid device role request.',
   );
 
+const DecideEditInputSchema: GenericSchema<unknown, DecideEditInput> = object(
+  {
+    decision: picklist(['apply', 'set-aside']),
+    hostId: HostIdSchema,
+    opId: pipe(string(), regex(/^[0-9a-f]{32}$/u)),
+  },
+  'Invalid decision on a waiting edit.',
+);
+
 const RevokePairedDeviceInputSchema: GenericSchema<unknown, RevokePairedDeviceInput> = object(
   {
     deviceId: DeviceIdSchema,
@@ -211,6 +222,10 @@ export function parseRenamePairedDeviceInput(value: unknown): RenamePairedDevice
 
 export function parseUpdatePairedDeviceRoleInput(value: unknown): UpdatePairedDeviceRoleInput {
   return parseOrThrow(UpdatePairedDeviceRoleInputSchema, value);
+}
+
+export function parseDecideEditInput(value: unknown): DecideEditInput {
+  return parseOrThrow(DecideEditInputSchema, value);
 }
 
 export function parseRevokePairedDeviceInput(value: unknown): RevokePairedDeviceInput {

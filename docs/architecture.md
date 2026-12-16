@@ -2016,6 +2016,14 @@ edits set aside, and why the next edit waits (the host offline, applying, an upl
 clock too far ahead, the library offline, writing paused, or a refusal). It is counted from the
 outbox, a handful of rows, never per entry of the library.
 
+**In the window.** The toolbar of an editable host library has an Add Photos button, which asks
+main to show its open dialog and hand the picked files to the worker; files that aren't photos or
+videos are left out and named. The activity panel offers the set-aside edits, read from the
+outbox through the worker, to read and dismiss. An owner's Library Hosts panel for a primary lists
+what waits there for an owner, from every device: runs of more than 500 items to apply or set
+aside, edits held for a clock too far ahead to set aside, devices whose edits failed, and a pause
+in writing to turn off. Those go over main's connection to the host, as other owner actions do.
+
 ## Moving to the Trash
 
 What a search or filter finds in a folder can be moved to the Trash at once, as deep as the

@@ -1,4 +1,5 @@
 import { rateEntry, ratingOf } from '#data/edits/ratings';
+import { addPhotos } from '#data/outbox/add-photos';
 import type { LibrarySession } from '#data/session/library-session';
 import { prismTrashAction, refreshPrismTrash } from '#data/trash/prism-trash';
 import { trashRunsOf } from '#data/trash/runs';
@@ -6,6 +7,7 @@ import type { TrashChoices, TrashDestination } from '@prism/shared';
 
 /** The intents of the library's action that need only the session, which shows what they do. */
 const INTENTS = new Set([
+  'add-photos',
   'delete-trash-batch',
   'empty-prism-trash',
   'put-back-trash-batch',
@@ -20,12 +22,17 @@ export function isSessionIntent(intent: unknown) {
 }
 
 /**
- * Carries out a form of the library's action that needs only `library`: rating an entry,
+ * Carries out a form of the library's action that needs only `library`: adding photos to a
+ * library on a host, rating an entry,
  * moving a view's plan to the Trash and undoing it, or putting back, deleting or emptying what
  * is in Prism's Trash. `null` for any other.
  */
 export async function sessionAction(library: LibrarySession, form: FormData) {
   switch (form.get('intent')) {
+    case 'add-photos': {
+      // The worker's outbox write makes views read again, so the photos show where they go.
+      return addPhotos(String(form.get('folderId')));
+    }
     case 'rate': {
       // The session shows the rating wherever the entry is on screen.
       return rateEntry(library, String(form.get('entryId')), ratingOf(form.get('rating')));

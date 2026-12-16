@@ -165,7 +165,7 @@ export function testHostEdits(options: {
     addedFilesFolder: options.addedFilesFolder ?? path.join(tmpdir(), 'prism-unused-added'),
     catalogStore: options.catalogStore,
     editing: options.editing ?? { kind: 'read-only', reason: 'This host is read-only.' },
-    onNoteAdded: () => null,
+    onOutboxChanged: () => null,
     readSigner: () => Promise.reject(new Error('This test signs no notes.')),
     views: options.views,
   });

@@ -63,7 +63,7 @@ async function hostLibrary() {
     addedFilesFolder,
     catalogStore,
     editing: { kind: 'allowed' },
-    onNoteAdded: () => {
+    onOutboxChanged: () => {
       notesAdded += 1;
     },
     readSigner: () => Promise.resolve(SIGNER),

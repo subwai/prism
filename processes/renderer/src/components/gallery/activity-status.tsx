@@ -1,3 +1,4 @@
+import { SetAsideEditsDialog } from '#components/outbox/set-aside-edits-dialog';
 import { activityDetails, IDLE_ROWS } from '#data/activity/activity-rows';
 import { useActivity, useMinuteClock } from '#data/activity/activity-store';
 import { pauseBackgroundWork, useBackgroundWorkPaused } from '#data/activity/background-work-store';
@@ -5,7 +6,7 @@ import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useLibrary } from '#hooks/use-library';
 import { Button, StatusIndicator } from '@prism/design-system';
 import { Pause, Play } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
 /**
  * What the indicator's popover is titled; `checked` is whether the last look at every folder looked
@@ -77,17 +78,29 @@ export function ActivityStatus({ busy, children }: { busy: boolean; children: Re
   const offline = reported?.activity.offline ?? false;
   const checked = reported?.activity.lastCheck?.complete ?? false;
   const working = items.some((item) => item.active);
+  const hasSetAsideEdits = (reported?.activity.outbox?.setAsideEdits ?? 0) > 0;
+  const [reviewing, setReviewing] = useState(false);
   return (
-    <StatusIndicator
-      busy={busy || (working && !offline)}
-      paused={paused}
-      details={{
-        action: <PauseButton paused={paused} />,
-        items,
-        title: titleOf({ checked, isHost, offline, paused, working }),
-      }}
-    >
-      {children}
-    </StatusIndicator>
+    <>
+      <StatusIndicator
+        busy={busy || (working && !offline)}
+        paused={paused}
+        details={{
+          action: (
+            <span className="flex gap-2">
+              {hasSetAsideEdits && (
+                <Button onClick={() => setReviewing(true)}>Review Set-Aside Edits</Button>
+              )}
+              <PauseButton paused={paused} />
+            </span>
+          ),
+          items,
+          title: titleOf({ checked, isHost, offline, paused, working }),
+        }}
+      >
+        {children}
+      </StatusIndicator>
+      {reviewing && <SetAsideEditsDialog onClose={() => setReviewing(false)} />}
+    </>
   );
 }

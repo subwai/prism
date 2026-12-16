@@ -1,4 +1,4 @@
-import { MAX_ID_LENGTH } from '@prism/library';
+import { MAX_ID_LENGTH, requireEntryId } from '@prism/library';
 import {
   FILTER_FIELDS,
   type FilterField,
@@ -9,6 +9,7 @@ import {
   type OpenedFolders,
   type ScreenContents,
   SORT_ORDERS,
+  type ThumbnailStillImage,
   type TrashChoices,
   VIEW_DEPTHS,
   VIEW_ENTRY_KINDS,
@@ -32,6 +33,7 @@ import {
   picklist,
   pipe,
   record,
+  regex,
   safeInteger,
   safeParse,
   strictObject,
@@ -164,6 +166,15 @@ const FILE_PATHS = pipe(
   maxLength(MAX_ADDED_FILES, `Add at most ${MAX_ADDED_FILES} files at once.`),
 );
 
+/** A note's op ID: 32 hex digits. */
+const OP_ID = pipe(string(), regex(/^[0-9a-f]{32}$/u, 'Expected an op ID.'));
+
+/** Notes the window names by their op IDs. */
+const OP_IDS = pipe(
+  array(OP_ID),
+  maxLength(MAX_ADDED_FILES, `Name at most ${MAX_ADDED_FILES} notes at once.`),
+);
+
 /** A version, or a place in a view's rows. */
 const COUNT = pipe(number(INVALID_VIEW), safeInteger(INVALID_VIEW), minValue(0, INVALID_VIEW));
 
@@ -241,6 +252,28 @@ export function requireFolderIds(value: unknown): asserts value is string[] {
 /** Checks the files on this computer picked to add to a library. */
 export function requireFilePaths(value: unknown): asserts value is string[] {
   check(FILE_PATHS, value);
+}
+
+// The largest still image of a video the window may send.
+const MAX_STILL_IMAGE_BYTES = 32 * 1024 * 1024;
+
+/** Checks a still image of a video that the window took, for the worker to make a thumbnail of. */
+export function requireStillImage(value: unknown): asserts value is ThumbnailStillImage {
+  const still = value as Partial<ThumbnailStillImage> | null;
+  if (
+    !still ||
+    typeof still !== 'object' ||
+    !(still.image instanceof Uint8Array) ||
+    still.image.byteLength > MAX_STILL_IMAGE_BYTES
+  ) {
+    throw new Error('Invalid video still image.');
+  }
+  requireEntryId(still.entryId);
+}
+
+/** Checks the notes the window names by their op IDs. */
+export function requireOpIds(value: unknown): asserts value is string[] {
+  check(OP_IDS, value);
 }
 
 /** Whether `value`, say as a file kept it, is the folders the tree opened or closed by hand. */

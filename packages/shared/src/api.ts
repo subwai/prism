@@ -1,4 +1,5 @@
 import type { HostsAPI } from '#hosts';
+import type { OutboxAPI } from '#outbox';
 import type { PhotosAPI } from '#photos';
 import type { TrashAPI } from '#trash';
 import type { Command } from '@prism/keybindings';
@@ -78,6 +79,8 @@ export interface AppAPI {
   photos: PhotosAPI;
   /** Moving a view's matches to the Trash, through the open library's worker, as with `photos`. */
   trash: TrashAPI;
+  /** What waits to reach the primary host from a library on a host, as with `photos`. */
+  outbox: OutboxAPI;
 }
 
 /**
@@ -85,7 +88,10 @@ export interface AppAPI {
  * main process answers. The page calls the library's worker itself, so the worker's answers reach
  * it without a copy through the preload.
  */
-export type MainProcessAPI = Omit<AppAPI, 'photos' | 'trash'> & { photos: PhotosMainAPI };
+export type MainProcessAPI = Omit<AppAPI, 'outbox' | 'photos' | 'trash'> & {
+  photos: PhotosMainAPI;
+  outbox: Pick<OutboxAPI, 'addPhotos'>;
+};
 
 /**
  * The part of `PhotosAPI` that the main process answers, which the preload gives the page: picking
