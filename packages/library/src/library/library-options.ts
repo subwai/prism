@@ -3,6 +3,7 @@ import type { DirectoryReaderOption } from '#disk/read-folder';
 import { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { SafeWriter } from '#disk/safe-write/safe-writer';
 import { createShareCheck, Share } from '#disk/share/share';
+import type { CarryThumbnail } from '#edits/rating';
 import { Catalog, type CatalogFiles } from '@prism/catalog';
 
 /** Makes the catalog a library's folder keeps, in `files`. */
@@ -36,10 +37,17 @@ export interface LibraryOptions {
    * this session only, in memory, by default, as tests keep it.
    */
   openApplyJournal?: () => Promise<ApplyJournal>;
+  /**
+   * Keeps the thumbnail a hand-over from another connection's catalog brought for a photo under
+   * the key its file has here: the desktop app copies it in its thumbnail cache. By default it is
+   * left, and made again when shown.
+   */
+  carryThumbnail?: CarryThumbnail;
 }
 
 /** Resolved options with defaults filled in, passed to `PhotoLibrary`'s constructor. */
 export interface ResolvedLibraryOptions {
+  carryThumbnail: CarryThumbnail;
   connect: CatalogFactory;
   directoryReader: DirectoryReaderOption;
   files: CatalogFiles;
@@ -62,12 +70,18 @@ function openJournalInMemory(): Promise<ApplyJournal> {
   return Promise.resolve(opening.journal);
 }
 
+/** Leaves a handed-over thumbnail where it is, for a library opened with nowhere to keep it. */
+function leaveThumbnail(): Promise<void> {
+  return Promise.resolve();
+}
+
 /** `options` for the folder at `root`, with the app's defaults for those left out. */
 export function resolveLibraryOptions(
   root: string,
   options: LibraryOptions,
 ): ResolvedLibraryOptions {
   return {
+    carryThumbnail: options.carryThumbnail ?? leaveThumbnail,
     connect: options.connect ?? Catalog.inProcess,
     directoryReader: options.directoryReader ?? 'node',
     files: options.files ?? IN_MEMORY,

@@ -21,6 +21,8 @@ export const HOST_API_PATHS = {
   catalogChanges: '/api/v1/catalog/changes',
   events: '/api/v1/events',
   foldersBrowse: '/api/v1/folders/browse',
+  handOver: '/api/v1/hand-over',
+  handOverPages: '/api/v1/hand-over/pages',
   originalPrefix: '/api/v1/originals/',
   pairingFinish: '/api/v1/pairing/finish',
   pairingStart: '/api/v1/pairing/start',

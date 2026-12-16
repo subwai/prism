@@ -1,4 +1,6 @@
+import { catalogDatabase } from '#database/catalog-database';
 import {
+  type CatalogConnections,
   type CatalogStore,
   closeConnections,
   readerConnections,
@@ -8,6 +10,11 @@ import { viewSources } from '#services/views/catalog-views';
 import { ViewOrders, type ViewOrdersAPI } from '#services/views/view-orders';
 import type { TreeChanges } from '#services/writes/write-result';
 import type { Channel, Connect } from '#threads/channels';
+import {
+  type CatalogHandOverAPI,
+  HAND_OVER_METHODS,
+  handOverWriter,
+} from '#threads/hand-over-writer';
 import { OUTBOX_METHODS } from '#threads/outbox-writer';
 import {
   CatalogReader,
@@ -31,6 +38,7 @@ import { serve, WorkerClient, type WorkerRequest, type WorkerResponse } from '@p
 export type CatalogAPI = Omit<CatalogReaderAPI, 'changed'> &
   Omit<CatalogWriterAPI, 'library' | 'useOrders'> &
   CatalogOutboxAPI &
+  CatalogHandOverAPI &
   TrashScopePlannerAPI;
 
 /** What the catalog tells its callers unasked: a view has a new version. */
@@ -58,19 +66,43 @@ export type HostRole = { files: CatalogStore; root: string } & (
   | { role: 'all'; views?: boolean }
 );
 
-/** What answers on the writer's thread: the catalog's writer, and the two beside it. */
+/** What answers on the writer's thread: the catalog's writer, and the three beside it. */
 interface WriterThread {
   writer: CatalogWriter;
   planner: TrashScopePlannerAPI;
+  handOver: CatalogHandOverAPI;
 }
 
-/** What answers `request` on the writer's thread: the outbox's writer, the planner, or the writer. */
+/** The writer's thread of the library at `root`, around its `writer`. */
+function writerThread(
+  connections: CatalogConnections,
+  root: string,
+  writer: CatalogWriter,
+): WriterThread {
+  const library = writer.library();
+  const handOver = handOverWriter({
+    db: catalogDatabase(connections.index),
+    library,
+    readOnly: connections.kind === 'standalone' && connections.readOnly,
+    write: (writes) => writer.write(writes),
+  });
+  const planner = trashScopePlanner(viewSources(connections, root, library));
+  return { handOver, planner, writer };
+}
+
+/**
+ * What answers `request` on the writer's thread: the outbox's writer, the hand-over writer, the
+ * planner, or the writer.
+ */
 function writerOf(
-  { writer, planner }: WriterThread,
+  { writer, planner, handOver }: WriterThread,
   request: WorkerRequest,
-): CatalogWriterAPI | CatalogOutboxAPI | TrashScopePlannerAPI {
+): CatalogWriterAPI | CatalogOutboxAPI | CatalogHandOverAPI | TrashScopePlannerAPI {
   if (OUTBOX_METHODS.has(request.method)) {
     return writer.outbox;
+  }
+  if (HAND_OVER_METHODS.has(request.method)) {
+    return handOver;
   }
   return PLANNER_METHODS.has(request.method) ? planner : writer;
 }
@@ -104,7 +136,7 @@ function hostAll(
     }
   });
   const library = writer.library();
-  const planner = trashScopePlanner(viewSources(connections, root, library));
+  const thread = writerThread(connections, root, writer);
   const orders = enableViews ? new ViewOrders(viewSources(connections, root, library)) : null;
   const reader = new CatalogReader(
     connections,
@@ -134,10 +166,7 @@ function hostAll(
       return Promise.resolve();
     },
     serve: (request) =>
-      serve(
-        READER_METHODS.has(request.method) ? reader : writerOf({ planner, writer }, request),
-        request,
-      ),
+      serve(READER_METHODS.has(request.method) ? reader : writerOf(thread, request), request),
   };
 }
 
@@ -205,14 +234,14 @@ export function openHost(
   if (role.role === 'writer') {
     const connections = writerConnections(role.files);
     const writer = new CatalogWriter(connections, role.root, emit);
-    const planner = trashScopePlanner(viewSources(connections, role.root, writer.library()));
+    const thread = writerThread(connections, role.root, writer);
     return {
       close() {
         writer.close();
         closeConnections(connections);
         return Promise.resolve();
       },
-      serve: (request) => serve(writerOf({ planner, writer }, request), request),
+      serve: (request) => serve(writerOf(thread, request), request),
     };
   }
   const connections = readerConnections(role.files);

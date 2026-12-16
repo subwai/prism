@@ -24,6 +24,12 @@ Prism Host and the desktop app's main process and host worker.
 
 ## Concepts
 
+- **Catalog hand-over:** The Host API's pages that give a host what a Mac's catalog of the same
+  library read over the share: each photo's details, in a named format (`DETAILS_FORMAT_VERSION`),
+  with its path, size and modified time, and the thumbnail the Mac kept. A receiver keeps only
+  formats it reads, and matches files by path, size and modified time within the tolerance
+  `isSameFileState` uses, never by file ID.
+
 - **Pinned public keys, SPKI fingerprint, and mTLS:** Instead of accounts, passwords or certificate
   authorities, each paired device saves the SHA-256 fingerprint of the other device's public key
   (its _SPKI_, or Subject Public Key Info). On every connection, _mutual TLS (mTLS)_ proves both

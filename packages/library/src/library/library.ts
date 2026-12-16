@@ -83,7 +83,8 @@ export class PhotoLibrary {
       signal,
       verifyIdentityBeforeRead,
     });
-    this.details = new DetailsReader({ catalog, root, scheduler, share, signal });
+    const { carryThumbnail } = options;
+    this.details = new DetailsReader({ carryThumbnail, catalog, root, scheduler, share, signal });
     const { details, indexer, shownFiles } = this;
     const { passes } = indexer;
     this.checkEveryFolder = () => passes.checkEveryFolder();

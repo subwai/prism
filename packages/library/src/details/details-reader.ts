@@ -1,9 +1,10 @@
 import { type BatchTiming, nextBatchSize, PHOTOS_READ_TOGETHER } from '#details/details-batch-size';
 import { lookAtPhotoFile } from '#disk/media-file';
 import { filesOwnFailures, type Share } from '#disk/share/share';
+import type { CarryThumbnail } from '#edits/rating';
 import type { Scheduler } from '#scheduler/scheduler';
-import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
-import { readExif } from '@prism/media';
+import type { AdoptedPhoto, Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
+import { listedThumbnailKey, mediaKind, readExif } from '@prism/media';
 import { runAFewAtATime } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
 
@@ -22,6 +23,11 @@ export interface DetailsReaderSources {
    * Whether the library's folder can be reached, which decides whether a failure is the file's own.
    */
   share: Share;
+  /**
+   * Keeps the thumbnail a hand-over brought for a photo under the key its file has here, so it
+   * isn't made again.
+   */
+  carryThumbnail: CarryThumbnail;
 }
 
 /** When the catalog was last asked for photos to read, and how many it gave. */
@@ -181,18 +187,38 @@ export class DetailsReader {
   }
 
   /**
-   * Of `photos`, those whose details must be read from the file. The catalog reuses the details
-   * it kept of the rest, as from a removed row or another library holding the same file, found by
-   * the file as its folder's read listed it.
+   * Of `photos`, those whose details must be read from the file. The catalog takes the rest from
+   * what it was handed over of the same files by another connection, such as Prism Host's
+   * catalog of this library, or reuses the details it kept of them, as from a removed row or
+   * another library holding the same file, found by the file as its folder's read listed it.
    */
   async #detailsToRead(photos: UnreadPhoto[]): Promise<UnreadPhoto[]> {
     const { catalog, root } = this.sources;
     const listed = photos.map((photo) => fileAsListed(root, photo));
     const known = listed.filter((file) => file !== null);
+    const adopted = await catalog.call('adoptHandedOver', known).catch((): AdoptedPhoto[] => []);
+    this.#carryAdoptedThumbnails(adopted, known);
+    const adoptedIds = new Set(adopted.map(({ id }) => id));
+    const rest = known.filter(({ id }) => !adoptedIds.has(id));
     const toRead = new Set(
-      await catalog.call('reuseDetails', known).catch(() => known.map(({ id }) => id)),
+      await catalog.call('reuseDetails', rest).catch(() => rest.map(({ id }) => id)),
     );
     return photos.filter((photo, index) => !listed[index] || toRead.has(photo.id));
+  }
+
+  /**
+   * Keeps each thumbnail a hand-over brought under the key of its file as listed here, in the
+   * background: a thumbnail that doesn't carry over is made again when it is shown.
+   */
+  #carryAdoptedThumbnails(adopted: AdoptedPhoto[], files: PhotoFile[]) {
+    const byId = new Map(files.map((file) => [file.id, file]));
+    for (const { id, thumbnailKey } of adopted) {
+      const file = byId.get(id);
+      if (thumbnailKey !== null && file) {
+        const to = listedThumbnailKey(file, mediaKind(id) === 'video');
+        this.sources.carryThumbnail({ from: thumbnailKey, to }).catch(() => null);
+      }
+    }
   }
 
   /**

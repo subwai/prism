@@ -108,6 +108,21 @@ on the writer's connection, so outbox writes queue with the catalog's and never 
   between batches and a final truncate checkpoint. Past about 10% structural changes (not counting
   details-only updates such as EXIF or site counts), catch-up recommends a fresh snapshot instead.
 
+## Hand-overs
+
+`services/hand-over/` hands one connection's catalog of a library to another's, once:
+
+- **Sending:** pages of photos and videos whose details were read, photos first, each in order of
+  entry number through `entries_kind`, with a cursor the receiver keeps without reading. On a Mac a
+  hand-over reads on a connection of its own, never the window's reader.
+- **Keeping:** the receiver keeps each page in `handed_over_files` and how far it got in
+  `hand_overs`, only for a details format this build reads. A page of another hand-over drops the
+  last one's files first.
+- **Adopting:** the details reader asks the writer to adopt what waits for the photos it is about
+  to read; a file with the same path and size, and a modified time within the tolerance, takes the
+  details. The writer's thread answers these calls beside the writer (`threads/hand-over-writer.ts`)
+  and asks nothing of a library with no hand-over waiting.
+
 ## Rules
 
 - **Only `database/` opens connections**, through `openSqlite` from `@prism/shared/sqlite`, which

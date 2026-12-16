@@ -262,11 +262,10 @@ export class CatalogWriter implements CatalogWriterAPI {
     return overlayTreeText(this.#overlay, wholeTreeListingText(this.#db, this.#library));
   }
 
-  write(writes: CatalogWrite[]): void {
+  /** Applies `writes`, and returns what they changed, or `null` for none. */
+  write(writes: CatalogWrite[]): WriteResult | null {
     this.#assertWritable();
-    if (writes.length > 0) {
-      this.#writeAndReport(writes);
-    }
+    return writes.length > 0 ? this.#writeAndReport(writes) : null;
   }
 
   applyCatchUpPages(pages: CatchUpPage[]): CatchUpApplyResult {

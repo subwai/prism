@@ -1137,9 +1137,41 @@ at:
   as a library of its own, takes the details that library's row has, found by its path there
   through `folders_path` and `entries_name`.
 
+- **Of a hand-over.** Before those, a library whose catalog took a hand-over from another
+  connection's catalog of the same library adopts what it brought; see
+  [Handing a catalog over](#handing-a-catalog-over).
+
 Renames the app makes move rows in place, so their photos keep their details without either.
 Until November 2026, every photo's details were kept a second time, by absolute path, in an `exif`
 cache, which took two fifths of the catalog's file.
+
+### Handing a catalog over
+
+The share connection and a Prism Host connection are separate, each with its own catalog. When one
+library is reached both ways, one catalog can hand what it read to the other once, so the other
+doesn't read every photo again: a Mac's catalog of a share to a new host, or a host's catalog,
+which a Mac keeps a copy of, to the share connection.
+
+- **What travels:** each photo's and video's details, with its path inside the library, size and
+  modified time, and the key of the thumbnail the sender kept of it. Never rows, entry numbers or
+  folder times: each side's own read of its folders stays the only source of what the library
+  holds. Details travel in a named format (`DETAILS_FORMAT_VERSION` in `@prism/sync`), and a
+  receiver keeps only formats it reads; a photo it didn't keep is read from its file.
+- **Kept, then adopted:** the receiver keeps the pages in `handed_over_files` as they come, with
+  where the sender is (`hand_overs`), so a hand-over cut off carries on from its last page, and
+  another hand-over starts it over. When the receiver's own read lists a photo, the details reader
+  (or the host's media pass) first asks the writer to adopt it: a file at the same path with the
+  same size and a modified time within 2 s (`MODIFIED_TIME_TOLERANCE_MS`, for NTFS, HFS+ and FAT's
+  different precisions) takes the details, never matched by inode, which a share and the host's
+  own disk report differently. The row goes either way: a file that changed is read as any other.
+  Rows nothing listed are dropped a month after the hand-over's last page.
+- **Thumbnails:** adoption returns the key the handed-over thumbnail waits under, and the caller
+  keeps it under the key the file has here: the Mac copies it in its cache, the host moves it in
+  its packed store. One that didn't come is made when it is shown.
+- **Cost:** on a copy of the installed build's catalog, 1.17M photos with details, at a load
+  average of 2.5–3.4: reading them out took 3.4 s in 2,347 pages of 500 (slowest 42 ms) on a
+  connection of its own, never the window's reader; keeping them took 3.0 s (slowest page 20 ms);
+  adopting them all took 31 s in 3,585 writes of 512 photos, 8.8 ms each and 221 ms at most.
 
 ### Resetting photos' details
 

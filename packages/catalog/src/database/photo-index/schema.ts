@@ -295,4 +295,5 @@ export const forgetProgress = sqliteTable('forget_progress', {
   doneThrough: integer('done_through').notNull(),
 });
 
+export { handedOverFiles, handOvers } from './hand-over-schema.js';
 export { catalogMeta, folderRatings, removedRows } from './sync-schema.js';

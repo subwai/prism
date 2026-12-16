@@ -74,7 +74,14 @@ export function moveInCatalog(
   const result = commitWrite(db, library, (changeNumber) => {
     const effects = noEffects();
     move(db, library, { changeNumber, effects, from, to });
-    return { changedSinceRead: [], effects, newlyUnread: [], onlyDetails: false, toRead: [] };
+    return {
+      adopted: [],
+      changedSinceRead: [],
+      effects,
+      newlyUnread: [],
+      onlyDetails: false,
+      toRead: [],
+    };
   });
   // A move the catalog can't make stops before it changes a row, and one it makes always does.
   return result.changed ? result : null;

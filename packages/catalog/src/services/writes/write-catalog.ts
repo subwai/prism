@@ -13,6 +13,7 @@ import { markFullRead, markFullReadStarted } from '#repositories/libraries';
 import { KIND_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
 import { forgetNextBatch, startForgettingDetails } from '#services/details/forget-details';
 import type { PhotoFile, ReadDetails } from '#services/details/reusable-details';
+import { adoptHandedOverFiles } from '#services/hand-over/adopt-files';
 import {
   commitWrite,
   noEffects,
@@ -50,6 +51,8 @@ export type CatalogWrite =
   | { kind: 'markUnreadable'; files: UnreadableFile[] }
   /** Photos whose details the catalog may have stored before, as their files are now. */
   | { kind: 'reuseDetails'; photos: PhotoFile[] }
+  /** Photos, as their files are now, whose details another connection may have handed over. */
+  | { kind: 'adoptHandedOver'; photos: PhotoFile[] }
   /**
    * Start forgetting the details of every photo, so each is read again, and drop those of removed
    * rows. The catalog file is shared, so this reaches every library's photos, not only this one's.
@@ -60,6 +63,7 @@ export type CatalogWrite =
 
 /** The writes that change only photos' details, which most views' orders never read. */
 const DETAILS_KINDS = new Set<CatalogWrite['kind']>([
+  'adoptHandedOver',
   'forgetDetailsBatch',
   'markUnreadable',
   'reuseDetails',
@@ -81,7 +85,8 @@ export function sizeOf(write: CatalogWrite): number {
     case 'markUnreadable': {
       return write.files.length;
     }
-    case 'reuseDetails': {
+    case 'reuseDetails':
+    case 'adoptHandedOver': {
       return write.photos.length;
     }
     case 'markIndexed':
@@ -221,6 +226,10 @@ function applyWrite(
       storeReusableDetails(db, library, write.photos, done, changeNumber);
       return;
     }
+    case 'adoptHandedOver': {
+      adoptHandedOverFiles(db, library, write.photos, done, changeNumber);
+      return;
+    }
     case 'startForgettingDetails': {
       recordUnsynced(db, effects, () => startForgettingDetails(db));
       return;
@@ -245,6 +254,7 @@ export function writeCatalog(
 ): WriteResult {
   return commitWrite(db, library, (changeNumber) => {
     const done: WorkDone = {
+      adopted: [],
       changedSinceRead: [],
       effects: noEffects(),
       newlyUnread: [],

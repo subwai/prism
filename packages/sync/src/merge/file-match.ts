@@ -66,7 +66,12 @@ export function matchNoteToFile(options: {
   return { kind: 'changed-outside' };
 }
 
-function isSameFileState(
+/**
+ * Whether two looks at a file found it in the same state: the same size, and modified times no
+ * further apart than systems' different precisions explain. Never by file ID, which differs
+ * between a share and the host's own disk.
+ */
+export function isSameFileState(
   first: { modifiedTimeMs: number; sizeBytes: number },
   second: { modifiedTimeMs: number; sizeBytes: number },
 ): boolean {

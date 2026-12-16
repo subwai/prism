@@ -25,6 +25,15 @@ export function registerLibrary(db: CatalogDatabase, root: string): number {
   return row.library;
 }
 
+/** The number of the library at `root`, if the catalog holds one. */
+export function libraryAt(db: CatalogDatabase, root: string): number | undefined {
+  return db
+    .select({ library: libraries.library })
+    .from(libraries)
+    .where(eq(libraries.root, root))
+    .get()?.library;
+}
+
 /** The number of the first library registered in this catalog, or `undefined` if empty. */
 export function firstLibrary(db: CatalogDatabase): number | undefined {
   const [row] = db

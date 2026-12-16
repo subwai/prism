@@ -10,6 +10,7 @@ import {
   openedLater,
   threadHost,
 } from '#threads/channels';
+import type { CatalogHandOverAPI } from '#threads/hand-over-writer';
 import type { CatalogAPI, CatalogEvent, HostEvent, HostMessage } from '#threads/host';
 import { type CatalogReaderAPI, READER_METHODS } from '#threads/reader';
 import type { TrashScopePlannerAPI } from '#threads/trash-scope-planner';
@@ -25,7 +26,11 @@ const calls = debug('catalog:calls');
 const events = debug('catalog:events');
 
 /** Everything a host may answer, as one host answers both a reader's calls and a writer's. */
-type HostAPI = CatalogReaderAPI & CatalogWriterAPI & CatalogOutboxAPI & TrashScopePlannerAPI;
+type HostAPI = CatalogReaderAPI &
+  CatalogWriterAPI &
+  CatalogOutboxAPI &
+  CatalogHandOverAPI &
+  TrashScopePlannerAPI;
 
 /** Options for opening a `Catalog` client and its background threads. */
 export interface CatalogOptions {

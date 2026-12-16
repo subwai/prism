@@ -20,6 +20,15 @@ export const HOST_API_VERSION = 1;
 export const SNAPSHOT_FORMAT_VERSION = 1;
 /** Current paged catalog change-row format version. */
 export const CHANGE_FORMAT_VERSION = 1;
+/**
+ * The format of a photo's details as one connection's catalog hands them to another's: the
+ * `PhotoExif` JSON a catalog keeps, as this build reads it from files. Raise it whenever the
+ * details read from a file change shape or meaning, so a receiver never adopts details it would
+ * read differently.
+ */
+export const DETAILS_FORMAT_VERSION = 1;
+/** The details formats this build adopts from a hand-over; others are read from the files. */
+export const READABLE_DETAILS_FORMATS: readonly number[] = [DETAILS_FORMAT_VERSION];
 
 /** Roles a paired device may hold on a Prism Host. */
 export const DEVICE_ROLES = ['owner', 'member', 'viewer'] as const;
