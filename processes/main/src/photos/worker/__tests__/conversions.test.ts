@@ -1,6 +1,7 @@
 import { WorkerBackend } from '#photos/worker/messages/backend';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { PhotoLibrary } from '@prism/library';
+import { thumbnailCache } from '@prism/media';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -16,7 +17,7 @@ async function backendFor(files: Record<string, Sharp>) {
   const library = PhotoLibrary.open(await realpath(root));
   onTestFinished(() => library.close());
   return new WorkerBackend({
-    cacheDirectory: path.join(root, 'cache'),
+    cache: thumbnailCache(path.join(root, 'cache')),
     library,
     views: new LibraryViews(library),
   });

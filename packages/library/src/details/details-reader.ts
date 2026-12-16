@@ -170,6 +170,9 @@ export class DetailsReader {
       const photos = listed.filter((photo) => !this.#reading.has(photo.entry));
       this.#lastAsk = { atMs: performance.now(), photos: photos.length };
       if (photos.length === 0) {
+        // Drops hand-overs that went quiet a month ago, as nothing else on a Mac would. In the
+        // background, so the reader goes idle at once.
+        catalog.call('pruneHandOvers').catch(() => null);
         return [];
       }
       const toRead = await this.#detailsToRead(photos);

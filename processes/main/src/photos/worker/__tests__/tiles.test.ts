@@ -4,6 +4,7 @@ import type * as ReadTile from '#photos/worker/on-screen/read-tile';
 import { readTile } from '#photos/worker/on-screen/read-tile';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { ALWAYS_VISIBLE, LIMITS, PhotoLibrary } from '@prism/library';
+import { thumbnailCache } from '@prism/media';
 import { type FolderSummary, parentIdOf } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -151,7 +152,7 @@ test("the worker reads each folder's tile once a session, and again after a refr
   await mkdir(path.join(root, 'a'));
   const library = await open(root);
   const backend = new WorkerBackend({
-    cacheDirectory: path.join(root, 'cache'),
+    cache: thumbnailCache(path.join(root, 'cache')),
     library,
     views: new LibraryViews(library),
   });
@@ -174,7 +175,7 @@ test('a tile that leaves the screen before its turn is not read, until on show a
   await mkdir(path.join(root, 'b'));
   const library = await open(root);
   const backend = new WorkerBackend({
-    cacheDirectory: path.join(root, 'cache'),
+    cache: thumbnailCache(path.join(root, 'cache')),
     library,
     views: new LibraryViews(library),
   });
@@ -203,7 +204,7 @@ test('a tile dropped before its turn is read once on show again, however soon', 
   await mkdir(path.join(root, 'a'));
   const library = await open(root);
   const backend = new WorkerBackend({
-    cacheDirectory: path.join(root, 'cache'),
+    cache: thumbnailCache(path.join(root, 'cache')),
     library,
     views: new LibraryViews(library),
   });

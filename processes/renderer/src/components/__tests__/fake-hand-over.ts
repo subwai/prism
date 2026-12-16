@@ -2,8 +2,8 @@ import type { AppAPI, HandOverActivity, HandOverStart } from '@prism/shared';
 import { vi } from 'vitest';
 
 /**
- * A fake `HandOverAPI` for component tests: `start` answers `answer`, and `emit` tells the
- * window how a hand-over is going, as main does.
+ * A fake `HandOverAPI` for component tests: starting either way answers `answer`, and `emit`
+ * tells the window how a hand-over is going, as main does.
  */
 export function fakeHandOver(answer?: HandOverStart) {
   const listeners = new Set<(activity: HandOverActivity) => void>();
@@ -13,7 +13,12 @@ export function fakeHandOver(answer?: HandOverStart) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     }),
-    start: vi.fn<AppAPI['handOver']['start']>(() => Promise.resolve(answer ?? { kind: 'started' })),
+    startFromHost: vi.fn<AppAPI['handOver']['startFromHost']>(() =>
+      Promise.resolve(answer ?? { kind: 'started' }),
+    ),
+    startToHost: vi.fn<AppAPI['handOver']['startToHost']>(() =>
+      Promise.resolve(answer ?? { kind: 'started' }),
+    ),
   };
   function emit(activity: HandOverActivity) {
     for (const listener of listeners) {

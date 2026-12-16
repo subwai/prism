@@ -49,6 +49,7 @@ function detailsReader(
   const carried: { from: string; to: string }[] = [];
   const skipped: number[][] = [];
   const settled = new Set<number>();
+  let prunes = 0;
   const settle = (ids: string[]) => {
     for (const photo of photos.filter(({ id }) => ids.includes(id))) {
       settled.add(photo.entry);
@@ -66,6 +67,10 @@ function detailsReader(
           const adopted = handedOver.filter(({ id }) => ids.has(id));
           settle(adopted.map(({ id }) => id));
           return Promise.resolve({ adopted, leftThumbnails: [] });
+        }
+        case 'pruneHandOvers': {
+          prunes += 1;
+          return Promise.resolve(0);
         }
         case 'reuseDetails': {
           return Promise.resolve((args[0] as { id: string }[]).map(({ id }) => id));
@@ -107,7 +112,7 @@ function detailsReader(
     await expect.poll(() => settled.size, { timeout: 5000 }).toBe(photos.length);
     return { carried, skipped, written };
   };
-  return { controller, done, reader, scheduler, written };
+  return { controller, done, prunes: () => prunes, reader, scheduler, written };
 }
 
 async function library() {
@@ -132,7 +137,7 @@ test('photos a hand-over brought are not read, and their thumbnails take their k
   const root = await library();
   const photos = [{ ...unread('a.jpg', 1), inode: '77' }, unread('gone.jpg', 2)];
   const handedOver = [{ id: 'a.jpg', thumbnailKey: 'f'.repeat(64) }];
-  const { done } = detailsReader(root, photos, handedOver);
+  const { done, prunes } = detailsReader(root, photos, handedOver);
   const { carried, written } = await done();
 
   // Only the photo the hand-over did not bring is read; its file is gone.
@@ -140,6 +145,9 @@ test('photos a hand-over brought are not read, and their thumbnails take their k
   expect(marked.map(({ id }) => id)).toEqual(['gone.jpg']);
   const listed = { file: path.join(root, 'a.jpg'), inode: '77', modifiedMs: 1000, size: 50 };
   expect(carried).toEqual([{ from: 'f'.repeat(64), to: listedThumbnailKey(listed, false) }]);
+
+  // With nothing left to read, it drops hand-overs that went quiet.
+  await expect.poll(prunes).toBeGreaterThan(0);
 });
 
 test('photos whose files cannot be read are kept as unreadable, at the file as listed', async () => {

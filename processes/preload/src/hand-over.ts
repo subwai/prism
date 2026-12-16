@@ -7,5 +7,6 @@ export const handOver: HandOverAPI = {
   activity: () => ipcRenderer.invoke(HAND_OVER_CHANNELS.activity),
   onActivity: (listener) =>
     listenOnChannel<HandOverActivity>(HAND_OVER_CHANNELS.activityChanged, listener),
-  start: (hostId) => ipcRenderer.invoke(HAND_OVER_CHANNELS.start, hostId),
+  startFromHost: (hostId) => ipcRenderer.invoke(HAND_OVER_CHANNELS.startFromHost, hostId),
+  startToHost: (hostId) => ipcRenderer.invoke(HAND_OVER_CHANNELS.startToHost, hostId),
 };

@@ -41,7 +41,16 @@ export function OwnerLibraryActions({
             Already opened this library from a share on this Mac? Hand its catalog over, so the host
             doesn’t read every photo again.
           </span>
-          <HandOverButton hostId={host.hostId} />
+          <HandOverButton hostId={host.hostId} direction="to-host" />
+        </div>
+      )}
+      {libraryId && (
+        <div className="border-separator flex items-center justify-between gap-2 border-t pt-3">
+          <span className="text-label-secondary text-sm">
+            Opening this library from its share on this Mac too? Hand the host’s catalog over, so
+            this Mac doesn’t read every photo again.
+          </span>
+          <HandOverButton hostId={host.hostId} direction="from-host" />
         </div>
       )}
       {status.role === 'read-only' && libraryId && (

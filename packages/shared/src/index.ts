@@ -41,7 +41,13 @@ export type { ThumbnailStillImage, ThumbnailUpdate, ThumbnailResult } from '#thu
 export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
 export { findStaleEntryIds } from '#photos';
 export { HAND_OVER_CHANNELS } from '#hand-over';
-export type { HandOverActivity, HandOverAPI, HandOverStart } from '#hand-over';
+export type {
+  HandOverActivity,
+  HandOverAPI,
+  HandOverDirection,
+  HandOverProgress,
+  HandOverStart,
+} from '#hand-over';
 export { HOST_CHANNELS } from '#host-channels';
 export { DEVICE_ROLES, HOST_ROLES } from '#hosts';
 export type {

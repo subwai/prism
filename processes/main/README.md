@@ -16,7 +16,7 @@ The build makes five programs from this folder. Each starts from an entry file a
 | the photo worker     | a utility process for each open local/SMB library    | reads the library's folder and keeps its shared catalog                             |
 | the host worker      | a utility process for each open Prism Host library   | syncs a standalone per-host catalog and streams thumbnails over its own HTTP/2 link |
 | the catalog thread   | threads of either library worker                     | runs `@prism/catalog`'s writer, reader and views threads                            |
-| the hand-over thread | a thread of the main process, while a hand-over runs | reads the pages a hand-over sends a host from this Mac's catalog of the share       |
+| the hand-over thread | a thread of the main process, while a hand-over runs | reads a hand-over's pages, to send a host or keep in this Mac's catalog of a share  |
 
 They share no memory, so they talk through messages, whose types live in `@prism/shared` or
 beside the photo code in `photos/`. Both `photos-worker` and `host-worker` speak the exact same
