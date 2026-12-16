@@ -10,17 +10,17 @@ HTTP/2 + mTLS API.
 `src/catalog-thread.ts` as the plain-Node worker thread entry for `@prism/catalog`, and
 `drizzle.config.ts` configuring SQLite migrations.
 
-| Folder          | What it is for                                                                                                    |
-| --------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                |
-| `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                               |
-| `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                |
-| `disk/`         | Safe host-side folder browsing and library root path validation.                                                  |
-| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                      |
-| `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.   |
-| `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                               |
-| `notes/`        | What a primary host does with devices' edits and adds; `uploads/` stages uploads and files them into the library. |
-| `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                |
+| Folder          | What it is for                                                                                                                                                                                                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                                                                                                                                                                                     |
+| `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                                                                                                                                                                                                    |
+| `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                                                                                                                                                                                     |
+| `disk/`         | Safe host-side folder browsing and library root path validation.                                                                                                                                                                                                                       |
+| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                                                                                                                                                                                           |
+| `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                                                        |
+| `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                                                    |
+| `notes/`        | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, `writing/` pauses writing, and `uploads/` stages and files adds. The applier and its general mechanisms (each device's run, the owner's confirmation) sit at the top. |
+| `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                                                                                                                                                                                     |
 
 ## Concepts
 
@@ -93,6 +93,16 @@ HTTP/2 + mTLS API.
   file ID, size and modified time) and either says where it already is or moves it into its folder
   under a free name. Each move is recorded in `host.db` until the catalog holds its file, so one a
   crash cut short is finished before the next filing. `docs/architecture.md` has the steps, costs and limits.
+
+- **Notes on a primary:** A device's edits arrive as signed notes, which only a primary takes, and
+  only from an owner's or member's device. Each is committed to `host.db` before the device hears
+  it was kept, and applied in its device's unbroken run, one note at a time, through the safe
+  writer, whose journal (`apply-journal.db` in the data folder) is recovered at start before any
+  note is applied. A note waits while it moves or renames more than 500 items until an owner
+  confirms it, while its clock is more than a day ahead, and while the host's writing is paused,
+  which it does on its own on seeing a photo written whole again in place. What is kept of applied
+  notes is the merge rules' clocks and file states, and each result until its device has it.
+  `docs/architecture.md` has the steps, costs and limits.
 
 - **Packaged host:** every package runs the same staged folder with plain Node: the built
   `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the

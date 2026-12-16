@@ -525,6 +525,9 @@ importers:
       '@prism/sync':
         specifier: workspace:*
         version: link:../packages/sync
+      '@prism/test-media':
+        specifier: workspace:*
+        version: link:../packages/test-media
       '@prism/typescript-configs':
         specifier: workspace:*
         version: link:../packages/typescript-configs

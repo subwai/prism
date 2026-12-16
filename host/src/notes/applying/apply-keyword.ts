@@ -1,0 +1,36 @@
+import type { ApplyContext } from '#notes/applying/apply-context';
+import { checkFileEdit } from '#notes/applying/edit-checks';
+import { applied, type EditOutcome, setAside } from '#notes/applying/edit-outcome';
+import { canHoldKeywords } from '@prism/media';
+import type { Note, NoteEdit } from '@prism/sync';
+
+type ChangeKeyword = Extract<NoteEdit, { kind: 'change-keyword' }>;
+
+/**
+ * Adds a note's keyword to its video, or takes it out. Each keyword merges on its own, so its
+ * clock is kept by the keyword, in lower case, as keywords match whatever their case.
+ */
+export async function applyKeyword(
+  context: ApplyContext,
+  note: Note,
+  edit: ChangeKeyword,
+): Promise<EditOutcome> {
+  const { path } = edit.file;
+  if (!canHoldKeywords(path)) {
+    return setAside(
+      'cannot-apply',
+      'Prism can write keywords only into MP4, MOV and M4V videos for now.',
+    );
+  }
+  const value = `keyword:${edit.keyword.trim().toLocaleLowerCase()}`;
+  const check = await checkFileEdit(context, { file: edit.file, note, value });
+  if (check.kind === 'stop') {
+    return check.outcome;
+  }
+  await context.library.changeKeyword(path, { action: edit.action, keyword: edit.keyword });
+  const after = await context.library.look(path);
+  return applied({
+    editedValues: [{ path, value }],
+    writtenFile: after?.kind === 'file' ? { path, ...after } : null,
+  });
+}

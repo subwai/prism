@@ -1,5 +1,5 @@
 import type { DeviceRole, HostRole } from '@prism/sync';
-import { integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Columns are listed in the order the tables hold them, which is the order migrations make them.
 /* oxlint-disable sort-keys */
@@ -90,4 +90,104 @@ export const unfinishedFilings = sqliteTable('unfinished_filings', {
   fileId: text('file_id').primaryKey(),
   /** The entry ID of the folder it is moved into, `.` for the library's own. */
   folderPath: text('folder_path').notNull(),
+});
+
+/**
+ * Notes devices sent that the host hasn't applied yet, as they arrived: each note's exact text and
+ * signature. A note is committed here before the device is told it was kept, and deleted in the
+ * same transaction that records its result, so the table holds only notes still to apply.
+ */
+export const notes = sqliteTable(
+  'notes',
+  {
+    /** The note's random ID, so a note sent twice is kept once. */
+    opId: text('op_id').primaryKey(),
+    deviceId: text('device_id').notNull(),
+    /** The device's own number for the note: 1, 2, 3… with no gaps. */
+    sequence: integer('sequence').notNull(),
+    /** The note's exact JSON text, which the signature covers. */
+    noteJson: text('note_json').notNull(),
+    signature: text('signature').notNull(),
+    signerKey: text('signer_key').notNull(),
+    receivedAtMs: integer('received_at_ms').notNull(),
+    /** What an owner said of a note that waits for one: `apply` or `set-aside`; `NULL` until then. */
+    ownerDecision: text('owner_decision').$type<'apply' | 'set-aside'>(),
+    /**
+     * Set, and committed, just before the host starts writing the note's change into the library,
+     * so after a crash it knows the change may be in the library already.
+     */
+    applyStarted: integer('apply_started', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [
+    // A device's next note by its number; also refuses a second note with the same number.
+    uniqueIndex('notes_device_sequence').on(table.deviceId, table.sequence),
+  ],
+);
+
+/** Each device's highest applied note number, so its next note is the one after it. */
+export const noteDevices = sqliteTable('note_devices', {
+  deviceId: text('device_id').primaryKey(),
+  lastAppliedSequence: integer('last_applied_sequence').notNull(),
+});
+
+/**
+ * The clock of the last note applied to each edited value: a file's rating, a folder's rating, one
+ * keyword of a file, or a name. The merge rules compare a new note's clock with it, so a late note
+ * never undoes a later one. With `note_devices` and `edited_files` it is what is kept of notes
+ * once they are applied, so it grows with what was ever edited, not with the edits.
+ */
+export const lastEdits = sqliteTable(
+  'last_edits',
+  {
+    /** The library path of the file or folder edited, with `/` between names. */
+    path: text('path').notNull(),
+    /** Which of its values: `rating`, `name`, or `keyword:` and the keyword in lower case. */
+    value: text('value').notNull(),
+    clockWallTimeMs: integer('clock_wall_time_ms').notNull(),
+    clockCounter: integer('clock_counter').notNull(),
+    deviceId: text('device_id').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.path, table.value] })],
+);
+
+/**
+ * How the last applied note left each file it wrote: its size and modified time. A note made
+ * before that write then counts as changed by Prism, and merges by clock, rather than as changed
+ * outside Prism, which would set it aside.
+ */
+export const editedFiles = sqliteTable('edited_files', {
+  /** The file's library path, with `/` between names. */
+  path: text('path').primaryKey(),
+  /** The op ID of the note that wrote it last. */
+  opId: text('op_id').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  modifiedMs: real('modified_ms').notNull(),
+});
+
+/**
+ * What became of each applied note, until its device has it. A device asking for the results
+ * after a sequence number says it has those up to it, which are then deleted.
+ */
+export const noteResults = sqliteTable(
+  'note_results',
+  {
+    deviceId: text('device_id').notNull(),
+    sequence: integer('sequence').notNull(),
+    /** The result as the host API sends it; see `@prism/sync`'s `NoteResult`. */
+    resultJson: text('result_json').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.deviceId, table.sequence] })],
+);
+
+/**
+ * Whether the host has stopped writing into its library: one row while it has, none while it
+ * writes. It stops on its own when it sees a photo rewritten whole in place, and only an owner
+ * starts it again.
+ */
+export const writingPause = sqliteTable('writing_pause', {
+  /** Always 1, so the table holds one row at most. */
+  id: integer('id').primaryKey(),
+  /** The photo seen rewritten, as a library path. */
+  path: text('path').notNull(),
+  sinceMs: integer('since_ms').notNull(),
 });

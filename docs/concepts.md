@@ -134,6 +134,18 @@ code itself.
   holds the same file: first files of the same size, then their first and last 64 KB, and only then
   a hash of the whole file, which it keeps so no file is read whole twice. A duplicate is kept once,
   and the device is told where it already is.
+- **Note applier:** The part of a primary host that applies devices' notes to its library: each
+  device's notes in the unbroken order the device numbered them, one at a time, by the merge rules,
+  writing into originals only through the safe writer. Each note's result names the catalog change
+  that holds it, so the device knows when to drop it from its outbox.
+- **Owner confirmation:** A note that moves or renames more than about 500 items at once, such as a
+  large Trash run or the rename of a big folder, waits until an owner confirms it in the app, so one
+  mistaken run can't reshape the library on its own. An owner can also set aside a note whose clock
+  is more than a day ahead.
+- **Read-only fallback (pause in writing):** If a primary host sees a photo that had sat unchanged
+  written whole again in place, as older Prism builds rate photos over the share, it stops writing
+  into its library until an owner turns writing back on, so its own writes can never meet such a
+  rewrite in the same file. A photo still being copied in doesn't count.
 - **Hybrid logical clock (HLC):** A timestamp made of the wall clock plus a small counter that
   never goes backwards, even when a device's clock is wrong. It decides which of two edits came
   later; when two devices read the same time, the device ID breaks the tie.

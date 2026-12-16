@@ -24,6 +24,13 @@ import {
   handleThumbnailStreamRoute,
 } from '#server/media-routes';
 import {
+  handleNoteDecisionRoute,
+  handleNoteResultsRoute,
+  handleNotesForOwnerRoute,
+  handleSendNotesRoute,
+  handleWritingResumeRoute,
+} from '#server/note-routes';
+import {
   buildHostCapabilities,
   handleActivityRoute,
   handleCapabilitiesRoute,
@@ -35,6 +42,7 @@ import type { VideoStillOptions } from '@prism/media';
 import {
   HOST_API_PATHS,
   HOST_API_VERSION,
+  NOTE_API_PATHS,
   PairingFinishRequestSchema,
   PairingStartRequestSchema,
   PRISM_HEADERS,
@@ -181,6 +189,11 @@ const EXACT_ROUTES: Readonly<
   [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
   [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
+  [NOTE_API_PATHS.notes]: handleSendNotesRoute,
+  [NOTE_API_PATHS.notesDecision]: handleNoteDecisionRoute,
+  [NOTE_API_PATHS.notesForOwner]: handleNotesForOwnerRoute,
+  [NOTE_API_PATHS.notesResults]: handleNoteResultsRoute,
+  [NOTE_API_PATHS.notesWritingResume]: handleWritingResumeRoute,
 };
 
 async function dispatchHostRequest(

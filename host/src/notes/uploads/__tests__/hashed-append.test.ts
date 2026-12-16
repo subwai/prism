@@ -1,4 +1,5 @@
 import {
+  expectSameBytes,
   hashOfBytes,
   makeBytes,
   makeTempFolder,
@@ -27,7 +28,7 @@ test('appends a stream and hashes what it wrote, across two streams', async () =
   await appendHashed({ body: streamOf(bytes.subarray(40_000)), file, hashed, maxBytes: 100_000 });
   expect(hashed.byteCount).toBe(100_000);
   expect(contentHashOf(hashed.hasher)).toBe(hashOfBytes(bytes));
-  expect(await readFile(file)).toEqual(bytes);
+  expectSameBytes(await readFile(file), bytes);
 });
 
 test('keeps the file and its hash matching when the stream fails midway', async () => {

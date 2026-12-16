@@ -1,7 +1,7 @@
 import { pairAndConfigureLibrary, readAllBytes } from '#__tests__/test-media';
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
 import { HOST_MANAGEMENT_PATHS, OpenPairingWindowResponseSchema, startPrismHost } from '#index';
-import { hashOfBytes, makeBytes } from '#notes/uploads/__tests__/upload-temp';
+import { expectSameBytes, hashOfBytes, makeBytes } from '#notes/uploads/__tests__/upload-temp';
 import { updateHostRole } from '#repositories/host-identity';
 import {
   cleanupTempDirs,
@@ -182,7 +182,7 @@ describe('upload routes', () => {
           }),
         ).toEqual({ answer: { kind: 'verified' }, status: 200 });
         const staged = await host.library?.uploads?.staging.verifiedFile(upload);
-        expect(staged && (await readFile(staged))).toEqual(bytes);
+        expectSameBytes(staged ? await readFile(staged) : null, bytes);
       } finally {
         await owner.close();
         await host.close();

@@ -1,0 +1,152 @@
+import type { CatalogLookupConnection } from '#database/open';
+import type { FoundEntry, NotesLibrary } from '#notes/applying/notes-library';
+import type { HostUploads } from '#notes/uploads/host-uploads';
+import { countCatalogEntriesInside } from '#repositories/catalog-entries';
+import {
+  type PhotoLibrary,
+  rateEntry,
+  recoverUnfinishedWrites,
+  renameEntry,
+  trashService,
+} from '@prism/library';
+import { changeVideoKeyword, type PackedThumbnailStore } from '@prism/media';
+import {
+  emptyFilter,
+  joinEntryId,
+  nameOf,
+  parentIdOf,
+  type TrashChoices,
+  type TrashPlan,
+  type ViewSpec,
+} from '@prism/shared';
+import { fileOfEntry } from '@prism/shared/entry-files';
+import type { TrashScope } from '@prism/sync';
+import { lstat, readdir } from 'node:fs/promises';
+
+/** The parts of a primary host's library runtime the note applier works through. */
+interface NotesSources {
+  library: PhotoLibrary;
+  /** The read-only catalog connection, for counts that never wait for the writer. */
+  lookupDb: CatalogLookupConnection;
+  packedStore: PackedThumbnailStore;
+  uploads: HostUploads;
+  /** Tells clients the catalog changed; see `HostLibraryRuntime.scheduleCatalogChangeCheck`. */
+  onCatalogChanged: () => void;
+}
+
+/** What the note applier needs of a primary host's library. */
+export function notesLibraryOf(sources: NotesSources): NotesLibrary {
+  const { library, lookupDb, packedStore, uploads, onCatalogChanged } = sources;
+  const trash = trashService(library);
+  const checkOnline = async () => (await library.share.check()) === 'online';
+  return {
+    catalogChange: async () => {
+      await library.catalog.committed();
+      const meta = await library.catalog.call('catalogMeta');
+      if (!meta) {
+        throw new Error('The host catalog has no epoch yet.');
+      }
+      onCatalogChanged();
+      return { changeNumber: meta.changeNumber, epoch: meta.epoch };
+    },
+    changeKeyword: async (path, change) => {
+      await changeVideoKeyword(fileOfEntry(library.root, path), change);
+      await library.describeChanges([{ id: path, parentId: parentIdOf(path) }]);
+    },
+    checkOnline,
+    countInside: (folderId, limit) => countCatalogEntriesInside(lookupDb, { folderId, limit }),
+    fileAdd: (add) => uploads.filer.file(add),
+    look: (path) => look(fileOfEntry(library.root, path)),
+    namesIn: (folderPath) => readdir(fileOfEntry(library.root, folderPath)),
+    onBackOnline: (listener) =>
+      library.share.onChange((state) => {
+        if (state === 'online') {
+          listener();
+        }
+      }),
+    planTrash: (scope) =>
+      library.catalog.call('scopeTrashPlan', viewSpecOf(scope), trashChoicesOf(scope)),
+    rate: async (path, rating) => {
+      await rateEntry({
+        carryThumbnail: async ({ from, to }) => {
+          const bytes = await packedStore.get(from);
+          if (bytes) {
+            await packedStore.put(to, bytes);
+          }
+        },
+        entryId: path,
+        library,
+        stars: rating,
+      });
+    },
+    recoverUnfinishedWrites: async () => {
+      if (!(await checkOnline())) {
+        return false;
+      }
+      await recoverUnfinishedWrites(library);
+      return true;
+    },
+    rename: async (path, newName) => {
+      await renameEntry(library, path, newName);
+    },
+    runTrash: async (plan, scope) => {
+      const summary = await trash.trashPlan({
+        plan,
+        to: 'prism',
+        view: {
+          directoryId: scope.folderPath,
+          filter: viewSpecOf(scope).filter,
+          search: scope.search,
+        },
+      });
+      // The catalog takes in at once what the run moved, rather than when the watcher reports it,
+      // so the note's result names a change that holds it.
+      await library.describeChanges(
+        pathsMovedBy(plan).map((id) => ({ id, parentId: parentIdOf(id) })),
+      );
+      return summary;
+    },
+  };
+}
+
+/** The entries a Trash plan moves: those it sends to the Trash, and those it moves out first. */
+function pathsMovedBy(plan: TrashPlan): string[] {
+  return [
+    ...plan.targets,
+    ...plan.moves.flatMap((move) => [move.id, joinEntryId(move.to, nameOf(move.id))]),
+  ];
+}
+
+/** What is at `file` now: a file or a folder, but never what a link points at. */
+async function look(file: string): Promise<FoundEntry | null> {
+  const stats = await lstat(file).catch(() => null);
+  if (stats?.isDirectory()) {
+    return { kind: 'folder' };
+  }
+  if (stats?.isFile()) {
+    return { kind: 'file', modifiedTimeMs: stats.mtimeMs, sizeBytes: stats.size };
+  }
+  return null;
+}
+
+/**
+ * The view a Trash note's scope covers, as the Trash dialog planned it: everything the folder
+ * shows, by its search and filters, at the depth the note names.
+ */
+function viewSpecOf(scope: TrashScope): ViewSpec {
+  return {
+    descending: false,
+    directoryId: scope.folderPath,
+    filter: { ...emptyFilter(), ...scope.filter },
+    recursive: scope.depth === 'deep',
+    search: scope.search,
+    show: 'all',
+    sort: 'name',
+    suggesting: false,
+  };
+}
+
+/** The Trash dialog's choices a note's scope carries. */
+function trashChoicesOf(scope: TrashScope): TrashChoices {
+  return { decisions: scope.decisions, defaults: scope.defaults, depth: scope.depth };
+}
