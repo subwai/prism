@@ -4,6 +4,7 @@
  * `worker` when the library opens, with the ID of the library's session.
  */
 export const PHOTO_CHANNELS = {
+  addPhotos: 'photos:add-photos',
   backgroundWorkPaused: 'photos:background-work-paused',
   closeFolder: 'photos:close-folder',
   currentFolder: 'photos:current-folder',

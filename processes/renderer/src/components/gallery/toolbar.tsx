@@ -1,9 +1,10 @@
 import { SearchAndFilters } from '#components/gallery/search-and-filters';
 import { useGalleryNavigation } from '#components/gallery/use-gallery-navigation';
+import { AddPhotosButton } from '#components/outbox/add-photos-button';
 import { TrashButton } from '#components/trash/trash-button';
 import type { ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
-import { isReadOnlyLibrary, readOnlyReason } from '#data/hosts/host-media-urls';
+import { isHostLibrary, isReadOnlyLibrary, readOnlyReason } from '#data/hosts/host-media-urls';
 import { SITE_COUNT_LABELS } from '#data/site-counts';
 import type { FolderTrail } from '#data/tree/trails';
 import type { GalleryView } from '#data/views/gallery-view';
@@ -19,7 +20,7 @@ import {
   ToolbarGroup,
   Toolbar as WindowToolbar,
 } from '@prism/design-system';
-import { SORT_ORDERS, type SortOrder } from '@prism/shared';
+import { LIBRARY_FOLDER_ID, SORT_ORDERS, type SortOrder } from '@prism/shared';
 import {
   ArrowDownAZ,
   ArrowLeft,
@@ -141,6 +142,9 @@ export function Toolbar({
       <div className="w-48 shrink-0 @3xl:w-72">
         <SearchAndFilters gallery={gallery} />
       </div>
+      {isHostLibrary(library.root) && !readOnly && (
+        <AddPhotosButton folderId={trail.at(-1)?.id ?? LIBRARY_FOLDER_ID} />
+      )}
       {/* Only what a search or filter found: with nothing filtering, it would be everything. */}
       {(filtersAnything(view.filter) || view.search.trim() !== '') && (
         <TrashButton onClick={() => view.openTrash()} />

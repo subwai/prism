@@ -43,7 +43,6 @@ export { findStaleEntryIds } from '#photos';
 export { HOST_CHANNELS } from '#host-channels';
 export { DEVICE_ROLES, HOST_ROLES } from '#hosts';
 export type {
-  AddFilesResult,
   DeviceRole,
   DiscoveredHost,
   HostAddresses,
@@ -109,6 +108,8 @@ export type {
   WalkProgress,
 } from '#activity';
 export type { VisibleRows, ScreenContents } from '#screen-contents';
+export type { AddFilesResult, OutboxAPI, SetAsideEdit } from '#outbox';
+export type { DecideEditInput, EditForOwner, EditsForOwner, OwnerDecision } from '#owner-edits';
 export type {
   EntryMenuAction,
   FolderChange,

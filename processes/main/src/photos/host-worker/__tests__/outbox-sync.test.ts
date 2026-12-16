@@ -118,7 +118,7 @@ async function hostLibraryWithOutbox(options: {
     addedFilesFolder,
     catalogStore,
     editing: { kind: 'allowed' },
-    onNoteAdded: () => outbox.wake(),
+    onOutboxChanged: () => outbox.wake(),
     readSigner: () =>
       Promise.resolve({
         deviceId: 'laptop',

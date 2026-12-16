@@ -9,6 +9,7 @@ import {
   requireEntryId,
   requireFilePaths,
   requireFolderIds,
+  requireOpIds,
   requireScreenContents,
 } from '#photos/validate';
 import type {
@@ -22,6 +23,7 @@ import type {
   ReadError,
   ScreenContents,
   SerializedTreeListing,
+  SetAsideEdit,
   ThumbnailResult,
   ThumbnailStillImage,
   TrashChoices,
@@ -269,6 +271,15 @@ export class HostWorkerBackend implements HostPhotoBackend {
 
   emptyPrismTrash(): Promise<void> {
     return Promise.reject(new Error(this.#refusals.deletes));
+  }
+
+  setAsideEdits(): Promise<SetAsideEdit[]> {
+    return this.#edits.setAsideEdits();
+  }
+
+  dismissSetAsideEdits(opIds: string[]): Promise<void> {
+    requireOpIds(opIds);
+    return this.#edits.dismissSetAsideEdits(opIds);
   }
 
   async saveBeforeQuitting(): Promise<void> {

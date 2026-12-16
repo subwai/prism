@@ -1,3 +1,5 @@
+import type { DecideEditInput, EditsForOwner } from '#owner-edits';
+
 /** Roles a paired device may hold on a Prism Host. */
 export const DEVICE_ROLES = ['owner', 'member', 'viewer'] as const;
 export type DeviceRole = (typeof DEVICE_ROLES)[number];
@@ -277,11 +279,10 @@ export interface HostsAPI {
   browseFolders: (hostId: string, folderPath: string | null) => Promise<HostFolderBrowseResult>;
   /** Sets the library root folder on a host (owner only). */
   setLibraryRoot: (input: SetHostLibraryRootInput) => Promise<SetHostLibraryRootResult>;
-}
-
-/** What adding files to a host library did: how many went into the outbox, and what it left out. */
-export interface AddFilesResult {
-  added: number;
-  /** The names of files that aren't photos or videos, which Prism doesn't add. */
-  skipped: string[];
+  /** The edits waiting on a primary host for an owner, and whether it writes (owner only). */
+  editsForOwner: (hostId: string) => Promise<EditsForOwner>;
+  /** Applies a waiting edit on a primary host, or sets it aside (owner only). */
+  decideEdit: (input: DecideEditInput) => Promise<void>;
+  /** Turns a primary host's writing back on after it paused (owner only). */
+  resumeWriting: (hostId: string) => Promise<void>;
 }

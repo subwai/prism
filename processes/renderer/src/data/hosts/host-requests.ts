@@ -1,5 +1,6 @@
 import { formatHostActionError } from '#data/hosts/host-formatting';
 import {
+  type EditsForOwner,
   errorMessage,
   type HostFolderBrowseResult,
   type HostStatusInfo,
@@ -55,4 +56,20 @@ export function loadPairedDevices(hostId: string): Promise<PairedDevicesResult> 
 /** Reads this computer's local device identity, returning `null` if unavailable. */
 export function loadLocalDevice(): Promise<LocalDeviceInfo | null> {
   return globalThis.app.hosts.localDevice().catch(() => null);
+}
+
+/** Result of reading what waits on a primary host for an owner. */
+export type EditsForOwnerResult =
+  | { kind: 'loaded'; waiting: EditsForOwner }
+  | { kind: 'failed'; error: string };
+
+/** Reads what waits on `hostId` for an owner, returning errors as data. */
+export function loadEditsForOwner(hostId: string): Promise<EditsForOwnerResult> {
+  return globalThis.app.hosts.editsForOwner(hostId).then(
+    (waiting): EditsForOwnerResult => ({ kind: 'loaded', waiting }),
+    (error: unknown): EditsForOwnerResult => ({
+      error: formatHostActionError(errorMessage(error)),
+      kind: 'failed',
+    }),
+  );
 }

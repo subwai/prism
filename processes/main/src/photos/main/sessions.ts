@@ -9,7 +9,13 @@ import { PhotoBackendClient } from '#photos/main/client';
 import { HostBackendClient } from '#photos/main/host-client';
 import { thumbnailDirectory } from '#photos/main/thumbnail-directory';
 import type { Command } from '@prism/keybindings';
-import { COMMAND_CHANNEL, type HostRole, Listeners, type SavedHost } from '@prism/shared';
+import {
+  type AddFilesResult,
+  COMMAND_CHANNEL,
+  type HostRole,
+  Listeners,
+  type SavedHost,
+} from '@prism/shared';
 import { type MessagePortMain, webContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 
@@ -44,6 +50,8 @@ export interface HostSession {
   libraryId: string;
   /** Resolves a library entry ID to its numeric host entry ID when not already numeric. */
   resolveEntryNumber?: (entryId: string) => Promise<number | null> | number | null;
+  /** Adds files on this computer to a folder of the library, through its outbox. */
+  addFiles?: (folderId: string, sourcePaths: string[]) => Promise<AddFilesResult>;
 }
 
 /** Open library session for one window: either a local/SMB folder or a paired Prism Host. */
@@ -56,6 +64,7 @@ export interface OpenHostSessionOptions {
   id?: string;
   libraryId: string;
   resolveEntryNumber?: HostSession['resolveEntryNumber'];
+  addFiles?: HostSession['addFiles'];
 }
 
 /** The library each window has open, by its web contents' ID. */
@@ -153,6 +162,7 @@ export function openHostLibrary(
   };
   const client = new HostBackendClient(config, { hostRoleSeen, upgrading });
   const session = openHostSession(owner, {
+    addFiles: (folderId, sourcePaths) => client.addFiles(folderId, sourcePaths),
     client,
     hostId: host.hostId,
     libraryId,
@@ -171,6 +181,7 @@ export function openHostSession(owner: number, options: OpenHostSessionOptions):
     kind: 'host',
     libraryId: options.libraryId,
     resolveEntryNumber: options.resolveEntryNumber,
+    ...(options.addFiles ? { addFiles: options.addFiles } : {}),
   };
   session.client?.pauseBackgroundWork(backgroundPaused);
   sessions.set(owner, session);

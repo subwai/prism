@@ -1,5 +1,6 @@
 import type { Activity } from '#activity';
 import type { FileInfoGroup } from '#file-info';
+import type { SetAsideEdit } from '#outbox';
 import type { FolderChange, FolderState, LibraryUpdate, PhotoEntry, ReadError } from '#photos';
 import type { Rating } from '#ratings';
 import type { ScreenContents } from '#screen-contents';
@@ -82,6 +83,9 @@ export interface PhotoWorkerAPI {
   emptyPrismTrash: () => Promise<void>;
   viewErrors: (viewId: string) => Promise<ReadError[]>;
   closeView: (viewId: string) => Promise<void>;
+  /** See `OutboxAPI`; a folder library has none. */
+  setAsideEdits: () => Promise<SetAsideEdit[]>;
+  dismissSetAsideEdits: (opIds: string[]) => Promise<void>;
 }
 
 /**
@@ -132,6 +136,7 @@ export interface StillImageResponse {
 export const WINDOW_METHODS: ReadonlySet<string> = new Set([
   'closeView',
   'deleteTrashBatch',
+  'dismissSetAsideEdits',
   'emptyPrismTrash',
   'getEntry',
   'getFolderState',
@@ -148,6 +153,7 @@ export const WINDOW_METHODS: ReadonlySet<string> = new Set([
   'refresh',
   'rename',
   'reportScreenContents',
+  'setAsideEdits',
   'storeThumbnail',
   'trashView',
   'undoTrash',

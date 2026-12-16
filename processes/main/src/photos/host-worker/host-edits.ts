@@ -14,6 +14,7 @@ import {
   type PhotoEntry,
   type PhotoFilter,
   type Rating,
+  type SetAsideEdit,
   type TrashChoices,
   type TrashEntry,
   type TrashPlan,
@@ -39,8 +40,8 @@ export interface HostEditsOptions {
   views: HostViews;
   /** How this computer signs its notes; read once, when the first edit is made. */
   readSigner: () => Promise<NoteSigner>;
-  /** Told when a note has gone into the outbox, so it is sent soon. */
-  onNoteAdded: () => void;
+  /** Told when the outbox changed, such as a note gone in, so it is sent and counted soon. */
+  onOutboxChanged: () => void;
   /** Where added files wait until the primary host has filed them; see `addedFilesFolderBeside`. */
   addedFilesFolder: string;
 }
@@ -217,9 +218,22 @@ export class HostEdits {
         }),
       );
       result.added += 1;
-      this.#options.onNoteAdded();
+      this.#options.onOutboxChanged();
     }
     return result;
+  }
+
+  /** The edits the primary host set aside that the user hasn't dismissed, oldest first. */
+  setAsideEdits(): Promise<SetAsideEdit[]> {
+    return this.#options.catalogStore.withCatalog((catalog) => catalog.call('setAsideNotes'));
+  }
+
+  /** Forgets the set-aside edits `opIds`, once the user has read them. */
+  async dismissSetAsideEdits(opIds: string[]): Promise<void> {
+    await this.#options.catalogStore.withCatalog((catalog) =>
+      catalog.call('dismissSetAsideNotes', opIds),
+    );
+    this.#options.onOutboxChanged();
   }
 
   /** Where the folder `folderId` is, as this Mac shows it; the library's own folder is `.`. */
@@ -267,6 +281,6 @@ export class HostEdits {
     await this.#options.catalogStore.withCatalog((catalog) =>
       catalog.call('addNote', { edit, signer }),
     );
-    this.#options.onNoteAdded();
+    this.#options.onOutboxChanged();
   }
 }

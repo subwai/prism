@@ -1,7 +1,13 @@
 import type { HostPhotoBackend, HostWorkerConfig } from '#photos/host-config';
 import { waitForWorkerStart } from '#photos/main/worker-start';
 import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/messages';
-import { debug, type HostRole, type PhotoBackend, WorkerClient } from '@prism/shared';
+import {
+  type AddFilesResult,
+  debug,
+  type HostRole,
+  type PhotoBackend,
+  WorkerClient,
+} from '@prism/shared';
 import { MessageChannelMain, type MessagePortMain, utilityProcess } from 'electron';
 import path from 'node:path';
 
@@ -66,6 +72,12 @@ export class HostBackendClient {
   async resolveEntryNumber(entryId: string): Promise<number | null> {
     await this.folder;
     return this.client.call('resolveEntryNumber', entryId);
+  }
+
+  /** Adds files on this computer to the folder `folderId`, through the library's outbox. */
+  async addFiles(folderId: string, sourcePaths: string[]): Promise<AddFilesResult> {
+    await this.folder;
+    return this.client.call('addFiles', folderId, sourcePaths);
   }
 
   /** Hands the window a direct `MessagePortMain` speaking `PhotoWorkerAPI` to `host-worker`. */

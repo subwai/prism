@@ -12,6 +12,7 @@ import {
   KEYBINDING_CHANNELS,
   type KeybindingsState,
   type MainProcessAPI,
+  PHOTO_CHANNELS,
   UPDATE_CHANNELS,
   type UpdateNotice,
 } from '@prism/shared';
@@ -44,6 +45,9 @@ const api: MainProcessAPI = {
     open: () => ipcRenderer.invoke(KEYBINDING_CHANNELS.open),
   },
   onCommand: (listener) => listenOnChannel<Command>(COMMAND_CHANNEL, listener),
+  outbox: {
+    addPhotos: (folderId) => ipcRenderer.invoke(PHOTO_CHANNELS.addPhotos, folderId),
+  },
   photos,
   platform: process.platform,
   updates: {

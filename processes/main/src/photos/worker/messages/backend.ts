@@ -2,8 +2,10 @@ import {
   requireEntryId,
   requireFolderIds,
   requireScreenContents,
+  requireStillImage,
   requireString,
 } from '#photos/validate';
+import { NO_OUTBOX } from '#photos/worker/messages/no-outbox';
 import {
   findCachedThumbnail,
   storeVideoStillImage,
@@ -59,8 +61,6 @@ import type {
 
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
 // each.
-
-const MAX_STILL_IMAGE_BYTES = 32 * 1024 * 1024;
 
 /** What a library worker's backend needs to serve its windows and the main process. */
 export interface WorkerBackendOptions {
@@ -118,15 +118,7 @@ export class WorkerBackend implements PhotoBackend {
 
   /** Makes a video's thumbnail from a still image the window took; see `storeVideoStillImage`. */
   async storeThumbnail(stillImage: ThumbnailStillImage): Promise<ThumbnailResult> {
-    if (
-      !stillImage ||
-      typeof stillImage !== 'object' ||
-      !(stillImage.image instanceof Uint8Array) ||
-      stillImage.image.byteLength > MAX_STILL_IMAGE_BYTES
-    ) {
-      throw new Error('Invalid video still image.');
-    }
-    requireEntryId(stillImage.entryId);
+    requireStillImage(stillImage);
     return await storeVideoStillImage(this.#library, this.#cache, stillImage);
   }
 
@@ -293,6 +285,9 @@ export class WorkerBackend implements PhotoBackend {
   emptyPrismTrash(): Promise<void> {
     return this.#trash.emptyPrismTrash();
   }
+
+  readonly setAsideEdits = NO_OUTBOX.setAsideEdits;
+  readonly dismissSetAsideEdits = NO_OUTBOX.dismissSetAsideEdits;
 
   async saveBeforeQuitting(): Promise<void> {
     await Promise.all([this.#trash.saveOpenBatches(), this.#library.storeTreeListingNow()]);

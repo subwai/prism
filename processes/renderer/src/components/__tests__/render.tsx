@@ -1,5 +1,6 @@
 import { fakeFolder, PHOTOS } from '#components/__tests__/fake-folder';
 import { fakeHosts } from '#components/__tests__/fake-hosts';
+import { fakeOutbox } from '#components/__tests__/fake-outbox';
 import { fakeUpdates } from '#components/__tests__/fake-updates';
 import { EntryMenu } from '#components/entry-menu';
 import { fakeAPI, fakeTrashAPI } from '#data/__tests__/fixtures';
@@ -84,15 +85,17 @@ export function saveKeybindings(user: unknown, error: string | null = null) {
 }
 
 /**
- * What the preload script gives the window on `platform`, with the photos answered by `photos`
- * and moving to the Trash by `trash`.
+ * What the preload script gives the window on `platform`, with the photos answered by `photos`,
+ * moving to the Trash by `trash` and the outbox of a library on a host by `outbox`.
  */
-function fakeApp(
-  photos: AppAPI['photos'],
-  trash: AppAPI['trash'],
+function fakeApp({
+  photos,
+  trash,
   platform = 'darwin',
-  hosts: AppAPI['hosts'] = fakeHosts(),
-): AppAPI {
+  hosts = fakeHosts(),
+  outbox = fakeOutbox(),
+}: Pick<AppAPI, 'photos' | 'trash'> &
+  Partial<Pick<AppAPI, 'hosts' | 'outbox' | 'platform'>>): AppAPI {
   return {
     appearance: {
       getAccentColor: () => Promise.resolve(null),
@@ -111,6 +114,7 @@ function fakeApp(
       open: () => Promise.resolve(),
     },
     onCommand: () => unsubscribe,
+    outbox,
     photos,
     platform,
     trash,
@@ -130,6 +134,7 @@ export async function renderInLibrary(
   {
     api = fakeAPI(),
     hosts = fakeHosts(),
+    outbox = fakeOutbox(),
     trash = fakeTrashAPI(),
     width = 800,
     height = 600,
@@ -141,7 +146,7 @@ export async function renderInLibrary(
       | undefined,
   } = {},
 ) {
-  globalThis.app = fakeApp(api, trash, platform, hosts);
+  globalThis.app = fakeApp({ hosts, outbox, photos: api, platform, trash });
   await loadKeymap();
   saveKeybindings([]);
   onTestFinished(startCommands());
@@ -271,7 +276,7 @@ export async function renderApp({
       localStorage.setItem(key, JSON.stringify(value));
     }
   }
-  globalThis.app = fakeApp(api, fakeTrashAPI(), 'darwin', hosts);
+  globalThis.app = fakeApp({ hosts, photos: api, trash: fakeTrashAPI() });
   // The root route loads the keymap, and starts the commands, as the app does.
   saveKeybindings([]);
   await page.viewport(WINDOW.width, WINDOW.height);

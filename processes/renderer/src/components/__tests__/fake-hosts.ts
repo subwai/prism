@@ -1,6 +1,7 @@
 import type {
   AppAPI,
   DiscoveredHost,
+  EditsForOwner,
   HostFolderBrowseResult,
   HostStatusInfo,
   LocalDeviceInfo,
@@ -24,6 +25,8 @@ export interface FakeHostsOptions {
   statuses?: Record<string, HostStatusInfo>;
   devices?: Record<string, PairedDeviceInfo[]>;
   folders?: Record<string, HostFolderBrowseResult>;
+  /** What waits on each primary host for an owner. */
+  ownerEdits?: Record<string, EditsForOwner>;
 }
 
 /**
@@ -38,6 +41,12 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     Object.entries(options.devices ?? {}).map(([hostId, list]) => [hostId, [...list]]),
   );
   const folders = new Map<string, HostFolderBrowseResult>(Object.entries(options.folders ?? {}));
+  const ownerEdits = new Map<string, EditsForOwner>(Object.entries(options.ownerEdits ?? {}));
+  const nothingForOwner: EditsForOwner = {
+    edits: [],
+    failedDevices: [],
+    writing: { kind: 'writing' },
+  };
   const savedListeners = new Set<(hosts: SavedHost[]) => void>();
   const discoveredListeners = new Set<(hosts: DiscoveredHost[]) => void>();
   const localDevice = options.localDevice ?? DEFAULT_LOCAL_DEVICE;
@@ -72,8 +81,19 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       }
       return Promise.resolve();
     }),
+    decideEdit: vi.fn<AppAPI['hosts']['decideEdit']>(({ hostId, opId }) => {
+      const waiting = ownerEdits.get(hostId) ?? nothingForOwner;
+      ownerEdits.set(hostId, {
+        ...waiting,
+        edits: waiting.edits.filter((edit) => edit.opId !== opId),
+      });
+      return Promise.resolve();
+    }),
     discoveredHosts: vi.fn<AppAPI['hosts']['discoveredHosts']>(() =>
       Promise.resolve([...discovered]),
+    ),
+    editsForOwner: vi.fn<AppAPI['hosts']['editsForOwner']>((hostId) =>
+      Promise.resolve(ownerEdits.get(hostId) ?? nothingForOwner),
     ),
     getStatus: vi.fn<AppAPI['hosts']['getStatus']>((hostId) => {
       const status = statuses.get(hostId);
@@ -135,6 +155,13 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
         list.map((device) => (device.deviceId === deviceId ? updated : device)),
       );
       return Promise.resolve(updated);
+    }),
+    resumeWriting: vi.fn<AppAPI['hosts']['resumeWriting']>((hostId) => {
+      ownerEdits.set(hostId, {
+        ...(ownerEdits.get(hostId) ?? nothingForOwner),
+        writing: { kind: 'writing' },
+      });
+      return Promise.resolve();
     }),
     revokeDevice: vi.fn<AppAPI['hosts']['revokeDevice']>(({ deviceId, hostId }) => {
       const list = devices.get(hostId) ?? [];

@@ -1,6 +1,7 @@
 import type { LibraryWorker } from '#data/library-worker/library-worker';
 import {
   errorMessage,
+  type OutboxAPI,
   type PhotoRoot,
   type PhotosAPI,
   type PhotosMainAPI,
@@ -83,6 +84,18 @@ export function photosAPI(main: PhotosMainAPI, worker: LibraryWorker): PhotosAPI
     viewIndexOf: (viewId, version, entryId) => worker.call('viewIndexOf', viewId, version, entryId),
     viewRows: (viewId, version, start, count) =>
       worker.call('viewRows', viewId, version, start, count),
+  };
+}
+
+/**
+ * What waits to reach the primary host: the main process adds photos, from its open dialog, and
+ * the library's `worker` answers the rest directly.
+ */
+export function outboxAPI(main: Pick<OutboxAPI, 'addPhotos'>, worker: LibraryWorker): OutboxAPI {
+  return {
+    addPhotos: (folderId) => main.addPhotos(folderId),
+    dismissSetAsideEdits: (opIds) => worker.call('dismissSetAsideEdits', opIds),
+    setAsideEdits: () => worker.call('setAsideEdits'),
   };
 }
 

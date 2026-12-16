@@ -11,10 +11,13 @@ import {
   updateHostDeviceRole,
 } from '#hosts/host-api';
 import { MdnsHostBrowser } from '#hosts/mdns-browser';
+import { decideHostEdit, fetchEditsForOwner, resumeHostWriting } from '#hosts/owner-edits';
 import { pairWithHost } from '#hosts/pairing';
 import { HostStore } from '#hosts/store';
 import {
+  type DecideEditInput,
   type DiscoveredHost,
+  type EditsForOwner,
   type HostFolderBrowseResult,
   type HostRole,
   type HostStatusInfo,
@@ -249,6 +252,18 @@ export class HostManager {
       identityFile: this.store.identityFilePath,
       prismVersion: this.prismVersion,
     };
+  }
+
+  editsForOwner(hostId: string): Promise<EditsForOwner> {
+    return fetchEditsForOwner(this.apiDeps(), hostId);
+  }
+
+  decideEdit(input: DecideEditInput): Promise<void> {
+    return decideHostEdit(this.apiDeps(), input);
+  }
+
+  resumeWriting(hostId: string): Promise<void> {
+    return resumeHostWriting(this.apiDeps(), hostId);
   }
 
   /** Remembers the role `hostId` holds for its library, as a host worker saw it on connecting. */

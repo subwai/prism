@@ -1,5 +1,6 @@
 import { HostManager } from '#hosts/manager';
 import {
+  parseDecideEditInput,
   parseHostId,
   parseNullableHostPath,
   parseOpenPairingWindowInput,
@@ -77,6 +78,18 @@ export function createHostIpcHandlers(
     [HOST_CHANNELS.localDevice]: (event) => {
       checkSender(event);
       return manager.localDevice();
+    },
+    [HOST_CHANNELS.decideEdit]: (event, input) => {
+      checkSender(event);
+      return manager.decideEdit(parseDecideEditInput(input));
+    },
+    [HOST_CHANNELS.editsForOwner]: (event, hostId) => {
+      checkSender(event);
+      return manager.editsForOwner(parseHostId(hostId));
+    },
+    [HOST_CHANNELS.resumeWriting]: (event, hostId) => {
+      checkSender(event);
+      return manager.resumeWriting(parseHostId(hostId));
     },
     [HOST_CHANNELS.openPairingWindow]: (event, input) => {
       checkSender(event);

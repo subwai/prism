@@ -2,8 +2,10 @@
 export const HOST_CHANNELS = {
   browseFolders: 'hosts:browse-folders',
   closePairingWindow: 'hosts:close-pairing-window',
+  decideEdit: 'hosts:decide-edit',
   discoveredChanged: 'hosts:discovered-changed',
   discoveredHosts: 'hosts:discovered-hosts',
+  editsForOwner: 'hosts:edits-for-owner',
   getStatus: 'hosts:get-status',
   listDevices: 'hosts:list-devices',
   localDevice: 'hosts:local-device',
@@ -11,6 +13,7 @@ export const HOST_CHANNELS = {
   pair: 'hosts:pair',
   removeSavedHost: 'hosts:remove-saved-host',
   renameDevice: 'hosts:rename-device',
+  resumeWriting: 'hosts:resume-writing',
   revokeDevice: 'hosts:revoke-device',
   savedChanged: 'hosts:saved-changed',
   savedHosts: 'hosts:saved-hosts',
