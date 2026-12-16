@@ -2,7 +2,11 @@ import { type CatalogDatabase, catalogDatabase } from '#database/catalog-databas
 import { STANDALONE_ROOT } from '#database/connections';
 import { openDatabase } from '#database/open-database';
 import { firstLibrary, libraryAt } from '#repositories/libraries';
-import { type HandOverExportPage, readHandOverPage } from '#services/hand-over/export-pages';
+import {
+  countLeftToHandOver,
+  type HandOverExportPage,
+  readHandOverPage,
+} from '#services/hand-over/export-pages';
 import type { DatabaseSync } from 'node:sqlite';
 
 // A hand-over's sender on a Mac reads on a connection of its own to the catalog file, never on
@@ -42,6 +46,11 @@ export class HandOverSource {
   /** The next page to hand over; see `readHandOverPage`. */
   readPage(options: { resumeFrom: string; limit: number }): HandOverExportPage {
     return readHandOverPage(this.#db, this.#library, options);
+  }
+
+  /** How many files are left to hand over after `resumeFrom`; `''` counts them all. */
+  countLeft(resumeFrom: string): number {
+    return countLeftToHandOver(this.#db, this.#library, resumeFrom);
   }
 
   close(): void {

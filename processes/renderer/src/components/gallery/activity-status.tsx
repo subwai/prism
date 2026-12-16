@@ -2,6 +2,8 @@ import { SetAsideEditsDialog } from '#components/outbox/set-aside-edits-dialog';
 import { activityDetails, IDLE_ROWS } from '#data/activity/activity-rows';
 import { useActivity, useMinuteClock } from '#data/activity/activity-store';
 import { pauseBackgroundWork, useBackgroundWorkPaused } from '#data/activity/background-work-store';
+import { handOverRows } from '#data/activity/hand-over-rows';
+import { useHandOverActivity } from '#data/hosts/hand-over-store';
 import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useLibrary } from '#hooks/use-library';
 import { Button, StatusIndicator } from '@prism/design-system';
@@ -67,7 +69,8 @@ export function ActivityStatus({ busy, children }: { busy: boolean; children: Re
   const reported = useActivity();
   const now = useMinuteClock();
   const paused = useBackgroundWorkPaused();
-  const items = reported
+  const handOver = useHandOverActivity();
+  const libraryRows = reported
     ? activityDetails(reported.activity, {
         detailsLeft: reported.detailsLeft,
         isHost,
@@ -75,6 +78,7 @@ export function ActivityStatus({ busy, children }: { busy: boolean; children: Re
         paused,
       })
     : IDLE_ROWS;
+  const items = [...libraryRows, ...handOverRows(handOver)];
   const offline = reported?.activity.offline ?? false;
   const checked = reported?.activity.lastCheck?.complete ?? false;
   const working = items.some((item) => item.active);

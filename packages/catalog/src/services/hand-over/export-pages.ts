@@ -1,5 +1,9 @@
 import type { CatalogDatabase } from '#database/catalog-database';
-import { detailsReadAfter, type DetailsToHandOver } from '#repositories/entries/hand-over-entries';
+import {
+  countDetailsReadAfter,
+  detailsReadAfter,
+  type DetailsToHandOver,
+} from '#repositories/entries/hand-over-entries';
 import { KIND_CODES } from '#repositories/queries/codes';
 import { KINDS_HANDED_OVER, readCursor, writeCursor } from '#services/hand-over/cursor';
 
@@ -40,4 +44,18 @@ export function readHandOverPage(
     return { files, isLast: true, resumeFrom: writeCursor({ after, kind }) };
   }
   return { files, isLast: false, resumeFrom: writeCursor({ after: 0, kind: nextKind }) };
+}
+
+/** How many files are left to hand over after `resumeFrom`, for showing how far it has got. */
+export function countLeftToHandOver(
+  db: CatalogDatabase,
+  library: number,
+  resumeFrom: string,
+): number {
+  const { kind, after } = readCursor(resumeFrom);
+  const later = KINDS_HANDED_OVER.slice(KINDS_HANDED_OVER.indexOf(kind) + 1);
+  return [{ after, kind }, ...later.map((next) => ({ after: 0, kind: next }))].reduce(
+    (total, from) => total + countDetailsReadAfter(db, library, from),
+    0,
+  );
 }

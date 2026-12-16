@@ -1,4 +1,6 @@
 import { fakeFolder, PHOTOS } from '#components/__tests__/fake-folder';
+import { fakeFullScreen } from '#components/__tests__/fake-full-screen';
+import { fakeHandOver } from '#components/__tests__/fake-hand-over';
 import { fakeHosts } from '#components/__tests__/fake-hosts';
 import { fakeOutbox } from '#components/__tests__/fake-outbox';
 import { fakePinnedOriginals } from '#components/__tests__/fake-pinned-originals';
@@ -55,19 +57,6 @@ function unsubscribe() {
   // Nothing to stop.
 }
 
-/** A window that goes full screen, or leaves it, as soon as it is asked to. */
-function fakeFullScreen(): AppAPI['fullScreen'] {
-  let fullScreen = false;
-  return {
-    onChange: () => unsubscribe,
-    set(next) {
-      const changed = next !== fullScreen;
-      fullScreen = next;
-      return Promise.resolve(changed);
-    },
-  };
-}
-
 const defaults = readKeybindings(defaultKeybindings).rules;
 let keybindings: KeybindingsState = { defaults, error: null, user: [] };
 // The keymap follows the first fake app it loads with for the page's session, so every fake
@@ -94,11 +83,12 @@ function fakeApp({
   photos,
   trash,
   platform = 'darwin',
+  handOver = fakeHandOver(),
   hosts = fakeHosts(),
   outbox = fakeOutbox(),
   pinnedOriginals = fakePinnedOriginals(),
 }: Pick<AppAPI, 'photos' | 'trash'> &
-  Partial<Pick<AppAPI, 'hosts' | 'outbox' | 'pinnedOriginals' | 'platform'>>): AppAPI {
+  Partial<Pick<AppAPI, 'handOver' | 'hosts' | 'outbox' | 'pinnedOriginals' | 'platform'>>): AppAPI {
   return {
     appearance: {
       getAccentColor: () => Promise.resolve(null),
@@ -107,6 +97,7 @@ function fakeApp({
     debug: '',
     development: true,
     fullScreen: fakeFullScreen(),
+    handOver,
     hosts,
     keybindings: {
       get: () => Promise.resolve(keybindings),
@@ -137,6 +128,7 @@ export async function renderInLibrary(
   ui: ReactNode,
   {
     api = fakeAPI(),
+    handOver = fakeHandOver(),
     hosts = fakeHosts(),
     outbox = fakeOutbox(),
     pinnedOriginals = fakePinnedOriginals(),
@@ -151,7 +143,15 @@ export async function renderInLibrary(
       | undefined,
   } = {},
 ) {
-  globalThis.app = fakeApp({ hosts, outbox, photos: api, pinnedOriginals, platform, trash });
+  globalThis.app = fakeApp({
+    handOver,
+    hosts,
+    outbox,
+    photos: api,
+    pinnedOriginals,
+    platform,
+    trash,
+  });
   await loadKeymap();
   saveKeybindings([]);
   onTestFinished(startCommands());
