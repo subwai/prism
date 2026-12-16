@@ -79,3 +79,12 @@ export function safeParseProtocolMessage<Schema extends GenericSchema>(
   }
   return { kind: 'valid', value: result.output };
 }
+
+/** Parses JSON text, returning `undefined` for text that isn't JSON so a schema reports it. */
+export function parseJsonText(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}

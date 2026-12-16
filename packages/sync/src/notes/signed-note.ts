@@ -1,9 +1,9 @@
 import { fingerprintsEqual, fingerprintSpkiDer } from '#auth/pinning';
+import { isTextSignatureValid, signText } from '#auth/signed-text';
 import type { DeviceIdentity } from '#auth/x509';
 import { type Note, NoteSchema } from '#notes/note-schema';
 import { readNote, type ReadNoteResult } from '#notes/read-note';
-import { Base64Field, parseProtocolMessage } from '#protocol/primitives';
-import { createPrivateKey, createPublicKey, type KeyObject, sign, verify } from 'node:crypto';
+import { Base64Field, parseJsonText, parseProtocolMessage } from '#protocol/primitives';
 import {
   type InferOutput,
   maxLength,
@@ -69,11 +69,14 @@ export function signNote(options: {
 }): SignedNote {
   const note = parseProtocolMessage(NoteSchema, options.note);
   const noteJson = JSON.stringify(note);
-  const privateKey = createPrivateKey(options.identity.privateKeyPem);
-  const signature = sign(digestFor(privateKey), signedBytes(noteJson), privateKey);
+  const signature = signText({
+    context: SIGNATURE_CONTEXT,
+    privateKeyPem: options.identity.privateKeyPem,
+    text: noteJson,
+  });
   return {
     noteJson,
-    signature: signature.toString('base64'),
+    signature,
     signerKey: Buffer.from(options.identity.publicKeyDer).toString('base64'),
   };
 }
@@ -96,50 +99,15 @@ export function readSignedNote(options: {
   if (!fingerprintsEqual(fingerprintSpkiDer(signerKeyDer), options.signer.publicKeyFingerprint)) {
     return { kind: 'wrong-key' };
   }
-  if (!isSignatureValid({ noteJson, signature, signerKeyDer })) {
+  if (
+    !isTextSignatureValid({ context: SIGNATURE_CONTEXT, signature, signerKeyDer, text: noteJson })
+  ) {
     return { kind: 'bad-signature' };
   }
 
-  const result = readNote(parseJson(noteJson));
+  const result = readNote(parseJsonText(noteJson));
   if (result.kind === 'valid' && result.note.deviceId !== options.signer.deviceId) {
     return { kind: 'wrong-device', noteDeviceId: result.note.deviceId };
   }
   return result;
-}
-
-function isSignatureValid(options: {
-  noteJson: string;
-  signature: string;
-  signerKeyDer: Buffer;
-}): boolean {
-  try {
-    const publicKey = createPublicKey({ format: 'der', key: options.signerKeyDer, type: 'spki' });
-    return verify(
-      digestFor(publicKey),
-      signedBytes(options.noteJson),
-      publicKey,
-      Buffer.from(options.signature, 'base64'),
-    );
-  } catch {
-    // A key that doesn't decode can't have made a valid signature.
-    return false;
-  }
-}
-
-/** Ed25519 hashes internally and takes no digest name; ECDSA P-256 keys sign a SHA-256 hash. */
-function digestFor(key: KeyObject): string | null {
-  return key.asymmetricKeyType === 'ed25519' ? null : 'sha256';
-}
-
-function signedBytes(noteJson: string): Buffer {
-  return Buffer.from(`${SIGNATURE_CONTEXT}${noteJson}`, 'utf8');
-}
-
-/** Parses JSON text, returning `undefined` for text that isn't JSON so the schema reports it. */
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }

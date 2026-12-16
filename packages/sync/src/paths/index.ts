@@ -13,6 +13,7 @@ export {
   type NormalizePathResult,
   type PathValidationReason,
 } from '#paths/normalize';
+export { FolderPathSchema, LibraryPathSchema, NameSchema } from '#paths/path-schemas';
 export {
   checkWindowsPath,
   checkWindowsSegment,
