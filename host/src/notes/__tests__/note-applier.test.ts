@@ -109,7 +109,7 @@ describe('the note applier', () => {
     expect(notes.applier.waitOf('phone')).toMatchObject({ kind: 'waiting-for-upload' });
     expect(resultsOf(hostDb, phone)).toEqual([]);
 
-    await runtime.uploads?.staging.receive(upload, { body: streamOf(bytes), offset: 0 });
+    await runtime.primary?.uploads.staging.receive(upload, { body: streamOf(bytes), offset: 0 });
     await applyNotes(notes);
 
     const [result] = resultsOf(hostDb, phone);

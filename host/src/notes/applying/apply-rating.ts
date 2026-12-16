@@ -1,6 +1,7 @@
 import type { ApplyContext } from '#notes/applying/apply-context';
 import { checkFileEdit, checkFolderEdit } from '#notes/applying/edit-checks';
 import { applied, type EditOutcome, setAside } from '#notes/applying/edit-outcome';
+import { writeOf } from '#notes/applying/file-changes';
 import type { Note, NoteEdit } from '@prism/sync';
 
 type RateFile = Extract<NoteEdit, { kind: 'rate-file' }>;
@@ -21,6 +22,7 @@ export async function applyFileRating(
   const after = await context.library.look(path);
   return applied({
     editedValues: [{ path, value: 'rating' }],
+    fileChanges: writeOf({ after, before: check.found, path }),
     writtenFile: after?.kind === 'file' ? { path, ...after } : null,
   });
 }

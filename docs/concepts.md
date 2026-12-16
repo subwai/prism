@@ -173,8 +173,9 @@ code itself.
 - **Operation log:** The primary host's ordered list of every change it made to its library's
   files: a file added, changed, moved, deleted, sent to the Trash or put back. A _mirror_ host
   pulls it one way and applies it in order to stay an exact copy. Each entry names the hash of
-  the one before it, so a missing or altered entry is caught before it touches a file. See
-  `@prism/sync`'s [README](../packages/sync/README.md) for the format.
+  the one before it, so a missing or altered entry is caught before it touches a file. It starts
+  at the primary's signed record and is kept while a mirror still needs it, up to 90 days or 1 GB.
+  See `@prism/sync`'s [README](../packages/sync/README.md) for the format.
 - **Block hashes and patches:** For files over 16 MiB, mostly videos, a host keeps a fingerprint
   of each 4 MiB piece, so when part of a large file changes only the changed pieces travel to
   mirrors. Prism's own edits, such as a rating, send just the bytes they wrote.

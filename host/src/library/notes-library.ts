@@ -1,7 +1,7 @@
 import type { CatalogLookupConnection } from '#database/open';
 import type { FoundEntry, NotesLibrary } from '#notes/applying/notes-library';
 import type { HostUploads } from '#notes/uploads/host-uploads';
-import { countCatalogEntriesInside } from '#repositories/catalog-entries';
+import { countCatalogEntriesInside, countCatalogFilesInside } from '#repositories/catalog-entries';
 import {
   type PhotoLibrary,
   rateEntry,
@@ -22,6 +22,8 @@ import {
 import { fileOfEntry } from '@prism/shared/entry-files';
 import type { TrashScope } from '@prism/sync';
 import { lstat, readdir } from 'node:fs/promises';
+// Named so, as `path` names a library path throughout this module.
+import nodePath from 'node:path';
 
 /** The parts of a primary host's library runtime the note applier works through. */
 interface NotesSources {
@@ -54,6 +56,7 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       await library.describeChanges([{ id: path, parentId: parentIdOf(path) }]);
     },
     checkOnline,
+    countFilesInside: (folderId) => countCatalogFilesInside(lookupDb, folderId),
     countInside: (folderId, limit) => countCatalogEntriesInside(lookupDb, { folderId, limit }),
     fileAdd: (add) => uploads.filer.file(add),
     look: (path) => look(fileOfEntry(library.root, path)),
@@ -104,7 +107,15 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       await library.describeChanges(
         pathsMovedBy(plan).map((id) => ({ id, parentId: parentIdOf(id) })),
       );
-      return summary;
+      const run = summary.runId === null ? null : trash.runOf(summary.runId);
+      return {
+        movedOut: run?.moved ?? [],
+        summary,
+        trashed: (run?.trashed ?? []).map(({ id, landed }) => ({
+          from: id,
+          trashPath: libraryPathOf(library.root, landed),
+        })),
+      };
     },
   };
 }
@@ -115,6 +126,11 @@ function pathsMovedBy(plan: TrashPlan): string[] {
     ...plan.targets,
     ...plan.moves.flatMap((move) => [move.id, joinEntryId(move.to, nameOf(move.id))]),
   ];
+}
+
+/** The library path of `file`, a full path inside the library's root, with `/` between names. */
+function libraryPathOf(root: string, file: string): string {
+  return nodePath.relative(root, file).split(nodePath.sep).join('/');
 }
 
 /** What is at `file` now: a file or a folder, but never what a link points at. */

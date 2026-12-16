@@ -6,7 +6,7 @@ import {
   type LogPoint,
   MASS_CHANGE_FILE_LIMIT,
 } from '#mirroring';
-import type { FileState, OperationChange, OperationEntry } from '#operations';
+import type { HashedFileState, OperationChange, OperationEntry } from '#operations';
 import { describe, expect, it } from 'vitest';
 
 const HASH_37 = `sha256:${'3'.repeat(64)}`;
@@ -118,7 +118,7 @@ describe('checking an entry of a later epoch', () => {
   });
 });
 
-const FILE: FileState = {
+const FILE: HashedFileState = {
   contentHash: `sha256-4mib-blocks:${'a'.repeat(64)}`,
   modifiedTimeMs: 1,
   sizeBytes: 10,

@@ -17,7 +17,6 @@ import {
   handleDeviceActionRoute,
   handleDevicesListRoute,
   handleLibraryRootRoute,
-  handleMakePrimaryRoute,
   handlePairingWindowRoute,
 } from '#server/management-routes';
 import {
@@ -32,6 +31,8 @@ import {
   handleSendNotesRoute,
   handleWritingResumeRoute,
 } from '#server/note-routes';
+import { handleOperationPageRoute, handlePrimaryRecordsRoute } from '#server/operation-routes';
+import { handleMakePrimaryRoute } from '#server/primary-routes';
 import {
   buildHostCapabilities,
   handleActivityRoute,
@@ -45,6 +46,7 @@ import {
   HOST_API_PATHS,
   HOST_API_VERSION,
   NOTE_API_PATHS,
+  OPERATION_API_PATHS,
   PairingFinishRequestSchema,
   PairingStartRequestSchema,
   PRISM_HEADERS,
@@ -203,6 +205,8 @@ const EXACT_ROUTES: Readonly<
   [NOTE_API_PATHS.notesForOwner]: handleNotesForOwnerRoute,
   [NOTE_API_PATHS.notesResults]: handleNoteResultsRoute,
   [NOTE_API_PATHS.notesWritingResume]: handleWritingResumeRoute,
+  [OPERATION_API_PATHS.operations]: handleOperationPageRoute,
+  [OPERATION_API_PATHS.primaryRecords]: handlePrimaryRecordsRoute,
 };
 
 async function dispatchHostRequest(

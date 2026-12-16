@@ -47,7 +47,7 @@ function requirePrimaryDevice(
     response.sendError(403, message);
     return null;
   }
-  const notes = context.getLibraryRuntime()?.notes;
+  const notes = context.getLibraryRuntime()?.primary?.notes;
   if (!notes) {
     response.sendError(409, 'Only the library’s primary host takes edits.');
     return null;

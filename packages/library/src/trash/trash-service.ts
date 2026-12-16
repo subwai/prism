@@ -168,6 +168,14 @@ export function trashService(
       return putBackBatch(library, batch);
     },
 
+    /**
+     * What the run `runId` moved, with where the Trash put each, while Undo still keeps it, or
+     * `null` once it doesn't. Prism Host's operation log names the places from it.
+     */
+    runOf(runId: string): TrashRun | null {
+      return runs.get(runId) ?? null;
+    },
+
     /** Saves what each run under way has moved, and from then on each item; see `keepSaved`. */
     async saveOpenBatches(): Promise<void> {
       await Promise.all([...runningTo].map((destination) => destination.keepSaved()));

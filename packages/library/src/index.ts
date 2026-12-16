@@ -44,4 +44,5 @@ export { LIMITS, type Priority } from '#scheduler/limits';
 export { NoLongerWantedError } from '#scheduler/no-longer-wanted-error';
 export { ALWAYS_VISIBLE, type CurrentPriority } from '#scheduler/scheduler';
 export { moveShareTrashIntoLibrary, type ShareTrashMove } from '#trash/share-trash-move';
+export type { TrashRun } from '#trash/run';
 export { type TrashService, trashService } from '#trash/trash-service';

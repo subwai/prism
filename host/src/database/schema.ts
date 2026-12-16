@@ -1,5 +1,13 @@
 import type { DeviceRole, HostRole } from '@prism/sync';
-import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+  blob,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/sqlite-core';
 
 // Columns are listed in the order the tables hold them, which is the order migrations make them.
 /* oxlint-disable sort-keys */
@@ -190,4 +198,95 @@ export const writingPause = sqliteTable('writing_pause', {
   /** The photo seen rewritten, as a library path. */
   path: text('path').notNull(),
   sinceMs: integer('since_ms').notNull(),
+});
+
+/**
+ * The library's primary-number records this host knows, each as its owner signed it: which host
+ * is the primary, by number. The newest says whether this host writes, and the primary number and
+ * epoch its operation log stamps on each entry. They are a few hundred bytes each, one per switch.
+ */
+export const primaryRecords = sqliteTable('primary_records', {
+  primaryNumber: integer('primary_number').primaryKey(),
+  /** The record's exact JSON text, which the signature covers. */
+  recordText: text('record_text').notNull(),
+  signature: text('signature').notNull(),
+  signerKey: text('signer_key').notNull(),
+  /** `sha256:<hex>` of the record text, which the next record names. */
+  recordHash: text('record_hash').notNull(),
+});
+
+/**
+ * The primary's operation log: every change it made to its library's files, in order, for
+ * mirrors to pull. Trimmed from the oldest once every mirror has the entries, and kept to 90 days
+ * and 1 GB whatever the mirrors have.
+ */
+export const operations = sqliteTable('operations', {
+  /** The entry's place in the log: 1, 2, 3… with no gaps. */
+  sequence: integer('sequence').primaryKey(),
+  /** When the primary logged it, in its wall-clock milliseconds, for trimming by age. */
+  recordedAtMs: integer('recorded_at_ms').notNull(),
+  /**
+   * The entry text's length in UTF-8 bytes, for trimming by size. It comes before the text, so
+   * trimming reads it without reading the text.
+   */
+  sizeBytes: integer('size_bytes').notNull(),
+  /** The entry's exact JSON text, which its hash and the next entry's link cover. */
+  entryText: text('entry_text').notNull(),
+  /** `sha256:<hex>` of the entry text. */
+  entryHash: text('entry_hash').notNull(),
+});
+
+/**
+ * The newest entry of the operation log and the log's size, in one row (id 1), so the next entry
+ * links to the last even once every entry has been trimmed, and the size cap needs no count.
+ */
+export const operationLogHead = sqliteTable('operation_log_head', {
+  /** Always 1, so the table holds one row at most. */
+  id: integer('id').primaryKey(),
+  lastSequence: integer('last_sequence').notNull(),
+  lastHash: text('last_hash').notNull(),
+  /** The length of every entry text still kept, added up, in UTF-8 bytes. */
+  keptBytes: integer('kept_bytes').notNull(),
+});
+
+/**
+ * Changes made to the library that are still to be logged, oldest first. A note's changes are
+ * written here in the transaction that records its result, so none is lost to a crash, and the
+ * logger turns each into an entry once it has hashed the files.
+ */
+export const pendingOperations = sqliteTable('pending_operations', {
+  /** The order the changes were made in, which the log keeps. */
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  /** The change, as `operations/pending-change.ts` writes it. */
+  changeJson: text('change_json').notNull(),
+  /** When the change may be logged: at once for Prism's own, after a quiet time for others. */
+  readyAtMs: integer('ready_at_ms').notNull(),
+});
+
+/**
+ * How far each mirror has pulled the operation log. Asking for the entries after a sequence says
+ * the mirror has applied those up to it, so the log may trim them once every mirror has.
+ */
+export const mirrorConfirmations = sqliteTable('mirror_confirmations', {
+  /** The mirror, by its paired device ID. */
+  deviceId: text('device_id').primaryKey(),
+  confirmedSequence: integer('confirmed_sequence').notNull(),
+  confirmedAtMs: integer('confirmed_at_ms').notNull(),
+});
+
+/**
+ * Each file's content hash as the primary last read it whole, with its 4 MiB block hashes for a
+ * file over 16 MiB, so a file is read whole once while it is unchanged, and a later change of a
+ * large file shows which blocks differ. A row counts only while its file still has the size and
+ * modified time it was read at.
+ */
+export const fileContents = sqliteTable('file_contents', {
+  /** The file's library path, with `/` between names. */
+  path: text('path').primaryKey(),
+  sizeBytes: integer('size_bytes').notNull(),
+  modifiedMs: real('modified_ms').notNull(),
+  /** `sha256-4mib-blocks:<hex>`; see `@prism/sync`'s `blocks/`. */
+  contentHash: text('content_hash').notNull(),
+  /** The block-hash table in its binary form, for files over 16 MiB; `NULL` for smaller ones. */
+  blockTable: blob('block_table', { mode: 'buffer' }),
 });

@@ -1,6 +1,8 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
 import { HOST_MANAGEMENT_PATHS, OpenPairingWindowResponseSchema, startPrismHost } from '#index';
-import { makeNote, type TestDevice } from '#notes/__tests__/test-notes';
+import { MEDIA } from '#notes/__tests__/primary-library';
+import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
+import { signFirstPrimaryRecord } from '#operations/__tests__/test-operations';
 import {
   cleanupTempDirs,
   makeTrackedTempDir,
@@ -13,10 +15,17 @@ import {
   Http2SyncClient,
   NOTE_API_PATHS,
   NOTE_FORMAT_VERSION,
+  OPERATION_API_PATHS,
+  type OperationPageResponse,
+  OperationPageResponseSchema,
+  PrimaryRecordsResponseSchema,
+  readOperation,
   SendNotesResponseSchema,
+  type SignedPrimaryRecord,
 } from '@prism/sync';
-import { mkdir } from 'node:fs/promises';
+import { copyFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const tempDirs: string[] = [];
@@ -34,9 +43,42 @@ const HOST_OPTIONS = {
   snapshotIntervalMs: 0,
 } as const;
 
-/** Asks the host, as the device of `client`, to become the library's primary. */
-function makePrimary(client: Http2SyncClient) {
-  return client.requestJson({ method: 'POST', path: HOST_MANAGEMENT_PATHS.libraryPrimary });
+/** Asks the host, as the device of `client`, to become the library's primary by `record`. */
+function makePrimary(client: Http2SyncClient, record: SignedPrimaryRecord) {
+  return client.requestJson({
+    body: { record },
+    method: 'POST',
+    path: HOST_MANAGEMENT_PATHS.libraryPrimary,
+  });
+}
+
+/** Asks the host for its operation-log entries after `afterSequence`. */
+async function pullOperations(
+  client: Http2SyncClient,
+  afterSequence: number,
+): Promise<OperationPageResponse> {
+  const { body } = await client.requestJson({
+    body: { afterSequence },
+    method: 'POST',
+    path: OPERATION_API_PATHS.operations,
+    schema: OperationPageResponseSchema,
+  });
+  return body;
+}
+
+/** Pulls until the log holds an entry, as a mirror polling its primary would. */
+async function pullFirstEntries(client: Http2SyncClient): Promise<string[]> {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    // oxlint-disable-next-line no-await-in-loop -- polling, one request at a time
+    const page = await pullOperations(client, 0);
+    if (page.kind === 'entries' && page.entries.length > 0) {
+      return page.entries;
+    }
+    // oxlint-disable-next-line no-await-in-loop
+    await sleep(100);
+  }
+  throw new Error('The operation log stayed empty.');
 }
 
 describe('making a host the library’s primary', () => {
@@ -47,8 +89,20 @@ describe('making a host the library’s primary', () => {
       const dataDir = makeTrackedTempDir(tempDirs, 'prism-primary-data-');
       const libraryRoot = makeTrackedTempDir(tempDirs, 'prism-primary-photos-');
       await mkdir(path.join(libraryRoot, 'Trips'));
+      await copyFile(MEDIA.photo, path.join(libraryRoot, 'Trips/beach.jpg'));
       const host = await startPrismHost({ ...HOST_OPTIONS, dataDir });
-      const { client: owner } = await pairAndConfigureLibrary(host, libraryRoot, 'owner-mac');
+      const { client: owner, ownerIdentity } = await pairAndConfigureLibrary(
+        host,
+        libraryRoot,
+        'owner-mac',
+      );
+      const libraryId = host.library?.libraryId ?? '';
+      const ownerDevice = { deviceId: 'owner-mac', identity: ownerIdentity };
+      const record = signFirstPrimaryRecord({
+        hostKey: host.identity.spkiFingerprint,
+        libraryId,
+        owner: ownerDevice,
+      });
       const memberIdentity = generateDeviceIdentity({ commonName: 'Member Mac' });
       const window = await owner.requestJson({
         body: { role: 'member' },
@@ -69,11 +123,34 @@ describe('making a host the library’s primary', () => {
         origin: host.origin,
       });
       try {
-        await expect(makePrimary(member)).rejects.toMatchObject({ status: 403 });
+        await expect(makePrimary(member, record)).rejects.toMatchObject({ status: 403 });
+        // A read-only host keeps no operation log.
+        await expect(pullOperations(owner, 0)).rejects.toMatchObject({ status: 409 });
+        // The record must name this host, and be signed by the owner's Mac that sends it.
+        const otherHost = signFirstPrimaryRecord({
+          hostKey: `sha256:${'0'.repeat(64)}`,
+          libraryId,
+          owner: ownerDevice,
+        });
+        await expect(makePrimary(owner, otherHost)).rejects.toMatchObject({ status: 400 });
+        const signedByMember = signFirstPrimaryRecord({
+          hostKey: host.identity.spkiFingerprint,
+          libraryId,
+          owner: { deviceId: 'member-mac', identity: memberIdentity },
+        });
+        await expect(makePrimary(owner, signedByMember)).rejects.toMatchObject({ status: 400 });
 
-        await expect(makePrimary(owner)).resolves.toMatchObject({ body: { hostRole: 'primary' } });
+        await expect(makePrimary(owner, record)).resolves.toMatchObject({
+          body: { hostRole: 'primary' },
+        });
         // A second time, or from another owner's Mac, it is refused: the library has a primary.
-        await expect(makePrimary(owner)).rejects.toMatchObject({ status: 409 });
+        await expect(makePrimary(owner, record)).rejects.toMatchObject({ status: 409 });
+        const { body: records } = await member.requestJson({
+          method: 'GET',
+          path: OPERATION_API_PATHS.primaryRecords,
+          schema: PrimaryRecordsResponseSchema,
+        });
+        expect(records.records).toEqual([record]);
 
         const { body: capabilities } = await member.requestJson({
           method: 'GET',
@@ -105,6 +182,36 @@ describe('making a host the library’s primary', () => {
           schema: SendNotesResponseSchema,
         });
         expect(sent.body.receipts).toMatchObject([{ kind: 'kept', sequence: 1 }]);
+
+        // A rating changes a file, which the log has for mirrors to pull.
+        await member.requestJson({
+          body: {
+            notes: [
+              makeNote(device, {
+                file: await identityOf(libraryRoot, 'Trips/beach.jpg'),
+                kind: 'rate-file',
+                rating: 4,
+              }),
+            ],
+          },
+          method: 'POST',
+          path: NOTE_API_PATHS.notes,
+          schema: SendNotesResponseSchema,
+        });
+        const [entryText = ''] = await pullFirstEntries(owner);
+        expect(readOperation(entryText)).toMatchObject({
+          entry: {
+            change: { kind: 'change-file', path: 'Trips/beach.jpg' },
+            primaryNumber: 1,
+            sequence: 1,
+          },
+          kind: 'valid',
+        });
+        await expect(pullOperations(owner, 1)).resolves.toEqual({
+          entries: [],
+          kind: 'entries',
+          lastSequence: 1,
+        });
       } finally {
         await member.close();
         await owner.close();

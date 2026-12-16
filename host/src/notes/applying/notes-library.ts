@@ -12,6 +12,15 @@ export interface FileState {
 /** What is at a library path now: a file, with its state, or a folder. */
 export type FoundEntry = ({ kind: 'file' } & FileState) | { kind: 'folder' };
 
+/** What a Trash run did, and where it put each entry, by library paths. */
+export interface TrashRunResult {
+  summary: TrashRunSummary;
+  /** Entries moved out of their folders before the run, so they stay. */
+  movedOut: { from: string; to: string }[];
+  /** Entries put in Prism's Trash, and their places there. */
+  trashed: { from: string; trashPath: string }[];
+}
+
 /** The library as the note applier works with it; Prism Host's library runtime provides it. */
 export interface NotesLibrary {
   /** Whether the library's folder can be reached now. */
@@ -29,6 +38,8 @@ export interface NotesLibrary {
   namesIn: (folderPath: string) => Promise<string[]>;
   /** How many entries the catalog holds inside the folder, at any depth, counted up to `limit`. */
   countInside: (folderPath: string, limit: number) => number;
+  /** How many files, not folders, the catalog holds inside the folder, at any depth. */
+  countFilesInside: (folderPath: string) => number;
   /** Rates the file or folder at `path`, or with `null` takes its rating away. */
   rate: (path: string, rating: Rating | null) => Promise<void>;
   /** Adds a keyword to the video at `path`, or takes one out. */
@@ -37,8 +48,11 @@ export interface NotesLibrary {
   rename: (path: string, newName: string) => Promise<void>;
   /** What moving what `scope` covers to the Trash would move, as the catalog has it now. */
   planTrash: (scope: TrashScope) => Promise<TrashPlan>;
-  /** Moves what `plan` sends to the Trash into Prism's Trash, remembering `scope`. */
-  runTrash: (plan: TrashPlan, scope: TrashScope) => Promise<TrashRunSummary>;
+  /**
+   * Moves what `plan` sends to the Trash into Prism's Trash, remembering `scope`, and says where
+   * each entry went: those moved out of their folders first, and those put in the Trash.
+   */
+  runTrash: (plan: TrashPlan, scope: TrashScope) => Promise<TrashRunResult>;
   /** Files an uploaded add into its folder; see `UploadFiler`. */
   fileAdd: (add: AddToFile) => Promise<FilingResult>;
   /**

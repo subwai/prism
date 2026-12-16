@@ -1,6 +1,7 @@
 import type { ApplyContext } from '#notes/applying/apply-context';
 import { checkFileEdit } from '#notes/applying/edit-checks';
 import { applied, type EditOutcome, setAside } from '#notes/applying/edit-outcome';
+import { writeOf } from '#notes/applying/file-changes';
 import { canHoldKeywords } from '@prism/media';
 import type { Note, NoteEdit } from '@prism/sync';
 
@@ -31,6 +32,7 @@ export async function applyKeyword(
   const after = await context.library.look(path);
   return applied({
     editedValues: [{ path, value }],
+    fileChanges: writeOf({ after, before: check.found, path }),
     writtenFile: after?.kind === 'file' ? { path, ...after } : null,
   });
 }

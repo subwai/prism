@@ -5,12 +5,11 @@ import {
   type OpenedHostLibraryResources,
   openHostLibraryResources,
 } from '#library/host-library-setup';
+import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
 import type { HostMediaPass } from '#library/media-pass';
 import { packedThumbnailProgress } from '#library/packed-thumbnail-progress';
 import type { HostPreviewCache } from '#library/preview-cache';
 import { describeWatchedChanges } from '#library/watched-changes';
-import type { HostNotes } from '#notes/host-notes';
-import type { HostUploads } from '#notes/uploads/host-uploads';
 import {
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
@@ -41,9 +40,8 @@ export class HostLibraryRuntime {
   readonly packedStore: PackedThumbnailStore;
   readonly previewCache: HostPreviewCache;
   readonly snapshots: SnapshotManager;
-  /** On a primary, the uploads waiting to be filed and its notes; `null` on any other host. */
-  readonly uploads: HostUploads | null;
-  readonly notes: HostNotes | null;
+  /** What only a primary has: its uploads, notes and operation log; `null` on any other host. */
+  readonly primary: HostPrimary | null;
 
   readonly #events: HostEventBroadcaster;
   readonly #lookupDb: CatalogLookupConnection;
@@ -67,8 +65,7 @@ export class HostLibraryRuntime {
     this.packedStore = resources.packedStore;
     this.previewCache = resources.previewCache;
     this.snapshots = resources.snapshots;
-    this.uploads = resources.uploads;
-    this.notes = resources.notes;
+    this.primary = resources.primary;
     this.#events = resources.events;
     this.#lookupDb = resources.lookupDb;
     this.#nowMs = resources.nowMs;
@@ -169,8 +166,9 @@ export class HostLibraryRuntime {
       return;
     }
     this.#closed = true;
-    await this.notes?.close();
-    this.uploads?.close();
+    if (this.primary) {
+      await closeHostPrimary(this.primary);
+    }
     for (const stop of this.#unsubscribe.splice(0)) {
       stop();
     }
@@ -250,7 +248,8 @@ export class HostLibraryRuntime {
           this.library.forget();
           await this.library.checkEveryFolder();
         } else if (changes.changed.length > 0) {
-          const sources = { library: this.library, lookupDb: this.#lookupDb, notes: this.notes };
+          const notes = this.primary?.notes ?? null;
+          const sources = { library: this.library, lookupDb: this.#lookupDb, notes };
           await describeWatchedChanges(sources, changes.changed);
         }
         await this.library.catalog.committed();

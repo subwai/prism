@@ -163,3 +163,26 @@ export function countCatalogEntriesInside(
     .get(folderId, `${folderId}/`, `${folderId}0`, limit) as { count: number } | undefined;
   return row?.count ?? 0;
 }
+
+/**
+ * How many files, not folders, the catalog holds inside the folder `folderId`, at any depth,
+ * through `folders_path` and `entries_name` as `countCatalogEntriesInside` does. It reads every
+ * entry row inside, about 0.5 s for a folder of a million, so it is for a move or a Trash run of
+ * the folder, once each.
+ */
+export function countCatalogFilesInside(
+  connection: CatalogLookupConnection,
+  folderId: string,
+): number {
+  const row = connection
+    .prepare(
+      `SELECT count(*) AS count
+       FROM folders f INDEXED BY folders_path
+       JOIN entries e INDEXED BY entries_name ON e.parent = f.folder
+       WHERE f.library = ${HOST_LIBRARY}
+         AND (f.path = ? OR (f.path >= ? AND f.path < ?))
+         AND e.kind <> 0`,
+    )
+    .get(folderId, `${folderId}/`, `${folderId}0`) as { count: number } | undefined;
+  return row?.count ?? 0;
+}

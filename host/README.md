@@ -20,6 +20,7 @@ HTTP/2 + mTLS API.
 | `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                                                        |
 | `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                                                    |
 | `notes/`        | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, `writing/` pauses writing, and `uploads/` stages and files adds. The applier and its general mechanisms (each device's run, the owner's confirmation) sit at the top. |
+| `operations/`   | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, trimming, and the page of entries a mirror pulls.                                                                                                          |
 | `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                                                                                                                                                                                     |
 
 ## Concepts
@@ -104,8 +105,11 @@ HTTP/2 + mTLS API.
 
 - **Becoming the primary:** a host starts out read-only, writing nothing into its library. An
   owner makes it the library's primary from the app, once (`POST /api/v1/library/primary`),
-  which is refused once it is already a primary or a mirror. The host then opens its library
-  again as a primary's, with notes and uploads.
+  which is refused once it is already a primary or a mirror. The request carries the first
+  primary record, number 1, signed by that owner's device and naming this host's key; the host
+  keeps it as the start of its operation log. The host then opens its library again as a
+  primary's, with notes, uploads and the operation log, which `library/` groups as the primary's
+  parts.
 
 - **Notes on a primary:** A device's edits arrive as signed notes, which only a primary takes, and
   only from an owner's or member's device. Each is committed to `host.db` before the device hears
@@ -114,8 +118,18 @@ HTTP/2 + mTLS API.
   note is applied. A note waits while it moves or renames more than 500 items until an owner
   confirms it, while its clock is more than a day ahead, and while the host's writing is paused,
   which it does on its own on seeing a photo written whole again in place. What is kept of applied
-  notes is the merge rules' clocks and file states, and each result until its device has it.
-  `docs/architecture.md` has the steps, costs and limits.
+  notes is the merge rules' clocks and file states, and each result until its device has it. The
+  files a note changed go to the operation log. `docs/architecture.md` has the steps, costs and
+  limits.
+
+- **Operation log on a primary:** every change the primary makes to its files, a file added,
+  rewritten, moved or sent to the Trash, is logged in `host.db` for mirrors to pull and replay.
+  The note applier only records the change as waiting, in the transaction that ends the note's
+  turn, so logging never slows it; a background logger then hashes the files it needs and appends
+  the entry, chained to the one before. Each file's hash is kept by path, size and modified time,
+  so a file is read whole at most once while it stays the same. Entries are kept while a mirror
+  still needs them, but never past 90 days or 1 GB. `docs/architecture.md` has the steps, costs
+  and limits.
 
 - **Packaged host:** every package runs the same staged folder with plain Node: the built
   `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the

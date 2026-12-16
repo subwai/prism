@@ -1,4 +1,5 @@
 import type { FileState } from '#notes/applying/notes-library';
+import type { PendingChange } from '#operations/pending-change';
 import type { EditedValue } from '#repositories/last-edits';
 import type { NoteOutcome, NoteWait, SetAsideReason } from '@prism/sync';
 
@@ -10,6 +11,8 @@ export interface EditRecords {
   writtenFile: ({ path: string } & FileState) | null;
   /** A file or folder the note moved, whose kept edits move with it. */
   moved: { from: string; to: string } | null;
+  /** What the note changed in the library's files, for the operation log. */
+  fileChanges: PendingChange[];
 }
 
 /** How applying one note's edit went; see each kind. */
@@ -20,11 +23,27 @@ export type EditOutcome =
   | { kind: 'wait'; wait: NoteWait };
 
 /** Nothing to keep beyond the result. */
-export const NO_RECORDS: EditRecords = { editedValues: [], moved: null, writtenFile: null };
+export const NO_RECORDS: EditRecords = {
+  editedValues: [],
+  fileChanges: [],
+  moved: null,
+  writtenFile: null,
+};
 
-/** A note set aside for `reason`, never applied; `detail` says why in words. */
-export function setAside(reason: SetAsideReason, detail: string): EditOutcome {
-  return { kind: 'done', outcome: { detail, kind: 'set-aside', reason }, records: NO_RECORDS };
+/**
+ * A note set aside for `reason`, never applied; `detail` says why in words. `records` keeps what
+ * it changed before it stopped, if it changed anything.
+ */
+export function setAside(
+  reason: SetAsideReason,
+  detail: string,
+  records: Partial<EditRecords> = {},
+): EditOutcome {
+  return {
+    kind: 'done',
+    outcome: { detail, kind: 'set-aside', reason },
+    records: { ...NO_RECORDS, ...records },
+  };
 }
 
 /** A note that changed nothing, as a later edit of the same value came first. */
