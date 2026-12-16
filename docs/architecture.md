@@ -2023,8 +2023,9 @@ in `host/src/operations/`.
 Making a host primary sends record number 1, signed by the owner's device that asks, naming the
 library and this host's key. The host checks it and keeps it in `primary_records` in the same
 transaction that makes it primary. Each entry carries the record's number and epoch, so a mirror
-can tell which primary wrote it. A host made primary before records existed logs nothing, and its
-changes wait until it has one.
+can tell which primary wrote it. Development builds could make a host primary before records
+existed; a migration returns such a host to read-only, so an owner makes it primary again
+with a record, and no primary ever changes files it can't log.
 
 **Logging without slowing the applier.** Applying a note must stay as quick as the safe writer
 allows, and reading a 2 GB video whole to hash it would stall a run for many seconds. So the
@@ -2048,6 +2049,17 @@ was recorded is left out of the log: a later entry covers what it became, and a 
 file whole when it can't match its hash. Each file's hash and block table are kept in
 `file_contents` by path, with the size and modified time they were read at, so a file is read
 whole once while it stays the same, not once per change.
+
+Each whole-file read is a `hash` job of the library's scheduler, at background priority and one
+at a time. It waits while thumbnails, conversions or details a device wants now are waiting or
+running, pauses with the rest of the background work and during a launch's check of every
+folder, and waits while the library is offline, starting again once it is back. A Mac showing a
+host's library lists these jobs in its activity panel as the Change log row.
+
+**A Trash run cut short.** A Trash run moves its items one by one, so the library can go offline
+partway. The note then waits, to run again on what is left, and what the run moved so far is
+logged at once, in its own transaction. The next run moves only what is left, so each move is
+logged once.
 
 **Trimming.** The log keeps an entry while any paired mirror still needs it, but never past 90
 days or 1 GB of entry text. Once an hour the logger walks the oldest entries 1,000 at a time and

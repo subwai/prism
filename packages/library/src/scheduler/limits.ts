@@ -34,6 +34,9 @@ export const LIMITS: Record<JobKind, Record<Priority, number>> = {
   // A network share answers many folder reads at once about as fast as one. The background re-check
   // of every folder leaves a few slots for the folders the window asks for.
   folder: { ahead: 16, background: 12, visible: 16 },
+  // A primary host reads a file whole to hash it for its operation log, one at a time: on
+  // spinning disks, one long read beside the details reads keeps both near the disk's pace.
+  hash: { ahead: 1, background: 1, visible: 1 },
   // Thumbnails ahead of the scroll leave half the reads to the tiles scrolled into view. None
   // are made in the background.
   thumbnail: { ahead: Math.floor(THUMBNAIL_READS / 2), background: 0, visible: THUMBNAIL_READS },
@@ -64,6 +67,7 @@ export function withLaunchCheckFirst(limits: typeof LIMITS): typeof LIMITS {
   return {
     ...limits,
     details: { ...limits.details, background: 0 },
+    hash: { ...limits.hash, background: 0 },
     thumbnail: { ...limits.thumbnail, ahead: 0, background: 0 },
   };
 }
@@ -71,10 +75,11 @@ export function withLaunchCheckFirst(limits: typeof LIMITS): typeof LIMITS {
 /**
  * Background jobs of a kind wait while foreground work of these kinds is waiting or running.
  * Photos' details are not read in the background while thumbnails or originals the window wants
- * are being made.
+ * are being made, and files aren't hashed while those or details a view needs are.
  */
 const BACKGROUND_WAITS_FOR: Partial<Record<JobKind, JobKind[]>> = {
   details: ['thumbnail', 'conversion'],
+  hash: ['thumbnail', 'conversion', 'details'],
 };
 
 /**

@@ -69,6 +69,21 @@ test('every kind of work has its row, in its place, idle or not', () => {
   ]);
 });
 
+test('a host library has a row for the files its primary reads to log them for mirrors', () => {
+  const hashing = activity({ jobs: { hash: { running: 1, waiting: 40 } } });
+  const hostRows = activityDetails(hashing, {
+    detailsLeft: null,
+    isHost: true,
+    now: NOW,
+    paused: false,
+  });
+  expect(hostRows.find(({ label }) => label === 'Change log')).toMatchObject({
+    active: true,
+    value: '1 running · 40 waiting',
+  });
+  expect(rows(hashing).some((row) => row.startsWith('Change log'))).toBe(false);
+});
+
 test('the folders row shows how far a walk has got, and keeps its bar without one', () => {
   const [walking] = activityDetails(activity({ walk: { found: 10, fullRead: true, looked: 2 } }), {
     detailsLeft: null,

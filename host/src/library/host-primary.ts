@@ -49,8 +49,8 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
   const operations = new OperationLogger({
     db,
     hostKey: sources.hostKey,
+    library,
     nowMs,
-    root: library.root,
   });
   const notes = new HostNotes({
     closeApplyJournal: sources.closeApplyJournal,

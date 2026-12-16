@@ -1,6 +1,6 @@
 import { findLogWriter } from '#auth/primary-records';
 import { type HostDatabase, runHostTransaction } from '#database/open';
-import type { ContentSources } from '#operations/content-hashes';
+import type { ContentSources, LibraryFiles } from '#operations/content-hashes';
 import { describeChange } from '#operations/describe-change';
 import { trimOperationLog } from '#operations/log-trimming';
 import { appendOperation } from '#operations/operation-log';
@@ -39,8 +39,8 @@ export interface OperationLoggerOptions {
   db: HostDatabase;
   /** This host's public-key fingerprint, which the newest primary record must name. */
   hostKey: string;
-  /** The library's root folder. */
-  root: string;
+  /** The library whose files it hashes, through its scheduler. */
+  library: LibraryFiles;
   nowMs: () => number;
 }
 
@@ -88,9 +88,9 @@ export class OperationLogger {
   }
 
   async #logWhileReady(signal: AbortSignal): Promise<void> {
-    const { db, hostKey, nowMs, root } = this.#options;
+    const { db, hostKey, library, nowMs } = this.#options;
     this.#trimNowAndThen();
-    const sources: ContentSources = { db, root, signal };
+    const sources: ContentSources = { db, library, signal };
     while (!signal.aborted) {
       const writer = findLogWriter(db, hostKey);
       const pending = findOldestPendingOperation(db);

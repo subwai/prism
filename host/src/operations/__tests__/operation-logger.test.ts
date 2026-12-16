@@ -13,7 +13,7 @@ import { defaultTrashChoices } from '@prism/shared';
 import { BlockHasher, hashOperation, hashTrashPlan } from '@prism/sync';
 import { appendFile, readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const TRASH_DEFAULTS = defaultTrashChoices().defaults;
 
@@ -23,6 +23,13 @@ async function contentHashOf(root: string, id: string): Promise<string> {
   const file = path.join(root, ...id.split('/'));
   hasher.update(await readFile(file));
   return hasher.finish().contentHash;
+}
+
+/** The paths the log says went to the Trash, in order. */
+function trashedPaths(hostDb: Parameters<typeof readLoggedEntries>[0]): string[] {
+  return readLoggedEntries(hostDb).flatMap(({ change }) =>
+    change.kind === 'trash' ? [change.fromPath] : [],
+  );
 }
 
 /** Logs every change waiting, and waits until it has. */
@@ -202,6 +209,65 @@ describe('the operation log', () => {
     expect(readLoggedEntries(hostDb).map(({ change }) => change)).toMatchObject([
       { kind: 'move', target: { fileCount: 3, kind: 'folder' } },
     ]);
+  });
+
+  it('logs what a Trash run moved before the library went away, and the rest once it is back', async () => {
+    const { hostDb, notes, root, runtime } = await openPrimaryLibrary({
+      // A file in each folder stays, so the plan sends files, not whole folders, to the Trash.
+      'Trips/A/keep.bin': Buffer.from('kept'),
+      'Trips/A/one.jpg': MEDIA.photo,
+      'Trips/B/keep.bin': Buffer.from('kept'),
+      'Trips/B/two.jpg': MEDIA.photo,
+    });
+    const operations = runtime.primary?.operations as OperationLogger;
+    const laptop = pairDevice(hostDb, 'laptop');
+    keepTestPrimaryRecord(hostDb, { hostKey: TEST_HOST_KEY, owner: laptop });
+    const planned = [
+      await identityOf(root, 'Trips/A/one.jpg'),
+      await identityOf(root, 'Trips/B/two.jpg'),
+    ];
+    const planHash = hashTrashPlan(planned.map((entry) => entry.path));
+    sendNotes(hostDb, laptop, [
+      makeNote(laptop, {
+        kind: 'trash',
+        planHash,
+        plannedEntries: planned,
+        scope: {
+          decisions: {},
+          defaults: TRASH_DEFAULTS,
+          depth: 'deep',
+          filter: {},
+          folderPath: 'Trips',
+          search: '.jpg',
+        },
+      }),
+    ]);
+    // The run moves one.jpg, then can't find folder B, and from then on the library looks
+    // offline, as when a share drops partway through a run.
+    const { library } = runtime;
+    const resolveFolder = library.resolve.bind(library);
+    const checkShare = library.share.check.bind(library.share);
+    let hasDropped = false;
+    const cutShort = vi.spyOn(library, 'resolve').mockImplementation((folderId) => {
+      if (folderId !== 'Trips/B') {
+        return resolveFolder(folderId);
+      }
+      hasDropped = true;
+      return Promise.reject(new Error('The share went away.'));
+    });
+    const offline = vi
+      .spyOn(library.share, 'check')
+      .mockImplementation(() => (hasDropped ? Promise.resolve('offline') : checkShare()));
+
+    await applyNotes(notes);
+    await logChanges(operations);
+    expect(trashedPaths(hostDb)).toEqual(['Trips/A/one.jpg']);
+
+    cutShort.mockRestore();
+    offline.mockRestore();
+    await applyNotes(notes);
+    await logChanges(operations);
+    expect(trashedPaths(hostDb)).toEqual(['Trips/A/one.jpg', 'Trips/B/two.jpg']);
   });
 
   it('leaves out a write the file has moved on from, and logs nothing until it is primary', async () => {

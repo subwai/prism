@@ -41,8 +41,9 @@ export async function applyTrash(context: ApplyContext, trash: Trash): Promise<E
 
 /**
  * Runs the plan, and records what it moved for the operation log. A run that stops partway sets
- * the note aside with what it moved so far recorded, unless the library went away, when the note
- * waits to run again on what is left.
+ * the note aside with what it moved so far recorded, unless the library went away. Then the note
+ * waits to run again on what is left, and what it moved so far is logged now, so each move is
+ * logged once.
  */
 async function runPlan(context: ApplyContext, trash: Trash, plan: TrashPlan): Promise<EditOutcome> {
   const { library } = context;
@@ -57,7 +58,7 @@ async function runPlan(context: ApplyContext, trash: Trash, plan: TrashPlan): Pr
     return applied({ fileChanges });
   }
   if (!(await library.checkOnline())) {
-    throw new Error(error);
+    return { fileChanges, kind: 'wait', wait: { kind: 'library-offline' } };
   }
   return setAside('cannot-apply', error, { fileChanges });
 }

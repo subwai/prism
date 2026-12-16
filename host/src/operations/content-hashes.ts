@@ -2,13 +2,16 @@ import type { HostDatabase } from '#database/open';
 import type { SeenFile } from '#operations/pending-change';
 import { readFileContents } from '#operations/read-file-contents';
 import { findFileContents, saveFileContents } from '#repositories/file-contents';
+import type { PhotoLibrary } from '@prism/library';
 import { fileOfEntry } from '@prism/shared/entry-files';
+
+/** The library's files, and the scheduler that orders every read of them. */
+export type LibraryFiles = Pick<PhotoLibrary, 'root' | 'scheduler'>;
 
 /** Where content hashes come from: what was kept of each file, and the library's files. */
 export interface ContentSources {
   db: HostDatabase;
-  /** The library's root folder. */
-  root: string;
+  library: LibraryFiles;
   /** Aborts when the host stops, ending a read of a large file at once. */
   signal: AbortSignal;
 }
@@ -30,6 +33,10 @@ export function findKeptContentHash(
 /**
  * The content hash of the file at `path` as `file` says it is: the one kept, or else read from
  * the file whole and kept. `null` if the file isn't like that any more.
+ *
+ * A whole-file read is a background job of the library's scheduler, one at a time: it waits for
+ * thumbnails and details a device wants now, pauses with other background work, and while the
+ * library is offline waits and starts again once it is back.
  */
 export async function readContentHash(
   sources: ContentSources,
@@ -39,11 +46,18 @@ export async function readContentHash(
   if (kept) {
     return kept;
   }
-  const contents = await readFileContents({
-    expected: options.file,
-    file: fileOfEntry(sources.root, options.path),
-    signal: sources.signal,
-  });
+  const { library } = sources;
+  const contents = await library.scheduler.run(
+    'hash',
+    options.path,
+    () => 'background',
+    (schedulerSignal) =>
+      readFileContents({
+        expected: options.file,
+        file: fileOfEntry(library.root, options.path),
+        signal: AbortSignal.any([sources.signal, schedulerSignal]),
+      }),
+  );
   if (!contents) {
     return null;
   }
