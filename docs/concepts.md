@@ -160,3 +160,17 @@ code itself.
   nobody ever resolves a conflict by hand: the later edit wins, Trash wins over an edit while
   keeping the edit for Put Back, and a name already taken gets " (2)". The rules are part of the
   note format version, so two builds never merge differently.
+- **Operation log:** The primary host's ordered list of every change it made to its library's
+  files: a file added, changed, moved, deleted, sent to the Trash or put back. A _mirror_ host
+  pulls it one way and applies it in order to stay an exact copy. Each entry names the hash of
+  the one before it, so a missing or altered entry is caught before it touches a file. See
+  `@prism/sync`'s [README](../packages/sync/README.md) for the format.
+- **Block hashes and patches:** For files over 16 MiB, mostly videos, a host keeps a fingerprint
+  of each 4 MiB piece, so when part of a large file changes only the changed pieces travel to
+  mirrors. Prism's own edits, such as a rating, send just the bytes they wrote.
+- **Primary number:** A count, signed by an owner's device, of which host is the library's
+  primary. It only ever goes up when an owner moves the role, so an old primary that comes back
+  after a switch sees a higher number naming another host and never writes again.
+- **Mass-change pause:** A mirror stops pulling before it would delete, or take outside rewrites
+  of, more than 500 files within a day, until an owner confirms. Sync copies mistakes too; this
+  keeps a mass delete or ransomware on the primary from reaching every copy.

@@ -1,12 +1,6 @@
 import { hashTrashPlan } from '#notes/trash-plan-hash';
-import { normalizeLibraryPath } from '#paths/normalize';
-import {
-  NonEmptyShortText,
-  NonNegativeInt,
-  PathText,
-  PositiveInt,
-  RatingSchema,
-} from '#protocol/primitives';
+import { FolderPathSchema, LibraryPathSchema, NameSchema } from '#paths/path-schemas';
+import { NonEmptyShortText, NonNegativeInt, PositiveInt, RatingSchema } from '#protocol/primitives';
 import { FILTER_FIELDS, VIEW_DEPTHS } from '@prism/shared';
 import {
   array,
@@ -61,33 +55,6 @@ export const NamedHashSchema = pipe(
 
 /** A file ID as a decimal string, since 64-bit and ReFS 128-bit IDs don't fit a JS number. */
 const FileIdTextSchema = pipe(string(), regex(/^\d{1,40}$/u, 'File ID must be decimal digits.'));
-
-/** A library-relative path to a file or folder, kept with its exact characters. */
-const LibraryPathSchema = pipe(
-  PathText,
-  check(
-    (path) => normalizeLibraryPath(path).kind === 'valid',
-    'Path must be a valid library-relative path.',
-  ),
-);
-
-/** Like `LibraryPathSchema`, but `.` for the library's own root folder is allowed too. */
-const FolderPathSchema = pipe(
-  PathText,
-  check(
-    (path) => normalizeLibraryPath(path, { allowRoot: true }).kind === 'valid',
-    'Folder must be a valid library-relative path or ".".',
-  ),
-);
-
-/** A single file or folder name, with no separators. */
-const NameSchema = pipe(
-  NonEmptyShortText,
-  check((name) => {
-    const parsed = normalizeLibraryPath(name);
-    return parsed.kind === 'valid' && parsed.value.segments.length === 1;
-  }, 'Name must be one path segment.'),
-);
 
 /** Wall-clock milliseconds as a file system reports them; fractions and dates before 1970 occur. */
 const TimeMsSchema = pipe(number(), finite());
