@@ -51,7 +51,7 @@ export {
   prepareIndex,
 } from '#database/photo-index/open';
 export { prepareRatings, RATINGS_FILE_NAME } from '#database/ratings/open';
-export type { CatchUpApplyResult } from '#services/catch-up/apply-changes';
+export type { CatchUpApplyResult, FolderRename } from '#services/catch-up/types';
 export {
   type ApplyCatchUpToFileOptions,
   type ApplyCatchUpToFileResult,

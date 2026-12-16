@@ -5,9 +5,9 @@ import { countDetailsReadOnly, detailsCount, keepDetailsCount } from '#repositor
 import type { UnreadPhoto } from '#repositories/entries/details';
 import type { LastFolderRead } from '#repositories/indexed-folders';
 import { firstLibrary, registerLibrary } from '#repositories/libraries';
-import { applyCatchUpPages, type CatchUpApplyResult } from '#services/catch-up/apply-changes';
+import { applyCatchUpPages } from '#services/catch-up/apply-changes';
 import { pruneRemovedRows, type PruneRemovedRowsResult } from '#services/catch-up/prune-tombstones';
-import type { CatchUpPage } from '#services/catch-up/types';
+import type { CatchUpApplyResult, CatchUpPage } from '#services/catch-up/types';
 import {
   detailsQueue,
   nextUnread,

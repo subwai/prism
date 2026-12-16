@@ -11,6 +11,7 @@ import {
   applyCatchUpToFile,
   type CatchUpPageRequest,
   type CatchUpPageResult,
+  type FolderRename,
   inspectIndexFile,
   restoreSnapshot,
 } from '@prism/catalog';
@@ -28,12 +29,14 @@ export type CatalogSyncUpdate =
   | { kind: 'snapshot' }
   | {
       folders: string[];
-      hasRemovedEntries: boolean;
       hasRemovedFolders: boolean;
       kind: 'catchUp';
       onlyDetails: boolean;
       tiles: string[];
       treeChanged: boolean;
+      /** See `CatchUpApplyResult.vacatedFolders`. */
+      vacatedFolders: string[];
+      renamedFolders: FolderRename[];
     };
 
 /** Outcome of one catalog synchronization pass against the host. */
@@ -103,7 +106,6 @@ export async function runCatalogSyncPass(
 
   const affected: AffectedTreeFolders = {
     folders: new Set(),
-    hasRemovedEntries: false,
     hasRemovedFolders: false,
     tiles: new Set(),
   };
@@ -149,12 +151,13 @@ export async function runCatalogSyncPass(
         readOnlyNewer: false,
         update: {
           folders: [...affected.folders],
-          hasRemovedEntries: affected.hasRemovedEntries,
           hasRemovedFolders: affected.hasRemovedFolders,
           kind: 'catchUp',
           onlyDetails: outcome.result.onlyDetails,
+          renamedFolders: outcome.result.renamedFolders,
           tiles: [...affected.tiles],
           treeChanged: outcome.result.treeChanged,
+          vacatedFolders: outcome.result.vacatedFolders,
         },
       };
     }

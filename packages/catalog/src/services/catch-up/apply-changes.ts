@@ -5,25 +5,15 @@ import {
   setSuppressTriggers,
 } from '#repositories/catalog-meta';
 import {
-  deleteSyncedEntry,
+  folderOfEntry,
   hasEntryNumber,
   type SyncEntryRow,
   upsertSyncedEntry,
 } from '#repositories/entries/sync-entries';
+import { type SyncEntryTagRow, upsertSyncedEntryTag } from '#repositories/entry-tags';
+import { type SyncFolderRatingRow, upsertSyncedFolderRating } from '#repositories/folder-ratings';
+import { pathOfFolder, type SyncFolderRow, upsertSyncedFolder } from '#repositories/folders';
 import {
-  deleteSyncedEntryTag,
-  deleteTagsOfEntry,
-  type SyncEntryTagRow,
-  upsertSyncedEntryTag,
-} from '#repositories/entry-tags';
-import {
-  deleteSyncedFolderRating,
-  type SyncFolderRatingRow,
-  upsertSyncedFolderRating,
-} from '#repositories/folder-ratings';
-import { deleteSyncedFolder, type SyncFolderRow, upsertSyncedFolder } from '#repositories/folders';
-import {
-  deleteSyncedIndexedFolder,
   type SyncIndexedFolderRow,
   upsertSyncedIndexedFolder,
 } from '#repositories/indexed-folders';
@@ -31,8 +21,15 @@ import { type SyncLibrarySummary, upsertSyncedLibrarySummary } from '#repositori
 import { KIND_CODES } from '#repositories/queries/codes';
 import type { SyncRemovedRow } from '#repositories/removed-rows';
 import { deleteStoredTreeListing } from '#repositories/tree-listings';
-import { CATCH_UP_PAGE_SIZE, type CatchUpPage } from '#services/catch-up/types';
+import { applyRemovedRow } from '#services/catch-up/apply-removed-row';
+import {
+  CATCH_UP_PAGE_SIZE,
+  type CatchUpApplyResult,
+  type CatchUpPage,
+  type CatchUpProgress,
+} from '#services/catch-up/types';
 import { storeTreeListing } from '#services/tree/tree-listing';
+import { parentIdOf } from '@prism/shared';
 
 type CatchUpOperation =
   | { kind: 'folder'; row: SyncFolderRow }
@@ -43,29 +40,6 @@ type CatchUpOperation =
   | { kind: 'removedRow'; row: SyncRemovedRow }
   | { kind: 'librarySummary'; summary: SyncLibrarySummary };
 
-/** Summary of a completed catch-up apply pass. */
-export interface CatchUpApplyResult {
-  appliedRows: number;
-  structuralRows: number;
-  onlyDetails: boolean;
-  treeChanged: boolean;
-  toChangeNumber: number;
-  epoch: string;
-  batches: number;
-}
-
-/** Running state accumulated across pages of one catch-up pass before `finishCatchUp`. */
-export interface CatchUpProgress {
-  appliedRows: number;
-  structuralRows: number;
-  onlyDetails: boolean;
-  treeChanged: boolean;
-  toChangeNumber: number;
-  epoch: string;
-  schemaVersion: number;
-  batches: number;
-}
-
 /** Creates an empty `CatchUpProgress` record for the start of a catch-up pass. */
 export function startCatchUpProgress(epoch: string, changeNumber: number): CatchUpProgress {
   return {
@@ -73,10 +47,12 @@ export function startCatchUpProgress(epoch: string, changeNumber: number): Catch
     batches: 0,
     epoch,
     onlyDetails: true,
+    renamedFolders: [],
     schemaVersion: CATALOG_SYNC_SCHEMA_VERSION,
     structuralRows: 0,
     toChangeNumber: changeNumber,
     treeChanged: false,
+    vacatedFolders: new Set(),
   };
 }
 
@@ -95,59 +71,6 @@ function operationsOf(page: CatchUpPage): CatchUpOperation[] {
   return ops;
 }
 
-function applyRemovedRow(
-  db: CatalogDatabase,
-  library: number,
-  row: SyncRemovedRow,
-  progress: CatchUpProgress,
-): void {
-  switch (row.entityKind) {
-    case 'entry': {
-      const entry = Number(row.entityKey);
-      if (!Number.isNaN(entry)) {
-        deleteSyncedEntry(db, entry, row.changeNumber);
-        // `entries_deleted` trigger is suppressed, so clean up orphaned tags explicitly.
-        if (!hasEntryNumber(db, entry)) {
-          deleteTagsOfEntry(db, entry);
-        }
-      }
-      progress.structuralRows += 1;
-      progress.onlyDetails = false;
-      progress.treeChanged = true;
-      break;
-    }
-    case 'folder': {
-      const folder = Number(row.entityKey);
-      if (!Number.isNaN(folder)) {
-        deleteSyncedFolder(db, folder, row.changeNumber);
-      }
-      progress.structuralRows += 1;
-      progress.onlyDetails = false;
-      progress.treeChanged = true;
-      break;
-    }
-    case 'entry_tag': {
-      const [entry, tag] = JSON.parse(row.entityKey) as [number, string];
-      deleteSyncedEntryTag(db, library, entry, tag, row.changeNumber);
-      break;
-    }
-    case 'folder_rating': {
-      deleteSyncedFolderRating(db, library, row.entityKey, row.changeNumber);
-      progress.onlyDetails = false;
-      break;
-    }
-    case 'indexed_folder': {
-      deleteSyncedIndexedFolder(db, library, row.entityKey, row.changeNumber);
-      progress.onlyDetails = false;
-      progress.treeChanged = true;
-      break;
-    }
-    default: {
-      row.entityKind satisfies never;
-    }
-  }
-}
-
 function applyOperation(
   db: CatalogDatabase,
   library: number,
@@ -156,6 +79,11 @@ function applyOperation(
 ): void {
   switch (op.kind) {
     case 'folder': {
+      const before = pathOfFolder(db, op.row.folder);
+      if (before !== null && before !== op.row.path) {
+        progress.vacatedFolders.add(parentIdOf(before));
+        progress.renamedFolders.push({ from: before, to: op.row.path });
+      }
       upsertSyncedFolder(db, library, op.row);
       progress.structuralRows += 1;
       progress.onlyDetails = false;
@@ -164,6 +92,11 @@ function applyOperation(
     }
     case 'entry': {
       const existed = hasEntryNumber(db, op.row.entry);
+      // Only a structural change can move an entry, so a change of details needs no look.
+      const before = op.row.detailsOnly === 0 ? folderOfEntry(db, op.row.entry) : null;
+      if (before && before.folder !== op.row.parent) {
+        progress.vacatedFolders.add(before.path);
+      }
       upsertSyncedEntry(db, library, op.row);
       if (op.row.detailsOnly === 0 || !existed) {
         progress.structuralRows += 1;
@@ -266,9 +199,11 @@ export function finishCatchUp(
     batches: progress.batches,
     epoch: progress.epoch,
     onlyDetails: progress.onlyDetails,
+    renamedFolders: progress.renamedFolders,
     structuralRows: progress.structuralRows,
     toChangeNumber: progress.toChangeNumber,
     treeChanged: progress.treeChanged,
+    vacatedFolders: [...progress.vacatedFolders],
   };
 }
 

@@ -253,3 +253,40 @@ test('10% structural threshold recommends snapshot, while details-only changes d
   });
   expect(epochResult).toMatchObject({ kind: 'requiresSnapshot', reason: 'epochChanged' });
 });
+
+test('a catch-up names the folders that entries or folders left, by their paths before it', async () => {
+  const directory = await tempDir();
+  const { clientFile, host } = await createHostAndClient(directory);
+  onTestFinished(() => host.close());
+
+  host.write({
+    entries: [entry('Album'), entry('Album/Inner'), entry('Album/c.jpg')],
+    kind: 'list',
+  });
+  await host.committed();
+  const first = await applyCatchUpToFile({
+    cloneMode: 'never',
+    fetchPage: (request) => host.call('readChangesSince', request),
+    targetFile: clientFile,
+  });
+  // Only additions: nothing left a folder.
+  expect(first.kind === 'applied' && first.result.vacatedFolders).toEqual([]);
+
+  host.write({ ids: ['Trips/a.jpg'], kind: 'remove' });
+  await host.call('move', 'Trips/b.jpg', 'Album/b.jpg');
+  await host.call('move', 'Album/Inner', 'Album/Outer');
+  await host.call('rate', 'Album/c.jpg', 4);
+  await host.committed();
+  const second = await applyCatchUpToFile({
+    cloneMode: 'never',
+    fetchPage: (request) => host.call('readChangesSince', request),
+    targetFile: clientFile,
+  });
+  expect(second.kind === 'applied' && second.result.vacatedFolders.toSorted()).toEqual([
+    'Album',
+    'Trips',
+  ]);
+  expect(second.kind === 'applied' && second.result.renamedFolders).toEqual([
+    { from: 'Album/Inner', to: 'Album/Outer' },
+  ]);
+});

@@ -291,7 +291,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
 
   async saveBeforeQuitting(): Promise<void> {
     this.#thumbnails.close();
-    this.#pinned.close();
+    await this.#pinned.close();
     await this.#syncClient.close();
     await this.#catalogStore.saveBeforeQuitting();
   }

@@ -87,3 +87,43 @@ export type CatchUpRecommendation =
       totalEntries: number;
       structuralChanges?: number;
     };
+
+/** Summary of a completed catch-up apply pass. */
+export interface CatchUpApplyResult {
+  appliedRows: number;
+  structuralRows: number;
+  onlyDetails: boolean;
+  treeChanged: boolean;
+  /**
+   * The folders that an entry or a subfolder left, by their paths before the catch-up: removed,
+   * moved or renamed away. The catalog no longer says where those were, so a copy of them kept
+   * elsewhere, such as pinned originals, is found through these.
+   */
+  vacatedFolders: string[];
+  /** The folders whose path changed, from the old path to the new, in the order they changed. */
+  renamedFolders: FolderRename[];
+  toChangeNumber: number;
+  epoch: string;
+  batches: number;
+}
+
+/** A folder's path before and after a catch-up renamed or moved it. */
+export interface FolderRename {
+  from: string;
+  to: string;
+}
+
+/** Running state accumulated across pages of one catch-up pass before `finishCatchUp`. */
+export interface CatchUpProgress {
+  appliedRows: number;
+  structuralRows: number;
+  onlyDetails: boolean;
+  treeChanged: boolean;
+  /** See `CatchUpApplyResult.vacatedFolders`. */
+  vacatedFolders: Set<string>;
+  renamedFolders: FolderRename[];
+  toChangeNumber: number;
+  epoch: string;
+  schemaVersion: number;
+  batches: number;
+}
