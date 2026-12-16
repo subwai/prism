@@ -1,6 +1,7 @@
 import { closeCatalogLookup, openCatalogLookup } from '#database/open';
 import {
   countCatalogEntriesInside,
+  countCatalogFilesInside,
   findCatalogEntryInFolder,
   findCatalogFilesOfSize,
 } from '#repositories/catalog-entries';
@@ -86,4 +87,12 @@ test('counts what a folder holds through its named indexes, never the whole libr
   expect(inside).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
   expect(inside).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);
   expect(inside).not.toMatch(/SCAN e/u);
+});
+
+test('counts a folder’s files for a move or a Trash run through the same indexes', async () => {
+  const lookup = await openEmptyHostCatalog();
+  const [files = ''] = plansOf(lookup, () => countCatalogFilesInside(lookup, 'Trips'));
+  expect(files).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
+  expect(files).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);
+  expect(files).not.toMatch(/SCAN e/u);
 });

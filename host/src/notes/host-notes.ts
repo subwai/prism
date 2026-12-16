@@ -31,6 +31,8 @@ export class HostNotes {
     db: HostDatabase;
     library: NotesLibrary;
     nowMs: () => number;
+    /** Hears that applied notes left changes waiting for the operation log. */
+    onChangesToLog: () => void;
     /** Closes the library's apply journal, which only the applier's writes open on a host. */
     closeApplyJournal: () => void;
   }) {

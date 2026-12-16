@@ -168,7 +168,7 @@ describe('note routes', () => {
           { kind: 'kept', opId: expect.any(String), sequence: 1 },
         ]);
 
-        await host.library?.notes?.applier.whenIdle();
+        await host.library?.primary?.notes.applier.whenIdle();
         const answer = await client.requestJson({
           body: { afterSequence: 0 },
           method: 'POST',

@@ -50,11 +50,12 @@ async function answerUpload(
     return;
   }
   const runtime = context.getLibraryRuntime();
-  if (!runtime?.uploads) {
+  const primary = runtime?.primary;
+  if (!runtime || !primary) {
     response.sendError(409, 'Only the library’s primary host takes uploads.');
     return;
   }
-  if (runtime.notes?.writing.isPaused) {
+  if (primary.notes.writing.isPaused) {
     response.sendError(
       409,
       'The host has stopped writing into the library until an owner turns it back on.',
@@ -69,7 +70,7 @@ async function answerUpload(
     response.sendError(503, 'The library’s folder can’t be reached right now.');
     return;
   }
-  const { staging } = runtime.uploads;
+  const { staging } = primary.uploads;
   if (request.method === 'GET') {
     response.sendJson(200, await staging.state(upload), API_VERSION_HEADERS);
     return;
@@ -95,7 +96,7 @@ async function answerUpload(
     }
     case 'verified': {
       // An add note may be waiting for this file.
-      runtime.notes?.applier.wake();
+      primary.notes.applier.wake();
       response.sendJson(200, received, API_VERSION_HEADERS);
       return;
     }

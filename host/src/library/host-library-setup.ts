@@ -5,12 +5,9 @@ import {
   openCatalogLookup,
 } from '#database/open';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
-import { filingLibraryOf } from '#library/filing-library';
+import { type HostPrimary, openHostPrimary } from '#library/host-primary';
 import { HostMediaPass } from '#library/media-pass';
-import { notesLibraryOf } from '#library/notes-library';
 import { HostPreviewCache } from '#library/preview-cache';
-import { HostNotes } from '#notes/host-notes';
-import { HostUploads } from '#notes/uploads/host-uploads';
 import { SnapshotManager } from '#snapshots/snapshot-manager';
 import {
   Catalog,
@@ -49,6 +46,8 @@ export interface HostLibraryRuntimeOptions {
   ffmpeg?: VideoStillOptions;
   /** The host's own database, which keeps the hashes of library files uploads were checked against. */
   hostDb: HostDatabase;
+  /** This host's public-key fingerprint, which a primary record names to make it the primary. */
+  hostKey: string;
   /** What this host is for the library; only a primary takes uploads. */
   hostRole: HostRole;
   identityCheck?: ExpectedLibraryIdentity;
@@ -74,9 +73,8 @@ export interface OpenedHostLibraryResources {
   packedStore: PackedThumbnailStore;
   previewCache: HostPreviewCache;
   snapshots: SnapshotManager;
-  uploads: HostUploads | null;
-  /** What the primary does with devices' notes; `null` on any other host. */
-  notes: HostNotes | null;
+  /** What only a primary has; `null` on any other host. */
+  primary: HostPrimary | null;
 }
 
 /** Callbacks forwarded from background components back to the owning runtime. */
@@ -166,32 +164,20 @@ export async function openHostLibraryResources(
       snapshotsDir,
     });
     await snapshots.start();
-    const uploads =
+    const primary =
       options.hostRole === 'primary'
-        ? await HostUploads.open({
+        ? await openHostPrimary({
+            closeApplyJournal: applyJournal.close,
             db: options.hostDb,
-            library: filingLibraryOf({
-              library: openedLibrary,
-              lookupDb,
-              mediaPass,
-              onEntriesAdded: hooks.onLibraryWritten,
-            }),
-          })
-        : null;
-    const notes = uploads
-      ? new HostNotes({
-          closeApplyJournal: applyJournal.close,
-          db: options.hostDb,
-          library: notesLibraryOf({
+            hostKey: options.hostKey,
             library: openedLibrary,
             lookupDb,
-            onCatalogChanged: hooks.onLibraryWritten,
+            mediaPass,
+            nowMs,
+            onLibraryWritten: hooks.onLibraryWritten,
             packedStore,
-            uploads,
-          }),
-          nowMs,
-        })
-      : null;
+          })
+        : null;
 
     return {
       catalogFile,
@@ -203,12 +189,11 @@ export async function openHostLibraryResources(
       lookupDb,
       mediaPass,
       migrations: knownIndexMigrations(),
-      notes,
       nowMs,
       packedStore,
       previewCache,
+      primary,
       snapshots,
-      uploads,
     };
   } catch (error) {
     await snapshots?.close().catch(() => null);

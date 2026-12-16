@@ -57,14 +57,32 @@ const ContentHashSchema = pipe(
   ),
 );
 
-/** A file as the primary left it, which a mirror checks its copy against. */
+/** Milliseconds since 1970. A mirror sets its copy's modified time to this. */
+const ModifiedTimeSchema = pipe(number(), finite());
+
+/**
+ * A file as the primary left it, which a mirror checks its copy against. Its content hash is
+ * `null` when the primary never read the file whole before it changed or went away, such as a
+ * file that was in the library before the log began: a mirror then knows its copy by its size
+ * and modified time, as every Prism connection recognizes files.
+ */
 export const FileStateSchema = strictObject({
-  contentHash: ContentHashSchema,
-  /** Milliseconds since 1970. A mirror sets its copy's modified time to this. */
-  modifiedTimeMs: pipe(number(), finite()),
+  contentHash: nullable(ContentHashSchema),
+  modifiedTimeMs: ModifiedTimeSchema,
   sizeBytes: NonNegativeInt,
 });
 export type FileState = InferOutput<typeof FileStateSchema>;
+
+/**
+ * A file the primary has just written or filed, whose content hash it always knows, since a
+ * mirror checks the bytes it pulls against it.
+ */
+const HashedFileStateSchema = strictObject({
+  contentHash: ContentHashSchema,
+  modifiedTimeMs: ModifiedTimeSchema,
+  sizeBytes: NonNegativeInt,
+});
+export type HashedFileState = InferOutput<typeof HashedFileStateSchema>;
 
 /**
  * What a move, delete, Trash or Put Back acted on. A folder's operation covers everything in it,
@@ -78,7 +96,7 @@ const TargetSchema = variant('kind', [
 export type OperationTarget = InferOutput<typeof TargetSchema>;
 
 const AddFileSchema = strictObject({
-  file: FileStateSchema,
+  file: HashedFileStateSchema,
   kind: literal('add-file'),
   path: LibraryPathSchema,
 });
@@ -91,7 +109,7 @@ const AddFolderSchema = strictObject({
 
 /** A file's content changed where it is. */
 const ChangeFileSchema = strictObject({
-  after: FileStateSchema,
+  after: HashedFileStateSchema,
   /** The file the change applies to. A mirror whose copy differs pulls the whole file. */
   before: FileStateSchema,
   kind: literal('change-file'),

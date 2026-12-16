@@ -161,3 +161,17 @@ export {
   type SetAsideReason,
   type WritingState,
 } from '#protocol/notes';
+export {
+  MakePrimaryRequestSchema,
+  MAX_OPERATION_PAGE_TEXT,
+  MAX_OPERATIONS_PER_PAGE,
+  MAX_PRIMARY_RECORDS,
+  OPERATION_API_PATHS,
+  OperationPageRequestSchema,
+  OperationPageResponseSchema,
+  PrimaryRecordsResponseSchema,
+  type MakePrimaryRequest,
+  type OperationPageRequest,
+  type OperationPageResponse,
+  type PrimaryRecordsResponse,
+} from '#protocol/operations';

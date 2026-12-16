@@ -21,6 +21,12 @@ export const MEDIA = {
   photo: require.resolve('@prism/test-media/small.jpg'),
 } as const;
 
+/**
+ * The host key the test runtimes are opened with. No primary record names it unless a test keeps
+ * one, so their operation logs write nothing unless a test asks.
+ */
+export const TEST_HOST_KEY = `sha256:${'e'.repeat(64)}`;
+
 /** What a library's file holds: a copy of the file at a path, such as a test media file, or bytes. */
 export type FileContent = string | Buffer;
 
@@ -52,6 +58,7 @@ export async function openPrimaryLibrary(
     dataDir,
     events,
     hostDb,
+    hostKey: TEST_HOST_KEY,
     hostRole: 'primary',
     // As a host set up on this folder checks it, which also tells the library it is on a host.
     identityCheck: { kind: 'volume', ...(await readVolumeIdentity(root)) },
@@ -77,7 +84,7 @@ export async function openPrimaryLibrary(
     }
   });
   await runtime.waitUntilReady();
-  const notes = runtime.notes as HostNotes;
+  const notes = runtime.primary?.notes as HostNotes;
   await notes.applier.whenIdle();
   return { close, dataDir, hostDb, notes, root, runtime };
 }

@@ -162,7 +162,7 @@ describe('upload routes', () => {
           signal: cut.signal,
         });
         body.write(bytes.subarray(0, 1024 * 1024));
-        await waitForStagedBytes(host.library?.uploads?.staging.folder ?? '', 1024 * 1024);
+        await waitForStagedBytes(host.library?.primary?.uploads.staging.folder ?? '', 1024 * 1024);
         cut.abort();
         await expect(cutUpload).rejects.toThrow();
         const afterCut = await readUploadState(owner, upload);
@@ -181,7 +181,7 @@ describe('upload routes', () => {
             offset: receivedBytes,
           }),
         ).toEqual({ answer: { kind: 'verified' }, status: 200 });
-        const staged = await host.library?.uploads?.staging.verifiedFile(upload);
+        const staged = await host.library?.primary?.uploads.staging.verifiedFile(upload);
         expectSameBytes(staged ? await readFile(staged) : null, bytes);
       } finally {
         await owner.close();

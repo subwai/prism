@@ -1,6 +1,8 @@
 import type { ApplyContext } from '#notes/applying/apply-context';
 import { checkFileEdit, checkFolderEdit } from '#notes/applying/edit-checks';
 import { applied, type EditOutcome } from '#notes/applying/edit-outcome';
+import { targetOf } from '#notes/applying/file-changes';
+import type { PendingTarget } from '#operations/pending-change';
 import { joinEntryId, placeOf } from '@prism/shared';
 import { chooseFreeName, normalizeLibraryPath, type Note, type NoteEdit } from '@prism/sync';
 
@@ -72,9 +74,26 @@ async function renameToFreeName(
   if (newName === name) {
     return applied({});
   }
+  const target = await targetAt({ library }, path);
   await library.rename(path, newName);
   const to = joinEntryId(parentId, newName);
-  return applied({ editedValues: [{ path: to, value: 'name' }], moved: { from: path, to } });
+  return renamed({ from: path, target, to });
+}
+
+/** What is at `path`, as a move's target, or `null` if nothing is. */
+async function targetAt({ library }: Pick<ApplyContext, 'library'>, path: string) {
+  const found = await library.look(path);
+  return found && targetOf(found, () => library.countFilesInside(path));
+}
+
+/** A rename applied: the name's clock and kept edits go with it, and the log gets the move. */
+function renamed(move: { from: string; target: PendingTarget | null; to: string }): EditOutcome {
+  const { from, target, to } = move;
+  return applied({
+    editedValues: [{ path: to, value: 'name' }],
+    fileChanges: target ? [{ fromPath: from, kind: 'moved', target, toPath: to }] : [],
+    moved: { from, to },
+  });
 }
 
 /**
@@ -87,10 +106,11 @@ async function findRenameDone(
   newName: string,
 ): Promise<EditOutcome | null> {
   const to = joinEntryId(placeOf(path).parentId, newName);
-  if ((await library.look(path)) !== null || (await library.look(to)) === null) {
+  if ((await library.look(path)) !== null) {
     return null;
   }
-  return applied({ editedValues: [{ path: to, value: 'name' }], moved: { from: path, to } });
+  const target = await targetAt({ library }, to);
+  return target ? renamed({ from: path, target, to }) : null;
 }
 
 /** A name as the disk compares it: one Unicode form, and case ignored. */

@@ -1,0 +1,79 @@
+import { authorizeRequestDevice } from '#auth/devices';
+import { readOperationPage } from '#operations/operation-page';
+import type { PairedDeviceRecord } from '#repositories/paired-devices';
+import { listPrimaryRecords } from '#repositories/primary-records';
+import type { HostRouteContext } from '#server/routes';
+import {
+  HOST_API_VERSION,
+  MAX_PRIMARY_RECORDS,
+  OperationPageRequestSchema,
+  type PrimaryRecordsResponse,
+  PRISM_HEADERS,
+  type SyncServerRequest,
+  type SyncServerResponse,
+} from '@prism/sync';
+
+// The operation-log routes of `@prism/sync`'s `protocol/operations.ts`, which mirrors pull from.
+// Only a primary keeps a log. Any paired device may read it, as it names only what the catalog
+// already shows; the mirror's own pairing and role are the mirror's work (Task 3.3).
+
+const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
+
+/** The device sending `request`, on a primary, or answers why not. */
+function requirePrimaryLog(
+  context: HostRouteContext,
+  exchange: { method: string; request: SyncServerRequest; response: SyncServerResponse },
+): PairedDeviceRecord | null {
+  const { method, request, response } = exchange;
+  if (request.method !== method) {
+    response.sendError(405, 'Method not allowed.');
+    return null;
+  }
+  const authorization = authorizeRequestDevice(context.db, request.peerFingerprint, 'viewer');
+  if (authorization.kind !== 'authorized') {
+    response.sendError(403, 'This device isn’t paired with this host.');
+    return null;
+  }
+  if (context.getHostIdentity().role !== 'primary') {
+    response.sendError(409, 'Only the library’s primary host keeps an operation log.');
+    return null;
+  }
+  return authorization.device;
+}
+
+/**
+ * `POST /api/v1/operations`: the entries after the sequence the mirror names, which it says it
+ * has applied up to.
+ */
+export async function handleOperationPageRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  const device = requirePrimaryLog(context, { method: 'POST', request, response });
+  if (!device) {
+    return;
+  }
+  const pageRequest = await request.readJson(OperationPageRequestSchema);
+  const page = readOperationPage(context.db, {
+    deviceId: device.deviceId,
+    nowMs: context.nowMs(),
+    request: pageRequest,
+  });
+  response.sendJson(200, page, API_VERSION_HEADERS);
+}
+
+/** `GET /api/v1/operations/primary-records`: the library's signed primary records, oldest first. */
+export function handlePrimaryRecordsRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): void {
+  if (!requirePrimaryLog(context, { method: 'GET', request, response })) {
+    return;
+  }
+  const answer: PrimaryRecordsResponse = {
+    records: listPrimaryRecords(context.db, MAX_PRIMARY_RECORDS).map((stored) => stored.signed),
+  };
+  response.sendJson(200, answer, API_VERSION_HEADERS);
+}

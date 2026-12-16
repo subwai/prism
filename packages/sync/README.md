@@ -76,7 +76,10 @@ Prism Host and the desktop app's main process and host worker.
   foreign entry before it touches a file. Each entry also carries the primary number of the host
   that wrote it, the log's _epoch_, and whether Prism made the change or the primary's watcher
   found it. Like a note, an entry travels and is stored as its exact JSON text, and its hash is
-  taken over that text.
+  taken over that text. A file an entry adds or changes always comes with its content hash; one
+  it moves, trashes or deletes may have none, when the primary never read it whole, such as a
+  file that was in the library before the log began, and a mirror then knows it by its size and
+  modified time.
 - **Epochs:** A clean handover to a mirror that has pulled everything carries the log on
   unbroken. When the primary is dead and an owner promotes a mirror anyway, the promoted mirror
   may lack the last entries, so the log goes on from where it was in the next epoch. The signed

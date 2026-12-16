@@ -1,6 +1,7 @@
 export {
   type FileState,
   FileStateSchema,
+  type HashedFileState,
   type OperationChange,
   type OperationEntry,
   OperationEntrySchema,

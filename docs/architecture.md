@@ -1972,6 +1972,68 @@ it the same way. Videos are left out, as today's builds write a video's tags at 
 file. The check costs one catalog read for each changed photo before and after the watcher's change
 is written, and no look at the disk.
 
+### The operation log
+
+A primary logs every change it makes to its library's files, so a mirror can replay them in order
+and stay an exact copy. The log lives in `host.db` on the host's SSD, in `@prism/sync`'s format:
+each entry is kept as its exact JSON text, with the hash of the entry before it. The pieces live
+in `host/src/operations/`.
+
+**The first primary record.** A host only logs once it holds a signed primary record naming it.
+Making a host primary sends record number 1, signed by the owner's device that asks, naming the
+library and this host's key. The host checks it and keeps it in `primary_records` in the same
+transaction that makes it primary. Each entry carries the record's number and epoch, so a mirror
+can tell which primary wrote it. A host made primary before records existed logs nothing, and its
+changes wait until it has one.
+
+**Logging without slowing the applier.** Applying a note must stay as quick as the safe writer
+allows, and reading a 2 GB video whole to hash it would stall a run for many seconds. So the
+applier only says what it changed: each kind of note returns the files it added, rewrote, moved or
+sent to the Trash, with the size and modified time it left each one with. Those are written to
+`pending_operations` in the transaction that ends the note's turn, so a crash keeps both or
+neither. The applier then wakes the logger, which works through the waiting changes oldest first,
+one at a time, in the background:
+
+1. Describe the change as a log entry. An added file is read and hashed. A rewritten file is
+   hashed after the write; its hash from before comes from what the log kept, and is recorded as
+   unknown when the primary never read that version whole. A move or Trash of a file carries the
+   hash kept for it, and a folder carries the count of files inside it.
+2. In one transaction, append the entry after the log's head, move the kept hashes along with a
+   move or Trash, and delete the waiting change.
+
+A file is hashed while it streams, in 1 MiB reads, and a file over 16 MiB keeps its table of
+4 MiB block hashes too, so a mirror can later ask for only the blocks that differ. Its size and
+modified time are checked before and after the read. A file that has moved on since the change
+was recorded is left out of the log: a later entry covers what it became, and a mirror copies a
+file whole when it can't match its hash. Each file's hash and block table are kept in
+`file_contents` by path, with the size and modified time they were read at, so a file is read
+whole once while it stays the same, not once per change.
+
+**Trimming.** The log keeps an entry while any paired mirror still needs it, but never past 90
+days or 1 GB of entry text. Once an hour the logger walks the oldest entries 1,000 at a time and
+drops each one that every mirror has confirmed, that is older than 90 days, or that leaves the log
+over 1 GB. It reads only the sizes and times of the entries it looks at, and stops at the first
+one it must keep. The log's head, in `operation_log_head`, holds the last sequence and hash and the
+bytes kept, so appending and trimming never count the table.
+
+**Pulling.** A mirror asks for a page of entries after the last sequence it has
+(`POST /api/v1/operations`): at most 1,000 entries and 4 MiB of text, and always at least one, so
+one large entry never blocks the log. Asking after sequence N confirms N for that device, as note
+results do, and trimming goes no lower than the lowest confirmation of a device that is still
+paired. A mirror that asks after entries the log has already dropped hears `trimmed` with the
+oldest sequence kept, and must catch up from a full copy instead. `GET /api/v1/operations/primary-records`
+lists the signed records, so a mirror can check whose entries it is replaying. Any paired device
+may pull; a host that isn't the primary answers 409.
+
+**Costs at scale.** An entry is about 300 bytes of text, so 1 GB holds about 3.5 million changes.
+`file_contents` grows with the files ever changed or added, at most about 2 million rows (about
+250 MB) for the whole library, plus about 120 MB of block tables if every large file were logged.
+Moving or sending a folder to the Trash counts the files inside it on the catalog, with the
+`folders_path` and `entries_name` indexes: on a read-only copy of the installed catalog (December
+2026, load average 3.5), 136,000 files in 8,000 folders took 30 ms, and all 1.85 million files 2.9
+s from a cold cache. The first change of a file reads it whole in the background, at the disk's
+pace; Prism's own rating writes are small next to that.
+
 ### A Mac sending its edits
 
 On the Mac, a library opened from a host is edited through its outbox, never its files. The host

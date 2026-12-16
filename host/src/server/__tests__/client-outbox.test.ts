@@ -200,7 +200,7 @@ describe('a client’s outbox and the primary host', () => {
         });
 
         const exchanges = await exchangeUntilAnswered({
-          applierIdle: () => host.library?.notes?.applier.whenIdle() ?? Promise.resolve(),
+          applierIdle: () => host.library?.primary?.notes.applier.whenIdle() ?? Promise.resolve(),
           catalog,
           client,
         });

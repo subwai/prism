@@ -1,6 +1,6 @@
 import {
   encodeOperation,
-  type FileState,
+  type HashedFileState,
   hashOperation,
   MAX_OPERATION_TEXT_LENGTH,
   OPERATION_FORMAT_VERSION,
@@ -11,7 +11,7 @@ import {
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-function fileState(sizeBytes: number, fill = 'a'): FileState {
+function fileState(sizeBytes: number, fill = 'a'): HashedFileState {
   return {
     contentHash: `sha256-4mib-blocks:${fill.repeat(64)}`,
     modifiedTimeMs: 1_765_000_000_123.5,
@@ -66,6 +66,14 @@ const EVERY_KIND_OF_CHANGE: readonly OperationChange[] = [
     patch: null,
     path: '2019/Beach/clip.mov',
   },
+  // A file the primary never read whole before it changed: only its size and time are known.
+  {
+    after: fileState(30_000_000, 'c'),
+    before: { ...fileState(30_000_000), contentHash: null },
+    kind: 'change-file',
+    patch: null,
+    path: '2019/Beach/old.mov',
+  },
   {
     fromPath: '2019/Beach',
     kind: 'move',
@@ -97,6 +105,12 @@ const PLAIN_HASH_ADD: OperationChange = {
   kind: 'add-file',
   path: 'a.jpg',
 };
+
+/** An add with no content hash, which a mirror couldn't check the bytes it pulls against. */
+const UNHASHED_ADD = {
+  ...ADD_FILE,
+  file: { ...fileState(1), contentHash: null },
+} as unknown as OperationChange;
 
 /** A change whose patch cuts the file to 90 bytes, while the change says it stays 100. */
 const MISFITTING_PATCH: OperationChange = {
@@ -158,6 +172,7 @@ describe('operation entries', () => {
       text: JSON.stringify(makeEntry({ kind: 'add-folder', path: '../elsewhere' })),
     },
     { name: 'a plain SHA-256 as a content hash', text: JSON.stringify(makeEntry(PLAIN_HASH_ADD)) },
+    { name: 'an added file with no content hash', text: JSON.stringify(makeEntry(UNHASHED_ADD)) },
     {
       name: 'a patch for other sizes than the change',
       text: JSON.stringify(makeEntry(MISFITTING_PATCH)),

@@ -74,6 +74,7 @@ function openHostLibraryForIdentity(params: {
     events,
     ffmpeg: options.ffmpeg,
     hostDb: db,
+    hostKey: identity.spkiFingerprint,
     hostRole: identity.role,
     identityCheck: volumeIdentityCheckOf(identity),
     inProcessCatalog: options.inProcessCatalog,
@@ -145,7 +146,7 @@ export function needsNewLibraryRuntime(
   return (
     current?.libraryId !== updated.libraryId ||
     current.libraryRootPath !== updated.libraryRootPath ||
-    (current.notes !== null) !== (updated.role === 'primary')
+    (current.primary !== null) !== (updated.role === 'primary')
   );
 }
 

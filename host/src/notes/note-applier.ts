@@ -9,6 +9,7 @@ import { HeldNotes } from '#notes/held-notes';
 import { checkNoteGates } from '#notes/note-gates';
 import { readStoredNote } from '#notes/read-stored-note';
 import type { HostWriting } from '#notes/writing/host-writing';
+import { addChangesToLog } from '#operations/waiting-changes';
 import { insertNoteResult } from '#repositories/note-results';
 import { listDevicesWithNotes, markApplyStarted, type StoredNote } from '#repositories/notes';
 import { debug, errorMessage, JoinableRun } from '@prism/shared';
@@ -40,6 +41,8 @@ export interface NoteApplierOptions {
   library: NotesLibrary;
   writing: HostWriting;
   nowMs: () => number;
+  /** Hears that applied notes left changes waiting for the operation log. */
+  onChangesToLog: () => void;
 }
 
 /** How one note's turn went: it ended with a result, or the note is held, and why. */
@@ -51,6 +54,7 @@ export class NoteApplier {
   readonly #library: NotesLibrary;
   readonly #writing: HostWriting;
   readonly #nowMs: () => number;
+  readonly #onChangesToLog: () => void;
   readonly #run = new JoinableRun(() => this.#applyWhileWanted());
   readonly #held = new HeldNotes();
   readonly #recheckTimer: NodeJS.Timeout;
@@ -62,8 +66,9 @@ export class NoteApplier {
   #hasRecovered = false;
   #isClosed = false;
 
-  constructor({ db, library, writing, nowMs }: NoteApplierOptions) {
+  constructor({ db, library, writing, nowMs, onChangesToLog }: NoteApplierOptions) {
     this.#db = db;
+    this.#onChangesToLog = onChangesToLog;
     this.#library = library;
     this.#writing = writing;
     this.#nowMs = nowMs;
@@ -232,6 +237,11 @@ export class NoteApplier {
         const change = await this.#library.catalogChange();
         runHostTransaction(this.#db, () => {
           keepEditRecords(this.#db, note, outcome.records);
+          addChangesToLog(this.#db, {
+            changes: outcome.records.fileChanges,
+            readyAtMs: this.#nowMs(),
+            source: 'prism',
+          });
           const result = {
             change,
             opId: note.opId,
@@ -241,6 +251,9 @@ export class NoteApplier {
           insertNoteResult(this.#db, { deviceId: note.deviceId, result });
           finishNoteTurn(this.#db, stored);
         });
+        if (outcome.records.fileChanges.length > 0) {
+          this.#onChangesToLog();
+        }
         return { kind: 'ended' };
       }
       default: {
