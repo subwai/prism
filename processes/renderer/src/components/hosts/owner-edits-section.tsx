@@ -1,9 +1,8 @@
 import { formatHostActionError } from '#data/hosts/host-formatting';
 import type { EditsForOwnerResult, PairedDevicesResult } from '#data/hosts/host-requests';
 import { describeEditKind } from '#data/outbox/set-aside-edits';
-import { Banner, Button, ListRow } from '@prism/design-system';
+import { Button, ListRow } from '@prism/design-system';
 import { type EditForOwner, errorMessage, type OwnerDecision } from '@prism/shared';
-import { TriangleAlert } from 'lucide-react';
 import { use, useState } from 'react';
 
 /** Why an edit waits for an owner, in a sentence. */
@@ -16,8 +15,7 @@ function whyItWaits(edit: EditForOwner) {
 /**
  * What waits on a primary host for an owner, for an owner's Mac: edits from any device that move
  * or rename more than about 500 items, or were made with a clock far ahead, to apply or set
- * aside; devices whose edits failed to apply; and a pause in writing to turn off. Shows nothing
- * when nothing waits.
+ * aside; and devices whose edits failed to apply. Shows nothing when nothing waits.
  */
 export function OwnerEditsSection({
   hostId,
@@ -37,8 +35,8 @@ export function OwnerEditsSection({
   if (result.kind === 'failed') {
     return <p className="text-label-secondary text-sm">{result.error}</p>;
   }
-  const { edits, failedDevices, writing } = result.waiting;
-  if (edits.length === 0 && failedDevices.length === 0 && writing.kind === 'writing') {
+  const { edits, failedDevices } = result.waiting;
+  if (edits.length === 0 && failedDevices.length === 0) {
     return null;
   }
   const names = new Map(
@@ -66,23 +64,6 @@ export function OwnerEditsSection({
   return (
     <section aria-label="Waiting for an owner" className="flex flex-col gap-3">
       <h4 className="font-semibold">Waiting for an owner</h4>
-      {writing.kind === 'paused' && (
-        <Banner
-          icon={<TriangleAlert className="text-warning" aria-hidden />}
-          action={
-            <Button
-              disabled={busy}
-              onClick={() => act(() => globalThis.app.hosts.resumeWriting(hostId))}
-            >
-              Turn Writing Back On
-            </Button>
-          }
-        >
-          This host stopped writing into the library after “{writing.path}” was rewritten whole, as
-          older Prism builds do over the share. Update Prism on every Mac that edits through the
-          share, then turn writing back on.
-        </Banner>
-      )}
       {edits.length > 0 && (
         <ul aria-label="Edits waiting for an owner">
           {edits.map((edit) => (

@@ -55,13 +55,6 @@ async function answerUpload(
     response.sendError(409, 'Only the library’s primary host takes uploads.');
     return;
   }
-  if (primary.notes.writing.isPaused) {
-    response.sendError(
-      409,
-      'The host has stopped writing into the library until an owner turns it back on.',
-    );
-    return;
-  }
   if (!isCheckableContentHash(upload.contentHash)) {
     response.sendError(400, 'Prism Host can’t check hashes of this kind. Update Prism Host.');
     return;

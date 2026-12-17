@@ -172,19 +172,6 @@ export const noteResults = sqliteTable(
 );
 
 /**
- * Whether the host has stopped writing into its library: one row while it has, none while it
- * writes. It stops on its own when it sees a photo rewritten whole in place, and only an owner
- * starts it again.
- */
-export const writingPause = sqliteTable('writing_pause', {
-  /** Always 1, so the table holds one row at most. */
-  id: integer('id').primaryKey(),
-  /** The photo seen rewritten, as a library path. */
-  path: text('path').notNull(),
-  sinceMs: integer('since_ms').notNull(),
-});
-
-/**
  * The library's primary-number records this host knows, each as its owner signed it: which host
  * is the primary, by number. The newest says whether this host writes, and the primary number and
  * epoch its operation log stamps on each entry. They are a few hundred bytes each, one per switch.

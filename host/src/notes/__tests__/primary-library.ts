@@ -31,10 +31,7 @@ export const TEST_HOST_KEY = `sha256:${'e'.repeat(64)}`;
 export type FileContent = string | Buffer;
 
 /** Writes `files`, by library path, into the folder `root`. */
-export async function writeLibraryFiles(
-  root: string,
-  files: Record<string, FileContent>,
-): Promise<void> {
+async function writeLibraryFiles(root: string, files: Record<string, FileContent>): Promise<void> {
   for (const [id, content] of Object.entries(files)) {
     const file = path.join(root, ...id.split('/'));
     // oxlint-disable-next-line no-await-in-loop -- a few files, set up in order

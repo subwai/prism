@@ -1,5 +1,4 @@
 import { type ExpectedFile, type FileState, isAsExpected } from '#disk/safe-write/file-state';
-import type { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import type { LockedFile } from '@prism/fs-native';
 import type { ByteChange, ByteRange, PositionedFile } from '@prism/media';
 
@@ -10,10 +9,9 @@ import type { ByteChange, ByteRange, PositionedFile } from '@prism/media';
 // 2. Work out the bytes to change, reading through the handle.
 // 3. Check the bytes about to change are still there. Never a hash of the whole file, which
 //    would take seconds for a video.
-// 4. Record the old bytes in the journal.
-// 5. Write the new bytes, and flush them to disk.
-// 6. Move the modified time forward, so whatever looks for changed files by their times sees it.
-// 7. Read the bytes back, and delete the journal's record.
+// 4. Write the new bytes, and flush them to disk.
+// 5. Move the modified time forward, so whatever looks for changed files by their times sees it.
+// 6. Read the bytes back to confirm.
 //
 // Everything goes through the one handle: if another writer swaps a new file in under the same
 // name meanwhile, the write lands in the old file, a lost edit rather than a damaged one.
@@ -74,18 +72,14 @@ export type InPlaceOutcome =
 const ONE_SECOND_MS = 1000;
 
 /** Up to `length` bytes of `locked` from `position`, as the disk holds them now. */
-export async function readBytes(
-  locked: LockedFile,
-  position: number,
-  length: number,
-): Promise<Buffer> {
+async function readBytes(locked: LockedFile, position: number, length: number): Promise<Buffer> {
   const bytes = Buffer.alloc(length);
   const { bytesRead } = await locked.read(bytes, 0, length, position);
   return bytes.subarray(0, bytesRead);
 }
 
 /** Whether every change's `side` of bytes is what `locked` holds now. */
-export async function holdsBytes(
+async function holdsBytes(
   locked: LockedFile,
   changes: ByteChange[],
   side: 'before' | 'after',
@@ -101,7 +95,7 @@ export async function holdsBytes(
 }
 
 /** Writes every change's `side` of bytes through `locked`, and flushes them to disk. */
-export async function writeBytes(
+async function writeBytes(
   locked: LockedFile,
   changes: ByteChange[],
   side: 'before' | 'after',
@@ -129,21 +123,15 @@ function rangesOf(changes: ByteChange[]): ByteRange[] {
 }
 
 /**
- * Makes `change` through `locked`, the file opened under the narrow write lock, keeping its old
- * bytes in `journal` until the new ones are written and checked. `libraryPath` names the file in
- * the journal. Leaves `locked` open. A failure after the old bytes are recorded leaves the record
- * for recovery to finish or undo.
+ * Makes `change` through `locked`, the file opened under the narrow write lock. Leaves `locked`
+ * open.
  */
 export async function changeThroughLockedFile({
   locked,
   change,
-  journal,
-  libraryPath,
 }: {
   locked: LockedFile;
   change: InPlaceChange;
-  journal: ApplyJournal;
-  libraryPath: string;
 }): Promise<InPlaceOutcome> {
   const before = await locked.stat();
   if (!isAsExpected(before, change.expected)) {
@@ -159,13 +147,11 @@ export async function changeThroughLockedFile({
   if (!(await holdsBytes(locked, plan.changes, 'before'))) {
     return { kind: 'file-changed', reason: 'The bytes about to change changed on disk.' };
   }
-  const entryId = journal.recordInPlace({ before, changes: plan.changes, path: libraryPath });
   await writeBytes(locked, plan.changes, 'after');
   await moveModifiedTimeForward(locked, before);
   if (!(await holdsBytes(locked, plan.changes, 'after'))) {
     throw new Error('The change didn’t read back as it was written.');
   }
   const after = await locked.stat();
-  journal.remove(entryId);
   return { after, changedRanges: rangesOf(plan.changes), kind: 'written' };
 }

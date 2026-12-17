@@ -1,4 +1,3 @@
-import { isNotFound } from '#disk/fs-errors';
 import { readFileId } from '@prism/fs-native';
 import { stat } from 'node:fs/promises';
 
@@ -39,16 +38,4 @@ export function isAsExpected(state: FileState, expected: ExpectedFile): boolean 
 export async function readFileState(file: string): Promise<FileState> {
   const [fileId, stats] = await Promise.all([readFileId(file), stat(file)]);
   return { fileId, mtimeMs: stats.mtimeMs, size: stats.size };
-}
-
-/** The file at `file` as it is now, or `null` if nothing is there. */
-export async function readFileStateIfThere(file: string): Promise<FileState | null> {
-  try {
-    return await readFileState(file);
-  } catch (error) {
-    if (isNotFound(error)) {
-      return null;
-    }
-    throw error;
-  }
 }

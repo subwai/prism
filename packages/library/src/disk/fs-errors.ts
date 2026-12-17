@@ -66,25 +66,3 @@ export function isNotAllowed(error: unknown): boolean {
 export function isBusy(error: unknown): boolean {
   return (error as NodeJS.ErrnoException | undefined)?.code === 'EBUSY';
 }
-
-/** Whether `error` says a folder can't be removed because something is still in it (ENOTEMPTY). */
-export function isNotEmpty(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | undefined)?.code === 'ENOTEMPTY';
-}
-
-/** Errors that say the filesystem can't make the call for this kind of entry at all. */
-const NOT_SUPPORTED_CODES = new Set(['EBADF', 'EINVAL', 'ENOTSUP', 'ENOTTY']);
-
-/**
- * Whether `error` says the filesystem can't make the call for this kind of entry, rather than
- * that it failed: not supported (ENOTSUP, or ENOTTY, "not a typewriter", which a filesystem with
- * no handler for the request gives), or not for a handle of this kind (EINVAL, EBADF).
- */
-export function isNotSupported(error: unknown): boolean {
-  return NOT_SUPPORTED_CODES.has((error as NodeJS.ErrnoException | undefined)?.code ?? '');
-}
-
-/** Whether `error` came from a system call, which gives its errors a code, rather than from Prism. */
-export function isSystemError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | undefined)?.code !== undefined;
-}

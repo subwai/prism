@@ -212,7 +212,6 @@ describe('note routes', () => {
         expect(forOwner.body).toEqual({
           failedDevices: [],
           questions: [],
-          writing: { kind: 'writing' },
         });
       } finally {
         await client.close();

@@ -1804,71 +1804,37 @@ field lists them under **At least** and **At most**, with **Unrated** apart.
 
 ### Safe writes to originals
 
-Every write into a photo goes through one engine, the library's safe writer in
-`disk/safe-write/`, which the share connection uses today and Prism Host will use for the notes it
-applies. It has two paths, each a short list of steps written out at the top of its module:
+Every write into a photo or video goes through one engine, the library's safe writer in
+`disk/safe-write/`, which the share connection and Prism Host share. It has two paths, each a short
+list of steps written out at the top of its module:
 
 - **A change that keeps the file's length** is written in place, through one handle opened under
   the narrow write lock. The file's size and modified time, and the exact bytes about to change,
   are checked through that handle first; never a hash of the whole file, which would take seconds
-  for a video. Then the old bytes go into the apply journal, the new ones are written and flushed,
-  the modified time moves forward, and the bytes are read back.
+  for a video. Then the new bytes are written and flushed, the modified time moves forward, and
+  the bytes are read back.
 - **A change that alters the length** is written as a new copy beside the file, under a hidden
-  `.prism-new-…` name the library never lists, flushed and checked. Just before the swap, the file
-  is checked against its journal entry, and the swap is called off if anyone wrote it since it was
-  read. The original is then renamed, never copied, into `.prism-aside` at the library's root,
-  which every connection ignores, and the copy is moved to its name, both without replacing
-  anything. The journal records the copy's file ID before the swap, since a swap gives the file a
-  new one, and the result says which, so whatever keeps files by ID can follow. The original is
-  deleted once the copy is in place; if it can't be, its record stays and the next recovery tries
-  again. The aside folder goes too once no swap uses it, so the share connection leaves no new
-  folder in the library. Another writer may remove it at the wrong moment, so a move that finds it
-  gone makes it again. A move reaches the disk only once its folder is flushed, which on Windows
-  takes `@prism/fs-native`'s `flushFolder`, so both folders are flushed before the journal records
-  the swap done, and the aside folder again before the record goes: otherwise a power cut could
-  leave the journal ahead of the disk, and recovery would delete an original whose copy never got
-  its name. Recovery flushes the moves it finishes the same way.
+  `.prism-new-…` name the library never lists, flushed and checked, taking the original's creation
+  date and extended attributes (where Finder keeps its tags). Just before the rename, the file's
+  size and modified time are checked again, and the swap is called off if anyone wrote it since it
+  was read. The new copy is then atomically renamed over the original (`rename`), and any leftover
+  temp file is removed if a step fails. A swap gives the file a new file ID, and the result says
+  which, so whatever keeps files by ID can follow.
 
 **The narrow write lock.** On Windows, `@prism/fs-native` opens the file sharing only reading
 (`FILE_SHARE_READ`) for the length of one write, about 10 ms: others can read it but not write it,
 and Windows first makes a Mac's SMB client send the writes it still holds in its cache. macOS and
 Linux have no lock other writers must respect, so there the same call is a plain open. A write that
 finds the file in use tries again 50 ms later, up to five times, and then says the file is busy;
-it never drops a write quietly. Video tag writes, which append a new box and free the old one, will
-be such a change in length under the lock, once they move onto the safe writer.
-
-**The apply journal.** A small SQLite file that records each change before it starts: the file's
-library path (its entry ID, with `/` on every system), its file ID, size and modified
-time, and the old and new bytes or the copy's and the original's paths. Each commit waits for the
-disk (`synchronous = FULL`, and `fullfsync` on macOS). Its location is the caller's: the desktop app
-keeps it in its own data folder, under `apply-journals/`, and a host on its SSD, never in the
-library. A record is deleted once its change is checked, so the journal holds only the changes
-under way and any original still to delete, and its write-ahead log is checkpointed every 100 pages, which keeps it under half a MB.
-One writer owns a journal at a time, through SQLite's exclusive lock; the desktop app opens each
-window's library in a worker of its own, so a library has a few numbered journals and a worker
-takes the first one free. They are named after the library's ID where it has an ID file, so a
-crash is still recovered when macOS mounts the share under another name, and after the folder's
-path otherwise. Finding the name reads the share, so the journal is opened at the first write or
-recovery, and opening a library still waits for nothing.
-
-**Recovery.** When a writer opens a journal, every record already in it was left by a writer that
-is gone. Once the library's folder can be reached (on an offline share every file looks gone),
-recovery looks at the disk for each and finishes or undoes it: new bytes all there are finished by
-moving the time forward; old bytes, or a mix of old and new from a write cut short, are put back;
-a swap is finished if its copy was written whole, else the original goes back to its name, or
-beside it as `photo (restored).jpg` if another file took the name, so it never stays hidden. Once a
-swap is checked, its record says only that the original is left to delete, so a photo renamed or
-trashed since isn't brought back. A file someone else changed since is left as they left it, and
-the change counts as lost. A step the disk refuses keeps its record for the next start, and holds
-up no other. The desktop worker runs recovery as it starts.
+it never drops a write quietly. Video tag writes, which append a new box and free the old one, run
+under this lock too.
 
 **Pacing and room.** Writes take turns at 20 a second, so a run of thousands never floods the
 share's spinning disks: an in-place rating costs 3 or 4 small disk operations, and more on a
 parity pool, so 20 a second is roughly one disk's worth. A new copy is refused while its disk
 would be left with less than 1 GiB free beyond the copy; a change in place needs no room. Rating
-5,000 JPEGs in place through the safe writer on a Mac's SSD took 17 ms each unpaced, most of it
-waiting for the journal's and the photo's flushes, so the pace, about 4 minutes for 5,000, sets
-the time.
+5,000 JPEGs in place through the safe writer is paced at 20 writes a second, about 4 minutes for
+5,000.
 
 ### Files added through a host
 
@@ -1885,7 +1851,7 @@ device asks how much the host holds and sends the rest, saying where its bytes s
 don't start there are refused with the place to carry on from. The bytes go into one file per
 upload in `.prism-uploads` at the library's root, on the library's own disk, so filing it later is
 a rename, not a copy, and every connection and the indexer ignore the folder, as they ignore
-`.prism-aside` and the Trash. The hash is worked out as the bytes arrive, each write given to the
+the Trash. The hash is worked out as the bytes arrive, each write given to the
 hasher only once it is in the file, and a request that fails is cut back to its last whole write,
 so a resumed upload's hash carries on without a second read; after a restart, the hash of what
 arrived is worked out again from the file once. A complete upload whose hash doesn't match is
@@ -1947,7 +1913,7 @@ other, and at 10 a second, about half of one spinning disk.
 A Mac editing through Prism Host doesn't write into the photo. It sends a signed note (see
 `@prism/sync`'s README), and the primary host applies it. Only a primary takes notes, and only
 from an owner's or a member's device: a viewer's are refused, and a read-only host takes none. The
-pieces live in `host/src/notes/`: receiving, applying, the pause in writing, and the uploads above.
+pieces live in `host/src/notes/`: receiving, applying, and the uploads above.
 
 **Receiving.** A device sends its notes in order, up to 256 a request. Each is checked to be
 signed, unchanged, by the sending device's own paired key, in a note format this host reads, and is
@@ -1959,7 +1925,6 @@ refused.
 **Applying.** The host applies each device's notes only in an unbroken run, one note at a time,
 with devices taking turns. Before a note is applied, it is held:
 
-- while the host's writing is paused (below);
 - while its clock is more than a day ahead of the host's, until the host's clock catches up or an
   owner sets it aside, so one bad clock doesn't stop the device's run for good. An owner can't
   apply it early: it would beat every later edit of the same value until its time came;
@@ -1986,12 +1951,11 @@ owner's confirmation first. A rename to a taken
 name takes the first free "name (2)". Keywords are written only into MP4, MOV and M4V videos for
 now; a keyword note for a photo is set aside, as no photo keyword writer exists yet.
 
-Every write into an original goes through the safe writer ([Safe writes to originals](#safe-writes-to-originals)),
-whose apply journal is `apply-journal.db` in the host's data folder, on its SSD. At start, before any
-note is applied, the journal's unfinished writes are finished or undone. A note's row is marked
-just before its write starts; a note found marked after a crash may have reached the library
-already, so a file that changed is taken as its own write rather than set aside, a rename already
-made counts as done, and a Trash run goes on with what it planned and is still there.
+Every write into an original goes through the safe writer ([Safe writes to originals](#safe-writes-to-originals)).
+A note's row is marked just before its write starts; a note found marked after a crash may have
+reached the library already, so a file that changed is taken as its own write rather than set
+aside, a rename already made counts as done, and a Trash run goes on with what it planned and is
+still there.
 
 The note's result, its outcome and the host catalog's epoch and change number that hold it, is
 kept in `note_results` in the same transaction that ends its turn and deletes it. Kept with it are
@@ -2010,24 +1974,6 @@ second; the host's own steps, the checks, catalog write and result, add under a 
 note. A Trash note of 500 photos took 221 ms, planning its scope again, checking it, moving the
 photos into Prism's Trash and writing the catalog. On the host's spinning parity disks the writes
 and moves cost more, while the pace keeps a run to about one disk's worth.
-
-**The pause in writing.** An older Prism build rates a photo over the share by writing it whole
-again in place, which a host writing the same photo at the same moment could damage. Today's
-builds never do: a rating in place keeps the file's length, and one that needs more room is a new
-copy swapped in, with a new file ID. So when the watcher reports a settled photo that kept its file
-ID but changed its length, the primary stops writing into its library: notes are still kept and
-wait, and uploads are refused, until an owner turns writing back on once the Macs are updated. The
-pause is kept in `host.db`, so a restart doesn't end it.
-
-A photo counts as settled only if the catalog had listed it with a modified time at least five
-minutes before the change was seen. A photo still being copied into the library, which the watcher
-can catch at 1 MB and then at 6 MB, was written moments before, so it never counts, and nor does
-one the catalog first saw partway, whatever time the copy gives it at the end. A rewrite within
-five minutes of a photo's last change is missed, and another app rewriting a settled photo in
-place, such as Windows Explorer setting a rating, pauses writing too, as a host's write could meet
-it the same way. Videos are left out, as today's builds write a video's tags at the end of its
-file. The check costs one catalog read for each changed photo before and after the watcher's change
-is written, and no look at the disk.
 
 ### The operation log
 
@@ -2149,7 +2095,7 @@ is moved in among the [pinned originals](#pinned-originals) rather than download
 
 **What waits** shows in the activity panel: edits and added photos still waiting, their bytes,
 edits set aside, and why the next edit waits (the host offline, applying, an upload, an owner, a
-clock too far ahead, the library offline, writing paused, or a refusal). It is counted from the
+clock too far ahead, the library offline, or a refusal). It is counted from the
 outbox, a handful of rows, never per entry of the library.
 
 **In the window.** A host library's right-click menu offers only Rename…, and only while the
@@ -2158,8 +2104,8 @@ main to show its open dialog and hand the picked files to the worker; files that
 videos are left out and named. The activity panel offers the set-aside edits, read from the
 outbox through the worker, to read and dismiss. An owner's Library Hosts panel for a primary lists
 what waits there for an owner, from every device: runs of more than 500 items to apply or set
-aside, edits held for a clock too far ahead to set aside, devices whose edits failed, and a pause
-in writing to turn off. Those go over main's connection to the host, as other owner actions do.
+aside, edits held for a clock too far ahead to set aside, and devices whose edits failed. Those go
+over main's connection to the host, as other owner actions do.
 
 ### Pinned originals
 

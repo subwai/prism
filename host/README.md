@@ -10,18 +10,18 @@ HTTP/2 + mTLS API.
 `src/catalog-thread.ts` as the plain-Node worker thread entry for `@prism/catalog`, and
 `drizzle.config.ts` configuring SQLite migrations.
 
-| Folder          | What it is for                                                                                                                                                                                                                                                                         |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                                                                                                                                                                                     |
-| `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                                                                                                                                                                                                    |
-| `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                                                                                                                                                                                     |
-| `disk/`         | Safe host-side folder browsing and library root path validation.                                                                                                                                                                                                                       |
-| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                                                                                                                                                                                           |
-| `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                                                        |
-| `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                                                    |
-| `notes/`        | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, `writing/` pauses writing, and `uploads/` stages and files adds. The applier and its general mechanisms (each device's run, the owner's confirmation) sit at the top. |
-| `operations/`   | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, trimming, and the page of entries a mirror pulls.                                                                                                          |
-| `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                                                                                                                                                                                     |
+| Folder          | What it is for                                                                                                                                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                                                                                                                                                          |
+| `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                                                                                                                                                                         |
+| `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                                                                                                                                                          |
+| `disk/`         | Safe host-side folder browsing and library root path validation.                                                                                                                                                                                            |
+| `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                                                                                                                                                                |
+| `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                             |
+| `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                         |
+| `notes/`        | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, and `uploads/` stages and files adds. The applier and its general mechanisms (each device's run, the owner's confirmation) sit at the top. |
+| `operations/`   | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, trimming, and the page of entries a mirror pulls.                                                                               |
+| `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                                                                                                                                                          |
 
 ## Concepts
 
@@ -115,13 +115,10 @@ HTTP/2 + mTLS API.
 - **Notes on a primary:** A device's edits arrive as signed notes, which only a primary takes, and
   only from an owner's or member's device. Each is committed to `host.db` before the device hears
   it was kept, and applied in its device's unbroken run, one note at a time, through the safe
-  writer, whose journal (`apply-journal.db` in the data folder) is recovered at start before any
-  note is applied. A note waits while it moves or renames more than 500 items until an owner
-  confirms it, while its clock is more than a day ahead, and while the host's writing is paused,
-  which it does on its own on seeing a photo written whole again in place. What is kept of applied
-  notes is the merge rules' clocks and file states, and each result until its device has it. The
-  files a note changed go to the operation log. `docs/architecture.md` has the steps, costs and
-  limits.
+  writer. A note waits while it moves or renames more than 500 items until an owner confirms it, or
+  while its clock is more than a day ahead. What is kept of applied notes is the merge rules' clocks
+  and file states, and each result until its device has it. The files a note changed go to the
+  operation log. `docs/architecture.md` has the steps, costs and limits.
 
 - **Operation log on a primary:** every change the primary makes to its files, a file added,
   rewritten, moved or sent to the Trash, is logged in `host.db` for mirrors to pull and replay.

@@ -26,7 +26,7 @@ import {
 //    the host the device has those before it, so the host forgets them.
 //
 // An owner's device answers the notes that wait for an owner at `notesForOwner` and
-// `notesDecision`, and turns writing back on at `notesWritingResume`.
+// `notesDecision`.
 
 /** The note paths of the host API. */
 export const NOTE_API_PATHS = {
@@ -34,7 +34,6 @@ export const NOTE_API_PATHS = {
   notesDecision: '/api/v1/notes/decision',
   notesForOwner: '/api/v1/notes/owner',
   notesResults: '/api/v1/notes/results',
-  notesWritingResume: '/api/v1/notes/writing/resume',
 } as const;
 
 /** The most notes one request may send. A device with more sends them in turn. */
@@ -199,10 +198,6 @@ export const NoteWaitSchema = variant('kind', [
     kind: literal('library-offline'),
   }),
   strictObject({
-    /** The host has stopped writing into the library; an owner turns it back on. */
-    kind: literal('writing-paused'),
-  }),
-  strictObject({
     /** What went wrong, in words. */
     detail: string(),
     /**
@@ -226,22 +221,6 @@ export const NoteResultsResponseSchema = strictObject({
   waiting: NoteWaitSchema,
 });
 export type NoteResultsResponse = InferOutput<typeof NoteResultsResponseSchema>;
-
-/** Whether the host writes into its library. */
-export const WritingStateSchema = variant('kind', [
-  strictObject({ kind: literal('writing') }),
-  strictObject({
-    /**
-     * The host saw a photo rewritten whole in place, as an older Prism build writes ratings over
-     * the share, so it writes nothing until an owner turns writing back on.
-     */
-    kind: literal('paused'),
-    /** The photo it saw rewritten, as a library path. */
-    path: PathText,
-    sinceMs: NonNegativeInt,
-  }),
-]);
-export type WritingState = InferOutput<typeof WritingStateSchema>;
 
 /** What an owner can say of a held note: apply it, or set it aside unapplied. */
 export const OWNER_DECISIONS = ['apply', 'set-aside'] as const;
@@ -275,7 +254,6 @@ export type FailedDevice = InferOutput<typeof FailedDeviceSchema>;
 export const NotesForOwnerResponseSchema = strictObject({
   failedDevices: array(FailedDeviceSchema),
   questions: array(OwnerQuestionSchema),
-  writing: WritingStateSchema,
 });
 export type NotesForOwnerResponse = InferOutput<typeof NotesForOwnerResponseSchema>;
 

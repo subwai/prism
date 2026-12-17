@@ -23,9 +23,6 @@ function describeOutboxWait(wait: OutboxWait): string {
     case 'library-offline': {
       return 'Library offline on the host';
     }
-    case 'writing-paused': {
-      return 'The host paused writing';
-    }
     case 'refused': {
       return wait.detail;
     }

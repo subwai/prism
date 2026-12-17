@@ -15,11 +15,6 @@ import { MessageChannelMain, type MessagePortMain, nativeImage, utilityProcess }
 import path from 'node:path';
 
 const CLOSED = 'Folder session closed.';
-
-/** The files a library worker keeps in the app's data: its catalog, and its apply journals' folder. */
-export interface WorkerFiles extends CatalogFiles {
-  applyJournals: string;
-}
 const logCalls = debug('main:calls');
 
 /**
@@ -33,10 +28,10 @@ export class PhotoBackendClient {
   readonly folder: Promise<OpenedRoot>;
   private stopped = false;
 
-  constructor(root: string, cacheDirectory: string, files: WorkerFiles, upgrading: () => void) {
+  constructor(root: string, cacheDirectory: string, files: CatalogFiles, upgrading: () => void) {
     this.child = utilityProcess.fork(
       path.join(import.meta.dirname, 'photos-worker.js'),
-      [root, cacheDirectory, files.index, files.ratings, files.applyJournals],
+      [root, cacheDirectory, files.index, files.ratings],
       {
         env: { ...process.env, UV_THREADPOOL_SIZE: String(THREAD_POOL_SIZE) },
         serviceName: 'Photo library',

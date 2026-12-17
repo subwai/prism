@@ -1,10 +1,5 @@
 import { hostEditingOf, type HostWorkerConfig, type PinnedCopy } from '#photos/host-config';
-import {
-  applyJournalsFolder,
-  hostCatalogFile,
-  photoIndexFile,
-  ratingsFile,
-} from '#photos/main/catalog-files';
+import { hostCatalogFile, photoIndexFile, ratingsFile } from '#photos/main/catalog-files';
 import { PhotoBackendClient } from '#photos/main/client';
 import { HostBackendClient } from '#photos/main/host-client';
 import { thumbnailDirectory } from '#photos/main/thumbnail-directory';
@@ -119,7 +114,7 @@ export function openSession(owner: number, root: string, upgrading: () => void):
     client: new PhotoBackendClient(
       root,
       thumbnailDirectory(),
-      { applyJournals: applyJournalsFolder(), index: photoIndexFile(), ratings: ratingsFile() },
+      { index: photoIndexFile(), ratings: ratingsFile() },
       upgrading,
     ),
     id: randomUUID(),

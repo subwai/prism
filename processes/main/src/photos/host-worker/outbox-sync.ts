@@ -64,9 +64,6 @@ function outboxWaitOf(wait: NoteWait): OutboxWait | null {
     case 'library-offline': {
       return { kind: 'library-offline' };
     }
-    case 'writing-paused': {
-      return { kind: 'writing-paused' };
-    }
     case 'failed': {
       return { detail: wait.detail, kind: 'refused' };
     }

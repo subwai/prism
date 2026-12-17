@@ -284,10 +284,8 @@ export interface HostsAPI {
    * the library has none (owner only).
    */
   makePrimary: (hostId: string) => Promise<void>;
-  /** The edits waiting on a primary host for an owner, and whether it writes (owner only). */
+  /** The edits waiting on a primary host for an owner (owner only). */
   editsForOwner: (hostId: string) => Promise<EditsForOwner>;
   /** Applies a waiting edit on a primary host, or sets it aside (owner only). */
   decideEdit: (input: DecideEditInput) => Promise<void>;
-  /** Turns a primary host's writing back on after it paused (owner only). */
-  resumeWriting: (hostId: string) => Promise<void>;
 }

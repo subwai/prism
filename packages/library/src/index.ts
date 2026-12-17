@@ -21,20 +21,13 @@ export {
   readFolderNative,
   type ReadFolderOptions,
 } from '#disk/read-folder';
-export { ApplyJournal, type JournalOpening } from '#disk/safe-write/journal/apply-journal';
-export {
-  openExistingJournalForLibrary,
-  openJournalForLibrary,
-} from '#disk/safe-write/journal/journal-for-library';
 export { readFreeBytes } from '#disk/safe-write/free-space';
-export type { RecoveryOutcome } from '#disk/safe-write/recovery';
 export { MINIMUM_FREE_BYTES } from '#disk/safe-write/safe-writer';
 export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';
 export { ShareOfflineError } from '#disk/share/share-offline-error';
 export { type PathChanges, watchFolder } from '#disk/watcher';
 export { type CarryThumbnail, rateEntry } from '#edits/rating';
-export { recoverUnfinishedWrites } from '#edits/unfinished-writes';
 export { renameEntry, requireName } from '#edits/rename';
 export type { IndexRun } from '#indexer/index-run';
 export type { Indexer } from '#indexer/indexer';

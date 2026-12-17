@@ -157,7 +157,6 @@ export {
   SendNotesRequestSchema,
   SendNotesResponseSchema,
   SET_ASIDE_REASONS,
-  WritingStateSchema,
   type FailedDevice,
   type NoteDecisionRequest,
   type NoteOutcome,
@@ -172,7 +171,6 @@ export {
   type SendNotesRequest,
   type SendNotesResponse,
   type SetAsideReason,
-  type WritingState,
 } from '#protocol/notes';
 export {
   MakePrimaryRequestSchema,

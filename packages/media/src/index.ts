@@ -13,7 +13,6 @@ export {
   listable,
   mediaKind,
   mediaType,
-  PRISM_ASIDE,
   PRISM_TRASH,
   PRISM_UPLOADS,
   systemRendersVideo,
