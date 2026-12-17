@@ -72,22 +72,6 @@ export const pairedDevices = sqliteTable('paired_devices', {
 });
 
 /**
- * The content hash of each library file Prism Host has read whole to check an upload for a
- * duplicate, so it reads a file whole at most once while the file is unchanged. A row counts only
- * while its file still has the size and modified time it was hashed at; a change replaces it.
- */
-export const fileHashes = sqliteTable('file_hashes', {
-  /** The file's ID on the library's disk, as exact decimal digits (inode, or NTFS/ReFS ID). */
-  fileId: text('file_id').primaryKey(),
-  /** The file's size in bytes when it was hashed. */
-  sizeBytes: integer('size_bytes').notNull(),
-  /** The file's modified time when it was hashed, in milliseconds as the disk reports it. */
-  modifiedMs: real('modified_ms').notNull(),
-  /** The hash of the whole file, naming its algorithm, as `sha256:<hex>`. */
-  contentHash: text('content_hash').notNull(),
-});
-
-/**
  * Uploads the filer has started moving into the library but not yet written into its catalog.
  * A row is written just before the move and deleted once the catalog holds the file, so one a
  * crash leaves behind is finished before the next filing: otherwise that file, missing from the

@@ -6,7 +6,7 @@ import {
   mediaKind,
   planPhotoRating,
   rewritePhotoWithRating,
-  writeVideoRating,
+  writeVideoRatingToOpenFile,
 } from '@prism/media';
 import { debug, errorMessage, type Rating } from '@prism/shared';
 import { constants } from 'node:fs';
@@ -96,15 +96,26 @@ async function ratePhoto({ file, stars, writer }: RatingInFile, before: FileStat
 }
 
 /**
- * Writes `stars` into the photo or video, saying why in words if the system refuses. A video's
- * tags are written by `@prism/media` straight into the file, at their own length or at its end,
- * outside the safe writer for now.
+ * Writes `stars` into the video at `file` under the narrow write lock, so concurrent writers
+ * (such as a Mac over SMB and a primary host) wait their turn rather than racing on appended boxes.
+ */
+async function rateVideo({ file, stars, writer }: RatingInFile) {
+  const result = await writer.withWriteLock(file, async (opened) => {
+    await writeVideoRatingToOpenFile({ ...opened, name: file, rating: stars });
+    return true;
+  });
+  if (result.kind === 'busy') {
+    throw new Error('Another app is writing it. Try again in a moment.');
+  }
+}
+
+/**
+ * Writes `stars` into the photo or video, saying why in words if the system refuses. Both photos
+ * and videos take the narrow write lock through the library's safe writer.
  */
 async function writeRatingOrExplain(rating: RatingInFile, before: FileStats) {
   try {
-    await (mediaKind(rating.file) === 'video'
-      ? writeVideoRating(rating.file, rating.stars)
-      : ratePhoto(rating, before));
+    await (mediaKind(rating.file) === 'video' ? rateVideo(rating) : ratePhoto(rating, before));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? '';
     throw new Error(FAILURE_MESSAGES[code] ?? `It could not be rated: ${errorMessage(error)}`, {

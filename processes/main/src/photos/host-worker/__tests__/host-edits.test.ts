@@ -5,13 +5,13 @@ import { HostViews } from '#photos/host-worker/views';
 import { Catalog, type NoteSigner } from '@prism/catalog';
 import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
 import {
+  BlockHasher,
   fingerprintSpkiDer,
   generateDeviceIdentity,
   hashTrashPlan,
   type Note,
   readSignedNote,
 } from '@prism/sync';
-import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -192,8 +192,10 @@ describe('edits in a host library', () => {
     const bytes = await readFile(path.join(library.addedFilesFolder, copy ?? ''));
     expect(bytes.toString()).toBe('a photo from a camera card');
     const [note] = await library.sentNotes();
+    const hasher = new BlockHasher();
+    hasher.update(bytes);
     expect(note?.edit).toEqual({
-      contentHash: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+      contentHash: hasher.finish().contentHash,
       fileName: 'from-card.JPG',
       folderPath: 'Trips',
       kind: 'add-file',

@@ -1901,9 +1901,11 @@ three steps, each run only on what the step before let through:
    one. Read a page of 256 at a time, as uncompressed scans of one size can share it by the
    thousand.
 2. The first and last 64 KB of the upload against each such file's: two short reads each.
-3. The full hash of each file whose ends matched. A library file's hash is kept in `host.db`'s
-   `file_hashes` by its file ID, size and modified time, so it is read whole at most once while
-   it is unchanged, and the hash of every file the filer moves in is kept as it goes in.
+3. The full hash of each file whose ends matched (`sha256-4mib-blocks:<hex>`, shared with the
+   operation log). A library file's hash and 4 MiB block table are kept in `host.db`'s
+   `file_contents` by its path, size and modified time, so it is read whole at most once while it
+   is unchanged, and the hash of every file the filer moves in is kept as it goes in so the
+   operation log doesn't read it back off disk.
 
 If the library holds the file, the upload is dropped and the device told where the file already
 is, and as which entry. Measured on synthetic data on a Mac's SSD, with a load average of 9 to 28

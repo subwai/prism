@@ -1,8 +1,8 @@
-import { isSystemError } from '#disk/fs-errors';
+import { isNotFound, isSystemError } from '#disk/fs-errors';
 import { readLibraryIdFile } from '#disk/library-identity';
 import { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 // The desktop app opens each window's library in a worker of its own, and two windows can open
@@ -37,11 +37,75 @@ async function libraryIdOf(root: string): Promise<string | null> {
   }
 }
 
+/** Short hash prefix for a journal name key (`path:...` or `library:...`). */
+function journalPrefix(key: string): string {
+  return createHash('sha256').update(key).digest('hex').slice(0, 16);
+}
+
 /** The start of the names of the journals of the library at `root`: a hash of its ID, or its path. */
 async function journalNameFor(root: string): Promise<string> {
   const libraryId = await libraryIdOf(root);
-  const key = libraryId === null ? `path:${root}` : `library:${libraryId}`;
-  return createHash('sha256').update(key).digest('hex').slice(0, 16);
+  return journalPrefix(libraryId === null ? `path:${root}` : `library:${libraryId}`);
+}
+
+/** The existing `.db` files in `folder`, or an empty set if `folder` doesn't exist yet. */
+async function existingJournalFiles(folder: string): Promise<Set<string>> {
+  try {
+    const names = await readdir(folder);
+    return new Set(names.filter((name) => name.endsWith('.db')));
+  } catch (error) {
+    if (isNotFound(error)) {
+      return new Set();
+    }
+    throw error;
+  }
+}
+
+/** Opens the first existing, unlocked journal matching `prefix` in `existing`, or `null`. */
+function openFirstExisting(
+  folder: string,
+  prefix: string,
+  existing: ReadonlySet<string>,
+): ApplyJournal | null {
+  for (let number = 1; number <= JOURNALS_PER_LIBRARY; number += 1) {
+    const fileName = `${prefix}-${number}.db`;
+    if (!existing.has(fileName)) {
+      continue;
+    }
+    const opening = ApplyJournal.open(path.join(folder, fileName));
+    if (opening.kind === 'opened') {
+      return opening.journal;
+    }
+  }
+  return null;
+}
+
+/**
+ * Opens an existing free journal for the library at `root` if one already exists in `folder`,
+ * without creating any new file. When `folder` has no journal files at all, or a journal named
+ * after `root` already exists locally, this never touches the library's folder (so plain SMB
+ * launches don't hit the share or create empty journal databases).
+ */
+export async function openExistingJournalForLibrary({
+  folder,
+  root,
+}: {
+  folder: string;
+  root: string;
+}): Promise<ApplyJournal | null> {
+  const existing = await existingJournalFiles(folder);
+  if (existing.size === 0) {
+    return null;
+  }
+  const byPath = openFirstExisting(folder, journalPrefix(`path:${root}`), existing);
+  if (byPath !== null) {
+    return byPath;
+  }
+  const libraryId = await libraryIdOf(root).catch(() => null);
+  if (libraryId === null) {
+    return null;
+  }
+  return openFirstExisting(folder, journalPrefix(`library:${libraryId}`), existing);
 }
 
 /**

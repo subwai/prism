@@ -140,6 +140,7 @@ export async function openHostLibraryResources(
       identityCheck: options.identityCheck,
       now: nowMs,
       openApplyJournal: applyJournal.open,
+      openExistingApplyJournal: applyJournal.openExisting,
     });
     library = openedLibrary;
 
@@ -223,20 +224,26 @@ export async function openHostLibraryResources(
  * it once the host stops writing. A host keeps one journal, as one host process writes its
  * library; one still open elsewhere means another host runs on the same data folder.
  */
-function journalOpener(file: string): { open: () => Promise<ApplyJournal>; close: () => void } {
+function journalOpener(file: string): {
+  open: () => Promise<ApplyJournal>;
+  openExisting: () => Promise<ApplyJournal | null>;
+  close: () => void;
+} {
   let journal: ApplyJournal | null = null;
+  const open = () => {
+    const opening = ApplyJournal.open(file);
+    if (opening.kind === 'in-use') {
+      return Promise.reject(new Error('Another Prism Host is writing with this data folder.'));
+    }
+    ({ journal } = opening);
+    return Promise.resolve(opening.journal);
+  };
   return {
     close: () => {
       journal?.close();
       journal = null;
     },
-    open: () => {
-      const opening = ApplyJournal.open(file);
-      if (opening.kind === 'in-use') {
-        return Promise.reject(new Error('Another Prism Host is writing with this data folder.'));
-      }
-      ({ journal } = opening);
-      return Promise.resolve(opening.journal);
-    },
+    open,
+    openExisting: () => (existsSync(file) ? open() : Promise.resolve(null)),
   };
 }

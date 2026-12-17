@@ -1,11 +1,15 @@
-import { contentHashOf, createContentHasher, hashFileStart } from '#notes/uploads/content-hash';
 import { flushFile } from '#notes/uploads/flush-file';
-import { appendHashed, type HashedLength } from '#notes/uploads/hashed-append';
+import { appendHashed, type HashedLength, hashFileStart } from '#notes/uploads/hashed-append';
 import { isNotFound, MINIMUM_FREE_BYTES, readFreeBytes } from '@prism/library';
 import { OneAfterAnotherPerKey } from '@prism/shared';
-import type { UploadName, UploadState } from '@prism/sync';
+import {
+  BlockHasher,
+  encodeBlockHashTable,
+  hasBlockHashTable,
+  type UploadName,
+  type UploadState,
+} from '@prism/sync';
 import { LRUCache } from 'lru-cache';
-import type { Hash } from 'node:crypto';
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
@@ -29,27 +33,15 @@ import type { Readable } from 'node:stream';
 /** How a request that sent bytes for an upload ended, beyond the states devices see. */
 export type ReceiveResult =
   | UploadState
-  | {
-      /** The library's disk is too full for the rest of the upload; nothing was kept. */
-      kind: 'low-on-space';
-      freeBytes: number;
-      neededBytes: number;
-    }
-  | {
-      /** The request sent more bytes than the upload's size leaves room for. */
-      kind: 'too-many-bytes';
-      receivedBytes: number;
-    };
+  | { kind: 'low-on-space'; freeBytes: number; neededBytes: number }
+  | { kind: 'too-many-bytes'; receivedBytes: number };
 
 /** What `UploadStaging` needs; every option but `folder` has a default. */
 export interface UploadStagingOptions {
   /** The staging folder, on the library's own disk. Made when the first upload arrives. */
   folder: string;
-  /** How many bytes the disk must keep free beyond the rest of an upload. */
   minimumFreeBytes?: number;
-  /** How long a partial upload may go without a byte before `removeStale` removes it. */
   partialLifetimeMs?: number;
-  /** How long a complete upload may wait to be filed before `removeStale` removes it. */
   verifiedLifetimeMs?: number;
   nowMs?: () => number;
 }
@@ -74,6 +66,13 @@ const KEPT_HASHERS = 64;
 
 const PART_SUFFIX = '.part';
 const STAGED_NAME_PATTERN = /^[a-z0-9-]+-[0-9a-f]+-\d+(?:\.part)?$/u;
+
+/** A complete, checked staging file, plus its encoded 4 MiB block-hash table when over 16 MiB. */
+export interface VerifiedUpload {
+  file: string;
+  /** Encoded 4 MiB block-hash table if over 16 MiB, `null` if smaller, `undefined` after restart. */
+  blockTable: Uint8Array | null | undefined;
+}
 
 /** The name of the upload's staging file, without the `.part` it has while still arriving. */
 function stagedNameOf(upload: UploadName): string {
@@ -101,6 +100,8 @@ export class UploadStaging {
   readonly #nowMs: () => number;
   readonly #turns = new OneAfterAnotherPerKey<string>();
   readonly #hashers = new LRUCache<string, HashedLength>({ max: KEPT_HASHERS });
+  /** Encoded block-hash tables kept from verified >16 MiB uploads until the filer saves them. */
+  readonly #verifiedTables = new LRUCache<string, Uint8Array>({ max: KEPT_HASHERS });
 
   constructor({
     folder,
@@ -152,11 +153,17 @@ export class UploadStaging {
   }
 
   /** The complete, checked staging file of `upload`, or `null` if it isn't here. */
-  verifiedFile(upload: UploadName): Promise<string | null> {
+  verifiedFile(upload: UploadName): Promise<VerifiedUpload | null> {
     const name = stagedNameOf(upload);
     return this.#turns.run(name, async () => {
       const file = path.join(this.folder, name);
-      return (await sizeOrNull(file)) === null ? null : file;
+      if ((await sizeOrNull(file)) === null) {
+        return null;
+      }
+      return {
+        blockTable: hasBlockHashTable(upload.sizeBytes) ? this.#verifiedTables.get(name) : null,
+        file,
+      };
     });
   }
 
@@ -231,37 +238,41 @@ export class UploadStaging {
     if (kept && kept.byteCount === byteCount) {
       return kept;
     }
-    const hasher = createContentHasher();
+    const hasher = new BlockHasher();
     await hashFileStart(hasher, partFile, byteCount);
     return { byteCount, hasher };
   }
 
-  /**
-   * Checks a complete upload's hash against its name. A match is flushed to disk and renamed
-   * complete; a mismatch is removed, so the device sends it again.
-   */
-  async #check(name: string, upload: UploadName, hasher: Hash): Promise<UploadState> {
+  /** Checks a complete upload's hash; flushes and renames on match, removes on mismatch. */
+  async #check(name: string, upload: UploadName, hasher: BlockHasher): Promise<UploadState> {
     this.#hashers.delete(name);
     const partFile = this.#partFile(name);
-    if (contentHashOf(hasher) !== upload.contentHash) {
+    const { contentHash, table } = hasher.finish();
+    if (contentHash !== upload.contentHash) {
       await rm(partFile, { force: true });
       return { kind: 'wrong-hash' };
     }
     await flushFile(partFile);
     await rename(partFile, path.join(this.folder, name));
+    if (hasBlockHashTable(table.fileSizeBytes)) {
+      this.#verifiedTables.set(name, encodeBlockHashTable(table));
+    }
     return { kind: 'verified' };
   }
 
   async #removeIfStale(fileName: string): Promise<boolean> {
     const file = path.join(this.folder, fileName);
-    let modifiedMs: number;
-    try {
-      modifiedMs = (await stat(file)).mtimeMs;
-    } catch (error) {
-      if (isNotFound(error)) {
-        return false;
-      }
-      throw error;
+    const modifiedMs = await stat(file).then(
+      (stats) => stats.mtimeMs,
+      (error: unknown) => {
+        if (isNotFound(error)) {
+          return null;
+        }
+        throw error;
+      },
+    );
+    if (modifiedMs === null) {
+      return false;
     }
     const lifetimeMs = fileName.endsWith(PART_SUFFIX)
       ? this.#partialLifetimeMs
@@ -275,6 +286,7 @@ export class UploadStaging {
 
   async #remove(name: string): Promise<void> {
     this.#hashers.delete(name);
+    this.#verifiedTables.delete(name);
     await rm(this.#partFile(name), { force: true });
     await rm(path.join(this.folder, name), { force: true });
   }

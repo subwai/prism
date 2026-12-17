@@ -133,60 +133,27 @@ async function moveModifiedTimeForward(handle: FileHandle, before: Stats) {
 }
 
 /**
- * Writes the bytes of `edited` that differ from `packet` into the photo, once a fresh read shows
- * the packet as it was read: if another writer changed it since, nothing is written.
+ * Writes `changes` into `file`, once a fresh read confirms the expected bytes are still there.
+ * Rejects with `TagsError`, having written nothing, if another writer changed them meanwhile.
  */
-async function writeChangedBytes(
+async function applyPlannedChanges(
   file: WindowedFile,
-  packet: PacketInFile,
-  edited: Buffer,
+  changes: ByteChange[],
 ): Promise<ByteRange[]> {
-  const changed = differingRange(packet.bytes, edited);
-  if (changed === null) {
-    return [];
-  }
-  const now = await file.readFromDisk(packet.position, packet.bytes.length);
-  if (!now.equals(packet.bytes)) {
-    refuse('The photo’s XMP changed while its rating was being written.');
-  }
-  const position = packet.position + changed.start;
-  await file.write(position, edited.subarray(changed.start, changed.end));
-  const written = await file.readFromDisk(packet.position, edited.length);
-  if (!written.equals(edited)) {
-    throw new Error('The photo’s rating didn’t read back as it was written.');
-  }
-  return [{ length: changed.end - changed.start, position }];
-}
-
-/** The packet as the photo holds it and as the rating would leave it, or why it can't be edited. */
-type PacketPlan =
-  | { kind: 'unchanged' }
-  | { kind: 'edit'; packet: PacketInFile; edited: Buffer }
-  | { kind: 'not-in-place'; reason: string };
-
-/** How the JPEG `file`'s XMP packet would change to hold `rating`, without writing anything. */
-async function planPacketEdit(file: WindowedFile, rating: Stars | null): Promise<PacketPlan> {
-  const search = await findJpegRatingPacket(file);
-  switch (search.kind) {
-    case 'not-in-place': {
-      return { kind: 'not-in-place', reason: search.reason };
-    }
-    case 'no-packet': {
-      // With no XMP there is no rating to take out, as long as EXIF holds none either.
-      return rating === null
-        ? { kind: 'unchanged' }
-        : { kind: 'not-in-place', reason: 'It has no XMP to keep a rating in.' };
-    }
-    default: {
-      const edit = editPacket(search.packet, rating);
-      if (edit.kind === 'not-in-place') {
-        return edit;
-      }
-      return differingRange(search.packet.bytes, edit.bytes) === null
-        ? { kind: 'unchanged' }
-        : { edited: edit.bytes, kind: 'edit', packet: search.packet };
+  for (const change of changes) {
+    const now = await file.readFromDisk(change.position, change.before.length);
+    if (!now.equals(change.before)) {
+      refuse('The photo’s XMP changed while its rating was being written.');
     }
   }
+  for (const change of changes) {
+    await file.write(change.position, change.after);
+    const written = await file.readFromDisk(change.position, change.after.length);
+    if (!written.equals(change.after)) {
+      throw new Error('The photo’s rating didn’t read back as it was written.');
+    }
+  }
+  return changes.map(({ after, position }) => ({ length: after.length, position }));
 }
 
 /** The one run of bytes that differs between `packet` and `edited`. */
@@ -229,16 +196,23 @@ export async function planPhotoRating({
   if (!IN_PLACE_PHOTOS.has(path.extname(name).toLowerCase())) {
     return { kind: 'not-in-place', reason: ONLY_JPEGS };
   }
-  const plan = await planPacketEdit(new WindowedFile(file, size), rating);
-  switch (plan.kind) {
-    case 'unchanged': {
-      return { changes: [], kind: 'in-place' };
+  const search = await findJpegRatingPacket(new WindowedFile(file, size));
+  switch (search.kind) {
+    case 'not-in-place': {
+      return { kind: 'not-in-place', reason: search.reason };
     }
-    case 'edit': {
-      return { changes: changeBetween(plan.packet, plan.edited), kind: 'in-place' };
+    case 'no-packet': {
+      // With no XMP there is no rating to take out, as long as EXIF holds none either.
+      return rating === null
+        ? { changes: [], kind: 'in-place' }
+        : { kind: 'not-in-place', reason: 'It has no XMP to keep a rating in.' };
     }
     default: {
-      return plan;
+      const edit = editPacket(search.packet, rating);
+      if (edit.kind === 'not-in-place') {
+        return edit;
+      }
+      return { changes: changeBetween(search.packet, edit.bytes), kind: 'in-place' };
     }
   }
 }
@@ -255,21 +229,24 @@ export async function writePhotoRatingInPlace(
   rating: Stars | null,
 ): Promise<PhotoRatingWrite> {
   const before = await handle.stat();
-  const file = new WindowedFile(handle, before.size);
-  const plan = await planPacketEdit(file, rating);
-  switch (plan.kind) {
-    case 'unchanged': {
-      return { changedRanges: [], kind: 'in-place' };
-    }
-    case 'not-in-place': {
-      return notInPlace(plan.reason);
-    }
-    default: {
-      const changedRanges = await writeChangedBytes(file, plan.packet, plan.edited);
-      await moveModifiedTimeForward(handle, before);
-      return { changedRanges, kind: 'in-place' };
-    }
+  const plan = await planPhotoRating({
+    file: handle,
+    name: 'photo.jpg',
+    rating,
+    size: before.size,
+  });
+  if (plan.kind === 'not-in-place') {
+    return notInPlace(plan.reason);
   }
+  if (plan.changes.length === 0) {
+    return { changedRanges: [], kind: 'in-place' };
+  }
+  const changedRanges = await applyPlannedChanges(
+    new WindowedFile(handle, before.size),
+    plan.changes,
+  );
+  await moveModifiedTimeForward(handle, before);
+  return { changedRanges, kind: 'in-place' };
 }
 
 /**

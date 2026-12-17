@@ -38,6 +38,11 @@ export interface LibraryOptions {
    */
   openApplyJournal?: () => Promise<ApplyJournal>;
   /**
+   * Opens an existing apply journal for startup recovery without creating a new file when none
+   * exists yet; see `SafeWriterOptions.openExistingJournal`.
+   */
+  openExistingApplyJournal?: () => Promise<ApplyJournal | null>;
+  /**
    * Keeps the thumbnail a hand-over from another connection's catalog brought for a photo under
    * the key its file has here: the desktop app copies it in its thumbnail cache. By default it is
    * left, and made again when shown.
@@ -88,6 +93,10 @@ export function resolveLibraryOptions(
     now: options.now ?? Date.now,
     share: options.share ?? new Share(createShareCheck(root, { identity: options.identityCheck })),
     verifyIdentityBeforeRead: options.identityCheck !== undefined,
-    writer: new SafeWriter({ openJournal: options.openApplyJournal ?? openJournalInMemory, root }),
+    writer: new SafeWriter({
+      openExistingJournal: options.openExistingApplyJournal,
+      openJournal: options.openApplyJournal ?? openJournalInMemory,
+      root,
+    }),
   };
 }

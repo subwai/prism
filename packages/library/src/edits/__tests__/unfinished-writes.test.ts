@@ -48,3 +48,24 @@ test('unfinished writes are settled once the share is online', async () => {
   await expect(recoverUnfinishedWrites(library)).resolves.toHaveLength(1);
   expect(journal.count()).toBe(0);
 });
+
+test('recovery skips checking the share and creates no journal when none exists yet', async () => {
+  const root = await folder('unfinished-writes-none-');
+  let shareChecks = 0;
+  let journalCreates = 0;
+  const library = PhotoLibrary.open(root, {
+    openApplyJournal: () => {
+      journalCreates += 1;
+      throw new Error('should not create a journal on read-only launch');
+    },
+    openExistingApplyJournal: () => Promise.resolve(null),
+    share: new Share(() => {
+      shareChecks += 1;
+      return Promise.resolve({ state: 'online' });
+    }),
+  });
+  onTestFinished(() => library.close());
+  await expect(recoverUnfinishedWrites(library)).resolves.toEqual([]);
+  expect(shareChecks).toBe(0);
+  expect(journalCreates).toBe(0);
+});

@@ -10,6 +10,7 @@ import { Catalog, prepareIndex, prepareRatings } from '@prism/catalog';
 import {
   folderLocation,
   moveShareTrashIntoLibrary,
+  openExistingJournalForLibrary,
   openJournalForLibrary,
   PhotoLibrary,
   recoverUnfinishedWrites,
@@ -56,6 +57,8 @@ const library = PhotoLibrary.open(root, {
   files: { index, ratings: prepareRatings(ratingsFile) },
   // Closed as the worker's process ends, which lets the next worker for this library take it.
   openApplyJournal: () => openJournalForLibrary({ folder: applyJournals, root }),
+  // Launch recovery checks only existing journals, so opening a folder read-only creates none.
+  openExistingApplyJournal: () => openExistingJournalForLibrary({ folder: applyJournals, root }),
 });
 const views = new LibraryViews(library);
 const backend = new WorkerBackend({

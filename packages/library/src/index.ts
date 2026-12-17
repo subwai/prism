@@ -22,7 +22,10 @@ export {
   type ReadFolderOptions,
 } from '#disk/read-folder';
 export { ApplyJournal, type JournalOpening } from '#disk/safe-write/journal/apply-journal';
-export { openJournalForLibrary } from '#disk/safe-write/journal/journal-for-library';
+export {
+  openExistingJournalForLibrary,
+  openJournalForLibrary,
+} from '#disk/safe-write/journal/journal-for-library';
 export { readFreeBytes } from '#disk/safe-write/free-space';
 export type { RecoveryOutcome } from '#disk/safe-write/recovery';
 export { MINIMUM_FREE_BYTES } from '#disk/safe-write/safe-writer';

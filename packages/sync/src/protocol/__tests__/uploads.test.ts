@@ -7,7 +7,7 @@ import {
 import { safeParse } from 'valibot';
 import { describe, expect, it } from 'vitest';
 
-const HASH = `sha256:${'ab'.repeat(32)}`;
+const HASH = `sha256-4mib-blocks:${'ab'.repeat(32)}`;
 
 describe('upload paths', () => {
   it('names an upload by its hash and size, and reads it back', () => {

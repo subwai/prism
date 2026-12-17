@@ -5,7 +5,6 @@ import {
   makeTempFolder,
   streamOf,
 } from '#notes/uploads/__tests__/upload-temp';
-import { FileHashCache } from '#notes/uploads/file-hash-cache';
 import { type FilingLibrary, UploadFiler } from '#notes/uploads/upload-filer';
 import { UploadStaging } from '#notes/uploads/upload-staging';
 import { insertUnfinishedFiling, listUnfinishedFilings } from '#repositories/unfinished-filings';
@@ -46,10 +45,9 @@ async function makeLibrary() {
     folder: path.join(root, '.prism-uploads'),
     minimumFreeBytes: 0,
   });
-  const hashCache = new FileHashCache(db);
   /** A filer as the host makes one at each start, over `filingLibrary`. */
   const startFiler = (filingLibrary: FilingLibrary) =>
-    new UploadFiler({ db, filingsPerSecond: 1000, hashCache, library: filingLibrary, staging });
+    new UploadFiler({ db, filingsPerSecond: 1000, library: filingLibrary, staging });
   return { db, library, root, staging, startFiler };
 }
 

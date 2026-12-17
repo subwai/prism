@@ -10,8 +10,7 @@ import {
   streamOf,
 } from '#notes/uploads/__tests__/upload-temp';
 import type { HostUploads } from '#notes/uploads/host-uploads';
-import { findFileHash } from '#repositories/file-hashes';
-import { readFileId } from '@prism/fs-native';
+import { findFileContents } from '#repositories/file-contents';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -63,15 +62,11 @@ async function stageUpload(
   return { ...upload, ...place };
 }
 
-/** Whether a hash is kept for `file` as it is now, so it was read whole. */
-async function hasKeptHash(db: HostDatabase, file: string): Promise<boolean> {
-  const stats = await stat(file);
-  const state = {
-    fileId: await readFileId(file),
-    modifiedMs: stats.mtimeMs,
-    sizeBytes: stats.size,
-  };
-  return findFileHash(db, state) !== null;
+/** Whether a hash is kept in `file_contents` for `libraryPath` as it is now. */
+async function hasKeptHash(db: HostDatabase, root: string, libraryPath: string): Promise<boolean> {
+  const stats = await stat(path.join(root, libraryPath));
+  const kept = findFileContents(db, libraryPath);
+  return kept?.sizeBytes === stats.size && kept.modifiedMs === stats.mtimeMs;
 }
 
 /** `bytes` with its middle changed, keeping the first and last 64 KB. */
@@ -84,7 +79,7 @@ function withOtherMiddle(bytes: Buffer): Buffer {
 
 describe('UploadFiler', () => {
   it('files an upload into a folder the library lacks, which the catalog then holds', async () => {
-    const { root, runtime, uploads } = await openPrimaryLibrary({});
+    const { hostDb, root, runtime, uploads } = await openPrimaryLibrary({});
     const bytes = makeBytes(SIZE, 1);
     const add = await stageUpload(uploads, bytes, {
       fileName: 'IMG_1.jpg',
@@ -98,6 +93,9 @@ describe('UploadFiler', () => {
     }
     expectSameBytes(await readFile(path.join(root, 'Trips', '2026', 'IMG_1.jpg')), bytes);
     expect(runtime.findEntryByNumber(result.entry)?.id).toBe('Trips/2026/IMG_1.jpg');
+    // The filed hash is immediately cached in `file_contents` so the operation log doesn't re-read it.
+    expect(await hasKeptHash(hostDb, root, 'Trips/2026/IMG_1.jpg')).toBe(true);
+    expect(findFileContents(hostDb, 'Trips/2026/IMG_1.jpg')?.contentHash).toBe(add.contentHash);
     // The device drops its copy once its catalog reaches this change, which holds the file.
     expect(result.change.epoch).toBe(runtime.catalogEpoch);
     expect(result.change.changeNumber).toBeGreaterThan(0);
@@ -136,12 +134,12 @@ describe('UploadFiler', () => {
       folderPath: '.',
     });
     expect(await uploads.filer.file(otherEnds)).toMatchObject({ kind: 'filed', path: 'a.dat' });
-    expect(await hasKeptHash(hostDb, path.join(root, 'other-ends.dat'))).toBe(false);
+    expect(await hasKeptHash(hostDb, root, 'other-ends.dat')).toBe(false);
 
     // Same size and ends, another middle: told apart only by the library file's full hash.
     const middle = await stageUpload(uploads, sameEnds, { fileName: 'b.dat', folderPath: '.' });
     expect(await uploads.filer.file(middle)).toMatchObject({ kind: 'filed', path: 'b.dat' });
-    expect(await hasKeptHash(hostDb, path.join(root, 'same-ends.dat'))).toBe(true);
+    expect(await hasKeptHash(hostDb, root, 'same-ends.dat')).toBe(true);
   });
 
   it('keeps one copy of a file the library already holds, and says where it is', async () => {

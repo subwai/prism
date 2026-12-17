@@ -1,6 +1,7 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
 import { startPrismHost } from '#index';
+import { hashOfBytes } from '#notes/uploads/__tests__/upload-temp';
 import { updateHostRole } from '#repositories/host-identity';
 import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
 import {
@@ -18,7 +19,6 @@ import {
   type NoteExchange,
   uploadFile,
 } from '@prism/sync';
-import { createHash } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -188,7 +188,7 @@ describe('a client’s outbox and the primary host', () => {
         await writeFile(localPath, added);
         await catalog.call('addFile', {
           file: {
-            contentHash: `sha256:${createHash('sha256').update(added).digest('hex')}`,
+            contentHash: hashOfBytes(added),
             fileName: 'new.bin',
             folderPath: 'Trips',
             kind: 'file',
