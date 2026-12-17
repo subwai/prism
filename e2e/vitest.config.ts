@@ -9,7 +9,7 @@ const ALONE = ['tests/full-screen.test.ts'];
 export default defineConfig(({ mode }) => ({
   test: {
     // Shows the snapshots `trace.ts` records. Browser mode itself stays off.
-    browser: { traceView: { enabled: true } },
+    browser: { traceView: { mode: 'on' } },
     globalSetup: ['support/global-setup.ts'],
     hookTimeout: 60_000,
     // A window opening or going full screen over another app's takes its hover and drags, so

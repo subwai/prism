@@ -121,7 +121,11 @@ export function listDevicesWithNotes(db: HostDatabase): string[] {
 /** The lowest number of the device's notes the host holds, or `null` if it holds none. */
 export function findLowestDeviceSequence(db: HostDatabase, deviceId: string): number | null {
   const row = db
-    .select({ sequence: sql<number | null>`min(${notes.sequence})` })
+    .select({
+      sequence: sql<number | null>`min(${notes.sequence})`.mapWith((value) =>
+        value === null ? null : Number(value),
+      ),
+    })
     .from(notes)
     .where(eq(notes.deviceId, deviceId))
     .get();

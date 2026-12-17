@@ -1,7 +1,7 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { handedOverFiles } from '#database/photo-index/schema';
 import { excluded, matchAll } from '#repositories/queries/sql-helpers';
-import { eq, sql } from 'drizzle-orm';
+import { count, eq, sql } from 'drizzle-orm';
 
 /** A file another connection's catalog handed over, as this catalog keeps it until adopted. */
 export interface HandedOverRow {
@@ -97,7 +97,7 @@ export function hasHandedOverFiles(db: CatalogDatabase, library: number): boolea
 /** How many handed-over files wait in `library`. */
 export function countHandedOverFiles(db: CatalogDatabase, library: number): number {
   const row = db
-    .select({ count: sql<number>`count(*)` })
+    .select({ count: count() })
     .from(handedOverFiles)
     .where(eq(handedOverFiles.library, library))
     .get();

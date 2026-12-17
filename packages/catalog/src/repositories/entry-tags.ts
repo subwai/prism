@@ -3,7 +3,7 @@ import { entries, entryTags } from '#database/photo-index/schema';
 import type { ValueCount } from '#repositories/entries/filters';
 import { inScope, isWholeLibrary, readFrom, type Scope } from '#repositories/queries/scope';
 import { isIn, matchAll, parseNumbers } from '#repositories/queries/sql-helpers';
-import { eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { count, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
@@ -97,7 +97,7 @@ export function countTags(db: CatalogDatabase, library: number, scope: Scope): V
         sql`(SELECT ${entries.entry} FROM ${readFrom(scope)} WHERE ${inScope(library, scope)})`,
       );
   return db
-    .select({ count: sql<number>`count(*)`, value: entryTags.tag })
+    .select({ count: count(), value: entryTags.tag })
     .from(entryTags)
     .where(inLibrary)
     .groupBy(entryTags.tag)

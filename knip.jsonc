@@ -1,11 +1,9 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // A test of the photo worker makes a named pipe with the system's own `mkfifo`, the file
-  // tags' tests check that videos still decode with ffmpeg and ffprobe where they are installed,
-  // Prism Host's packaging tests check the Mac installer's plist with macOS's `plutil`, and the
-  // tests that a replaced file keeps its metadata set and read extended attributes with macOS's
-  // `xattr` and Linux's `setfattr` and `getfattr`.
-  "ignoreBinaries": ["mkfifo", "ffmpeg", "ffprobe", "plutil", "xattr", "setfattr", "getfattr"],
+  // The file tags' tests check that videos still decode with ffmpeg and ffprobe where they are
+  // installed, and the tests that a replaced file keeps its metadata set and read extended
+  // attributes with macOS's `xattr` and Linux's `setfattr` and `getfattr`.
+  "ignoreBinaries": ["ffmpeg", "ffprobe", "xattr", "setfattr", "getfattr"],
   "workspaces": {
     ".": {
       // electron-builder ships the root package's dependencies with the app, and the bundled main
@@ -19,36 +17,21 @@
       ],
     },
     "e2e": {
-      // Turborepo builds the app before the tests, and `global-setup.ts` resolves the test media
-      // by a name it puts together.
-      "ignoreDependencies": [
-        "@prism/main",
-        "@prism/preload",
-        "@prism/renderer",
-        "@prism/test-media",
-      ],
+      // Turborepo builds the app before the tests.
+      "ignoreDependencies": ["@prism/main", "@prism/preload", "@prism/renderer"],
     },
     "host": {
       // The host's build leaves these out, and its packaging ships them from `dependencies`.
       "ignoreDependencies": [
-        "@prism/fs-native",
         "@prism/trash",
         "@prism/windows-imaging",
         "exiftool-vendored",
         "sharp",
       ],
     },
-    "packages/catalog": {
-      // `db:generate-ratings` and `db:generate-outbox` pass these configs to drizzle-kit by path.
-      "entry": ["drizzle-ratings.config.ts", "drizzle-outbox.config.ts"],
-    },
     "packages/fs-native": {
       // `scripts/build.ts` runs its `napi` command through the shell.
       "ignoreDependencies": ["@napi-rs/cli"],
-    },
-    "packages/media": {
-      // `db:generate-pack` passes this config to drizzle-kit by path.
-      "entry": ["drizzle-pack.config.ts"],
     },
     "packages/trash": {
       // `scripts/build.ts` runs its `napi` command through the shell.
