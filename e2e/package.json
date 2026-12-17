@@ -10,6 +10,7 @@
     "check": "tsc",
     "lint": "oxlint",
     "test": "vitest run",
+    "test:ci": "vitest run --mode headed --maxWorkers=2",
     "test:ui": "vitest watch --ui"
   },
   "devDependencies": {

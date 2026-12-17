@@ -10,6 +10,8 @@ import {
 interface Suites {
   /** Adds the component suite, with the Vite plugins its components need, such as Tailwind. */
   component?: { plugins?: ViteUserConfig['plugins'] };
+  /** Extra Vite plugins for the Node unit suite. */
+  unit?: { plugins?: ViteUserConfig['plugins'] };
 }
 
 /**
@@ -20,10 +22,10 @@ interface Suites {
  * `@prism/vitest-config#browsers`, which installs it. The component suite also has the
  * commands in `./browser.ts`, such as `mouse`.
  */
-export function defineTestConfig({ component }: Suites = {}) {
+export function defineTestConfig({ component, unit }: Suites = {}) {
   const projects: TestProjectInlineConfiguration[] = [
     {
-      plugins: [uncachedGlobs()],
+      plugins: [uncachedGlobs(), ...(unit?.plugins ?? [])],
       test: { include: ['src/**/__tests__/*.test.ts'], name: 'unit' },
     },
   ];

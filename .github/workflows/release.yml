@@ -113,42 +113,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
-      # On Windows, only the store's content, which the Checks workflow's windows job
-      # restores. A link Windows restores from the cache is one pnpm is denied.
-      - id: windows-store
-        if: matrix.platform == 'win'
-        uses: actions/cache@v5
+      - uses: ./.github/actions/setup-workspace
         with:
-          path: |
-            ${{ runner.temp }}/setup-pnpm/store/*/files
-            ${{ runner.temp }}/setup-pnpm/store/*/index.db
-          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
-      - uses: pnpm/setup@v3
-        with:
-          cache: ${{ matrix.platform != 'win' }}
           # The prepare job saves the Linux store already.
-          save-cache: ${{ matrix.platform != 'linux' }}
-          require-lockfile: true
-          # On Windows, on the checkout's drive, as in the Checks workflow's windows job.
-          dest: ${{ matrix.platform == 'win' && format('{0}/setup-pnpm', runner.temp) || '~/setup-pnpm' }}
-      # The Windows native addons' Cargo dependencies, which the Checks workflow restores.
-      - if: matrix.platform == 'win'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            packages/windows-imaging
-            packages/fs-native
-            packages/trash
-          shared-key: windows-imaging
-      # The Unix native addons' elsewhere, which the Checks workflow restores on Linux.
-      - if: matrix.platform != 'win'
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            packages/fs-native
-            packages/trash
-          shared-key: trash
+          save-pnpm-cache: ${{ matrix.platform != 'linux' }}
+          rust: 'true'
+          save-rust-cache: 'true'
       # The macOS native addons are built for both kinds of Mac, from the runner's Apple silicon.
       - if: matrix.platform == 'mac'
         run: rustup target add x86_64-apple-darwin
@@ -169,9 +139,6 @@ jobs:
           WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
           WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
         run: pnpm turbo dist:publish -- ${{ matrix.args }}
-      # What a new lockfile no longer uses, before the Windows store is saved under its key.
-      - if: matrix.platform == 'win' && steps.windows-store.outputs.cache-hit != 'true'
-        run: pnpm store prune
 
   # Prism Host's image for Linux machines, NASes and cloud servers, on GitHub's container registry
   # under the release's exact version only, since hosts update in a set order. Arm builds run
@@ -219,39 +186,14 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7.0.1
-      # On Windows, the store's content and pnpm on the checkout's drive, as in the build job.
-      - if: matrix.platform == 'windows'
-        uses: actions/cache/restore@v5.1.0
+      - uses: ./.github/actions/setup-workspace
         with:
-          path: |
-            ${{ runner.temp }}/setup-pnpm/store/*/files
-            ${{ runner.temp }}/setup-pnpm/store/*/index.db
-          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
-      - uses: pnpm/setup@v3.2.0
+          rust: 'true'
+      # Cache the pinned Node, ffmpeg and WinSW downloads bundled into the installers.
+      - uses: actions/cache@v6
         with:
-          cache: ${{ matrix.platform == 'mac' }}
-          save-cache: false
-          require-lockfile: true
-          dest: ${{ matrix.platform == 'windows' && format('{0}/setup-pnpm', runner.temp) || '~/setup-pnpm' }}
-      # The native addons' Cargo dependencies, which the build job saves.
-      - if: matrix.platform == 'windows'
-        uses: Swatinem/rust-cache@v2.9.3
-        with:
-          workspaces: |
-            packages/windows-imaging
-            packages/fs-native
-            packages/trash
-          shared-key: windows-imaging
-          save-if: false
-      - if: matrix.platform == 'mac'
-        uses: Swatinem/rust-cache@v2.9.3
-        with:
-          workspaces: |
-            packages/fs-native
-            packages/trash
-          shared-key: trash
-          save-if: false
+          path: out/host-downloads
+          key: host-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('host/packaging/pinned-downloads.ts') }}
       # The Mac's native addons are built for both kinds of Mac, as the app's are.
       - if: matrix.platform == 'mac'
         run: rustup target add x86_64-apple-darwin

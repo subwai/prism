@@ -6,7 +6,12 @@
 ; keeps the host's data, so installing again keeps its keys and paired devices.
 
 Unicode true
-SetCompressor /SOLID lzma
+!ifdef FAST_COMPRESS
+  ; Pull request checks compile the script to check it and discard the installer, so skip LZMA.
+  SetCompress off
+!else
+  SetCompressor /SOLID lzma
+!endif
 RequestExecutionLevel admin
 
 !include "MUI2.nsh"

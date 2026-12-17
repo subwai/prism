@@ -4,7 +4,7 @@
   "tasks": {
     "build": {
       // The build writes in the root package's version, which the host ships on.
-      "inputs": ["$TURBO_ROOT$/package.json", "$TURBO_DEFAULT$"],
+      "inputs": ["$TURBO_ROOT$/package.json", "$TURBO_DEFAULT$", "!README.md", "!**/*.md"],
       "outputs": ["$TURBO_ROOT$/out/host/**"],
     },
     // The tests use the native addons, which `build` builds first as the host's dependencies,
@@ -12,14 +12,23 @@
     "test": {
       "dependsOn": ["transit", "build"],
     },
+    // Dedicated script so Windows CI runs packaging tests without passthrough args that bust
+    // Turbo's cache hashes for upstream builds.
+    "test:packaging": {
+      "dependsOn": ["transit", "build"],
+      "inputs": ["$TURBO_DEFAULT$", "!README.md", "!**/*.md"],
+    },
     // A runnable copy of the host, which the Docker image is made from. Not cached: it holds the
     // host's runtime packages, about 70 MB.
     "stage": {
       "dependsOn": ["build"],
       "cache": false,
     },
-    // The Docker image, which builds the host inside itself, so it needs nothing built first.
+    // The Docker image, which builds the host inside itself, so it needs nothing built first,
+    // only `transit` so changes to workspace dependencies mark it affected.
     "docker:build": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_ROOT$/package.json", "$TURBO_DEFAULT$", "!README.md", "!**/*.md"],
       "cache": false,
     },
     // The installers, into `out/release`. Each downloads the pinned programs it bundles.
@@ -28,6 +37,11 @@
       "cache": false,
     },
     "dist:windows": {
+      "dependsOn": ["build"],
+      "cache": false,
+    },
+    // Compiles the Windows installer without LZMA compression to check the script in PR CI.
+    "dist:windows:check": {
       "dependsOn": ["build"],
       "cache": false,
     },

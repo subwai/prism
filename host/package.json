@@ -17,10 +17,12 @@
     "db:generate": "drizzle-kit generate",
     "dist:mac": "node packaging/macos/build-installer.ts",
     "dist:windows": "node packaging/windows/build-installer.ts",
+    "dist:windows:check": "node packaging/windows/build-installer.ts --fast",
     "docker:build": "docker buildx build --file packaging/docker/Dockerfile ..",
     "lint": "oxlint",
     "stage": "node packaging/stage-host.ts",
     "test": "vitest run",
+    "test:packaging": "vitest run --project packaging",
     "test:ui": "vitest watch --ui"
   },
   "dependencies": {
