@@ -1,0 +1,19 @@
+name: Warm Turbo cache
+description: Run Turbo build tasks, prune `.turbo/cache` to the current commit's hashes, and save it on change.
+inputs:
+  args:
+    description: Arguments passed to `pnpm turbo` (for example `build typegen`).
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: build
+      shell: bash
+      env:
+        TURBO_ARGS: ${{ inputs.args }}
+      run: node "$GITHUB_ACTION_PATH/index.ts"
+    - if: steps.build.outputs.changed == 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: .turbo/cache
+        key: turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}

@@ -17,7 +17,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Runs standalone `turbo query affected` before installing dependencies so unaffected jobs and
+  # slow system tools (`ffmpeg`, NSIS) skip immediately.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      component-tests: ${{ steps.plan.outputs.component-tests }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      host-docker: ${{ steps.plan.outputs.host-docker }}
+      windows: ${{ steps.plan.outputs.windows }}
+      unit-ffmpeg: ${{ steps.plan.outputs.unit-ffmpeg }}
+      windows-ffmpeg: ${{ steps.plan.outputs.windows-ffmpeg }}
+      windows-installer: ${{ steps.plan.outputs.windows-installer }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: plan
+        uses: ./.github/actions/plan-checks
+
   unit-checks:
+    needs: plan
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -27,7 +48,9 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           rust: 'true'
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+          turbo-cache: 'true'
+      - if: needs.plan.outputs.unit-ffmpeg == 'true'
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       # Formatting, Knip and boundaries read the whole repository, so they always run.
       - run: pnpm turbo format:check knip
       - run: pnpm turbo boundaries
@@ -37,6 +60,8 @@ jobs:
       - run: pnpm turbo test $AFFECTED --filter='!@prism/e2e' --filter='!@prism/renderer' --filter='!@prism/design-system'
 
   component-tests:
+    needs: plan
+    if: needs.plan.outputs.component-tests == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -44,6 +69,8 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - uses: ./.github/actions/setup-workspace
+        with:
+          turbo-cache: 'true'
       - uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
@@ -51,18 +78,21 @@ jobs:
           restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
       - run: pnpm turbo test -F @prism/renderer -F @prism/design-system $AFFECTED
 
-  # Required status check on `main`, combining `unit-checks` and `component-tests`.
+  # Required status check on `main`, combining `plan`, `unit-checks` and `component-tests`.
   checks:
-    needs: [unit-checks, component-tests]
+    needs: [plan, unit-checks, component-tests]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - run: |
+          [ "${{ needs.plan.result }}" = "success" ]
           [ "${{ needs.unit-checks.result }}" = "success" ]
           [ "${{ needs.component-tests.result }}" = "success" ] || [ "${{ needs.component-tests.result }}" = "skipped" ]
 
   # Prism Host's Docker image, built for x64 as the Release workflow builds it, without pushing.
   host-docker:
+    needs: plan
+    if: needs.plan.outputs.host-docker == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -80,6 +110,8 @@ jobs:
   # End-to-end tests launch Electron under Xvfb. Pinned to Ubuntu 24.04 until sharp/Electron
   # stops crashing with SIGSEGV on Ubuntu 26.04.
   e2e:
+    needs: plan
+    if: needs.plan.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -89,6 +121,7 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           rust: 'true'
+          turbo-cache: 'true'
       - uses: actions/cache@v6
         with:
           path: ~/.cache/electron
@@ -120,6 +153,8 @@ jobs:
 
   # Native addons, NTFS library tests, Prism Host packaging tests, and Windows NSIS compilation.
   windows:
+    needs: plan
+    if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -129,18 +164,23 @@ jobs:
       - uses: ./.github/actions/setup-workspace
         with:
           rust: 'true'
-      - run: choco install ffmpeg --yes --no-progress
+          turbo-cache: 'true'
+      - if: needs.plan.outputs.windows-ffmpeg == 'true'
+        run: choco install ffmpeg --yes --no-progress
       - run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags -F @prism/library -F @prism/catalog -F @prism/shared $AFFECTED
         shell: bash
       - run: pnpm turbo test:packaging -F @prism/host $AFFECTED
         shell: bash
-      - uses: actions/cache@v6
+      - if: needs.plan.outputs.windows-installer == 'true'
+        uses: actions/cache@v6
         with:
           path: out/host-downloads
           key: host-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('host/packaging/pinned-downloads.ts') }}
-      - run: |
+      - if: needs.plan.outputs.windows-installer == 'true'
+        run: |
           choco install nsis --version 3.11.0 --yes --no-progress
           echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
         shell: bash
-      - run: pnpm turbo dist:windows:check -F @prism/host $AFFECTED
+      - if: needs.plan.outputs.windows-installer == 'true'
+        run: pnpm turbo dist:windows:check -F @prism/host $AFFECTED
         shell: bash

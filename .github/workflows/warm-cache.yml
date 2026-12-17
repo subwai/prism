@@ -1,0 +1,43 @@
+name: Warm Cache
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: warm-cache-main
+  cancel-in-progress: true
+
+jobs:
+  # Built on Ubuntu 24.04 (older glibc) so the cached native `.node` addons work on both
+  # `ubuntu-24.04` (e2e) and `ubuntu-latest` (unit-checks).
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+        with:
+          rust: 'true'
+          save-rust-cache: 'true'
+          turbo-cache: 'true'
+      - uses: ./.github/actions/warm-turbo-cache
+        with:
+          args: build typegen
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-workspace
+        with:
+          save-pnpm-cache: 'true'
+          rust: 'true'
+          save-rust-cache: 'true'
+          turbo-cache: 'true'
+      - uses: ./.github/actions/warm-turbo-cache
+        with:
+          args: build -F @prism/host -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash
