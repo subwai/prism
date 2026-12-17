@@ -29,7 +29,6 @@ import {
   handleNoteResultsRoute,
   handleNotesForOwnerRoute,
   handleSendNotesRoute,
-  handleWritingResumeRoute,
 } from '#server/note-routes';
 import { handleOperationPageRoute, handlePrimaryRecordsRoute } from '#server/operation-routes';
 import { handleMakePrimaryRoute } from '#server/primary-routes';
@@ -204,7 +203,6 @@ const EXACT_ROUTES: Readonly<
   [NOTE_API_PATHS.notesDecision]: handleNoteDecisionRoute,
   [NOTE_API_PATHS.notesForOwner]: handleNotesForOwnerRoute,
   [NOTE_API_PATHS.notesResults]: handleNoteResultsRoute,
-  [NOTE_API_PATHS.notesWritingResume]: handleWritingResumeRoute,
   [OPERATION_API_PATHS.operations]: handleOperationPageRoute,
   [OPERATION_API_PATHS.primaryRecords]: handlePrimaryRecordsRoute,
 };

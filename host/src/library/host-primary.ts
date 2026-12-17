@@ -28,8 +28,6 @@ export interface HostPrimarySources {
   mediaPass: HostMediaPass;
   packedStore: PackedThumbnailStore;
   nowMs: () => number;
-  /** Closes the library's apply journal, which only the note applier's writes open. */
-  closeApplyJournal: () => void;
   /** Hears that the host wrote into the library and its catalog. */
   onLibraryWritten: () => void;
 }
@@ -53,7 +51,6 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     nowMs,
   });
   const notes = new HostNotes({
-    closeApplyJournal: sources.closeApplyJournal,
     db,
     library: notesLibraryOf({
       library,

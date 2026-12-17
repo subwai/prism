@@ -27,11 +27,6 @@ export interface NotesLibrary {
   checkOnline: () => Promise<boolean>;
   /** Hears each time the library's folder can be reached again; returns a function that stops. */
   onBackOnline: (listener: () => void) => () => void;
-  /**
-   * Finishes or undoes the writes into originals that a crash or power cut left unfinished.
-   * Resolves `false`, having done nothing, while the library's folder can't be reached.
-   */
-  recoverUnfinishedWrites: () => Promise<boolean>;
   /** What is at `path` now, or `null` if nothing is. */
   look: (path: string) => Promise<FoundEntry | null>;
   /** The names in the folder at `folderPath` now. */

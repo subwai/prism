@@ -43,12 +43,6 @@ export const PRISM_TRASH = '.prism-trash';
 export const LIBRARY_ID_FILE = '.prism-library.json';
 
 /**
- * The folder at a library's root where the safe writer moves a file it replaces with a new copy,
- * until the copy is in place and checked. Every connection ignores it, as it ignores the Trash.
- */
-export const PRISM_ASIDE = '.prism-aside';
-
-/**
  * The folder at a library's root where Prism Host keeps the photos and videos devices are still
  * uploading, until each is filed. It is on the library's own disk, so filing one is a rename, not
  * a copy, and every connection ignores it, as it ignores the Trash.
@@ -56,15 +50,13 @@ export const PRISM_ASIDE = '.prism-aside';
 export const PRISM_UPLOADS = '.prism-uploads';
 
 // Folder metadata the system writes, often just from browsing in Finder or Explorer, Prism's
-// Trash, whose contents are gone as far as any view goes, Prism's library identity file, the
-// folder of files set aside while a new copy is swapped in, and the folder of uploads not yet
-// filed.
+// Trash, whose contents are gone as far as any view goes, Prism's library identity file, and the
+// folder of uploads not yet filed.
 const IGNORED_NAMES = new Set([
   '.DS_Store',
   'Thumbs.db',
   'desktop.ini',
   LIBRARY_ID_FILE,
-  PRISM_ASIDE,
   PRISM_TRASH,
   PRISM_UPLOADS,
 ]);

@@ -1,5 +1,5 @@
 import { SafeWriter } from '#disk/safe-write/safe-writer';
-import { fileIn, openJournal, tempLibrary } from './temp-library.ts';
+import { fileIn, tempLibrary } from './temp-library.ts';
 import { readFile, stat } from 'node:fs/promises';
 import { beforeEach, expect, test, vi } from 'vitest';
 
@@ -29,12 +29,7 @@ beforeEach(() => {
 async function photoAndWriter() {
   const { root } = await tempLibrary();
   const file = await fileIn(root, '2019/photo.jpg', 'rating=1 rest');
-  const journal = openJournal();
-  const writer = new SafeWriter({
-    busyRetries: { attempts: 3, delayMs: 5 },
-    openJournal: () => Promise.resolve(journal),
-    root,
-  });
+  const writer = new SafeWriter({ busyRetries: { attempts: 3, delayMs: 5 } });
   const { size, mtimeMs } = await stat(file);
   const write = () =>
     writer.changeInPlace({
@@ -46,7 +41,7 @@ async function photoAndWriter() {
           kind: 'in-place',
         }),
     });
-  return { file, journal, write };
+  return { file, write };
 }
 
 test('a write that finds the file in use tries again, and goes through once it is free', async () => {
@@ -57,9 +52,8 @@ test('a write that finds the file in use tries again, and goes through once it i
 });
 
 test('a file in use at every try is reported busy, never dropped quietly', async () => {
-  const { file, journal, write } = await photoAndWriter();
+  const { file, write } = await photoAndWriter();
   busy.opens = 3;
   await expect(write()).resolves.toEqual({ kind: 'busy' });
   await expect(readFile(file, 'utf8')).resolves.toBe('rating=1 rest');
-  expect(journal.count()).toBe(0);
 });

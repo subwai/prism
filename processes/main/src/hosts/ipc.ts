@@ -87,10 +87,6 @@ export function createHostIpcHandlers(
       checkSender(event);
       return manager.editsForOwner(parseHostId(hostId));
     },
-    [HOST_CHANNELS.resumeWriting]: (event, hostId) => {
-      checkSender(event);
-      return manager.resumeWriting(parseHostId(hostId));
-    },
     [HOST_CHANNELS.makePrimary]: (event, hostId) => {
       checkSender(event);
       return manager.makePrimary(parseHostId(hostId));

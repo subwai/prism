@@ -8,7 +8,6 @@ import { findNextNote, finishNoteTurn, waitOfNextNote } from '#notes/device-sequ
 import { HeldNotes } from '#notes/held-notes';
 import { checkNoteGates } from '#notes/note-gates';
 import { readStoredNote } from '#notes/read-stored-note';
-import type { HostWriting } from '#notes/writing/host-writing';
 import type { PendingChange } from '#operations/pending-change';
 import { addChangesToLog } from '#operations/waiting-changes';
 import { insertNoteResult } from '#repositories/note-results';
@@ -40,7 +39,6 @@ const RECHECK_INTERVAL_MS = 10 * 60 * 1000;
 export interface NoteApplierOptions {
   db: HostDatabase;
   library: NotesLibrary;
-  writing: HostWriting;
   nowMs: () => number;
   /** Hears that applied notes left changes waiting for the operation log. */
   onChangesToLog: () => void;
@@ -53,7 +51,6 @@ type TurnEnd = { kind: 'ended' } | { kind: 'held'; wait: NoteWait; question: Own
 export class NoteApplier {
   readonly #db: HostDatabase;
   readonly #library: NotesLibrary;
-  readonly #writing: HostWriting;
   readonly #nowMs: () => number;
   readonly #onChangesToLog: () => void;
   readonly #run = new JoinableRun(() => this.#applyWhileWanted());
@@ -63,24 +60,17 @@ export class NoteApplier {
   readonly #stopListening: (() => void)[];
   /** Whether something changed since the run under way began, so it runs once more. */
   #isWanted = false;
-  /** Whether the writes a crash left unfinished have been finished or undone. */
-  #hasRecovered = false;
   #isClosed = false;
 
-  constructor({ db, library, writing, nowMs, onChangesToLog }: NoteApplierOptions) {
+  constructor({ db, library, nowMs, onChangesToLog }: NoteApplierOptions) {
     this.#db = db;
     this.#onChangesToLog = onChangesToLog;
     this.#library = library;
-    this.#writing = writing;
     this.#nowMs = nowMs;
     this.#recheckTimer = setInterval(() => this.wake(), RECHECK_INTERVAL_MS);
     // A host that is stopping doesn't wait for the next look.
     this.#recheckTimer.unref();
-    this.#stopListening = [
-      writing.onChange(() => this.wake()),
-      library.onBackOnline(() => this.wake()),
-    ];
-    // Finishes or undoes the writes a crash left unfinished, then applies the notes that wait.
+    this.#stopListening = [library.onBackOnline(() => this.wake())];
     this.wake();
   }
 
@@ -130,18 +120,8 @@ export class NoteApplier {
   async #applyWhileWanted(): Promise<void> {
     while (this.#isWanted && !this.#isClosed) {
       this.#isWanted = false;
-      if (await this.#recoverUnfinishedWrites()) {
-        await this.#applyEveryDevicesNotes();
-      }
+      await this.#applyEveryDevicesNotes();
     }
-  }
-
-  /** Finishes or undoes the writes a crash left, once; `false` while that can't be done yet. */
-  async #recoverUnfinishedWrites(): Promise<boolean> {
-    if (!this.#hasRecovered) {
-      this.#hasRecovered = await this.#library.recoverUnfinishedWrites();
-    }
-    return this.#hasRecovered;
   }
 
   /** Applies a note from each device in turn, until every device's next note is held. */
@@ -177,7 +157,6 @@ export class NoteApplier {
   async #takeTurn(stored: StoredNote): Promise<TurnEnd> {
     const note = readStoredNote(stored);
     const gate = checkNoteGates({
-      isWritingPaused: this.#writing.isPaused,
       library: this.#library,
       note,
       nowMs: this.#nowMs(),

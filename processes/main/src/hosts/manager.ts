@@ -12,7 +12,7 @@ import {
 } from '#hosts/host-api';
 import { makeHostPrimary } from '#hosts/make-primary';
 import { MdnsHostBrowser } from '#hosts/mdns-browser';
-import { decideHostEdit, fetchEditsForOwner, resumeHostWriting } from '#hosts/owner-edits';
+import { decideHostEdit, fetchEditsForOwner } from '#hosts/owner-edits';
 import { pairWithHost } from '#hosts/pairing';
 import { HostStore } from '#hosts/store';
 import {
@@ -265,10 +265,6 @@ export class HostManager {
 
   decideEdit(input: DecideEditInput): Promise<void> {
     return decideHostEdit(this.apiDeps(), input);
-  }
-
-  resumeWriting(hostId: string): Promise<void> {
-    return resumeHostWriting(this.apiDeps(), hostId);
   }
 
   /** Remembers the role `hostId` holds for its library, as a host worker saw it on connecting. */

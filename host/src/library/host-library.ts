@@ -9,7 +9,6 @@ import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
 import type { HostMediaPass } from '#library/media-pass';
 import { packedThumbnailProgress } from '#library/packed-thumbnail-progress';
 import type { HostPreviewCache } from '#library/preview-cache';
-import { describeWatchedChanges } from '#library/watched-changes';
 import {
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
@@ -248,9 +247,7 @@ export class HostLibraryRuntime {
           this.library.forget();
           await this.library.checkEveryFolder();
         } else if (changes.changed.length > 0) {
-          const notes = this.primary?.notes ?? null;
-          const sources = { library: this.library, lookupDb: this.#lookupDb, notes };
-          await describeWatchedChanges(sources, changes.changed);
+          await this.library.describeChanges(changes.changed);
         }
         await this.library.catalog.committed();
         this.mediaPass.wake();

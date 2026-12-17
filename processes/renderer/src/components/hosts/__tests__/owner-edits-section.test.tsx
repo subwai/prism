@@ -36,7 +36,6 @@ const WAITING: EditsForOwner = {
     },
   ],
   failedDevices: [],
-  writing: { kind: 'paused', path: 'Trips/a.jpg', sinceMs: 1000 },
 };
 
 /** What the section reads, as the host panel loads it. */
@@ -60,7 +59,7 @@ function Section() {
 }
 
 describe('what waits on a primary host for an owner', () => {
-  test('an owner applies or sets aside each waiting edit, and turns writing back on', async () => {
+  test('an owner applies or sets aside each waiting edit', async () => {
     const hosts = fakeHosts({ devices: { 'host-1': [LAPTOP] }, ownerEdits: { 'host-1': WAITING } });
     const { screen } = await renderInLibrary(<Section />, { hosts });
 
@@ -80,13 +79,6 @@ describe('what waits on a primary host for an owner', () => {
     });
     await expect
       .element(list.getByText('Move to Trash from Anna’s Laptop'))
-      .not.toBeInTheDocument();
-
-    await expect.element(screen.getByText(/stopped writing into the library/u)).toBeVisible();
-    await screen.getByRole('button', { name: 'Turn Writing Back On' }).click();
-    expect(hosts.resumeWriting).toHaveBeenCalledWith('host-1');
-    await expect
-      .element(screen.getByText(/stopped writing into the library/u))
       .not.toBeInTheDocument();
   });
 

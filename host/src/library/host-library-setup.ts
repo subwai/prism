@@ -17,7 +17,7 @@ import {
   prepareHostCatalog,
   STANDALONE_ROOT,
 } from '@prism/catalog';
-import { ApplyJournal, type ExpectedLibraryIdentity, PhotoLibrary } from '@prism/library';
+import { type ExpectedLibraryIdentity, PhotoLibrary } from '@prism/library';
 import {
   openPackedThumbnailStore,
   type PackedThumbnailStore,
@@ -36,11 +36,6 @@ export const THUMBNAILS_DIR_NAME = 'thumbnails';
 const HAND_OVER_THUMBNAILS_DIR_NAME = 'hand-over-thumbnails';
 /** Subdirectory under `<dataDir>/` holding compressed zstd catalog snapshots. */
 export const SNAPSHOTS_DIR_NAME = 'snapshots';
-/**
- * File name under `<dataDir>/` of the apply journal, where each write into an original is recorded
- * before it starts, on the host's SSD rather than the library's disks.
- */
-export const APPLY_JOURNAL_FILE_NAME = 'apply-journal.db';
 
 /** Options for opening a `HostLibraryRuntime` for one configured library root. */
 export interface HostLibraryRuntimeOptions {
@@ -128,7 +123,6 @@ export async function openHostLibraryResources(
   let lookupDb: CatalogLookupConnection | null = null;
   let library: PhotoLibrary | null = null;
   let snapshots: SnapshotManager | null = null;
-  const applyJournal = journalOpener(path.join(options.dataDir, APPLY_JOURNAL_FILE_NAME));
 
   try {
     packedStore = await openPackedThumbnailStore(thumbnailsDir);
@@ -139,8 +133,6 @@ export async function openHostLibraryResources(
       directoryReader: 'native',
       identityCheck: options.identityCheck,
       now: nowMs,
-      openApplyJournal: applyJournal.open,
-      openExistingApplyJournal: applyJournal.openExisting,
     });
     library = openedLibrary;
 
@@ -179,7 +171,6 @@ export async function openHostLibraryResources(
     const primary =
       options.hostRole === 'primary'
         ? await openHostPrimary({
-            closeApplyJournal: applyJournal.close,
             db: options.hostDb,
             hostKey: options.hostKey,
             library: openedLibrary,
@@ -210,40 +201,10 @@ export async function openHostLibraryResources(
   } catch (error) {
     await snapshots?.close().catch(() => null);
     await library?.close().catch(() => null);
-    applyJournal.close();
     if (lookupDb) {
       closeCatalogLookup(lookupDb);
     }
     await packedStore?.close().catch(() => null);
     throw error;
   }
-}
-
-/**
- * Opens the host's apply journal at `file` when the library's first write asks for it, and closes
- * it once the host stops writing. A host keeps one journal, as one host process writes its
- * library; one still open elsewhere means another host runs on the same data folder.
- */
-function journalOpener(file: string): {
-  open: () => Promise<ApplyJournal>;
-  openExisting: () => Promise<ApplyJournal | null>;
-  close: () => void;
-} {
-  let journal: ApplyJournal | null = null;
-  const open = () => {
-    const opening = ApplyJournal.open(file);
-    if (opening.kind === 'in-use') {
-      return Promise.reject(new Error('Another Prism Host is writing with this data folder.'));
-    }
-    ({ journal } = opening);
-    return Promise.resolve(opening.journal);
-  };
-  return {
-    close: () => {
-      journal?.close();
-      journal = null;
-    },
-    open,
-    openExisting: () => (existsSync(file) ? open() : Promise.resolve(null)),
-  };
 }

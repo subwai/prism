@@ -213,7 +213,7 @@ function HostStatusDetails({
 function loadHostDetails(host: SavedHost) {
   const nothingWaits: EditsForOwnerResult = {
     kind: 'loaded',
-    waiting: { edits: [], failedDevices: [], writing: { kind: 'writing' } },
+    waiting: { edits: [], failedDevices: [] },
   };
   return {
     devices: loadPairedDevices(host.hostId),

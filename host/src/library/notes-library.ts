@@ -2,13 +2,7 @@ import type { CatalogLookupConnection } from '#database/open';
 import type { FoundEntry, NotesLibrary } from '#notes/applying/notes-library';
 import type { HostUploads } from '#notes/uploads/host-uploads';
 import { countCatalogEntriesInside, countCatalogFilesInside } from '#repositories/catalog-entries';
-import {
-  type PhotoLibrary,
-  rateEntry,
-  recoverUnfinishedWrites,
-  renameEntry,
-  trashService,
-} from '@prism/library';
+import { type PhotoLibrary, rateEntry, renameEntry, trashService } from '@prism/library';
 import { changeVideoKeywordInOpenFile, type PackedThumbnailStore } from '@prism/media';
 import {
   emptyFilter,
@@ -87,13 +81,6 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
         library,
         stars: rating,
       });
-    },
-    recoverUnfinishedWrites: async () => {
-      if (!(await checkOnline())) {
-        return false;
-      }
-      await recoverUnfinishedWrites(library);
-      return true;
     },
     rename: async (path, newName) => {
       await renameEntry(library, path, newName);

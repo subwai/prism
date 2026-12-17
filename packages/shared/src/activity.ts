@@ -87,8 +87,6 @@ export type OutboxWait =
   | { kind: 'clock-too-far-ahead' }
   /** The library's folder can't be reached on the host. */
   | { kind: 'library-offline' }
-  /** The host has stopped writing into the library until an owner turns it back on. */
-  | { kind: 'writing-paused' }
   /** The host refused an edit, or failed to apply one, for the reason `detail` gives. */
   | { kind: 'refused'; detail: string };
 

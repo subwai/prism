@@ -27,11 +27,6 @@ export interface EditsForOwner {
   edits: EditForOwner[];
   /** Devices whose next edit failed to apply in a way the host didn't expect, and why. */
   failedDevices: { deviceId: string; detail: string }[];
-  /**
-   * Whether the host writes into its library, or since when it has paused, having seen the photo
-   * at `path` rewritten whole, as an older Prism build does over the share.
-   */
-  writing: { kind: 'writing' } | { kind: 'paused'; path: string; sinceMs: number };
 }
 
 /** An owner's word on one waiting edit. */

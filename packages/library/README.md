@@ -59,30 +59,15 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   and watchers ignore it so it never shows up in the gallery. It carries the library's ID plus
   safety flags (whether the library has no backup and whether the folder has ever been a primary)
   so a reinstalled host cannot lose them.
-- **Safe writer:** Every write into an original photo goes through `disk/safe-write/`, which the
-  share connection and Prism Host share. A change that keeps the file's length is written in
-  place, through one handle opened under the narrow write lock, after checking the file's size,
+- **Safe writer:** Every write into an original photo or video goes through `disk/safe-write/`,
+  which the share connection and Prism Host share. A change that keeps the file's length is written
+  in place, through one handle opened under the narrow write lock, after checking the file's size,
   modified time and the exact bytes about to change. One that alters the length is written as a
-  new copy under a hidden `.prism-new-…` name beside the file, flushed and checked, and swapped in:
-  just before the swap the file is checked against its journal entry, the original is renamed
-  into the `.prism-aside` folder at the library's root, the copy moved to its name, both without
-  replacing anything, and the original deleted. Each move is flushed to disk, folder by folder,
-  before the journal records it done or forgets it, so a power cut can't leave the journal ahead
-  of the disk. The steps are written out at the top of each module. Writes take turns at a steady
-  pace, and a new copy is refused while its disk is nearly full; the defaults, and where they come
-  from, are in the writer's module.
-- **Apply journal:** A SQLite file, whose place the caller chooses on a disk other than the
-  library's, that records each change before it starts: the file's library path, its file ID,
-  size and modified time, and the old bytes or the copy's and original's paths. A record is
-  deleted once its change is checked. One writer owns a journal at a time; whatever it finds there
-  when it opens it was left by a writer that is gone, and recovery finishes or undoes each such
-  change once the library's folder can be reached. An original a swap couldn't delete keeps its
-  record until it is deleted, and one whose name another file took is put back beside it, so none
-  stays hidden in the aside folder. The desktop app names its journals after the library's ID, or
-  the folder's path if it has none.
-- **Library path:** A file's entry ID, as the apply journal and Trash manifests keep it. The
-  journal's own module in `disk/safe-write/` is stricter than an ID: a record always names a file,
-  never the library's own folder, and one that leads outside the library is refused.
+  new copy under a hidden `.prism-new-…` name beside the file, flushed and checked, and atomically
+  renamed into place after checking that nobody modified the original since it was read. The steps
+  are written out at the top of each module. Writes take turns at a steady pace, and a new copy is
+  refused while its disk is nearly full; the defaults, and where they come from, are in the
+  writer's module.
 - **File ID:** A file's own number on its disk, read through `@prism/fs-native` so it is exact,
   even ReFS's 128-bit IDs. A swap gives a file a new one, which the safe writer reports. Node
   rounds inodes above 53 bits, so any look at a file whose inode is kept goes through the helpers

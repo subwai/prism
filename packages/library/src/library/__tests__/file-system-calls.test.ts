@@ -168,20 +168,17 @@ test('rating a photo with no XMP copies it once, and swaps the copy in', async (
   );
   // Looked at before and after, as any rating is, and its details read. The safe writer checks
   // the disk has room, copies it, checks the copy's time and flushes it, checks the photo is
-  // unchanged just before the swap and the copy has its name after, makes the aside folder,
-  // deletes the original from it and removes it again. Trying in place first, the file IDs and
-  // the moves go through `@prism/fs-native`, and ExifTool's reads and writes are its own, all
-  // outside Node's `fs`.
+  // unchanged just before the rename, and atomically renames the copy over it. Trying in place
+  // first and reading file IDs go through `@prism/fs-native`, and ExifTool's reads and writes are
+  // its own, all outside Node's `fs`.
   expect(calls).toEqual({
     copyFile: 1,
     lstat: 2,
-    mkdir: 1,
     open: 2,
     realpath: 3,
-    rmdir: 1,
+    rename: 1,
     stat: 5,
     statfs: 1,
-    unlink: 1,
   });
 });
 

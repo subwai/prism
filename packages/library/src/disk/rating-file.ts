@@ -8,13 +8,11 @@ import {
   rewritePhotoWithRating,
   writeVideoRatingToOpenFile,
 } from '@prism/media';
-import { debug, errorMessage, type Rating } from '@prism/shared';
+import { errorMessage, type Rating } from '@prism/shared';
 import { constants } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 
 const FAILURE_MESSAGES = refusalMessages('change');
-
-const log = debug('worker:ratings');
 
 /** The photo or video file's size and times, from just before and just after its rating was written. */
 export interface RatingRewrite {
@@ -33,20 +31,10 @@ interface RatingInFile {
  * Throws, in words, for a write that didn't leave the rating in the photo; `writeRatingOrExplain`
  * puts "It could not be rated:" before them.
  */
-function requireWritten(file: string, result: WriteResult) {
+function requireWritten(result: WriteResult) {
   switch (result.kind) {
     case 'written':
     case 'swapped': {
-      return;
-    }
-    case 'swapped-aside-left': {
-      // The rating is in the photo; the next recovery tries again to delete the original.
-      log(
-        'rated %s, but left its original at %s: %s',
-        file,
-        result.asideFile,
-        String(result.error),
-      );
       return;
     }
     case 'file-changed': {
@@ -70,7 +58,7 @@ function requireWritten(file: string, result: WriteResult) {
 
 /**
  * Writes `stars` into the photo at `file`, which `before` describes, through the library's safe
- * writer: in place where its XMP has room, else in a new copy swapped in for it.
+ * writer: in place where its XMP has room, else in a new copy atomically renamed into place.
  */
 async function ratePhoto({ file, stars, writer }: RatingInFile, before: FileStats) {
   const expected = { mtimeMs: before.mtimeMs, size: before.size };
@@ -81,7 +69,7 @@ async function ratePhoto({ file, stars, writer }: RatingInFile, before: FileStat
       planPhotoRating({ file: opened, name: file, rating: stars, size }),
   });
   if (inPlace.kind !== 'needs-new-file') {
-    requireWritten(file, inPlace);
+    requireWritten(inPlace);
     return;
   }
   const swap = await writer.swapInNewFile({
@@ -92,7 +80,7 @@ async function ratePhoto({ file, stars, writer }: RatingInFile, before: FileStat
       await rewritePhotoWithRating(newFile, stars);
     },
   });
-  requireWritten(file, swap);
+  requireWritten(swap);
 }
 
 /**

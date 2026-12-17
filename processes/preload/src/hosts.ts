@@ -22,7 +22,6 @@ export const hosts: HostsAPI = {
   pair: (input) => ipcRenderer.invoke(HOST_CHANNELS.pair, input),
   removeSavedHost: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.removeSavedHost, hostId),
   renameDevice: (input) => ipcRenderer.invoke(HOST_CHANNELS.renameDevice, input),
-  resumeWriting: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.resumeWriting, hostId),
   revokeDevice: (input) => ipcRenderer.invoke(HOST_CHANNELS.revokeDevice, input),
   savedHosts: () => ipcRenderer.invoke(HOST_CHANNELS.savedHosts),
   setLibraryRoot: (input) => ipcRenderer.invoke(HOST_CHANNELS.setLibraryRoot, input),

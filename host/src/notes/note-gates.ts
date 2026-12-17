@@ -28,21 +28,16 @@ export interface GatedNote {
   stored: StoredNote;
   note: Note;
   library: NotesLibrary;
-  isWritingPaused: boolean;
   nowMs: number;
 }
 
 /**
- * The checks a note passes before it is applied, in order: the host writes; the note's clock is
- * no more than a day ahead of the host's, by the hybrid clock's rule; and it moves or renames no
- * more than about 500 items, unless an owner confirmed it. An owner can set aside a note held by
- * either of the last two.
+ * The checks a note passes before it is applied, in order: the note's clock is no more than a day
+ * ahead of the host's, by the hybrid clock's rule; and it moves or renames no more than about 500
+ * items, unless an owner confirmed it. An owner can set aside a note held by either.
  */
 export function checkNoteGates(gated: GatedNote): GateCheck {
-  const { stored, note, library, isWritingPaused, nowMs } = gated;
-  if (isWritingPaused) {
-    return { kind: 'held', question: null, wait: { kind: 'writing-paused' } };
-  }
+  const { stored, note, library, nowMs } = gated;
   const aheadByMs = clockAheadBy(note, nowMs);
   if (aheadByMs !== null) {
     if (stored.ownerDecision === 'set-aside') {

@@ -45,7 +45,6 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
   const nothingForOwner: EditsForOwner = {
     edits: [],
     failedDevices: [],
-    writing: { kind: 'writing' },
   };
   const savedListeners = new Set<(hosts: SavedHost[]) => void>();
   const discoveredListeners = new Set<(hosts: DiscoveredHost[]) => void>();
@@ -163,13 +162,6 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
         list.map((device) => (device.deviceId === deviceId ? updated : device)),
       );
       return Promise.resolve(updated);
-    }),
-    resumeWriting: vi.fn<AppAPI['hosts']['resumeWriting']>((hostId) => {
-      ownerEdits.set(hostId, {
-        ...(ownerEdits.get(hostId) ?? nothingForOwner),
-        writing: { kind: 'writing' },
-      });
-      return Promise.resolve();
     }),
     revokeDevice: vi.fn<AppAPI['hosts']['revokeDevice']>(({ deviceId, hostId }) => {
       const list = devices.get(hostId) ?? [];

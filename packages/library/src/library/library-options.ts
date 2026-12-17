@@ -1,6 +1,5 @@
 import type { ExpectedLibraryIdentity } from '#disk/library-identity';
 import type { DirectoryReaderOption } from '#disk/read-folder';
-import { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { SafeWriter } from '#disk/safe-write/safe-writer';
 import { createShareCheck, Share } from '#disk/share/share';
 import type { CarryThumbnail } from '#edits/rating';
@@ -32,17 +31,6 @@ export interface LibraryOptions {
    */
   directoryReader?: DirectoryReaderOption;
   /**
-   * Opens the journal where writes into originals are recorded before they start, on a disk other
-   * than the library's; see `SafeWriterOptions.openJournal`. Whoever opens it closes it. One for
-   * this session only, in memory, by default, as tests keep it.
-   */
-  openApplyJournal?: () => Promise<ApplyJournal>;
-  /**
-   * Opens an existing apply journal for startup recovery without creating a new file when none
-   * exists yet; see `SafeWriterOptions.openExistingJournal`.
-   */
-  openExistingApplyJournal?: () => Promise<ApplyJournal | null>;
-  /**
    * Keeps the thumbnail a hand-over from another connection's catalog brought for a photo under
    * the key its file has here: the desktop app copies it in its thumbnail cache. By default it is
    * left, and made again when shown.
@@ -66,15 +54,6 @@ export interface ResolvedLibraryOptions {
 /** Files kept for this session only, as tests keep them. */
 const IN_MEMORY: CatalogFiles = { index: ':memory:', ratings: ':memory:' };
 
-/** A journal kept in memory, for a library opened without one. */
-function openJournalInMemory(): Promise<ApplyJournal> {
-  const opening = ApplyJournal.open(':memory:');
-  if (opening.kind !== 'opened') {
-    throw new Error('A journal in memory is never in use elsewhere.');
-  }
-  return Promise.resolve(opening.journal);
-}
-
 /** Leaves a handed-over thumbnail where it is, for a library opened with nowhere to keep it. */
 function leaveThumbnail(): Promise<void> {
   return Promise.resolve();
@@ -93,10 +72,6 @@ export function resolveLibraryOptions(
     now: options.now ?? Date.now,
     share: options.share ?? new Share(createShareCheck(root, { identity: options.identityCheck })),
     verifyIdentityBeforeRead: options.identityCheck !== undefined,
-    writer: new SafeWriter({
-      openExistingJournal: options.openExistingApplyJournal,
-      openJournal: options.openApplyJournal ?? openJournalInMemory,
-      root,
-    }),
+    writer: new SafeWriter(),
   };
 }

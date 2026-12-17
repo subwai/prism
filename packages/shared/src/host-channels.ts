@@ -14,7 +14,6 @@ export const HOST_CHANNELS = {
   pair: 'hosts:pair',
   removeSavedHost: 'hosts:remove-saved-host',
   renameDevice: 'hosts:rename-device',
-  resumeWriting: 'hosts:resume-writing',
   revokeDevice: 'hosts:revoke-device',
   savedChanged: 'hosts:saved-changed',
   savedHosts: 'hosts:saved-hosts',

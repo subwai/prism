@@ -104,7 +104,7 @@ export async function handleNoteResultsRoute(
   response.sendJson(200, answer, API_VERSION_HEADERS);
 }
 
-/** `GET /api/v1/notes/owner`: whether the host writes, and the notes that wait for an owner. */
+/** `GET /api/v1/notes/owner`: the notes that wait for an owner, and devices whose edits failed. */
 export function handleNotesForOwnerRoute(
   context: HostRouteContext,
   request: SyncServerRequest,
@@ -117,7 +117,6 @@ export function handleNotesForOwnerRoute(
   const answer: NotesForOwnerResponse = {
     failedDevices: allowed.notes.applier.failedDevices(),
     questions: allowed.notes.applier.ownerQuestions(),
-    writing: allowed.notes.writing.state,
   };
   response.sendJson(200, answer, API_VERSION_HEADERS);
 }
@@ -150,18 +149,4 @@ export async function handleNoteDecisionRoute(
       decided satisfies never;
     }
   }
-}
-
-/** `POST /api/v1/notes/writing/resume`: an owner turns the host's writing back on. */
-export function handleWritingResumeRoute(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): void {
-  const allowed = requirePrimaryDevice(context, { request, response, role: 'owner' });
-  if (!allowed) {
-    return;
-  }
-  allowed.notes.writing.resume();
-  response.sendJson(200, allowed.notes.writing.state, API_VERSION_HEADERS);
 }
