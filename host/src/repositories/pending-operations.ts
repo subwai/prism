@@ -1,6 +1,6 @@
 import type { HostDatabase } from '#database/open';
 import { pendingOperations } from '#database/schema';
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, count, eq } from 'drizzle-orm';
 
 /** A change still to be logged, as `operations/pending-change.ts` wrote it. */
 export interface StoredPendingOperation {
@@ -37,10 +37,5 @@ export function deletePendingOperation(db: HostDatabase, id: number): void {
 
 /** How many changes wait to be logged; for tests. */
 export function countPendingOperations(db: HostDatabase): number {
-  return (
-    db
-      .select({ count: sql<number>`count(*)` })
-      .from(pendingOperations)
-      .get()?.count ?? 0
-  );
+  return db.select({ count: count() }).from(pendingOperations).get()?.count ?? 0;
 }

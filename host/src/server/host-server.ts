@@ -217,6 +217,7 @@ export class PrismHost {
     log('stopped %s', this.currentIdentity.name);
   }
 
+  // oxlint-disable-next-line no-unused-private-class-members -- Called on the new instance from static start().
   private routeAdapter() {
     return {
       configureLibraryRuntime: (updated: LoadedHostIdentity) =>

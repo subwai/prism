@@ -61,6 +61,7 @@ export function ResizeHandle({
       aria-valuemin={min}
       aria-valuemax={max}
       aria-valuenow={Math.round(value)}
+      // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- A window splitter is a focusable separator.
       tabIndex={0}
       className={cn(
         'no-drag focus-visible:bg-accent absolute z-10 focus-visible:outline-none',

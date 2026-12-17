@@ -22,7 +22,7 @@
     "lint": "oxlint",
     "test": "vitest run",
     "bench": "vitest bench --run",
-    "test:ui": "vitest watch --ui --browser.traceView.enabled --browser.traceView.inlineImages"
+    "test:ui": "vitest watch --ui --browser.traceView.mode=on --browser.traceView.inlineImages"
   },
   "dependencies": {
     "@prism/design-system": "workspace:*",

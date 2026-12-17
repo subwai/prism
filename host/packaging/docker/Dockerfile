@@ -9,7 +9,7 @@
 FROM rust:1.99.1-slim-trixie AS rust
 
 # Builds the host and stages it with the packages it loads at run time.
-FROM node:24.22.1-trixie-slim AS build
+FROM node:24.24.0-trixie-slim AS build
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends build-essential ca-certificates \
   && rm -rf /var/lib/apt/lists/*
@@ -19,13 +19,13 @@ COPY --from=rust /usr/local/rustup /usr/local/rustup
 ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/cargo/bin:$PATH
 # The image has no Git, so the Git hooks aren't installed.
 ENV LEFTHOOK=0
-RUN npm install --global pnpm@12.15.0
+RUN npm install --global pnpm@12.30.0
 WORKDIR /repo
 COPY . .
 RUN pnpm install --frozen-lockfile && pnpm turbo stage -F @prism/host -- /stage
 
 # What runs: Node.js, the staged host, and the programs it calls. Sharp brings its own libvips.
-FROM node:24.22.1-trixie-slim
+FROM node:24.24.0-trixie-slim
 # ffmpeg makes video stills, Perl runs ExifTool, and libheif with its libde265 plugin decodes
 # HEVC photos (HEIC). `heif-dec` comes with `libheif-examples`.
 RUN apt-get update \

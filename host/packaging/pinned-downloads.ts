@@ -19,7 +19,7 @@ export interface PinnedDownload {
 const DOWNLOADS_FOLDER = path.resolve(import.meta.dirname, '../../out/host-downloads');
 
 /** The Node.js the Windows and Mac installers bundle, and the Docker image's base, kept equal. */
-export const NODE_VERSION = '24.22.1';
+export const NODE_VERSION = '24.24.0';
 
 const NODE_DOWNLOADS = `https://nodejs.org/dist/v${NODE_VERSION}`;
 // Static ffmpeg builds, the same ones the `ffmpeg-static` npm package installs.
@@ -35,7 +35,7 @@ export const WINDOWS_DOWNLOADS = {
   // Node.js publishes the Windows program on its own too, so nothing needs unpacking.
   node: {
     fileName: `node-v${NODE_VERSION}-win-x64.exe`,
-    sha256: 'd702daa815eabbff763c7d3808e235cf031cf2ca70211b56847bc72f51e240e5',
+    sha256: '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e',
     url: `${NODE_DOWNLOADS}/win-x64/node.exe`,
   },
   // WinSW runs a program as a Windows service. 2.12 is its long-standing stable release.
@@ -56,7 +56,7 @@ export const MAC_DOWNLOADS = {
     },
     nodeArchive: {
       fileName: `node-v${NODE_VERSION}-darwin-arm64.tar.gz`,
-      sha256: '89c682593d76cd44233fa53b1563264e7de9cbb189cad169135c5b4fadfbc0a7',
+      sha256: 'a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14',
       url: `${NODE_DOWNLOADS}/node-v${NODE_VERSION}-darwin-arm64.tar.gz`,
     },
   },
@@ -68,7 +68,7 @@ export const MAC_DOWNLOADS = {
     },
     nodeArchive: {
       fileName: `node-v${NODE_VERSION}-darwin-x64.tar.gz`,
-      sha256: 'd132557e7ee2b85af08b0c8c34338e65c6430f2238d01f727728ef42dc83b035',
+      sha256: '584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272',
       url: `${NODE_DOWNLOADS}/node-v${NODE_VERSION}-darwin-x64.tar.gz`,
     },
   },

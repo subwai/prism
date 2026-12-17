@@ -1,5 +1,5 @@
 import { type ClassNameValue, extendTailwindMerge } from 'tailwind-merge';
-import { createTV } from 'tailwind-variants';
+import { createTV } from 'tailwind-variants/config';
 
 /**
  * The theme's own names, which tailwind-merge cannot know from Tailwind's defaults. Without
