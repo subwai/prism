@@ -9,7 +9,7 @@ import {
   renameEntry,
   trashService,
 } from '@prism/library';
-import { changeVideoKeyword, type PackedThumbnailStore } from '@prism/media';
+import { changeVideoKeywordInOpenFile, type PackedThumbnailStore } from '@prism/media';
 import {
   emptyFilter,
   joinEntryId,
@@ -52,7 +52,13 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       return { changeNumber: meta.changeNumber, epoch: meta.epoch };
     },
     changeKeyword: async (path, change) => {
-      await changeVideoKeyword(fileOfEntry(library.root, path), change);
+      const file = fileOfEntry(library.root, path);
+      const written = await library.writer.withWriteLock(file, (opened) =>
+        changeVideoKeywordInOpenFile({ ...opened, change, name: file }),
+      );
+      if (written.kind === 'busy') {
+        throw new Error('Another app is writing it. Try again in a moment.');
+      }
       await library.describeChanges([{ id: path, parentId: parentIdOf(path) }]);
     },
     checkOnline,

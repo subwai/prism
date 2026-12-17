@@ -182,7 +182,7 @@ describe('upload routes', () => {
           }),
         ).toEqual({ answer: { kind: 'verified' }, status: 200 });
         const staged = await host.library?.primary?.uploads.staging.verifiedFile(upload);
-        expectSameBytes(staged ? await readFile(staged) : null, bytes);
+        expectSameBytes(staged ? await readFile(staged.file) : null, bytes);
       } finally {
         await owner.close();
         await host.close();

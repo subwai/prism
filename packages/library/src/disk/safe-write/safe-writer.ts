@@ -4,6 +4,8 @@ import {
   changeThroughLockedFile,
   type InPlaceChange,
   type InPlaceOutcome,
+  moveModifiedTimeForward,
+  type OpenedFile,
 } from '#disk/safe-write/in-place-change';
 import type { ApplyJournal } from '#disk/safe-write/journal/apply-journal';
 import { toLibraryPath } from '#disk/safe-write/library-path';
@@ -46,10 +48,15 @@ export interface SafeWriterOptions {
   root: string;
   /**
    * Opens the journal each write is recorded in before it starts, on a disk other than the
-   * library's. Called at the first write or recovery, never sooner, as finding a library's
-   * journal may read its ID file from a slow share, and called again only if it failed.
+   * library's. Called at the first write, never sooner, as finding a library's journal may read
+   * its ID file from a slow share, and called again only if it failed.
    */
   openJournal: () => Promise<ApplyJournal>;
+  /**
+   * Opens an existing journal for recovery without creating a new file when none exists yet.
+   * Defaults to `openJournal` for callers that pass an already-created or in-memory journal.
+   */
+  openExistingJournal?: () => Promise<ApplyJournal | null>;
   /** How many writes may start each second. */
   writesPerSecond?: number;
   /** How many bytes a write that needs room must leave free on the disk. */
@@ -84,6 +91,7 @@ const BUSY_RETRIES: BusyRetries = { attempts: 5, delayMs: 50 };
 export class SafeWriter {
   readonly #root: string;
   readonly #openJournal: () => Promise<ApplyJournal>;
+  readonly #openExistingJournal: () => Promise<ApplyJournal | null>;
   /** The journal, once asked for. */
   #journal: Promise<ApplyJournal> | undefined;
   readonly #pace: SteadyPace;
@@ -95,15 +103,44 @@ export class SafeWriter {
   constructor({
     root,
     openJournal,
+    openExistingJournal = openJournal,
     writesPerSecond = WRITES_PER_SECOND,
     minimumFreeBytes = MINIMUM_FREE_BYTES,
     busyRetries = BUSY_RETRIES,
   }: SafeWriterOptions) {
     this.#root = root;
     this.#openJournal = openJournal;
+    this.#openExistingJournal = openExistingJournal;
     this.#pace = new SteadyPace(writesPerSecond);
     this.#minimumFreeBytes = minimumFreeBytes;
     this.#retries = busyRetries;
+  }
+
+  /**
+   * Opens `file` under the narrow write lock (allowing concurrent readers, blocking concurrent
+   * writers), runs `write` through that handle, moves the modified time forward if `write` didn't
+   * return `false` (no-op), and closes it. Used for video tag writes, which append a box at the
+   * end of the file.
+   */
+  async withWriteLock(
+    file: string,
+    write: (opened: OpenedFile) => Promise<boolean | undefined>,
+  ): Promise<{ kind: 'written' } | { kind: 'busy' }> {
+    await this.#pace.waitForTurn();
+    const opened = await retryWhileBusy(() => openWithWriteLock(file), this.#retries);
+    if (opened.kind === 'busy') {
+      return { kind: 'busy' };
+    }
+    const locked = opened.value;
+    try {
+      const before = await locked.stat();
+      if ((await write({ file: locked, size: before.size })) !== false) {
+        await moveModifiedTimeForward(locked, before);
+      }
+      return { kind: 'written' };
+    } finally {
+      await locked.close();
+    }
   }
 
   /**
@@ -150,17 +187,39 @@ export class SafeWriter {
   }
 
   /**
-   * Finishes or undoes the writes a crash or power cut left unfinished; see `recovery.ts`. Run it
-   * only while the library's folder can be reached.
+   * Finishes or undoes the writes a crash or power cut left unfinished; see `recovery.ts`. If no
+   * journal exists yet, or it holds no left-over records, returns at once without touching the
+   * library. Pass `isLibraryReachable` so the share is checked only when records actually wait.
    */
-  async recoverUnfinishedWrites(): Promise<RecoveryOutcome[]> {
+  async recoverUnfinishedWrites(
+    isLibraryReachable?: () => Promise<boolean>,
+  ): Promise<RecoveryOutcome[]> {
+    const journal = await this.#existingJournal();
+    if (!journal || journal.leftOver().length === 0) {
+      return [];
+    }
+    if (isLibraryReachable && !(await isLibraryReachable())) {
+      return [];
+    }
     const outcomes = await recoverUnfinishedWrites({
-      journal: await this.#openedJournal(),
+      journal,
       retries: this.#retries,
       root: this.#root,
     });
     await this.#tidyAsideFolder();
     return outcomes;
+  }
+
+  /** The journal if one is already open or exists on disk; `null` if none exists yet. */
+  async #existingJournal(): Promise<ApplyJournal | null> {
+    if (this.#journal) {
+      return this.#journal;
+    }
+    const existing = await this.#openExistingJournal();
+    if (existing) {
+      this.#journal = Promise.resolve(existing);
+    }
+    return existing;
   }
 
   /** The journal, opened the first time it is asked for. */

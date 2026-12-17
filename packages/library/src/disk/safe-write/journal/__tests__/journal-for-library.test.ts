@@ -1,6 +1,10 @@
 import { LIBRARY_ID_FILE, writeLibraryIdFile } from '#disk/library-identity';
 import { tempLibrary } from '#disk/safe-write/__tests__/temp-library';
-import { openJournalForLibrary } from '#disk/safe-write/journal/journal-for-library';
+import {
+  openExistingJournalForLibrary,
+  openJournalForLibrary,
+} from '#disk/safe-write/journal/journal-for-library';
+import { existsSync } from 'node:fs';
 import { readdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
@@ -80,4 +84,26 @@ test('an ID file this build can’t read doesn’t stop a rating: the path names
   const next = await openJournalForLibrary({ folder, root });
   onTestFinished(() => next.close());
   expect(next.leftOver()).toMatchObject([{ path: 'a.jpg' }]);
+});
+
+test('looking for an existing journal creates no folder or database when none exists yet', async () => {
+  const { root, top } = await tempLibrary();
+  const folder = path.join(top, 'apply-journals');
+  await expect(openExistingJournalForLibrary({ folder, root })).resolves.toBeNull();
+  expect(existsSync(folder)).toBe(false);
+});
+
+test('looking for an existing journal finds a crashed writer’s journal without creating a second', async () => {
+  const { root, top } = await tempLibrary();
+  const folder = path.join(top, 'apply-journals');
+  const crashed = await openJournalForLibrary({ folder, root });
+  crashed.recordInPlace({ before: BEFORE, changes: [], path: 'a.jpg' });
+  crashed.close();
+  const found = await openExistingJournalForLibrary({ folder, root });
+  onTestFinished(() => found?.close());
+  expect(found?.leftOver()).toMatchObject([{ path: 'a.jpg' }]);
+  const second = await openExistingJournalForLibrary({ folder, root });
+  expect(second).toBeNull();
+  const journals = (await readdir(folder)).filter((name) => name.endsWith('.db'));
+  expect(journals).toHaveLength(1);
 });

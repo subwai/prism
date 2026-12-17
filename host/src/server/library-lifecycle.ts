@@ -10,7 +10,7 @@ import {
   SNAPSHOTS_DIR_NAME,
   THUMBNAILS_DIR_NAME,
 } from '#library/host-library-setup';
-import { deleteAllFileHashes } from '#repositories/file-hashes';
+import { deleteAllFileContents } from '#repositories/file-contents';
 import { updateHostLibraryVolumeIdentity } from '#repositories/host-identity';
 import type { PrismHostOptions } from '#server/host-server-helpers';
 import { type ExpectedLibraryIdentity, readVolumeIdentity } from '@prism/library';
@@ -168,8 +168,8 @@ export async function switchHostLibraryRuntime(params: {
   await previous?.close().catch(() => null);
   if (libraryChanged) {
     await clearPreviousLibraryState(options.dataDir);
-    // Kept by file ID, which another library's disk gives other files.
-    deleteAllFileHashes(db);
+    // Kept by library path, which another library uses for different files.
+    deleteAllFileContents(db);
   }
   if (isClosed()) {
     return null;

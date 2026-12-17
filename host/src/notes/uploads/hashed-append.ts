@@ -1,4 +1,5 @@
-import type { Hash } from 'node:crypto';
+import type { BlockHasher } from '@prism/sync';
+import { createReadStream } from 'node:fs';
 import { open } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
 
@@ -7,10 +8,28 @@ import type { Readable } from 'node:stream';
 // a stream that fails midway leaves the file cut back to its last whole write. A file can then
 // take more bytes later, from another stream, and its hash carries on from where it stopped.
 
+/** How much of a partial upload one read takes when rebuilding a dropped hasher. */
+const REHASH_READ_BYTES = 1024 * 1024;
+
 /** A hasher that has been given exactly the first `byteCount` bytes of a file. */
 export interface HashedLength {
-  hasher: Hash;
+  hasher: BlockHasher;
   byteCount: number;
+}
+
+/** Gives `hasher` the first `byteCount` bytes of `file`, read from the start in large reads. */
+export async function hashFileStart(
+  hasher: BlockHasher,
+  file: string,
+  byteCount: number,
+): Promise<void> {
+  if (byteCount === 0) {
+    return;
+  }
+  const stream = createReadStream(file, { end: byteCount - 1, highWaterMark: REHASH_READ_BYTES });
+  for await (const chunk of stream) {
+    hasher.update(chunk as Buffer);
+  }
 }
 
 /** How appending a stream ended; see each kind. */

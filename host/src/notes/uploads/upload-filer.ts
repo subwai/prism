@@ -1,15 +1,16 @@
 import type { HostDatabase } from '#database/open';
 import { findDuplicate, type LibraryFile } from '#notes/uploads/duplicate-check';
-import type { FileHashCache } from '#notes/uploads/file-hash-cache';
 import { makeFolders } from '#notes/uploads/make-folders';
 import { moveUnderFreeName } from '#notes/uploads/move-under-free-name';
 import { finishUnfinishedFilings } from '#notes/uploads/unfinished-filings';
-import type { UploadStaging } from '#notes/uploads/upload-staging';
+import type { UploadStaging, VerifiedUpload } from '#notes/uploads/upload-staging';
+import { saveFileContents } from '#repositories/file-contents';
 import { deleteUnfinishedFiling, insertUnfinishedFiling } from '#repositories/unfinished-filings';
 import { flushFolder, readFileId } from '@prism/fs-native';
 import { errorMessage, joinEntryId, OneAfterAnother, SteadyPace } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
-import type { FiledAdd, UploadName } from '@prism/sync';
+import { type FiledAdd, hasBlockHashTable, type UploadName } from '@prism/sync';
+import { stat } from 'node:fs/promises';
 
 // Files a complete upload into the library, as an add note asks: once, and never over another
 // file. The steps:
@@ -78,7 +79,6 @@ export interface UploadFilerOptions {
   db: HostDatabase;
   library: FilingLibrary;
   staging: UploadStaging;
-  hashCache: FileHashCache;
   /** How many adds may be filed each second. */
   filingsPerSecond?: number;
 }
@@ -96,21 +96,13 @@ export class UploadFiler {
   readonly #db: HostDatabase;
   readonly #library: FilingLibrary;
   readonly #staging: UploadStaging;
-  readonly #hashCache: FileHashCache;
   readonly #oneAtATime = new OneAfterAnother();
   readonly #pace: SteadyPace;
 
-  constructor({
-    db,
-    library,
-    staging,
-    hashCache,
-    filingsPerSecond = FILINGS_PER_SECOND,
-  }: UploadFilerOptions) {
+  constructor({ db, library, staging, filingsPerSecond = FILINGS_PER_SECOND }: UploadFilerOptions) {
     this.#db = db;
     this.#library = library;
     this.#staging = staging;
-    this.#hashCache = hashCache;
     this.#pace = new SteadyPace(filingsPerSecond);
   }
 
@@ -127,15 +119,15 @@ export class UploadFiler {
       return { kind: 'library-offline' };
     }
     await finishUnfinishedFilings({ db: this.#db, library: this.#library });
-    const stagedFile = await this.#staging.verifiedFile(add);
-    if (stagedFile === null) {
+    const staged = await this.#staging.verifiedFile(add);
+    if (staged === null) {
       return { kind: 'not-uploaded' };
     }
     const duplicate = await findDuplicate({
-      hashCache: this.#hashCache,
+      db: this.#db,
       root: this.#library.root,
       sameSizeFiles: this.#library.filesOfSize(add.sizeBytes),
-      stagedFile,
+      stagedFile: staged.file,
       upload: add,
     });
     if (duplicate) {
@@ -143,10 +135,10 @@ export class UploadFiler {
       const change = await this.#library.currentChange();
       return { change, entry: duplicate.entry, kind: 'already-there', path: duplicate.id };
     }
-    return this.#moveIntoLibrary(add, stagedFile);
+    return this.#moveIntoLibrary(add, staged);
   }
 
-  async #moveIntoLibrary(add: AddToFile, stagedFile: string): Promise<FilingResult> {
+  async #moveIntoLibrary(add: AddToFile, staged: VerifiedUpload): Promise<FilingResult> {
     const { root } = this.#library;
     const refusal = refusalOfPlace(root, add);
     if (refusal) {
@@ -157,12 +149,22 @@ export class UploadFiler {
       return { kind: 'cannot-file-there', reason: `“${folders.id}” is not a folder.` };
     }
     const folder = fileOfEntry(root, add.folderPath);
-    const fileId = await readFileId(stagedFile);
+    const fileId = await readFileId(staged.file);
     insertUnfinishedFiling(this.#db, { fileId, folderPath: add.folderPath });
-    const name = await moveUnderFreeName({ desiredName: add.fileName, file: stagedFile, folder });
+    const name = await moveUnderFreeName({ desiredName: add.fileName, file: staged.file, folder });
     await flushFolder(folder);
     const id = joinEntryId(add.folderPath, name);
-    await this.#hashCache.remember(fileOfEntry(root, id), add.contentHash);
+    // Keep the hash (and block table, if over 16 MiB) in the shared `file_contents` cache so the
+    // operation logger logs this add without reading the file back off disk.
+    if (!hasBlockHashTable(add.sizeBytes) || staged.blockTable !== undefined) {
+      const filed = await stat(fileOfEntry(root, id));
+      saveFileContents(this.#db, id, {
+        blockTable: staged.blockTable ?? null,
+        contentHash: add.contentHash,
+        modifiedMs: filed.mtimeMs,
+        sizeBytes: filed.size,
+      });
+    }
     const change = await this.#library.addToCatalog([...folders.newFolderIds, id]);
     deleteUnfinishedFiling(this.#db, fileId);
     const entry = this.#library.entryAt(id);

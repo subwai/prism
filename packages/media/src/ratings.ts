@@ -1,6 +1,6 @@
 import { ratingsExifTool } from '#exiftool';
 import { mediaKind } from '#kinds';
-import { writeFileTags } from '@prism/file-tags';
+import { type PositionedFile, writeFileTags, writeFileTagsToOpenFile } from '@prism/file-tags';
 import { isRating, type Rating } from '@prism/shared';
 import type { WriteTags } from 'exiftool-vendored';
 import path from 'node:path';
@@ -68,6 +68,27 @@ export async function writeVideoRating(file: string, rating: Rating | null): Pro
     throw new Error('Only a video’s rating is written here.');
   }
   await writeFileTags(file, { rating });
+}
+
+/**
+ * Writes `rating` into an already-open video file through one handle (such as under the narrow
+ * write lock), never moving its frames.
+ */
+export async function writeVideoRatingToOpenFile({
+  file,
+  name,
+  rating,
+  size,
+}: {
+  file: PositionedFile;
+  name: string;
+  rating: Rating | null;
+  size: number;
+}): Promise<void> {
+  if (mediaKind(name) !== 'video') {
+    throw new Error('Only a video’s rating is written here.');
+  }
+  await writeFileTagsToOpenFile({ changes: { rating }, file, name, size });
 }
 
 /**

@@ -20,8 +20,8 @@ export {
 } from '#kinds';
 export { closeExifTool } from '#exiftool';
 export { readFileInfo } from '#file-info';
-export { canHoldKeywords, changeVideoKeyword, type KeywordChange } from '#keywords';
-export { rewritePhotoWithRating, writeVideoRating } from '#ratings';
+export { canHoldKeywords, changeVideoKeywordInOpenFile, type KeywordChange } from '#keywords';
+export { rewritePhotoWithRating, writeVideoRating, writeVideoRatingToOpenFile } from '#ratings';
 export {
   type ByteChange,
   type ByteRange,

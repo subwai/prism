@@ -21,7 +21,11 @@ function fileHolding(bytes: Buffer) {
   folders.push(folder);
   const localPath = path.join(folder, 'photo.jpg');
   writeFileSync(localPath, bytes);
-  return { contentHash: `sha256:${'0'.repeat(64)}`, localPath, sizeBytes: bytes.length };
+  return {
+    contentHash: `sha256-4mib-blocks:${'0'.repeat(64)}`,
+    localPath,
+    sizeBytes: bytes.length,
+  };
 }
 
 /** A host that holds `held` bytes of the upload already, and takes the rest. */

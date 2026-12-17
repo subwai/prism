@@ -7,9 +7,8 @@ import type { PhotoLibrary } from '#library/library';
  * reached: on an offline share every file would look gone. While the folder is offline it does
  * nothing and resolves with no outcomes, and the journal keeps its records for the next start.
  */
-export async function recoverUnfinishedWrites(library: PhotoLibrary): Promise<RecoveryOutcome[]> {
-  if ((await library.share.check()) !== 'online') {
-    return [];
-  }
-  return library.writer.recoverUnfinishedWrites();
+export function recoverUnfinishedWrites(library: PhotoLibrary): Promise<RecoveryOutcome[]> {
+  return library.writer.recoverUnfinishedWrites(
+    async () => (await library.share.check()) === 'online',
+  );
 }

@@ -43,3 +43,8 @@ export function moveFileContents(db: HostDatabase, move: { from: string; to: str
     .where(isAtOrInside(fileContents.path, move.from))
     .run();
 }
+
+/** Drops every cached file hash and block table, as when the host switches to another library. */
+export function deleteAllFileContents(db: HostDatabase): void {
+  db.delete(fileContents).run();
+}

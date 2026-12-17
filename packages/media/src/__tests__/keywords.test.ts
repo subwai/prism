@@ -1,6 +1,6 @@
-import { canHoldKeywords, changeVideoKeyword } from '#keywords';
+import { canHoldKeywords, changeVideoKeywordInOpenFile, type KeywordChange } from '#keywords';
 import { readFileTags } from '@prism/file-tags';
-import { copyFile, mkdtemp, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, open, rm, stat } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -16,6 +16,20 @@ async function copyOfClip(): Promise<string> {
   return file;
 }
 
+async function applyKeyword(file: string, change: KeywordChange): Promise<boolean> {
+  const handle = await open(file, 'r+');
+  try {
+    return await changeVideoKeywordInOpenFile({
+      change,
+      file: handle,
+      name: file,
+      size: (await handle.stat()).size,
+    });
+  } finally {
+    await handle.close();
+  }
+}
+
 test('only MP4, MOV and M4V videos hold keywords Prism writes', () => {
   expect(canHoldKeywords('Trips/clip.MOV')).toBe(true);
   expect(canHoldKeywords('Trips/clip.webm')).toBe(false);
@@ -25,19 +39,29 @@ test('only MP4, MOV and M4V videos hold keywords Prism writes', () => {
 test('a keyword is added once, whatever its case, and taken out again', async () => {
   const file = await copyOfClip();
 
-  await changeVideoKeyword(file, { action: 'add', keyword: 'Beach' });
+  expect(await applyKeyword(file, { action: 'add', keyword: 'Beach' })).toBe(true);
   const { size } = await stat(file);
-  await changeVideoKeyword(file, { action: 'add', keyword: 'beach' });
-  await changeVideoKeyword(file, { action: 'add', keyword: 'Sunset' });
+  expect(await applyKeyword(file, { action: 'add', keyword: 'beach' })).toBe(false);
+  expect(await applyKeyword(file, { action: 'add', keyword: 'Sunset' })).toBe(true);
   expect((await readFileTags(file)).keywords).toEqual(['Beach', 'Sunset']);
 
-  await changeVideoKeyword(file, { action: 'remove', keyword: 'BEACH' });
+  expect(await applyKeyword(file, { action: 'remove', keyword: 'BEACH' })).toBe(true);
   expect((await readFileTags(file)).keywords).toEqual(['Sunset']);
   expect((await stat(file)).size).toBeGreaterThanOrEqual(size);
 });
 
 test('a photo is refused, unwritten', async () => {
+  const noopFile = {
+    read: () => Promise.resolve({ bytesRead: 0 }),
+    sync: () => Promise.resolve(),
+    write: () => Promise.resolve(),
+  };
   await expect(
-    changeVideoKeyword('/nowhere/beach.jpg', { action: 'add', keyword: 'Beach' }),
+    changeVideoKeywordInOpenFile({
+      change: { action: 'add', keyword: 'Beach' },
+      file: noopFile,
+      name: '/nowhere/beach.jpg',
+      size: 0,
+    }),
   ).rejects.toThrow(/only be written into MP4/u);
 });

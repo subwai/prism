@@ -5,14 +5,14 @@ import {
   makeTempFolder,
   streamOf,
 } from '#notes/uploads/__tests__/upload-temp';
-import { contentHashOf, createContentHasher } from '#notes/uploads/content-hash';
 import { appendHashed, type HashedLength } from '#notes/uploads/hashed-append';
+import { BlockHasher } from '@prism/sync';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test } from 'vitest';
 
 function emptyHash(): HashedLength {
-  return { byteCount: 0, hasher: createContentHasher() };
+  return { byteCount: 0, hasher: new BlockHasher() };
 }
 
 test('appends a stream and hashes what it wrote, across two streams', async () => {
@@ -27,7 +27,7 @@ test('appends a stream and hashes what it wrote, across two streams', async () =
   });
   await appendHashed({ body: streamOf(bytes.subarray(40_000)), file, hashed, maxBytes: 100_000 });
   expect(hashed.byteCount).toBe(100_000);
-  expect(contentHashOf(hashed.hasher)).toBe(hashOfBytes(bytes));
+  expect(hashed.hasher.finish().contentHash).toBe(hashOfBytes(bytes));
   expectSameBytes(await readFile(file), bytes);
 });
 

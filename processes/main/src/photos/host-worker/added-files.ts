@@ -1,5 +1,5 @@
-import { CONTENT_HASH_ALGORITHM } from '@prism/sync';
-import { createHash, randomUUID } from 'node:crypto';
+import { BlockHasher } from '@prism/sync';
+import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -24,7 +24,7 @@ export function isInAddedFilesFolder(folder: string, file: string): boolean {
 /** A file copied into the added-files folder, with what its add note needs. */
 export interface CopiedFile {
   localPath: string;
-  /** A hash of the whole file, naming its algorithm, as `sha256:<hex>`. */
+  /** A hash of the whole file, naming its algorithm, as `sha256-4mib-blocks:<hex>`. */
   contentHash: string;
   sizeBytes: number;
   modifiedMs: number;
@@ -42,10 +42,10 @@ export async function copyAddedFile(sourcePath: string, folder: string): Promise
     throw new Error(`“${path.basename(sourcePath)}” isn’t a file.`);
   }
   const localPath = path.join(folder, `${randomUUID()}${path.extname(sourcePath).toLowerCase()}`);
-  const hash = createHash(CONTENT_HASH_ALGORITHM);
+  const hasher = new BlockHasher();
   const hashing = new Transform({
     transform(chunk: Buffer, _encoding, done) {
-      hash.update(chunk);
+      hasher.update(chunk);
       done(null, chunk);
     },
   });
@@ -61,7 +61,7 @@ export async function copyAddedFile(sourcePath: string, folder: string): Promise
   }
   const copied = await stat(localPath);
   return {
-    contentHash: `${CONTENT_HASH_ALGORITHM}:${hash.digest('hex')}`,
+    contentHash: hasher.finish().contentHash,
     localPath,
     modifiedMs: source.mtimeMs,
     sizeBytes: copied.size,

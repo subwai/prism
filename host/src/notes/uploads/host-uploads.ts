@@ -1,5 +1,4 @@
 import type { HostDatabase } from '#database/open';
-import { FileHashCache } from '#notes/uploads/file-hash-cache';
 import { type FilingLibrary, UploadFiler } from '#notes/uploads/upload-filer';
 import { UploadStaging } from '#notes/uploads/upload-staging';
 import { PRISM_UPLOADS } from '@prism/media';
@@ -36,7 +35,6 @@ export class HostUploads {
     const staging = new UploadStaging({ folder: path.join(options.library.root, PRISM_UPLOADS) });
     const filer = new UploadFiler({
       db: options.db,
-      hashCache: new FileHashCache(options.db),
       library: options.library,
       staging,
     });
