@@ -2006,8 +2006,13 @@ one at a time, in the background:
    move or Trash, and delete the waiting change.
 
 A file is hashed while it streams, in 1 MiB reads, and a file over 16 MiB keeps its table of
-4 MiB block hashes too, so a mirror can later ask for only the blocks that differ. Its size and
-modified time are checked before and after the read. A file that has moved on since the change
+4 MiB block hashes too, so a mirror can later ask for only the blocks that differ. When Prism
+writes exact byte ranges (in-place photo ratings, video ratings, or video keywords), the applier
+records those ranges on the pending change: the logger builds a `FilePatch` from them, and for a
+file over 16 MiB whose block table is already kept, re-hashes only the touched 4 MiB blocks rather
+than reading the whole file. When a large file (>16 MiB) changes without exact ranges and both
+versions keep block tables, the logger diffs their 4 MiB tables to build a block patch. Its size
+and modified time are checked before and after the read. A file that has moved on since the change
 was recorded is left out of the log: a later entry covers what it became, and a mirror copies a
 file whole when it can't match its hash. Each file's hash and block table are kept in
 `file_contents` by path, with the size and modified time they were read at, so a file is read
@@ -2036,9 +2041,11 @@ bytes kept, so appending and trimming never count the table.
 one large entry never blocks the log. Asking after sequence N confirms N for that device, as note
 results do, and trimming goes no lower than the lowest confirmation of a device that is still
 paired. A mirror that asks after entries the log has already dropped hears `trimmed` with the
-oldest sequence kept, and must catch up from a full copy instead. `GET /api/v1/operations/primary-records`
-lists the signed records, so a mirror can check whose entries it is replaying. Any paired device
-may pull; a host that isn't the primary answers 409.
+oldest sequence kept, and must catch up from a full copy instead. `GET /api/v1/operations/primary-records` lists the signed records, so a mirror can check whose
+entries it is replaying. `POST /api/v1/operations/bytes` streams one or more requested byte slices
+of a library file (for either a patch or a whole/resumed file pull) in 8 MiB background scheduler
+chunks, paced to 20 MB/s while live clients recently read the disks and unthrottled when idle. Any
+paired device may pull; a host that isn't the primary answers 409.
 
 **Costs at scale.** An entry is about 300 bytes of text, so 1 GB holds about 3.5 million changes.
 `file_contents` grows with the files ever changed or added, at most about 2 million rows (about

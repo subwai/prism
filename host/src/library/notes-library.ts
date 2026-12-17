@@ -1,9 +1,14 @@
 import type { CatalogLookupConnection } from '#database/open';
 import type { FoundEntry, NotesLibrary } from '#notes/applying/notes-library';
 import type { HostUploads } from '#notes/uploads/host-uploads';
+import type { ChangedByteRange } from '#operations/pending-change';
 import { countCatalogEntriesInside, countCatalogFilesInside } from '#repositories/catalog-entries';
-import { type PhotoLibrary, rateEntry, renameEntry, trashService } from '@prism/library';
-import { changeVideoKeywordInOpenFile, type PackedThumbnailStore } from '@prism/media';
+import { type PhotoLibrary, rateEntryWithRanges, renameEntry, trashService } from '@prism/library';
+import {
+  type ByteRange,
+  changeVideoKeywordInOpenFile,
+  type PackedThumbnailStore,
+} from '@prism/media';
 import {
   emptyFilter,
   joinEntryId,
@@ -47,13 +52,15 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
     },
     changeKeyword: async (path, change) => {
       const file = fileOfEntry(library.root, path);
-      const written = await library.writer.withWriteLock(file, (opened) =>
-        changeVideoKeywordInOpenFile({ ...opened, change, name: file }),
-      );
+      const written = await library.writer.withWriteLock(file, async (opened) => {
+        const result = await changeVideoKeywordInOpenFile({ ...opened, change, name: file });
+        return { changed: result.changed, value: result.changedRanges };
+      });
       if (written.kind === 'busy') {
         throw new Error('Another app is writing it. Try again in a moment.');
       }
       await library.describeChanges([{ id: path, parentId: parentIdOf(path) }]);
+      return toChangedByteRanges(written.value);
     },
     checkOnline,
     countFilesInside: (folderId) => countCatalogFilesInside(lookupDb, folderId),
@@ -70,7 +77,7 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
     planTrash: (scope) =>
       library.catalog.call('scopeTrashPlan', viewSpecOf(scope), trashChoicesOf(scope)),
     rate: async (path, rating) => {
-      await rateEntry({
+      const { changedRanges } = await rateEntryWithRanges({
         carryThumbnail: async ({ from, to }) => {
           const bytes = await packedStore.get(from);
           if (bytes) {
@@ -81,6 +88,7 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
         library,
         stars: rating,
       });
+      return toChangedByteRanges(changedRanges);
     },
     rename: async (path, newName) => {
       await renameEntry(library, path, newName);
@@ -111,6 +119,11 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       };
     },
   };
+}
+
+/** Converts `@prism/file-tags` byte ranges (`position`) to operation-log ranges (`offset`). */
+function toChangedByteRanges(ranges: readonly ByteRange[] | null): ChangedByteRange[] | null {
+  return ranges ? ranges.map(({ length, position }) => ({ length, offset: position })) : null;
 }
 
 /** The entries a Trash plan moves: those it sends to the Trash, and those it moves out first. */

@@ -4,6 +4,7 @@ import type { HostMediaPass } from '#library/media-pass';
 import { notesLibraryOf } from '#library/notes-library';
 import { HostNotes } from '#notes/host-notes';
 import { HostUploads } from '#notes/uploads/host-uploads';
+import { ByteRateLimiter } from '#operations/byte-rate-limiter';
 import { OperationLogger } from '#operations/operation-logger';
 import type { PhotoLibrary } from '@prism/library';
 import type { PackedThumbnailStore } from '@prism/media';
@@ -16,6 +17,8 @@ export interface HostPrimary {
   notes: HostNotes;
   /** Its operation log, which mirrors pull. */
   operations: OperationLogger;
+  /** Throttles background mirror byte reads when live clients read the disks recently. */
+  mirrorRateLimiter: ByteRateLimiter;
 }
 
 /** What a primary's parts work with, from the host's library runtime. */
@@ -62,7 +65,8 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     nowMs,
     onChangesToLog: () => operations.wake(),
   });
-  return { notes, operations, uploads };
+  const mirrorRateLimiter = new ByteRateLimiter({ nowMs });
+  return { mirrorRateLimiter, notes, operations, uploads };
 }
 
 /** Stops a primary's notes, then its log, then its uploads. */

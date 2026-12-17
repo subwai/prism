@@ -1,4 +1,5 @@
 import {
+  type ByteRange,
   type PositionedFile,
   readFileTagsFromOpenFile,
   writeFileTagsToOpenFile,
@@ -33,9 +34,17 @@ function updatedKeywords(keywords: readonly string[], change: KeywordChange): st
   return change.action === 'add' ? [...keywords, change.keyword.trim()] : others;
 }
 
+/** Result of changing a keyword in an open video file. */
+export interface KeywordWriteResult {
+  changed: boolean;
+  /** The byte ranges written, empty if the video already held the keyword state. */
+  changedRanges: ByteRange[];
+}
+
 /**
  * Adds or removes a keyword in an already-open video through one handle (such as under the narrow
- * write lock), reading and writing through that handle alone. Returns whether the file changed.
+ * write lock), reading and writing through that handle alone. Returns whether the file changed
+ * and which byte ranges were written.
  */
 export async function changeVideoKeywordInOpenFile({
   change,
@@ -47,15 +56,20 @@ export async function changeVideoKeywordInOpenFile({
   name: string;
   size: number;
   change: KeywordChange;
-}): Promise<boolean> {
+}): Promise<KeywordWriteResult> {
   if (!canHoldKeywords(name)) {
     throw new Error('Keywords can only be written into MP4, MOV and M4V videos.');
   }
   const { keywords } = await readFileTagsFromOpenFile({ file, name, size });
   const next = updatedKeywords(keywords, change);
   if (next === null) {
-    return false;
+    return { changed: false, changedRanges: [] };
   }
-  await writeFileTagsToOpenFile({ changes: { keywords: next }, file, name, size });
-  return true;
+  const changedRanges = await writeFileTagsToOpenFile({
+    changes: { keywords: next },
+    file,
+    name,
+    size,
+  });
+  return { changed: true, changedRanges };
 }

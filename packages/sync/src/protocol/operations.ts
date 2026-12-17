@@ -1,12 +1,17 @@
+import { MAX_PATCH_RANGES } from '#blocks/file-patch';
 import { MAX_OPERATION_TEXT_LENGTH } from '#operations/operation-text';
+import { LibraryPathSchema } from '#paths/path-schemas';
 import { SignedPrimaryRecordSchema } from '#primary/signed-primary-record';
 import { NonNegativeInt, PositiveInt } from '#protocol/primitives';
 import {
   array,
+  finite,
   type InferOutput,
   literal,
   maxLength,
   maxValue,
+  minLength,
+  number,
   optional,
   pipe,
   strictObject,
@@ -29,6 +34,7 @@ import {
 
 /** The operation-log paths of the host API. */
 export const OPERATION_API_PATHS = {
+  fileBytes: '/api/v1/operations/bytes',
   operations: '/api/v1/operations',
   primaryRecords: '/api/v1/operations/primary-records',
 } as const;
@@ -94,3 +100,28 @@ export const MakePrimaryRequestSchema = strictObject({
   record: SignedPrimaryRecordSchema,
 });
 export type MakePrimaryRequest = InferOutput<typeof MakePrimaryRequestSchema>;
+
+/** One byte slice to fetch from a file on the primary. */
+export const ByteSliceSchema = strictObject({
+  length: PositiveInt,
+  offset: NonNegativeInt,
+});
+export type ByteSlice = InferOutput<typeof ByteSliceSchema>;
+
+const ModifiedTimeSchema = pipe(number(), finite());
+
+/**
+ * Asks the primary to stream one or more byte slices of a library file in order, with nothing
+ * between them. For a patch, pass the patch's ranges; for a whole or resumed file, pass one slice.
+ */
+export const FileBytesRequestSchema = strictObject({
+  /** Expected file modified time; host answers 412 if the file moved past the 2 ms tolerance. */
+  expectedModifiedTimeMs: optional(ModifiedTimeSchema),
+  /** Expected file size; host answers 412 if it changed. */
+  expectedSizeBytes: optional(NonNegativeInt),
+  /** Library path (with `/`, may be inside Prism's Trash). */
+  path: LibraryPathSchema,
+  /** Slices to stream in order; at least one, at most `MAX_PATCH_RANGES`. */
+  ranges: pipe(array(ByteSliceSchema), minLength(1), maxLength(MAX_PATCH_RANGES)),
+});
+export type FileBytesRequest = InferOutput<typeof FileBytesRequestSchema>;

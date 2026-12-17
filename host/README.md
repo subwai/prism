@@ -122,10 +122,13 @@ HTTP/2 + mTLS API.
 
 - **Operation log on a primary:** every change the primary makes to its files, a file added,
   rewritten, moved or sent to the Trash, is logged in `host.db` for mirrors to pull and replay.
-  The note applier only records the change as waiting, in the transaction that ends the note's
-  turn, so logging never slows it; a background logger then hashes the files it needs and appends
-  the entry, chained to the one before. Each file's hash is kept by path, size and modified time,
-  so a file is read whole at most once while it stays the same. Those reads are background jobs of the
+  The note applier only records the change as waiting (with the exact byte ranges written when
+  Prism edited the file), in the transaction that ends the note's turn, so logging never slows it;
+  a background logger then hashes the files or changed 4 MiB blocks it needs, builds exact or
+  block-diff patches, and appends the entry, chained to the one before. Each file's hash and block
+  table are kept by path, size and modified time, so a file is read whole at most once while it
+  stays the same. Those reads and mirror byte streams (`POST /api/v1/operations/bytes`, in 8 MiB
+  chunks, throttled to 20 MB/s while live clients read the disks) are background jobs of the
   library's scheduler. Entries are kept while a mirror
   still needs them, but never past 90 days or 1 GB. `docs/architecture.md` has the steps, costs
   and limits.

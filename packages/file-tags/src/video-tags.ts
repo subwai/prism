@@ -1,4 +1,5 @@
 import { editMatroskaTags, type MatroskaChanges, readMatroskaTags } from '#matroska/matroska-tags';
+import type { ByteRange } from '#photos/photo-rating';
 import {
   editQuickTimeTags,
   type QuickTimeEdit,
@@ -250,21 +251,23 @@ function hasAnyChange({ keywords, rating, siteCounts }: TagChanges): boolean {
 /**
  * Makes `changes` to an already-open video's tags through `file` (for example under the narrow
  * write lock), writing a few KB in place or at its end and reading back through the same handle.
+ * Returns the byte ranges written.
  */
 export async function writeFileTagsToOpenFile(
   openFile: OpenTagFile & { changes: TagChanges },
-): Promise<void> {
+): Promise<ByteRange[]> {
   const { changes, file, name, size } = openFile;
   const layout = layoutOf(name);
   refuseImpossible(layout, changes);
   if (!hasAnyChange(changes)) {
-    return;
+    return [];
   }
   const opened = new WindowedFile(file, size);
   await (layout === 'quicktime'
     ? editQuickTimeTags(opened, quickTimeEdit(changes))
     : editMatroskaTags(opened, matroskaChanges(changes)));
   checkWrittenTags(await readFileTagsFromOpenFile({ file, name, size: opened.size }), changes);
+  return [...opened.writtenRanges];
 }
 
 /** Makes `changes` to `file`'s tags in place or at its end, then reads them back to check them. */
