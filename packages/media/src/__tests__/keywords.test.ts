@@ -19,12 +19,14 @@ async function copyOfClip(): Promise<string> {
 async function applyKeyword(file: string, change: KeywordChange): Promise<boolean> {
   const handle = await open(file, 'r+');
   try {
-    return await changeVideoKeywordInOpenFile({
+    const result = await changeVideoKeywordInOpenFile({
       change,
       file: handle,
       name: file,
       size: (await handle.stat()).size,
     });
+    expect(result.changedRanges.length > 0).toBe(result.changed);
+    return result.changed;
   } finally {
     await handle.close();
   }

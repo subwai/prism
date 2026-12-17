@@ -30,7 +30,11 @@ import {
   handleNotesForOwnerRoute,
   handleSendNotesRoute,
 } from '#server/note-routes';
-import { handleOperationPageRoute, handlePrimaryRecordsRoute } from '#server/operation-routes';
+import {
+  handleOperationBytesRoute,
+  handleOperationPageRoute,
+  handlePrimaryRecordsRoute,
+} from '#server/operation-routes';
 import { handleMakePrimaryRoute } from '#server/primary-routes';
 import {
   buildHostCapabilities,
@@ -203,6 +207,7 @@ const EXACT_ROUTES: Readonly<
   [NOTE_API_PATHS.notesDecision]: handleNoteDecisionRoute,
   [NOTE_API_PATHS.notesForOwner]: handleNotesForOwnerRoute,
   [NOTE_API_PATHS.notesResults]: handleNoteResultsRoute,
+  [OPERATION_API_PATHS.fileBytes]: handleOperationBytesRoute,
   [OPERATION_API_PATHS.operations]: handleOperationPageRoute,
   [OPERATION_API_PATHS.primaryRecords]: handlePrimaryRecordsRoute,
 };

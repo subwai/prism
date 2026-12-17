@@ -18,11 +18,11 @@ export async function applyFileRating(
   if (check.kind === 'stop') {
     return check.outcome;
   }
-  await context.library.rate(path, edit.rating);
+  const changedRanges = await context.library.rate(path, edit.rating);
   const after = await context.library.look(path);
   return applied({
     editedValues: [{ path, value: 'rating' }],
-    fileChanges: writeOf({ after, before: check.found, path }),
+    fileChanges: writeOf({ after, before: check.found, changedRanges, path }),
     writtenFile: after?.kind === 'file' ? { path, ...after } : null,
   });
 }

@@ -25,8 +25,15 @@ const WINDOW_BYTES = 64 * 1024;
  * small parts of a file is one read of the disk rather than one each. Reads past the end of the
  * file come back short.
  */
+/** A run of bytes in a file: where it starts, and how many bytes it takes. */
+export interface WrittenByteRange {
+  position: number;
+  length: number;
+}
+
 export class WindowedFile {
   readonly #handle: PositionedFile;
+  readonly #writtenRanges: WrittenByteRange[] = [];
   #window = Buffer.alloc(0);
   #windowStart = 0;
   #size: number;
@@ -39,6 +46,11 @@ export class WindowedFile {
   /** The file's length in bytes, which a write at its end adds to. */
   get size(): number {
     return this.#size;
+  }
+
+  /** Every byte range written through this file, in the order it was written. */
+  get writtenRanges(): readonly WrittenByteRange[] {
+    return this.#writtenRanges;
   }
 
   /** Up to `length` bytes from `position`, fewer where the file ends. */
@@ -72,8 +84,12 @@ export class WindowedFile {
    * before an earlier one. Writing at the end makes the file longer.
    */
   async write(position: number, bytes: Buffer): Promise<void> {
+    if (bytes.length === 0) {
+      return;
+    }
     await this.#handle.write(bytes, 0, bytes.length, position);
     await this.#handle.sync();
+    this.#writtenRanges.push({ length: bytes.length, position });
     // The window may hold what was just written over.
     this.#window = Buffer.alloc(0);
     this.#windowStart = 0;

@@ -17,12 +17,27 @@ export type PendingTarget =
   | { file: SeenFile; kind: 'file' }
   | { fileCount: number; kind: 'folder' };
 
+/** A run of bytes written into a file: where it starts, and how many bytes it covers. */
+export interface ChangedByteRange {
+  offset: number;
+  length: number;
+}
+
 /** One change, by kind. Library paths use `/` between names. */
 export type PendingChange =
   /** A file filed into the library, as the filing left it. */
   | { file: SeenFile; kind: 'file-added'; path: string }
-  /** A file's bytes written where it is, such as a rating. */
-  | { after: SeenFile; before: SeenFile; kind: 'file-written'; path: string }
+  /**
+   * A file's bytes written where it is, such as a rating. `changedRanges` holds the exact ranges
+   * Prism wrote (for building a patch without reading the whole file), or is omitted when unknown.
+   */
+  | {
+      after: SeenFile;
+      before: SeenFile;
+      changedRanges?: ChangedByteRange[];
+      kind: 'file-written';
+      path: string;
+    }
   /** A file or folder renamed or moved. */
   | { fromPath: string; kind: 'moved'; target: PendingTarget; toPath: string }
   /** A file or folder moved into Prism's Trash, at `trashPath`. */

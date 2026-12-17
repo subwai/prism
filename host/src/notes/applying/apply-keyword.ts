@@ -28,11 +28,14 @@ export async function applyKeyword(
   if (check.kind === 'stop') {
     return check.outcome;
   }
-  await context.library.changeKeyword(path, { action: edit.action, keyword: edit.keyword });
+  const changedRanges = await context.library.changeKeyword(path, {
+    action: edit.action,
+    keyword: edit.keyword,
+  });
   const after = await context.library.look(path);
   return applied({
     editedValues: [{ path, value }],
-    fileChanges: writeOf({ after, before: check.found, path }),
+    fileChanges: writeOf({ after, before: check.found, changedRanges, path }),
     writtenFile: after?.kind === 'file' ? { path, ...after } : null,
   });
 }

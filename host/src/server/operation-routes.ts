@@ -1,9 +1,11 @@
 import { authorizeRequestDevice } from '#auth/devices';
+import { streamMirrorFileBytes } from '#operations/mirror-bytes-streamer';
 import { readOperationPage } from '#operations/operation-page';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { listPrimaryRecords } from '#repositories/primary-records';
 import type { HostRouteContext } from '#server/routes';
 import {
+  FileBytesRequestSchema,
   HOST_API_VERSION,
   MAX_PRIMARY_RECORDS,
   OperationPageRequestSchema,
@@ -76,4 +78,32 @@ export function handlePrimaryRecordsRoute(
     records: listPrimaryRecords(context.db, MAX_PRIMARY_RECORDS).map((stored) => stored.signed),
   };
   response.sendJson(200, answer, API_VERSION_HEADERS);
+}
+
+/**
+ * `POST /api/v1/operations/bytes`: streams one or more byte slices of a library file for a mirror
+ * in 8 MiB background scheduler chunks, throttled while live clients use the disks.
+ */
+export async function handleOperationBytesRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  if (!requirePrimaryLog(context, { method: 'POST', request, response })) {
+    return;
+  }
+  const runtime = context.getLibraryRuntime();
+  const primary = runtime?.primary;
+  if (!runtime || !primary) {
+    response.sendError(503, 'No primary library is configured on this host yet.');
+    return;
+  }
+  const body = await request.readJson(FileBytesRequestSchema);
+  await streamMirrorFileBytes({
+    body,
+    library: runtime.library,
+    rateLimiter: primary.mirrorRateLimiter,
+    request,
+    response,
+  });
 }

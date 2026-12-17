@@ -2,7 +2,7 @@ import { writeRatingIntoFile } from '#disk/rating-file';
 import { ENTRY_GONE } from '#disk/refusal-messages';
 import { requireEntryId, requireRating } from '#library/input-checks';
 import type { PhotoLibrary } from '#library/library';
-import { readExif, thumbnailKey } from '@prism/media';
+import { type ByteRange, readExif, thumbnailKey } from '@prism/media';
 import {
   keepsRatingInFile,
   LIBRARY_FOLDER_ID,
@@ -42,6 +42,12 @@ function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry {
   return stars === null ? rest : { ...rest, rating: stars };
 }
 
+/** A rated entry plus the exact byte ranges written in its file (`null` for folders or whole rewrites). */
+export interface RatedEntry {
+  entry: PhotoEntry;
+  changedRanges: ByteRange[] | null;
+}
+
 /**
  * Rates the photo or video `entry` in its own file. Its pixels and frames stay as they were, so
  * its thumbnail, a video's from its opening frame, carries over to the file as rewritten, and the
@@ -50,9 +56,13 @@ function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry {
 async function rateInFile(
   { library, carryThumbnail, stars }: RatingRequest,
   entry: PhotoEntry,
-): Promise<PhotoEntry> {
+): Promise<RatedEntry> {
   const file = await library.resolve(entry.id);
-  const { before, after } = await writeRatingIntoFile({ file, stars, writer: library.writer });
+  const { before, after, changedRanges } = await writeRatingIntoFile({
+    file,
+    stars,
+    writer: library.writer,
+  });
   const exif = await readExif(file);
   const isVideo = entry.kind === 'video';
   await carryThumbnail({
@@ -66,10 +76,10 @@ async function rateInFile(
     modifiedMs: after.mtimeMs,
     size: after.size,
   });
-  return { ...withRating(now, exif.rating ?? null), exif };
+  return { changedRanges, entry: { ...withRating(now, exif.rating ?? null), exif } };
 }
 
-async function applyRating(request: RatingRequest): Promise<PhotoEntry> {
+async function applyRating(request: RatingRequest): Promise<RatedEntry> {
   const { library, entryId, stars } = request;
   const entry = await library.entryAt(entryId, parentIdOf(entryId));
   if (!entry) {
@@ -79,7 +89,21 @@ async function applyRating(request: RatingRequest): Promise<PhotoEntry> {
     return rateInFile(request, entry);
   }
   await library.keepRating(entryId, stars);
-  return withRating(entry, stars);
+  return { changedRanges: null, entry: withRating(entry, stars) };
+}
+
+/**
+ * Rates an entry of its library, returning both the updated entry and the exact byte ranges
+ * written in its file (`null` when rewritten whole or for a folder).
+ */
+export function rateEntryWithRanges(request: RatingRequest): Promise<RatedEntry> {
+  const { entryId, stars } = request;
+  requireEntryId(entryId);
+  requireRating(stars);
+  if (entryId === LIBRARY_FOLDER_ID) {
+    return Promise.reject(new Error('The open folder can’t be rated here.'));
+  }
+  return ratingsInTurn.run(entryId, () => applyRating(request));
 }
 
 /**
@@ -88,11 +112,5 @@ async function applyRating(request: RatingRequest): Promise<PhotoEntry> {
  * rated, which the window shows at once.
  */
 export function rateEntry(request: RatingRequest): Promise<PhotoEntry> {
-  const { entryId, stars } = request;
-  requireEntryId(entryId);
-  requireRating(stars);
-  if (entryId === LIBRARY_FOLDER_ID) {
-    return Promise.reject(new Error('The open folder can’t be rated here.'));
-  }
-  return ratingsInTurn.run(entryId, () => applyRating(request));
+  return rateEntryWithRanges(request).then(({ entry }) => entry);
 }

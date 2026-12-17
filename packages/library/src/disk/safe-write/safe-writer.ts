@@ -77,14 +77,13 @@ export class SafeWriter {
 
   /**
    * Opens `file` under the narrow write lock (allowing concurrent readers, blocking concurrent
-   * writers), runs `write` through that handle, moves the modified time forward if `write` didn't
-   * return `false` (no-op), and closes it. Used for video tag writes, which append a box at the
-   * end of the file.
+   * writers), runs `write` through that handle, moves the modified time forward if `changed` is
+   * true, and closes it. Used for video tag writes, which append a box at the end of the file.
    */
-  async withWriteLock(
+  async withWriteLock<Value>(
     file: string,
-    write: (opened: OpenedFile) => Promise<boolean | undefined>,
-  ): Promise<{ kind: 'written' } | { kind: 'busy' }> {
+    write: (opened: OpenedFile) => Promise<{ changed: boolean; value: Value }>,
+  ): Promise<{ kind: 'written'; value: Value } | { kind: 'busy' }> {
     await this.#pace.waitForTurn();
     const opened = await retryWhileBusy(() => openWithWriteLock(file), this.#retries);
     if (opened.kind === 'busy') {
@@ -93,10 +92,11 @@ export class SafeWriter {
     const locked = opened.value;
     try {
       const before = await locked.stat();
-      if ((await write({ file: locked, size: before.size })) !== false) {
+      const { changed, value } = await write({ file: locked, size: before.size });
+      if (changed) {
         await moveModifiedTimeForward(locked, before);
       }
-      return { kind: 'written' };
+      return { kind: 'written', value };
     } finally {
       await locked.close();
     }

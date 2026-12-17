@@ -173,6 +173,8 @@ export {
   type SetAsideReason,
 } from '#protocol/notes';
 export {
+  ByteSliceSchema,
+  FileBytesRequestSchema,
   MakePrimaryRequestSchema,
   MAX_OPERATION_PAGE_TEXT,
   MAX_OPERATIONS_PER_PAGE,
@@ -181,6 +183,8 @@ export {
   OperationPageRequestSchema,
   OperationPageResponseSchema,
   PrimaryRecordsResponseSchema,
+  type ByteSlice,
+  type FileBytesRequest,
   type MakePrimaryRequest,
   type OperationPageRequest,
   type OperationPageResponse,

@@ -27,7 +27,12 @@ export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';
 export { ShareOfflineError } from '#disk/share/share-offline-error';
 export { type PathChanges, watchFolder } from '#disk/watcher';
-export { type CarryThumbnail, rateEntry } from '#edits/rating';
+export {
+  type CarryThumbnail,
+  type RatedEntry,
+  rateEntry,
+  rateEntryWithRanges,
+} from '#edits/rating';
 export { renameEntry, requireName } from '#edits/rename';
 export type { IndexRun } from '#indexer/index-run';
 export type { Indexer } from '#indexer/indexer';
