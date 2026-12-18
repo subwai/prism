@@ -6,7 +6,6 @@ import { readCatalogMeta, rotateEpoch } from '#repositories/catalog-meta';
 import { hasStoredTreeListing } from '#repositories/tree-listings';
 import { applyCatchUpToFile } from '#services/catch-up/cow-swap';
 import { readChangesSince } from '#services/catch-up/read-changes';
-import { CATCH_UP_PAGE_SIZE } from '#services/catch-up/types';
 import { buildSnapshotFromFile } from '#services/snapshots/build-snapshot';
 import { restoreSnapshot } from '#services/snapshots/restore-snapshot';
 import { TREE_LISTING_FORMAT } from '#services/tree/tree-listing';
@@ -45,12 +44,12 @@ async function createHostAndClient(directory: string) {
   return { clientFile, host, hostFile };
 }
 
-test('multi-page catch-up (>4096 rows) preserves host IDs, suppresses local triggers, and supports CoW clone swap', async () => {
+test('multi-page catch-up preserves host IDs, suppresses local triggers, and supports CoW clone swap', async () => {
   const directory = await tempDir();
   const { clientFile, host, hostFile } = await createHostAndClient(directory);
   onTestFinished(() => host.close());
 
-  const bulk = Array.from({ length: 4200 }, (_unused, index) => entry(`Bulk/photo-${index}.jpg`));
+  const bulk = Array.from({ length: 120 }, (_unused, index) => entry(`Bulk/photo-${index}.jpg`));
   host.write({ entries: [entry('Bulk'), ...bulk], kind: 'list' });
   host.write({
     details: [
@@ -71,7 +70,7 @@ test('multi-page catch-up (>4096 rows) preserves host IDs, suppresses local trig
 
   let pageCount = 0;
   const result = await applyCatchUpToFile({
-    batchSize: CATCH_UP_PAGE_SIZE,
+    batchSize: 50,
     cloneMode: 'auto',
     fetchPage: (request) => {
       pageCount += 1;

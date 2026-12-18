@@ -12,7 +12,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 function watch(root: string, signal: AbortSignal) {
   const reports: PathChanges[] = [];
   const share = new Share(createShareCheck(root));
-  share.watch(signal).catch(() => null);
+  share.watch(signal, 50).catch(() => null);
   watchFolder({ report: (changes) => reports.push(changes), root, share, signal });
   return reports;
 }

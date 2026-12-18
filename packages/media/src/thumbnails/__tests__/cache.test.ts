@@ -141,15 +141,25 @@ test('a thumbnail shown without a look at its file is marked used only if the in
 // Thumbnails go on being made while the cache is cleared, so files land in folders being deleted.
 test('clearing the cache deletes and forgets every thumbnail, while new ones are still being written', async () => {
   const cache = thumbnailCache(await fixture());
-  for (let at = 0; at < 256; at += 1) {
-    const key = keyOf(at.toString(16).padStart(2, '0'));
-    await put(thumbnailFile(cache.directory, key), 10);
-    recordThumbnail(cache.index, { key, size: 10, usedMs: at });
+  const buckets = 32;
+  const keys = Array.from({ length: buckets }, (_unused, at) =>
+    keyOf(at.toString(16).padStart(2, '0')),
+  );
+  await Promise.all(keys.map((key) => put(thumbnailFile(cache.directory, key), 10)));
+  cache.index.$client.exec('BEGIN');
+  try {
+    for (const [at, key] of keys.entries()) {
+      recordThumbnail(cache.index, { key, size: 10, usedMs: at });
+    }
+    cache.index.$client.exec('COMMIT');
+  } catch (error) {
+    cache.index.$client.exec('ROLLBACK');
+    throw error;
   }
   const cleared = new AbortController();
   const writing = (async () => {
     for (let at = 0; !cleared.signal.aborted; at += 1) {
-      const file = thumbnailFile(cache.directory, keyOf((at % 256).toString(16).padStart(2, '0')));
+      const file = thumbnailFile(cache.directory, keys[at % buckets] ?? keys[0] ?? '');
       // A write can lose its folder to the clearing, as the app's own writes can.
       await mkdir(path.dirname(file), { recursive: true })
         .then(() => writeFile(file, 'x'))

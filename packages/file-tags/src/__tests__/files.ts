@@ -1,8 +1,11 @@
-import { spawnSync } from 'node:child_process';
+import { execFile as execFileCallback, spawnSync } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { expect, onTestFinished, test } from 'vitest';
+
+const execFile = promisify(execFileCallback);
 
 /** Frames that stand in for a video's: what no write may change. */
 export const FRAMES = Buffer.from(Array.from({ length: 4096 }, (_unused, index) => index % 251));
@@ -68,18 +71,12 @@ export function playbackTest(name: string, body: () => Promise<void>): void {
   );
 }
 
-/** Whether ffmpeg decodes every frame of `file` without an error, as a player would play it. */
-export function decodesCleanly(file: string): boolean {
-  const run = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', file, '-f', 'null', '-']);
-  return run.status === 0 && run.stderr.toString().trim() === '';
-}
-
 /**
- * A checksum of each frame of every stream of `file`, as ffmpeg reads them without decoding,
- * which a write that changes only tags must leave as they were.
+ * Checks in one ffmpeg run that every frame of `file` decodes without error and returns the
+ * copied-packet checksums of every stream, which a tag-only write must keep identical.
  */
-export function frameChecksums(file: string): string[] {
-  const run = spawnSync('ffmpeg', [
+export async function verifyPlayback(file: string): Promise<string[]> {
+  const { stderr, stdout } = await execFile('ffmpeg', [
     '-v',
     'error',
     '-nostdin',
@@ -92,22 +89,25 @@ export function frameChecksums(file: string): string[] {
     '-f',
     'framemd5',
     '-',
+    '-f',
+    'null',
+    '-',
   ]);
+  if (stderr.trim() !== '') {
+    throw new Error(`ffmpeg reported decode errors for ${file}: ${stderr}`);
+  }
   // Lines starting with `#` describe the streams, and name the file.
-  const checksums = run.stdout
-    .toString()
-    .split('\n')
-    .filter((line) => line !== '' && !line.startsWith('#'));
+  const checksums = stdout.split('\n').filter((line) => line !== '' && !line.startsWith('#'));
   // Otherwise two failed reads would compare as equal.
-  if (run.status !== 0 || checksums.length === 0) {
-    throw new Error(`ffmpeg couldn’t read the frames of ${file}: ${run.stderr.toString()}`);
+  if (checksums.length === 0) {
+    throw new Error(`ffmpeg read no frames from ${file}.`);
   }
   return checksums;
 }
 
 /** The file's global tags as ffprobe reads them, which is how players see them. */
-export function ffprobeTags(file: string): Record<string, string> {
-  const run = spawnSync('ffprobe', [
+export async function ffprobeTags(file: string): Promise<Record<string, string>> {
+  const { stdout } = await execFile('ffprobe', [
     '-v',
     'error',
     '-show_entries',
@@ -116,10 +116,7 @@ export function ffprobeTags(file: string): Record<string, string> {
     'json',
     file,
   ]);
-  return (
-    (JSON.parse(run.stdout.toString()) as { format?: { tags?: Record<string, string> } }).format
-      ?.tags ?? {}
-  );
+  return (JSON.parse(stdout) as { format?: { tags?: Record<string, string> } }).format?.tags ?? {};
 }
 
 /** The bytes of `file`. */

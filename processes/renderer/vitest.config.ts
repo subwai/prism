@@ -7,4 +7,5 @@ import react from '@vitejs/plugin-react';
 // app's are, so tests cover what React Compiler makes of them.
 export default defineTestConfig({
   component: { plugins: [tailwindcss(), react({ compiler: true })] },
+  isolated: ['src/data/__tests__/media-cache.test.ts'],
 });

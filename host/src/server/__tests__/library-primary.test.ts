@@ -23,7 +23,7 @@ import {
   SendNotesResponseSchema,
   type SignedPrimaryRecord,
 } from '@prism/sync';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -89,7 +89,7 @@ describe('making a host the library’s primary', () => {
       const dataDir = makeTrackedTempDir(tempDirs, 'prism-primary-data-');
       const libraryRoot = makeTrackedTempDir(tempDirs, 'prism-primary-photos-');
       await mkdir(path.join(libraryRoot, 'Trips'));
-      await copyFile(MEDIA.photo, path.join(libraryRoot, 'Trips/beach.jpg'));
+      await writeFile(path.join(libraryRoot, 'Trips/beach.jpg'), MEDIA.photo);
       const host = await startPrismHost({ ...HOST_OPTIONS, dataDir });
       const { client: owner, ownerIdentity } = await pairAndConfigureLibrary(
         host,

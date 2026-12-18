@@ -7,34 +7,43 @@ import { emptyFilter, type ViewSpec } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+
+let folder = '';
+let library: PhotoLibrary | null = null;
+let backend: WorkerBackend;
 
 /**
- * The worker's backend for a library with one photo, beside a folder outside it with a photo of
- * its own, which no call from the window may reach.
+ * One worker backend shared across every read-only validation test: a library with one photo,
+ * beside a folder outside it with a photo of its own, which no call from the window may reach.
  */
-async function openBackend() {
-  const folder = await mkdtemp(path.join(tmpdir(), 'window-calls-'));
-  onTestFinished(() => rm(folder, { force: true, recursive: true }));
+beforeAll(async () => {
+  folder = await mkdtemp(path.join(tmpdir(), 'window-calls-'));
   const root = path.join(folder, 'library');
   await mkdir(root);
   await writeFile(path.join(root, 'photo.jpg'), '');
   await mkdir(path.join(folder, 'outside'));
   await writeFile(path.join(folder, 'outside', 'secret.jpg'), '');
   // The library opens at its canonical path, as the main process opens it.
-  const library = PhotoLibrary.open(await realpath(root));
-  onTestFinished(() => library.close());
-  return new WorkerBackend({
+  library = PhotoLibrary.open(await realpath(root));
+  backend = new WorkerBackend({
     cache: thumbnailCache(path.join(folder, 'thumbnails')),
     library,
     views: new LibraryViews(library),
   });
-}
+});
+
+afterAll(async () => {
+  await library?.close();
+  if (folder) {
+    await rm(folder, { force: true, recursive: true });
+  }
+});
 
 let nextId = 0;
 
 /** What the worker answers the window's call of `method` with `args`. */
-function callFromWindow(backend: WorkerBackend, method: string, args: unknown[]) {
+function callFromWindow(method: string, args: unknown[]) {
   nextId += 1;
   return answerWindowCall(backend, { args, id: nextId, method });
 }
@@ -51,7 +60,6 @@ const VIEW: ViewSpec = {
 };
 
 test('a message that is not a call gets no answer', async () => {
-  const backend = await openBackend();
   for (const message of [
     null,
     undefined,
@@ -71,7 +79,6 @@ test('a message that is not a call gets no answer', async () => {
 });
 
 test('the window may not call methods meant for the main process, or that are not methods', async () => {
-  const backend = await openBackend();
   for (const method of [
     'resolve',
     'original',
@@ -87,7 +94,7 @@ test('the window may not call methods meant for the main process, or that are no
     'hasOwnProperty',
     'missing',
   ]) {
-    await expect(callFromWindow(backend, method, ['photo.jpg'])).resolves.toEqual({
+    await expect(callFromWindow(method, ['photo.jpg'])).resolves.toEqual({
       error: `${method} cannot be called here.`,
       id: nextId,
       kind: 'error',
@@ -135,12 +142,11 @@ describe('a call with arguments of the wrong type or shape fails, and the worker
     ['deleteTrashBatch', [['batch']]],
   ];
   test.for(malformed)('%s %j', async ([method, args]) => {
-    const backend = await openBackend();
-    await expect(callFromWindow(backend, method, args)).resolves.toMatchObject({
+    await expect(callFromWindow(method, args)).resolves.toMatchObject({
       id: nextId,
       kind: 'error',
     });
-    await expect(callFromWindow(backend, 'getEntry', ['photo.jpg'])).resolves.toMatchObject({
+    await expect(callFromWindow('getEntry', ['photo.jpg'])).resolves.toMatchObject({
       kind: 'value',
     });
   });
@@ -165,8 +171,7 @@ describe('a call that names a place outside the library fails before it reaches 
     ['deleteTrashBatch', ['../outside']],
   ];
   test.for(outside)('%s %j', async ([method, args]) => {
-    const backend = await openBackend();
-    await expect(callFromWindow(backend, method, args)).resolves.toMatchObject({
+    await expect(callFromWindow(method, args)).resolves.toMatchObject({
       id: nextId,
       kind: 'error',
     });

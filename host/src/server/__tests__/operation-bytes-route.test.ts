@@ -14,7 +14,7 @@ import {
   readOperation,
   SendNotesResponseSchema,
 } from '@prism/sync';
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -90,7 +90,7 @@ describe('mirror byte-serving route and exact patches', () => {
       const dataDir = makeTrackedTempDir(tempDirs, 'prism-op-bytes-data-');
       const libraryRoot = makeTrackedTempDir(tempDirs, 'prism-op-bytes-photos-');
       await mkdir(path.join(libraryRoot, 'Trips'));
-      await copyFile(MEDIA.photo, path.join(libraryRoot, 'Trips/beach.jpg'));
+      await writeFile(path.join(libraryRoot, 'Trips/beach.jpg'), MEDIA.photo);
       await copyFile(MEDIA.clip, path.join(libraryRoot, 'Trips/clip.mp4'));
 
       const host = await startPrismHost({ ...HOST_OPTIONS, dataDir });
@@ -117,26 +117,10 @@ describe('mirror byte-serving route and exact patches', () => {
           identity: ownerIdentity,
           nextSequence: 1,
         };
-        // First JPEG rating adds XMP (whole rewrite); second rating writes in place with exact patch.
-        await client.requestJson({
-          body: {
-            notes: [
-              makeNote(owner, {
-                file: await identityOf(libraryRoot, 'Trips/beach.jpg'),
-                kind: 'rate-file',
-                rating: 3,
-              }),
-            ],
-          },
-          method: 'POST',
-          path: NOTE_API_PATHS.notes,
-          schema: SendNotesResponseSchema,
-        });
-        await host.library?.primary?.notes.applier.whenIdle();
-
-        const jpegBeforeSecondRate = await readFile(path.join(libraryRoot, 'Trips/beach.jpg'));
+        const jpegBeforeRate = await readFile(path.join(libraryRoot, 'Trips/beach.jpg'));
         const videoBeforeKeyword = await readFile(path.join(libraryRoot, 'Trips/clip.mp4'));
 
+        // `MEDIA.photo` carries XMP padding, so rating it writes in place with an exact patch.
         await client.requestJson({
           body: {
             notes: [
@@ -159,7 +143,7 @@ describe('mirror byte-serving route and exact patches', () => {
         });
         await host.library?.primary?.notes.applier.whenIdle();
 
-        const rawEntries = await waitForOperations(client, 3);
+        const rawEntries = await waitForOperations(client, 2);
         const entries = rawEntries.map((text) => {
           const parsed = readOperation(text);
           if (parsed.kind !== 'valid') {
@@ -168,7 +152,7 @@ describe('mirror byte-serving route and exact patches', () => {
           return parsed.entry;
         });
 
-        const [, jpegInPlace, videoKeyword] = entries;
+        const [jpegInPlace, videoKeyword] = entries;
         expect(jpegInPlace?.change.kind).toBe('change-file');
         expect(videoKeyword?.change.kind).toBe('change-file');
         if (
@@ -201,11 +185,7 @@ describe('mirror byte-serving route and exact patches', () => {
         });
         expect(jpegStream.status).toBe(200);
         const jpegPatchBody = await readAll(jpegStream.body);
-        const reconstructedJpeg = applyPatchToBuffer(
-          jpegBeforeSecondRate,
-          jpegPatch,
-          jpegPatchBody,
-        );
+        const reconstructedJpeg = applyPatchToBuffer(jpegBeforeRate, jpegPatch, jpegPatchBody);
         expect(hashOf(reconstructedJpeg)).toBe(jpegInPlace.change.after.contentHash);
         const actualJpeg = await readFile(path.join(libraryRoot, 'Trips/beach.jpg'));
         expect(reconstructedJpeg.equals(actualJpeg)).toBe(true);

@@ -16,12 +16,24 @@ import type { DatabaseSync } from 'node:sqlite';
  */
 export const INDEX_FILE_NAME = 'photo-index.db';
 
+/** Options for opening or preparing a photo index for writing. */
+export interface OpenIndexOptions {
+  /** Called before applying migrations to an index that already has tables. */
+  onUpgrading?: () => void;
+  /** How long the connection waits for another writer's lock; defaults to 5 s. */
+  busyTimeoutMs?: number;
+}
+
 /** Opens the index at `file`, bringing its tables up to date; see `migrateIndex`. */
-export function openIndexToWrite(file: string, upgrading?: () => void): DatabaseSync {
-  return openDatabase(file, {
-    kind: 'write',
-    migrate: (database) => migrateIndex(database, upgrading),
-  });
+export function openIndexToWrite(file: string, options: OpenIndexOptions = {}): DatabaseSync {
+  return openDatabase(
+    file,
+    {
+      kind: 'write',
+      migrate: (database) => migrateIndex(database, options.onUpgrading),
+    },
+    options.busyTimeoutMs,
+  );
 }
 
 /**
@@ -41,8 +53,8 @@ export function openIndexForSnapshot(file: string): DatabaseSync {
 }
 
 /** Opens `file` once, applying its migrations, and closes it; throws if it can't be opened. */
-function checkOpens(file: string, upgrading?: () => void) {
-  openIndexToWrite(file, upgrading).close();
+function checkOpens(file: string, options?: OpenIndexOptions) {
+  openIndexToWrite(file, options).close();
   return file;
 }
 
@@ -77,10 +89,10 @@ function fallBackToMemory(error: unknown) {
  * damaged file is ever removed: a busy one, a newer build's or one that cannot be written is
  * kept for the next launch. `upgrading` is called first when its tables have migrations to apply.
  */
-export function prepareIndex(file: string, upgrading?: () => void): string {
+export function prepareIndex(file: string, options?: OpenIndexOptions): string {
   try {
     mkdirSync(path.dirname(file), { recursive: true });
-    return checkOpens(file, upgrading);
+    return checkOpens(file, options);
   } catch (error) {
     if (!isDamaged(error)) {
       return fallBackToMemory(error);
@@ -118,7 +130,7 @@ export type PreparedHostCatalog =
 export function prepareHostCatalog(file: string, upgrading?: () => void): PreparedHostCatalog {
   mkdirSync(path.dirname(file), { recursive: true });
   try {
-    checkOpens(file, upgrading);
+    checkOpens(file, { onUpgrading: upgrading });
     return { files: { file, kind: 'standalone' }, kind: 'ready' };
   } catch (error) {
     if (error instanceof NewerIndexError) {
@@ -212,7 +224,7 @@ export function prepareIndexForSwap(
   options: { migrateOlder?: boolean; onUpgrading?: () => void } = {},
 ): void {
   const database = options.migrateOlder
-    ? openIndexToWrite(file, options.onUpgrading)
+    ? openIndexToWrite(file, { onUpgrading: options.onUpgrading })
     : openIndexForSnapshot(file);
   try {
     switchToDeleteJournal(database);

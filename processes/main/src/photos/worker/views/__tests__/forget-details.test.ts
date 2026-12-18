@@ -10,14 +10,16 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, test, vi } from 'vitest';
 
-test('forgetting every photo’s details reads them again, and the views show what they read', async () => {
-  const root = await fixture();
+test.concurrent('forgetting every photo’s details reads them again, and the views show what they read', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
   const file = path.join(root, 'a.jpg');
   await jpeg(file, 'EOS R5');
   // A whole second, which setting the time again after the edit keeps exactly.
   const modified = new Date('2024-01-01T00:00:00Z');
   await utimes(file, modified, modified);
-  const { library, open, stateOf, views } = await openLibrary(root);
+  const { library, open, stateOf, views } = await openLibrary(root, undefined, onTestFinished);
   const viewId = await open();
   await vi.waitFor(
     () => expect(stateOf(viewId)).toMatchObject({ count: 1, loading: false, unread: 0 }),
@@ -39,15 +41,17 @@ test('forgetting every photo’s details reads them again, and the views show wh
   }, SETTLED);
 });
 
-test('a forget the app quit during is carried on as the library opens again', async () => {
-  const root = await fixture();
+test.concurrent('a forget the app quit during is carried on as the library opens again', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
   const file = path.join(root, 'a.jpg');
   await jpeg(file, 'EOS R5');
   // A whole second, which setting the time again after the edit keeps exactly.
   const modified = new Date('2024-01-01T00:00:00Z');
   await utimes(file, modified, modified);
-  const index = prepareIndex(path.join(await fixture(), 'index.db'));
-  const before = await openLibrary(root, index);
+  const index = prepareIndex(path.join(await fixture(onTestFinished), 'index.db'));
+  const before = await openLibrary(root, index, onTestFinished);
   const first = await before.open();
   await vi.waitFor(
     () => expect(before.stateOf(first)).toMatchObject({ count: 1, loading: false, unread: 0 }),
@@ -61,7 +65,7 @@ test('a forget the app quit during is carried on as the library opens again', as
   catalog.exec('INSERT INTO forget_progress (id, done_through) VALUES (1, 0)');
   catalog.close();
 
-  const { open, stateOf, views } = await openLibrary(root, index);
+  const { open, stateOf, views } = await openLibrary(root, index, onTestFinished);
   const viewId = await open();
 
   await vi.waitFor(async () => {

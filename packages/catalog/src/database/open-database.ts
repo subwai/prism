@@ -28,9 +28,13 @@ const READER_SETTINGS = {
 };
 
 /** Opens the database at `file` for `mode`, closing it again if setting it up fails. */
-export function openDatabase(file: string, mode: OpenMode): DatabaseSync {
+export function openDatabase(
+  file: string,
+  mode: OpenMode,
+  busyTimeoutMs = BUSY_TIMEOUT_MS,
+): DatabaseSync {
   return openSqlite(file, {
-    busyTimeoutMs: BUSY_TIMEOUT_MS,
+    busyTimeoutMs,
     setUp: (database) => setUp(database, mode),
   });
 }
