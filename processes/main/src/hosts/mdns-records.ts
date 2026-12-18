@@ -92,6 +92,7 @@ function applyAddressRecord(
   cache: MdnsRecordCache,
   record: Extract<DnsRecord, { kind: 'a' | 'aaaa' }>,
   nowMs: number,
+  remoteAddress: string | null,
 ): boolean {
   const hostKey = normalizeDnsName(record.name);
   if (record.ttl === 0) {
@@ -104,7 +105,15 @@ function applyAddressRecord(
     current !== undefined &&
     current.expiresAtMs > nowMs &&
     !current.address.includes(':');
-  if (keepExistingIpv4) {
+  // When a multi-homed host advertises several addresses (such as a virtual WSL/Docker adapter
+  // alongside its LAN IP), keep the address that actually sent the mDNS packet on this LAN.
+  const keepSenderAddress =
+    remoteAddress !== null &&
+    record.address !== remoteAddress &&
+    current !== undefined &&
+    current.expiresAtMs > nowMs &&
+    current.address === remoteAddress;
+  if (keepExistingIpv4 || keepSenderAddress) {
     return false;
   }
   cache.addressesByHost.set(hostKey, {
@@ -171,7 +180,7 @@ export function applyDnsRecords(
   let changed = false;
   for (const record of records) {
     if (record.kind === 'a' || record.kind === 'aaaa') {
-      changed = applyAddressRecord(cache, record, nowMs) || changed;
+      changed = applyAddressRecord(cache, record, nowMs, remoteAddress) || changed;
     }
   }
   for (const record of records) {

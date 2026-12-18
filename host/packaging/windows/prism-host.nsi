@@ -89,9 +89,10 @@ Section "Prism Host"
   CreateDirectory "${DATA_ROOT}\logs"
   nsExec::ExecToLog 'icacls "${DATA_ROOT}" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M'
 
-  ; Devices on the network reach the host on its port, 8443, which pairing protects.
+  ; Devices on the network reach the host on TCP 8443 and discover it via mDNS on UDP 5353.
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${FIREWALL_RULE}"'
   nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${FIREWALL_RULE}" dir=in action=allow protocol=TCP localport=8443 program="$INSTDIR\runtime\node.exe"'
+  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="${FIREWALL_RULE}" dir=in action=allow protocol=UDP localport=5353 program="$INSTDIR\runtime\node.exe"'
 
   nsExec::ExecToLog '"${SERVICE}" install'
   nsExec::ExecToLog '"${SERVICE}" start'
