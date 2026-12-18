@@ -1,0 +1,1 @@
+CREATE INDEX `pending_operations_ready_at` ON `pending_operations` (`ready_at_ms`);

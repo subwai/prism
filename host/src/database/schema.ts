@@ -1,6 +1,7 @@
 import type { DeviceRole, HostRole } from '@prism/sync';
 import {
   blob,
+  index,
   integer,
   primaryKey,
   real,
@@ -225,14 +226,18 @@ export const operationLogHead = sqliteTable('operation_log_head', {
  * written here in the transaction that records its result, so none is lost to a crash, and the
  * logger turns each into an entry once it has hashed the files.
  */
-export const pendingOperations = sqliteTable('pending_operations', {
-  /** The order the changes were made in, which the log keeps. */
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  /** The change, as `operations/pending-change.ts` writes it. */
-  changeJson: text('change_json').notNull(),
-  /** When the change may be logged: at once for Prism's own, after a quiet time for others. */
-  readyAtMs: integer('ready_at_ms').notNull(),
-});
+export const pendingOperations = sqliteTable(
+  'pending_operations',
+  {
+    /** The order the changes were made in, which the log keeps. */
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    /** The change, as `operations/pending-change.ts` writes it. */
+    changeJson: text('change_json').notNull(),
+    /** When the change may be logged: at once for Prism's own, after a quiet time for others. */
+    readyAtMs: integer('ready_at_ms').notNull(),
+  },
+  (table) => [index('pending_operations_ready_at').on(table.readyAtMs)],
+);
 
 /**
  * How far each mirror has pulled the operation log. Asking for the entries after a sequence says

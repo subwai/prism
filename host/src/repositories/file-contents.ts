@@ -44,6 +44,11 @@ export function moveFileContents(db: HostDatabase, move: { from: string; to: str
     .run();
 }
 
+/** Drops what is kept of `path`, and of every file inside it if `path` was a folder. */
+export function deleteFileContents(db: HostDatabase, path: string): void {
+  db.delete(fileContents).where(isAtOrInside(fileContents.path, path)).run();
+}
+
 /** Drops every cached file hash and block table, as when the host switches to another library. */
 export function deleteAllFileContents(db: HostDatabase): void {
   db.delete(fileContents).run();

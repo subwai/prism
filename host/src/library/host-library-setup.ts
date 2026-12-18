@@ -53,6 +53,7 @@ export interface HostLibraryRuntimeOptions {
   libraryId: string;
   libraryRootPath: string;
   nowMs?: () => number;
+  outsideQuietTimeMs?: number;
   snapshotIntervalMs?: number;
 }
 
@@ -178,6 +179,7 @@ export async function openHostLibraryResources(
             mediaPass,
             nowMs,
             onLibraryWritten: hooks.onLibraryWritten,
+            outsideQuietTimeMs: options.outsideQuietTimeMs,
             packedStore,
           })
         : null;

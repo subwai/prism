@@ -67,7 +67,13 @@ async function writeLibraryFiles(root: string, files: Record<string, FileContent
 /** A primary host's library at a temp root holding `files`, opened and read into its catalog. */
 export async function openPrimaryLibrary(
   files: Record<string, FileContent>,
-  options: { dataDir?: string; root?: string; hostDb?: HostDatabase; nowMs?: () => number } = {},
+  options: {
+    dataDir?: string;
+    hostDb?: HostDatabase;
+    nowMs?: () => number;
+    outsideQuietTimeMs?: number;
+    root?: string;
+  } = {},
 ) {
   const root = options.root ?? (await makeTempFolder('prism-notes-library-'));
   await writeLibraryFiles(root, files);
@@ -86,6 +92,7 @@ export async function openPrimaryLibrary(
     libraryId: 'test-library',
     libraryRootPath: root,
     nowMs: options.nowMs,
+    outsideQuietTimeMs: options.outsideQuietTimeMs,
     snapshotIntervalMs: 0,
   });
   let isClosed = false;

@@ -27,6 +27,8 @@ export interface ChangedByteRange {
 export type PendingChange =
   /** A file filed into the library, as the filing left it. */
   | { file: SeenFile; kind: 'file-added'; path: string }
+  /** A new empty folder created in the library. */
+  | { kind: 'folder-added'; path: string }
   /**
    * A file's bytes written where it is, such as a rating. `changedRanges` holds the exact ranges
    * Prism wrote (for building a patch without reading the whole file), or is omitted when unknown.
@@ -40,6 +42,8 @@ export type PendingChange =
     }
   /** A file or folder renamed or moved. */
   | { fromPath: string; kind: 'moved'; target: PendingTarget; toPath: string }
+  /** A file or folder deleted for good (for example outside Prism). */
+  | { kind: 'deleted'; path: string; target: PendingTarget }
   /** A file or folder moved into Prism's Trash, at `trashPath`. */
   | { fromPath: string; kind: 'trashed'; target: PendingTarget; trashPath: string };
 
