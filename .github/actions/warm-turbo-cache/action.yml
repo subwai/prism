@@ -8,11 +8,13 @@ runs:
   using: composite
   steps:
     - id: build
+      name: Run Turbo builds and prune cache
       shell: bash
       env:
         TURBO_ARGS: ${{ inputs.args }}
       run: node "$GITHUB_ACTION_PATH/index.ts"
-    - if: steps.build.outputs.changed == 'true'
+    - name: Save Turbo build cache
+      if: steps.build.outputs.changed == 'true'
       uses: actions/cache/save@v6
       with:
         path: .turbo/cache

@@ -1,0 +1,10 @@
+name: Install NSIS
+description: Install pinned NSIS 3.11.0 on Windows and add it to PATH.
+runs:
+  using: composite
+  steps:
+    - name: Install NSIS
+      shell: bash
+      run: |
+        choco install nsis --version 3.11.0 --yes --no-progress
+        echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"

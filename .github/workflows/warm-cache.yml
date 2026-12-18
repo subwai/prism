@@ -18,27 +18,34 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-workspace
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
+          save-pnpm-cache: 'true'
           rust: 'true'
           save-rust-cache: 'true'
           turbo-cache: 'true'
-      - uses: ./.github/actions/warm-turbo-cache
+      - name: Warm Turbo build cache
+        uses: ./.github/actions/warm-turbo-cache
         with:
           args: build typegen
 
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-workspace
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
           save-pnpm-cache: 'true'
           rust: 'true'
           save-rust-cache: 'true'
           turbo-cache: 'true'
-      - uses: ./.github/actions/warm-turbo-cache
+      - name: Warm Turbo build cache
+        uses: ./.github/actions/warm-turbo-cache
         with:
           args: build -F @prism/host -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash
   # Keeps the x64 Docker BuildKit layer cache warm on main so PR `host-docker` checks reuse
@@ -46,9 +53,12 @@ jobs:
   host-docker:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4.4.1
-      - uses: docker/build-push-action@v7.4.0
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+      - name: Warm Docker layer cache
+        uses: docker/build-push-action@v7.4.0
         with:
           context: .
           file: host/packaging/docker/Dockerfile

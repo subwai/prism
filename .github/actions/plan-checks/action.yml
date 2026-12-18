@@ -16,21 +16,29 @@ outputs:
   unit-ffmpeg:
     description: Whether Linux unit tests need ffmpeg.
     value: ${{ steps.plan.outputs.unit-ffmpeg }}
+  linux-rust:
+    description: Whether Linux native Rust addons changed and need Cargo's cache.
+    value: ${{ steps.plan.outputs.linux-rust }}
   windows-ffmpeg:
     description: Whether Windows tests need ffmpeg.
     value: ${{ steps.plan.outputs.windows-ffmpeg }}
   windows-installer:
     description: Whether the Windows NSIS installer check is affected.
     value: ${{ steps.plan.outputs.windows-installer }}
+  windows-rust:
+    description: Whether Windows native Rust addons changed and need Cargo's cache.
+    value: ${{ steps.plan.outputs.windows-rust }}
 runs:
   using: composite
   steps:
-    - if: github.event_name == 'pull_request'
+    - name: Cache standalone turbo binary
+      if: github.event_name == 'pull_request'
       uses: actions/cache@v6
       with:
         path: ~/.cache/turbo-bin
         key: turbo-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
         restore-keys: turbo-bin-${{ runner.os }}-${{ runner.arch }}-
     - id: plan
+      name: Query affected tasks
       shell: bash
       run: node "$GITHUB_ACTION_PATH/index.ts"

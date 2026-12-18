@@ -1,0 +1,48 @@
+name: Windows pnpm store
+description: Restore or save only the Windows pnpm store's files and index, outside pnpm/setup's `dest`.
+inputs:
+  mode:
+    description: '`restore` sets `pnpm_config_store_dir` and restores the store; `save` prunes and saves it.'
+    required: true
+  cache-hit:
+    description: Pass `restore`'s `cache-hit` output into `save` to skip re-saving an exact hit.
+    default: 'false'
+outputs:
+  cache-hit:
+    description: Whether an exact lockfile store was restored.
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    # Kept on `runner.temp` (D:) so hard-linking stays on the checkout's drive, and outside
+    # pnpm/setup's `dest` (which it clears first). Excludes global virtual store links, which
+    # Windows denies pnpm access to after restore.
+    - name: Configure Windows pnpm store path
+      if: inputs.mode == 'restore'
+      shell: bash
+      run: echo "pnpm_config_store_dir=${{ runner.temp }}/pnpm-store" >> "$GITHUB_ENV"
+
+    - id: restore
+      name: Restore Windows pnpm store
+      if: inputs.mode == 'restore'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ${{ runner.temp }}/pnpm-store/*/files
+          ${{ runner.temp }}/pnpm-store/*/index.db*
+        key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Prune Windows pnpm store
+      if: inputs.mode == 'save' && inputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm store prune
+
+    - name: Save Windows pnpm store
+      if: inputs.mode == 'save' && inputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ${{ runner.temp }}/pnpm-store/*/files
+          ${{ runner.temp }}/pnpm-store/*/index.db*
+        key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
