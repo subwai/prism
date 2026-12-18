@@ -22,12 +22,44 @@ export function windowsFileVersion(version: string): string {
   return `${numbers}.0`;
 }
 
+/** Options passed to `makensis` when compiling `prism-host.nsi`. */
+export interface MakensisOptions {
+  /** Skip LZMA compression; used by CI checks that only verify the installer compiles. */
+  fast: boolean;
+  /** Output path for the compiled installer `.exe`. */
+  installer: string;
+  /** Path to the repository's `LICENSE` file. */
+  license: string;
+  /** Folder holding the staged host, runtime and service files. */
+  payload: string;
+  /** Path to `prism-host.nsi`. */
+  script: string;
+  /** Prism release version written into the installer metadata. */
+  version: string;
+}
+
+/** Builds the argument list passed to `makensis`. */
+export function makensisArgs(options: MakensisOptions): string[] {
+  return [
+    '/V2',
+    // Warnings fail the build: makensis keeps an unknown `$NAME` as plain text with only a warning.
+    '/WX',
+    ...(options.fast ? ['/DFAST_COMPRESS'] : []),
+    `/DVERSION=${options.version}`,
+    `/DFILE_VERSION=${windowsFileVersion(options.version)}`,
+    `/DPAYLOAD=${options.payload}`,
+    `/DLICENSE=${options.license}`,
+    `/DOUTFILE=${options.installer}`,
+    options.script,
+  ];
+}
+
 /**
  * Builds the Prism Host installer for 64-bit Windows into `out/release`, and returns its path.
  * Runs on Windows, since the host's packages are staged for the system they're staged on, and
  * needs NSIS's `makensis` on the path.
  */
-async function buildWindowsInstaller(): Promise<string> {
+async function buildWindowsInstaller({ fast }: { fast: boolean }): Promise<string> {
   const payload = path.join(WORK_FOLDER, 'payload');
   rmSync(WORK_FOLDER, { force: true, recursive: true });
   stageHost(path.join(payload, 'app'));
@@ -53,21 +85,21 @@ async function buildWindowsInstaller(): Promise<string> {
   const version = readPrismVersion();
   const installer = path.join(REPO_ROOT, 'out', 'release', `prism-host-${version}-win-x64.exe`);
   mkdirSync(path.dirname(installer), { recursive: true });
-  runCommand('makensis', [
-    '/V2',
-    // Warnings fail the build: makensis keeps an unknown `$NAME` as plain text with only a warning.
-    '/WX',
-    `/DVERSION=${version}`,
-    `/DFILE_VERSION=${windowsFileVersion(version)}`,
-    `/DPAYLOAD=${payload}`,
-    `/DLICENSE=${path.join(REPO_ROOT, 'LICENSE')}`,
-    `/DOUTFILE=${installer}`,
-    path.join(import.meta.dirname, 'prism-host.nsi'),
-  ]);
+  runCommand(
+    'makensis',
+    makensisArgs({
+      fast,
+      installer,
+      license: path.join(REPO_ROOT, 'LICENSE'),
+      payload,
+      script: path.join(import.meta.dirname, 'prism-host.nsi'),
+      version,
+    }),
+  );
   return installer;
 }
 
 if (import.meta.main) {
-  const installer = await buildWindowsInstaller();
+  const installer = await buildWindowsInstaller({ fast: process.argv.includes('--fast') });
   process.stdout.write(`Built ${installer}.\n`);
 }

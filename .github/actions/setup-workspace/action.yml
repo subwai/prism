@@ -1,0 +1,70 @@
+name: Setup workspace
+description: Install pnpm, Node.js and the workspace's packages, with optional Rust and Turbo caches.
+inputs:
+  save-pnpm-cache:
+    description: Save the pnpm store at the end of the job.
+    default: 'false'
+  rust:
+    description: Restore Cargo's dependencies for the native addons this system builds.
+    default: 'false'
+  save-rust-cache:
+    description: Save Cargo's dependencies at the end of the job, when `rust` is on.
+    default: 'false'
+  turbo-cache:
+    description: Restore the Turbo task outputs that the Warm Cache workflow saves on main.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    # On Windows, pnpm/setup's own cache would restore the global virtual store's links, which
+    # Windows then denies pnpm. So only the store's content is cached, in a folder outside
+    # pnpm/setup's `dest` (which it empties first). Both live on `runner.temp` (D:) so hard-linking
+    # stays on the checkout's drive.
+    - if: runner.os == 'Windows'
+      shell: bash
+      run: echo "pnpm_config_store_dir=${{ runner.temp }}/pnpm-store" >> "$GITHUB_ENV"
+    - id: windows-store
+      if: runner.os == 'Windows'
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          ${{ runner.temp }}/pnpm-store/*/files
+          ${{ runner.temp }}/pnpm-store/*/index.db*
+        key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
+
+    - uses: pnpm/setup@v3
+      with:
+        cache: ${{ runner.os != 'Windows' }}
+        save-cache: ${{ runner.os != 'Windows' && inputs.save-pnpm-cache == 'true' }}
+        require-lockfile: true
+        dest: ${{ runner.os == 'Windows' && format('{0}/setup-pnpm', runner.temp) || '~/setup-pnpm' }}
+
+    # Saved right after the install, so later steps can't add to it.
+    - if: runner.os == 'Windows' && inputs.save-pnpm-cache == 'true' && steps.windows-store.outputs.cache-hit != 'true'
+      shell: bash
+      run: pnpm store prune
+    - if: runner.os == 'Windows' && inputs.save-pnpm-cache == 'true' && steps.windows-store.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          ${{ runner.temp }}/pnpm-store/*/files
+          ${{ runner.temp }}/pnpm-store/*/index.db*
+        key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+    - if: inputs.turbo-cache == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: .turbo/cache
+        key: turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+        restore-keys: turbo-build-${{ runner.os }}-${{ runner.arch }}-
+
+    - if: inputs.rust == 'true'
+      uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: |
+          packages/fs-native
+          packages/trash
+          ${{ runner.os == 'Windows' && 'packages/windows-imaging' || '' }}
+        shared-key: ${{ runner.os == 'Windows' && 'windows-imaging' || 'trash' }}
+        save-if: ${{ inputs.save-rust-cache }}

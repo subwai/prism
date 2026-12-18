@@ -1,4 +1,4 @@
-import { windowsFileVersion } from '../windows/build-installer.ts';
+import { makensisArgs, windowsFileVersion } from '../windows/build-installer.ts';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -8,6 +8,18 @@ describe('the Windows installer', () => {
     expect(windowsFileVersion('0.21.0')).toBe('0.21.0.0');
     expect(windowsFileVersion('1.2.3-beta.4')).toBe('1.2.3.0');
     expect(() => windowsFileVersion('next')).toThrow();
+  });
+
+  it('passes /DFAST_COMPRESS only when built with --fast', () => {
+    const base = {
+      installer: '/out/prism-host.exe',
+      license: '/repo/LICENSE',
+      payload: '/out/payload',
+      script: '/repo/prism-host.nsi',
+      version: '0.21.0',
+    };
+    expect(makensisArgs({ ...base, fast: false })).not.toContain('/DFAST_COMPRESS');
+    expect(makensisArgs({ ...base, fast: true })).toContain('/DFAST_COMPRESS');
   });
 
   it.runIf(process.platform === 'win32')('bundles PowerShell scripts that parse', () => {
