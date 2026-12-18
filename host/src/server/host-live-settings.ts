@@ -76,6 +76,7 @@ export async function applyLiveHostSettings(
     saved.keepAwake !== deps.settings.keepAwake
   ) {
     deps.settings.keepAwake = saved.keepAwake;
+    deps.keepAwake.setMode(saved.keepAwake);
     changedFields.push('keepAwake');
   }
 

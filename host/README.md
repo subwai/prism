@@ -59,6 +59,12 @@ HTTP/2 + mTLS API.
   events from a fixed-capacity 500-entry ring buffer, manage pairing windows and devices, pick the
   library folder, update `host-settings.json` (which sits below environment variables and CLI flags
   in startup precedence), and request a graceful shutdown.
+- **Idle sleep prevention (`keepAwake`):** Prevents the host machine from going to idle sleep
+  (while still allowing the display to turn off) via `@prism/fs-native`. In `active` mode (the
+  default), the host holds an OS sleep guard only while indexing, packing thumbnails, building a
+  snapshot, or serving connected clients; `always` holds it for the host's entire lifetime, and
+  `off` never acquires one. Mode changes from `PUT /control/settings` apply live and the guard is
+  always released on idle or shutdown.
 - **UPnP, NAT-PMP, and PCP (automatic router port forwarding):** Three standard ways a program asks
   a home router to forward one incoming port from the internet to the host and report the home's
   current public IPv4 address. Prism Host tries **PCP** (Port Control Protocol, UDP port 5351), then

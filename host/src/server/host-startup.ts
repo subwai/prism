@@ -16,11 +16,13 @@ import {
   openInitialSetupWindowIfNeeded,
   type PrismHostOptions,
 } from '#server/host-server-helpers';
+import { KeepAwakeController } from '#server/keep-awake';
 import {
   openStartupLibraryRuntime,
   type PrismHostDependencies,
   stopServerResources,
 } from '#server/library-lifecycle';
+import { idleHostActivity } from '#server/status-routes';
 import type { Http2SyncServer } from '@prism/sync';
 import path from 'node:path';
 
@@ -59,6 +61,7 @@ export async function openHostStartupDependencies(
   let advertiser: HostAdvertiser | null = null;
   let portMapper: HostPortMapper | null = null;
   let libraryRuntime: HostLibraryRuntime | null = null;
+  let keepAwake: KeepAwakeController | null = null;
 
   const onRemoteAccessChange = (
     reachability: RemoteReachability,
@@ -72,11 +75,16 @@ export async function openHostStartupDependencies(
     catalogChangeThrottleMs: options.catalogChangeThrottleMs,
     heartbeatIntervalMs: options.heartbeatIntervalMs,
     nowMs,
-    onActivity: () => {
+    onActivity: (activity) => {
+      keepAwake?.updateActivity(activity);
       getHost()?.notifyControlStatus();
     },
-    onClientCountChanged: () => {
+    onClientCountChanged: (connectedClients) => {
       const host = getHost();
+      const activity = host?.library
+        ? host.library.currentActivity()
+        : idleHostActivity(connectedClients, nowMs());
+      keepAwake?.updateActivity(activity);
       host?.emitLibraryActivity();
       host?.notifyControlStatus({ immediate: true });
     },
@@ -137,6 +145,29 @@ export async function openHostStartupDependencies(
       port: server.address.port,
     }));
 
+    const settings = resolveInitialHostSettings({
+      boundPort: server.address.port,
+      dataDir: options.dataDir,
+      identityName: identity.name,
+      options,
+    });
+    const initialActivity = libraryRuntime
+      ? libraryRuntime.currentActivity()
+      : idleHostActivity(events.connectedClients, nowMs());
+    keepAwake = new KeepAwakeController({
+      acquireGuard: options.acquireSleepGuard,
+      initialActivity,
+      logBuffer,
+      mode: settings.keepAwake,
+      onChange: (keepingAwake) => {
+        logBuffer.info(
+          'server',
+          keepingAwake ? 'Preventing idle system sleep.' : 'Released idle sleep prevention.',
+        );
+        getHost()?.notifyControlStatus({ immediate: true });
+      },
+    });
+
     return {
       deps: {
         advertiser,
@@ -146,6 +177,7 @@ export async function openHostStartupDependencies(
         events,
         identity,
         initialSetupCode,
+        keepAwake,
         libraryRuntime,
         logBuffer,
         nowMs,
@@ -153,18 +185,20 @@ export async function openHostStartupDependencies(
         pairingState,
         portMapper,
         server,
-        settings: resolveInitialHostSettings({
-          boundPort: server.address.port,
-          dataDir: options.dataDir,
-          identityName: identity.name,
-          options,
-        }),
+        settings,
         startedAtMs,
       },
       onRemoteAccessChange,
     };
   } catch (error) {
-    await stopServerResources({ advertiser, events, libraryRuntime, portMapper, server });
+    await stopServerResources({
+      advertiser,
+      events,
+      keepAwake,
+      libraryRuntime,
+      portMapper,
+      server,
+    });
     closeHostDatabase(db);
     throw error;
   }

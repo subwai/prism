@@ -136,7 +136,7 @@ export async function startHostControlServer(
       diskSpace,
       fingerprint: identity.spkiFingerprint,
       hostId: identity.hostId,
-      isKeepingAwake: false,
+      isKeepingAwake: deps.keepAwake.isKeepingAwake,
       lanAddresses: collectLocalNetworkAddresses().ipv4Addresses,
       libraryId: identity.libraryId,
       libraryOnline,

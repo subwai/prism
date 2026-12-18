@@ -25,10 +25,13 @@ import { countActiveOwners } from '#repositories/paired-devices';
 import { authorizeHostRequest, handleHostRequest, type HostRouteContext } from '#server/routes';
 import type { KeepAwakeMode } from '#settings';
 import { HOST_PRISM_VERSION } from '#version';
+import type { SystemSleepGuard } from '@prism/fs-native';
 import type { VideoStillOptions } from '@prism/media';
 import { type DeviceRole, Http2SyncServer } from '@prism/sync';
 
 export interface PrismHostOptions {
+  /** Optional custom sleep-guard factory (for tests); defaults to `preventSystemSleep`. */
+  acquireSleepGuard?: (reason: string) => SystemSleepGuard;
   /** Optional custom advertiser (for tests); ignored when `announce` is `false`. */
   advertiser?: HostAdvertiser;
   /** Optional sandbox roots for the folder browser endpoint (Docker or tests). */
