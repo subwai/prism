@@ -8,8 +8,39 @@
 # Only its Rust toolchain is used, to build Prism's native addons.
 FROM rust:1.99.1-slim-trixie AS rust
 
+FROM node:24.24.0-trixie-slim AS base
+
+# Prunes the monorepo to `@prism/host` and its workspace dependencies so unrelated changes
+# do not invalidate the dependency install layer.
+FROM base AS prune
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ca-certificates curl \
+  && rm -rf /var/lib/apt/lists/*
+WORKDIR /repo
+COPY pnpm-workspace.yaml ./
+RUN set -eu; \
+  version="$(awk '/^[[:space:]]*turbo:/ { print $2; exit }' pnpm-workspace.yaml)"; \
+  case "$(uname -m)" in \
+    x86_64) target=x86_64-unknown-linux-musl ;; \
+    aarch64) target=aarch64-unknown-linux-musl ;; \
+    *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;; \
+  esac; \
+  archive="turbo-${version}-${target}.tar.gz"; \
+  release="https://github.com/vercel/turborepo/releases/download/v${version}"; \
+  cd /tmp; \
+  curl -fsSL "$release/SHA256SUMS" -o SHA256SUMS; \
+  curl -fsSL "$release/$archive" -o "$archive"; \
+  awk -v name="$archive" '$2 == name && NF == 2 { print }' SHA256SUMS > turbo-checksum; \
+  [ "$(wc -l < turbo-checksum)" -eq 1 ]; \
+  sha256sum -c turbo-checksum; \
+  tar -xzf "$archive" -C /usr/local/bin turbo; \
+  chmod 755 /usr/local/bin/turbo; \
+  rm -f SHA256SUMS turbo-checksum "$archive"
+COPY . .
+RUN turbo --skip-infer --no-update-notifier prune @prism/host --docker
+
 # Builds the host and stages it with the packages it loads at run time.
-FROM node:24.24.0-trixie-slim AS build
+FROM base AS build
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends build-essential ca-certificates \
   && rm -rf /var/lib/apt/lists/*
@@ -21,8 +52,22 @@ ENV CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH=/usr/local/ca
 ENV LEFTHOOK=0
 RUN npm install --global pnpm@12.30.0
 WORKDIR /repo
-COPY . .
-RUN pnpm install --frozen-lockfile && pnpm turbo stage -F @prism/host -- /stage
+# Install dependencies first from the pruned manifests so source edits reuse this layer.
+# `--config.enable-global-virtual-store=false` keeps the virtual store inside `node_modules/.pnpm`
+# so a cached layer stays self-contained when restored without the BuildKit store mount.
+# `--no-runtime` skips downloading Node.js a second time inside this Node image, and
+# `--cpu current` skips other architectures' optional bindings.
+COPY --from=prune /repo/out/json/ ./
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
+  pnpm --config.enable-global-virtual-store=false install --frozen-lockfile --no-runtime --cpu current
+COPY --from=prune /repo/out/full/ ./
+COPY --from=prune /repo/LICENSE ./
+RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
+  --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
+  --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git \
+  --mount=type=cache,id=cargo-target-fs-native,target=/repo/packages/fs-native/target \
+  --mount=type=cache,id=cargo-target-trash,target=/repo/packages/trash/target \
+  pnpm turbo stage -F @prism/host -- /stage
 
 # What runs: Node.js, the staged host, and the programs it calls. Sharp brings its own libvips.
 FROM node:24.24.0-trixie-slim

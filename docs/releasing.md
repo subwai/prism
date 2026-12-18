@@ -13,19 +13,30 @@
 ## Checks
 
 The Checks workflow runs lint, type checking, tests, formatting and package boundaries on pull
-requests targeting `main`. The end-to-end tests run in a job beside the rest, under Xvfb so they
-have a display. The Windows imaging addon builds and runs its tests on a Windows runner,
-restoring the Cargo dependencies that the release's Windows build saves on `main`. The same
-Windows job runs Prism Host's packaging tests and builds its Windows installer without
-installing it, and a job of its own builds the host's Docker image for x64 without pushing it.
-These checks are separate from release builds.
+requests targeting `main`. A planning job runs the standalone `turbo` binary's `query affected`
+without installing dependencies, skipping unaffected jobs and conditional system tools (`ffmpeg`,
+NSIS) before runners spend time setting them up. Node unit checks and Chromium component tests run
+in parallel behind the required `checks` status gate. The end-to-end tests run in a job beside the
+rest, under Xvfb so they have a display. The Windows job builds and tests the native addons, file
+tags, catalog, shared and library packages, runs Prism Host's packaging tests, and compiles the
+Windows installer without LZMA compression to verify the script without installing it. A separate
+job checks the Dockerfile and Compose configuration and builds the host's x64 Docker image without
+pushing it, reusing BuildKit layers cached on `main`. These checks are separate from release
+builds.
+
+A lightweight Warm Cache workflow runs on pushes to `main` to keep GitHub Actions caches fresh
+between releases: prebuilt Turbo outputs (native addons compiled on Ubuntu 24.04 for glibc
+compatibility across Linux runners, Vite bundles, and route types), Cargo dependencies, the Windows
+pnpm store, and the x64 Docker BuildKit layer cache. Pull request jobs restore those caches without
+writing per-PR copies.
 
 On a pull request, each job runs only the tasks its changes affect, with Turborepo's
-`--affected`, which compares the branch with `main`. A change to a package runs its own tasks
-and those of the packages that depend on it, and a change to the lockfile, a root `package.json`
-or `turbo.jsonc` runs them all. Formatting, Knip and boundaries read the whole repository, so they
-always run, and running the workflow by hand runs everything. The root package lists no workspace
-packages other than the Windows imaging addon it ships and `@prism/brand`, whose icons it
+`--affected`, which compares the branch with `main` (Markdown-only changes are excluded from build,
+check, lint and test inputs). A change to a package runs its own tasks and those of the packages
+that depend on it, and a change to the lockfile, a root `package.json`, `turbo.jsonc`, or the
+Checks workflow itself runs them all. Formatting, Knip and boundaries read the whole repository, so
+they always run, and running the workflow by hand runs everything. The root package lists no
+workspace packages other than the native addons it ships and `@prism/brand`, whose icons it
 packages, since Turborepo counts a change to any of the root's dependencies as a change to every
 package. Its tasks name the process builds they need in `turbo.jsonc` instead.
 
@@ -60,10 +71,11 @@ and 💎 Major changes.
 Prism Host ships on the app's version, in the same release. Beside the app's builds, the release
 workflow builds:
 
-- the **Docker image**, for x64 and Arm (Arm under QEMU, an emulator), pushed to GitHub's
-  container registry as `ghcr.io/subwai/prism-host:<version>`. It gets no `latest` tag: hosts
-  update in a set order, so each one names its exact version. The first push makes a private
-  package, which has to be made public once in the package's settings;
+- the **Docker image**, built natively on x64 and Arm (`ubuntu-24.04-arm`) runners using
+  `turbo prune` and combined into one multi-arch manifest on GitHub's container registry as
+  `ghcr.io/subwai/prism-host:<version>`. It gets no `latest` tag: hosts update in a set order, so
+  each one names its exact version. The first push makes a private package, which has to be made
+  public once in the package's settings;
 - the **Windows installer**, `prism-host-<version>-win-x64.exe`, built with NSIS on Windows;
 - the **Mac installer**, `prism-host-<version>-mac-universal.pkg`, one package for both kinds of
   Mac, built with `pkgbuild` and `productbuild` on a Mac.

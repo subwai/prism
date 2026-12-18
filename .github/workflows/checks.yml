@@ -96,16 +96,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          filter: blob:none
-      - uses: ./.github/actions/setup-workspace
+      - uses: docker/setup-buildx-action@v4.4.1
       - run: docker build --check --file host/packaging/docker/Dockerfile .
       - run: docker compose --file host/packaging/docker/compose.yaml config --quiet
         env:
           PRISM_VERSION: 0.0.0
           PHOTOS: /tmp
-      - run: pnpm turbo docker:build -F @prism/host $AFFECTED
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: host/packaging/docker/Dockerfile
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=host-docker-amd64
 
   # End-to-end tests launch Electron under Xvfb. Pinned to Ubuntu 24.04 until sharp/Electron
   # stops crashing with SIGSEGV on Ubuntu 26.04.
