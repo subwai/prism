@@ -1,5 +1,12 @@
 # prism
 
+## 0.20.5
+
+### Patch Changes
+
+- Going Back while typing in the search no longer stops it from reading and counting the filters it suggests: typing or choosing a suggestion keeps the field in use. <sub>by [@subwai](https://github.com/subwai) in [#417](https://github.com/subwai/prism/pull/417)</sub>
+- Clicking the search's suggestions outside one no longer, on a busy machine, leaves the search field in use but without its suggestions kept up to date. <sub>by [@subwai](https://github.com/subwai) in [#411](https://github.com/subwai/prism/pull/411)</sub>
+
 ## 0.20.4
 
 ### Patch Changes
