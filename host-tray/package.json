@@ -1,0 +1,54 @@
+{
+  "name": "@prism/host-tray",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": [
+      "./src/*",
+      "./src/*.ts",
+      "./src/*.tsx",
+      "./src/*/index.ts",
+      "./src/*/index.tsx"
+    ]
+  },
+  "scripts": {
+    "build": "electron-vite build",
+    "check": "tsc",
+    "dev": "electron-vite dev",
+    "lint": "oxlint",
+    "start": "electron ../out/host-tray/main/index.js",
+    "test": "vitest run",
+    "test:ui": "vitest watch --ui"
+  },
+  "dependencies": {
+    "@prism/brand": "workspace:*",
+    "@prism/design-system": "workspace:*",
+    "@prism/host": "workspace:*",
+    "@prism/shared": "workspace:*",
+    "@prism/sync": "workspace:*",
+    "lucide-react": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "valibot": "catalog:"
+  },
+  "devDependencies": {
+    "@prism/typescript-configs": "workspace:*",
+    "@prism/vitest-config": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "@vitest/ui": "catalog:",
+    "electron": "catalog:",
+    "electron-vite": "catalog:",
+    "oxc-transform-react": "catalog:",
+    "oxlint": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vitest-browser-react": "catalog:"
+  }
+}

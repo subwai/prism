@@ -11,6 +11,10 @@
       "./src/*/index.ts"
     ]
   },
+  "exports": {
+    ".": "./src/index.ts",
+    "./control": "./src/control/index.ts"
+  },
   "scripts": {
     "build": "vite build",
     "check": "tsc",
