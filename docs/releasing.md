@@ -26,9 +26,10 @@ builds.
 
 A lightweight Warm Cache workflow runs on pushes to `main` to keep GitHub Actions caches fresh
 between releases: prebuilt Turbo outputs (native addons compiled on Ubuntu 24.04 for glibc
-compatibility across Linux runners, Vite bundles, and route types), Cargo dependencies, the Windows
-pnpm store, and the x64 Docker BuildKit layer cache. Pull request jobs restore those caches without
-writing per-PR copies.
+compatibility across Linux runners, Vite bundles, and route types), Cargo dependencies (restored
+on PRs only when a Rust addon's build is affected), a Linux SquashFS pnpm store image mounted
+through OverlayFS, the Windows pnpm store, and the x64 Docker BuildKit layer cache. Pull request
+jobs restore those caches without writing per-PR copies.
 
 On a pull request, each job runs only the tasks its changes affect, with Turborepo's
 `--affected`, which compares the branch with `main` (Markdown-only changes are excluded from build,

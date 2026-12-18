@@ -2,7 +2,7 @@ name: Setup workspace
 description: Install pnpm, Node.js and the workspace's packages, with optional Rust and Turbo caches.
 inputs:
   save-pnpm-cache:
-    description: Save the pnpm store at the end of the job.
+    description: Save the pnpm store after installing dependencies.
     default: 'false'
   rust:
     description: Restore Cargo's dependencies for the native addons this system builds.
@@ -16,50 +16,65 @@ inputs:
 runs:
   using: composite
   steps:
-    # On Windows, pnpm/setup's own cache would restore the global virtual store's links, which
-    # Windows then denies pnpm. So only the store's content is cached, in a folder outside
-    # pnpm/setup's `dest` (which it empties first). Both live on `runner.temp` (D:) so hard-linking
-    # stays on the checkout's drive.
-    - if: runner.os == 'Windows'
-      shell: bash
-      run: echo "pnpm_config_store_dir=${{ runner.temp }}/pnpm-store" >> "$GITHUB_ENV"
-    - id: windows-store
-      if: runner.os == 'Windows'
-      uses: actions/cache/restore@v6
+    - id: linux-store
+      name: Restore Linux pnpm store
+      if: runner.os == 'Linux'
+      uses: ./.github/actions/pnpm-store-linux
       with:
-        path: |
-          ${{ runner.temp }}/pnpm-store/*/files
-          ${{ runner.temp }}/pnpm-store/*/index.db*
-        key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
-        restore-keys: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-
+        mode: restore
+        prepare-save: ${{ inputs.save-pnpm-cache }}
 
-    - uses: pnpm/setup@v3
+    - id: windows-store
+      name: Restore Windows pnpm store
+      if: runner.os == 'Windows'
+      uses: ./.github/actions/pnpm-store-windows
       with:
-        cache: ${{ runner.os != 'Windows' }}
-        save-cache: ${{ runner.os != 'Windows' && inputs.save-pnpm-cache == 'true' }}
+        mode: restore
+
+    - name: Setup pnpm and Node.js
+      uses: pnpm/setup@v3
+      with:
+        cache: ${{ runner.os == 'macOS' || (runner.os == 'Linux' && steps.linux-store.outputs.mounted != 'true' && inputs.save-pnpm-cache != 'true') }}
+        save-cache: ${{ runner.os == 'macOS' && inputs.save-pnpm-cache == 'true' }}
         require-lockfile: true
+        install: false
         dest: ${{ runner.os == 'Windows' && format('{0}/setup-pnpm', runner.temp) || '~/setup-pnpm' }}
 
-    # Saved right after the install, so later steps can't add to it.
-    - if: runner.os == 'Windows' && inputs.save-pnpm-cache == 'true' && steps.windows-store.outputs.cache-hit != 'true'
+    # macOS releases build universal binaries, so only macOS installs both architectures; Linux
+    # and Windows skip ~80-100 MB of unused arm64 bindings.
+    - name: Install dependencies
       shell: bash
-      run: pnpm store prune
-    - if: runner.os == 'Windows' && inputs.save-pnpm-cache == 'true' && steps.windows-store.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v6
-      with:
-        path: |
-          ${{ runner.temp }}/pnpm-store/*/files
-          ${{ runner.temp }}/pnpm-store/*/index.db*
-        key: pnpm-store-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+      run: |
+        if [ "${{ runner.os }}" = "macOS" ]; then
+          pnpm install --frozen-lockfile --no-runtime
+        else
+          pnpm install --frozen-lockfile --no-runtime --cpu current
+        fi
 
-    - if: inputs.turbo-cache == 'true'
+    - name: Save Linux pnpm store
+      if: runner.os == 'Linux' && inputs.save-pnpm-cache == 'true'
+      uses: ./.github/actions/pnpm-store-linux
+      with:
+        mode: save
+        cache-hit: ${{ steps.linux-store.outputs.cache-hit }}
+
+    - name: Save Windows pnpm store
+      if: runner.os == 'Windows' && inputs.save-pnpm-cache == 'true'
+      uses: ./.github/actions/pnpm-store-windows
+      with:
+        mode: save
+        cache-hit: ${{ steps.windows-store.outputs.cache-hit }}
+
+    - name: Restore Turbo build cache
+      if: inputs.turbo-cache == 'true'
       uses: actions/cache/restore@v6
       with:
         path: .turbo/cache
         key: turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
         restore-keys: turbo-build-${{ runner.os }}-${{ runner.arch }}-
 
-    - if: inputs.rust == 'true'
+    - name: Restore Rust cache
+      if: inputs.rust == 'true'
       uses: Swatinem/rust-cache@v2
       with:
         workspaces: |

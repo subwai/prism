@@ -18,65 +18,80 @@ concurrency:
 
 jobs:
   # Runs standalone `turbo query affected` before installing dependencies so unaffected jobs and
-  # slow system tools (`ffmpeg`, NSIS) skip immediately.
+  # slow system tools (`ffmpeg`, NSIS, Rust caches) skip immediately.
   plan:
     runs-on: ubuntu-latest
     outputs:
       component-tests: ${{ steps.plan.outputs.component-tests }}
       e2e: ${{ steps.plan.outputs.e2e }}
       host-docker: ${{ steps.plan.outputs.host-docker }}
-      windows: ${{ steps.plan.outputs.windows }}
+      linux-rust: ${{ steps.plan.outputs.linux-rust }}
       unit-ffmpeg: ${{ steps.plan.outputs.unit-ffmpeg }}
+      windows: ${{ steps.plan.outputs.windows }}
       windows-ffmpeg: ${{ steps.plan.outputs.windows-ffmpeg }}
       windows-installer: ${{ steps.plan.outputs.windows-installer }}
+      windows-rust: ${{ steps.plan.outputs.windows-rust }}
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
       - id: plan
+        name: Plan affected checks
         uses: ./.github/actions/plan-checks
 
   unit-checks:
     needs: plan
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
-      - uses: ./.github/actions/setup-workspace
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          rust: 'true'
+          rust: ${{ needs.plan.outputs.linux-rust }}
           turbo-cache: 'true'
-      - if: needs.plan.outputs.unit-ffmpeg == 'true'
-        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+      - name: Install ffmpeg
+        if: needs.plan.outputs.unit-ffmpeg == 'true'
+        uses: ./.github/actions/install-ffmpeg
       # Formatting, Knip and boundaries read the whole repository, so they always run.
-      - run: pnpm turbo format:check knip
-      - run: pnpm turbo boundaries
-      - run: pnpm turbo lint check $AFFECTED --filter='!@prism/e2e'
+      - name: Check format and Knip
+        run: pnpm turbo format:check knip
+      - name: Check package boundaries
+        run: pnpm turbo boundaries
+      - name: Lint and type-check
+        run: pnpm turbo lint check $AFFECTED --filter='!@prism/e2e'
       # Browser component tests run beside this job in `component-tests` so Chromium never
       # competes with Node unit tests for CPU.
-      - run: pnpm turbo test $AFFECTED --filter='!@prism/e2e' --filter='!@prism/renderer' --filter='!@prism/design-system'
+      - name: Run unit tests
+        run: pnpm turbo test $AFFECTED --filter='!@prism/e2e' --filter='!@prism/renderer' --filter='!@prism/design-system'
 
   component-tests:
     needs: plan
     if: needs.plan.outputs.component-tests == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
-      - uses: ./.github/actions/setup-workspace
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
           turbo-cache: 'true'
-      - uses: actions/cache@v6
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
           restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
-      - run: pnpm turbo test -F @prism/renderer -F @prism/design-system $AFFECTED
+      - name: Run component tests
+        run: pnpm turbo test -F @prism/renderer -F @prism/design-system $AFFECTED
 
   # Required status check on `main`, combining `plan`, `unit-checks` and `component-tests`.
   checks:
@@ -84,7 +99,8 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: |
+      - name: Verify checks passed
+        run: |
           [ "${{ needs.plan.result }}" = "success" ]
           [ "${{ needs.unit-checks.result }}" = "success" ]
           [ "${{ needs.component-tests.result }}" = "success" ] || [ "${{ needs.component-tests.result }}" = "skipped" ]
@@ -95,14 +111,19 @@ jobs:
     if: needs.plan.outputs.host-docker == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4.4.1
-      - run: docker build --check --file host/packaging/docker/Dockerfile .
-      - run: docker compose --file host/packaging/docker/compose.yaml config --quiet
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4.4.1
+      - name: Check Dockerfile
+        run: docker build --check --file host/packaging/docker/Dockerfile .
+      - name: Check Compose config
+        run: docker compose --file host/packaging/docker/compose.yaml config --quiet
         env:
           PRISM_VERSION: 0.0.0
           PHOTOS: /tmp
-      - uses: docker/build-push-action@v7.4.0
+      - name: Build Docker image
+        uses: docker/build-push-action@v7.4.0
         with:
           context: .
           file: host/packaging/docker/Dockerfile
@@ -117,27 +138,34 @@ jobs:
     if: needs.plan.outputs.e2e == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
-      - uses: ./.github/actions/setup-workspace
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          rust: 'true'
+          rust: ${{ needs.plan.outputs.linux-rust }}
           turbo-cache: 'true'
-      - uses: actions/cache@v6
+      - name: Cache Electron binary
+        uses: actions/cache@v6
         with:
           path: ~/.cache/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
           restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
-      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
-      - run: xvfb-run --auto-servernum pnpm turbo test:ci -F @prism/e2e $AFFECTED
+      - name: Install ffmpeg
+        uses: ./.github/actions/install-ffmpeg
+      - name: Run end-to-end tests
+        run: xvfb-run --auto-servernum pnpm turbo test:ci -F @prism/e2e $AFFECTED
       - id: screenshots
+        name: Check for changed screenshots
         if: always()
         run: |
           changed=$(git ls-files --others --modified -- 'e2e/tests/__screenshots__/*-linux*.png')
           echo "changed=${changed:+true}" >> "$GITHUB_OUTPUT"
-      - if: always() && steps.screenshots.outputs.changed
+      - name: Upload Linux screenshots
+        if: always() && steps.screenshots.outputs.changed
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -145,7 +173,8 @@ jobs:
           path: e2e/tests/__screenshots__/*-linux*.png
           if-no-files-found: ignore
           retention-days: 3
-      - if: failure()
+      - name: Upload E2E failure evidence
+        if: failure()
         continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
@@ -160,30 +189,35 @@ jobs:
     if: needs.plan.outputs.windows == 'true'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - name: Checkout
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: blob:none
-      - uses: ./.github/actions/setup-workspace
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
         with:
-          rust: 'true'
+          rust: ${{ needs.plan.outputs.windows-rust }}
           turbo-cache: 'true'
-      - if: needs.plan.outputs.windows-ffmpeg == 'true'
-        run: choco install ffmpeg --yes --no-progress
-      - run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags -F @prism/library -F @prism/catalog -F @prism/shared $AFFECTED
+      - name: Install ffmpeg
+        if: needs.plan.outputs.windows-ffmpeg == 'true'
+        uses: ./.github/actions/install-ffmpeg
+      - name: Run Windows unit tests
+        run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags -F @prism/library -F @prism/catalog -F @prism/shared $AFFECTED
         shell: bash
-      - run: pnpm turbo test:packaging -F @prism/host $AFFECTED
+      - name: Run Prism Host packaging tests
+        run: pnpm turbo test:packaging -F @prism/host $AFFECTED
         shell: bash
-      - if: needs.plan.outputs.windows-installer == 'true'
+      - name: Cache Prism Host downloads
+        if: needs.plan.outputs.windows-installer == 'true'
         uses: actions/cache@v6
         with:
           path: out/host-downloads
           key: host-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('host/packaging/pinned-downloads.ts') }}
-      - if: needs.plan.outputs.windows-installer == 'true'
-        run: |
-          choco install nsis --version 3.11.0 --yes --no-progress
-          echo 'C:\Program Files (x86)\NSIS' >> "$GITHUB_PATH"
-        shell: bash
-      - if: needs.plan.outputs.windows-installer == 'true'
+      - name: Install NSIS
+        if: needs.plan.outputs.windows-installer == 'true'
+        uses: ./.github/actions/install-nsis
+      - name: Verify Windows installer builds
+        if: needs.plan.outputs.windows-installer == 'true'
         run: pnpm turbo dist:windows:check -F @prism/host $AFFECTED
         shell: bash

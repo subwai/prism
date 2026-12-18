@@ -113,10 +113,12 @@ async function main(): Promise<void> {
       'component-tests': true,
       e2e: true,
       'host-docker': true,
+      'linux-rust': true,
       'unit-ffmpeg': true,
       windows: true,
       'windows-ffmpeg': true,
       'windows-installer': true,
+      'windows-rust': true,
     });
     return;
   }
@@ -144,14 +146,19 @@ async function main(): Promise<void> {
   const windows =
     hasAny(WINDOWS_TEST_TASKS) || affected.has('@prism/host#test:packaging') || windowsInstaller;
 
+  const linuxRust = hasAny(['@prism/fs-native#build', '@prism/trash#build']);
+  const windowsRust = linuxRust || affected.has('@prism/windows-imaging#build');
+
   writeOutputs({
     'component-tests': hasAny(['@prism/renderer#test', '@prism/design-system#test']),
     e2e: affected.has('@prism/e2e#test:ci'),
     'host-docker': affected.has('@prism/host#docker:build'),
+    'linux-rust': linuxRust,
     'unit-ffmpeg': hasAny(['@prism/file-tags#test', '@prism/media#test']),
     windows,
     'windows-ffmpeg': affected.has('@prism/file-tags#test'),
     'windows-installer': windowsInstaller,
+    'windows-rust': windowsRust,
   });
 }
 

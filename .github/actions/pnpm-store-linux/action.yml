@@ -1,0 +1,68 @@
+name: Linux pnpm SquashFS store
+description: Mount or pack the Linux pnpm store as a SquashFS + OverlayFS image in GitHub Actions cache.
+inputs:
+  mode:
+    description: '`restore` mounts the cached SquashFS image; `save` packs and uploads it.'
+    required: true
+  prepare-save:
+    description: When `mode` is `restore` and no image is cached yet, still point pnpm at `/tmp/pnpm-store` so `save` can pack it later.
+    default: 'false'
+  cache-hit:
+    description: Pass `restore`'s `cache-hit` output into `save` to skip re-packing an exact hit.
+    default: 'false'
+outputs:
+  cache-hit:
+    description: Whether an exact lockfile SquashFS image was restored.
+    value: ${{ steps.restore.outputs.cache-hit }}
+  mounted:
+    description: Whether the SquashFS + OverlayFS store was mounted.
+    value: ${{ steps.mount.outputs.mounted }}
+runs:
+  using: composite
+  steps:
+    - id: restore
+      name: Restore pnpm SquashFS image
+      if: inputs.mode == 'restore'
+      uses: actions/cache/restore@v6
+      with:
+        path: /tmp/pnpm-store.sqsh
+        key: pnpm-sqsh-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-sqsh-${{ runner.os }}-${{ runner.arch }}-
+
+    - id: mount
+      name: Mount pnpm store overlay
+      if: inputs.mode == 'restore'
+      shell: bash
+      run: |
+        store=/tmp/pnpm-store
+        if [ -f /tmp/pnpm-store.sqsh ]; then
+          lower=/tmp/pnpm-store-lower
+          upper=/tmp/pnpm-store-upper
+          work=/tmp/pnpm-store-work
+          mkdir -p "$lower" "$upper" "$work" "$store"
+          if sudo mount -t squashfs -o loop,ro /tmp/pnpm-store.sqsh "$lower" \
+            && sudo mount -t overlay overlay -o "lowerdir=$lower,upperdir=$upper,workdir=$work" "$store"; then
+            echo "pnpm_config_store_dir=$store" >> "$GITHUB_ENV"
+            echo "mounted=true" >> "$GITHUB_OUTPUT"
+          fi
+        elif [ "${{ inputs.prepare-save }}" = "true" ]; then
+          mkdir -p "$store"
+          echo "pnpm_config_store_dir=$store" >> "$GITHUB_ENV"
+        fi
+
+    # Pack uncompressed so actions/cache streams a single zstd compression/decompression pass.
+    - name: Pack pnpm SquashFS image
+      if: inputs.mode == 'save' && inputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        pnpm store prune
+        command -v mksquashfs >/dev/null || (sudo apt-get update && sudo apt-get install --yes --no-install-recommends squashfs-tools)
+        mksquashfs /tmp/pnpm-store /tmp/pnpm-store-next.sqsh -noI -noD -noF -noX -no-progress
+        mv -f /tmp/pnpm-store-next.sqsh /tmp/pnpm-store.sqsh
+
+    - name: Save pnpm SquashFS image
+      if: inputs.mode == 'save' && inputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: /tmp/pnpm-store.sqsh
+        key: pnpm-sqsh-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
