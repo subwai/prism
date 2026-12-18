@@ -100,13 +100,27 @@ again a moment later. Hold the lock for one write, about 10 ms, and close it str
 `readFileId` reads a file's ID by its path the same way the handle does, so the two compare equal,
 including ReFS's 128-bit IDs, which Node's own `stat` cuts short.
 
+### Preventing idle system sleep
+
+Prism Host runs as a background service and needs to keep the computer awake while indexing or
+serving clients, without keeping the screen on. `preventSystemSleep` returns a `SystemSleepGuard`
+whose `isActive` getter reflects whether an OS request is currently held; calling `release()` drops
+it immediately (and is safe to call more than once), and Rust's `Drop` releases the OS handle if the
+guard is garbage-collected first.
+
+| Platform | Mechanism                                                                                                                                                                                                                                                             |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows  | `PowerCreateRequest` + `PowerSetRequest(PowerRequestSystemRequired)`, cleared with `PowerClearRequest` and `CloseHandle`. Works in both interactive sessions and a `LocalService` Windows Service with nobody signed in, while still allowing the display to turn off |
+| macOS    | `IOPMAssertionCreateWithName` with `PreventUserIdleSystemSleep` (and `IOPMAssertionRelease`), which prevents idle system sleep while still allowing the display to sleep                                                                                              |
+| Linux    | Safe no-op guard (`isActive` is `false` and `release()` does nothing)                                                                                                                                                                                                 |
+
 ## Layout
 
 `src/` holds the Rust: one entry module with the calls Node sees, one shared module for common
-Unix helpers, one module per platform, of which only the system's own is compiled, and one module
-for the write lock's handle, which works the same on every platform once the file is open. Node loads
-the addon through the hand-written `index.js` and `index.d.ts` at the package's root, so update
-`index.d.ts` when a call changes.
+Unix helpers, one module per platform, of which only the system's own is compiled, one module for
+the write lock's handle, which works the same on every platform once the file is open, and one
+module for idle system sleep prevention. Node loads the addon through the hand-written `index.js`
+and `index.d.ts` at the package's root, so update `index.d.ts` when a call changes.
 
 ## Building
 
