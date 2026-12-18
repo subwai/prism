@@ -152,3 +152,35 @@ export interface LockedFile {
  * Hold it only for one write, about 10 ms, and close it straight after.
  */
 export function openWithWriteLock(path: string): Promise<LockedFile>;
+
+/**
+ * An active operating-system request to keep the computer awake while still allowing the display
+ * to turn off, returned by `preventSystemSleep`.
+ *
+ * Call `release()` when the computer may sleep again. If the guard is garbage-collected first, the
+ * native handle releases the OS request automatically.
+ */
+export interface SystemSleepGuard {
+  /**
+   * `true` while this guard holds an active OS sleep-prevention request; `false` after `release()`
+   * or on Linux, where no OS request is acquired.
+   */
+  readonly isActive: boolean;
+  /** Releases the OS sleep-prevention request. Calling it again does nothing. */
+  release: () => void;
+}
+
+/**
+ * Asks the operating system not to put the computer to idle sleep while still allowing the display
+ * to turn off.
+ *
+ * - Windows: creates a kernel power request (`PowerCreateRequest` +
+ *   `PowerSetRequest(PowerRequestSystemRequired)`), which works both in interactive user sessions
+ *   and inside a `LocalService` Windows Service with nobody signed in.
+ * - macOS: creates an IOKit power assertion (`IOPMAssertionCreateWithName` with
+ *   `PreventUserIdleSystemSleep`).
+ * - Linux: returns an inactive no-op guard (`isActive === false`).
+ *
+ * An empty or blank `reason` falls back to a default label (`"Prism Host"`).
+ */
+export function preventSystemSleep(reason: string): SystemSleepGuard;

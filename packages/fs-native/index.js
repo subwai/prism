@@ -15,10 +15,12 @@ try {
   loadError = error;
 }
 
+function unbuiltError() {
+  return new Error('The fs-native addon is not built for this system.', { cause: loadError });
+}
+
 function unbuilt() {
-  return Promise.reject(
-    new Error('The fs-native addon is not built for this system.', { cause: loadError }),
-  );
+  return Promise.reject(unbuiltError());
 }
 
 function systemError(failure) {
@@ -150,4 +152,30 @@ export async function openWithWriteLock(file) {
     throw systemError(result.error);
   }
   return lockedFileFrom(result.file);
+}
+
+/**
+ * The JavaScript face of the addon's `SystemSleepGuard`, exposing `isActive` and a bound `release`
+ * method while keeping the native handle alive until released or garbage-collected.
+ */
+function sleepGuardFrom(guard) {
+  return {
+    get isActive() {
+      return guard.isActive;
+    },
+    release: () => {
+      guard.release();
+    },
+  };
+}
+
+export function preventSystemSleep(reason) {
+  if (!addon) {
+    throw unbuiltError();
+  }
+  const result = addon.preventSystemSleep(reason);
+  if (result.error) {
+    throw systemError(result.error);
+  }
+  return sleepGuardFrom(result.guard);
 }

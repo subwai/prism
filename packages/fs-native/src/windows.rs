@@ -105,7 +105,7 @@ fn last_win32_error() -> u32 {
   io::Error::last_os_error().raw_os_error().unwrap_or(0) as u32
 }
 
-fn error_from_win32(code: u32) -> FsError {
+pub(crate) fn error_from_win32(code: u32) -> FsError {
   let name = win32_code(code);
   let io_error = io::Error::from_raw_os_error(code as i32);
   FsError::new(name, format!("{name}: {io_error}"))

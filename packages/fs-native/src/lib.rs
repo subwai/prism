@@ -1,16 +1,18 @@
-//! Native file-system calls that Node's `node:fs` cannot perform safely or quickly across
-//! platforms: non-replacing moves, fast single-call directory listings with exact file IDs,
-//! volume-plus-root identity lookups, copying a file's creation time and extended attributes
-//! onto a new file that replaces it, and the narrow write lock (`write_lock.rs`).
+//! Native file-system and operating-system calls that Node's `node:fs` cannot perform safely or
+//! quickly across platforms: non-replacing moves, fast single-call directory listings with exact
+//! file IDs, volume-plus-root identity lookups, copying a file's creation time and extended
+//! attributes onto a new file that replaces it, the narrow write lock (`write_lock.rs`), and
+//! idle system sleep prevention (`sleep.rs`).
 //!
-//! Each call runs on libuv's thread pool so slow disks or network shares never stall the worker's
-//! JavaScript event loop.
+//! File-system calls run on libuv's thread pool so slow disks or network shares never stall the
+//! worker's JavaScript event loop.
 
 use napi::bindgen_prelude::{AsyncTask, Either, Null};
 use napi::{Env, Result, Task};
 use napi_derive::napi;
 use std::path::PathBuf;
 
+mod sleep;
 #[cfg(unix)]
 mod unix;
 mod write_lock;
