@@ -1,5 +1,10 @@
-import { MDNS_MULTICAST_ADDRESS, MDNS_PORT, type MdnsServiceRecord } from '#discovery/dns-packet';
-import { decodeDnsName, DNS_TYPE } from '#discovery/dns-wire';
+import {
+  MDNS_MULTICAST_ADDRESS,
+  MDNS_PORT,
+  type MdnsServiceRecord,
+  PRISM_MDNS_SERVICE_TYPE,
+} from '#discovery/dns-packet';
+import { decodeDnsName, DNS_TYPE, encodeDnsName } from '#discovery/dns-wire';
 import { MdnsAdvertiser } from '#discovery/mdns-advertiser';
 import type { Socket } from 'node:dgram';
 import { describe, expect, it } from 'vitest';
@@ -29,10 +34,13 @@ interface FakeUdpSocket {
   bind: (port: number, callback?: () => void) => FakeUdpSocket;
   close: (callback?: () => void) => void;
   closed: boolean;
+  deferSends: boolean;
+  emitMessage: (packet: Buffer) => void;
   failingMulticastInterfaces: Set<string>;
+  flushDeferredSends: () => void;
   memberships: (string | undefined)[];
   off: () => FakeUdpSocket;
-  on: () => FakeUdpSocket;
+  on: (event: string, listener: (...args: unknown[]) => void) => FakeUdpSocket;
   once: () => FakeUdpSocket;
   send: (
     packet: Buffer,
@@ -49,6 +57,9 @@ interface FakeUdpSocket {
 
 function createFakeUdpSocket(): FakeUdpSocket {
   let currentMulticastInterface: string | null = null;
+  const messageListeners: ((packet: Buffer) => void)[] = [];
+  const deferredCallbacks: (() => void)[] = [];
+
   const socket: FakeUdpSocket = {
     addMembership(_multicastAddress, interfaceAddress) {
       socket.memberships.push(interfaceAddress);
@@ -62,10 +73,26 @@ function createFakeUdpSocket(): FakeUdpSocket {
       queueMicrotask(() => callback?.());
     },
     closed: false,
+    deferSends: false,
+    emitMessage(packet) {
+      for (const listener of messageListeners) {
+        listener(packet);
+      }
+    },
     failingMulticastInterfaces: new Set(),
+    flushDeferredSends() {
+      for (const done of deferredCallbacks.splice(0)) {
+        done();
+      }
+    },
     memberships: [],
     off: () => socket,
-    on: () => socket,
+    on(event, listener) {
+      if (event === 'message') {
+        messageListeners.push(listener as (packet: Buffer) => void);
+      }
+      return socket;
+    },
     once: () => socket,
     send(packet, port, address, callback) {
       socket.sent.push({
@@ -74,7 +101,11 @@ function createFakeUdpSocket(): FakeUdpSocket {
         packet: Buffer.from(packet),
         port,
       });
-      queueMicrotask(() => callback?.(null));
+      if (socket.deferSends) {
+        deferredCallbacks.push(() => callback?.(null));
+      } else {
+        queueMicrotask(() => callback?.(null));
+      }
     },
     sent: [],
     setMulticastInterface(interfaceAddress) {
@@ -92,6 +123,18 @@ function createFakeUdpSocket(): FakeUdpSocket {
     unref: () => socket,
   };
   return socket;
+}
+
+function buildPtrQuery(name: string): Buffer {
+  const header = Buffer.alloc(12);
+  // QDCOUNT = 1
+  header.writeUInt16BE(1, 4);
+  const encodedName = encodeDnsName(name);
+  const tail = Buffer.alloc(4);
+  tail.writeUInt16BE(DNS_TYPE.PTR, 0);
+  // IN class
+  tail.writeUInt16BE(1, 2);
+  return Buffer.concat([header, encodedName, tail]);
 }
 
 function parseAnswers(packet: Uint8Array): { ipv4: string[]; ipv6Count: number; ttls: number[] } {
@@ -189,5 +232,59 @@ describe('MdnsAdvertiser', () => {
     ]);
 
     await advertiser.stop();
+  });
+
+  it('throttles incoming query responses to once per second, coalesces storms, and never blocks update/stop', async () => {
+    const socket = createFakeUdpSocket();
+    let now = 10_000;
+    const advertiser = new MdnsAdvertiser(SAMPLE_SERVICE, {
+      createSocket: () => socket as unknown as Socket,
+      listIpv4Interfaces: () => ['192.168.1.100'],
+      nowMs: () => now,
+    });
+
+    await advertiser.start();
+    await flushMicrotasks();
+    socket.sent.length = 0;
+
+    const query = buildPtrQuery(PRISM_MDNS_SERVICE_TYPE);
+
+    // Burst of queries within 1000 ms produces only a single multicast response.
+    socket.emitMessage(query);
+    now = 10_200;
+    socket.emitMessage(query);
+    now = 10_999;
+    socket.emitMessage(query);
+    await flushMicrotasks();
+    expect(socket.sent).toHaveLength(1);
+
+    // Explicit update() bypasses the incoming-query throttle immediately.
+    advertiser.update({ ...SAMPLE_SERVICE, pairingOpen: false });
+    await flushMicrotasks();
+    expect(socket.sent).toHaveLength(2);
+
+    // Once 1000 ms have elapsed since the last query response, a new query responds.
+    now = 11_000;
+    socket.deferSends = true;
+    socket.emitMessage(query);
+    await flushMicrotasks();
+    expect(socket.sent).toHaveLength(3);
+
+    // Query storm while the UDP send is still in flight coalesces into at most one follow-up send.
+    now = 12_500;
+    for (let index = 0; index < 25; index += 1) {
+      socket.emitMessage(query);
+    }
+    socket.deferSends = false;
+    socket.flushDeferredSends();
+    await flushMicrotasks();
+    expect(socket.sent).toHaveLength(4);
+
+    // Goodbye on stop() sends immediately even right after a query response.
+    now = 12_510;
+    await advertiser.stop();
+    expect(socket.sent).toHaveLength(5);
+    const goodbyeTtls = parseAnswers(socket.sent[4]?.packet ?? new Uint8Array()).ttls;
+    expect(goodbyeTtls.every((ttl) => ttl === 0)).toBe(true);
   });
 });

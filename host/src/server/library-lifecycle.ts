@@ -1,8 +1,13 @@
 import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identity';
 import type { PairingState } from '#auth/pairing-window';
+import type { ControlEventBroadcaster } from '#control/control-events';
+import type { ConfigureLibraryRootResult } from '#control/control-routes';
+import type { HostControlServer } from '#control/control-server';
+import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostDatabase } from '#database/open';
 import type { HostAdvertiser } from '#discovery/mdns-advertiser';
 import type { HostPortMapper } from '#discovery/remote/port-mapper';
+import { validateLibraryRootPath } from '#disk/path-safety';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HostLibraryRuntime } from '#library/host-library';
 import {
@@ -11,26 +16,36 @@ import {
   THUMBNAILS_DIR_NAME,
 } from '#library/host-library-setup';
 import { deleteAllFileContents } from '#repositories/file-contents';
-import { updateHostLibraryVolumeIdentity } from '#repositories/host-identity';
+import {
+  updateHostLibraryRoot,
+  updateHostLibraryVolumeIdentity,
+} from '#repositories/host-identity';
 import type { PrismHostOptions } from '#server/host-server-helpers';
+import type { HostSettings } from '#settings';
 import { type ExpectedLibraryIdentity, readVolumeIdentity } from '@prism/library';
 import type { Http2SyncServer } from '@prism/sync';
+import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
 /** Internal handles owned by a running `PrismHost` instance. */
 export interface PrismHostDependencies {
   advertiser: HostAdvertiser | null;
+  controlEvents: ControlEventBroadcaster | null;
+  controlServer: HostControlServer | null;
   db: HostDatabase;
   events: HostEventBroadcaster;
   identity: LoadedHostIdentity;
   initialSetupCode: string | null;
   libraryRuntime: HostLibraryRuntime | null;
+  logBuffer: HostLogBuffer;
   nowMs: () => number;
   options: PrismHostOptions;
   pairingState: PairingState;
   portMapper: HostPortMapper | null;
   server: Http2SyncServer;
+  settings: HostSettings;
+  startedAtMs: number;
 }
 
 /** Builds the read-only volume identity guard from persisted `host_identity` fields, if set. */
@@ -62,10 +77,11 @@ function openHostLibraryForIdentity(params: {
   db: HostDatabase;
   events: HostEventBroadcaster;
   identity: LoadedHostIdentity;
+  logBuffer: HostLogBuffer;
   nowMs: () => number;
   options: PrismHostOptions;
 }): Promise<HostLibraryRuntime | null> {
-  const { db, events, identity, nowMs, options } = params;
+  const { db, events, identity, logBuffer, nowMs, options } = params;
   if (!identity.libraryRootPath || !identity.libraryId) {
     return Promise.resolve(null);
   }
@@ -81,8 +97,58 @@ function openHostLibraryForIdentity(params: {
     libraryId: identity.libraryId,
     libraryRootPath: identity.libraryRootPath,
     nowMs,
+    onSnapshotBuildingChanged: (building) => {
+      logBuffer.info(
+        'snapshots',
+        building ? 'Started building catalog snapshot.' : 'Finished catalog snapshot.',
+      );
+    },
     snapshotIntervalMs: options.snapshotIntervalMs,
   });
+}
+
+/**
+ * Validates `folderPath`, persists the library root and volume identity to `host.db`, switches the
+ * live library runtime, and notifies host state listeners. Shared by the HTTP/2 and control APIs.
+ */
+export async function configureHostLibraryRoot(params: {
+  allowedBrowseRoots?: readonly string[];
+  db: HostDatabase;
+  folderPath: string;
+  getHostIdentity: () => LoadedHostIdentity;
+  logBuffer?: HostLogBuffer;
+  onHostStateChanged: () => void;
+  onLibraryConfigured: (updated: LoadedHostIdentity) => Promise<void>;
+  refreshHostIdentity: () => LoadedHostIdentity;
+}): Promise<ConfigureLibraryRootResult> {
+  const validation = await validateLibraryRootPath(params.folderPath, {
+    allowedRoots: params.allowedBrowseRoots,
+  });
+  if (validation.kind !== 'ok') {
+    return validation;
+  }
+
+  const volume = await readVolumeIdentity(validation.path);
+  const current = params.getHostIdentity();
+  const libraryId =
+    current.libraryRootPath === validation.path && current.libraryId
+      ? current.libraryId
+      : randomUUID();
+  updateHostLibraryRoot(params.db, {
+    libraryId,
+    libraryRootFileId: volume.rootFileId,
+    libraryRootPath: validation.path,
+    libraryVolumeId: volume.volumeId,
+  });
+  const updated = params.refreshHostIdentity();
+  await params.onLibraryConfigured(updated);
+  params.logBuffer?.info('library', `Configured library folder: ${updated.libraryRootPath}`);
+  params.onHostStateChanged();
+  return {
+    kind: 'ok',
+    libraryId: updated.libraryId,
+    libraryRootPath: updated.libraryRootPath,
+  };
 }
 
 /**
@@ -93,6 +159,7 @@ export async function openStartupLibraryRuntime(params: {
   db: HostDatabase;
   events: HostEventBroadcaster;
   identity: LoadedHostIdentity;
+  logBuffer: HostLogBuffer;
   nowMs: () => number;
   options: PrismHostOptions;
 }): Promise<{ identity: LoadedHostIdentity; runtime: HostLibraryRuntime | null }> {
@@ -114,6 +181,7 @@ export async function openStartupLibraryRuntime(params: {
     db: params.db,
     events: params.events,
     identity,
+    logBuffer: params.logBuffer,
     nowMs: params.nowMs,
     options: params.options,
   });
@@ -123,11 +191,15 @@ export async function openStartupLibraryRuntime(params: {
 /** Stops all active server resources safely during startup failure or shutdown. */
 export async function stopServerResources(resources: {
   advertiser: HostAdvertiser | null;
+  controlEvents?: ControlEventBroadcaster | null;
+  controlServer?: HostControlServer | null;
   events: HostEventBroadcaster;
   libraryRuntime: HostLibraryRuntime | null;
   portMapper: HostPortMapper | null;
   server: Http2SyncServer | null;
 }): Promise<void> {
+  await resources.controlServer?.close().catch(() => null);
+  resources.controlEvents?.close();
   resources.events.close();
   await resources.portMapper?.stop().catch(() => null);
   await resources.advertiser?.stop().catch(() => null);
@@ -158,12 +230,13 @@ export async function switchHostLibraryRuntime(params: {
   db: HostDatabase;
   events: HostEventBroadcaster;
   isClosed: () => boolean;
+  logBuffer: HostLogBuffer;
   nowMs: () => number;
   options: PrismHostOptions;
   previous: HostLibraryRuntime | null;
   updated: LoadedHostIdentity;
 }): Promise<HostLibraryRuntime | null> {
-  const { db, events, isClosed, nowMs, options, previous, updated } = params;
+  const { db, events, isClosed, logBuffer, nowMs, options, previous, updated } = params;
   const libraryChanged = previous !== null && previous.libraryId !== updated.libraryId;
   await previous?.close().catch(() => null);
   if (libraryChanged) {
@@ -174,5 +247,5 @@ export async function switchHostLibraryRuntime(params: {
   if (isClosed()) {
     return null;
   }
-  return openHostLibraryForIdentity({ db, events, identity: updated, nowMs, options });
+  return openHostLibraryForIdentity({ db, events, identity: updated, logBuffer, nowMs, options });
 }

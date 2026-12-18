@@ -1,33 +1,28 @@
 import { resetHostOwnership } from '#auth/devices';
-import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identity';
-import { createPairingState } from '#auth/pairing-window';
+import type { LoadedHostIdentity } from '#auth/identity';
 import { removeSetupCodeFile, updateSetupCodeFile } from '#auth/setup-code-file';
-import { DEFAULT_HOST_BIND } from '#config';
-import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
-import type { HostAdvertiser } from '#discovery/mdns-advertiser';
-import type { HostPortMapper, RemoteReachability } from '#discovery/remote/port-mapper';
-import { HostEventBroadcaster } from '#library/event-broadcaster';
+import type { HostLogBuffer } from '#control/log-buffer';
+import type { ControlResetOwnershipResponse, ControlSettingsUpdateResponse } from '#control/types';
+import { closeHostDatabase } from '#database/open';
+import type { RemoteReachability } from '#discovery/remote/port-mapper';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { countActiveOwners, touchPairedDeviceLastSeen } from '#repositories/paired-devices';
+import { startHostControlServer } from '#server/host-control-bridge';
+import { applyLiveHostSettings } from '#server/host-live-settings';
 import {
   buildHostServiceRecord,
-  createDiscoveryServices,
-  createHostRouteContext,
   formatHostServerOrigin,
-  listenHostHttp2Server,
-  openInitialSetupWindowIfNeeded,
   type PrismHostOptions,
 } from '#server/host-server-helpers';
+import { openHostStartupDependencies, type StartupHostAdapter } from '#server/host-startup';
 import {
   needsNewLibraryRuntime,
-  openStartupLibraryRuntime,
   type PrismHostDependencies,
   stopServerResources,
   switchHostLibraryRuntime,
 } from '#server/library-lifecycle';
+import type { HostSettings, PersistedHostSettings } from '#settings';
 import { debug, errorMessage, OneAfterAnother } from '@prism/shared';
-import type { Http2SyncServer } from '@prism/sync';
-import path from 'node:path';
 
 export type { PrismHostOptions } from '#server/host-server-helpers';
 
@@ -36,7 +31,8 @@ const LAST_SEEN_THROTTLE_MS = 60_000;
 
 /**
  * Running standalone Prism Host server. Owns `host.db`, the HTTP/2 mTLS server, pairing state,
- * optional mDNS and router port mapping, live events, and the read-only library runtime.
+ * optional mDNS and router port mapping, optional loopback control API, live events, and the
+ * library runtime.
  */
 export class PrismHost {
   readonly address: { host: string; port: number };
@@ -47,6 +43,7 @@ export class PrismHost {
   private readonly deps: PrismHostDependencies;
   private readonly lastSeenWrittenAtMs = new Map<string, number>();
   private readonly librarySwitchQueue = new OneAfterAnother();
+  private readonly settingsQueue = new OneAfterAnother();
   private closed = false;
   private currentIdentity: LoadedHostIdentity;
   private libraryRuntime: HostLibraryRuntime | null;
@@ -65,125 +62,61 @@ export class PrismHost {
   get identity(): LoadedHostIdentity {
     return this.currentIdentity;
   }
-
   get library(): HostLibraryRuntime | null {
     return this.libraryRuntime;
   }
-
+  get logBuffer(): HostLogBuffer {
+    return this.deps.logBuffer;
+  }
+  get controlServer(): { host: string; port: number; token: string } | null {
+    const server = this.deps.controlServer;
+    return server ? { host: server.host, port: server.port, token: server.token } : null;
+  }
+  get settings(): HostSettings {
+    return { ...this.deps.settings };
+  }
+  get restartRequired(): boolean {
+    return this.deps.settings.port !== this.address.port;
+  }
   get publicAddress(): string | null {
     return this.deps.portMapper?.publicAddress ?? null;
   }
-
   get remoteReachability(): RemoteReachability {
     return this.deps.portMapper?.reachability ?? { kind: 'disabled' };
   }
-
   waitForRemoteAccessSync(): Promise<void> {
     return this.remoteAccessSyncPromise;
   }
 
   /** Starts a standalone Prism Host bound to `options.host` and `options.port`. */
   static async start(options: PrismHostOptions): Promise<PrismHost> {
-    const nowMs = options.nowMs ?? Date.now;
-    const db = openHostDatabase(path.join(options.dataDir, HOST_DB_FILE_NAME));
-    const pairingState = createPairingState();
-
     let hostInstance: PrismHost | null = null;
-    let server: Http2SyncServer | null = null;
-    let advertiser: HostAdvertiser | null = null;
-    let portMapper: HostPortMapper | null = null;
-    let libraryRuntime: HostLibraryRuntime | null = null;
+    const { deps, onRemoteAccessChange } = await openHostStartupDependencies(
+      options,
+      () => hostInstance?.startupAdapter() ?? null,
+    );
 
-    const events = new HostEventBroadcaster({
-      catalogChangeThrottleMs: options.catalogChangeThrottleMs,
-      heartbeatIntervalMs: options.heartbeatIntervalMs,
-      nowMs,
-      onClientCountChanged: () => {
-        hostInstance?.libraryRuntime?.emitActivity();
-      },
-    });
-
+    const host = new PrismHost(deps);
+    hostInstance = host;
     try {
-      const loadedIdentity = loadOrCreateHostIdentity(db, { name: options.name });
-      const initialSetupCode = openInitialSetupWindowIfNeeded(db, pairingState, options, nowMs);
-      const startup = await openStartupLibraryRuntime({
-        db,
-        events,
-        identity: loadedIdentity,
-        nowMs,
-        options,
-      });
-      const { identity } = startup;
-      libraryRuntime = startup.runtime;
-
-      const routeContext = createHostRouteContext({
-        db,
-        events,
-        getHost: () => hostInstance?.routeAdapter() ?? null,
-        getPortMapper: () => portMapper,
-        initialIdentity: identity,
-        initialLibrary: libraryRuntime,
-        nowMs,
-        options,
-        pairingState,
-      });
-
-      server = await listenHostHttp2Server({
-        bindHost: options.host ?? DEFAULT_HOST_BIND,
-        identity,
-        port: options.port ?? 8443,
-        routeContext,
-      });
-      ({ advertiser, portMapper } = createDiscoveryServices({
-        identity,
-        nowMs,
-        options,
-        pairingState,
-        port: server.address.port,
-      }));
-
-      hostInstance = new PrismHost({
-        advertiser,
-        db,
-        events,
-        identity,
-        initialSetupCode,
-        libraryRuntime,
-        nowMs,
-        options,
-        pairingState,
-        portMapper,
-        server,
-      });
-
-      if (advertiser) {
-        await advertiser.start();
-        hostInstance.refreshAdvertisement();
-      }
-      if (portMapper) {
-        hostInstance.syncRemoteAccess();
-        await hostInstance.waitForRemoteAccessSync();
-      }
-      updateSetupCodeFile(hostInstance.deps, identity);
-      log('started %s at %s', identity.name, hostInstance.origin);
-      return hostInstance;
+      await host.finishStartup(onRemoteAccessChange);
+      return host;
     } catch (error) {
-      await stopServerResources({ advertiser, events, libraryRuntime, portMapper, server });
-      closeHostDatabase(db);
+      await host.close().catch(() => null);
       throw error;
     }
   }
 
   /** Local-only ownership reset: revokes all owners and opens a fresh one-time setup window. */
-  resetOwnership(ttlMs?: number): {
-    code: string;
-    expiresAtMs: number;
-    revokedOwnerCount: number;
-  } {
+  resetOwnership(ttlMs?: number): ControlResetOwnershipResponse {
     const result = resetHostOwnership(this.deps.db, this.deps.pairingState, {
       nowMs: this.deps.nowMs(),
       ttlMs,
     });
+    this.deps.logBuffer.info(
+      'auth',
+      `Ownership reset: revoked ${result.revokedOwnerCount} owner(s) and opened new setup window.`,
+    );
     this.refreshState();
     return {
       code: result.window.formattedCode,
@@ -192,20 +125,15 @@ export class PrismHost {
     };
   }
 
-  /** Gracefully stops live events, port mapping, mDNS, HTTP/2 sessions, library runtime, and `host.db`. */
+  /** Gracefully stops control server, live events, port mapping, mDNS, HTTP/2, library, and `host.db`. */
   async close(): Promise<void> {
     if (this.closed) {
       return;
     }
     this.closed = true;
+    this.deps.logBuffer.info('server', `Stopping Prism Host "${this.currentIdentity.name}".`);
     removeSetupCodeFile(this.dataDir);
-    await stopServerResources({
-      advertiser: this.deps.advertiser,
-      events: this.deps.events,
-      libraryRuntime: null,
-      portMapper: this.deps.portMapper,
-      server: this.deps.server,
-    });
+    await stopServerResources({ ...this.deps, libraryRuntime: null });
     await this.librarySwitchQueue
       .run(async () => {
         const runtime = this.libraryRuntime;
@@ -218,20 +146,88 @@ export class PrismHost {
   }
 
   // oxlint-disable-next-line no-unused-private-class-members -- Called on the new instance from static start().
-  private routeAdapter() {
+  private async finishStartup(
+    onRemoteAccessChange: (reachability: RemoteReachability, publicAddress: string | null) => void,
+  ): Promise<void> {
+    if (this.deps.options.controlServer === true) {
+      const started = await startHostControlServer(this.deps, {
+        configureLibraryRuntime: (updated) => this.configureLibraryRuntime(updated),
+        getIdentity: () => this.currentIdentity,
+        getLibrary: () => this.libraryRuntime,
+        refreshAfterStateChange: () => this.refreshState(),
+        requestShutdown: () => this.handleControlShutdown(),
+        resetOwnership: (ttlMs) => this.resetOwnership(ttlMs),
+        setIdentity: (reloaded) => {
+          this.currentIdentity = reloaded;
+        },
+        updateSettings: (patch) => this.updateSettings(patch, onRemoteAccessChange),
+      });
+      this.deps.controlEvents = started.controlEvents;
+      this.deps.controlServer = started.controlServer;
+    }
+
+    if (this.deps.advertiser) {
+      await this.deps.advertiser.start();
+      this.refreshAdvertisement();
+      this.deps.logBuffer.info('discovery', 'Started local-network mDNS announcing.');
+    }
+    if (this.deps.portMapper) {
+      this.syncRemoteAccess();
+      await this.waitForRemoteAccessSync();
+    }
+    updateSetupCodeFile(this.deps, this.currentIdentity);
+    this.deps.logBuffer.info(
+      'server',
+      `Prism Host "${this.currentIdentity.name}" listening at ${this.origin}.`,
+    );
+    log('started %s at %s', this.currentIdentity.name, this.origin);
+  }
+
+  private handleControlShutdown(): void {
+    this.deps.logBuffer.info('server', 'Graceful shutdown requested via local control API.');
+    const action = this.deps.options.onShutdownRequest
+      ? Promise.resolve(this.deps.options.onShutdownRequest())
+      : this.close();
+    action.catch((error: unknown) => {
+      log('control shutdown failed: %s', errorMessage(error));
+    });
+  }
+
+  private updateSettings(
+    patch: PersistedHostSettings,
+    onRemoteAccessChange: (reachability: RemoteReachability, publicAddress: string | null) => void,
+  ): Promise<ControlSettingsUpdateResponse> {
+    return this.settingsQueue.run(() =>
+      applyLiveHostSettings(
+        this.deps,
+        {
+          getIdentity: () => this.currentIdentity,
+          isClosed: () => this.closed,
+          onRemoteAccessChange,
+          refreshAfterStateChange: () => this.refreshState(),
+          setIdentity: (reloaded) => {
+            this.currentIdentity = reloaded;
+          },
+          waitForRemoteAccessSync: () => this.waitForRemoteAccessSync(),
+        },
+        patch,
+      ),
+    );
+  }
+
+  // oxlint-disable-next-line no-unused-private-class-members -- Called on the new instance from static start().
+  private startupAdapter(): StartupHostAdapter {
     return {
-      configureLibraryRuntime: (updated: LoadedHostIdentity) =>
-        this.configureLibraryRuntime(updated),
+      configureLibraryRuntime: (updated) => this.configureLibraryRuntime(updated),
+      emitLibraryActivity: () => this.libraryRuntime?.emitActivity(),
+      getPortMapper: () => this.deps.portMapper,
       identity: this.currentIdentity,
       library: this.libraryRuntime,
+      notifyControlStatus: (options) => this.deps.controlEvents?.notifyStatusChanged(options),
       publicAddress: this.publicAddress,
-      recordDeviceSeen: (deviceId: string) => {
-        this.recordDeviceSeen(deviceId);
-      },
-      refreshAfterStateChange: () => {
-        this.refreshState();
-      },
-      setIdentity: (reloaded: LoadedHostIdentity) => {
+      recordDeviceSeen: (deviceId) => this.recordDeviceSeen(deviceId),
+      refreshAfterStateChange: () => this.refreshState(),
+      setIdentity: (reloaded) => {
         this.currentIdentity = reloaded;
       },
     };
@@ -248,6 +244,7 @@ export class PrismHost {
         db: this.deps.db,
         events: this.deps.events,
         isClosed: () => this.closed,
+        logBuffer: this.deps.logBuffer,
         nowMs: this.deps.nowMs,
         options: this.deps.options,
         previous,
@@ -266,11 +263,11 @@ export class PrismHost {
     touchPairedDeviceLastSeen(this.deps.db, deviceId, now);
   }
 
-  /** Brings everything that depends on pairing and owners up to date after either changes. */
   private refreshState(): void {
     updateSetupCodeFile(this.deps, this.currentIdentity);
     this.refreshAdvertisement();
     this.syncRemoteAccess();
+    this.deps.controlEvents?.notifyStatusChanged({ immediate: true });
   }
 
   private refreshAdvertisement(): void {

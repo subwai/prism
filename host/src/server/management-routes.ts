@@ -7,16 +7,14 @@ import {
 } from '#auth/devices';
 import { closeHostPairingWindow, openHostPairingWindow } from '#auth/pairing-window';
 import { browseHostFolders } from '#disk/browse-folders';
-import { validateLibraryRootPath } from '#disk/path-safety';
-import { updateHostLibraryRoot } from '#repositories/host-identity';
 import {
   OpenPairingWindowRequestSchema,
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
 } from '#server/api-schemas';
+import { configureHostLibraryRoot } from '#server/library-lifecycle';
 import type { HostRouteContext } from '#server/routes';
-import { readVolumeIdentity } from '@prism/library';
 import {
   HOST_API_VERSION,
   HostFolderBrowseRequestSchema,
@@ -24,7 +22,6 @@ import {
   type SyncServerRequest,
   type SyncServerResponse,
 } from '@prism/sync';
-import { randomUUID } from 'node:crypto';
 
 const API_VERSION_HEADERS = {
   [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
@@ -66,6 +63,7 @@ export async function handlePairingWindowRoute(
       role: body.role,
       ttlMs: body.ttlMs,
     });
+    context.logBuffer?.info('auth', `Opened ${opened.role} pairing window.`);
     context.onHostStateChanged();
     sendJson(response, 201, {
       code: opened.formattedCode,
@@ -78,6 +76,7 @@ export async function handlePairingWindowRoute(
   if (request.method === 'DELETE') {
     const closed = closeHostPairingWindow(context.pairingState, context.nowMs());
     if (closed) {
+      context.logBuffer?.info('auth', 'Closed active pairing window.');
       context.onHostStateChanged();
     }
     sendJson(response, 200, { closed });
@@ -133,6 +132,8 @@ export async function handleDeviceActionRoute(
       response.sendError(outcome.status, outcome.message);
       return true;
     }
+    context.logBuffer?.info('auth', `Renamed device "${outcome.device.name}".`);
+    context.onHostStateChanged();
     sendJson(response, 200, { device: outcome.device });
     return true;
   }
@@ -148,6 +149,11 @@ export async function handleDeviceActionRoute(
       response.sendError(outcome.status, outcome.message);
       return true;
     }
+    context.logBuffer?.info(
+      'auth',
+      `Changed role of "${outcome.device.name}" to ${outcome.device.role}.`,
+    );
+    context.onHostStateChanged();
     sendJson(response, 200, { device: outcome.device });
     return true;
   }
@@ -162,6 +168,8 @@ export async function handleDeviceActionRoute(
       response.sendError(outcome.status, outcome.message);
       return true;
     }
+    context.logBuffer?.info('auth', `Revoked device "${outcome.device.name}".`);
+    context.onHostStateChanged();
     sendJson(response, 200, { device: outcome.device });
     return true;
   }
@@ -217,30 +225,22 @@ export async function handleLibraryRootRoute(
   }
 
   const body = await request.readJson(SetLibraryRootRequestSchema);
-  const validation = await validateLibraryRootPath(body.path, {
-    allowedRoots: context.allowedBrowseRoots,
+  const result = await configureHostLibraryRoot({
+    allowedBrowseRoots: context.allowedBrowseRoots,
+    db: context.db,
+    folderPath: body.path,
+    getHostIdentity: context.getHostIdentity,
+    logBuffer: context.logBuffer,
+    onHostStateChanged: context.onHostStateChanged,
+    onLibraryConfigured: context.onLibraryConfigured,
+    refreshHostIdentity: context.refreshHostIdentity,
   });
-  if (validation.kind !== 'ok') {
-    response.sendError(validation.status, validation.message);
+  if (result.kind !== 'ok') {
+    response.sendError(result.status, result.message);
     return;
   }
-  const volume = await readVolumeIdentity(validation.path);
-  const current = context.getHostIdentity();
-  const libraryId =
-    current.libraryRootPath === validation.path && current.libraryId
-      ? current.libraryId
-      : randomUUID();
-  updateHostLibraryRoot(context.db, {
-    libraryId,
-    libraryRootFileId: volume.rootFileId,
-    libraryRootPath: validation.path,
-    libraryVolumeId: volume.volumeId,
-  });
-  const updated = context.refreshHostIdentity();
-  await context.onLibraryConfigured(updated);
-  context.onHostStateChanged();
   sendJson(response, 200, {
-    libraryId: updated.libraryId,
-    libraryRootPath: updated.libraryRootPath,
+    libraryId: result.libraryId,
+    libraryRootPath: result.libraryRootPath,
   });
 }

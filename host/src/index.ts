@@ -8,6 +8,26 @@ import { realpathSync } from 'node:fs';
 import path from 'node:path';
 
 export { loadHostConfig, type HostCliConfig } from '#config';
+export { readControlFile } from '#control/control-file';
+export { DEFAULT_LOG_BUFFER_CAPACITY, HostLogBuffer } from '#control/log-buffer';
+export {
+  CONTROL_FILE_NAME,
+  controlDeviceNamePath,
+  controlDeviceRevokePath,
+  controlDeviceRolePath,
+  type ControlFileInfo,
+  ControlFileSchema,
+  type ControlPairingWindow,
+  type ControlResetOwnershipResponse,
+  type ControlSettingsUpdateResponse,
+  type ControlShutdownResponse,
+  HOST_CONTROL_PATHS,
+  type HostControlEvent,
+  type HostControlStatus,
+  type HostLogCategory,
+  type HostLogEntry,
+  type HostLogLevel,
+} from '#control/types';
 export {
   type HostPortMapper,
   type PortMappingProtocol,
@@ -31,6 +51,18 @@ export {
   UpdateDeviceRoleRequestSchema,
 } from '#server/api-schemas';
 export { PrismHost, type PrismHostOptions, startPrismHost } from '#server/host-server';
+export {
+  DEFAULT_KEEP_AWAKE_MODE,
+  HOST_SETTINGS_FILE_NAME,
+  type HostSettings,
+  type KeepAwakeMode,
+  KeepAwakeModeSchema,
+  type PersistedHostSettings,
+  PersistedHostSettingsSchema,
+  readHostSettings,
+  updateHostSettings,
+  writeHostSettings,
+} from '#settings';
 
 function printSetupCode(code: string, expiresAtMs: number): void {
   const expiresAtIso = new Date(expiresAtMs).toISOString();
@@ -86,12 +118,15 @@ async function serve(config: HostCliConfig): Promise<void> {
   host = await startPrismHost({
     allowedBrowseRoots: config.allowedBrowseRoots,
     announce: config.announce,
+    controlServer: config.controlServer,
     dataDir: config.dataDir,
     host: config.host,
+    keepAwake: config.keepAwake,
     name: config.name,
     onSetupCode: ({ code, expiresAtMs }) => {
       printSetupCode(code, expiresAtMs);
     },
+    onShutdownRequest: () => shutdown('control-api'),
     port: config.port,
     remoteAccess: config.remoteAccess,
   });

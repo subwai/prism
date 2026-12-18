@@ -29,7 +29,7 @@ function sendJson(response: SyncServerResponse, status: number, body: unknown): 
   response.sendJson(status, body, API_VERSION_HEADERS);
 }
 
-function idleHostActivity(connectedClients: number, nowMs: number): HostActivity {
+export function idleHostActivity(connectedClients: number, nowMs: number): HostActivity {
   return {
     connectedClients,
     details: null,

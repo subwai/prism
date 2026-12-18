@@ -25,8 +25,12 @@ export interface HostEventBroadcasterOptions {
   heartbeatIntervalMs?: number;
   /** Clock function (injectable for tests). */
   nowMs?: () => number;
+  /** Called with throttled activity snapshots even when no remote sync clients are connected. */
+  onActivity?: (activity: HostActivity) => void;
   /** Called whenever a subscriber connects or disconnects so `connectedClients` updates. */
   onClientCountChanged?: (count: number) => void;
+  /** Called whenever the configured library transitions online or offline. */
+  onLibraryStatus?: (status: { libraryId: string; online: boolean }) => void;
 }
 
 /**
@@ -40,7 +44,9 @@ export class HostEventBroadcaster {
   readonly #catalogThrottleMs: number;
   readonly #activityThrottleMs: number;
   readonly #heartbeatIntervalMs: number;
+  readonly #onActivity?: (activity: HostActivity) => void;
   readonly #onClientCountChanged?: (count: number) => void;
+  readonly #onLibraryStatus?: (status: { libraryId: string; online: boolean }) => void;
 
   #heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   #catalogTimer: ReturnType<typeof setTimeout> | null = null;
@@ -59,7 +65,9 @@ export class HostEventBroadcaster {
     this.#catalogThrottleMs = options.catalogChangeThrottleMs ?? DEFAULT_CATALOG_CHANGE_THROTTLE_MS;
     this.#activityThrottleMs = options.activityThrottleMs ?? DEFAULT_ACTIVITY_THROTTLE_MS;
     this.#heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_EVENT_HEARTBEAT_MS;
+    this.#onActivity = options.onActivity;
     this.#onClientCountChanged = options.onClientCountChanged;
+    this.#onLibraryStatus = options.onLibraryStatus;
   }
 
   /** Number of currently connected live-event subscribers. */
@@ -141,7 +149,7 @@ export class HostEventBroadcaster {
 
   /** Queues a throttled `activity` event broadcast to all connected clients. */
   notifyActivity(activity: HostActivity): void {
-    if (this.#closed || this.#sinks.size === 0) {
+    if (this.#closed || (this.#sinks.size === 0 && !this.#onActivity)) {
       return;
     }
     this.#pendingActivity = activity;
@@ -167,6 +175,7 @@ export class HostEventBroadcaster {
     if (this.#closed) {
       return;
     }
+    this.#onLibraryStatus?.(status);
     this.#broadcast({
       kind: 'library-status',
       libraryId: status.libraryId,
@@ -217,6 +226,7 @@ export class HostEventBroadcaster {
       return;
     }
     this.#lastActivitySentAtMs = this.#nowMs();
+    this.#onActivity?.(pending);
     this.#broadcast({
       activity: pending,
       kind: 'activity',
