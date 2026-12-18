@@ -366,7 +366,10 @@ end-to-end tests, and installs the browser the component tests need.
 Tests live in `__tests__` directories, in two suites that each package's `vitest.config.ts` sets
 up with `defineTestConfig` from `@prism/vitest-config`:
 
-- **Unit tests**, `*.test.ts`, run in Node.
+- **Unit tests**, `*.test.ts`, run in Node with module isolation off (`isolate: false`), so each
+  worker evaluates shared workspace packages once rather than once per file. List any file that
+  mocks modules with `vi.mock` in `isolated` in the package's `vitest.config.ts` so it keeps a
+  fresh module graph of its own.
 - **Component tests**, `*.test.tsx`, render components in headless Chromium with
   [Vitest Browser Mode](https://vitest.dev/guide/browser/) and `vitest-browser-react`, for the
   layout, observers and scrolling a simulated DOM lacks. A package opts in with

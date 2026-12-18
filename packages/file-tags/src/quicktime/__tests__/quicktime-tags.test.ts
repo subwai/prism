@@ -15,11 +15,10 @@ import {
   bytesOf,
   changedBytes,
   copyOfFixture,
-  decodesCleanly,
   fileOf,
-  frameChecksums,
   FRAMES,
   playbackTest,
+  verifyPlayback,
 } from '../../__tests__/files.ts';
 import { open } from 'node:fs/promises';
 import { expect, test } from 'vitest';
@@ -99,7 +98,7 @@ playbackTest(
   'the test clip keeps its frames, and still plays, through every kind of write',
   async () => {
     const file = await copyOfFixture('clip.mp4');
-    const frames = frameChecksums(file);
+    const frames = await verifyPlayback(file);
     const writes: TagChanges[] = [
       { rating: 4 },
       { rating: null },
@@ -110,8 +109,7 @@ playbackTest(
     ];
     for (const changes of writes) {
       await writeFileTags(file, changes);
-      expect(frameChecksums(file)).toEqual(frames);
-      expect(decodesCleanly(file)).toBe(true);
+      expect(await verifyPlayback(file)).toEqual(frames);
     }
   },
 );

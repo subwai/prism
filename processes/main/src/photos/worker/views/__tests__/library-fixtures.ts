@@ -6,14 +6,16 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { onTestFinished } from 'vitest';
+import { onTestFinished, type OnTestFinishedHandler } from 'vitest';
+
+type Cleanup = (fn: OnTestFinishedHandler) => void;
 
 // Views are made again at most every half a second while rows arrive.
 export const SETTLED = { interval: 50, timeout: 3000 };
 
-export async function fixture() {
+export async function fixture(cleanup: Cleanup = onTestFinished) {
   const root = await mkdtemp(path.join(tmpdir(), 'library-views-'));
-  onTestFinished(() => rm(root, { force: true, recursive: true }));
+  cleanup(() => rm(root, { force: true, recursive: true }));
   return root;
 }
 
@@ -44,13 +46,17 @@ export function spec(overrides: Partial<ViewSpec> = {}): ViewSpec {
  * in files, a new index unless `indexFile` names one, so its reader and writer each have
  * connections of their own, as in the app.
  */
-export async function openLibrary(root: string, indexFile?: string) {
-  const index = indexFile ?? prepareIndex(path.join(await fixture(), 'index.db'));
+export async function openLibrary(
+  root: string,
+  indexFile?: string,
+  cleanup: Cleanup = onTestFinished,
+) {
+  const index = indexFile ?? prepareIndex(path.join(await fixture(cleanup), 'index.db'));
   const ratingsFile = path.join(path.dirname(index), 'ratings.db');
   const library = PhotoLibrary.open(await realpath(root), {
     files: { index, ratings: prepareRatings(ratingsFile) },
   });
-  onTestFinished(() => library.close());
+  cleanup(() => library.close());
   const views = new LibraryViews(library);
   const states = new Map<string, ViewState>();
   views.onNewVersion((state) => states.set(state.viewId, state));

@@ -40,18 +40,42 @@ function photosIn(sub: number) {
   );
 }
 
+/** Inserts an empty XMP APP1 segment with padding room after a JPEG's SOI marker. */
+function withXmpPadding(jpeg: Buffer): Buffer {
+  const packet = Buffer.from(
+    `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
+<x:xmpmeta xmlns:x="adobe:ns:meta/">
+ <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/"/>
+ </rdf:RDF>
+</x:xmpmeta>
+${' '.repeat(256)}
+<?xpacket end="w"?>`,
+  );
+  const content = Buffer.concat([Buffer.from('http://ns.adobe.com/xap/1.0/\0', 'latin1'), packet]);
+  const header = Buffer.from([0xff, 0xe1, 0, 0]);
+  header.writeUInt16BE(content.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), header, content, jpeg.subarray(2)]);
+}
+
 /** Makes the library: top folders of subfolders, each holding small JPEGs. */
 async function makeLibrary(root: string) {
   const photo = await sharp({ create: { background: 'red', channels: 3, height: 8, width: 8 } })
     .jpeg()
     .toBuffer();
+  const xmpPhoto = withXmpPadding(photo);
   for (let top = 0; top < TOP_FOLDERS; top += 1) {
     for (let sub = 0; sub < SUBFOLDERS; sub += 1) {
       const subfolder = path.join(root, `top-${top}`, `sub-${sub}`);
       await mkdir(subfolder, { recursive: true });
       await Promise.all(
         Array.from({ length: PHOTOS_PER_FOLDER }, (_unused, index) =>
-          writeFile(path.join(subfolder, `${index}.jpg`), photo),
+          writeFile(
+            path.join(subfolder, `${index}.jpg`),
+            // Give `top-0/sub-1/1.jpg` XMP padding up front so the in-place rating test doesn't
+            // have to cold-boot ExifTool first just to add an XMP segment.
+            top === 0 && sub === 1 && index === 1 ? xmpPhoto : photo,
+          ),
         ),
       );
     }
@@ -188,8 +212,7 @@ test('rating a photo again writes it in place, looking at it before and after', 
   // Closed before the scratch folder goes: Windows can't delete a database file that is open.
   onTestFinished(() => closeThumbnailCache(cache));
   const [, photo = ''] = photosIn(1);
-  // The first rating gives it XMP with room for the next.
-  await rateEntry({ carryThumbnail: thumbnailCarrierOf(cache), entryId: photo, library, stars: 3 });
+  // `top-0/sub-1/1.jpg` already has an XMP packet with room, so rating writes in place.
   const calls = await callsOf(root, () =>
     rateEntry({ carryThumbnail: thumbnailCarrierOf(cache), entryId: photo, library, stars: 5 }),
   );

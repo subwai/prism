@@ -39,9 +39,11 @@ if (!port || !root || !cacheDirectory || !indexFile || !ratingsFile) {
 
 // Upgrading a large catalog takes a minute or so, which the main process waits out and the
 // window says.
-const index = prepareIndex(indexFile, () => {
-  // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-  port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
+const index = prepareIndex(indexFile, {
+  onUpgrading: () => {
+    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
+    port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
+  },
 });
 const cache = thumbnailCache(cacheDirectory);
 const library = PhotoLibrary.open(root, {

@@ -17,16 +17,18 @@ async function tempDirectory() {
 test('downscales large photos to 2560 px long edge in Display P3 WebP without upscaling small photos', async () => {
   const dir = await tempDirectory();
   const large = path.join(dir, 'large.jpg');
-  await sharp({ create: { background: '#2d6ea3', channels: 3, height: 3000, width: 4000 } })
+  // Exceeds PREVIEW_MAX_EDGE (2560) along the long edge while keeping pixel count small so WebP
+  // encoding stays fast on busy CI runners.
+  await sharp({ create: { background: '#2d6ea3', channels: 3, height: 150, width: 3000 } })
     .jpeg({ quality: 85 })
     .toFile(large);
 
   const preview = await generatePreview(large, { signal: new AbortController().signal });
   expect(preview.type).toBe('image/webp');
   expect(preview.width).toBe(PREVIEW_MAX_EDGE);
-  expect(preview.height).toBe(1920);
+  expect(preview.height).toBe(128);
   const metadata = await sharp(preview.data).metadata();
-  expect(metadata).toMatchObject({ format: 'webp', height: 1920, width: PREVIEW_MAX_EDGE });
+  expect(metadata).toMatchObject({ format: 'webp', height: 128, width: PREVIEW_MAX_EDGE });
   expect(metadata.icc).toBeDefined();
 
   // Small photo must not be enlarged.

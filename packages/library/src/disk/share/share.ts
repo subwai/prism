@@ -276,15 +276,15 @@ export class Share {
   }
 
   /**
-   * Checks now, and then every `CHECK_MS`, until `signal` aborts. A share that goes offline
-   * while nothing reads it, or comes back, is then noticed within seconds, and each check is
-   * only a few `stat` calls. Nothing tells the app when a volume mounts or unmounts, or when a
-   * share stops answering.
+   * Checks now, and then every `intervalMs` (default `CHECK_MS`), until `signal` aborts. A share
+   * that goes offline while nothing reads it, or comes back, is then noticed within seconds, and
+   * each check is only a few `stat` calls. Nothing tells the app when a volume mounts or unmounts,
+   * or when a share stops answering.
    */
-  async watch(signal: AbortSignal): Promise<void> {
+  async watch(signal: AbortSignal, intervalMs = CHECK_MS): Promise<void> {
     while (!signal.aborted) {
       await this.check();
-      await delay(CHECK_MS, undefined, { signal }).catch(() => null);
+      await delay(intervalMs, undefined, { signal }).catch(() => null);
     }
   }
 }

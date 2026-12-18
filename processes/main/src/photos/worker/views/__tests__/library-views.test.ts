@@ -13,13 +13,15 @@ import { mkdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 
-test('a view opens with what the catalog has, and fills in as its folders are read', async () => {
-  const root = await fixture();
+test.concurrent('a view opens with what the catalog has, and fills in as its folders are read', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
   await mkdir(path.join(root, 'a', 'b'), { recursive: true });
   await writeFile(path.join(root, 'top.jpg'), '');
   await writeFile(path.join(root, 'a', 'one.jpg'), '');
   await writeFile(path.join(root, 'a', 'b', 'two.mov'), '');
-  const { ids, open, stateOf } = await openLibrary(root);
+  const { ids, open, stateOf } = await openLibrary(root, undefined, onTestFinished);
 
   const grid = await open();
   // A library the catalog has never read opens empty, without waiting for the disk.
@@ -34,11 +36,13 @@ test('a view opens with what the catalog has, and fills in as its folders are re
   expect(stateOf(filmstrip).errorCount).toBe(0);
 });
 
-test('photos’ details are read in the background, for filters and the sort by date taken', async () => {
-  const root = await fixture();
+test.concurrent('photos’ details are read in the background, for filters and the sort by date taken', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
   await jpeg(path.join(root, 'a.jpg'), 'EOS R5', '2024:01:01 00:00:00');
   await jpeg(path.join(root, 'b.jpg'), 'EOS R6', '2020:01:01 00:00:00');
-  const { ids, open, stateOf, views } = await openLibrary(root);
+  const { ids, open, stateOf, views } = await openLibrary(root, undefined, onTestFinished);
 
   const viewId = await open({ sort: 'taken' });
   await vi.waitFor(
@@ -55,10 +59,12 @@ test('photos’ details are read in the background, for filters and the sort by 
   expect(await ids(filtered)).toEqual(['b.jpg']);
 });
 
-test('background reads make way while thumbnails are being made', async () => {
-  const root = await fixture();
+test.concurrent('background reads make way while thumbnails are being made', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
   await jpeg(path.join(root, 'a.jpg'), 'EOS R5');
-  const { library, open, stateOf, views } = await openLibrary(root);
+  const { library, open, stateOf, views } = await openLibrary(root, undefined, onTestFinished);
   const made = Promise.withResolvers<null>();
   library.scheduler.run(
     'thumbnail',
@@ -76,10 +82,12 @@ test('background reads make way while thumbnails are being made', async () => {
   await vi.waitFor(() => expect(stateOf(viewId).unread).toBe(0), SETTLED);
 });
 
-test('changes on disk reach views without reading their folders again', async () => {
-  const root = await fixture();
+test.concurrent('changes on disk reach views without reading their folders again', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
   await writeFile(path.join(root, 'a.jpg'), '');
-  const { ids, library, open } = await openLibrary(root);
+  const { ids, library, open } = await openLibrary(root, undefined, onTestFinished);
   const viewId = await open();
   await vi.waitFor(async () => expect(await ids(viewId)).toEqual(['a.jpg']), SETTLED);
 
@@ -92,27 +100,31 @@ test('changes on disk reach views without reading their folders again', async ()
   await vi.waitFor(async () => expect(await ids(viewId)).toEqual(['b.jpg']), SETTLED);
 });
 
-test('a library opened again shows the catalog at once, with the details read before', async () => {
-  const root = await fixture();
-  const indexFile = path.join(await fixture(), 'index.db');
+test.concurrent('a library opened again shows the catalog at once, with the details read before', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
+  const indexFile = path.join(await fixture(onTestFinished), 'index.db');
   await mkdir(path.join(root, 'deep'));
   await jpeg(path.join(root, 'deep', 'a.jpg'), 'EOS R5');
-  const first = await openLibrary(root, prepareIndex(indexFile));
+  const first = await openLibrary(root, prepareIndex(indexFile), onTestFinished);
   const viewId = await first.open({ recursive: true, show: 'media' });
   await vi.waitFor(() => {
     expect(first.stateOf(viewId)).toMatchObject({ count: 1, loading: false, unread: 0 });
   }, SETTLED);
   await first.library.close();
 
-  const again = await openLibrary(root, prepareIndex(indexFile));
+  const again = await openLibrary(root, prepareIndex(indexFile), onTestFinished);
   const reopened = await again.open({ recursive: true, show: 'media' });
   expect(again.stateOf(reopened)).toMatchObject({ count: 1, unread: 0 });
   expect(await again.ids(reopened)).toEqual(['deep/a.jpg']);
 });
 
-test('details read in one library are found again by another holding the same photo', async () => {
-  const root = await fixture();
-  const indexFile = prepareIndex(path.join(await fixture(), 'index.db'));
+test.concurrent('details read in one library are found again by another holding the same photo', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
+  const indexFile = prepareIndex(path.join(await fixture(onTestFinished), 'index.db'));
   await mkdir(path.join(root, 'inner'));
   const file = path.join(root, 'inner', 'a.jpg');
   // A whole second, which setting the time again can match exactly.
@@ -120,7 +132,7 @@ test('details read in one library are found again by another holding the same ph
   await jpeg(file, 'EOS R5');
   await utimes(file, taken, taken);
   const camera = async (folder: string, directoryId: string) => {
-    const opened = await openLibrary(folder, indexFile);
+    const opened = await openLibrary(folder, indexFile, onTestFinished);
     const viewId = await opened.open({ directoryId, sort: 'taken' });
     await vi.waitFor(
       () => expect(opened.stateOf(viewId)).toMatchObject({ count: 1, loading: false, unread: 0 }),
@@ -145,10 +157,12 @@ test('details read in one library are found again by another holding the same ph
   expect(await camera(root, 'inner')).toBe('Canon EOS R6');
 });
 
-test("a batch's views hold its changes at once, and no older version is sent after", async () => {
-  const root = await fixture();
+test.concurrent("a batch's views hold its changes at once, and no older version is sent after", async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
   await jpeg(path.join(root, 'a.jpg'), 'EOS R5');
-  const { library, open, stateOf, views } = await openLibrary(root);
+  const { library, open, stateOf, views } = await openLibrary(root, undefined, onTestFinished);
   const viewId = await open();
   await vi.waitFor(
     () => expect(stateOf(viewId)).toMatchObject({ count: 1, loading: false }),
@@ -173,10 +187,12 @@ test("a batch's views hold its changes at once, and no older version is sent aft
   }
 });
 
-test('reloading open views reads every open view again in full after a refresh', async () => {
-  const root = await fixture();
+test.concurrent('reloading open views reads every open view again in full after a refresh', async ({
+  onTestFinished,
+}) => {
+  const root = await fixture(onTestFinished);
   await writeFile(path.join(root, 'a.jpg'), 'a');
-  const { library, open, stateOf, views } = await openLibrary(root);
+  const { library, open, stateOf, views } = await openLibrary(root, undefined, onTestFinished);
   const viewId = await open();
   await vi.waitFor(
     () => expect(stateOf(viewId)).toMatchObject({ count: 1, loading: false }),

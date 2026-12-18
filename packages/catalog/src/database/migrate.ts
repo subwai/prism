@@ -76,6 +76,11 @@ function migrations(files: Record<string, string>) {
     .toSorted((left, right) => left.name.localeCompare(right.name));
 }
 
+/** Each migration's parsed SQL and hash, sorted oldest first, computed once per database kind. */
+const INDEX_MIGRATIONS = migrations(INDEX_FILES);
+const RATINGS_MIGRATIONS = migrations(RATINGS_FILES);
+const OUTBOX_MIGRATIONS = migrations(OUTBOX_FILES);
+
 /** The names of the migrations the database has had. */
 function applied(database: DatabaseSync): string[] {
   const table = database
@@ -115,11 +120,10 @@ function pending(known: ReturnType<typeof migrations>, had: string[], what: stri
  */
 function migrate(
   database: DatabaseSync,
-  files: Record<string, string>,
+  known: ReturnType<typeof migrations>,
   what: string,
   upgrading: () => void = () => null,
 ) {
-  const known = migrations(files);
   const had = applied(database);
   if (pending(known, had, what).length === 0) {
     return;
@@ -208,22 +212,22 @@ function vacuum(database: DatabaseSync, what: string) {
 
 /** Brings the photo index's tables up to date; see `migrate`. */
 export function migrateIndex(database: DatabaseSync, upgrading?: () => void): void {
-  migrate(database, INDEX_FILES, 'photo index', upgrading);
+  migrate(database, INDEX_MIGRATIONS, 'photo index', upgrading);
 }
 
 /** Brings the ratings file's tables up to date; see `migrate`. */
 export function migrateRatings(database: DatabaseSync): void {
-  migrate(database, RATINGS_FILES, 'ratings file');
+  migrate(database, RATINGS_MIGRATIONS, 'ratings file');
 }
 
 /** Brings the outbox's tables up to date; see `migrate`. */
 export function migrateOutbox(database: DatabaseSync): void {
-  migrate(database, OUTBOX_FILES, 'outbox');
+  migrate(database, OUTBOX_MIGRATIONS, 'outbox');
 }
 
 /** The sorted names of all photo-index migrations bundled into this build. */
 export function knownIndexMigrations(): string[] {
-  return migrations(INDEX_FILES).map((migration) => migration.name);
+  return INDEX_MIGRATIONS.map((migration) => migration.name);
 }
 
 /** How an index file's applied migrations compare against the migrations this build knows. */
@@ -234,17 +238,20 @@ export type MigrationCheck =
 
 /** Compares `database`'s applied migrations against this build's photo-index migrations. */
 export function checkIndexMigrations(database: DatabaseSync): MigrationCheck {
-  return checkMigrations(database, INDEX_FILES);
+  return checkMigrations(database, INDEX_MIGRATIONS);
 }
 
 /** Compares `database`'s applied migrations against this build's outbox migrations. */
 export function checkOutboxMigrations(database: DatabaseSync): MigrationCheck {
-  return checkMigrations(database, OUTBOX_FILES);
+  return checkMigrations(database, OUTBOX_MIGRATIONS);
 }
 
-/** Compares `database`'s applied migrations against those of `files` this build bundles. */
-function checkMigrations(database: DatabaseSync, files: Record<string, string>): MigrationCheck {
-  const known = migrations(files).map((migration) => migration.name);
+/** Compares `database`'s applied migrations against `bundled` migrations. */
+function checkMigrations(
+  database: DatabaseSync,
+  bundled: ReturnType<typeof migrations>,
+): MigrationCheck {
+  const known = bundled.map((migration) => migration.name);
   const knownSet = new Set(known);
   const had = applied(database);
   const unknownMigrations = had.filter((name) => !knownSet.has(name));

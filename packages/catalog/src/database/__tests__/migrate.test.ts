@@ -107,13 +107,13 @@ test('a library sorted by name or date taken reads straight from its index', () 
 test('opening an index with migrations to apply says so first, but a new one or one up to date does not', async () => {
   const file = await indexFile();
   const upgrading = vi.fn();
-  prepareIndex(file, upgrading);
-  prepareIndex(file, upgrading);
+  prepareIndex(file, { onUpgrading: upgrading });
+  prepareIndex(file, { onUpgrading: upgrading });
   expect(upgrading).not.toHaveBeenCalled();
 
   const other = await indexFile();
   beforeFolders(other).close();
-  prepareIndex(other, upgrading);
+  prepareIndex(other, { onUpgrading: upgrading });
   expect(upgrading).toHaveBeenCalledOnce();
   const migrated = openIndexToWrite(other);
   onTestFinished(() => migrated.close());
@@ -164,7 +164,7 @@ test('an index another worker is upgrading and vacuuming is waited for and kept,
     const database = new DatabaseSync(workerData.file, { timeout: 60000 });
     database.exec('BEGIN IMMEDIATE');
     parentPort.postMessage('locked');
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 6000);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
     for (const { name, sql } of workerData.migrations) {
       database.exec(sql.split('--> statement-breakpoint').join('\\n'));
       database.prepare('INSERT INTO __drizzle_migrations (hash, created_at, name) VALUES (?, ?, ?)')
@@ -190,7 +190,9 @@ test('an index another worker is upgrading and vacuuming is waited for and kept,
   const vacuumed = once(other, 'message');
 
   const upgrading = vi.fn();
-  expect(prepareIndex(file, upgrading)).toBe(file);
+  // Normal busy timeout is 50 ms while the worker holds the lock for 200 ms, proving migration
+  // raises busy_timeout and waits rather than failing with SQLITE_BUSY.
+  expect(prepareIndex(file, { busyTimeoutMs: 50, onUpgrading: upgrading })).toBe(file);
   expect(upgrading).toHaveBeenCalledOnce();
   await vacuumed;
   expect((await stat(file)).ino).toBe(before.ino);

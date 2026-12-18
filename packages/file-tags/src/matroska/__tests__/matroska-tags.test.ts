@@ -4,11 +4,10 @@ import {
   bytesOf,
   changedBytes,
   copyOfFixture,
-  decodesCleanly,
   ffprobeTags,
   fileOf,
-  frameChecksums,
   playbackTest,
+  verifyPlayback,
 } from '../../__tests__/files.ts';
 import { CLUSTER, ID, INFO, keepsFrames, matroskaFile, tagsOf } from './matroska-files.ts';
 import { expect, test } from 'vitest';
@@ -42,7 +41,7 @@ playbackTest(
   'the test clip keeps its frames, still plays, and shows players its rating and site counts',
   async () => {
     const file = await copyOfFixture('clip.webm');
-    const frames = frameChecksums(file);
+    const frames = await verifyPlayback(file);
     const siteCounts = {
       approvalPercent: 87.5,
       countedAt: new Date('2026-12-05T14:03:00Z'),
@@ -67,9 +66,9 @@ playbackTest(
     ];
     for (const [changes, shown] of writes) {
       await writeFileTags(file, changes);
-      expect(frameChecksums(file)).toEqual(frames);
-      expect(decodesCleanly(file)).toBe(true);
-      const tags = Object.entries(ffprobeTags(file));
+      const [afterFrames, probed] = await Promise.all([verifyPlayback(file), ffprobeTags(file)]);
+      expect(afterFrames).toEqual(frames);
+      const tags = Object.entries(probed);
       const ours = tags.filter(([name]) => name.startsWith('RATING') || name.startsWith('SITE_'));
       expect(Object.fromEntries(ours)).toEqual(shown);
     }
