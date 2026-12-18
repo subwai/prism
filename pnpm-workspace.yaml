@@ -2,6 +2,7 @@ packages:
   # Include the app manifest in Changesets versioning.
   - .
   - host
+  - host-tray
   - processes/*
   - packages/**
   - e2e

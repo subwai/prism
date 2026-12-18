@@ -1,0 +1,26 @@
+{
+  "$schema": "https://v2-11-10.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "outputs": ["$TURBO_ROOT$/out/host-tray/**"],
+    },
+    // Unit tests run against a loopback `@prism/host` instance, and component tests run in Chromium.
+    "test": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@prism/host#build", "@prism/vitest-config#browsers"],
+    },
+    "test:ui": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@prism/host#build", "@prism/vitest-config#browsers"],
+    },
+    "start": {
+      "dependsOn": ["build", "@prism/host#build"],
+      "cache": false,
+      "persistent": true,
+    },
+    "dev": {
+      "dependsOn": ["@prism/host#build"],
+      "cache": false,
+      "persistent": true,
+    },
+  },
+}

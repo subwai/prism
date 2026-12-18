@@ -310,6 +310,7 @@ snapshots:
 		},
 
 		"host": {
+			"name": "@prism/host",
 			"dependencies": {
 				"@prism/fs-native": "workspace:*",
 				"@prism/trash": "workspace:*",
@@ -336,6 +337,39 @@ snapshots:
 				"valibot": "catalog:",
 				"vite": "catalog:",
 				"vitest": "catalog:",
+			},
+		},
+
+		"host-tray": {
+			"dependencies": {
+				"@prism/brand": "workspace:*",
+				"@prism/design-system": "workspace:*",
+				"@prism/host": "workspace:*",
+				"@prism/shared": "workspace:*",
+				"@prism/sync": "workspace:*",
+				"lucide-react": "catalog:",
+				"react": "catalog:",
+				"react-dom": "catalog:",
+				"valibot": "catalog:",
+			},
+			"devDependencies": {
+				"@prism/typescript-configs": "workspace:*",
+				"@prism/vitest-config": "workspace:*",
+				"@tailwindcss/vite": "catalog:",
+				"@types/node": "catalog:",
+				"@types/react": "catalog:",
+				"@types/react-dom": "catalog:",
+				"@vitejs/plugin-react": "catalog:",
+				"@vitest/ui": "catalog:",
+				"electron": "catalog:",
+				"electron-vite": "catalog:",
+				"oxc-transform-react": "catalog:",
+				"oxlint": "catalog:",
+				"tailwindcss": "catalog:",
+				"typescript": "catalog:",
+				"vite": "catalog:",
+				"vitest": "catalog:",
+				"vitest-browser-react": "catalog:",
 			},
 		},
 
@@ -3631,7 +3665,7 @@ snapshots:
 				"semver": "7.8.5",
 				"signal-exit": "4.1.0",
 				"tinyglobby": "0.2.17",
-				"valibot": "1.5.0",
+				"valibot": "1.6.0",
 			},
 		},
 
@@ -3972,8 +4006,8 @@ snapshots:
 				"enhanced-resolve": "5.26.0",
 				"jiti": "2.7.0",
 				"lightningcss": "1.33.0",
-				"magic-string": "1.4.3",
-				"source-map-js": "1.2.2",
+				"magic-string": "1.5.0",
+				"source-map-js": "1.3.0",
 				"tailwindcss": "4.3.5",
 			},
 		},
@@ -7753,11 +7787,6 @@ snapshots:
 			"engines": {"node": ">= 18"},
 		},
 
-		"source-map-js@1.2.2": {
-			"integrity": "sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==",
-			"engines": {"node": ">=0.10.0"},
-		},
-
 		"source-map-js@1.3.0": {
 			"integrity": "sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==",
 			"engines": {"node": ">=6.0.0"},
@@ -8077,17 +8106,6 @@ snapshots:
 		"uuid@14.0.3": {
 			"integrity": "sha512-Sc5u1VVln93y1Xnz4R+CunOZc7R9LUcTmhj7Rc7Eg3HVcf7rVn2FOoa812fe0W8p3jD7xeoGSYbfqCGGH2B6xw==",
 			"hasBin": true,
-		},
-
-		"valibot@1.5.0": {
-			"integrity": "sha512-nil6AkP2TChWL43Z5uJ6GTxX01CUA+g8LWUM+N/rB9NBbkUMaUsi9PUNzlUPgoKASgmx9f7eGOYpJ04/fSa6FQ==",
-			"peerDependencies": {
-				"typescript": {
-					"specifier": ">=5",
-					"version": "@tsc-rs/typescript@0.8.0",
-					"optional": true,
-				},
-			},
 		},
 
 		"valibot@1.6.0": {
