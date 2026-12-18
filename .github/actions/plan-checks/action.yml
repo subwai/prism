@@ -1,0 +1,36 @@
+name: Plan checks
+description: Decide which CI jobs and system tools a pull request affects via `turbo query affected`.
+outputs:
+  component-tests:
+    description: Whether renderer or design-system tests are affected.
+    value: ${{ steps.plan.outputs.component-tests }}
+  e2e:
+    description: Whether end-to-end tests are affected.
+    value: ${{ steps.plan.outputs.e2e }}
+  host-docker:
+    description: Whether Prism Host's Docker image is affected.
+    value: ${{ steps.plan.outputs.host-docker }}
+  windows:
+    description: Whether any Windows check is affected.
+    value: ${{ steps.plan.outputs.windows }}
+  unit-ffmpeg:
+    description: Whether Linux unit tests need ffmpeg.
+    value: ${{ steps.plan.outputs.unit-ffmpeg }}
+  windows-ffmpeg:
+    description: Whether Windows tests need ffmpeg.
+    value: ${{ steps.plan.outputs.windows-ffmpeg }}
+  windows-installer:
+    description: Whether the Windows NSIS installer check is affected.
+    value: ${{ steps.plan.outputs.windows-installer }}
+runs:
+  using: composite
+  steps:
+    - if: github.event_name == 'pull_request'
+      uses: actions/cache@v6
+      with:
+        path: ~/.cache/turbo-bin
+        key: turbo-bin-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
+        restore-keys: turbo-bin-${{ runner.os }}-${{ runner.arch }}-
+    - id: plan
+      shell: bash
+      run: node "$GITHUB_ACTION_PATH/index.ts"
