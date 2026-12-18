@@ -1,13 +1,23 @@
 import { DEFAULT_HOST_BIND, DEFAULT_HOST_PORT, loadHostConfig } from '#config';
+import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
+import { DEFAULT_KEEP_AWAKE_MODE, writeHostSettings } from '#settings';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  cleanupTempDirs(tempDirs);
+});
 
 describe('host CLI config parsing', () => {
   it('reads environment variables and lets CLI flags override them', () => {
     const fromEnv = loadHostConfig([], {
       PRISM_HOST_BIND: '127.0.0.1',
       PRISM_HOST_BROWSE_ROOTS: ['/photos', '/videos'].join(path.delimiter),
+      PRISM_HOST_CONTROL: '0',
       PRISM_HOST_DATA_DIR: '/var/lib/prism-host',
+      PRISM_HOST_KEEP_AWAKE: 'always',
       PRISM_HOST_MDNS: '0',
       PRISM_HOST_NAME: 'Env Host',
       PRISM_HOST_PORT: '9443',
@@ -18,8 +28,10 @@ describe('host CLI config parsing', () => {
       allowedBrowseRoots: ['/photos', '/videos'],
       announce: false,
       command: 'serve',
+      controlServer: false,
       dataDir: path.resolve('/var/lib/prism-host'),
       host: '127.0.0.1',
+      keepAwake: 'always',
       name: 'Env Host',
       port: 9443,
       remoteAccess: false,
@@ -37,6 +49,7 @@ describe('host CLI config parsing', () => {
         'Flag Host',
         '--no-mdns',
         '--no-remote-access',
+        '--no-control',
         '--reset-ownership',
         '--browse-root',
         '/mnt/library',
@@ -47,25 +60,97 @@ describe('host CLI config parsing', () => {
       allowedBrowseRoots: ['/mnt/library'],
       announce: false,
       command: 'reset-ownership',
+      controlServer: false,
       dataDir: path.resolve('/tmp/custom-host'),
       host: '::1',
+      keepAwake: DEFAULT_KEEP_AWAKE_MODE,
       name: 'Flag Host',
       port: 0,
       remoteAccess: false,
     });
   });
 
-  it('uses sensible defaults and rejects invalid flags or ports', () => {
-    const defaults = loadHostConfig([], {});
+  it('applies startup precedence: defaults < host-settings.json < env < CLI flags', () => {
+    const dataDir = makeTrackedTempDir(tempDirs, 'prism-host-config-precedence-');
+    writeHostSettings(dataDir, {
+      announce: false,
+      keepAwake: 'always',
+      name: 'Settings Name',
+      port: 9001,
+      remoteAccess: false,
+    });
+
+    const fromSettings = loadHostConfig(['--data-dir', dataDir], {});
+    expect(fromSettings).toMatchObject({
+      announce: false,
+      controlServer: true,
+      dataDir: path.resolve(dataDir),
+      keepAwake: 'always',
+      name: 'Settings Name',
+      port: 9001,
+      remoteAccess: false,
+    });
+
+    const envOverridesSettings = loadHostConfig([], {
+      PRISM_HOST_CONTROL: 'false',
+      PRISM_HOST_DATA_DIR: dataDir,
+      PRISM_HOST_KEEP_AWAKE: 'off',
+      PRISM_HOST_MDNS: 'true',
+      PRISM_HOST_NAME: 'Env Name',
+      PRISM_HOST_PORT: '9002',
+      PRISM_HOST_REMOTE_ACCESS: 'true',
+    });
+    expect(envOverridesSettings).toMatchObject({
+      announce: true,
+      controlServer: false,
+      keepAwake: 'off',
+      name: 'Env Name',
+      port: 9002,
+      remoteAccess: true,
+    });
+
+    const cliOverridesEnv = loadHostConfig(
+      [
+        '--port',
+        '9003',
+        '--name',
+        'CLI Name',
+        '--no-mdns',
+        '--no-remote-access',
+        '--data-dir',
+        dataDir,
+      ],
+      {
+        PRISM_HOST_MDNS: 'true',
+        PRISM_HOST_NAME: 'Env Name',
+        PRISM_HOST_PORT: '9002',
+        PRISM_HOST_REMOTE_ACCESS: 'true',
+      },
+    );
+    expect(cliOverridesEnv).toMatchObject({
+      announce: false,
+      keepAwake: 'always',
+      name: 'CLI Name',
+      port: 9003,
+      remoteAccess: false,
+    });
+  });
+
+  it('uses sensible defaults and rejects invalid flags, ports, or keep-awake values', () => {
+    const dataDir = makeTrackedTempDir(tempDirs, 'prism-host-config-defaults-');
+    const defaults = loadHostConfig(['--data-dir', dataDir], {});
     expect(defaults.host).toBe(DEFAULT_HOST_BIND);
     expect(defaults.port).toBe(DEFAULT_HOST_PORT);
     expect(defaults.announce).toBe(true);
     expect(defaults.remoteAccess).toBe(true);
+    expect(defaults.controlServer).toBe(true);
+    expect(defaults.keepAwake).toBe(DEFAULT_KEEP_AWAKE_MODE);
     expect(defaults.command).toBe('serve');
     expect(loadHostConfig(['--version'], {}).command).toBe('print-version');
 
     expect(() => loadHostConfig(['--port', '70000'], {})).toThrow();
     expect(() => loadHostConfig(['--unknown'], {})).toThrow();
     expect(() => loadHostConfig(['--data-dir'], {})).toThrow();
+    expect(() => loadHostConfig([], { PRISM_HOST_KEEP_AWAKE: 'bogus' })).toThrow();
   });
 });

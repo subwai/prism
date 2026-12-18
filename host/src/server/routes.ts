@@ -2,6 +2,7 @@ import { authorizeRequestDevice } from '#auth/devices';
 import type { LoadedHostIdentity } from '#auth/identity';
 import { finishHostPairing, startHostPairing } from '#auth/pairing';
 import { isPairingWindowOpen, type PairingState } from '#auth/pairing-window';
+import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostDatabase } from '#database/open';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
@@ -73,6 +74,7 @@ export interface HostRouteContext {
   getHostIdentity: () => LoadedHostIdentity;
   getLibraryRuntime: () => HostLibraryRuntime | null;
   getPublicAddress: () => string | null;
+  logBuffer?: HostLogBuffer;
   nowMs: () => number;
   onHostStateChanged: () => void;
   /**
@@ -92,6 +94,10 @@ export function authorizeHostRequest(
   info: { method: string; path: string; peerFingerprint: string | null },
 ): boolean {
   if (info.peerFingerprint === null) {
+    context.logBuffer?.warn(
+      'auth',
+      `Rejected ${info.method} ${info.path}: missing client certificate.`,
+    );
     return false;
   }
   if (info.path === HOST_API_PATHS.pairingStart || info.path === HOST_API_PATHS.pairingFinish) {
@@ -99,6 +105,10 @@ export function authorizeHostRequest(
   }
   const authorization = authorizeRequestDevice(context.db, info.peerFingerprint, 'viewer');
   if (authorization.kind !== 'authorized') {
+    context.logBuffer?.warn(
+      'auth',
+      `Rejected ${info.method} ${info.path}: ${authorization.reason}.`,
+    );
     return false;
   }
   context.recordDeviceSeen(authorization.device.deviceId);
@@ -169,9 +179,11 @@ async function handlePairingFinish(
     if (!isPairingWindowOpen(context.pairingState, context.nowMs())) {
       context.onHostStateChanged();
     }
+    context.logBuffer?.warn('auth', `Pairing attempt failed: ${outcome.message}`);
     response.sendError(outcome.status, outcome.message);
     return;
   }
+  context.logBuffer?.info('auth', `Paired ${outcome.device.role} device "${outcome.device.name}".`);
   context.onHostStateChanged();
   sendJson(response, 200, outcome.response);
 }

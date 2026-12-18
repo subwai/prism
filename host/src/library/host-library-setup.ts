@@ -53,6 +53,8 @@ export interface HostLibraryRuntimeOptions {
   libraryId: string;
   libraryRootPath: string;
   nowMs?: () => number;
+  /** Called when a background or on-demand catalog snapshot starts or finishes building. */
+  onSnapshotBuildingChanged?: (building: boolean) => void;
   outsideQuietTimeMs?: number;
   snapshotIntervalMs?: number;
 }
@@ -164,7 +166,10 @@ export async function openHostLibraryResources(
       },
       libraryId: options.libraryId,
       nowMs,
-      onBuildingChanged: hooks.onActivityChanged,
+      onBuildingChanged: (building) => {
+        hooks.onActivityChanged();
+        options.onSnapshotBuildingChanged?.(building);
+      },
       snapshotIntervalMs: options.snapshotIntervalMs,
       snapshotsDir,
     });

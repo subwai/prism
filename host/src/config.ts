@@ -1,5 +1,12 @@
+import {
+  DEFAULT_KEEP_AWAKE_MODE,
+  type KeepAwakeMode,
+  KeepAwakeModeSchema,
+  readHostSettings,
+} from '#settings';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { safeParse } from 'valibot';
 
 /** Default TCP port for Prism Host HTTP/2 + mTLS connections. */
 export const DEFAULT_HOST_PORT = 8443;
@@ -20,22 +27,25 @@ export interface HostCliConfig {
   allowedBrowseRoots?: string[];
   announce: boolean;
   command: HostCommand;
+  controlServer: boolean;
   dataDir: string;
   host: string;
+  keepAwake: KeepAwakeMode;
   name?: string;
   port: number;
   remoteAccess: boolean;
 }
 
-interface MutableHostConfig {
-  announce: boolean;
+interface ParsedCliOverrides {
+  announce?: boolean;
   browseRoots: string[];
   command: HostCommand;
-  dataDir: string;
-  host: string;
+  controlServer?: boolean;
+  dataDir?: string;
+  host?: string;
   name?: string;
-  port: number;
-  remoteAccess: boolean;
+  port?: number;
+  remoteAccess?: boolean;
 }
 
 /** Returns the default SSD data directory for Prism Host on the current operating system. */
@@ -59,9 +69,9 @@ function parsePort(rawValue: string): number {
   return parsed;
 }
 
-function parseBooleanFlag(rawValue: string | undefined, defaultValue: boolean): boolean {
+function parseOptionalBooleanFlag(rawValue: string | undefined): boolean | undefined {
   if (rawValue === undefined) {
-    return defaultValue;
+    return undefined;
   }
   const normalized = rawValue.trim().toLowerCase();
   if (normalized === '0' || normalized === 'false' || normalized === 'no' || normalized === 'off') {
@@ -70,7 +80,20 @@ function parseBooleanFlag(rawValue: string | undefined, defaultValue: boolean): 
   if (normalized === '1' || normalized === 'true' || normalized === 'yes' || normalized === 'on') {
     return true;
   }
-  return defaultValue;
+  return undefined;
+}
+
+function parseOptionalKeepAwake(rawValue: string | undefined): KeepAwakeMode | undefined {
+  if (rawValue === undefined || rawValue.trim().length === 0) {
+    return undefined;
+  }
+  const parsed = safeParse(KeepAwakeModeSchema, rawValue.trim().toLowerCase());
+  if (!parsed.success) {
+    throw new Error(
+      `Invalid keep-awake mode "${rawValue}": expected "off", "active", or "always".`,
+    );
+  }
+  return parsed.output;
 }
 
 function readNextArg(argv: readonly string[], index: number, flag: string): string {
@@ -81,43 +104,51 @@ function readNextArg(argv: readonly string[], index: number, flag: string): stri
   return value;
 }
 
-function applyCliArg(config: MutableHostConfig, argv: readonly string[], index: number): number {
+function applyCliArg(
+  overrides: ParsedCliOverrides,
+  argv: readonly string[],
+  index: number,
+): number {
   const arg = argv[index];
   switch (arg) {
     case '--data-dir': {
-      config.dataDir = readNextArg(argv, index, '--data-dir');
+      overrides.dataDir = readNextArg(argv, index, '--data-dir');
       return 1;
     }
     case '--host': {
-      config.host = readNextArg(argv, index, '--host');
+      overrides.host = readNextArg(argv, index, '--host');
       return 1;
     }
     case '--port': {
-      config.port = parsePort(readNextArg(argv, index, '--port'));
+      overrides.port = parsePort(readNextArg(argv, index, '--port'));
       return 1;
     }
     case '--name': {
-      config.name = readNextArg(argv, index, '--name');
+      overrides.name = readNextArg(argv, index, '--name');
       return 1;
     }
     case '--browse-root': {
-      config.browseRoots.push(readNextArg(argv, index, '--browse-root'));
+      overrides.browseRoots.push(readNextArg(argv, index, '--browse-root'));
       return 1;
     }
     case '--no-mdns': {
-      config.announce = false;
+      overrides.announce = false;
       return 0;
     }
     case '--no-remote-access': {
-      config.remoteAccess = false;
+      overrides.remoteAccess = false;
+      return 0;
+    }
+    case '--no-control': {
+      overrides.controlServer = false;
       return 0;
     }
     case '--reset-ownership': {
-      config.command = 'reset-ownership';
+      overrides.command = 'reset-ownership';
       return 0;
     }
     case '--version': {
-      config.command = 'print-version';
+      overrides.command = 'print-version';
       return 0;
     }
     default: {
@@ -126,41 +157,91 @@ function applyCliArg(config: MutableHostConfig, argv: readonly string[], index: 
   }
 }
 
+function parseCliOverrides(argv: readonly string[]): ParsedCliOverrides {
+  const overrides: ParsedCliOverrides = {
+    browseRoots: [],
+    command: 'serve',
+  };
+  for (let index = 0; index < argv.length; index += 1) {
+    index += applyCliArg(overrides, argv, index);
+  }
+  return overrides;
+}
+
+function parseEnvBrowseRoots(rawValue: string | undefined): string[] {
+  if (!rawValue) {
+    return [];
+  }
+  return rawValue
+    .split(path.delimiter)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
+interface ParsedEnvOverrides {
+  announce?: boolean;
+  browseRoots: string[];
+  controlServer?: boolean;
+  dataDir?: string;
+  host?: string;
+  keepAwake?: KeepAwakeMode;
+  name?: string;
+  port?: number;
+  remoteAccess?: boolean;
+}
+
+function parseEnvOverrides(env: NodeJS.ProcessEnv): ParsedEnvOverrides {
+  return {
+    announce: parseOptionalBooleanFlag(env.PRISM_HOST_MDNS),
+    browseRoots: parseEnvBrowseRoots(env.PRISM_HOST_BROWSE_ROOTS),
+    controlServer: parseOptionalBooleanFlag(env.PRISM_HOST_CONTROL),
+    dataDir: env.PRISM_HOST_DATA_DIR?.trim() || undefined,
+    host: env.PRISM_HOST_BIND?.trim() || undefined,
+    keepAwake: parseOptionalKeepAwake(env.PRISM_HOST_KEEP_AWAKE),
+    name: env.PRISM_HOST_NAME?.trim() || undefined,
+    port: env.PRISM_HOST_PORT ? parsePort(env.PRISM_HOST_PORT) : undefined,
+    remoteAccess: parseOptionalBooleanFlag(env.PRISM_HOST_REMOTE_ACCESS),
+  };
+}
+
+function firstDefined<Value>(values: readonly (Value | undefined)[], fallback: Value): Value {
+  for (const value of values) {
+    if (value !== undefined) {
+      return value;
+    }
+  }
+  return fallback;
+}
+
 /**
- * Parses Prism Host CLI arguments and environment variables into a `HostCliConfig`.
- * CLI flags take precedence over environment variables.
+ * Resolves Prism Host configuration with startup precedence:
+ * defaults < `host-settings.json` (in resolved `dataDir`) < environment variables < explicit CLI flags.
  */
 export function loadHostConfig(
   argv: readonly string[] = process.argv.slice(2),
   env: NodeJS.ProcessEnv = process.env,
 ): HostCliConfig {
-  const config: MutableHostConfig = {
-    announce: parseBooleanFlag(env.PRISM_HOST_MDNS, true),
-    browseRoots: env.PRISM_HOST_BROWSE_ROOTS
-      ? env.PRISM_HOST_BROWSE_ROOTS.split(path.delimiter)
-          .map((entry) => entry.trim())
-          .filter((entry) => entry.length > 0)
-      : [],
-    command: 'serve',
-    dataDir: env.PRISM_HOST_DATA_DIR?.trim() || defaultHostDataDir(env),
-    host: env.PRISM_HOST_BIND?.trim() || DEFAULT_HOST_BIND,
-    name: env.PRISM_HOST_NAME?.trim() || undefined,
-    port: env.PRISM_HOST_PORT ? parsePort(env.PRISM_HOST_PORT) : DEFAULT_HOST_PORT,
-    remoteAccess: parseBooleanFlag(env.PRISM_HOST_REMOTE_ACCESS, true),
-  };
-
-  for (let index = 0; index < argv.length; index += 1) {
-    index += applyCliArg(config, argv, index);
-  }
+  const cli = parseCliOverrides(argv);
+  const envOverrides = parseEnvOverrides(env);
+  const dataDir = path.resolve(
+    firstDefined([cli.dataDir, envOverrides.dataDir], defaultHostDataDir(env)),
+  );
+  const persisted = readHostSettings(dataDir);
+  const browseRoots = [...envOverrides.browseRoots, ...cli.browseRoots];
 
   return {
-    allowedBrowseRoots: config.browseRoots.length > 0 ? config.browseRoots : undefined,
-    announce: config.announce,
-    command: config.command,
-    dataDir: path.resolve(config.dataDir),
-    host: config.host,
-    name: config.name,
-    port: config.port,
-    remoteAccess: config.remoteAccess,
+    allowedBrowseRoots: browseRoots.length > 0 ? browseRoots : undefined,
+    announce: firstDefined([cli.announce, envOverrides.announce, persisted.announce], true),
+    command: cli.command,
+    controlServer: firstDefined([cli.controlServer, envOverrides.controlServer], true),
+    dataDir,
+    host: firstDefined([cli.host, envOverrides.host], DEFAULT_HOST_BIND),
+    keepAwake: firstDefined([envOverrides.keepAwake, persisted.keepAwake], DEFAULT_KEEP_AWAKE_MODE),
+    name: cli.name ?? envOverrides.name ?? persisted.name,
+    port: firstDefined([cli.port, envOverrides.port, persisted.port], DEFAULT_HOST_PORT),
+    remoteAccess: firstDefined(
+      [cli.remoteAccess, envOverrides.remoteAccess, persisted.remoteAccess],
+      true,
+    ),
   };
 }

@@ -15,6 +15,7 @@ HTTP/2 + mTLS API.
 | `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                                                                                                                                                          |
 | `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                                                                                                                                                                         |
 | `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                                                                                                                                                          |
+| `control/`      | Local-only loopback HTTP control server, bearer-token discovery file, bounded live log ring buffer, and NDJSON status/log streaming for desktop tray apps.                                                                                                  |
 | `disk/`         | Safe host-side folder browsing and library root path validation.                                                                                                                                                                                            |
 | `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                                                                                                                                                                |
 | `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                             |
@@ -46,8 +47,18 @@ HTTP/2 + mTLS API.
   copied or exposed with the photos.
 - **mDNS / DNS-SD (Bonjour) announcing:** Local-network UDP multicast announcements
   (`224.0.0.251:5353`) under `_prism._tcp.local` so Macs on the same home Wi-Fi or Ethernet find a
-  Prism Host automatically without typing an IP address. On shutdown, the host sends a _goodbye
-  packet_ (TTL 0) so clients remove it from their discovery list right away.
+  Prism Host automatically without typing an IP address. Incoming query responses are throttled to
+  at most once per second (RFC 6762 §6) and coalesced so chatty routers cannot trigger a multicast
+  storm. On shutdown, the host sends a _goodbye packet_ (TTL 0) so clients remove it from their
+  discovery list right away.
+- **Local loopback control API and persisted settings:** When enabled (on by default in CLI `serve`,
+  disabled with `--no-control` or `PRISM_HOST_CONTROL=0`), the host binds a plain HTTP control
+  server strictly to `127.0.0.1` on an ephemeral port and writes the port and a random 256-bit
+  bearer token to `control.json` (`0o600`, removed on clean shutdown) in its data directory. Local
+  management tools authenticate with that token to read live status, stream NDJSON status and log
+  events from a fixed-capacity 500-entry ring buffer, manage pairing windows and devices, pick the
+  library folder, update `host-settings.json` (which sits below environment variables and CLI flags
+  in startup precedence), and request a graceful shutdown.
 - **UPnP, NAT-PMP, and PCP (automatic router port forwarding):** Three standard ways a program asks
   a home router to forward one incoming port from the internet to the host and report the home's
   current public IPv4 address. Prism Host tries **PCP** (Port Control Protocol, UDP port 5351), then

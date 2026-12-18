@@ -5,6 +5,7 @@ import {
   type PairingState,
 } from '#auth/pairing-window';
 import { DEFAULT_HOST_BIND } from '#config';
+import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostDatabase } from '#database/open';
 import {
   buildLocalHostname,
@@ -13,11 +14,16 @@ import {
   type MdnsServiceRecord,
 } from '#discovery/dns-packet';
 import { type HostAdvertiser, MdnsAdvertiser } from '#discovery/mdns-advertiser';
-import { type HostPortMapper, RouterPortMapper } from '#discovery/remote/port-mapper';
+import {
+  type HostPortMapper,
+  type RemoteReachability,
+  RouterPortMapper,
+} from '#discovery/remote/port-mapper';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { countActiveOwners } from '#repositories/paired-devices';
 import { authorizeHostRequest, handleHostRequest, type HostRouteContext } from '#server/routes';
+import type { KeepAwakeMode } from '#settings';
 import { HOST_PRISM_VERSION } from '#version';
 import type { VideoStillOptions } from '@prism/media';
 import { type DeviceRole, Http2SyncServer } from '@prism/sync';
@@ -31,6 +37,10 @@ export interface PrismHostOptions {
   announce?: boolean;
   /** Minimum delay between `catalog-changed` NDJSON pushes (default 1000 ms). */
   catalogChangeThrottleMs?: number;
+  /** Periodic heartbeat interval for `/control/events` in ms (`0` disables; default 30 s). */
+  controlHeartbeatIntervalMs?: number;
+  /** Whether to start the loopback control HTTP server on `127.0.0.1:0`. Defaults to `false` (CLI enables it). */
+  controlServer?: boolean;
   /** Private SSD directory holding `host.db`, `library-catalog.db`, `thumbnails/`, and `snapshots/`. */
   dataDir: string;
   /** Optional ffmpeg binary configuration for plain-Node video thumbnail extraction. */
@@ -41,9 +51,13 @@ export interface PrismHostOptions {
   host?: string;
   /** Force in-process catalog mode instead of spawning `catalog-thread.js` (useful in tests). */
   inProcessCatalog?: boolean;
+  /** Sleep-prevention policy (`'off' | 'active' | 'always'`). Defaults to persisted setting or `'active'`. */
+  keepAwake?: KeepAwakeMode;
   name?: string;
   nowMs?: () => number;
   onSetupCode?: (info: { code: string; expiresAtMs: number; role: DeviceRole }) => void;
+  /** Optional callback triggered by `POST /control/shutdown`; defaults to `host.close()`. */
+  onShutdownRequest?: () => Promise<void> | void;
   /** TCP port (`0` chooses an ephemeral port). Defaults to `8443`. */
   port?: number;
   /** Optional custom port mapper (for tests); ignored when `remoteAccess` is `false`. */
@@ -153,19 +167,27 @@ export function openInitialSetupWindowIfNeeded(
 export function createDiscoveryServices(params: {
   identity: LoadedHostIdentity;
   nowMs: () => number;
+  onRemoteAccessChange?: (reachability: RemoteReachability, publicAddress: string | null) => void;
   options: PrismHostOptions;
   pairingState: PairingState;
   port: number;
 }): { advertiser: HostAdvertiser | null; portMapper: HostPortMapper | null } {
-  const { identity, nowMs, options, pairingState, port } = params;
+  const { identity, nowMs, onRemoteAccessChange, options, pairingState, port } = params;
   const advertiser =
     options.announce === false
       ? null
       : (options.advertiser ??
-        new MdnsAdvertiser(buildHostServiceRecord(identity, port, pairingState, nowMs())));
+        new MdnsAdvertiser(buildHostServiceRecord(identity, port, pairingState, nowMs()), {
+          nowMs,
+        }));
   const portMapper =
     options.remoteAccess === true
-      ? (options.portMapper ?? new RouterPortMapper({ internalPort: port, nowMs }))
+      ? (options.portMapper ??
+        new RouterPortMapper({
+          internalPort: port,
+          nowMs,
+          onChange: onRemoteAccessChange,
+        }))
       : null;
   return { advertiser, portMapper };
 }
@@ -186,6 +208,7 @@ export function createHostRouteContext(params: {
   getPortMapper: () => HostPortMapper | null;
   initialIdentity: LoadedHostIdentity;
   initialLibrary: HostLibraryRuntime | null;
+  logBuffer: HostLogBuffer;
   nowMs: () => number;
   options: PrismHostOptions;
   pairingState: PairingState;
@@ -201,6 +224,7 @@ export function createHostRouteContext(params: {
     getLibraryRuntime: () => params.getHost()?.library ?? params.initialLibrary,
     getPublicAddress: () =>
       params.getHost()?.publicAddress ?? params.getPortMapper()?.publicAddress ?? null,
+    logBuffer: params.logBuffer,
     nowMs: params.nowMs,
     onHostStateChanged: () => {
       params.getHost()?.refreshAfterStateChange();
