@@ -9,6 +9,7 @@ import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
 import type { HostMediaPass } from '#library/media-pass';
 import { packedThumbnailProgress } from '#library/packed-thumbnail-progress';
 import type { HostPreviewCache } from '#library/preview-cache';
+import { describeAndRecordWatcherChanges } from '#operations/outside-watcher';
 import {
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
@@ -77,15 +78,9 @@ export class HostLibraryRuntime {
   static async open(options: HostLibraryRuntimeOptions): Promise<HostLibraryRuntime> {
     let runtimeRef: HostLibraryRuntime | null = null;
     const resources = await openHostLibraryResources(options, {
-      onActivityChanged: () => {
-        runtimeRef?.emitActivity();
-      },
-      onDetailsWritten: () => {
-        runtimeRef?.scheduleCatalogChangeCheck(false);
-      },
-      onLibraryWritten: () => {
-        runtimeRef?.scheduleCatalogChangeCheck(true);
-      },
+      onActivityChanged: () => runtimeRef?.emitActivity(),
+      onDetailsWritten: () => runtimeRef?.scheduleCatalogChangeCheck(false),
+      onLibraryWritten: () => runtimeRef?.scheduleCatalogChangeCheck(true),
     });
     const runtime = new HostLibraryRuntime(resources);
     runtimeRef = runtime;
@@ -247,7 +242,12 @@ export class HostLibraryRuntime {
           this.library.forget();
           await this.library.checkEveryFolder();
         } else if (changes.changed.length > 0) {
-          await this.library.describeChanges(changes.changed);
+          await describeAndRecordWatcherChanges({
+            changed: changes.changed,
+            library: this.library,
+            lookupDb: this.#lookupDb,
+            outsideChanges: this.primary?.outsideChanges ?? null,
+          });
         }
         await this.library.catalog.committed();
         this.mediaPass.wake();

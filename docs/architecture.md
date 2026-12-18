@@ -2029,6 +2029,19 @@ partway. The note then waits, to run again on what is left, and what the run mov
 logged at once, in its own transaction. The next run moves only what is left, so each move is
 logged once.
 
+**Outside changes and quiet time.** Files added, changed or deleted on disk outside Prism (for
+example copied in through Finder or edited in another app) are caught by the host's folder
+watcher. Before updating the catalog for each watcher batch, a primary snapshots the affected
+paths from the catalog (counting files inside any folder that disappeared while its rows still
+exist), then compares against `describeChanges` — Prism's own edits have already updated the
+catalog, so they produce no outside entries. Outside changes wait in a bounded quiet-time buffer
+(10 s per path, capped at 10,000 buffered paths) that coalesces growing copies into a single
+`add-file`, merges repeated writes, turns delete-and-recreate saves into one `change-file`, and
+drops temp files created and removed within the window before persisting to `pending_operations`
+with `source: 'outside'`. On shutdown, remaining buffered entries flush to `pending_operations`
+with their future `readyAtMs` intact, and the logger always picks ready entries first so a quiet
+window never delays Prism's own edits.
+
 **Trimming.** The log keeps an entry while any paired mirror still needs it, but never past 90
 days or 1 GB of entry text. Once an hour the logger walks the oldest entries 1,000 at a time and
 drops each one that every mirror has confirmed, that is older than 90 days, or that leaves the log

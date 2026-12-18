@@ -129,7 +129,9 @@ HTTP/2 + mTLS API.
   table are kept by path, size and modified time, so a file is read whole at most once while it
   stays the same. Those reads and mirror byte streams (`POST /api/v1/operations/bytes`, in 8 MiB
   chunks, throttled to 20 MB/s while live clients read the disks) are background jobs of the
-  library's scheduler. Entries are kept while a mirror
+  library's scheduler. Changes made on disk outside Prism are detected from the folder watcher,
+  coalesced through a 10 s quiet-time buffer (so growing file copies and transient temp files
+  settle before hashing), and logged with `source: 'outside'`. Entries are kept while a mirror
   still needs them, but never past 90 days or 1 GB. `docs/architecture.md` has the steps, costs
   and limits.
 

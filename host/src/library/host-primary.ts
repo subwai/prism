@@ -6,6 +6,7 @@ import { HostNotes } from '#notes/host-notes';
 import { HostUploads } from '#notes/uploads/host-uploads';
 import { ByteRateLimiter } from '#operations/byte-rate-limiter';
 import { OperationLogger } from '#operations/operation-logger';
+import { OutsideChangeQueue } from '#operations/outside-change-queue';
 import type { PhotoLibrary } from '@prism/library';
 import type { PackedThumbnailStore } from '@prism/media';
 
@@ -17,6 +18,8 @@ export interface HostPrimary {
   notes: HostNotes;
   /** Its operation log, which mirrors pull. */
   operations: OperationLogger;
+  /** Quiet-time buffer turning watcher-detected outside edits into pending operation-log entries. */
+  outsideChanges: OutsideChangeQueue;
   /** Throttles background mirror byte reads when live clients read the disks recently. */
   mirrorRateLimiter: ByteRateLimiter;
 }
@@ -33,6 +36,8 @@ export interface HostPrimarySources {
   nowMs: () => number;
   /** Hears that the host wrote into the library and its catalog. */
   onLibraryWritten: () => void;
+  /** Override for the outside-change quiet-time window (defaults to 10 s); for tests. */
+  outsideQuietTimeMs?: number;
 }
 
 /** Opens a primary's uploads, notes and operation log, so applied notes are logged. */
@@ -65,13 +70,20 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     nowMs,
     onChangesToLog: () => operations.wake(),
   });
+  const outsideChanges = new OutsideChangeQueue({
+    db,
+    nowMs,
+    onFlushed: () => operations.wake(),
+    quietTimeMs: sources.outsideQuietTimeMs,
+  });
   const mirrorRateLimiter = new ByteRateLimiter({ nowMs });
-  return { mirrorRateLimiter, notes, operations, uploads };
+  return { mirrorRateLimiter, notes, operations, outsideChanges, uploads };
 }
 
-/** Stops a primary's notes, then its log, then its uploads. */
+/** Stops a primary's notes, flushes buffered outside changes, then stops its log and uploads. */
 export async function closeHostPrimary(primary: HostPrimary): Promise<void> {
   await primary.notes.close();
+  primary.outsideChanges.close();
   await primary.operations.close();
   primary.uploads.close();
 }

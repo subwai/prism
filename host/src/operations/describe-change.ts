@@ -8,6 +8,7 @@ import {
 } from '#operations/content-hashes';
 import { normalizePatchSpans } from '#operations/patch-ranges';
 import type { PendingChange, PendingTarget, SeenFile } from '#operations/pending-change';
+import { fileOfEntry } from '@prism/shared/entry-files';
 import {
   type BlockHashTable,
   decodeBlockHashTable,
@@ -18,6 +19,7 @@ import {
   type OperationTarget,
   planBlockPatch,
 } from '@prism/sync';
+import { lstat } from 'node:fs/promises';
 
 /**
  * Describes a change waiting to be logged as an operation-log change, with the content hashes and
@@ -40,6 +42,10 @@ export async function describeChange(
         ? { file: { ...change.file, contentHash }, kind: 'add-file', path: change.path }
         : null;
     }
+    case 'folder-added': {
+      const stats = await lstat(fileOfEntry(sources.library.root, change.path)).catch(() => null);
+      return stats?.isDirectory() ? { kind: 'add-folder', path: change.path } : null;
+    }
     case 'file-written': {
       return describeWrite(sources, change);
     }
@@ -49,6 +55,13 @@ export async function describeChange(
         kind: 'move',
         target: describeTarget(sources, { path: change.fromPath, target: change.target }),
         toPath: change.toPath,
+      };
+    }
+    case 'deleted': {
+      return {
+        kind: 'delete',
+        path: change.path,
+        target: describeTarget(sources, { path: change.path, target: change.target }),
       };
     }
     case 'trashed': {

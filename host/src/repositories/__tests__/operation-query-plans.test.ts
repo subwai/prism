@@ -7,7 +7,10 @@ import {
   listOperationSizesAfter,
   listOperationTextsAfter,
 } from '#repositories/operations';
-import { findOldestPendingOperation } from '#repositories/pending-operations';
+import {
+  findEarliestPendingReadyAt,
+  findNextReadyPendingOperation,
+} from '#repositories/pending-operations';
 import { findNewestPrimaryRecord, listPrimaryRecords } from '#repositories/primary-records';
 import { expect, test } from 'vitest';
 
@@ -42,7 +45,8 @@ test('the log’s entries, head, waiting changes and records are read by their p
     listOperationSizesAfter(db, { afterSequence: 0, limit: 10 });
     findOldestOperationSequence(db);
     findOperationLogHead(db);
-    findOldestPendingOperation(db);
+    findNextReadyPendingOperation(db, 1000);
+    findEarliestPendingReadyAt(db);
     findNewestPrimaryRecord(db);
     listPrimaryRecords(db, 10);
     findFileContents(db, 'Trips/a.jpg');
@@ -54,7 +58,8 @@ test('the log’s entries, head, waiting changes and records are read by their p
     'SEARCH operations USING INTEGER PRIMARY KEY (rowid>?)',
     'SCAN operations',
     'SEARCH operation_log_head USING INTEGER PRIMARY KEY (rowid=?)',
-    'SCAN pending_operations',
+    'SEARCH pending_operations USING INDEX pending_operations_ready_at (ready_at_ms<?)',
+    'SEARCH pending_operations USING COVERING INDEX pending_operations_ready_at',
     'SCAN primary_records',
     'SCAN primary_records',
     'SEARCH file_contents USING INDEX sqlite_autoindex_file_contents_1 (path=?)',

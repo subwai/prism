@@ -5,10 +5,11 @@ import { describeChange } from '#operations/describe-change';
 import { trimOperationLog } from '#operations/log-trimming';
 import { appendOperation } from '#operations/operation-log';
 import { decodePendingOperation, type PendingChange } from '#operations/pending-change';
-import { moveFileContents } from '#repositories/file-contents';
+import { deleteFileContents, moveFileContents } from '#repositories/file-contents';
 import {
   deletePendingOperation,
-  findOldestPendingOperation,
+  findEarliestPendingReadyAt,
+  findNextReadyPendingOperation,
   type StoredPendingOperation,
 } from '#repositories/pending-operations';
 import { debug, errorMessage, RepeatingRun } from '@prism/shared';
@@ -93,13 +94,16 @@ export class OperationLogger {
     const sources: ContentSources = { db, library, signal };
     while (!signal.aborted) {
       const writer = findLogWriter(db, hostKey);
-      const pending = findOldestPendingOperation(db);
-      if (!writer || !pending) {
+      if (!writer) {
         return;
       }
-      const waitMs = pending.readyAtMs - nowMs();
-      if (waitMs > 0) {
-        this.#retryIn(waitMs);
+      const now = nowMs();
+      const pending = findNextReadyPendingOperation(db, now);
+      if (!pending) {
+        const nextReadyAtMs = findEarliestPendingReadyAt(db);
+        if (nextReadyAtMs !== null) {
+          this.#retryIn(Math.max(1, nextReadyAtMs - now));
+        }
         return;
       }
       const { change, source } = decodePendingOperation(pending.changeJson);
@@ -171,7 +175,12 @@ function keepContentsInStep(db: HostDatabase, change: PendingChange): void {
       moveFileContents(db, { from: change.fromPath, to: change.trashPath });
       break;
     }
+    case 'deleted': {
+      deleteFileContents(db, change.path);
+      break;
+    }
     case 'file-added':
+    case 'folder-added':
     case 'file-written': {
       break;
     }
