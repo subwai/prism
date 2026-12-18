@@ -9,6 +9,7 @@ import {
 } from '#hosts/mdns-records';
 import { debug, type DiscoveredHost, Listeners } from '@prism/shared';
 import { createSocket, type Socket } from 'node:dgram';
+import { networkInterfaces } from 'node:os';
 
 const MDNS_MULTICAST_ADDRESS = '224.0.0.251';
 const MDNS_PORT = 5353;
@@ -20,23 +21,44 @@ const log = debug('main:hosts:mdns');
 
 /** Options for customizing `MdnsHostBrowser` timing or service type (mainly for tests). */
 export interface MdnsHostBrowserOptions {
+  createSocket?: () => Socket;
+  listIpv4Interfaces?: () => readonly string[];
   now?: () => number;
   serviceType?: string;
 }
 
+function listLocalIpv4Interfaces(): string[] {
+  const addresses: string[] = [];
+  for (const entries of Object.values(networkInterfaces())) {
+    if (!entries) {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.internal && entry.family === 'IPv4') {
+        addresses.push(entry.address);
+      }
+    }
+  }
+  return addresses;
+}
+
 /**
- * Discovers Prism Hosts announced on the local network via DNS-SD over multicast UDP (mDNS) and
- * notifies listeners as hosts appear, update, or disappear.
+ * Discovers Prism Hosts announced on the local network via DNS-SD over multicast UDP (mDNS) on
+ * every active IPv4 interface and notifies listeners as hosts appear, update, or disappear.
  */
 export class MdnsHostBrowser {
   private readonly cache: MdnsRecordCache;
+  private readonly createUdpSocket: () => Socket;
+  private readonly listIpv4Interfaces: () => readonly string[];
   private readonly now: () => number;
   private readonly listeners = new Listeners<DiscoveredHost[]>();
+  private readonly joinedInterfaces = new Set<string>();
   private socket: Socket | null = null;
   private running = false;
   private queryTimers: ReturnType<typeof setTimeout>[] = [];
   private periodicQueryTimer: ReturnType<typeof setInterval> | null = null;
   private expiryTimer: ReturnType<typeof setInterval> | null = null;
+  private queryChain: Promise<void> = Promise.resolve();
   private lastEmitted: DiscoveredHost[] = [];
 
   constructor(options: MdnsHostBrowserOptions = {}) {
@@ -47,6 +69,9 @@ export class MdnsHostBrowser {
       serviceType,
       services: new Map(),
     };
+    this.createUdpSocket =
+      options.createSocket ?? (() => createSocket({ reuseAddr: true, type: 'udp4' }));
+    this.listIpv4Interfaces = options.listIpv4Interfaces ?? listLocalIpv4Interfaces;
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -67,7 +92,7 @@ export class MdnsHostBrowser {
     }
     this.running = true;
 
-    const socket = createSocket({ reuseAddr: true, type: 'udp4' });
+    const socket = this.createUdpSocket();
     this.socket = socket;
 
     socket.on('error', (error) => {
@@ -83,7 +108,7 @@ export class MdnsHostBrowser {
         return;
       }
       try {
-        socket.addMembership(MDNS_MULTICAST_ADDRESS);
+        this.joinActiveInterfaces(socket);
         socket.setMulticastLoopback(true);
       } catch (error) {
         log('mDNS multicast setup skipped: %s', String(error));
@@ -112,6 +137,7 @@ export class MdnsHostBrowser {
       return;
     }
     this.running = false;
+    this.joinedInterfaces.clear();
     for (const timer of this.queryTimers) {
       clearTimeout(timer);
     }
@@ -167,16 +193,65 @@ export class MdnsHostBrowser {
     this.periodicQueryTimer.unref();
   }
 
+  private joinActiveInterfaces(socket: Socket): string[] {
+    const interfaces = [...new Set(this.listIpv4Interfaces())];
+    const active = new Set(interfaces);
+    for (const previous of this.joinedInterfaces) {
+      if (!active.has(previous)) {
+        this.joinedInterfaces.delete(previous);
+      }
+    }
+    for (const address of interfaces) {
+      if (this.joinedInterfaces.has(address)) {
+        continue;
+      }
+      try {
+        socket.addMembership(MDNS_MULTICAST_ADDRESS, address);
+        this.joinedInterfaces.add(address);
+      } catch (error) {
+        log('mDNS membership skipped on %s: %s', address, String(error));
+      }
+    }
+    if (this.joinedInterfaces.size === 0) {
+      socket.addMembership(MDNS_MULTICAST_ADDRESS);
+    }
+    return interfaces;
+  }
+
   private sendQuery(): void {
-    if (!this.running || !this.socket) {
+    const { socket } = this;
+    if (!this.running || !socket) {
       return;
     }
     const query = encodePtrQuery(this.cache.serviceType);
-    this.socket.send(query, MDNS_PORT, MDNS_MULTICAST_ADDRESS, (error) => {
-      if (error) {
-        log('mDNS query failed: %s', error.message);
+    this.queryChain = this.queryChain
+      .then(async () => {
+        if (!this.running || this.socket !== socket) {
+          return;
+        }
+        await this.sendQueryOnAllInterfaces(socket, query);
+      })
+      .catch((error: unknown) => {
+        log('mDNS query failed: %s', String(error));
+      });
+  }
+
+  private async sendQueryOnAllInterfaces(socket: Socket, query: Buffer): Promise<void> {
+    const interfaces = this.joinActiveInterfaces(socket);
+    if (interfaces.length === 0) {
+      await sendQueryPacket(socket, query);
+      return;
+    }
+    for (const address of interfaces) {
+      try {
+        socket.setMulticastInterface(address);
+      } catch (error) {
+        log('mDNS multicast interface %s unavailable: %s', address, String(error));
+        continue;
       }
-    });
+      // oxlint-disable-next-line no-await-in-loop -- `setMulticastInterface` is per-socket state
+      await sendQueryPacket(socket, query);
+    }
   }
 
   private emitIfChanged(): void {
@@ -186,4 +261,15 @@ export class MdnsHostBrowser {
       this.listeners.tell(current);
     }
   }
+}
+
+function sendQueryPacket(socket: Socket, query: Buffer): Promise<void> {
+  return new Promise<void>((resolve) => {
+    socket.send(query, MDNS_PORT, MDNS_MULTICAST_ADDRESS, (error) => {
+      if (error) {
+        log('mDNS query failed: %s', error.message);
+      }
+      resolve();
+    });
+  });
 }

@@ -86,6 +86,47 @@ describe('dns-sd-codec', () => {
 });
 
 describe('MdnsHostBrowser', () => {
+  test('prefers the A record matching the UDP sender address when a host advertises multiple IPs', () => {
+    const browser = new MdnsHostBrowser({ now: () => 20_000 });
+    const serviceName = `desktop.${PRISM_MDNS_SERVICE_TYPE}`;
+    const baseRecords: DnsRecord[] = [
+      { kind: 'ptr', name: PRISM_MDNS_SERVICE_TYPE, target: serviceName, ttl: 120 },
+      { kind: 'srv', name: serviceName, port: 8443, target: 'desktop.local', ttl: 120 },
+      {
+        entries: Object.fromEntries([
+          ['id', 'host-win'],
+          ['name', 'Desktop'],
+          ['v', '1'],
+        ]),
+        kind: 'txt',
+        name: serviceName,
+        ttl: 120,
+      },
+    ];
+
+    // Virtual WSL/Hyper-V IP listed after the real LAN IP.
+    browser.handlePacket(
+      encodeDnsResponse([
+        ...baseRecords,
+        { address: '192.168.1.100', kind: 'a', name: 'desktop.local', ttl: 120 },
+        { address: '172.26.48.1', kind: 'a', name: 'desktop.local', ttl: 120 },
+      ]),
+      '192.168.1.100',
+    );
+    expect(browser.list()[0]?.address).toBe('192.168.1.100');
+
+    // Virtual IP listed before the real LAN IP.
+    browser.handlePacket(
+      encodeDnsResponse([
+        ...baseRecords,
+        { address: '172.26.48.1', kind: 'a', name: 'desktop.local', ttl: 120 },
+        { address: '192.168.1.100', kind: 'a', name: 'desktop.local', ttl: 120 },
+      ]),
+      '192.168.1.100',
+    );
+    expect(browser.list()[0]?.address).toBe('192.168.1.100');
+  });
+
   test('discovers hosts, removes them on goodbye (TTL 0), and expires stale entries', () => {
     let nowMs = 10_000;
     const browser = new MdnsHostBrowser({ now: () => nowMs });
