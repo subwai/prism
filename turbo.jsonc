@@ -67,12 +67,15 @@
       "dependsOn": ["@prism/renderer#typegen"],
       "cache": false,
     },
+    // Native addons are compiled by Cargo before either dev runner starts; Vite watches every
+    // JS/TS process and the host server itself.
     "//#dev": {
+      "dependsOn": ["^build"],
       "cache": false,
       "persistent": true,
     },
     "//#dev:host-tray": {
-      "dependsOn": ["@prism/host#build"],
+      "dependsOn": ["^build"],
       "passThroughEnv": ["PRISM_HOST_CONTROL_DIR", "PRISM_HOST_DATA_DIR", "PRISM_HOST_ENTRY"],
       "cache": false,
       "persistent": true,

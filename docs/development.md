@@ -33,13 +33,15 @@ pnpm turbo dev
 In [T3 Code](https://t3.codes), `t3.json` does both: a new worktree runs `pnpm install` before
 its agent starts, and the Dev script runs `pnpm turbo dev`.
 
-The dev runner uses electron-vite's main and preload build presets and connects their watchers
-to React Router's renderer dev server:
+The shared dev runner in `scripts/` uses electron-vite's main and preload build presets and
+connects their watchers to the renderer's Vite dev server. `pnpm turbo dev` runs Prism this way,
+and `pnpm turbo dev:host-tray` runs the Prism Host tray app and watches `@prism/host` alongside it
+so server edits rebuild and restart the managed host too:
 
 | What changed             | What happens                                                   |
 | ------------------------ | -------------------------------------------------------------- |
 | Renderer components      | React Fast Refresh keeps component state; CSS updates in place |
-| Main process             | Rebuilds, stops the old Electron process, starts the new one   |
+| Main process or host     | Rebuilds, stops the old Electron process, starts the new one   |
 | Preload                  | Rebuilds and reloads the renderer                              |
 | Imported shared packages | Watched by their consumers                                     |
 
