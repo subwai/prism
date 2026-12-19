@@ -125,7 +125,7 @@ Prism Host and the desktop app's main process and host worker.
 ## Rules
 
 - **Node-only:** this package imports Node built-ins (`node:crypto`, `node:http2`, `node:tls`,
-  `node:stream`) and must never be imported by `processes/renderer` or browser bundles. UI-facing
+  `node:stream`) and must never be imported by `apps/prism/renderer` or browser bundles. UI-facing
   host and pairing types belong in `@prism/shared`.
 - **Dependencies:** `@prism/sync` may depend only on `@prism/shared` and catalog packages. It never
   imports Electron, `@prism/catalog`, `@prism/media`, `@prism/library`, or `@prism/host`.

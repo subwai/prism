@@ -1,0 +1,16 @@
+{
+  "$schema": "https://v2-11-10.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "outputs": ["$TURBO_ROOT$/out/host-tray/main/**"],
+    },
+    // Unit tests include a loopback `@prism/host` integration test, which needs native addons built.
+    "test": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@prism/host#build"],
+    },
+    "test:ui": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@prism/host#build"],
+    },
+  },
+}

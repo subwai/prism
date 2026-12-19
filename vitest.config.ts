@@ -2,5 +2,14 @@ import { defineConfig } from 'vitest/config';
 
 // Runs every package's tests, end-to-end tests included, as one Vitest run or UI.
 export default defineConfig({
-  test: { projects: ['host', 'host-tray', 'packages/*', 'processes/*', 'e2e'] },
+  test: {
+    projects: [
+      'apps/prism/*',
+      'apps/prism-host/packaging',
+      'apps/prism-host/server',
+      'apps/prism-host/tray/*',
+      'packages/*',
+      'e2e',
+    ],
+  },
 });

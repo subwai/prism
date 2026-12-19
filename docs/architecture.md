@@ -234,7 +234,7 @@ so they agree.
 
 The renderer's README describes how its `src/` is organized: rendering, data and IPC helpers, UI
 hooks, and the keymap the whole window shares, each in its own folder, with a folder per screen
-or feature. See [`processes/renderer/README.md`](../processes/renderer/README.md).
+or feature. See [`apps/prism/renderer/README.md`](../apps/prism/renderer/README.md).
 
 ### Data
 
@@ -538,11 +538,11 @@ it waits for, and tells the window it is upgrading (see
 picker, menus, still images of videos from the system's thumbnailer, and the `media:` URLs that
 serve thumbnails and originals.
 
-The desktop glue lives in `processes/main/src/photos/`, a folder for each place it runs: one for
+The desktop glue lives in `apps/prism/main/src/photos/`, a folder for each place it runs: one for
 the main process (the IPC handlers, the `media:` protocol, the folder sessions and the client that
 starts each worker), one for the folder's utility process (messages, open views and what is on
 screen), and the messages and their checks, which both share. The worker's
-[README](../processes/main/src/photos/worker/README.md) says what each folder there is for.
+[README](../apps/prism/main/src/photos/worker/README.md) says what each folder there is for.
 
 Three shared packages hold the rest: `@prism/library`, in `packages/library`, is the Electron-free
 library engine (opening a folder, indexing, details reading, change tracking, edits, Trash, the
@@ -1841,7 +1841,7 @@ would be left with less than 1 GiB free beyond the copy; a change in place needs
 A photo or video added on a Mac through Prism Host travels to the primary host as an upload, and
 the primary files it into the library when it applies the add's note. Only a primary takes
 uploads, and only from an owner's or a member's device; a read-only host writes nothing into its
-library, so it refuses them. The pieces live in `host/src/notes/uploads/`, each a short list of
+library, so it refuses them. The pieces live in `apps/prism-host/server/src/notes/uploads/`, each a short list of
 steps written out at the top of its module.
 
 **Staging.** An upload is named by its content hash (`sha256:<hex>`, the algorithm named in every
@@ -1913,7 +1913,7 @@ other, and at 10 a second, about half of one spinning disk.
 A Mac editing through Prism Host doesn't write into the photo. It sends a signed note (see
 `@prism/sync`'s README), and the primary host applies it. Only a primary takes notes, and only
 from an owner's or a member's device: a viewer's are refused, and a read-only host takes none. The
-pieces live in `host/src/notes/`: receiving, applying, and the uploads above.
+pieces live in `apps/prism-host/server/src/notes/`: receiving, applying, and the uploads above.
 
 **Receiving.** A device sends its notes in order, up to 256 a request. Each is checked to be
 signed, unchanged, by the sending device's own paired key, in a note format this host reads, and is
@@ -1980,7 +1980,7 @@ and moves cost more, while the pace keeps a run to about one disk's worth.
 A primary logs every change it makes to its library's files, so a mirror can replay them in order
 and stay an exact copy. The log lives in `host.db` on the host's SSD, in `@prism/sync`'s format:
 each entry is kept as its exact JSON text, with the hash of the entry before it. The pieces live
-in `host/src/operations/`.
+in `apps/prism-host/server/src/operations/`.
 
 **The first primary record.** A host only logs once it holds a signed primary record naming it.
 Making a host primary sends record number 1, signed by the owner's device that asks, naming the
@@ -2073,7 +2073,7 @@ pace; Prism's own rating writes are small next to that.
 
 On the Mac, a library opened from a host is edited through its outbox, never its files. The host
 worker answers the window's edits by storing signed notes, and its outbox sync sends them to the
-primary in the background. The pieces live in `processes/main/src/photos/host-worker/`.
+primary in the background. The pieces live in `apps/prism/main/src/photos/host-worker/`.
 
 **Who may edit.** A library opens editable only if this Mac is an owner or a member of the host,
 and the host was the library's primary when the Mac last reached it. A host starts out only

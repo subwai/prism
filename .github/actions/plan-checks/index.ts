@@ -142,17 +142,21 @@ async function main(): Promise<void> {
   const affected = new Set(data.affectedTasks.items.map((item) => item.fullName));
   const hasAny = (tasks: string[]) => tasks.some((task) => affected.has(task));
 
-  const windowsInstaller = affected.has('@prism/host#dist:windows:check');
+  const windowsInstaller = affected.has('@prism/host-packaging#dist:windows:check');
   const windows =
-    hasAny(WINDOWS_TEST_TASKS) || affected.has('@prism/host#test:packaging') || windowsInstaller;
+    hasAny(WINDOWS_TEST_TASKS) || affected.has('@prism/host-packaging#test') || windowsInstaller;
 
   const linuxRust = hasAny(['@prism/fs-native#build', '@prism/trash#build']);
   const windowsRust = linuxRust || affected.has('@prism/windows-imaging#build');
 
   writeOutputs({
-    'component-tests': hasAny(['@prism/renderer#test', '@prism/design-system#test']),
+    'component-tests': hasAny([
+      '@prism/renderer#test',
+      '@prism/design-system#test',
+      '@prism/host-tray-renderer#test',
+    ]),
     e2e: affected.has('@prism/e2e#test:ci'),
-    'host-docker': affected.has('@prism/host#docker:build'),
+    'host-docker': affected.has('@prism/host-packaging#docker:build'),
     'linux-rust': linuxRust,
     'unit-ffmpeg': hasAny(['@prism/file-tags#test', '@prism/media#test']),
     windows,

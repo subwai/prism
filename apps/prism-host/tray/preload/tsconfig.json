@@ -1,0 +1,6 @@
+{
+  "extends": "@prism/typescript-configs/tsconfig.node.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"]
+  }
+}

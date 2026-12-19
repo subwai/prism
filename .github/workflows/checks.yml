@@ -68,7 +68,7 @@ jobs:
       # Browser component tests run beside this job in `component-tests` so Chromium never
       # competes with Node unit tests for CPU.
       - name: Run unit tests
-        run: pnpm turbo test $AFFECTED --filter='!@prism/e2e' --filter='!@prism/renderer' --filter='!@prism/design-system'
+        run: pnpm turbo test $AFFECTED --filter='!@prism/e2e' --filter='!@prism/renderer' --filter='!@prism/design-system' --filter='!@prism/host-tray-renderer'
 
   component-tests:
     needs: plan
@@ -91,7 +91,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
           restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
       - name: Run component tests
-        run: pnpm turbo test -F @prism/renderer -F @prism/design-system $AFFECTED
+        run: pnpm turbo test -F @prism/renderer -F @prism/design-system -F @prism/host-tray-renderer $AFFECTED
 
   # Required status check on `main`, combining `plan`, `unit-checks` and `component-tests`.
   checks:
@@ -116,9 +116,9 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
       - name: Check Dockerfile
-        run: docker build --check --file host/packaging/docker/Dockerfile .
+        run: docker build --check --file apps/prism-host/packaging/docker/Dockerfile .
       - name: Check Compose config
-        run: docker compose --file host/packaging/docker/compose.yaml config --quiet
+        run: docker compose --file apps/prism-host/packaging/docker/compose.yaml config --quiet
         env:
           PRISM_VERSION: 0.0.0
           PHOTOS: /tmp
@@ -126,7 +126,7 @@ jobs:
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
-          file: host/packaging/docker/Dockerfile
+          file: apps/prism-host/packaging/docker/Dockerfile
           platforms: linux/amd64
           push: false
           cache-from: type=gha,scope=host-docker-amd64
@@ -206,18 +206,18 @@ jobs:
         run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags -F @prism/library -F @prism/catalog -F @prism/shared $AFFECTED
         shell: bash
       - name: Run Prism Host packaging tests
-        run: pnpm turbo test:packaging -F @prism/host $AFFECTED
+        run: pnpm turbo test -F @prism/host-packaging $AFFECTED
         shell: bash
       - name: Cache Prism Host downloads
         if: needs.plan.outputs.windows-installer == 'true'
         uses: actions/cache@v6
         with:
           path: out/host-downloads
-          key: host-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('host/packaging/pinned-downloads.ts') }}
+          key: host-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/prism-host/packaging/pinned-downloads.ts') }}
       - name: Install NSIS
         if: needs.plan.outputs.windows-installer == 'true'
         uses: ./.github/actions/install-nsis
       - name: Verify Windows installer builds
         if: needs.plan.outputs.windows-installer == 'true'
-        run: pnpm turbo dist:windows:check -F @prism/host $AFFECTED
+        run: pnpm turbo dist:windows:check -F @prism/host-packaging $AFFECTED
         shell: bash

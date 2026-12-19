@@ -1,0 +1,52 @@
+{
+  "$schema": "https://v2-11-10.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    // Packaging tests stage and launch the built host.
+    "test": {
+      "dependsOn": ["transit", "@prism/host#build"],
+    },
+    // A runnable copy of the host, which the Docker image is made from. Not cached: it holds the
+    // host's runtime packages, about 70 MB.
+    "stage": {
+      "dependsOn": ["@prism/host#build"],
+      "cache": false,
+    },
+    // The Docker image, which builds the host inside itself, so it needs nothing built first,
+    // only `transit` so changes to `@prism/host` and its dependencies mark it affected.
+    "docker:build": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_ROOT$/package.json", "$TURBO_DEFAULT$", "!README.md", "!**/*.md"],
+      "cache": false,
+    },
+    // The installers, into `out/release`. Each downloads the pinned programs it bundles.
+    "dist:mac": {
+      "dependsOn": [
+        "@prism/host#build",
+        "@prism/host-tray-main#build",
+        "@prism/host-tray-preload#build",
+        "@prism/host-tray-renderer#build",
+      ],
+      "cache": false,
+    },
+    "dist:windows": {
+      "dependsOn": [
+        "@prism/host#build",
+        "@prism/host-tray-main#build",
+        "@prism/host-tray-preload#build",
+        "@prism/host-tray-renderer#build",
+      ],
+      "cache": false,
+    },
+    // Compiles the Windows installer without LZMA compression to check the script in PR CI.
+    "dist:windows:check": {
+      "dependsOn": [
+        "@prism/host#build",
+        "@prism/host-tray-main#build",
+        "@prism/host-tray-preload#build",
+        "@prism/host-tray-renderer#build",
+      ],
+      "cache": false,
+    },
+  },
+}

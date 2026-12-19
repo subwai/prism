@@ -177,7 +177,7 @@ jobs:
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
-          file: host/packaging/docker/Dockerfile
+          file: apps/prism-host/packaging/docker/Dockerfile
           platforms: ${{ matrix.platform }}
           cache-from: type=gha,scope=host-docker-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=host-docker-${{ matrix.arch }}
@@ -256,14 +256,14 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: out/host-downloads
-          key: host-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('host/packaging/pinned-downloads.ts') }}
+          key: host-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('apps/prism-host/packaging/pinned-downloads.ts') }}
       # The Mac's native addons are built for both kinds of Mac, as the app's are.
       - if: matrix.platform == 'mac'
         run: rustup target add x86_64-apple-darwin
       - name: Install NSIS
         if: matrix.platform == 'windows'
         uses: ./.github/actions/install-nsis
-      - run: pnpm turbo dist:${{ matrix.platform }} -F @prism/host
+      - run: pnpm turbo dist:${{ matrix.platform }} -F @prism/host-packaging
       - if: needs.draft.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
