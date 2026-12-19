@@ -21,6 +21,7 @@ import {
   updateHostLibraryVolumeIdentity,
 } from '#repositories/host-identity';
 import type { PrismHostOptions } from '#server/host-server-helpers';
+import type { KeepAwakeController } from '#server/keep-awake';
 import type { HostSettings } from '#settings';
 import { type ExpectedLibraryIdentity, readVolumeIdentity } from '@prism/library';
 import type { Http2SyncServer } from '@prism/sync';
@@ -37,6 +38,7 @@ export interface PrismHostDependencies {
   events: HostEventBroadcaster;
   identity: LoadedHostIdentity;
   initialSetupCode: string | null;
+  keepAwake: KeepAwakeController;
   libraryRuntime: HostLibraryRuntime | null;
   logBuffer: HostLogBuffer;
   nowMs: () => number;
@@ -194,6 +196,7 @@ export async function stopServerResources(resources: {
   controlEvents?: ControlEventBroadcaster | null;
   controlServer?: HostControlServer | null;
   events: HostEventBroadcaster;
+  keepAwake?: KeepAwakeController | null;
   libraryRuntime: HostLibraryRuntime | null;
   portMapper: HostPortMapper | null;
   server: Http2SyncServer | null;
@@ -205,6 +208,7 @@ export async function stopServerResources(resources: {
   await resources.advertiser?.stop().catch(() => null);
   await resources.server?.close().catch(() => null);
   await resources.libraryRuntime?.close().catch(() => null);
+  resources.keepAwake?.close();
 }
 
 /**

@@ -75,6 +75,9 @@ export class PrismHost {
   get settings(): HostSettings {
     return { ...this.deps.settings };
   }
+  get isKeepingAwake(): boolean {
+    return this.deps.keepAwake.isKeepingAwake;
+  }
   get restartRequired(): boolean {
     return this.deps.settings.port !== this.address.port;
   }
@@ -250,6 +253,7 @@ export class PrismHost {
         previous,
         updated,
       });
+      this.libraryRuntime?.emitActivity();
     });
   }
 

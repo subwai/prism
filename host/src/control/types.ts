@@ -100,7 +100,7 @@ export interface HostControlStatus {
   fingerprint: string;
   /** Stable unique host identifier. */
   hostId: string;
-  /** Whether the host is currently holding an OS keep-awake assertion (wired in Task 2). */
+  /** Whether the host is currently holding an OS idle-sleep prevention guard. */
   isKeepingAwake: boolean;
   /** Active non-internal IPv4 addresses on this machine. */
   lanAddresses: string[];
