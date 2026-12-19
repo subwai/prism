@@ -6,8 +6,6 @@
   "ignoreBinaries": ["ffmpeg", "ffprobe", "xattr", "setfattr", "getfattr"],
   "workspaces": {
     ".": {
-      // Loaded by `dev:host-tray` via `electron-vite dev --config`.
-      "entry": ["scripts/host-tray.electron.vite.config.ts"],
       // electron-builder ships the root package's dependencies with the app, and the bundled main
       // process loads these from there.
       "ignoreDependencies": [
