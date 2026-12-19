@@ -47,7 +47,7 @@ async function showUnreadableWithThumbnail(entry: PhotoEntry) {
 
 /** The scaled-up thumbnail the viewer shows in place of the original. */
 function previewOf(screen: Awaited<ReturnType<typeof renderInLibrary>>['screen'], url: string) {
-  return screen.container.querySelector<HTMLImageElement>(`img[src="${url}"]`);
+  return screen.baseElement.querySelector<HTMLImageElement>(`img[src="${url}"]`);
 }
 
 /** Shows `photo` on `platform`, where the system cannot read it. */
@@ -117,7 +117,7 @@ test('a photo that cannot be shown, with no thumbnail, says why across the viewe
   await expect
     .element(screen.getByRole('heading', { name: 'Unable to display this photo' }))
     .toBeVisible();
-  expect(screen.container.querySelector('img')).toBeNull();
+  expect(screen.baseElement.querySelector('img')).toBeNull();
 });
 
 test('a video that cannot be played keeps its thumbnail, with the reason over it', async () => {

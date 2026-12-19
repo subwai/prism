@@ -223,13 +223,14 @@
 }
 
 /* Lets the window be dragged by this element; controls inside opt out automatically.
-   Drag regions swallow clicks before the page sees them, so they switch off while a
-   popover or a select's menu is open; otherwise clicking the title bar could not dismiss it.
+   Drag regions swallow clicks and trackpad scroll before the page sees them, so they switch off
+   while a popover, a select's menu, or a modal dialog is open; otherwise a dialog mounted inside
+   a title bar would inherit `-webkit-app-region: drag` and block scrolling inside the modal.
    They also switch off while an element is full screen: they still take the pointer there,
    though covered, away from whatever lies over them, such as the viewer's toolbar. */
 @utility drag {
   -webkit-app-region: drag;
-  :root:has(:popover-open, select:open, [data-full-screen]) & {
+  :root:has(:popover-open, select:open, dialog:modal, [data-full-screen]) & {
     -webkit-app-region: no-drag;
   }
 }

@@ -223,4 +223,39 @@ describe('LibraryHostsDialog', () => {
     await expect.element(screen.getByText('Offline')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Wake Host' }).query()).toBeNull();
   });
+
+  test('portals out of ancestor title-bar drag regions and scrolls the host details pane', async () => {
+    const hosts = fakeHosts({
+      devices: { 'host-win': PAIRED_DEVICES },
+      saved: [OWNER_HOST],
+      statuses: { 'host-win': HOST_STATUS },
+    });
+
+    const { screen } = await renderInLibrary(
+      <div className="drag" data-testid="title-bar">
+        <LibraryHostsDialog onClose={() => null} />
+      </div>,
+      { hosts },
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Library hosts' }).element();
+    const titleBar = screen.getByTestId('title-bar').element();
+    await expect.element(screen.getByRole('heading', { name: 'Paired devices' })).toBeVisible();
+
+    expect(dialog.parentElement).toBe(document.body);
+    expect(getComputedStyle(dialog).getPropertyValue('-webkit-app-region')).toBe('no-drag');
+    expect(getComputedStyle(titleBar).getPropertyValue('-webkit-app-region')).toBe('no-drag');
+
+    const detailsHeading = screen.getByRole('heading', { name: 'Windows NAS' }).element();
+    const scroller = detailsHeading.closest('.overflow-auto');
+    expect(scroller).not.toBeNull();
+    if (scroller) {
+      // Constrain height so the panel overflows regardless of test viewport height.
+      (dialog as HTMLElement).style.height = '420px';
+      expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
+      // oxlint-disable-next-line id-length -- Vitest's wheel takes x and y.
+      await userEvent.wheel(scroller, { delta: { y: 240 } });
+      await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+    }
+  });
 });
