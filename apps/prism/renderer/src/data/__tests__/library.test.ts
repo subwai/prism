@@ -1,6 +1,6 @@
 import { folderSpec } from '#data/urls';
 import { changed, child, fixture, photo, removed, sendViewState } from './fixtures.ts';
-import type { PhotoEntry } from '@prism/shared';
+import type { PhotoEntry, ReadError } from '@prism/shared';
 import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, expect, test, vi } from 'vitest';
 
@@ -207,5 +207,36 @@ test("a trail comes from the catalog's folders, with no folder's contents read, 
   expect(library.trail(`${child.id}/Gone`)).toBeNull();
   expect(api.getFolderState).not.toHaveBeenCalled();
   expect(api.getEntry).not.toHaveBeenCalled();
+  library.dispose();
+});
+
+test('a view reads its errors again only when their count changes, keeping the last list meanwhile', async () => {
+  const { api, library } = fixture([photo]);
+  const view = await library.openGallery(folderSpec('.'));
+  const first: ReadError[] = [{ entryId: 'a.jpg', message: 'EACCES', path: 'a.jpg' }];
+  const second: ReadError[] = [...first, { entryId: 'b.jpg', message: 'EIO', path: 'b.jpg' }];
+  api.viewErrors.mockResolvedValueOnce(first);
+  sendViewState(api, { ...view.getSnapshot(), errorCount: 1, version: 2 });
+
+  const observer = new QueryObserver(library.queries, view.errorsQuery());
+  const unsubscribe = observer.subscribe(() => null);
+  await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual(first));
+  expect(api.viewErrors).toHaveBeenCalledTimes(1);
+
+  // Unrelated version updates (such as photo details arriving) leave the errors query untouched.
+  sendViewState(api, { ...view.getSnapshot(), unread: 0, version: 3 });
+  sendViewState(api, { ...view.getSnapshot(), count: 2, version: 4 });
+  expect(api.viewErrors).toHaveBeenCalledTimes(1);
+
+  // When more errors are found, the same query refetches while keeping the previous list on screen.
+  const nextRead = Promise.withResolvers<ReadError[]>();
+  api.viewErrors.mockReturnValueOnce(nextRead.promise);
+  sendViewState(api, { ...view.getSnapshot(), errorCount: 2, version: 5 });
+  await vi.waitFor(() => expect(api.viewErrors).toHaveBeenCalledTimes(2));
+  expect(observer.getCurrentResult().data).toEqual(first);
+  nextRead.resolve(second);
+  await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual(second));
+
+  unsubscribe();
   library.dispose();
 });
