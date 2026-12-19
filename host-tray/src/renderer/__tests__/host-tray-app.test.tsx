@@ -61,6 +61,9 @@ describe('HostTrayApp', () => {
     await screen.getByRole('button', { name: 'Reset Ownership' }).click();
     expect(api.resetOwnership).toHaveBeenCalledOnce();
     await expect.element(screen.getByTestId('pairing-code')).toHaveTextContent('WXYZ-1234');
+    // Revoked owner disappears from the Paired Devices list while the member remains.
+    await expect.element(screen.getByText('Paired Devices (1)')).toBeVisible();
+    await expect.element(screen.getByText('Desk MacBook')).not.toBeInTheDocument();
   });
 
   test('saves settings, shows restart banner on port change, and picks library folder via dialog', async () => {

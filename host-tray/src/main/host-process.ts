@@ -9,8 +9,17 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 
-const MAX_STDERR_LINES = 8;
+const MAX_STDERR_LINES = 24;
+const MAX_STDERR_SUMMARY_LENGTH = 280;
 const MACOS_INSTALLED_HOST_ROOT = '/Library/Application Support/Prism Host';
+
+function summarizeStderr(lines: readonly string[]): string {
+  const errorLine = lines.findLast((line) => /^(?:[A-Z]\w*Error|Prism Host\b)/u.test(line));
+  const summary = errorLine ?? lines.slice(-4).join('\n');
+  return summary.length > MAX_STDERR_SUMMARY_LENGTH
+    ? `${summary.slice(0, MAX_STDERR_SUMMARY_LENGTH - 1)}…`
+    : summary;
+}
 
 /** Minimal process handle returned by `spawnHost`, injectable for unit tests. */
 export interface ManagedHostProcess {
@@ -135,7 +144,7 @@ export function spawnManagedHostProcess(options: {
       return child.exitCode;
     },
     kill: (signal) => child.kill(signal),
-    lastStderr: () => stderrLines.join('\n'),
+    lastStderr: () => summarizeStderr(stderrLines),
     onExit: (listener) => {
       child.once('exit', listener);
       return () => {

@@ -140,7 +140,7 @@ describe('LibraryHostsDialog', () => {
       deviceId: 'laptop-2',
       hostId: 'host-win',
     });
-    await expect.element(screen.getByText('Revoked')).toBeVisible();
+    await expect.element(screen.getByText('MacBook Air')).not.toBeInTheDocument();
   });
 
   test('hides owner-only controls for viewer role and lets user forget host', async () => {
