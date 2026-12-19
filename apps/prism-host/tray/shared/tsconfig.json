@@ -1,0 +1,6 @@
+{
+  "extends": "@prism/typescript-configs/tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  }
+}

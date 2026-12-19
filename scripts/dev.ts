@@ -19,7 +19,7 @@ const EXIT_OK = 0;
 const SHUTDOWN_TIMEOUT = 3000;
 const executable = await developmentExecutable();
 const server = await createServer({
-  configFile: path.resolve('processes/renderer/vite.config.ts'),
+  configFile: path.resolve('apps/prism/renderer/vite.config.ts'),
 });
 const watchers: { close: () => Promise<void> }[] = [];
 let electron: ChildProcess | false = false;

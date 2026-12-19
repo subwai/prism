@@ -43,7 +43,7 @@ to React Router's renderer dev server:
 | Preload                  | Rebuilds and reloads the renderer                              |
 | Imported shared packages | Watched by their consumers                                     |
 
-Vite pre-bundles the renderer's dependencies into `processes/renderer/node_modules/.vite`. React
+Vite pre-bundles the renderer's dependencies into `apps/prism/renderer/node_modules/.vite`. React
 Router's `future.unstable_optimizeDeps` points Vite's scan at the client entry and every route
 module, so it finds them before the first load. A dependency it misses is found mid-load instead,
 and on a cold cache that fails with `504 (Outdated Optimize Dep)` and leaves the window on its
@@ -84,9 +84,11 @@ pnpm turbo boundaries    # Imports that leave their package or skip its dependen
 pnpm turbo build         # Compile all processes and generate the renderer SPA
 pnpm turbo start         # Build, then open the production build
 pnpm turbo dist          # Build installers and update metadata under out/release/
-pnpm turbo dist:mac -F @prism/host      # Build Prism Host's Mac installer, on a Mac
-pnpm turbo dist:windows -F @prism/host  # Build its Windows installer, on Windows with NSIS
-pnpm turbo docker:build -F @prism/host  # Build its Docker image
+pnpm turbo dist:mac -F @prism/host-packaging      # Build Prism Host's Mac installer, on a Mac
+pnpm turbo dist:windows -F @prism/host-packaging  # Build its Windows installer, on Windows with NSIS
+pnpm turbo docker:build -F @prism/host-packaging  # Build its Docker image
+pnpm turbo dev:host-tray                          # Run Prism Host's desktop tray app with HMR
+pnpm turbo start:host-tray                        # Build and open Prism Host's desktop tray app
 pnpm changeset           # Record a patch, minor, or major app change
 pnpm turbo db:generate   # Write the photo and thumbnail indexes' next migrations from their schemas
 pnpm turbo icons         # Render the app icons from @prism/brand's vector layers
@@ -231,12 +233,16 @@ an older build never undoes a newer one's work.
 ## Project layout
 
 ```text
-host/        # Standalone plain-Node Prism Host server (@prism/host)
-processes/   # One workspace per Electron process: main, preload and renderer
-packages/    # Shared workspaces, such as the design system, the IPC types and the app icons
-e2e/         # End-to-end tests against the built app
-scripts/     # Build tooling, such as the dev runner
-out/         # Generated and ignored
+apps/
+  prism/             # Prism desktop app, one workspace per Electron process: main, preload, renderer
+  prism-host/
+    server/          # Standalone plain-Node Prism Host server (@prism/host)
+    packaging/       # macOS .pkg, Windows NSIS, and Docker packaging (@prism/host-packaging)
+    tray/            # Companion Electron tray app: main, preload, renderer, and shared IPC
+packages/            # Shared workspaces, such as the design system, the IPC types and the app icons
+e2e/                 # End-to-end tests against the built app
+scripts/             # Build tooling, such as the dev runners
+out/                 # Generated and ignored
 ```
 
 Every process has its own `package.json`, dependencies, and `tsconfig.json`. Add reusable

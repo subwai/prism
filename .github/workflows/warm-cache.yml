@@ -47,7 +47,7 @@ jobs:
       - name: Warm Turbo build cache
         uses: ./.github/actions/warm-turbo-cache
         with:
-          args: build -F @prism/host -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash
+          args: build -F @prism/host -F @prism/host-tray-main -F @prism/host-tray-preload -F @prism/host-tray-renderer -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash
   # Keeps the x64 Docker BuildKit layer cache warm on main so PR `host-docker` checks reuse
   # base, pnpm install, and Rust dependency layers without writing per-PR caches.
   host-docker:
@@ -61,7 +61,7 @@ jobs:
         uses: docker/build-push-action@v7.4.0
         with:
           context: .
-          file: host/packaging/docker/Dockerfile
+          file: apps/prism-host/packaging/docker/Dockerfile
           platforms: linux/amd64
           push: false
           cache-from: type=gha,scope=host-docker-amd64

@@ -1,0 +1,22 @@
+# @prism/host-tray-main
+
+Electron main process for the Prism Host desktop tray app on Windows and macOS. It owns the
+single-instance lifecycle, control-directory discovery, OS service control, loopback control
+client, host supervisor, native tray menu, on-demand settings window, and IPC handlers, building
+into `out/host-tray/main/`.
+
+## Rules
+
+- **Talk to the host over the loopback control API only:** never import `@prism/host` server
+  internals or open `host.db` directly. Import control schemas, paths, and types from
+  `@prism/host/control`.
+- **Keep idle memory bounded:** create the settings `BrowserWindow` on demand and let closing it
+  destroy the window while the tray icon stays running. Keep the log buffer capped at 500 entries.
+- **Respect external services and private key boundaries:** only shut down the host process when
+  the tray app itself spawned it (standalone/dev mode or explicit `--data-dir`). When an OS service
+  is installed (the Windows `PrismHost` service or macOS `com.subwai.prism.host` LaunchAgent),
+  Start, Stop and Restart control the service rather than spawning a duplicate Node process, quit
+  leaves the service running, and on Windows the tray reads `control.json` from the read-only
+  `%ProgramData%\Prism Host\control` folder without ever touching `host.db`.
+- **Strict Electron security:** the settings window runs with `contextIsolation: true`,
+  `nodeIntegration: false`, and `sandbox: true`. Validate every renderer IPC payload here.

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://v2-11-10.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      // The build writes in the root package's version, which the host ships on.
+      "inputs": ["$TURBO_ROOT$/package.json", "$TURBO_DEFAULT$", "!README.md", "!**/*.md"],
+      "outputs": ["$TURBO_ROOT$/out/host/**"],
+    },
+    // The tests use the native addons, which `^build` builds first as the host's dependencies.
+    "test": {
+      "dependsOn": ["transit", "^build"],
+    },
+  },
+}

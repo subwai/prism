@@ -1,0 +1,16 @@
+{
+  "$schema": "https://v2-11-10.turborepo.dev/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "outputs": ["$TURBO_ROOT$/out/host-tray/renderer/**"],
+    },
+    // The component tests run in Chromium.
+    "test": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@prism/vitest-config#browsers"],
+    },
+    "test:ui": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@prism/vitest-config#browsers"],
+    },
+  },
+}

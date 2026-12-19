@@ -36,7 +36,7 @@ library genuinely has no answer, and say why in a comment.
   cached promises, `useSyncExternalStore` for external stores, ref callbacks with cleanup for
   DOM measurement and observers, and transitions or deferred values for non-urgent updates.
 - **remix-flat-routes**: add screens as route files that follow the existing `+` folder,
-  `_layout` and `_index` conventions under `processes/renderer/src/routes`, rather than
+  `_layout` and `_index` conventions under `apps/prism/renderer/src/routes`, rather than
   wiring routes by hand.
 - **Tailwind v4**: use theme tokens and the built-in utilities and variants (`aria-*`,
   `group-*`, `inset-ring`, `text-shadow-*`, `--alpha()` and so on) before arbitrary values or
@@ -139,7 +139,7 @@ function if that's what it takes.
 
 Otherwise, write a component test, not an end-to-end test, for anything a renderer component
 shows on its own: render it with `renderInLibrary` and a fake API, as the tests in
-`processes/renderer/src/components/__tests__` do. End-to-end tests are slow and launch the whole
+`apps/prism/renderer/src/components/__tests__` do. End-to-end tests are slow and launch the whole
 app, so keep them for what only the real app shows: the main process, native windows and
 menus, real files on disk, and flows across several screens. Before adding one to `e2e/`, say
 why a component test can't show the behaviour.

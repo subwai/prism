@@ -1,0 +1,26 @@
+{
+  "name": "@prism/host-packaging",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc",
+    "dist:mac": "node macos/build-installer.ts",
+    "dist:windows": "node windows/build-installer.ts",
+    "dist:windows:check": "node windows/build-installer.ts --fast",
+    "docker:build": "docker buildx build --file docker/Dockerfile ../../..",
+    "lint": "oxlint",
+    "stage": "node stage-host.ts",
+    "test": "vitest run",
+    "test:ui": "vitest watch --ui"
+  },
+  "devDependencies": {
+    "@prism/host": "workspace:*",
+    "@prism/typescript-configs": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/ui": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
