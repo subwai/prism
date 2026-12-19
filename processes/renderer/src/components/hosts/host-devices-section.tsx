@@ -42,8 +42,6 @@ function DeviceRow({
   const [confirmingRevoke, setConfirmingRevoke] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const isRevoked = device.revokedAtMs !== null;
-
   async function saveRename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = draftName.trim();
@@ -111,7 +109,6 @@ function DeviceRow({
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate font-medium">{device.name}</span>
             {isCurrentDevice && <Badge>This device</Badge>}
-            {isRevoked && <Badge className="border-danger-border text-danger">Revoked</Badge>}
           </div>
           <div className="text-label-secondary flex flex-wrap items-center gap-x-2 text-xs">
             <span>{seenText}</span>
@@ -122,46 +119,44 @@ function DeviceRow({
           </div>
         </div>
 
-        {!isRevoked && (
-          <div className="flex items-center gap-1.5">
-            {canManage ? (
-              <>
-                <Select
-                  label={`Role for ${device.name}`}
-                  value={device.role}
-                  options={ROLE_OPTIONS}
-                  disabled={busy}
-                  onChange={changeRole}
-                />
+        <div className="flex items-center gap-1.5">
+          {canManage ? (
+            <>
+              <Select
+                label={`Role for ${device.name}`}
+                value={device.role}
+                options={ROLE_OPTIONS}
+                disabled={busy}
+                onChange={changeRole}
+              />
+              <Button
+                disabled={busy || renaming}
+                onClick={() => {
+                  setDraftName(device.name);
+                  setRenaming(true);
+                  setConfirmingRevoke(false);
+                }}
+              >
+                <Pencil />
+                Rename
+              </Button>
+              {!confirmingRevoke && (
                 <Button
-                  disabled={busy || renaming}
+                  disabled={busy}
                   onClick={() => {
-                    setDraftName(device.name);
-                    setRenaming(true);
-                    setConfirmingRevoke(false);
+                    setConfirmingRevoke(true);
+                    setRenaming(false);
                   }}
                 >
-                  <Pencil />
-                  Rename
+                  <ShieldOff />
+                  Revoke
                 </Button>
-                {!confirmingRevoke && (
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      setConfirmingRevoke(true);
-                      setRenaming(false);
-                    }}
-                  >
-                    <ShieldOff />
-                    Revoke
-                  </Button>
-                )}
-              </>
-            ) : (
-              <Badge>{DEVICE_ROLE_LABELS[device.role]}</Badge>
-            )}
-          </div>
-        )}
+              )}
+            </>
+          ) : (
+            <Badge>{DEVICE_ROLE_LABELS[device.role]}</Badge>
+          )}
+        </div>
       </div>
 
       {renaming && (
@@ -241,13 +236,13 @@ export function HostDevicesSection({
     );
   }
 
+  const activeDevices = result.devices.filter((device) => device.revokedAtMs === null);
+
   return (
     <section aria-label="Paired devices" className="flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-md font-semibold">Paired devices</h3>
-        <span className="text-label-secondary text-xs">
-          {result.devices.filter((device) => device.revokedAtMs === null).length} active
-        </span>
+        <span className="text-label-secondary text-xs">{activeDevices.length} active</span>
       </div>
 
       {actionError && (
@@ -259,13 +254,13 @@ export function HostDevicesSection({
         </div>
       )}
 
-      {result.devices.length === 0 ? (
+      {activeDevices.length === 0 ? (
         <div className="border-separator text-label-secondary rounded-card border px-4 py-5 text-center text-sm">
           No paired devices reported.
         </div>
       ) : (
         <ul className="border-separator divide-separator rounded-card divide-y border">
-          {result.devices.map((device) => (
+          {activeDevices.map((device) => (
             <DeviceRow
               key={device.deviceId}
               hostId={hostId}

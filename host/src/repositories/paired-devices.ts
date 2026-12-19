@@ -1,7 +1,7 @@
 import type { HostDatabase } from '#database/open';
 import { pairedDevices } from '#database/schema';
 import type { DeviceRole } from '@prism/sync';
-import { and, asc, count, eq, isNull } from 'drizzle-orm';
+import { and, asc, count, eq, isNotNull, isNull, or } from 'drizzle-orm';
 
 /** Stored paired-device row from `paired_devices`. */
 export interface PairedDeviceRecord {
@@ -84,6 +84,24 @@ export function countActivePairedDevices(db: HostDatabase): number {
 /** Stores a newly paired device record. */
 export function insertPairedDevice(db: HostDatabase, device: PairedDeviceRecord): void {
   db.insert(pairedDevices).values(device).run();
+}
+
+/**
+ * Removes revoked device rows that share `deviceId` or `publicKeyFingerprint` so a previously
+ * revoked device can be re-paired with a fresh authorized pairing code without colliding with
+ * unique constraints. Active rows (`revokedAtMs IS NULL`) are never deleted.
+ */
+export function deleteRevokedPairedDevicesMatching(
+  db: HostDatabase,
+  options: { deviceId: string; publicKeyFingerprint: string },
+): void {
+  const matchesDevice = or(
+    eq(pairedDevices.deviceId, options.deviceId),
+    eq(pairedDevices.publicKeyFingerprint, options.publicKeyFingerprint),
+  );
+  db.delete(pairedDevices)
+    .where(and(isNotNull(pairedDevices.revokedAtMs), matchesDevice))
+    .run();
 }
 
 /** Renames a paired device. Returns whether a row matched `deviceId`. */

@@ -90,6 +90,8 @@ export function PairingTab({ api, state }: PairingTabProps) {
     }
   };
 
+  const activeDevices = status.devices.filter((device) => device.revokedAtMs === null);
+
   return (
     <div className="flex flex-col gap-3">
       <section className="border-separator bg-fill rounded-card flex flex-col gap-3 border p-3.5">
@@ -174,9 +176,9 @@ export function PairingTab({ api, state }: PairingTabProps) {
 
       <section className="border-separator bg-fill rounded-card flex flex-col border">
         <div className="border-separator flex items-center justify-between border-b px-3.5 py-2.5">
-          <h2 className="eyebrow">Paired Devices ({status.devices.length})</h2>
+          <h2 className="eyebrow">Paired Devices ({activeDevices.length})</h2>
         </div>
-        {status.devices.length === 0 ? (
+        {activeDevices.length === 0 ? (
           <div className="p-6">
             <EmptyState
               title="No paired devices yet"
@@ -185,7 +187,7 @@ export function PairingTab({ api, state }: PairingTabProps) {
           </div>
         ) : (
           <ul className="divide-separator divide-y">
-            {status.devices.map((device) => (
+            {activeDevices.map((device) => (
               <DeviceRow key={device.deviceId} api={api} device={device} nowMs={nowMs} />
             ))}
           </ul>

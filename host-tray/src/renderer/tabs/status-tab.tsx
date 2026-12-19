@@ -70,14 +70,14 @@ export function StatusTab({ api, onOpenSettings, state }: StatusTabProps) {
               {managedByTray ? 'Managed by tray' : 'External service'}
             </Badge>
           </div>
-          <p className="text-label-secondary mt-0.5 text-sm">
+          <p className="text-label-secondary mt-0.5 text-sm wrap-anywhere">
             {connection.kind === 'connected'
               ? `PID ${connection.status.pid} · Role: ${connection.status.role}`
               : connection.message}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           {!isConnected && !isStarting && (
             <Button
               variant="primary"

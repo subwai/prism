@@ -25,8 +25,6 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isRevoked = device.revokedAtMs !== null;
-
   const saveName = async (): Promise<void> => {
     const trimmed = draftName.trim();
     if (!trimmed) {
@@ -115,9 +113,6 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
               <Badge className={device.role === 'owner' ? 'border-accent/50 text-accent' : ''}>
                 {device.role}
               </Badge>
-              {isRevoked && (
-                <Badge className="border-danger-border bg-danger-fill text-danger">Revoked</Badge>
-              )}
             </div>
             <p className="text-label-tertiary mt-0.5 text-xs">
               Last seen: {formatRelativeTime(device.lastSeenMs, nowMs)}
@@ -125,7 +120,7 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
           </div>
         )}
 
-        {!editing && !isRevoked && (
+        {!editing && (
           <div className="flex items-center gap-1.5">
             <Select
               label={`Role for ${device.name}`}

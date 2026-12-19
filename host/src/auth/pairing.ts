@@ -8,6 +8,7 @@ import {
 } from '#auth/pairing-window';
 import { type HostDatabase, runHostTransaction } from '#database/open';
 import {
+  deleteRevokedPairedDevicesMatching,
   findPairedDeviceByFingerprint,
   findPairedDeviceById,
   insertPairedDevice,
@@ -37,6 +38,19 @@ export type StartPairingOutcome =
 export type FinishPairingOutcome =
   | { device: PairedDeviceRecord; kind: 'ok'; response: PairingFinishResponse }
   | { kind: 'error'; message: string; status: number };
+
+function hasActiveDeviceConflict(
+  db: HostDatabase,
+  deviceId: string,
+  publicKeyFingerprint: string,
+): boolean {
+  const byFingerprint = findPairedDeviceByFingerprint(db, publicKeyFingerprint);
+  if (byFingerprint !== null && byFingerprint.revokedAtMs === null) {
+    return true;
+  }
+  const byId = findPairedDeviceById(db, deviceId);
+  return byId !== null && byId.revokedAtMs === null;
+}
 
 function decodeBase64Field(encoded: string): Buffer | null {
   const trimmed = encoded.trim();
@@ -97,10 +111,7 @@ export function startHostPairing(options: {
     };
   }
 
-  if (
-    findPairedDeviceByFingerprint(options.db, options.peerFingerprint) !== null ||
-    findPairedDeviceById(options.db, options.request.deviceId) !== null
-  ) {
+  if (hasActiveDeviceConflict(options.db, options.request.deviceId, options.peerFingerprint)) {
     return {
       kind: 'error',
       message: 'This device is already registered with this host.',
@@ -251,12 +262,13 @@ export function finishHostPairing(options: {
       if (recheck.kind !== 'open') {
         return { message: recheck.message, status: recheck.status };
       }
-      if (
-        findPairedDeviceByFingerprint(options.db, session.clientFingerprint) !== null ||
-        findPairedDeviceById(options.db, session.deviceId) !== null
-      ) {
+      if (hasActiveDeviceConflict(options.db, session.deviceId, session.clientFingerprint)) {
         return { message: 'This device is already registered with this host.', status: 409 };
       }
+      deleteRevokedPairedDevicesMatching(options.db, {
+        deviceId: pairedDevice.deviceId,
+        publicKeyFingerprint: pairedDevice.publicKeyFingerprint,
+      });
       insertPairedDevice(options.db, pairedDevice);
       options.state.activeWindow = consumePairingWindow(recheck.window, nowMs);
       options.state.pendingSessions.clear();
