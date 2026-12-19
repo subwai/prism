@@ -2,10 +2,11 @@ import { tv } from '#cn';
 import { PopupLayer } from '#components/window/popup-layer';
 import { mergeRefs } from '#merge-refs';
 import { type ReactNode, type Ref, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import type { VariantProps } from 'tailwind-variants';
 
 const dialog = tv({
-  base: 'm-auto flex-col overflow-hidden p-0 text-inherit shadow-window backdrop:bg-scrim backdrop:backdrop-blur-sm open:flex',
+  base: 'no-drag m-auto flex-col overflow-hidden p-0 text-inherit shadow-window backdrop:bg-scrim backdrop:backdrop-blur-sm open:flex',
   defaultVariants: { size: 'large', surface: 'solid' },
   variants: {
     // Floating sizes are framed; `full` covers the whole window edge to edge.
@@ -62,7 +63,7 @@ export function Dialog({
   // setting state would render the dialog again, which would close and reopen it.
   const layer = useRef<HTMLDialogElement>(null);
   const refs = mergeRefs(openModal, layer, ref);
-  return (
+  return createPortal(
     <dialog
       ref={refs}
       aria-label={label}
@@ -75,7 +76,8 @@ export function Dialog({
       }}
     >
       <PopupLayer value={layer}>{children}</PopupLayer>
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }
 

@@ -153,7 +153,7 @@ export function LibraryHostsDialog({
   return (
     <>
       <Dialog labelledBy={titleId} onClose={onClose} size="large">
-        <div className="border-separator flex items-center justify-between gap-3 border-b px-5 py-4">
+        <div className="border-separator flex shrink-0 items-center justify-between gap-3 border-b px-5 py-4">
           <div className="flex flex-col gap-0.5">
             <DialogTitle id={titleId}>Library hosts</DialogTitle>
             <p className="text-label-secondary text-sm">
@@ -179,7 +179,7 @@ export function LibraryHostsDialog({
           onOpenLibrary={openHostLibrary}
         />
 
-        <div className="border-separator border-t px-5 py-3">
+        <div className="border-separator shrink-0 border-t px-5 py-3">
           <DialogFooter>
             <Button onClick={onClose}>Done</Button>
           </DialogFooter>
