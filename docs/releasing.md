@@ -77,9 +77,11 @@ workflow builds:
   `ghcr.io/subwai/prism-host:<version>`. It gets no `latest` tag: hosts update in a set order, so
   each one names its exact version. The first push makes a private package, which has to be made
   public once in the package's settings;
-- the **Windows installer**, `prism-host-<version>-win-x64.exe`, built with NSIS on Windows;
+- the **Windows installer**, `prism-host-<version>-win-x64.exe`, built with NSIS on Windows,
+  bundling the plain-Node Windows service alongside the Electron system-tray app;
 - the **Mac installer**, `prism-host-<version>-mac-universal.pkg`, one package for both kinds of
-  Mac, built with `pkgbuild` and `productbuild` on a Mac.
+  Mac, built with `pkgbuild` and `productbuild` on a Mac, installing the launchd agent alongside
+  `/Applications/Prism Host.app`.
 
 Both installers are added to the draft, and the workflow publishes only once they and the app's
 update metadata are there. Like the app's test builds, they are unsigned, so Windows and macOS

@@ -54,11 +54,14 @@ HTTP/2 + mTLS API.
 - **Local loopback control API and persisted settings:** When enabled (on by default in CLI `serve`,
   disabled with `--no-control` or `PRISM_HOST_CONTROL=0`), the host binds a plain HTTP control
   server strictly to `127.0.0.1` on an ephemeral port and writes the port and a random 256-bit
-  bearer token to `control.json` (`0o600`, removed on clean shutdown) in its data directory. Local
-  management tools authenticate with that token to read live status, stream NDJSON status and log
-  events from a fixed-capacity 500-entry ring buffer, manage pairing windows and devices, pick the
-  library folder, update `host-settings.json` (which sits below environment variables and CLI flags
-  in startup precedence), and request a graceful shutdown.
+  bearer token to `control.json` (`0o600`, removed on clean shutdown) in its control directory
+  (`--control-dir` / `PRISM_HOST_CONTROL_DIR`, defaulting to the data directory). Splitting the
+  control directory lets packaged services grant the signed-in desktop user read-only access to
+  `control.json` while keeping `host.db` and `host-settings.json` strictly isolated in the private
+  data directory. Local management tools authenticate with that token to read live status, stream
+  NDJSON status and log events from a fixed-capacity 500-entry ring buffer, manage pairing windows
+  and devices, pick the library folder, update `host-settings.json` (which sits below environment
+  variables and CLI flags in startup precedence), and request a graceful shutdown.
 - **Idle sleep prevention (`keepAwake`):** Prevents the host machine from going to idle sleep
   (while still allowing the display to turn off) via `@prism/fs-native`. In `active` mode (the
   default), the host holds an OS sleep guard only while indexing, packing thumbnails, building a
@@ -155,12 +158,16 @@ HTTP/2 + mTLS API.
 - **Packaged host:** every package runs the same staged folder with plain Node: the built
   `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the
   native addons), and the license. `pnpm deploy` copies those packages from the lockfile, for the
-  system it runs on, so each installer is built on its own system. The Windows installer runs it
-  as a service under the LocalService account, keeping data in `%ProgramData%\Prism Host`, which
-  only that account and administrators can open. The Mac installer runs it as a launchd agent for
-  the user who installed it, so it runs while they are signed in, and keeps data in
-  `~/Library/Application Support/Prism Host`. The Docker image keeps data in `/data` and reads the
-  library from `/library`. Installers and images are unsigned, as Prism's test builds are.
+  system it runs on, so each installer is built on its own system. The Windows installer runs the
+  host as a service under the LocalService account alongside the `@prism/host-tray` system-tray app
+  (auto-started on desktop sign-in), keeping `host.db` and `host-settings.json` in
+  `%ProgramData%\Prism Host\data` (readable only by LocalService, SYSTEM and Administrators) while
+  placing `control.json` in `%ProgramData%\Prism Host\control` with read-only access for locally
+  signed-in desktop users (`INTERACTIVE`). The Mac installer runs the host as a launchd agent for
+  the user who installed it, installs `Prism Host.app` into `/Applications` for menu-bar access,
+  and keeps data in `~/Library/Application Support/Prism Host`. The Docker image keeps data in
+  `/data` and reads the library from `/library`. Installers and images are unsigned, as Prism's
+  test builds are.
 
 ## Rules
 

@@ -1,7 +1,10 @@
 import { makensisArgs, windowsFileVersion } from '../windows/build-installer.ts';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+
+const nsiVar = (name: string): string => `$${`{${name}}`}`;
 
 describe('the Windows installer', () => {
   it('shows a release as the four-number file version Windows expects', () => {
@@ -20,6 +23,35 @@ describe('the Windows installer', () => {
     };
     expect(makensisArgs({ ...base, fast: false })).not.toContain('/DFAST_COMPRESS');
     expect(makensisArgs({ ...base, fast: true })).toContain('/DFAST_COMPRESS');
+  });
+
+  it('isolates host.db ACLs while granting INTERACTIVE read-only access to the control folder and wiring tray startup', () => {
+    const serviceXml = readFileSync(
+      path.join(import.meta.dirname, '../windows/PrismHostService.xml'),
+      'utf8',
+    );
+    expect(serviceXml).toContain(
+      String.raw`<env name="PRISM_HOST_DATA_DIR" value="%ProgramData%\Prism Host\data" />`,
+    );
+    expect(serviceXml).toContain(
+      String.raw`<env name="PRISM_HOST_CONTROL_DIR" value="%ProgramData%\Prism Host\control" />`,
+    );
+
+    const dataRoot = nsiVar('DATA_ROOT');
+    const runKey = nsiVar('RUN_KEY');
+    const runValue = nsiVar('RUN_VALUE');
+
+    const nsi = readFileSync(path.join(import.meta.dirname, '../windows/prism-host.nsi'), 'utf8');
+    expect(nsi).toContain(
+      `icacls "${dataRoot}" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M`,
+    );
+    expect(nsi).toContain(
+      `icacls "${dataRoot}\\control" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M *S-1-5-4:(OI)(CI)R`,
+    );
+    expect(nsi).toContain('taskkill /IM "Prism Host.exe" /F');
+    expect(nsi).toContain(String.raw`CreateShortcut "$SMPROGRAMS\Prism Host\Prism Host.lnk"`);
+    expect(nsi).toContain(`WriteRegStr HKLM "${runKey}" "${runValue}"`);
+    expect(nsi).toContain(`DeleteRegValue HKLM "${runKey}" "${runValue}"`);
   });
 
   it.runIf(process.platform === 'win32')('bundles PowerShell scripts that parse', () => {

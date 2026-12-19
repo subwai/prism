@@ -36,6 +36,7 @@ const LAST_SEEN_THROTTLE_MS = 60_000;
  */
 export class PrismHost {
   readonly address: { host: string; port: number };
+  readonly controlDir: string;
   readonly dataDir: string;
   readonly initialSetupCode: string | null;
   readonly origin: string;
@@ -52,6 +53,7 @@ export class PrismHost {
   private constructor(deps: PrismHostDependencies) {
     this.deps = deps;
     this.dataDir = deps.options.dataDir;
+    this.controlDir = deps.options.controlDir ?? deps.options.dataDir;
     this.currentIdentity = deps.identity;
     this.initialSetupCode = deps.initialSetupCode;
     this.libraryRuntime = deps.libraryRuntime;
@@ -168,7 +170,6 @@ export class PrismHost {
       this.deps.controlEvents = started.controlEvents;
       this.deps.controlServer = started.controlServer;
     }
-
     if (this.deps.advertiser) {
       await this.deps.advertiser.start();
       this.refreshAdvertisement();

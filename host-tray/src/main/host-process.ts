@@ -10,6 +10,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 const MAX_STDERR_LINES = 8;
+const MACOS_INSTALLED_HOST_ROOT = '/Library/Application Support/Prism Host';
 
 /** Minimal process handle returned by `spawnHost`, injectable for unit tests. */
 export interface ManagedHostProcess {
@@ -20,36 +21,96 @@ export interface ManagedHostProcess {
   readonly pid: number | undefined;
 }
 
-/** Finds the built plain-Node `out/host/index.js` entry point for managed child launches. */
-function resolveHostEntryPath(explicitPath?: string): string | null {
-  if (explicitPath) {
-    return explicitPath;
+/** Resolved `@prism/host` script entry and optional bundled Node binary. */
+export interface HostLaunchTarget {
+  entryPath: string;
+  nodeExecutable: string | null;
+}
+
+/** Options for locating the packaged or development `@prism/host` entry point and Node runtime. */
+export interface ResolveHostLaunchTargetOptions {
+  env?: NodeJS.ProcessEnv;
+  execPath?: string;
+  explicitEntryPath?: string;
+  fileExists?: (filePath: string) => boolean;
+  moduleDir?: string;
+  platform?: NodeJS.Platform;
+}
+
+/**
+ * Resolves the built `@prism/host` entry point and bundled Node binary:
+ * supports packaged installs (`../app/index.js` + `../runtime/node(.exe)` and macOS
+ * `/Library/Application Support/Prism Host`) alongside dev `out/host/index.js`.
+ */
+export function resolveHostLaunchTarget(
+  options: ResolveHostLaunchTargetOptions = {},
+): HostLaunchTarget | null {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const execPath = options.execPath ?? process.execPath;
+  const moduleDir = options.moduleDir ?? import.meta.dirname;
+  const fileExists = options.fileExists ?? existsSync;
+  const execDir = path.dirname(execPath);
+  const runtimeBinary = platform === 'win32' ? 'node.exe' : 'node';
+
+  const findBundledNode = (entryPath: string): string | null => {
+    const candidates = [
+      path.resolve(path.dirname(entryPath), '..', 'runtime', runtimeBinary),
+      path.resolve(execDir, '..', 'runtime', runtimeBinary),
+    ];
+    return candidates.find((candidate) => fileExists(candidate)) ?? null;
+  };
+
+  if (options.explicitEntryPath) {
+    return {
+      entryPath: options.explicitEntryPath,
+      nodeExecutable: findBundledNode(options.explicitEntryPath),
+    };
   }
-  const envPath = process.env.PRISM_HOST_ENTRY?.trim();
+
+  const envPath = env.PRISM_HOST_ENTRY?.trim();
   if (envPath) {
-    return path.resolve(envPath);
+    const resolved = path.resolve(envPath);
+    return { entryPath: resolved, nodeExecutable: findBundledNode(resolved) };
   }
+
   const candidates = [
-    path.resolve(import.meta.dirname, '../../host/index.js'),
-    path.resolve(import.meta.dirname, '../../../out/host/index.js'),
+    // Packaged Windows installer puts the tray in `$INSTDIR\tray` beside `app\` and `runtime\`.
+    path.resolve(execDir, '..', 'app', 'index.js'),
+    ...(platform === 'darwin' ? [path.resolve(MACOS_INSTALLED_HOST_ROOT, 'app', 'index.js')] : []),
+    path.resolve(moduleDir, '../../host/index.js'),
+    path.resolve(moduleDir, '../../../out/host/index.js'),
   ];
-  return candidates.find((candidate) => existsSync(candidate)) ?? null;
+  const entryPath = candidates.find((candidate) => fileExists(candidate));
+  if (!entryPath) {
+    return null;
+  }
+  return { entryPath, nodeExecutable: findBundledNode(entryPath) };
 }
 
 /** Spawns Prism Host as a hidden plain-Node (or `ELECTRON_RUN_AS_NODE=1`) child process. */
 export function spawnManagedHostProcess(options: {
+  controlDir?: string;
   dataDir: string;
   entryPath: string;
   extraHostArgs: readonly string[];
+  nodeExecutable?: string | null;
 }): ManagedHostProcess {
   const stderrLines: string[] = [];
+  const executable = options.nodeExecutable ?? process.execPath;
+  const useElectronAsNode = !options.nodeExecutable && Boolean(process.versions.electron);
+  const controlDirArgs =
+    options.controlDir && options.controlDir !== options.dataDir
+      ? ['--control-dir', options.controlDir]
+      : [];
+
   const child: ChildProcess = spawn(
-    process.execPath,
-    [options.entryPath, '--data-dir', options.dataDir, ...options.extraHostArgs],
+    executable,
+    [options.entryPath, '--data-dir', options.dataDir, ...controlDirArgs, ...options.extraHostArgs],
     {
       env: {
         ...process.env,
-        ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+        ...(useElectronAsNode ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
       },
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true,
@@ -114,16 +175,21 @@ export class ManagedHostRunner {
     supervisor: ResolvedSupervisorOptions;
   }): Promise<ManagedHostLaunchResult> {
     const { supervisor } = options;
-    const entryPath = resolveHostEntryPath(supervisor.hostEntryPath);
-    if (!entryPath) {
+    const target = resolveHostLaunchTarget({ explicitEntryPath: supervisor.hostEntryPath });
+    if (!target) {
       return {
         kind: 'error',
         message: 'Could not locate Prism Host bundle (out/host/index.js). Build @prism/host first.',
       };
     }
 
-    const previousStartedAt = supervisor.readControl(supervisor.dataDir)?.startedAtMs ?? null;
-    const child = supervisor.spawnHost({ dataDir: supervisor.dataDir, entryPath });
+    const previousStartedAt = supervisor.readControl(supervisor.controlDir)?.startedAtMs ?? null;
+    const child = supervisor.spawnHost({
+      controlDir: supervisor.controlDir,
+      dataDir: supervisor.dataDir,
+      entryPath: target.entryPath,
+      nodeExecutable: target.nodeExecutable,
+    });
     this.#child = child;
     this.#unsubscribeExit?.();
 
@@ -142,7 +208,7 @@ export class ManagedHostRunner {
         previousStartedAt === null ||
         info.startedAtMs !== previousStartedAt,
       attach: options.attach,
-      dataDir: supervisor.dataDir,
+      controlDir: supervisor.controlDir,
       pollIntervalMs: supervisor.pollIntervalMs,
       readControl: supervisor.readControl,
       shouldAbort: () => exitedEarly,

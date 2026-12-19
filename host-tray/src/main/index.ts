@@ -1,6 +1,7 @@
-import { resolveHostDataDir } from '#main/data-dir';
+import { resolveHostDirectories } from '#main/data-dir';
 import { HostSupervisor } from '#main/host-supervisor';
 import { readStartOnLogin, registerHostTrayIpc } from '#main/ipc';
+import { createHostServiceController } from '#main/service-control';
 import { HostTrayIcon } from '#main/tray';
 import { SettingsWindowController } from '#main/window';
 import { errorMessage } from '@prism/shared';
@@ -22,11 +23,14 @@ async function startTrayApp(): Promise<void> {
     app.dock?.hide();
   }
 
-  const dataDir = resolveHostDataDir();
+  const directories = resolveHostDirectories();
+  const serviceController = directories.isExplicitDataDir ? null : createHostServiceController();
   const windowController = new SettingsWindowController();
   const supervisor = new HostSupervisor({
-    dataDir,
+    controlDir: directories.controlDir,
+    dataDir: directories.dataDir,
     initialStartOnLogin: readStartOnLogin(),
+    serviceController,
   });
 
   let quitting = false;

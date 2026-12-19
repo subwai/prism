@@ -4,6 +4,7 @@ import {
   type HostControlClientOptions,
 } from '#main/control-client';
 import { type ManagedHostProcess, spawnManagedHostProcess } from '#main/host-process';
+import type { HostServiceController } from '#main/service-control';
 import { MAX_TRAY_LOGS } from '#shared/ipc';
 import {
   type ControlFileInfo,
@@ -14,7 +15,7 @@ import {
 
 const DEFAULT_START_TIMEOUT_MS = 15_000;
 const DEFAULT_STOP_TIMEOUT_MS = 8000;
-const DEFAULT_EXTERNAL_RESTART_TIMEOUT_MS = 6000;
+const DEFAULT_EXTERNAL_RESTART_TIMEOUT_MS = 15_000;
 const DEFAULT_POLL_INTERVAL_MS = 150;
 
 /** Injectable control-stream abstraction for unit tests. */
@@ -23,9 +24,19 @@ export interface ControlStreamHandle {
   stop: () => void;
 }
 
+/** Options passed to `spawnHost` when launching a tray-owned standalone host process. */
+interface SpawnHostProcessOptions {
+  controlDir: string;
+  dataDir: string;
+  entryPath: string;
+  nodeExecutable: string | null;
+}
+
 /** Options for creating a `HostSupervisor`. */
 export interface HostSupervisorOptions {
   autoSpawn?: boolean;
+  /** Directory containing `control.json` (defaults to `dataDir`). */
+  controlDir?: string;
   createClient?: (
     connection: ControlFileInfo,
     options?: HostControlClientOptions,
@@ -42,9 +53,11 @@ export interface HostSupervisorOptions {
   hostEntryPath?: string;
   initialStartOnLogin?: boolean;
   pollIntervalMs?: number;
-  readControl?: (dataDir: string) => ControlFileInfo | null;
+  readControl?: (controlDir: string) => ControlFileInfo | null;
+  /** OS service controller when Prism Host is installed as a Windows Service or macOS LaunchAgent. */
+  serviceController?: HostServiceController | null;
   sleep?: (ms: number) => Promise<void>;
-  spawnHost?: (options: { dataDir: string; entryPath: string }) => ManagedHostProcess;
+  spawnHost?: (options: SpawnHostProcessOptions) => ManagedHostProcess;
   startTimeoutMs?: number;
   stopTimeoutMs?: number;
 }
@@ -52,13 +65,15 @@ export interface HostSupervisorOptions {
 /** Fully resolved runtime options used internally by `HostSupervisor`. */
 export interface ResolvedSupervisorOptions {
   autoSpawn: boolean;
+  controlDir: string;
   createClient: NonNullable<HostSupervisorOptions['createClient']>;
   createEventStream: NonNullable<HostSupervisorOptions['createEventStream']>;
   dataDir: string;
   externalRestartTimeoutMs: number;
   hostEntryPath: string | undefined;
   pollIntervalMs: number;
-  readControl: (dataDir: string) => ControlFileInfo | null;
+  readControl: (controlDir: string) => ControlFileInfo | null;
+  serviceController: HostServiceController | null;
   sleep: (ms: number) => Promise<void>;
   spawnHost: NonNullable<HostSupervisorOptions['spawnHost']>;
   startTimeoutMs: number;
@@ -79,6 +94,7 @@ export function resolveSupervisorOptions(
   const extraHostArgs = options.extraHostArgs ?? [];
   return {
     autoSpawn: options.autoSpawn ?? true,
+    controlDir: options.controlDir ?? options.dataDir,
     createClient:
       options.createClient ?? ((connection, opts) => new HostControlClient(connection, opts)),
     createEventStream:
@@ -89,6 +105,7 @@ export function resolveSupervisorOptions(
     hostEntryPath: options.hostEntryPath,
     pollIntervalMs: options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
     readControl: options.readControl ?? readControlFile,
+    serviceController: options.serviceController ?? null,
     sleep: options.sleep ?? defaultSleep,
     spawnHost:
       options.spawnHost ??
@@ -141,9 +158,9 @@ function formatChildExitMessage(options: {
 export async function pollForControlAttachment(options: {
   accept: (info: ControlFileInfo) => boolean;
   attach: (info: ControlFileInfo) => Promise<boolean>;
-  dataDir: string;
+  controlDir: string;
   pollIntervalMs: number;
-  readControl: (dataDir: string) => ControlFileInfo | null;
+  readControl: (controlDir: string) => ControlFileInfo | null;
   shouldAbort?: () => boolean;
   sleep: (ms: number) => Promise<void>;
   timeoutMs: number;
@@ -153,7 +170,7 @@ export async function pollForControlAttachment(options: {
     if (options.shouldAbort?.()) {
       return 'aborted';
     }
-    const info = options.readControl(options.dataDir);
+    const info = options.readControl(options.controlDir);
     if (info && options.accept(info) && (await options.attach(info))) {
       return 'attached';
     }

@@ -1,11 +1,16 @@
 import type { HostControlClient } from '#main/control-client';
+import {
+  probeControlConnection,
+  restartExternalHost,
+  startInstalledHostService,
+  stopExternalHost,
+} from '#main/external-host-control';
 import { ManagedHostRunner } from '#main/host-process';
 import {
   buildChildExitConnection,
   type ControlStreamHandle,
   type HostSupervisorOptions,
   mergeBoundedLogs,
-  pollForControlAttachment,
   type ResolvedSupervisorOptions,
   resolveSupervisorOptions,
 } from '#main/supervisor-helpers';
@@ -18,8 +23,9 @@ export type { ControlStreamHandle, HostSupervisorOptions } from '#main/superviso
 
 /**
  * Supervises the tray app's connection to Prism Host: attaches to an existing service via
- * `control.json`, spawns a managed local host child process when none is running, streams live
- * status/log events, and leaves external services running when the tray app quits.
+ * `control.json`, controls an installed Windows Service / macOS LaunchAgent when present, or
+ * spawns a managed local host child process in dev/standalone mode. External services always keep
+ * running when the tray app quits.
  */
 export class HostSupervisor {
   readonly #options: ResolvedSupervisorOptions;
@@ -91,7 +97,6 @@ export class HostSupervisor {
     });
   }
 
-  /** Executes an authenticated control call and optionally refreshes status afterwards. */
   async runControlAction<Result>(
     action: (client: HostControlClient) => Promise<Result>,
     options: { refreshStatus?: boolean } = {},
@@ -112,15 +117,22 @@ export class HostSupervisor {
   async #startInternal(): Promise<void> {
     this.#intentionalStop = false;
     this.#stopEventStream();
-    this.#setState({
-      kind: 'starting',
-      managedByTray: this.#managedByTray,
-      message: 'Checking for running Prism Host…',
-    });
+    this.#setStarting('Checking for running Prism Host…', this.#managedByTray);
 
-    const info = this.#options.readControl(this.#options.dataDir);
-    const isOwnChild = info !== null && this.#runner.pid === info.pid;
-    if (info && (await this.#tryAttachInfo(info, isOwnChild))) {
+    const info = this.#options.readControl(this.#options.controlDir);
+    if (info && (await this.#tryAttachInfo(info, this.#runner.pid === info.pid))) {
+      return;
+    }
+    if (this.#options.serviceController && !this.#runner.hasChild) {
+      this.#managedByTray = false;
+      this.#setState(
+        await startInstalledHostService({
+          attach: this.#attachExternal,
+          onStatus: this.#reportExternalStatus,
+          previousStartedAt: info?.startedAtMs ?? null,
+          supervisor: this.#options,
+        }),
+      );
       return;
     }
     if (!this.#options.autoSpawn) {
@@ -142,10 +154,14 @@ export class HostSupervisor {
     }
     const client = this.#activeClient;
     this.#activeClient = null;
-    await client?.requestShutdown().catch(() => null);
     this.#managedByTray = false;
-    this.#setStopped(
-      client ? 'Requested shutdown of external Prism Host service.' : 'Prism Host is stopped.',
+    this.#setState(
+      await stopExternalHost({
+        attach: this.#attachExternal,
+        client,
+        onStatus: this.#reportExternalStatus,
+        supervisor: this.#options,
+      }),
     );
   }
 
@@ -158,52 +174,43 @@ export class HostSupervisor {
     }
     this.#intentionalStop = false;
     this.#stopEventStream();
-    const previousStartedAt = this.#activeClient?.connection.startedAtMs ?? null;
+    const previousStartedAt =
+      this.#activeClient?.connection.startedAtMs ??
+      this.#options.readControl(this.#options.controlDir)?.startedAtMs ??
+      null;
     const client = this.#activeClient;
     this.#activeClient = null;
-    this.#setState({
-      kind: 'starting',
-      managedByTray: false,
-      message: 'Waiting for external Prism Host service to restart…',
-    });
-    await client?.requestShutdown().catch(() => null);
-
-    const outcome = await pollForControlAttachment({
-      accept: (info) => info.startedAtMs !== previousStartedAt,
-      attach: (info) => this.#tryAttachInfo(info, false),
-      dataDir: this.#options.dataDir,
-      pollIntervalMs: this.#options.pollIntervalMs,
-      readControl: this.#options.readControl,
-      sleep: this.#options.sleep,
-      timeoutMs: this.#options.externalRestartTimeoutMs,
-    });
-    if (outcome !== 'attached') {
-      this.#setStopped(
-        'External Prism Host service stopped. Start it from your OS service manager or click Start Host.',
-      );
-    }
+    this.#managedByTray = false;
+    this.#setState(
+      await restartExternalHost({
+        attach: this.#attachExternal,
+        client,
+        onStatus: this.#reportExternalStatus,
+        previousStartedAt,
+        supervisor: this.#options,
+      }),
+    );
   }
 
+  #attachExternal = (info: ControlFileInfo): Promise<boolean> => this.#tryAttachInfo(info, false);
+  #reportExternalStatus = (message: string): void => this.#setStarting(message, false);
+
   async #tryAttachInfo(info: ControlFileInfo, managedByTray: boolean): Promise<boolean> {
-    const client = this.#options.createClient(info, { requestTimeoutMs: 2500 });
-    try {
-      const status = await client.getStatus();
-      const logs = await client.getLogs().catch(() => [] as HostLogEntry[]);
-      this.#activeClient = client;
-      this.#managedByTray = managedByTray;
-      this.#logs = mergeBoundedLogs(this.#logs, logs, this.#clearedThroughLogId) ?? this.#logs;
-      this.#setState({ kind: 'connected', managedByTray, status });
-      this.#startEventStream();
-      return true;
-    } catch {
+    const probed = await probeControlConnection(info, this.#options.createClient);
+    if (!probed) {
       return false;
     }
+    this.#activeClient = probed.client;
+    this.#managedByTray = managedByTray;
+    this.#logs = mergeBoundedLogs(this.#logs, probed.logs, this.#clearedThroughLogId) ?? this.#logs;
+    this.#setState({ kind: 'connected', managedByTray, status: probed.status });
+    this.#startEventStream();
+    return true;
   }
 
   async #spawnAndAttach(): Promise<void> {
     this.#managedByTray = true;
-    this.#setState({ kind: 'starting', managedByTray: true, message: 'Starting Prism Host…' });
-
+    this.#setStarting('Starting Prism Host…', true);
     const result = await this.#runner.launch({
       attach: (info) => this.#tryAttachInfo(info, true),
       onUnexpectedExit: (exitInfo) => {
@@ -216,7 +223,6 @@ export class HostSupervisor {
       },
       supervisor: this.#options,
     });
-
     if (result.kind === 'error') {
       this.#managedByTray = false;
       this.#setState({ kind: 'error', managedByTray: false, message: result.message });
@@ -226,7 +232,7 @@ export class HostSupervisor {
   #startEventStream(): void {
     this.#stopEventStream();
     this.#eventStream = this.#options.createEventStream({
-      getConnection: () => this.#options.readControl(this.#options.dataDir),
+      getConnection: () => this.#options.readControl(this.#options.controlDir),
       onConnected: (connection) => {
         this.#activeClient = this.#options.createClient(connection);
       },
@@ -235,16 +241,12 @@ export class HostSupervisor {
           return;
         }
         const hasHost =
-          Boolean(this.#options.readControl(this.#options.dataDir)) || this.#runner.hasChild;
+          Boolean(this.#options.readControl(this.#options.controlDir)) || this.#runner.hasChild;
         if (!hasHost) {
           this.#activeClient = null;
           this.#setStopped('Prism Host is not running.');
         } else if (this.#connection.kind === 'connected') {
-          this.#setState({
-            kind: 'starting',
-            managedByTray: this.#managedByTray,
-            message: 'Reconnecting to Prism Host…',
-          });
+          this.#setStarting('Reconnecting to Prism Host…', this.#managedByTray);
         }
       },
       onEvent: (event) => {
@@ -273,21 +275,21 @@ export class HostSupervisor {
       stopTimeoutMs: this.#options.stopTimeoutMs,
     });
   }
-
   #stopEventStream(): void {
     this.#eventStream?.stop();
     this.#eventStream = null;
   }
-
-  #setStopped(message: string): void {
+  #setStarting = (message: string, managedByTray: boolean): void =>
+    this.#setState({ kind: 'starting', managedByTray, message });
+  #setStopped = (message: string): void =>
     this.#setState({ kind: 'stopped', managedByTray: false, message });
-  }
-
-  #setState(next: HostConnectionState): void {
+  #setState(next: HostConnectionState | null): void {
+    if (!next) {
+      return;
+    }
     this.#connection = next;
     this.#emit();
   }
-
   #emit(): void {
     const snapshot = this.getState();
     for (const listener of this.#listeners) {

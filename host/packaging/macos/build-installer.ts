@@ -2,6 +2,7 @@ import { downloadPinnedFile, MAC_DOWNLOADS, NODE_VERSION } from '../pinned-downl
 import { readPrismVersion } from '../prism-version.ts';
 import { runCommand } from '../run-command.ts';
 import { stageHost } from '../stage-host.ts';
+import { stageTray } from '../stage-tray.ts';
 import { chmodSync, cpSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
@@ -21,6 +22,10 @@ async function buildMacInstaller(): Promise<string> {
   rmSync(WORK_FOLDER, { force: true, recursive: true });
   const installFolder = path.join(WORK_FOLDER, 'root', INSTALL_FOLDER);
   stageHost(path.join(installFolder, 'app'));
+  stageTray({
+    outputDir: path.join(WORK_FOLDER, 'root', 'Applications', 'Prism Host.app'),
+    platform: 'mac',
+  });
   mkdirSync(path.join(installFolder, 'runtime'));
   joinIntoUniversalProgram(
     [await extractNode('arm64'), await extractNode('x64')],

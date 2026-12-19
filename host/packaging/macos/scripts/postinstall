@@ -23,3 +23,8 @@ sudo -u "$user" cp "$INSTALL_FOLDER/$LABEL.plist" "$agents/$LABEL.plist"
 # An update replaces the running host.
 launchctl bootout "gui/$uid/$LABEL" 2>/dev/null || true
 launchctl bootstrap "gui/$uid" "$agents/$LABEL.plist"
+
+# Launch the menu-bar app for the console user (best-effort so headless installs still succeed).
+if [ -d "/Applications/Prism Host.app" ]; then
+  sudo -u "$user" open -a "/Applications/Prism Host.app" 2>/dev/null || true
+fi
