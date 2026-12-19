@@ -5,7 +5,7 @@ import { HOST_CHANNELS } from '@prism/shared';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
 function makeEvent(
   options: {
@@ -49,7 +49,14 @@ describe('Host IPC security and Valibot validation', () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'prism-host-ipc-'));
     onTestFinished(() => rm(dir, { force: true, recursive: true }));
 
-    const manager = new HostManager({ dataDirectory: dir, prismVersion: '0.20.2' });
+    const sendPacket = vi.fn(({ macAddress }: { macAddress: string }) =>
+      Promise.resolve({ macAddress, targets: ['255.255.255.255'] }),
+    );
+    const manager = new HostManager({
+      dataDirectory: dir,
+      prismVersion: '0.20.2',
+      wake: { sendPacket },
+    });
     onTestFinished(() => manager.close());
 
     const handlers = createHostIpcHandlers(manager, allowAppSender);
@@ -189,5 +196,22 @@ describe('Host IPC security and Valibot validation', () => {
         hostId: 'host-1',
       }),
     ).resolves.toMatchObject({ addresses: { custom: null } });
+
+    // Wake channel enforces sender validation, hostId validation, and invokes HostManager.wakeHost.
+    expect(() =>
+      handlers[HOST_CHANNELS.wake](makeEvent({ url: 'https://untrusted.test/' }), 'host-1'),
+    ).toThrow(/application window/iu);
+    expect(() => handlers[HOST_CHANNELS.wake](validEvent, '   ')).toThrow(/host ID/iu);
+    await expect(handlers[HOST_CHANNELS.wake](validEvent, 'host-1')).resolves.toMatchObject({
+      kind: 'unavailable',
+    });
+
+    await manager.store.updateHostMetadata('host-1', { lanMacAddress: 'a8:a1:59:11:22:33' });
+    await expect(handlers[HOST_CHANNELS.wake](validEvent, 'host-1')).resolves.toEqual({
+      kind: 'sent',
+      macAddress: 'a8:a1:59:11:22:33',
+      targets: ['255.255.255.255'],
+    });
+    expect(sendPacket).toHaveBeenCalledWith({ macAddress: 'a8:a1:59:11:22:33' });
   });
 });

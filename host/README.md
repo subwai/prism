@@ -65,6 +65,11 @@ HTTP/2 + mTLS API.
   snapshot, or serving connected clients; `always` holds it for the host's entire lifetime, and
   `off` never acquires one. Mode changes from `PUT /control/settings` apply live and the guard is
   always released on idle or shutdown.
+- **Wake-on-LAN (Magic Packet):** The host inspects its active physical IPv4 LAN interfaces
+  (skipping virtual adapters and invalid MACs) and reports its primary LAN MAC address in pairing,
+  status, and local control responses. Paired Prism desktop apps save that MAC address and can
+  broadcast a 102-byte UDP Magic Packet (port 9) over the local network to wake a sleeping wired
+  Ethernet host.
 - **UPnP, NAT-PMP, and PCP (automatic router port forwarding):** Three standard ways a program asks
   a home router to forward one incoming port from the internet to the host and report the home's
   current public IPv4 address. Prism Host tries **PCP** (Port Control Protocol, UDP port 5351), then

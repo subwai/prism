@@ -46,6 +46,7 @@ function makeHostControlStatus(overrides: Partial<HostControlStatus> = {}): Host
     hostId: 'host-abc',
     isKeepingAwake: true,
     lanAddresses: ['192.168.1.42'],
+    lanMacAddress: 'a8:a1:59:11:22:33',
     libraryId: 'lib-123',
     libraryOnline: true,
     libraryRootPath: PHOTOS_ROOT,

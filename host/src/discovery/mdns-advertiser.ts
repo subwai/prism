@@ -1,12 +1,12 @@
 import {
   buildMdnsAnnouncementPacket,
-  collectLocalNetworkAddresses,
   MDNS_MULTICAST_ADDRESS,
   MDNS_PORT,
   type MdnsServiceRecord,
   shouldRespondToMdnsQuery,
 } from '#discovery/dns-packet';
 import { parseMdnsQueryQuestions } from '#discovery/dns-wire';
+import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import { debug, errorMessage } from '@prism/shared';
 import { createSocket, type Socket } from 'node:dgram';
 

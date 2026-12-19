@@ -170,6 +170,7 @@ export function finishHostPairing(options: {
   capabilities: HostCapabilities;
   db: HostDatabase;
   hostIdentity: LoadedHostIdentity;
+  lanMacAddress?: string | null;
   nowMs?: number;
   peerFingerprint: string | null;
   request: PairingFinishRequest;
@@ -276,6 +277,7 @@ export function finishHostPairing(options: {
       hostId: options.hostIdentity.hostId,
       hostName: options.hostIdentity.name,
       hostPublicKeyDerBase64: options.hostIdentity.publicKeyDerBase64,
+      lanMacAddress: options.lanMacAddress ?? null,
       role: pairedDevice.role,
     },
   };

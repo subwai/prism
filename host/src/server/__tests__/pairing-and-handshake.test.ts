@@ -180,6 +180,10 @@ describe('PrismHost pairing, mTLS auth, and handshake', () => {
         expect(status.body.pairingOpen).toBe(false);
         expect(status.body.libraryOnline).toBe(false);
         expect(status.body.diskSpace).not.toBeNull();
+        expect(
+          status.body.lanMacAddress === null ||
+            /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/u.test(status.body.lanMacAddress ?? ''),
+        ).toBe(true);
       } finally {
         await ownerClient.close();
       }

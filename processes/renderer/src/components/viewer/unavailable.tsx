@@ -1,3 +1,4 @@
+import { OfflineHostWakeAction } from '#components/hosts/wake-host-button';
 import { PreviewImage } from '#components/viewer/preview-image';
 import { useShareOffline } from '#data/activity/activity-store';
 import { isHostLibrary } from '#data/hosts/host-media-urls';
@@ -43,9 +44,11 @@ export function Unavailable({
   description: string;
   onShown?: () => void;
 }) {
-  const isHost = isHostLibrary(useLibrary().root);
+  const { root } = useLibrary();
+  const isHost = isHostLibrary(root);
   const offline = useShareOffline();
   const reason = offline ? offlineReason(isHost) : { description, shortTitle, title };
+  const offlineHostId = offline && root.source?.kind === 'host' ? root.source.hostId : null;
   return (
     <div
       ref={(node) => {
@@ -62,6 +65,7 @@ export function Unavailable({
             className="absolute inset-0"
             title={reason.title}
             description={reason.description}
+            action={offlineHostId ? <OfflineHostWakeAction hostId={offlineHostId} /> : undefined}
           />
         }
       >

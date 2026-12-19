@@ -29,4 +29,5 @@ export const hosts: HostsAPI = {
   stopDiscovery: () => ipcRenderer.invoke(HOST_CHANNELS.stopDiscovery),
   updateAddresses: (input) => ipcRenderer.invoke(HOST_CHANNELS.updateAddresses, input),
   updateDeviceRole: (input) => ipcRenderer.invoke(HOST_CHANNELS.updateDeviceRole, input),
+  wake: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.wake, hostId),
 };

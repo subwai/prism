@@ -1,5 +1,6 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import { isPairingWindowOpen } from '#auth/pairing-window';
+import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { countActivePairedDevices } from '#repositories/paired-devices';
@@ -118,6 +119,9 @@ export async function handleStatusRoute(
     catalogEpoch: meta?.epoch ?? runtime?.catalogEpoch ?? null,
     diskSpace,
     hostId: identity.hostId,
+    lanMacAddress: context.getLanMacAddress
+      ? context.getLanMacAddress()
+      : collectLocalNetworkAddresses().lanMacAddress,
     latestChangeNumber: meta?.changeNumber ?? runtime?.latestChangeNumber ?? 0,
     libraryId: identity.libraryId,
     libraryOnline,

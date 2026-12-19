@@ -46,14 +46,13 @@ export interface SavedHost {
   fingerprint: string;
   /** Local, learned public, and optional custom addresses for connecting to this host. */
   addresses: HostAddresses;
+  /** Primary LAN MAC address (`xx:xx:xx:xx:xx:xx`) learned from the host for Wake-on-LAN, if known. */
+  lanMacAddress?: string;
   /** TCP port the host listens on. */
   port: number;
   /** Role this computer holds on the host. */
   role: DeviceRole;
-  /**
-   * The host's own role for its library as this computer last saw it, or `null` if it hasn't
-   * seen it yet. Only a primary takes edits, so a library on any other host opens read-only.
-   */
+  /** Role the host holds for its library, or `null` if unseen; only a primary takes edits. */
   hostRole: HostRole | null;
   /** Library identifier on the host, or `null` before an owner picks a library folder. */
   libraryId: string | null;
@@ -118,6 +117,8 @@ export interface HostStatusInfo {
   catalogEpoch: string | null;
   diskSpace: HostDiskSpace | null;
   hostId: string;
+  /** Primary LAN MAC address (`xx:xx:xx:xx:xx:xx`) reported by the host for Wake-on-LAN, if known. */
+  lanMacAddress?: string | null;
   latestChangeNumber: number;
   libraryId: string | null;
   libraryOnline: boolean;
@@ -236,6 +237,12 @@ export interface UpdateHostAddressesInput {
   port?: number;
 }
 
+/** Outcome of sending a Wake-on-LAN Magic Packet to a saved Prism Host. */
+export type WakeHostResult =
+  | { kind: 'sent'; macAddress: string; targets: string[] }
+  | { kind: 'unavailable'; reason: string }
+  | { kind: 'failed'; error: string };
+
 /**
  * Everything the window can ask the main process about discovering, pairing with, and managing
  * Prism Hosts.
@@ -279,13 +286,12 @@ export interface HostsAPI {
   browseFolders: (hostId: string, folderPath: string | null) => Promise<HostFolderBrowseResult>;
   /** Sets the library root folder on a host (owner only). */
   setLibraryRoot: (input: SetHostLibraryRootInput) => Promise<SetHostLibraryRootResult>;
-  /**
-   * Makes a host its library's primary, the one host that writes edits into the library, while
-   * the library has none (owner only).
-   */
+  /** Makes a host its library's primary while the library has none (owner only). */
   makePrimary: (hostId: string) => Promise<void>;
   /** The edits waiting on a primary host for an owner (owner only). */
   editsForOwner: (hostId: string) => Promise<EditsForOwner>;
   /** Applies a waiting edit on a primary host, or sets it aside (owner only). */
   decideEdit: (input: DecideEditInput) => Promise<void>;
+  /** Sends a Wake-on-LAN Magic Packet to wake a sleeping LAN host using its saved MAC address. */
+  wake: (hostId: string) => Promise<WakeHostResult>;
 }

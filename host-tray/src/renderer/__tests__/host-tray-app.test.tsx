@@ -70,6 +70,10 @@ describe('HostTrayApp', () => {
     await screen.getByRole('tab', { name: 'Settings & Network' }).click();
     await expect.element(screen.getByText('192.168.1.42:8443')).toBeVisible();
     await expect.element(screen.getByText('Mapped (UPNP)')).toBeVisible();
+    const wakeCard = screen.getByRole('region', { name: 'Wake-on-LAN' });
+    await expect.element(wakeCard.getByText('a8:a1:59:11:22:33')).toBeVisible();
+    await expect.element(wakeCard.getByText(/Wake on Magic Packet/u)).toBeVisible();
+    await expect.element(wakeCard.getByText(/Wake for network access/u)).toBeVisible();
 
     // Edit host name & port -> triggers global restart banner.
     await screen.getByLabelText('Host Name').fill('Darkroom Host');

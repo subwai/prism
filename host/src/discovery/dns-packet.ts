@@ -12,7 +12,6 @@ import {
   truncateUtf8,
 } from '#discovery/dns-wire';
 import { HOST_API_VERSION, type HostRole } from '@prism/sync';
-import { networkInterfaces } from 'node:os';
 
 /** Standard IPv4 multicast address and UDP port for mDNS (RFC 6762 / Bonjour). */
 export const MDNS_MULTICAST_ADDRESS = '224.0.0.251';
@@ -186,32 +185,4 @@ export function shouldRespondToMdnsQuery(
     }
   }
   return false;
-}
-
-/** Collects non-internal IPv4 and IPv6 addresses from the machine's active network interfaces. */
-export function collectLocalNetworkAddresses(): {
-  ipv4Addresses: string[];
-  ipv6Addresses: string[];
-} {
-  const ipv4Addresses: string[] = [];
-  const ipv6Addresses: string[] = [];
-  const interfaces = networkInterfaces();
-
-  for (const entries of Object.values(interfaces)) {
-    if (!entries) {
-      continue;
-    }
-    for (const entry of entries) {
-      if (entry.internal) {
-        continue;
-      }
-      if (entry.family === 'IPv4') {
-        ipv4Addresses.push(entry.address);
-      } else if (entry.family === 'IPv6') {
-        ipv6Addresses.push(entry.address);
-      }
-    }
-  }
-
-  return { ipv4Addresses, ipv6Addresses };
 }

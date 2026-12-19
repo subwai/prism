@@ -16,6 +16,11 @@ import { decideHostEdit, fetchEditsForOwner } from '#hosts/owner-edits';
 import { pairWithHost } from '#hosts/pairing';
 import { HostStore } from '#hosts/store';
 import {
+  HostWakeSender,
+  type HostWakeSenderOptions,
+  isUnreachableHostError,
+} from '#hosts/wake-on-lan';
+import {
   type DecideEditInput,
   type DiscoveredHost,
   type EditsForOwner,
@@ -36,6 +41,7 @@ import {
   type SetHostLibraryRootResult,
   type UpdateHostAddressesInput,
   type UpdatePairedDeviceRoleInput,
+  type WakeHostResult,
 } from '@prism/shared';
 import type { StreamRequestOptions, SyncStreamResponse } from '@prism/sync';
 
@@ -49,6 +55,8 @@ export interface HostManagerOptions {
   /** Desktop app version advertised during version negotiation. */
   prismVersion: string;
   requestTimeoutMs?: number;
+  /** Optional Wake-on-LAN sender settings (for tests). */
+  wake?: HostWakeSenderOptions;
 }
 
 /**
@@ -61,6 +69,7 @@ export class HostManager {
   readonly browser: MdnsHostBrowser;
   private readonly prismVersion: string;
   private readonly requestTimeoutMs: number | undefined;
+  private readonly wakeSender: HostWakeSender;
   private readonly discoveredListeners = new Listeners<DiscoveredHost[]>();
   private readonly unsubscribeStore: () => void;
   private readonly unsubscribeBrowser: () => void;
@@ -78,6 +87,7 @@ export class HostManager {
     });
     this.prismVersion = options.prismVersion;
     this.requestTimeoutMs = options.requestTimeoutMs;
+    this.wakeSender = new HostWakeSender(options.wake);
 
     this.unsubscribeStore = this.store.onSavedHostsChange((hosts) => {
       this.knownSavedHostIds = new Set(hosts.map((host) => host.hostId));
@@ -99,10 +109,11 @@ export class HostManager {
   }
 
   private annotateDiscovered(hosts: readonly DiscoveredHost[]): DiscoveredHost[] {
-    return hosts.map((host) => ({
-      ...host,
-      paired: this.knownSavedHostIds.has(host.hostId),
-    }));
+    const annotated: DiscoveredHost[] = [];
+    for (const host of hosts) {
+      annotated.push({ ...host, paired: this.knownSavedHostIds.has(host.hostId) });
+    }
+    return annotated;
   }
 
   private emitDiscovered(rawHosts: readonly DiscoveredHost[]): void {
@@ -116,13 +127,9 @@ export class HostManager {
     const saved = await this.store.listSavedHosts();
     this.knownSavedHostIds = new Set(saved.map((host) => host.hostId));
     const savedById = new Map(saved.map((host) => [host.hostId, host]));
-
     for (const host of discovered) {
       const existing = savedById.get(host.hostId);
-      if (!existing) {
-        continue;
-      }
-      if (existing.addresses.local !== host.address || existing.port !== host.port) {
+      if (existing && (existing.addresses.local !== host.address || existing.port !== host.port)) {
         await this.store.updateHostAddresses(host.hostId, {
           local: host.address,
           port: host.port,
@@ -131,41 +138,28 @@ export class HostManager {
     }
   }
 
-  /** Subscribes to changes in the saved paired hosts list; returns the unsubscribe function. */
   onSavedHostsChange(listener: (hosts: SavedHost[]) => void): () => void {
     return this.store.onSavedHostsChange(listener);
   }
-
-  /** Subscribes to live mDNS host discovery updates; returns the unsubscribe function. */
   onDiscoveredHostsChange(listener: (hosts: DiscoveredHost[]) => void): () => void {
     return this.discoveredListeners.add(listener);
   }
-
-  /** Returns this computer's public identity for display in the app. */
   localDevice(): Promise<LocalDeviceInfo> {
     return this.store.getLocalDeviceInfo();
   }
-
-  /** Lists all saved paired hosts. */
   async savedHosts(): Promise<SavedHost[]> {
     const hosts = await this.store.listSavedHosts();
     this.knownSavedHostIds = new Set(hosts.map((host) => host.hostId));
     return hosts;
   }
-
-  /** Lists all Prism Hosts currently discovered via mDNS, annotated with `paired`. */
   async discoveredHosts(): Promise<DiscoveredHost[]> {
     const saved = await this.store.listSavedHosts();
     this.knownSavedHostIds = new Set(saved.map((host) => host.hostId));
     return this.annotateDiscovered(this.browser.list());
   }
-
-  /** Starts browsing the local network for Prism Hosts. */
   startDiscovery(): void {
     this.browser.start();
   }
-
-  /** Stops browsing the local network for Prism Hosts. */
   stopDiscovery(): void {
     this.browser.stop();
   }
@@ -200,38 +194,43 @@ export class HostManager {
     return updated;
   }
 
-  getStatus(hostId: string): Promise<HostStatusInfo> {
-    return fetchHostStatus(this.apiDeps(), hostId);
+  async getStatus(hostId: string): Promise<HostStatusInfo> {
+    try {
+      return await fetchHostStatus(this.apiDeps(), hostId);
+    } catch (error) {
+      if (isUnreachableHostError(error)) {
+        this.wakeSender.maybeWakeOfflineLanHostById((id) => this.store.getSavedHost(id), hostId);
+      }
+      throw error;
+    }
+  }
+
+  /** Sends a Wake-on-LAN Magic Packet to wake a sleeping LAN host using its saved MAC address. */
+  async wakeHost(hostId: string): Promise<WakeHostResult> {
+    return this.wakeSender.wakeHost(await this.store.getSavedHost(hostId));
   }
 
   listDevices(hostId: string): Promise<PairedDeviceInfo[]> {
     return listHostDevices(this.apiDeps(), hostId);
   }
-
   openPairingWindow(input: OpenPairingWindowInput): Promise<PairingWindowInfo> {
     return openHostPairingWindow(this.apiDeps(), input);
   }
-
   closePairingWindow(hostId: string): Promise<void> {
     return closeHostPairingWindow(this.apiDeps(), hostId);
   }
-
   renameDevice(input: RenamePairedDeviceInput): Promise<PairedDeviceInfo> {
     return renameHostDevice(this.apiDeps(), input);
   }
-
   updateDeviceRole(input: UpdatePairedDeviceRoleInput): Promise<PairedDeviceInfo> {
     return updateHostDeviceRole(this.apiDeps(), input);
   }
-
   revokeDevice(input: RevokePairedDeviceInput): Promise<void> {
     return revokeHostDevice(this.apiDeps(), input);
   }
-
   browseFolders(hostId: string, folderPath: string | null): Promise<HostFolderBrowseResult> {
     return browseHostFolders(this.apiDeps(), hostId, folderPath);
   }
-
   setLibraryRoot(input: SetHostLibraryRootInput): Promise<SetHostLibraryRootResult> {
     return setHostLibraryRoot(this.apiDeps(), input);
   }
@@ -247,6 +246,12 @@ export class HostManager {
     if (!host) {
       throw new Error(`Unknown paired host: ${hostId}`);
     }
+    const isSeenLive =
+      this.pool.hasActiveConnection(hostId) ||
+      this.browser.list().some((discovered) => discovered.hostId === hostId);
+    if (!isSeenLive) {
+      this.wakeSender.maybeWakeOfflineLanHost(host);
+    }
     await this.store.getOrCreateIdentity();
     return {
       host,
@@ -258,11 +263,9 @@ export class HostManager {
   makePrimary(hostId: string): Promise<void> {
     return makeHostPrimary(this.apiDeps(), hostId);
   }
-
   editsForOwner(hostId: string): Promise<EditsForOwner> {
     return fetchEditsForOwner(this.apiDeps(), hostId);
   }
-
   decideEdit(input: DecideEditInput): Promise<void> {
     return decideHostEdit(this.apiDeps(), input);
   }

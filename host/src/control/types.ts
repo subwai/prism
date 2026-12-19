@@ -104,6 +104,8 @@ export interface HostControlStatus {
   isKeepingAwake: boolean;
   /** Active non-internal IPv4 addresses on this machine. */
   lanAddresses: string[];
+  /** Primary LAN MAC address (`xx:xx:xx:xx:xx:xx`) for Wake-on-LAN, or `null` if unavailable. */
+  lanMacAddress?: string | null;
   /** Configured library identifier, or `null` before a library root is chosen. */
   libraryId: string | null;
   /** Whether the configured library folder is currently online and readable. */
