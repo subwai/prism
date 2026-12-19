@@ -33,16 +33,16 @@
     },
     // The installers, into `out/release`. Each downloads the pinned programs it bundles.
     "dist:mac": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@prism/host-tray#build"],
       "cache": false,
     },
     "dist:windows": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@prism/host-tray#build"],
       "cache": false,
     },
     // Compiles the Windows installer without LZMA compression to check the script in PR CI.
     "dist:windows:check": {
-      "dependsOn": ["build"],
+      "dependsOn": ["build", "@prism/host-tray#build"],
       "cache": false,
     },
   },

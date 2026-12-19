@@ -2,6 +2,7 @@ import { downloadPinnedFile, WINDOWS_DOWNLOADS } from '../pinned-downloads.ts';
 import { readPrismVersion } from '../prism-version.ts';
 import { runCommand } from '../run-command.ts';
 import { stageHost } from '../stage-host.ts';
+import { stageTray } from '../stage-tray.ts';
 import { cpSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
@@ -63,6 +64,7 @@ async function buildWindowsInstaller({ fast }: { fast: boolean }): Promise<strin
   const payload = path.join(WORK_FOLDER, 'payload');
   rmSync(WORK_FOLDER, { force: true, recursive: true });
   stageHost(path.join(payload, 'app'));
+  stageTray({ outputDir: path.join(payload, 'tray'), platform: 'win' });
 
   mkdirSync(path.join(payload, 'runtime'));
   cpSync(

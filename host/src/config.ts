@@ -27,6 +27,7 @@ export interface HostCliConfig {
   allowedBrowseRoots?: string[];
   announce: boolean;
   command: HostCommand;
+  controlDir: string;
   controlServer: boolean;
   dataDir: string;
   host: string;
@@ -40,6 +41,7 @@ interface ParsedCliOverrides {
   announce?: boolean;
   browseRoots: string[];
   command: HostCommand;
+  controlDir?: string;
   controlServer?: boolean;
   dataDir?: string;
   host?: string;
@@ -111,6 +113,10 @@ function applyCliArg(
 ): number {
   const arg = argv[index];
   switch (arg) {
+    case '--control-dir': {
+      overrides.controlDir = readNextArg(argv, index, '--control-dir');
+      return 1;
+    }
     case '--data-dir': {
       overrides.dataDir = readNextArg(argv, index, '--data-dir');
       return 1;
@@ -181,6 +187,7 @@ function parseEnvBrowseRoots(rawValue: string | undefined): string[] {
 interface ParsedEnvOverrides {
   announce?: boolean;
   browseRoots: string[];
+  controlDir?: string;
   controlServer?: boolean;
   dataDir?: string;
   host?: string;
@@ -194,6 +201,7 @@ function parseEnvOverrides(env: NodeJS.ProcessEnv): ParsedEnvOverrides {
   return {
     announce: parseOptionalBooleanFlag(env.PRISM_HOST_MDNS),
     browseRoots: parseEnvBrowseRoots(env.PRISM_HOST_BROWSE_ROOTS),
+    controlDir: env.PRISM_HOST_CONTROL_DIR?.trim() || undefined,
     controlServer: parseOptionalBooleanFlag(env.PRISM_HOST_CONTROL),
     dataDir: env.PRISM_HOST_DATA_DIR?.trim() || undefined,
     host: env.PRISM_HOST_BIND?.trim() || undefined,
@@ -226,6 +234,7 @@ export function loadHostConfig(
   const dataDir = path.resolve(
     firstDefined([cli.dataDir, envOverrides.dataDir], defaultHostDataDir(env)),
   );
+  const controlDir = path.resolve(firstDefined([cli.controlDir, envOverrides.controlDir], dataDir));
   const persisted = readHostSettings(dataDir);
   const browseRoots = [...envOverrides.browseRoots, ...cli.browseRoots];
 
@@ -233,6 +242,7 @@ export function loadHostConfig(
     allowedBrowseRoots: browseRoots.length > 0 ? browseRoots : undefined,
     announce: firstDefined([cli.announce, envOverrides.announce, persisted.announce], true),
     command: cli.command,
+    controlDir,
     controlServer: firstDefined([cli.controlServer, envOverrides.controlServer], true),
     dataDir,
     host: firstDefined([cli.host, envOverrides.host], DEFAULT_HOST_BIND),

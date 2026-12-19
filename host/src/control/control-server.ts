@@ -17,8 +17,8 @@ const TOKEN_BYTE_LENGTH = 32;
 export interface HostControlServerOptions {
   /** Live control route handlers backed by `PrismHost`. */
   context: ControlRouteContext;
-  /** Host data directory where `control.json` is written atomically on start and removed on close. */
-  dataDir: string;
+  /** Directory where `control.json` is written atomically on start and removed on close. */
+  controlDir: string;
   /** Host startup timestamp recorded in `control.json`. */
   startedAtMs: number;
 }
@@ -37,7 +37,7 @@ function isBearerTokenAuthorized(req: IncomingMessage, expectedTokenBytes: Buffe
 
 /**
  * Local-only HTTP/1.1 control server bound strictly to `127.0.0.1:0` and protected by a random
- * 256-bit bearer token stored in `<dataDir>/control.json` (mode `0o600`).
+ * 256-bit bearer token stored in `<controlDir>/control.json` (mode `0o600`).
  */
 export class HostControlServer {
   readonly host = CONTROL_BIND_HOST;
@@ -45,28 +45,28 @@ export class HostControlServer {
   readonly token: string;
 
   readonly #context: ControlRouteContext;
-  readonly #dataDir: string;
+  readonly #controlDir: string;
   readonly #server: Server;
   readonly #sockets = new Set<Socket>();
   #closed = false;
 
   private constructor(params: {
     context: ControlRouteContext;
-    dataDir: string;
+    controlDir: string;
     port: number;
     server: Server;
     sockets: Set<Socket>;
     token: string;
   }) {
     this.#context = params.context;
-    this.#dataDir = params.dataDir;
+    this.#controlDir = params.controlDir;
     this.port = params.port;
     this.#server = params.server;
     this.#sockets = params.sockets;
     this.token = params.token;
   }
 
-  /** Starts the loopback control server on `127.0.0.1:0` and writes `<dataDir>/control.json`. */
+  /** Starts the loopback control server on `127.0.0.1:0` and writes `<controlDir>/control.json`. */
   static async start(options: HostControlServerOptions): Promise<HostControlServer> {
     const token = randomBytes(TOKEN_BYTE_LENGTH).toString('hex');
     const tokenBytes = Buffer.from(token, 'utf8');
@@ -111,7 +111,7 @@ export class HostControlServer {
     });
 
     try {
-      writeControlFile(options.dataDir, {
+      writeControlFile(options.controlDir, {
         pid: process.pid,
         port,
         startedAtMs: options.startedAtMs,
@@ -128,7 +128,7 @@ export class HostControlServer {
 
     return new HostControlServer({
       context: options.context,
-      dataDir: options.dataDir,
+      controlDir: options.controlDir,
       port,
       server,
       sockets,
@@ -142,7 +142,7 @@ export class HostControlServer {
       return;
     }
     this.#closed = true;
-    removeControlFile(this.#dataDir);
+    removeControlFile(this.#controlDir);
     this.#context.events.close();
 
     for (const socket of this.#sockets) {

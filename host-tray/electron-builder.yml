@@ -1,0 +1,28 @@
+appId: com.subwai.prism.host.tray
+productName: Prism Host
+npmRebuild: false
+files:
+  - main/**
+  - preload/**
+  - renderer/**
+  - '!**/node_modules/**'
+# The GPL asks for the license to travel with every copy of the app.
+extraResources:
+  - LICENSE
+mac:
+  # Drawn with the margin and corners of Apple's template, which icon.png's circle lacks.
+  icon: icon-mac.png
+  # Prism Host installers are unsigned, matching Prism's test builds.
+  notarize: false
+  hardenedRuntime: false
+  identity: null
+  target:
+    - target: dir
+      arch:
+        - universal
+win:
+  icon: icon.png
+  target:
+    - target: dir
+      arch:
+        - x64

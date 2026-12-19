@@ -2,8 +2,9 @@
 ; It passes the version, the folder of files to install, the license and the installer's path
 ; as VERSION, FILE_VERSION, PAYLOAD, LICENSE and OUTFILE.
 ;
-; It installs Prism Host as a Windows service and never touches a photo library. Uninstalling
-; keeps the host's data, so installing again keeps its keys and paired devices.
+; It installs Prism Host as a Windows service alongside its system-tray app and never touches a
+; photo library. Uninstalling keeps the host's data, so installing again keeps its keys and paired
+; devices.
 
 Unicode true
 !ifdef FAST_COMPRESS
@@ -18,9 +19,12 @@ RequestExecutionLevel admin
 !include "x64.nsh"
 
 !define SERVICE "$INSTDIR\PrismHostService.exe"
-; The data and log folders, which PrismHostService.xml names too: %ProgramData%, which NSIS calls
-; $APPDATA once `SetShellVarContext all` picks the folders shared by every user.
+!define TRAY_EXE "$INSTDIR\tray\Prism Host.exe"
+; The data, control and log folders, which PrismHostService.xml names too: %ProgramData%, which
+; NSIS calls $APPDATA once `SetShellVarContext all` picks the folders shared by every user.
 !define DATA_ROOT "$APPDATA\Prism Host"
+!define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
+!define RUN_VALUE "Prism Host"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\PrismHost"
 !define FIREWALL_RULE "Prism Host"
 !define POWERSHELL "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
@@ -37,14 +41,14 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "Prism Host installer"
 VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
 
-; The last page offers to show the setup code, which the Prism desktop app asks for.
+; The last page offers to launch the system-tray app, which shows status, setup code and settings.
 !define MUI_FINISHPAGE_TITLE "Prism Host is running"
-!define MUI_FINISHPAGE_TEXT "Prism Host runs as a Windows service, also with nobody signed in.$\r$\n$\r$\nTo set it up, choose it in Prism on your computer and enter its setup code. Show Setup Code in the Start menu shows it again later."
+!define MUI_FINISHPAGE_TEXT "Prism Host runs as a Windows service, also with nobody signed in.$\r$\n$\r$\nOpen Prism Host from the system tray or Start menu to view status, copy the setup code, and adjust settings."
 ; Through a function, since MUI's own run option puts the program and its arguments inside one
-; double-quoted string, which the quoted script path would end early.
+; double-quoted string.
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_FUNCTION ShowSetupCode
-!define MUI_FINISHPAGE_RUN_TEXT "Show the setup code"
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchTrayApp
+!define MUI_FINISHPAGE_RUN_TEXT "Launch Prism Host in the system tray"
 !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -62,8 +66,8 @@ Function .onInit
   SetShellVarContext all
 FunctionEnd
 
-Function ShowSetupCode
-  Exec '"${POWERSHELL}" ${SCRIPT_ARGS} "$INSTDIR\show-setup-code.ps1"'
+Function LaunchTrayApp
+  Exec '"${TRAY_EXE}"'
 FunctionEnd
 
 Function un.onInit
@@ -72,7 +76,8 @@ Function un.onInit
 FunctionEnd
 
 Section "Prism Host"
-  ; An update stops the running service first, since Windows can't replace a running program.
+  ; An update stops the running tray app and service first, since Windows can't replace running files.
+  nsExec::ExecToLog 'taskkill /IM "Prism Host.exe" /F'
   ${If} ${FileExists} "${SERVICE}"
     nsExec::ExecToLog '"${SERVICE}" stop'
     nsExec::ExecToLog '"${SERVICE}" uninstall'
@@ -87,7 +92,11 @@ Section "Prism Host"
   ; the accounts' fixed IDs, which work in every language of Windows.
   CreateDirectory "${DATA_ROOT}\data"
   CreateDirectory "${DATA_ROOT}\logs"
+  CreateDirectory "${DATA_ROOT}\control"
   nsExec::ExecToLog 'icacls "${DATA_ROOT}" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M'
+  ; Only the control folder grants read access to the locally signed-in user (INTERACTIVE, S-1-5-4)
+  ; so the tray app can read control.json without ever gaining access to data\host.db.
+  nsExec::ExecToLog 'icacls "${DATA_ROOT}\control" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M *S-1-5-4:(OI)(CI)R'
 
   ; Devices on the network reach the host on TCP 8443 and discover it via mDNS on UDP 5353.
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${FIREWALL_RULE}"'
@@ -98,9 +107,13 @@ Section "Prism Host"
   nsExec::ExecToLog '"${SERVICE}" start'
 
   CreateDirectory "$SMPROGRAMS\Prism Host"
+  CreateShortcut "$SMPROGRAMS\Prism Host\Prism Host.lnk" "${TRAY_EXE}"
   CreateShortcut "$SMPROGRAMS\Prism Host\Show Setup Code.lnk" "${POWERSHELL}" '${SCRIPT_ARGS} "$INSTDIR\show-setup-code.ps1"'
   CreateShortcut "$SMPROGRAMS\Prism Host\Reset Ownership.lnk" "${POWERSHELL}" '-NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\reset-ownership.ps1"'
   CreateShortcut "$SMPROGRAMS\Prism Host\Uninstall Prism Host.lnk" "$INSTDIR\Uninstall.exe"
+
+  ; Start the tray icon automatically when a desktop user signs in.
+  WriteRegStr HKLM "${RUN_KEY}" "${RUN_VALUE}" '"${TRAY_EXE}"'
 
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Prism Host"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
@@ -112,9 +125,11 @@ Section "Prism Host"
 SectionEnd
 
 Section "Uninstall"
+  nsExec::ExecToLog 'taskkill /IM "Prism Host.exe" /F'
   nsExec::ExecToLog '"${SERVICE}" stop'
   nsExec::ExecToLog '"${SERVICE}" uninstall'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="${FIREWALL_RULE}"'
+  DeleteRegValue HKLM "${RUN_KEY}" "${RUN_VALUE}"
   RMDir /r "$SMPROGRAMS\Prism Host"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKLM "${UNINSTALL_KEY}"

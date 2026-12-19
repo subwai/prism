@@ -118,6 +118,7 @@ async function serve(config: HostCliConfig): Promise<void> {
   host = await startPrismHost({
     allowedBrowseRoots: config.allowedBrowseRoots,
     announce: config.announce,
+    controlDir: config.controlDir,
     controlServer: config.controlServer,
     dataDir: config.dataDir,
     host: config.host,

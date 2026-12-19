@@ -16,6 +16,7 @@ describe('host CLI config parsing', () => {
       PRISM_HOST_BIND: '127.0.0.1',
       PRISM_HOST_BROWSE_ROOTS: ['/photos', '/videos'].join(path.delimiter),
       PRISM_HOST_CONTROL: '0',
+      PRISM_HOST_CONTROL_DIR: '/var/run/prism-host-control',
       PRISM_HOST_DATA_DIR: '/var/lib/prism-host',
       PRISM_HOST_KEEP_AWAKE: 'always',
       PRISM_HOST_MDNS: '0',
@@ -28,6 +29,7 @@ describe('host CLI config parsing', () => {
       allowedBrowseRoots: ['/photos', '/videos'],
       announce: false,
       command: 'serve',
+      controlDir: path.resolve('/var/run/prism-host-control'),
       controlServer: false,
       dataDir: path.resolve('/var/lib/prism-host'),
       host: '127.0.0.1',
@@ -41,6 +43,8 @@ describe('host CLI config parsing', () => {
       [
         '--data-dir',
         '/tmp/custom-host',
+        '--control-dir',
+        '/tmp/custom-control',
         '--host',
         '::1',
         '--port',
@@ -54,12 +58,13 @@ describe('host CLI config parsing', () => {
         '--browse-root',
         '/mnt/library',
       ],
-      {},
+      { PRISM_HOST_CONTROL_DIR: '/var/run/ignored-control' },
     );
     expect(overridden).toEqual({
       allowedBrowseRoots: ['/mnt/library'],
       announce: false,
       command: 'reset-ownership',
+      controlDir: path.resolve('/tmp/custom-control'),
       controlServer: false,
       dataDir: path.resolve('/tmp/custom-host'),
       host: '::1',
@@ -144,6 +149,7 @@ describe('host CLI config parsing', () => {
     expect(defaults.announce).toBe(true);
     expect(defaults.remoteAccess).toBe(true);
     expect(defaults.controlServer).toBe(true);
+    expect(defaults.controlDir).toBe(path.resolve(dataDir));
     expect(defaults.keepAwake).toBe(DEFAULT_KEEP_AWAKE_MODE);
     expect(defaults.command).toBe('serve');
     expect(loadHostConfig(['--version'], {}).command).toBe('print-version');
@@ -151,6 +157,7 @@ describe('host CLI config parsing', () => {
     expect(() => loadHostConfig(['--port', '70000'], {})).toThrow();
     expect(() => loadHostConfig(['--unknown'], {})).toThrow();
     expect(() => loadHostConfig(['--data-dir'], {})).toThrow();
+    expect(() => loadHostConfig(['--control-dir'], {})).toThrow();
     expect(() => loadHostConfig([], { PRISM_HOST_KEEP_AWAKE: 'bogus' })).toThrow();
   });
 });

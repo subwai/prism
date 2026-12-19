@@ -262,7 +262,7 @@ export async function startHostControlServer(
   try {
     const controlServer = await HostControlServer.start({
       context,
-      dataDir: deps.options.dataDir,
+      controlDir: deps.options.controlDir ?? deps.options.dataDir,
       startedAtMs: deps.startedAtMs,
     });
     return { controlEvents, controlServer };

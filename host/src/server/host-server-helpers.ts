@@ -40,6 +40,8 @@ export interface PrismHostOptions {
   announce?: boolean;
   /** Minimum delay between `catalog-changed` NDJSON pushes (default 1000 ms). */
   catalogChangeThrottleMs?: number;
+  /** Optional directory for `control.json` (defaults to `dataDir`, keeping `host.db` isolated in `dataDir`). */
+  controlDir?: string;
   /** Periodic heartbeat interval for `/control/events` in ms (`0` disables; default 30 s). */
   controlHeartbeatIntervalMs?: number;
   /** Whether to start the loopback control HTTP server on `127.0.0.1:0`. Defaults to `false` (CLI enables it). */
