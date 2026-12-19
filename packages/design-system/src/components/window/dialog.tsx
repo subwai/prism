@@ -1,7 +1,6 @@
 import { tv } from '#cn';
 import { PopupLayer } from '#components/window/popup-layer';
-import { mergeRefs } from '#merge-refs';
-import { type ReactNode, type Ref, useRef } from 'react';
+import { type ReactNode, type Ref, useCallback, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { VariantProps } from 'tailwind-variants';
 
@@ -36,6 +35,24 @@ function openModal(element: HTMLDialogElement) {
   return () => element.close();
 }
 
+/** Attaches a forwarded ref to `value`, returning its cleanup. */
+function attachRef<Value>(ref: NonNullable<Ref<Value>>, value: Value): () => void {
+  if (typeof ref === 'function') {
+    const cleanup = ref(value);
+    return () => {
+      if (typeof cleanup === 'function') {
+        cleanup();
+      } else {
+        ref(null);
+      }
+    };
+  }
+  ref.current = value;
+  return () => {
+    ref.current = null;
+  };
+}
+
 /**
  * Modal sheet over a blurred window. Escape calls `onClose` instead of closing directly.
  * Focus starts on the element marked `data-autofocus`, if any, and returns where it was.
@@ -59,13 +76,22 @@ export function Dialog({
   describedBy?: string;
   onClose: () => void;
 } & VariantProps<typeof dialog>) {
-  // Pop-ups inside open in the dialog, as the page outside it is inert. A ref, not state:
-  // setting state would render the dialog again, which would close and reopen it.
+  // Pop-ups inside open in the dialog, as the page outside it is inert.
   const layer = useRef<HTMLDialogElement>(null);
-  const refs = mergeRefs(openModal, layer, ref);
+  // Kept stable across renders so re-rendering or changing `ref` never closes and reopens the
+  // dialog.
+  const attach = useCallback((element: HTMLDialogElement) => {
+    layer.current = element;
+    const close = openModal(element);
+    return () => {
+      layer.current = null;
+      close();
+    };
+  }, []);
+  useLayoutEffect(() => (layer.current && ref ? attachRef(ref, layer.current) : undefined), [ref]);
   return createPortal(
     <dialog
-      ref={refs}
+      ref={attach}
       aria-label={label}
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}

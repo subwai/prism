@@ -140,7 +140,7 @@ export function GalleryFrame({
       <ScanProblems
         scan={state}
         scanKey={data.view}
-        errors={data.view.errorsQuery(state.version)}
+        errors={data.view.errorsQuery()}
         onRetry={refresh}
       />
       <div className="group-data-waited/gallery:animate-fade-in relative flex min-h-0 flex-1 flex-col">

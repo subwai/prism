@@ -81,22 +81,24 @@ export class GalleryView {
 
   getSnapshot = (): ViewState => this.state;
 
-  /**
-   * Takes the view's new state from the worker. Queries name the version they read, so a new
-   * version reads again what is on screen, and what was read before shows until then.
-   */
+  /** Takes the view's new state from the worker and refreshes queries as needed. */
   update(state: ViewState): void {
-    const changed = state.version !== this.state.version;
+    const previous = this.state;
     log(
       '%s at version %d, was %d: %d entries',
       this.viewId,
       state.version,
-      this.state.version,
+      previous.version,
       state.count,
     );
     this.state = state;
-    if (changed) {
+    if (state.version !== previous.version) {
       this.forgetOldPages();
+    }
+    if (state.errorCount !== previous.errorCount) {
+      this.queries
+        .invalidateQueries({ queryKey: ['view', this.viewId, 'errors'] })
+        .catch(() => null);
     }
     for (const listener of this.listeners) {
       listener();
@@ -250,11 +252,11 @@ export class GalleryView {
     });
   }
 
-  /** What the view's folders held that could not be read, as of `version`. */
-  errorsQuery(version: number) {
+  /** What the view's folders held that could not be read. */
+  errorsQuery() {
     return queryOptions({
       queryFn: () => this.api.viewErrors(this.viewId),
-      queryKey: ['view', this.viewId, 'errors', version],
+      queryKey: ['view', this.viewId, 'errors'] as const,
     });
   }
 

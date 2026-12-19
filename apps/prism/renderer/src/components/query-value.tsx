@@ -3,7 +3,7 @@ import {
   useSuspenseQuery,
   type UseSuspenseQueryOptions,
 } from '@tanstack/react-query';
-import { type ReactNode, Suspense } from 'react';
+import { type ReactNode, Suspense, useDeferredValue } from 'react';
 
 interface QueryValueProps<Value, Key extends QueryKey> {
   query: UseSuspenseQueryOptions<Value, Error, Value, Key>;
@@ -23,9 +23,12 @@ export function QueryValue<Value, Key extends QueryKey>({
   query,
   children,
 }: QueryValueProps<Value, Key>) {
+  // Keeps the last loaded value on screen when the query key changes, rather than flashing back
+  // to the loading fallback.
+  const shown = useDeferredValue(query);
   return (
     <Suspense fallback={children()}>
-      <Read query={query}>{children}</Read>
+      <Read query={shown}>{children}</Read>
     </Suspense>
   );
 }
