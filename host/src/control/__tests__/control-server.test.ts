@@ -162,6 +162,10 @@ describe('HostControlServer auth, pairing, and device management', () => {
       expect(initialStatus.pairingWindow?.role).toBe('owner');
       expect(initialStatus.pairingWindow?.code).toBe(host.initialSetupCode);
       expect(Array.isArray(initialStatus.lanAddresses)).toBe(true);
+      expect(
+        initialStatus.lanMacAddress === null ||
+          /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/u.test(initialStatus.lanMacAddress ?? ''),
+      ).toBe(true);
 
       const ownerIdentity = generateDeviceIdentity({ commonName: 'Owner Mac' });
       const pairedOwner = await pairClientOverHttp2({

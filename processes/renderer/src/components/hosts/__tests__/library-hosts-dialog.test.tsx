@@ -190,4 +190,37 @@ describe('LibraryHostsDialog', () => {
     // Once the library has a primary, nothing offers to make one again.
     expect(screen.getByRole('button', { name: 'Make Primary…' }).query()).toBeNull();
   });
+
+  test('offers Wake Host for offline saved hosts with a saved LAN MAC address and hides it otherwise', async () => {
+    const hosts = fakeHosts({
+      saved: [
+        { ...OWNER_HOST, lanMacAddress: 'a8:a1:59:11:22:33' },
+        {
+          ...OWNER_HOST,
+          displayName: 'Remote Host',
+          hostId: 'host-remote',
+          lanMacAddress: undefined,
+        },
+      ],
+      statuses: {},
+    });
+
+    const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, {
+      hosts,
+    });
+
+    await expect.element(screen.getByText('Offline')).toBeVisible();
+    const wakeButton = screen.getByRole('button', { name: 'Wake Host' });
+    await expect.element(wakeButton).toBeVisible();
+
+    await wakeButton.click();
+    expect(hosts.wake).toHaveBeenCalledWith('host-win');
+    await expect.element(screen.getByRole('status')).toHaveTextContent('Wake packet sent…');
+
+    // Switching to an offline host without a saved LAN MAC address hides the Wake Host button.
+    await screen.getByRole('button', { name: /Remote Host/u }).click();
+    await expect.element(screen.getByRole('heading', { name: 'Remote Host' })).toBeVisible();
+    await expect.element(screen.getByText('Offline')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Wake Host' }).query()).toBeNull();
+  });
 });

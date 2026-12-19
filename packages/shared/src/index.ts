@@ -75,6 +75,7 @@ export type {
   SetHostLibraryRootResult,
   UpdateHostAddressesInput,
   UpdatePairedDeviceRoleInput,
+  WakeHostResult,
 } from '#hosts';
 export { PHOTO_CHANNELS } from '#photo-channels';
 export { isEntryKind } from '#entry-kinds';

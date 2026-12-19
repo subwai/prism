@@ -37,6 +37,11 @@ export function NetworkStatusCard({ status }: { status: HostControlStatus }) {
       </div>
       <PropertyList>
         <Property name="LAN addresses">{lanList}</Property>
+        {status.lanMacAddress && (
+          <Property name="LAN MAC address">
+            <span className="font-mono select-text">{status.lanMacAddress}</span>
+          </Property>
+        )}
         <Property name="Public address">{status.publicAddress ?? 'None'}</Property>
         <Property name="Remote status">{reachability.detail}</Property>
       </PropertyList>

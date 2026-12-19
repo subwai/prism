@@ -1,6 +1,16 @@
 import { Base64Field, NonEmptyShortText, NonNegativeInt, PathText } from '#protocol/primitives';
 import { DeviceRoleSchema, HostCapabilitiesSchema, HostRoleSchema } from '#protocol/versions';
-import { array, boolean, type InferOutput, maxLength, nullable, object, pipe } from 'valibot';
+import { MacAddressSchema } from '#protocol/wake-on-lan';
+import {
+  array,
+  boolean,
+  type InferOutput,
+  maxLength,
+  nullable,
+  object,
+  optional,
+  pipe,
+} from 'valibot';
 
 const MAX_BROWSE_ENTRIES = 16_384;
 
@@ -15,6 +25,8 @@ export const HostStatusSchema = object({
   catalogEpoch: nullable(NonEmptyShortText),
   diskSpace: nullable(DiskSpaceSchema),
   hostId: NonEmptyShortText,
+  /** Primary LAN hardware MAC address (`xx:xx:xx:xx:xx:xx`) for Wake-on-LAN, if known. */
+  lanMacAddress: optional(nullable(MacAddressSchema)),
   latestChangeNumber: NonNegativeInt,
   libraryId: nullable(NonEmptyShortText),
   libraryOnline: boolean(),
@@ -63,6 +75,8 @@ export const PairingFinishResponseSchema = object({
   hostName: NonEmptyShortText,
   /** Base64-encoded DER SubjectPublicKeyInfo of the host's pinned identity key. */
   hostPublicKeyDerBase64: Base64Field,
+  /** Primary LAN hardware MAC address (`xx:xx:xx:xx:xx:xx`) for Wake-on-LAN, if known. */
+  lanMacAddress: optional(nullable(MacAddressSchema)),
   role: DeviceRoleSchema,
 });
 export type PairingFinishResponse = InferOutput<typeof PairingFinishResponseSchema>;

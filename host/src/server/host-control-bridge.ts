@@ -21,7 +21,7 @@ import type {
   ControlSettingsUpdateResponse,
   HostControlStatus,
 } from '#control/types';
-import { collectLocalNetworkAddresses } from '#discovery/dns-packet';
+import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import type { RemoteReachability } from '#discovery/remote/port-mapper';
 import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
 import type { HostLibraryRuntime } from '#library/host-library';
@@ -129,6 +129,8 @@ export async function startHostControlServer(
       ? runtime.currentActivity()
       : idleHostActivity(deps.events.connectedClients, now);
 
+    const network = collectLocalNetworkAddresses();
+
     return {
       activity,
       address: deps.server.address,
@@ -137,7 +139,8 @@ export async function startHostControlServer(
       fingerprint: identity.spkiFingerprint,
       hostId: identity.hostId,
       isKeepingAwake: deps.keepAwake.isKeepingAwake,
-      lanAddresses: collectLocalNetworkAddresses().ipv4Addresses,
+      lanAddresses: network.ipv4Addresses,
+      lanMacAddress: network.lanMacAddress,
       libraryId: identity.libraryId,
       libraryOnline,
       libraryRootPath: identity.libraryRootPath,

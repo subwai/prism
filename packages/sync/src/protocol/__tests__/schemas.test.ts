@@ -58,6 +58,24 @@ describe('Phase 1 endpoint schemas', () => {
       role: 'read-only',
     });
     expect(status.latestChangeNumber).toBe(42);
+    expect(status.lanMacAddress).toBeUndefined();
+
+    const statusWithMac = parseProtocolMessage(HostStatusSchema, {
+      capabilities: SAMPLE_CAPABILITIES,
+      catalogEpoch: 'epoch-abc',
+      diskSpace: null,
+      hostId: 'host-1',
+      lanMacAddress: 'AA-BB-CC-DD-EE-FF',
+      latestChangeNumber: 42,
+      libraryId: 'lib-1',
+      libraryOnline: true,
+      name: 'Living Room NAS',
+      pairedDeviceCount: 2,
+      pairingOpen: false,
+      publicAddress: null,
+      role: 'read-only',
+    });
+    expect(statusWithMac.lanMacAddress).toBe('aa:bb:cc:dd:ee:ff');
 
     const pairStart = parseProtocolMessage(PairingStartRequestSchema, {
       clientPakeMessageBase64: 'AAAA',
@@ -73,9 +91,11 @@ describe('Phase 1 endpoint schemas', () => {
       hostId: 'host-1',
       hostName: 'NAS',
       hostPublicKeyDerBase64: 'CCCC',
+      lanMacAddress: null,
       role: 'owner',
     });
     expect(pairFinish.role).toBe('owner');
+    expect(pairFinish.lanMacAddress).toBeNull();
 
     const browse = parseProtocolMessage(HostFolderBrowseResponseSchema, {
       currentPath: '/Volumes',

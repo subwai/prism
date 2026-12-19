@@ -10,9 +10,9 @@ import type { HostDatabase } from '#database/open';
 import {
   buildLocalHostname,
   buildServiceInstanceLabel,
-  collectLocalNetworkAddresses,
   type MdnsServiceRecord,
 } from '#discovery/dns-packet';
+import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import { type HostAdvertiser, MdnsAdvertiser } from '#discovery/mdns-advertiser';
 import {
   type HostPortMapper,

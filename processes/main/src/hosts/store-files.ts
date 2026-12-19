@@ -1,4 +1,5 @@
 import { DEVICE_ROLES, HOST_ROLES, type SavedHost } from '@prism/shared';
+import { MacAddressSchema, normalizeMacAddress } from '@prism/sync';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
@@ -19,6 +20,7 @@ import {
   pipe,
   safeInteger,
   string,
+  transform,
 } from 'valibot';
 
 export const IDENTITY_FILE = 'device-identity.json';
@@ -53,6 +55,13 @@ const HostAddressesSchema = object({
 
 // Hosts saved before Prism remembered the host's role have none, until it is seen again.
 const SavedHostRoleSchema = optional(nullable(picklist(HOST_ROLES)), null);
+// Hosts saved before Wake-on-LAN support omit `lanMacAddress`; accept absent or null for compatibility.
+const SavedLanMacAddressSchema = optional(
+  pipe(
+    nullable(MacAddressSchema),
+    transform((value) => value ?? undefined),
+  ),
+);
 
 const SavedHostSchema: GenericSchema<unknown, SavedHost> = object({
   addresses: HostAddressesSchema,
@@ -60,6 +69,7 @@ const SavedHostSchema: GenericSchema<unknown, SavedHost> = object({
   fingerprint: ShortTextSchema,
   hostId: ShortTextSchema,
   hostRole: SavedHostRoleSchema,
+  lanMacAddress: SavedLanMacAddressSchema,
   lastConnectedMs: nullable(NonNegativeIntSchema),
   libraryId: NullableShortTextSchema,
   libraryName: NullableShortTextSchema,
@@ -88,11 +98,25 @@ export function defaultDeviceName(): string {
   return name.length > 0 ? name.slice(0, MAX_TEXT_LENGTH) : 'Prism Desktop';
 }
 
+/** Validates and normalizes an optional LAN MAC address before persisting it. */
+export function validateSavedMacAddress(value: string | null | undefined): string | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+  const normalized = normalizeMacAddress(value);
+  if (normalized === null) {
+    throw new Error(`Invalid LAN MAC address: "${value}".`);
+  }
+  return normalized;
+}
+
 /** Returns a defensive copy of a saved host record. */
 export function cloneSavedHost(host: SavedHost): SavedHost {
+  const { lanMacAddress, ...rest } = host;
   return {
-    ...host,
+    ...rest,
     addresses: { ...host.addresses },
+    ...(lanMacAddress === undefined ? {} : { lanMacAddress }),
   };
 }
 

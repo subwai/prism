@@ -4,6 +4,7 @@ import { finishHostPairing, startHostPairing } from '#auth/pairing';
 import { isPairingWindowOpen, type PairingState } from '#auth/pairing-window';
 import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostDatabase } from '#database/open';
+import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { HOST_MANAGEMENT_PATHS } from '#server/api-schemas';
@@ -72,6 +73,7 @@ export interface HostRouteContext {
   events: HostEventBroadcaster;
   ffmpeg?: VideoStillOptions;
   getHostIdentity: () => LoadedHostIdentity;
+  getLanMacAddress?: () => string | null;
   getLibraryRuntime: () => HostLibraryRuntime | null;
   getPublicAddress: () => string | null;
   logBuffer?: HostLogBuffer;
@@ -170,6 +172,9 @@ async function handlePairingFinish(
     ),
     db: context.db,
     hostIdentity: identity,
+    lanMacAddress: context.getLanMacAddress
+      ? context.getLanMacAddress()
+      : collectLocalNetworkAddresses().lanMacAddress,
     nowMs: context.nowMs(),
     peerFingerprint: request.peerFingerprint,
     request: body,

@@ -236,6 +236,20 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       );
       return Promise.resolve(updated);
     }),
+    wake: vi.fn<AppAPI['hosts']['wake']>((hostId) => {
+      const host = saved.find((candidate) => candidate.hostId === hostId);
+      if (!host?.lanMacAddress) {
+        return Promise.resolve({
+          kind: 'unavailable',
+          reason: 'This host has no saved LAN MAC address yet.',
+        });
+      }
+      return Promise.resolve({
+        kind: 'sent',
+        macAddress: host.lanMacAddress,
+        targets: ['255.255.255.255'],
+      });
+    }),
   } satisfies AppAPI['hosts'];
 
   return Object.assign(api, {

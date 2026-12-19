@@ -110,4 +110,37 @@ describe('HostStore', () => {
     await expect(store.listSavedHosts()).rejects.toThrow(/saved-hosts\.json/iu);
     await expect(readFile(filePath, 'utf8')).resolves.toBe('{not-valid-json');
   });
+
+  test('loads legacy saved-hosts files without lanMacAddress and validates MACs on read/write', async () => {
+    const dir = await createTempDir();
+    const legacyHost = makeSavedHost({ hostId: 'legacy-host' });
+    await writeFile(
+      path.join(dir, 'saved-hosts.json'),
+      JSON.stringify({ hosts: [legacyHost], version: 1 }),
+      'utf8',
+    );
+
+    const store = new HostStore(dir);
+    const loaded = await store.getSavedHost('legacy-host');
+    expect(loaded?.lanMacAddress).toBeUndefined();
+
+    // Updating metadata normalizes and persists a valid MAC address, while keeping it on null.
+    const updated = await store.updateHostMetadata('legacy-host', {
+      lanMacAddress: 'A8-A1-59-11-22-33',
+    });
+    expect(updated?.lanMacAddress).toBe('a8:a1:59:11:22:33');
+    const kept = await store.updateHostMetadata('legacy-host', { lanMacAddress: null });
+    expect(kept?.lanMacAddress).toBe('a8:a1:59:11:22:33');
+
+    const reloaded = new HostStore(dir);
+    expect((await reloaded.getSavedHost('legacy-host'))?.lanMacAddress).toBe('a8:a1:59:11:22:33');
+
+    // Invalid MACs are rejected on write.
+    expect(() =>
+      store.updateHostMetadata('legacy-host', { lanMacAddress: '00:00:00:00:00:00' }),
+    ).toThrow(/Invalid LAN MAC address/u);
+    expect(() =>
+      store.upsertSavedHost(makeSavedHost({ hostId: 'bad-mac', lanMacAddress: 'not-a-mac' })),
+    ).toThrow(/Invalid LAN MAC address/u);
+  });
 });

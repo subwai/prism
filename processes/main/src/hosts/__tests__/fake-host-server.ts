@@ -35,6 +35,7 @@ export interface FakeHostOptions {
   hostId?: string;
   hostName?: string;
   identity?: DeviceIdentity;
+  lanMacAddress?: string | null;
   lieAboutFingerprint?: boolean;
   publicAddress?: string | null;
   roleForPairing?: DeviceRole;
@@ -144,6 +145,7 @@ async function handlePairingFinish(
     hostId,
     hostName,
     hostPublicKeyDerBase64: Buffer.from(fakeHost.identity.publicKeyDer).toString('base64'),
+    lanMacAddress: runtime.options.lanMacAddress,
     role: grantedRole,
   } satisfies PairingFinishResponse);
 }
@@ -202,6 +204,7 @@ async function handleManagementRequest(
         catalogEpoch: 'epoch-1',
         diskSpace: { freeBytes: 500_000_000_000, totalBytes: 1_000_000_000_000 },
         hostId: runtime.hostId,
+        lanMacAddress: runtime.options.lanMacAddress,
         latestChangeNumber: 42,
         libraryId: runtime.libraryId,
         libraryOnline: runtime.libraryId !== null,
@@ -221,11 +224,8 @@ async function handleManagementRequest(
         browsePath === null
           ? [{ hasSubfolders: true, name: 'Photos', path: '/srv/photos', readable: true }]
           : [{ hasSubfolders: false, name: '2026', path: '/srv/photos/2026', readable: true }];
-      response.sendJson(200, {
-        currentPath: browsePath,
-        entries,
-        parentPath: browsePath === null ? null : '/',
-      });
+      const parentPath = browsePath === null ? null : '/';
+      response.sendJson(200, { currentPath: browsePath, entries, parentPath });
     },
     [`POST ${HOST_API_PATHS.pairingFinish}`]: () => handlePairingFinish(runtime, request, response),
     [`POST ${HOST_API_PATHS.pairingStart}`]: () => handlePairingStart(runtime, request, response),

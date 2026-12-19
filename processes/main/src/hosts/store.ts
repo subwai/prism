@@ -8,6 +8,7 @@ import {
   SAVED_HOSTS_VERSION,
   SavedHostsFileSchema,
   StoredIdentitySchema,
+  validateSavedMacAddress,
 } from '#hosts/store-files';
 import { Listeners, type LocalDeviceInfo, OneAfterAnother, type SavedHost } from '@prism/shared';
 import { fingerprintCertificate, generateDeviceIdentity } from '@prism/sync';
@@ -37,6 +38,7 @@ export interface HostAddressPatch {
 export interface HostMetadataPatch {
   displayName?: string;
   hostRole?: SavedHost['hostRole'];
+  lanMacAddress?: string | null;
   lastConnectedMs?: number | null;
   libraryId?: string | null;
   libraryName?: string | null;
@@ -185,10 +187,11 @@ export class HostStore {
 
   /** Inserts or replaces a saved host record and writes the file atomically. */
   upsertSavedHost(host: SavedHost): Promise<SavedHost> {
+    const validatedMac = validateSavedMacAddress(host.lanMacAddress);
     return this.writes.run(async () => {
       const current = await this.loadSavedHostsLocked();
       const index = current.findIndex((existing) => existing.hostId === host.hostId);
-      const saved = cloneSavedHost(host);
+      const saved = cloneSavedHost({ ...host, lanMacAddress: validatedMac });
       const next =
         index === -1
           ? [...current, saved]
@@ -235,25 +238,29 @@ export class HostStore {
 
   /** Updates a saved host's metadata if present; skips disk writes when nothing changed. */
   updateHostMetadata(hostId: string, patch: HostMetadataPatch): Promise<SavedHost | undefined> {
+    const validatedMac = validateSavedMacAddress(patch.lanMacAddress);
     return this.writes.run(async () => {
       const current = await this.loadSavedHostsLocked();
       const existing = current.find((host) => host.hostId === hostId);
       if (!existing) {
         return;
       }
-      const updated: SavedHost = {
+      const nextLanMac = validatedMac ?? existing.lanMacAddress;
+      const updated = cloneSavedHost({
         ...existing,
         displayName: patch.displayName ?? existing.displayName,
         hostRole: patch.hostRole ?? existing.hostRole,
+        lanMacAddress: nextLanMac,
         lastConnectedMs:
           patch.lastConnectedMs === undefined ? existing.lastConnectedMs : patch.lastConnectedMs,
         libraryId: patch.libraryId === undefined ? existing.libraryId : patch.libraryId,
         libraryName: patch.libraryName === undefined ? existing.libraryName : patch.libraryName,
         role: patch.role ?? existing.role,
-      };
+      });
       const unchanged =
         updated.displayName === existing.displayName &&
         updated.hostRole === existing.hostRole &&
+        updated.lanMacAddress === existing.lanMacAddress &&
         updated.lastConnectedMs === existing.lastConnectedMs &&
         updated.libraryId === existing.libraryId &&
         updated.libraryName === existing.libraryName &&

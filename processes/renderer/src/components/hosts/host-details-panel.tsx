@@ -3,6 +3,7 @@ import { HostDevicesSection } from '#components/hosts/host-devices-section';
 import { OwnerEditsSection } from '#components/hosts/owner-edits-section';
 import { OwnerLibraryActions } from '#components/hosts/owner-library-actions';
 import { PairingWindowCard } from '#components/hosts/pairing-window-card';
+import { WakeHostControl } from '#components/hosts/wake-host-button';
 import {
   DEVICE_ROLE_LABELS,
   formatDiskSpace,
@@ -73,6 +74,7 @@ function OnlineHostProperties({
   const libraryText = libraryId
     ? `${host.libraryName ?? libraryId} (${status.libraryOnline ? 'online' : 'offline on host'})`
     : 'Not chosen yet';
+  const lanMacAddress = status.lanMacAddress ?? host.lanMacAddress ?? null;
   return (
     <PropertyList>
       <Property name="Library">{libraryText}</Property>
@@ -82,6 +84,7 @@ function OnlineHostProperties({
       <Property name="Public address">
         {status.publicAddress ?? host.addresses.public ?? 'Not learned yet'}
       </Property>
+      {lanMacAddress && <Property name="LAN MAC">{lanMacAddress}</Property>}
       <Property name="Paired devices">{status.pairedDeviceCount.toLocaleString()}</Property>
       <Property name="Host version">{status.capabilities.prismVersion}</Property>
       <Property name="Pinned key">
@@ -153,11 +156,14 @@ function HostStatusDetails({
         {onlineStatus ? (
           <OnlineHostProperties host={host} libraryId={libraryId} status={onlineStatus} />
         ) : (
-          <p className="text-label-secondary text-sm">
-            Prism could not reach this host (
-            {statusResult.kind === 'offline' ? statusResult.error : 'unreachable'}). You can still
-            update its custom hostname or browse its cached catalog once opened.
-          </p>
+          <div className="flex flex-col gap-2.5">
+            <p className="text-label-secondary text-sm">
+              Prism could not reach this host (
+              {statusResult.kind === 'offline' ? statusResult.error : 'unreachable'}). You can still
+              update its custom hostname or browse its cached catalog once opened.
+            </p>
+            {host.lanMacAddress && <WakeHostControl hostId={host.hostId} />}
+          </div>
         )}
 
         {isOwner && onlineStatus && (

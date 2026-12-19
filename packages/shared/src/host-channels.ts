@@ -22,4 +22,5 @@ export const HOST_CHANNELS = {
   stopDiscovery: 'hosts:stop-discovery',
   updateAddresses: 'hosts:update-addresses',
   updateDeviceRole: 'hosts:update-device-role',
+  wake: 'hosts:wake',
 } as const;

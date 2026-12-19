@@ -190,3 +190,10 @@ export {
   type OperationPageResponse,
   type PrimaryRecordsResponse,
 } from '#protocol/operations';
+export {
+  buildWakeOnLanPacket,
+  MacAddressSchema,
+  MAGIC_PACKET_LENGTH,
+  normalizeMacAddress,
+  WAKE_ON_LAN_PORT,
+} from '#protocol/wake-on-lan';

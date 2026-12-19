@@ -135,6 +135,10 @@ export function createHostIpcHandlers(
       checkSender(event);
       return manager.updateDeviceRole(parseUpdatePairedDeviceRoleInput(input));
     },
+    [HOST_CHANNELS.wake]: (event, hostId) => {
+      checkSender(event);
+      return manager.wakeHost(parseHostId(hostId));
+    },
   };
 }
 

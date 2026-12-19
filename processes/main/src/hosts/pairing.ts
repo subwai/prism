@@ -17,6 +17,7 @@ import {
   HOST_API_VERSION,
   Http2SyncClient,
   type PairingFinishRequest,
+  type PairingFinishResponse,
   PairingFinishResponseSchema,
   type PairingStartRequest,
   PairingStartResponseSchema,
@@ -51,6 +52,38 @@ function decodeBase64Bytes(base64: string, label: string): Uint8Array {
     throw new Error(`Host returned an empty ${label}.`);
   }
   return new Uint8Array(bytes);
+}
+
+function buildPairedSavedHost(params: {
+  existing: SavedHost | undefined;
+  finishResponse: PairingFinishResponse;
+  input: PairHostInput;
+  nowMs: number;
+  observedHostFingerprint: string;
+}): SavedHost {
+  const { existing, finishResponse, input, nowMs, observedHostFingerprint } = params;
+  const lanMacAddress = finishResponse.lanMacAddress ?? existing?.lanMacAddress;
+  return {
+    addresses: {
+      custom:
+        input.customAddress === undefined
+          ? (existing?.addresses.custom ?? null)
+          : input.customAddress,
+      local: input.address.trim(),
+      public: existing?.addresses.public ?? null,
+    },
+    displayName: finishResponse.hostName,
+    fingerprint: observedHostFingerprint,
+    hostId: finishResponse.hostId,
+    hostRole: finishResponse.capabilities.hostRole,
+    ...(lanMacAddress === undefined ? {} : { lanMacAddress }),
+    lastConnectedMs: nowMs,
+    libraryId: finishResponse.capabilities.libraryId,
+    libraryName: existing?.libraryName ?? null,
+    pairedAtMs: nowMs,
+    port: input.port,
+    role: finishResponse.role,
+  };
 }
 
 /**
@@ -174,28 +207,14 @@ export async function pairWithHost(
       return { error: compatibility.reason, kind: 'failed' };
     }
 
-    const nowMs = Date.now();
     const existing = await options.store.getSavedHost(finishResponse.hostId);
-    const savedHost: SavedHost = {
-      addresses: {
-        custom:
-          input.customAddress === undefined
-            ? (existing?.addresses.custom ?? null)
-            : input.customAddress,
-        local: input.address.trim(),
-        public: existing?.addresses.public ?? null,
-      },
-      displayName: finishResponse.hostName,
-      fingerprint: observedHostFingerprint,
-      hostId: finishResponse.hostId,
-      hostRole: finishResponse.capabilities.hostRole,
-      lastConnectedMs: nowMs,
-      libraryId: finishResponse.capabilities.libraryId,
-      libraryName: existing?.libraryName ?? null,
-      pairedAtMs: nowMs,
-      port: input.port,
-      role: finishResponse.role,
-    };
+    const savedHost = buildPairedSavedHost({
+      existing,
+      finishResponse,
+      input,
+      nowMs: Date.now(),
+      observedHostFingerprint,
+    });
 
     const stored = await options.store.upsertSavedHost(savedHost);
     return { host: stored, kind: 'paired' };

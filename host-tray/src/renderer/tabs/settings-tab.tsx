@@ -1,5 +1,6 @@
 import { FolderPickerDialog } from '#renderer/components/folder-picker-dialog';
 import { NetworkStatusCard } from '#renderer/components/network-status-card';
+import { WakeOnLanCard } from '#renderer/components/wake-on-lan-card';
 import type { HostTrayAPI, HostTrayState } from '#shared/ipc';
 import { Button, EmptyState, Select, type SelectOption, TextField } from '@prism/design-system';
 import type { KeepAwakeMode, PersistedHostSettings } from '@prism/host/control';
@@ -169,6 +170,8 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
       </section>
 
       <NetworkStatusCard status={status} />
+
+      <WakeOnLanCard lanMacAddress={status.lanMacAddress ?? null} />
 
       <section className="border-separator bg-fill rounded-card flex flex-col gap-3 border p-3.5">
         <div className="flex items-center gap-2">
