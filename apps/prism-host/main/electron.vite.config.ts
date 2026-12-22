@@ -13,7 +13,7 @@ export default defineConfig({
         fileName: (_format, entryName) => `${entryName}.js`,
         formats: ['es'],
       },
-      outDir: path.resolve(import.meta.dirname, '../../../out/host-tray/main'),
+      outDir: path.resolve(import.meta.dirname, '../../../out/host-desktop/main'),
     },
     root: import.meta.dirname,
   },

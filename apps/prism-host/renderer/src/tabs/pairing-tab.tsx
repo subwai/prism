@@ -1,9 +1,9 @@
 import { DeviceRow } from '#components/device-row';
 import { ResetOwnershipDialog } from '#components/reset-ownership-dialog';
 import { formatCountdown } from '#format';
-import { useCurrentSecond } from '#tray-store';
+import { useCurrentSecond } from '#host-state-store';
 import { Badge, Button, type Choice, ChoiceToggle, EmptyState } from '@prism/design-system';
-import type { HostTrayAPI, HostTrayState } from '@prism/host-ipc';
+import type { HostAppAPI, HostAppState } from '@prism/host-ipc';
 import { errorMessage } from '@prism/shared';
 import type { DeviceRole } from '@prism/sync';
 import { Check, Copy, KeyRound, ShieldAlert, X } from 'lucide-react';
@@ -16,8 +16,8 @@ const PAIRING_ROLE_CHOICES: Choice<DeviceRole>[] = [
 ];
 
 interface PairingTabProps {
-  api: HostTrayAPI;
-  state: HostTrayState;
+  api: HostAppAPI;
+  state: HostAppState;
 }
 
 /** Tab 2: Active setup/pairing code card, open/close window controls, devices, and reset ownership. */

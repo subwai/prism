@@ -5,7 +5,7 @@ import path from 'node:path';
 
 /** Windows Service identifier installed by `PrismHostService.xml`. */
 export const WINDOWS_SERVICE_NAME = 'PrismHost';
-/** WinSW service wrapper executable installed beside the Windows tray app. */
+/** WinSW service wrapper executable installed beside the Windows desktop app. */
 export const WINDOWS_SERVICE_EXE = 'PrismHostService.exe';
 /** macOS launchd LaunchAgent label installed by the `.pkg` installer. */
 export const MACOS_LAUNCH_AGENT_LABEL = 'com.subwai.prism.host';
@@ -35,7 +35,7 @@ export type ServiceCommandRunner = (
 export interface DetectInstalledServiceOptions {
   /** Environment variables (defaults to `process.env`). */
   env?: NodeJS.ProcessEnv;
-  /** Tray executable path (defaults to `process.execPath`). */
+  /** Desktop app executable path (defaults to `process.execPath`). */
   execPath?: string;
   /** File existence probe injected for unit tests. */
   fileExists?: (filePath: string) => boolean;
@@ -49,7 +49,7 @@ export interface DetectInstalledServiceOptions {
 
 /** Options for creating an OS service controller. */
 export interface CreateHostServiceControllerOptions extends DetectInstalledServiceOptions {
-  /** Whether the tray process already holds Windows administrator rights (injected for tests). */
+  /** Whether the desktop app already holds Windows administrator rights (injected for tests). */
   isElevated?: () => Promise<boolean>;
   /** Command runner used to invoke WinSW / PowerShell / `launchctl` (injected for tests). */
   runCommand?: ServiceCommandRunner;

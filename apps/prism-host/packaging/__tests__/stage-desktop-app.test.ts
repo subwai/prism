@@ -1,13 +1,17 @@
-import { buildTrayAppManifest, resolveLocalElectronDist, trayBuilderArgs } from '../stage-tray.ts';
+import {
+  buildDesktopAppManifest,
+  desktopAppBuilderArgs,
+  resolveLocalElectronDist,
+} from '../stage-desktop-app.ts';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-describe('staging the Prism Host tray app', () => {
+describe('staging the Prism Host desktop app', () => {
   it('writes a minimal standalone runtime manifest for app.asar', () => {
-    expect(buildTrayAppManifest('0.21.0')).toEqual({
+    expect(buildDesktopAppManifest('0.21.0')).toEqual({
       license: 'GPL-3.0-only',
       main: 'main/index.js',
-      name: 'prism-host-tray',
+      name: 'prism-host-desktop',
       private: true,
       productName: 'Prism Host',
       type: 'module',
@@ -16,7 +20,7 @@ describe('staging the Prism Host tray app', () => {
   });
 
   it('builds electron-builder dir arguments for Windows x64 and macOS universal', () => {
-    const winWithDist = trayBuilderArgs({
+    const winWithDist = desktopAppBuilderArgs({
       appDir: '/work/app',
       buildResources: '/repo/packages/brand/icons',
       configPath: '/repo/apps/prism-host/packaging/electron-builder.yml',
@@ -31,7 +35,7 @@ describe('staging the Prism Host tray app', () => {
     expect(winWithDist).toContain('--config.electronVersion=45.7.0');
     expect(winWithDist).toContain('--config.electronDist=/repo/node_modules/electron/dist');
 
-    const macUniversal = trayBuilderArgs({
+    const macUniversal = desktopAppBuilderArgs({
       appDir: '/work/app',
       buildResources: '/repo/packages/brand/icons',
       configPath: '/repo/apps/prism-host/packaging/electron-builder.yml',

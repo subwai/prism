@@ -12,7 +12,7 @@ export default defineConfig({
         // Sandboxed preloads require a single CommonJS bundle.
         formats: ['cjs'],
       },
-      outDir: path.resolve(import.meta.dirname, '../../../out/host-tray/preload'),
+      outDir: path.resolve(import.meta.dirname, '../../../out/host-desktop/preload'),
     },
     root: import.meta.dirname,
   },

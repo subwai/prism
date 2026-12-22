@@ -1,4 +1,4 @@
-import type { HostControlStatus, HostLogEntry, HostTrayAPI, HostTrayState } from '@prism/host-ipc';
+import type { HostAppAPI, HostAppState, HostControlStatus, HostLogEntry } from '@prism/host-ipc';
 import { IDLE_ACTIVITY } from '@prism/shared';
 import type { HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
 import { vi } from 'vitest';
@@ -76,8 +76,8 @@ function makeHostControlStatus(overrides: Partial<HostControlStatus> = {}): Host
   };
 }
 
-/** Creates a controllable fake `window.hostTray` bridge for Vitest Browser Mode tests. */
-export function createFakeTrayApi(initial?: Partial<HostTrayState>) {
+/** Creates a controllable fake `window.hostApp` bridge for Vitest Browser Mode tests. */
+export function createFakeHostApi(initial?: Partial<HostAppState>) {
   const initialLogs: HostLogEntry[] = [
     {
       category: 'server',
@@ -102,21 +102,21 @@ export function createFakeTrayApi(initial?: Partial<HostTrayState>) {
     },
   ];
 
-  let state: HostTrayState = {
+  let state: HostAppState = {
     connection: {
       kind: 'connected',
-      managedByTray: true,
+      startedByApp: true,
       status: makeHostControlStatus(),
     },
     dataDir: String.raw`C:\Users\test\AppData\Local\Prism Host`,
     logs: initialLogs,
-    managedByTray: true,
     startOnLogin: false,
+    startedByApp: true,
     ...initial,
   };
 
-  const listeners = new Set<(next: HostTrayState) => void>();
-  const emit = (next: HostTrayState): void => {
+  const listeners = new Set<(next: HostAppState) => void>();
+  const emit = (next: HostAppState): void => {
     state = next;
     for (const listener of listeners) {
       listener(state);
@@ -157,7 +157,7 @@ export function createFakeTrayApi(initial?: Partial<HostTrayState>) {
     return found;
   };
 
-  const api: HostTrayAPI = {
+  const api: HostAppAPI = {
     browseFolders: vi.fn((folderPath: string | null): Promise<HostFolderBrowseResponse> => {
       if (folderPath === ARCHIVE_FOLDER) {
         return Promise.resolve({
@@ -248,8 +248,8 @@ export function createFakeTrayApi(initial?: Partial<HostTrayState>) {
     stopHost: vi.fn(() => {
       emit({
         ...state,
-        connection: { kind: 'stopped', managedByTray: false, message: 'Prism Host stopped.' },
-        managedByTray: false,
+        connection: { kind: 'stopped', message: 'Prism Host stopped.', startedByApp: false },
+        startedByApp: false,
       });
       return Promise.resolve();
     }),

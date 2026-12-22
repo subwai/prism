@@ -7,14 +7,14 @@ import {
   EmptyState,
   Spinner,
 } from '@prism/design-system';
-import type { HostTrayAPI } from '@prism/host-ipc';
+import type { HostAppAPI } from '@prism/host-ipc';
 import { errorMessage } from '@prism/shared';
 import type { HostFolderBrowseResponse } from '@prism/sync';
 import { ArrowUp, Folder, HardDrive } from 'lucide-react';
 import { useId, useState } from 'react';
 
 interface FolderPickerDialogProps {
-  api: HostTrayAPI;
+  api: HostAppAPI;
   initialBrowse: HostFolderBrowseResponse | null;
   initialError: string | null;
   onClose: () => void;

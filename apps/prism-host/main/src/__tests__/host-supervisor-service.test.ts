@@ -119,7 +119,7 @@ describe('HostSupervisor with installed OS service and separated controlDir', ()
     await supervisor.start();
     expect(serviceController.startService).toHaveBeenCalledTimes(1);
     expect(spawnHost).not.toHaveBeenCalled();
-    expect(supervisor.getState().managedByTray).toBe(false);
+    expect(supervisor.getState().startedByApp).toBe(false);
     expect(supervisor.getState().connection.kind).toBe('connected');
     expect(readDirs.every((dir) => dir === String.raw`C:\ProgramData\Prism Host\control`)).toBe(
       true,

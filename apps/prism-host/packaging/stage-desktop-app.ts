@@ -13,17 +13,17 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..');
-const BUILT_TRAY = path.join(REPO_ROOT, 'out', 'host-tray');
-const TRAY_BUILDER_CONFIG = path.join(import.meta.dirname, 'electron-builder.yml');
+const BUILT_DESKTOP_APP = path.join(REPO_ROOT, 'out', 'host-desktop');
+const BUILDER_CONFIG = path.join(import.meta.dirname, 'electron-builder.yml');
 const BRAND_ICONS = path.join(REPO_ROOT, 'packages', 'brand', 'icons');
-const TRAY_WORK_FOLDER = path.join(REPO_ROOT, 'out', 'host-tray-stage');
+const STAGE_WORK_FOLDER = path.join(REPO_ROOT, 'out', 'host-desktop-stage');
 
-/** Supported desktop platforms for staging the Electron tray application. */
-export type TrayStagePlatform = 'mac' | 'win';
+/** Supported desktop platforms for staging the Electron desktop app. */
+export type DesktopAppPlatform = 'mac' | 'win';
 
-/** Options passed to `trayBuilderArgs` when invoking `electron-builder` for the tray app. */
-export interface TrayBuilderArgsOptions {
-  /** Minimal staged app folder holding `package.json`, `LICENSE`, and `out/host-tray` bundles. */
+/** Options passed to `desktopAppBuilderArgs` when invoking `electron-builder` for the desktop app. */
+export interface DesktopAppBuilderArgsOptions {
+  /** Minimal staged app folder holding `package.json`, `LICENSE`, and `out/host-desktop` bundles. */
   appDir: string;
   /** Folder holding `@prism/brand` icons (`icon.png`, `icon-mac.png`). */
   buildResources: string;
@@ -36,11 +36,11 @@ export interface TrayBuilderArgsOptions {
   /** Folder where `electron-builder` writes `win-unpacked` or `mac-universal`. */
   outputDir: string;
   /** Target OS installer format (`'win'` or `'mac'`). */
-  platform: TrayStagePlatform;
+  platform: DesktopAppPlatform;
 }
 
-/** Builds the CLI arguments passed to `electron-builder` to stage an unpacked tray bundle. */
-export function trayBuilderArgs(options: TrayBuilderArgsOptions): string[] {
+/** Builds the CLI arguments passed to `electron-builder` to stage an unpacked desktop app bundle. */
+export function desktopAppBuilderArgs(options: DesktopAppBuilderArgsOptions): string[] {
   return [
     '--config',
     options.configPath,
@@ -58,12 +58,12 @@ export function trayBuilderArgs(options: TrayBuilderArgsOptions): string[] {
   ];
 }
 
-/** Builds the minimal runtime `package.json` embedded inside the tray app's `app.asar`. */
-export function buildTrayAppManifest(version: string): Record<string, unknown> {
+/** Builds the minimal runtime `package.json` embedded inside the desktop app's `app.asar`. */
+export function buildDesktopAppManifest(version: string): Record<string, unknown> {
   return {
     license: 'GPL-3.0-only',
     main: 'main/index.js',
-    name: 'prism-host-tray',
+    name: 'prism-host-desktop',
     private: true,
     productName: 'Prism Host',
     type: 'module',
@@ -95,7 +95,7 @@ export function resolveLocalElectronDist(options: {
   fileExists?: (filePath: string) => boolean;
   hostArch?: string;
   hostPlatform?: NodeJS.Platform;
-  platform: TrayStagePlatform;
+  platform: DesktopAppPlatform;
 }): string | null {
   const hostPlatform = options.hostPlatform ?? process.platform;
   const hostArch = options.hostArch ?? process.arch;
@@ -118,15 +118,18 @@ function moveOrCopyDirectory(source: string, destination: string): void {
 }
 
 /**
- * Stages the unpacked Prism Host tray Electron application for bundling inside the Windows
+ * Stages the unpacked Prism Host desktop app for bundling inside the Windows
  * NSIS installer (`outputDir` receives `win-unpacked/*`) or macOS `.pkg` installer (`outputDir`
  * receives `Prism Host.app`).
  */
-export function stageTray(options: { outputDir: string; platform: TrayStagePlatform }): void {
-  const mainEntry = path.join(BUILT_TRAY, 'main', 'index.js');
+export function stageDesktopApp(options: {
+  outputDir: string;
+  platform: DesktopAppPlatform;
+}): void {
+  const mainEntry = path.join(BUILT_DESKTOP_APP, 'main', 'index.js');
   if (!existsSync(mainEntry)) {
     throw new Error(
-      `Missing built tray bundle at ${mainEntry}. Run \`pnpm turbo build -F @prism/host-main -F @prism/host-preload -F @prism/host-renderer\` first.`,
+      `Missing built desktop app bundle at ${mainEntry}. Run \`pnpm turbo build -F @prism/host-main -F @prism/host-preload -F @prism/host-renderer\` first.`,
     );
   }
 
@@ -137,25 +140,25 @@ export function stageTray(options: { outputDir: string; platform: TrayStagePlatf
     platform: options.platform,
   });
 
-  const workDir = path.join(TRAY_WORK_FOLDER, options.platform);
+  const workDir = path.join(STAGE_WORK_FOLDER, options.platform);
   const appDir = path.join(workDir, 'app');
   const builderOut = path.join(workDir, 'dist');
   rmSync(workDir, { force: true, recursive: true });
   mkdirSync(appDir, { recursive: true });
 
-  cpSync(BUILT_TRAY, appDir, { recursive: true });
+  cpSync(BUILT_DESKTOP_APP, appDir, { recursive: true });
   cpSync(path.join(REPO_ROOT, 'LICENSE'), path.join(appDir, 'LICENSE'));
   writeFileSync(
     path.join(appDir, 'package.json'),
-    `${JSON.stringify(buildTrayAppManifest(version), null, 2)}\n`,
+    `${JSON.stringify(buildDesktopAppManifest(version), null, 2)}\n`,
     'utf8',
   );
 
   const cliPath = resolveElectronBuilderCli();
-  const args = trayBuilderArgs({
+  const args = desktopAppBuilderArgs({
     appDir,
     buildResources: BRAND_ICONS,
-    configPath: TRAY_BUILDER_CONFIG,
+    configPath: BUILDER_CONFIG,
     electronDist,
     electronVersion: electronPkg.version,
     outputDir: builderOut,
@@ -183,7 +186,9 @@ export function stageTray(options: { outputDir: string; platform: TrayStagePlatf
       ? path.join(builderOut, 'win-unpacked')
       : path.join(builderOut, 'mac-universal', 'Prism Host.app');
   if (!existsSync(stagedSource)) {
-    throw new Error(`Expected staged tray output at ${stagedSource}, but it was not created.`);
+    throw new Error(
+      `Expected staged desktop app output at ${stagedSource}, but it was not created.`,
+    );
   }
   moveOrCopyDirectory(stagedSource, options.outputDir);
 }

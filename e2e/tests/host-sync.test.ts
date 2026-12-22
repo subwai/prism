@@ -176,7 +176,7 @@ async function verifyVideoRangeStreaming(page: Page): Promise<void> {
 
 // This smoke test exercises what only the built Electron app and standalone plain-Node host show
 // together: the production Content Security Policy, the real `host-worker` utility process,
-// HTTP/2 mTLS PAKE pairing and `media:` range/preview streaming against `out/host/index.js`, and
+// HTTP/2 mTLS PAKE pairing and `media:` range/preview streaming against `out/host-service/index.js`, and
 // live offline cached browsing after the host process stops.
 describe('Phase 1 host sync smoke test', () => {
   // Launches an isolated app profile so paired hosts and per-host catalogs never leak across files.

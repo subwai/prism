@@ -8,7 +8,7 @@ import { build, createServer, type InlineConfig, mergeConfig } from 'vite';
 
 /** Settings for running an Electron app in development with Vite watchers and HMR. */
 export interface ElectronDevOptions {
-  /** Path passed as Electron's app entry argument (for example `.` or `out/host-tray/main/index.js`). */
+  /** Path passed as Electron's app entry argument (for example `.` or `out/host-desktop/main/index.js`). */
   entry: string;
   /** Path to the Electron executable to launch. */
   executable: string;

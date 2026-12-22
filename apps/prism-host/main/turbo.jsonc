@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "outputs": ["$TURBO_ROOT$/out/host-tray/main/**"],
+      "outputs": ["$TURBO_ROOT$/out/host-desktop/main/**"],
     },
     // Unit tests include a loopback `@prism/host-service` integration test, which needs native addons built.
     "test": {

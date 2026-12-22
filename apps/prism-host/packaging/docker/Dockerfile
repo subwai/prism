@@ -11,7 +11,7 @@ FROM rust:1.99.1-slim-trixie AS rust
 FROM node:24.24.0-trixie-slim AS base
 
 # Prunes the monorepo to `@prism/host-service` and its workspace dependencies so unrelated changes
-# (including the Electron tray app) do not invalidate the dependency install layer.
+# (including the Electron desktop app) do not invalidate the dependency install layer.
 FROM base AS prune
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates curl \

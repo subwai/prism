@@ -1,10 +1,10 @@
+import { useHostState } from '#host-state-store';
 import { LogsTab } from '#tabs/logs-tab';
 import { PairingTab } from '#tabs/pairing-tab';
 import { SettingsTab } from '#tabs/settings-tab';
 import { StatusTab } from '#tabs/status-tab';
-import { useTrayState } from '#tray-store';
 import { Banner, Button, cn, PrismMark, Window } from '@prism/design-system';
-import type { HostTrayAPI } from '@prism/host-ipc';
+import type { HostAppAPI } from '@prism/host-ipc';
 import {
   Activity,
   AlertTriangle,
@@ -15,11 +15,11 @@ import {
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
-type TrayTabId = 'logs' | 'pairing' | 'settings' | 'status';
+type TabId = 'logs' | 'pairing' | 'settings' | 'status';
 
 interface TabDescriptor {
   icon: ReactNode;
-  id: TrayTabId;
+  id: TabId;
   label: string;
 }
 
@@ -30,15 +30,15 @@ const TABS: readonly TabDescriptor[] = [
   { icon: <ScrollText />, id: 'logs', label: 'Logs' },
 ];
 
-export interface HostTrayAppProps {
+export interface HostAppProps {
   /** Injectable preload bridge for Vitest Browser Mode component tests. */
-  api?: HostTrayAPI;
+  api?: HostAppAPI;
 }
 
 /** Compact settings & live status window for Prism Host, built on `@prism/design-system`. */
-export function HostTrayApp({ api = globalThis.hostTray }: HostTrayAppProps) {
-  const state = useTrayState(api);
-  const [activeTab, setActiveTab] = useState<TrayTabId>('status');
+export function HostApp({ api = globalThis.hostApp }: HostAppProps) {
+  const state = useHostState(api);
+  const [activeTab, setActiveTab] = useState<TabId>('status');
   const [restarting, setRestarting] = useState(false);
 
   const status = state.connection.kind === 'connected' ? state.connection.status : null;

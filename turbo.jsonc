@@ -74,7 +74,7 @@
       "cache": false,
       "persistent": true,
     },
-    "//#dev:host-tray": {
+    "//#dev:host": {
       "dependsOn": ["^build"],
       "passThroughEnv": ["PRISM_HOST_CONTROL_DIR", "PRISM_HOST_DATA_DIR", "PRISM_HOST_ENTRY"],
       "cache": false,
@@ -87,7 +87,7 @@
       "cache": false,
       "persistent": true,
     },
-    "//#start:host-tray": {
+    "//#start:host": {
       "dependsOn": [
         "@prism/host-service#build",
         "@prism/host-main#build",

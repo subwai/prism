@@ -49,7 +49,7 @@ export interface ResolveHostLaunchTargetOptions {
 /**
  * Resolves the built `@prism/host-service` entry point and bundled Node binary:
  * supports packaged installs (`../app/index.js` + `../runtime/node(.exe)` and macOS
- * `/Library/Application Support/Prism Host`) alongside dev `out/host/index.js`.
+ * `/Library/Application Support/Prism Host`) alongside dev `out/host-service/index.js`.
  */
 export function resolveHostLaunchTarget(
   options: ResolveHostLaunchTargetOptions = {},
@@ -84,11 +84,11 @@ export function resolveHostLaunchTarget(
   }
 
   const candidates = [
-    // Packaged Windows installer puts the tray in `$INSTDIR\tray` beside `app\` and `runtime\`.
+    // Packaged Windows installer puts the desktop app in `$INSTDIR\desktop` beside `app\` and `runtime\`.
     path.resolve(execDir, '..', 'app', 'index.js'),
     ...(platform === 'darwin' ? [path.resolve(MACOS_INSTALLED_HOST_ROOT, 'app', 'index.js')] : []),
-    path.resolve(moduleDir, '../../host/index.js'),
-    path.resolve(moduleDir, '../../../../out/host/index.js'),
+    path.resolve(moduleDir, '../../host-service/index.js'),
+    path.resolve(moduleDir, '../../../../out/host-service/index.js'),
   ];
   const entryPath = candidates.find((candidate) => fileExists(candidate));
   if (!entryPath) {
@@ -157,10 +157,10 @@ export function spawnManagedHostProcess(options: {
   };
 }
 
-/** Outcome of launching a tray-managed host child process and waiting for `control.json`. */
+/** Outcome of launching a app-managed host child process and waiting for `control.json`. */
 export type ManagedHostLaunchResult = { kind: 'attached' } | { kind: 'error'; message: string };
 
-/** Owns the lifecycle of a tray-spawned `@prism/host-service` child process (launch, watch, shutdown). */
+/** Owns the lifecycle of a app-spawned `@prism/host-service` child process (launch, watch, shutdown). */
 export class ManagedHostRunner {
   #child: ManagedHostProcess | null = null;
   #unsubscribeExit: (() => void) | null = null;
@@ -189,7 +189,7 @@ export class ManagedHostRunner {
       return {
         kind: 'error',
         message:
-          'Could not locate Prism Host bundle (out/host/index.js). Build @prism/host-service first.',
+          'Could not locate Prism Host bundle (out/host-service/index.js). Build @prism/host-service first.',
       };
     }
 

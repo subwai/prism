@@ -5,7 +5,7 @@ import {
 } from '#control-client';
 import { type ManagedHostProcess, spawnManagedHostProcess } from '#host-process';
 import type { HostServiceController } from '#service-control';
-import { MAX_TRAY_LOGS } from '@prism/host-ipc';
+import { MAX_LOG_ENTRIES } from '@prism/host-ipc';
 import {
   type ControlFileInfo,
   type HostControlEvent,
@@ -24,7 +24,7 @@ export interface ControlStreamHandle {
   stop: () => void;
 }
 
-/** Options passed to `spawnHost` when launching a tray-owned standalone host process. */
+/** Options passed to `spawnHost` when launching a app-owned standalone host process. */
 interface SpawnHostProcessOptions {
   controlDir: string;
   dataDir: string;
@@ -115,7 +115,7 @@ export function resolveSupervisorOptions(
   };
 }
 
-/** Merges incoming log entries into the bounded tray ring, filtering cleared and duplicate IDs. */
+/** Merges incoming log entries into the bounded log buffer, filtering cleared and duplicate IDs. */
 export function mergeBoundedLogs(
   current: readonly HostLogEntry[],
   incoming: readonly HostLogEntry[],
@@ -139,7 +139,7 @@ export function mergeBoundedLogs(
     return null;
   }
   next.sort((left, right) => left.id - right.id);
-  return next.length > MAX_TRAY_LOGS ? next.slice(next.length - MAX_TRAY_LOGS) : next;
+  return next.length > MAX_LOG_ENTRIES ? next.slice(next.length - MAX_LOG_ENTRIES) : next;
 }
 
 /** Formats an unexpected child-process exit error including recent stderr lines when present. */
@@ -184,14 +184,14 @@ export function buildChildExitConnection(options: {
   code: number | null;
   signal: NodeJS.Signals | null;
   stderr: string;
-}): { kind: 'error' | 'stopped'; managedByTray: false; message: string } {
+}): { kind: 'error' | 'stopped'; startedByApp: false; message: string } {
   if (options.code === 0) {
-    return { kind: 'stopped', managedByTray: false, message: 'Prism Host stopped.' };
+    return { kind: 'stopped', message: 'Prism Host stopped.', startedByApp: false };
   }
   return {
     kind: 'error',
-    managedByTray: false,
     message: formatChildExitMessage(options),
+    startedByApp: false,
   };
 }
 

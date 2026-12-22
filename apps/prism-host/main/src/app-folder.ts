@@ -1,15 +1,15 @@
 /**
  * Prism Host is one app to the user, whatever part of it runs: the host itself, its Windows
- * service or this tray window. All of them keep their files in a folder named `Prism Host`. A
- * `dev:host-tray` run uses `Prism Host (dev)` instead, so trying out a change never touches the
- * host the user really uses. A `start:host-tray` run uses `Prism Host`, as the installed app does.
+ * service or this desktop app. All of them keep their files in a folder named `Prism Host`. A
+ * `dev:host` run uses `Prism Host (dev)` instead, so trying out a change never touches the
+ * host the user really uses. A `start:host` run uses `Prism Host`, as the installed app does.
  */
 
 const FOLDER_NAME = 'Prism Host';
 const DEV_FOLDER_NAME = 'Prism Host (dev)';
 
 /**
- * Whether this is a `dev:host-tray` run. Only that run serves the window from Vite's dev
+ * Whether this is a `dev:host` run. Only that run serves the window from Vite's dev
  * server, and it passes the server's address in `ELECTRON_RENDERER_URL`.
  */
 export function isDevelopmentRun(env: NodeJS.ProcessEnv = process.env): boolean {

@@ -1,9 +1,9 @@
 import { prismHostFolderName } from '#app-folder';
 import { resolveHostDirectories } from '#data-dir';
 import { HostSupervisor } from '#host-supervisor';
-import { readStartOnLogin, registerHostTrayIpc } from '#ipc';
+import { readStartOnLogin, registerIpcHandlers } from '#ipc';
 import { createHostServiceController } from '#service-control';
-import { HostTrayIcon } from '#tray';
+import { StatusIcon } from '#status-icon';
 import { SettingsWindowController } from '#window';
 import { errorMessage } from '@prism/shared';
 import { app } from 'electron';
@@ -15,15 +15,15 @@ import path from 'node:path';
 // It must be set before anything uses the folder, the single-instance lock included.
 app.setPath('userData', path.join(app.getPath('appData'), prismHostFolderName()));
 
-// Keep tray icon alive after the user closes the settings window.
+// Keep the status icon alive after the user closes the settings window.
 app.on('window-all-closed', () => {
-  // Intentionally empty: quitting happens explicitly via the tray menu.
+  // Intentionally empty: quitting happens explicitly via the status icon's menu.
 });
 
-async function startTrayApp(): Promise<void> {
+async function startApp(): Promise<void> {
   if (!app.requestSingleInstanceLock()) {
     // Exit at once rather than quit: a normal quit still starts Chromium, whose GPU cache then
-    // collides with the tray that is already running.
+    // collides with the copy that is already running.
     app.exit(0);
     return;
   }
@@ -44,7 +44,7 @@ async function startTrayApp(): Promise<void> {
   });
 
   let quitting = false;
-  const tray = new HostTrayIcon(supervisor.getState(), {
+  const statusIcon = new StatusIcon(supervisor.getState(), {
     onOpenWindow: () => {
       windowController.openOrFocus();
     },
@@ -62,10 +62,10 @@ async function startTrayApp(): Promise<void> {
     },
   });
 
-  const unsubscribeTray = supervisor.subscribe((state) => {
-    tray.update(state);
+  const unsubscribeStatusIcon = supervisor.subscribe((state) => {
+    statusIcon.update(state);
   });
-  const unregisterIpc = registerHostTrayIpc({ supervisor, windowController });
+  const unregisterIpc = registerIpcHandlers({ supervisor, windowController });
 
   app.on('second-instance', () => {
     windowController.openOrFocus();
@@ -80,14 +80,14 @@ async function startTrayApp(): Promise<void> {
     }
     quitting = true;
     event.preventDefault();
-    unsubscribeTray();
+    unsubscribeStatusIcon();
     unregisterIpc();
-    tray.destroy();
+    statusIcon.destroy();
     windowController.close();
     supervisor
       .disposeForQuit()
       .catch((error: unknown) => {
-        process.stderr.write(`Prism Host tray shutdown error: ${errorMessage(error)}\n`);
+        process.stderr.write(`Prism Host shutdown error: ${errorMessage(error)}\n`);
       })
       .finally(() => {
         app.exit(0);
@@ -97,7 +97,7 @@ async function startTrayApp(): Promise<void> {
   await supervisor.start();
 }
 
-startTrayApp().catch((error: unknown) => {
-  process.stderr.write(`Prism Host tray failed to start: ${errorMessage(error)}\n`);
+startApp().catch((error: unknown) => {
+  process.stderr.write(`Prism Host failed to start: ${errorMessage(error)}\n`);
   app.exit(1);
 });
