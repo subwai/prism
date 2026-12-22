@@ -11,6 +11,7 @@ import {
   revokePairedDevice,
   updatePairedDeviceRole,
 } from '#repositories/paired-devices';
+import { formatShortFingerprint } from '@prism/shared';
 import {
   authorizePairedDevice,
   canRevokeDevice,
@@ -58,6 +59,17 @@ export function authorizeRequestDevice(
     return { kind: 'denied', reason: verdict.reason };
   }
   return { device: matched as PairedDeviceRecord, kind: 'authorized' };
+}
+
+/**
+ * Names the device behind a TLS key for the host's log, such as `device "MacBook Pro" (key
+ * 01234567…89abcdef)`, or just its short key when the host has never paired it. The key tells
+ * apart two builds of Prism on one computer: they share a name but each has a key of its own.
+ */
+export function describeRequestDevice(db: HostDatabase, peerFingerprint: string): string {
+  const key = `key ${formatShortFingerprint(peerFingerprint)}`;
+  const device = findPairedDeviceByFingerprint(db, peerFingerprint);
+  return device ? `device "${device.name}" (${key})` : `device with ${key}`;
 }
 
 /** Returns all paired devices (active and revoked) formatted for the Host API. */

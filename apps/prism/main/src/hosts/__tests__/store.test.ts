@@ -49,6 +49,16 @@ describe('HostStore', () => {
     expect(reloaded).toEqual(created);
   });
 
+  test('names a development build "(dev)" so a host lists it apart from the installed app', async () => {
+    const installed = new HostStore(await createTempDir());
+    const development = new HostStore(await createTempDir(), { isDevelopmentBuild: true });
+
+    const installedName = (await installed.getLocalDeviceInfo()).deviceName;
+    const developmentName = (await development.getLocalDeviceInfo()).deviceName;
+
+    expect(developmentName).toBe(`${installedName} (dev)`);
+  });
+
   test('rejects a tampered device identity whose certificate does not match its fingerprint', async () => {
     const dir = await createTempDir();
     const store = new HostStore(dir);

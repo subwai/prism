@@ -14,19 +14,16 @@ import { makeHostPrimary } from '#hosts/make-primary';
 import { MdnsHostBrowser } from '#hosts/mdns-browser';
 import { decideHostEdit, fetchEditsForOwner } from '#hosts/owner-edits';
 import { pairWithHost } from '#hosts/pairing';
+import { describeStatusFailure } from '#hosts/status-failure';
 import { HostStore } from '#hosts/store';
-import {
-  HostWakeSender,
-  type HostWakeSenderOptions,
-  isUnreachableHostError,
-} from '#hosts/wake-on-lan';
+import { HostWakeSender, type HostWakeSenderOptions } from '#hosts/wake-on-lan';
 import {
   type DecideEditInput,
   type DiscoveredHost,
   type EditsForOwner,
   type HostFolderBrowseResult,
   type HostRole,
-  type HostStatusInfo,
+  type HostStatusResult,
   Listeners,
   type LocalDeviceInfo,
   type OpenPairingWindowInput,
@@ -50,6 +47,8 @@ export interface HostManagerOptions {
   connectTimeoutMs?: number;
   /** Directory where `device-identity.json` and `saved-hosts.json` are stored. */
   dataDirectory: string;
+  /** Whether this is a development build, whose device name says "(dev)". */
+  isDevelopmentBuild?: boolean;
   /** Optional custom mDNS browser (for tests). */
   mdnsBrowser?: MdnsHostBrowser;
   /** Desktop app version advertised during version negotiation. */
@@ -76,7 +75,7 @@ export class HostManager {
   private knownSavedHostIds = new Set<string>();
 
   constructor(options: HostManagerOptions) {
-    this.store = new HostStore(options.dataDirectory);
+    this.store = new HostStore(options.dataDirectory, options);
     this.browser = options.mdnsBrowser ?? new MdnsHostBrowser();
     this.pool = new HostConnectionPool(this.store, {
       connectTimeoutMs: options.connectTimeoutMs,
@@ -194,14 +193,15 @@ export class HostManager {
     return updated;
   }
 
-  async getStatus(hostId: string): Promise<HostStatusInfo> {
+  async getStatus(hostId: string): Promise<HostStatusResult> {
     try {
-      return await fetchHostStatus(this.apiDeps(), hostId);
+      return { kind: 'online', status: await fetchHostStatus(this.apiDeps(), hostId) };
     } catch (error) {
-      if (isUnreachableHostError(error)) {
+      const failure = describeStatusFailure(error);
+      if (failure.kind === 'unreachable') {
         this.wakeSender.maybeWakeOfflineLanHostById((id) => this.store.getSavedHost(id), hostId);
       }
-      throw error;
+      return failure;
     }
   }
 

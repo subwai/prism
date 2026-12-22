@@ -4,6 +4,7 @@ import type {
   EditsForOwner,
   HostFolderBrowseResult,
   HostStatusInfo,
+  HostStatusResult,
   LocalDeviceInfo,
   PairedDeviceInfo,
   PairingWindowInfo,
@@ -23,6 +24,8 @@ export interface FakeHostsOptions {
   saved?: SavedHost[];
   localDevice?: LocalDeviceInfo;
   statuses?: Record<string, HostStatusInfo>;
+  /** Why each host without a status can't be read; any other host is unreachable. */
+  statusFailures?: Record<string, Exclude<HostStatusResult, { kind: 'online' }>>;
   devices?: Record<string, PairedDeviceInfo[]>;
   folders?: Record<string, HostFolderBrowseResult>;
   /** What waits on each primary host for an owner. */
@@ -37,6 +40,7 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
   let saved = [...(options.saved ?? [])];
   let discovered = [...(options.discovered ?? [])];
   const statuses = new Map<string, HostStatusInfo>(Object.entries(options.statuses ?? {}));
+  const statusFailures = new Map(Object.entries(options.statusFailures ?? {}));
   const devices = new Map<string, PairedDeviceInfo[]>(
     Object.entries(options.devices ?? {}).map(([hostId, list]) => [hostId, [...list]]),
   );
@@ -96,10 +100,12 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     ),
     getStatus: vi.fn<AppAPI['hosts']['getStatus']>((hostId) => {
       const status = statuses.get(hostId);
-      if (!status) {
-        return Promise.reject(new Error('Host is offline.'));
+      if (status) {
+        return Promise.resolve({ kind: 'online', status });
       }
-      return Promise.resolve(status);
+      return Promise.resolve(
+        statusFailures.get(hostId) ?? { error: 'Host is offline.', kind: 'unreachable' },
+      );
     }),
     listDevices: vi.fn<AppAPI['hosts']['listDevices']>((hostId) => {
       const list = devices.get(hostId);
@@ -260,6 +266,11 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     pushSaved(next: SavedHost[]) {
       saved = [...next];
       emitSaved();
+    },
+    /** Has `hostId` answer with `status` from now on. */
+    setStatus(hostId: string, status: HostStatusInfo) {
+      statusFailures.delete(hostId);
+      statuses.set(hostId, status);
     },
   });
 }

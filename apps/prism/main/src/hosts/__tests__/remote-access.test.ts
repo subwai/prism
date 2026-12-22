@@ -175,7 +175,7 @@ describe('Remote host origin formatting, priority fallback, IPv6, and learned pu
     expect(paired.kind).toBe('paired');
 
     const status = await manager.getStatus('host-test-1');
-    expect(status.publicAddress).toBe('2001:db8::cafe');
+    expect(status).toMatchObject({ kind: 'online', status: { publicAddress: '2001:db8::cafe' } });
 
     const saved = await manager.store.getSavedHost('host-test-1');
     expect(saved?.addresses.public).toBe('2001:db8::cafe');

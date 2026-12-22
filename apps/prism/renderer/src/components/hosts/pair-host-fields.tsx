@@ -1,4 +1,8 @@
-import { DEFAULT_HOST_PORT, formatAddressWithPort } from '#data/hosts/host-formatting';
+import {
+  DEFAULT_HOST_PORT,
+  formatAddressWithPort,
+  type PairingTarget,
+} from '#data/hosts/host-formatting';
 import { Badge, Button, TextField } from '@prism/design-system';
 import type { DiscoveredHost } from '@prism/shared';
 import { Server, Wifi } from 'lucide-react';
@@ -59,7 +63,7 @@ export function HostAddressFields({
   onPortChange,
   onEditAddress,
 }: {
-  chosenHost: DiscoveredHost | null;
+  chosenHost: PairingTarget | null;
   address: string;
   port: string;
   addressError: string | null;

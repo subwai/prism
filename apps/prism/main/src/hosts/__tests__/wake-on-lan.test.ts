@@ -2,12 +2,11 @@ import {
   collectWakeBroadcastTargets,
   computeIpv4BroadcastAddress,
   HostWakeSender,
-  isUnreachableHostError,
   sendWakeOnLanPacket,
   type WakeUdpSocket,
 } from '#hosts/wake-on-lan';
 import type { SavedHost } from '@prism/shared';
-import { buildWakeOnLanPacket, MAGIC_PACKET_LENGTH, SyncTransportError } from '@prism/sync';
+import { buildWakeOnLanPacket, MAGIC_PACKET_LENGTH } from '@prism/sync';
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -209,17 +208,5 @@ describe('Wake-on-LAN Magic Packet sender', () => {
       targets: ['255.255.255.255'],
     });
     expect(sendPacket).toHaveBeenCalledTimes(3);
-  });
-
-  it('distinguishes unreachable network errors from auth, pin-mismatch, and HTTP responses', () => {
-    expect(isUnreachableHostError(new Error('connect ECONNREFUSED'))).toBe(true);
-    expect(isUnreachableHostError(new SyncTransportError('timeout', 'Timed out'))).toBe(true);
-    expect(isUnreachableHostError(new SyncTransportError('connection-closed', 'Closed'))).toBe(
-      true,
-    );
-    expect(isUnreachableHostError(new SyncTransportError('pin-mismatch', 'Wrong key'))).toBe(false);
-    expect(isUnreachableHostError(new SyncTransportError('unauthorized', 'Denied'))).toBe(false);
-    expect(isUnreachableHostError(new SyncTransportError('http-error', '500'))).toBe(false);
-    expect(isUnreachableHostError(new SyncTransportError('aborted', 'Aborted'))).toBe(false);
   });
 });

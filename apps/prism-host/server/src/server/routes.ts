@@ -1,4 +1,4 @@
-import { authorizeRequestDevice } from '#auth/devices';
+import { authorizeRequestDevice, describeRequestDevice } from '#auth/devices';
 import type { LoadedHostIdentity } from '#auth/identity';
 import { finishHostPairing, startHostPairing } from '#auth/pairing';
 import { isPairingWindowOpen, type PairingState } from '#auth/pairing-window';
@@ -107,9 +107,10 @@ export function authorizeHostRequest(
   }
   const authorization = authorizeRequestDevice(context.db, info.peerFingerprint, 'viewer');
   if (authorization.kind !== 'authorized') {
+    const device = describeRequestDevice(context.db, info.peerFingerprint);
     context.logBuffer?.warn(
       'auth',
-      `Rejected ${info.method} ${info.path}: ${authorization.reason}.`,
+      `Rejected ${info.method} ${info.path}: ${authorization.reason} ${device}.`,
     );
     return false;
   }

@@ -1,9 +1,5 @@
 import { useMinuteClock } from '#data/activity/activity-store';
-import {
-  DEVICE_ROLE_LABELS,
-  formatHostActionError,
-  formatShortFingerprint,
-} from '#data/hosts/host-formatting';
+import { DEVICE_ROLE_LABELS, formatHostActionError } from '#data/hosts/host-formatting';
 import type { PairedDevicesResult } from '#data/hosts/host-requests';
 import { timeAgo } from '#data/time-ago';
 import { Badge, Button, EmptyState, Select, Spinner, TextField } from '@prism/design-system';
@@ -11,6 +7,7 @@ import {
   DEVICE_ROLES,
   type DeviceRole,
   errorMessage,
+  formatShortFingerprint,
   type LocalDeviceInfo,
   type PairedDeviceInfo,
 } from '@prism/shared';

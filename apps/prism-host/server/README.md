@@ -41,6 +41,13 @@ HTTP/2 + mTLS API.
   over the network is blocked so a host cannot be locked out by accident; recovering from losing
   every owner device requires a local ownership reset on the host itself: with the host stopped,
   `index.js --reset-ownership` revokes every owner, and the next start shows a new setup code.
+- **Pairing again:** a device that forgot the host on its side still has its key, so it can pair
+  again with any fresh code. Proving both the code and that key refreshes its name and pairing
+  time and keeps the role that key already has, so a viewer code never demotes an owner. A
+  different key that claims an active device's ID is refused, so a code can't push a real device
+  out. A revoked device that pairs again takes the code's role. The host's log names each device
+  it refuses, with the start and end of its key, because two builds of Prism on one computer
+  share a name but each has a key of its own.
 - **Host private SSD database (`host.db`):** A small SQLite database in WAL (write-ahead log) mode
   kept in the host's own data directory rather than inside the photo library folder. It holds the
   host's TLS identity key, configured library root, and paired devices so none of that is ever

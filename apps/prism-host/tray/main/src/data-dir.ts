@@ -1,3 +1,4 @@
+import { isDevelopmentRun, prismHostFolderName, prismHostLinuxFolderName } from '#app-folder';
 import { CONTROL_FILE_NAME } from '@prism/host/control';
 import { existsSync } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
@@ -56,14 +57,14 @@ function defaultHostDataDir(
   homedir: string,
 ): string {
   if (platform === 'darwin') {
-    return path.join(homedir, 'Library', 'Application Support', 'Prism Host');
+    return path.join(homedir, 'Library', 'Application Support', prismHostFolderName(env));
   }
   if (platform === 'win32') {
     const localAppData = env.LOCALAPPDATA ?? path.join(homedir, 'AppData', 'Local');
-    return path.join(localAppData, 'Prism Host');
+    return path.join(localAppData, prismHostFolderName(env));
   }
   const xdgDataHome = env.XDG_DATA_HOME ?? path.join(homedir, '.local', 'share');
-  return path.join(xdgDataHome, 'prism-host');
+  return path.join(xdgDataHome, prismHostLinuxFolderName(env));
 }
 
 function findWindowsServiceDirectories(options: {
@@ -108,9 +109,10 @@ function findWindowsServiceDirectories(options: {
  * Resolves both `dataDir` and `controlDir` for the tray app:
  * - Honors explicit `--control-dir` / `PRISM_HOST_CONTROL_DIR` first for `controlDir`.
  * - Honors explicit `--data-dir` / `PRISM_HOST_DATA_DIR` for standalone/dev overrides.
- * - On Windows Service installs, uses `%ProgramData%\Prism Host\control` for `control.json` so
+ * - On Windows Service installs, except in a `dev:host-tray` run, uses `%ProgramData%\Prism Host\control` for `control.json` so
  *   the non-elevated tray app never needs access to `%ProgramData%\Prism Host\data\host.db`.
  * - Defaults `controlDir` to `dataDir` everywhere else (macOS LaunchAgent, standalone/dev mode).
+ * - Names the default folder `Prism Host`, or `Prism Host (dev)` in a `dev:host-tray` run.
  */
 export function resolveHostDirectories(
   options: ResolveHostDataDirOptions = {},
@@ -135,7 +137,8 @@ export function resolveHostDirectories(
     };
   }
 
-  if (platform === 'win32') {
+  // A dev run keeps to its own folder even where the Windows service is installed.
+  if (platform === 'win32' && !isDevelopmentRun(env)) {
     const serviceDirs = findWindowsServiceDirectories({ env, execPath, fileExists });
     if (serviceDirs) {
       return {

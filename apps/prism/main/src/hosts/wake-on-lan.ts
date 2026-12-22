@@ -1,11 +1,6 @@
 /* oxlint-disable no-bitwise -- IPv4 subnet broadcast calculation uses bit masks. */
 import { errorMessage, type SavedHost, type WakeHostResult } from '@prism/shared';
-import {
-  buildWakeOnLanPacket,
-  normalizeMacAddress,
-  SyncTransportError,
-  WAKE_ON_LAN_PORT,
-} from '@prism/sync';
+import { buildWakeOnLanPacket, normalizeMacAddress, WAKE_ON_LAN_PORT } from '@prism/sync';
 import { createSocket } from 'node:dgram';
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os';
 
@@ -198,30 +193,6 @@ export async function sendWakeOnLanPacket(
     return { macAddress: normalizedMac, targets: sentTargets };
   } finally {
     await closeUdpSocket(socket);
-  }
-}
-
-/**
- * Returns true when `error` indicates a host could not be reached on the network (rather than a
- * TLS pin mismatch, auth refusal, abort, or HTTP response from an already-awake host).
- */
-export function isUnreachableHostError(error: unknown): boolean {
-  if (!(error instanceof SyncTransportError)) {
-    return true;
-  }
-  switch (error.code) {
-    case 'connection-closed':
-    case 'timeout': {
-      return true;
-    }
-    case 'aborted':
-    case 'http-error':
-    case 'pin-mismatch':
-    case 'protocol-error':
-    case 'unauthorized': {
-      return false;
-    }
-    // No default
   }
 }
 

@@ -1,3 +1,4 @@
+import type { HostStatusResult } from '#host-status';
 import type { DecideEditInput, EditsForOwner } from '#owner-edits';
 
 /** Roles a paired device may hold on a Prism Host. */
@@ -90,44 +91,6 @@ export interface LocalDeviceInfo {
   deviceName: string;
   /** SHA-256 SPKI fingerprint (`sha256:<hex>`) of this computer's client certificate. */
   fingerprint: string;
-}
-
-/** Free and total disk space reported by a Prism Host for its library disk. */
-export interface HostDiskSpace {
-  freeBytes: number;
-  totalBytes: number;
-}
-
-/** Protocol and format versions supported by a Prism Host. */
-export interface HostCapabilitiesInfo {
-  apiVersions: number[];
-  catalogEpoch: string | null;
-  catalogMigrations: string[];
-  changeFormats: number[];
-  hostRole: HostRole;
-  libraryId: string | null;
-  noteFormats: number[];
-  prismVersion: string;
-  snapshotFormats: number[];
-}
-
-/** Live status reported by a paired Prism Host. */
-export interface HostStatusInfo {
-  capabilities: HostCapabilitiesInfo;
-  catalogEpoch: string | null;
-  diskSpace: HostDiskSpace | null;
-  hostId: string;
-  /** Primary LAN MAC address (`xx:xx:xx:xx:xx:xx`) reported by the host for Wake-on-LAN, if known. */
-  lanMacAddress?: string | null;
-  latestChangeNumber: number;
-  libraryId: string | null;
-  libraryOnline: boolean;
-  name: string;
-  pairedDeviceCount: number;
-  pairingOpen: boolean;
-  /** Public IP or hostname learned by the host (for example through UPnP), if known. */
-  publicAddress: string | null;
-  role: HostRole;
 }
 
 /** Parameters submitted by the user to pair this computer with a Prism Host. */
@@ -269,7 +232,7 @@ export interface HostsAPI {
   /** Updates a saved host's optional custom hostname or port. */
   updateAddresses: (input: UpdateHostAddressesInput) => Promise<SavedHost>;
   /** Fetches live status and capabilities from a paired host. */
-  getStatus: (hostId: string) => Promise<HostStatusInfo>;
+  getStatus: (hostId: string) => Promise<HostStatusResult>;
   /** Lists all devices paired with a host. */
   listDevices: (hostId: string) => Promise<PairedDeviceInfo[]>;
   /** Opens a single-use pairing window on a host (owner only). */
@@ -294,4 +257,13 @@ export interface HostsAPI {
   decideEdit: (input: DecideEditInput) => Promise<void>;
   /** Sends a Wake-on-LAN Magic Packet to wake a sleeping LAN host using its saved MAC address. */
   wake: (hostId: string) => Promise<WakeHostResult>;
+}
+
+/** Shortens a `sha256:<hex>` pinned key fingerprint for scannable display. */
+export function formatShortFingerprint(fingerprint: string): string {
+  const hex = fingerprint.replace(/^sha256:/iu, '');
+  if (hex.length <= 16) {
+    return fingerprint;
+  }
+  return `${hex.slice(0, 8)}…${hex.slice(-8)}`;
 }

@@ -1,4 +1,11 @@
-import type { DeviceRole, HostAddresses, HostDiskSpace, HostRole, SavedHost } from '@prism/shared';
+import type {
+  DeviceRole,
+  DiscoveredHost,
+  HostAddresses,
+  HostDiskSpace,
+  HostRole,
+  SavedHost,
+} from '@prism/shared';
 
 /** Default TCP port Prism Host listens on when no port is specified. */
 export const DEFAULT_HOST_PORT = 8443;
@@ -187,13 +194,13 @@ export function formatPairingCountdown(expiresAtMs: number, nowMs: number): stri
   return `${minutes}m ${String(seconds).padStart(2, '0')}s remaining`;
 }
 
-/** Shortens a `sha256:<hex>` pinned key fingerprint for scannable display. */
-export function formatShortFingerprint(fingerprint: string): string {
-  const hex = fingerprint.replace(/^sha256:/iu, '');
-  if (hex.length <= 16) {
-    return fingerprint;
-  }
-  return `${hex.slice(0, 8)}…${hex.slice(-8)}`;
+/** The host a pairing starts from: one heard on the network, or one this computer saved. */
+export type PairingTarget = Pick<DiscoveredHost, 'address' | 'displayName' | 'hostId' | 'port'>;
+
+/** The target for pairing a saved host again, at the address Prism tries first. */
+export function pairingTargetForSavedHost(host: SavedHost): PairingTarget {
+  const address = host.addresses.local ?? host.addresses.custom ?? host.addresses.public ?? '';
+  return { address, displayName: host.displayName, hostId: host.hostId, port: host.port };
 }
 
 /**

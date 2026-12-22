@@ -1,6 +1,6 @@
 import { startFakeHost } from '#hosts/__tests__/fake-host-server';
 import { HostManager } from '#hosts/manager';
-import { fingerprintsEqual, generateDeviceIdentity, SyncTransportError } from '@prism/sync';
+import { fingerprintsEqual, generateDeviceIdentity } from '@prism/sync';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -46,8 +46,10 @@ describe('PAKE pairing, connection pool, and host management', () => {
 
     // First management call opens a pinned HTTP/2 connection and learns the host's public IP.
     const status = await manager.getStatus('host-test-1');
-    expect(status.hostId).toBe('host-test-1');
-    expect(status.publicAddress).toBe('198.51.100.25');
+    expect(status).toMatchObject({
+      kind: 'online',
+      status: { hostId: 'host-test-1', publicAddress: '198.51.100.25' },
+    });
     expect(manager.pool.hasActiveConnection('host-test-1')).toBe(true);
 
     const firstClient = await manager.pool.getClient('host-test-1');
@@ -108,7 +110,7 @@ describe('PAKE pairing, connection pool, and host management', () => {
       deviceId: localDevice.deviceId,
       hostId: 'host-test-1',
     });
-    await expect(manager.getStatus('host-test-1')).rejects.toThrow(/not authorized|403/iu);
+    await expect(manager.getStatus('host-test-1')).resolves.toEqual({ kind: 'not-paired' });
   });
 
   test('rejects bad pairing code before /pairing/finish and saves nothing', async () => {
@@ -176,7 +178,7 @@ describe('PAKE pairing, connection pool, and host management', () => {
 
     // Pinned mTLS ignores certificate expiry dates so paired devices are never locked out.
     const status = await manager.getStatus('host-test-1');
-    expect(status.hostId).toBe('host-test-1');
+    expect(status).toMatchObject({ kind: 'online', status: { hostId: 'host-test-1' } });
 
     // Now point the saved host at an impostor server with a different key.
     const impostorHost = await startFakeHost({ hostId: 'impostor' });
@@ -186,14 +188,7 @@ describe('PAKE pairing, connection pool, and host management', () => {
       port: impostorHost.port,
     });
 
-    let caught: unknown;
-    try {
-      await manager.getStatus('host-test-1');
-    } catch (error) {
-      caught = error;
-    }
-    expect(caught).toBeInstanceOf(SyncTransportError);
-    expect((caught as SyncTransportError).code).toBe('pin-mismatch');
+    await expect(manager.getStatus('host-test-1')).resolves.toEqual({ kind: 'different-host' });
   });
 
   test('sends a rate-limited best-effort WoL packet when retrying an offline LAN host', async () => {
@@ -228,18 +223,18 @@ describe('PAKE pairing, connection pool, and host management', () => {
     await manager.pool.closeHost('host-test-1');
     await fakeHost.server.close();
 
-    await expect(manager.getStatus('host-test-1')).rejects.toThrow();
+    await expect(manager.getStatus('host-test-1')).resolves.toMatchObject({ kind: 'unreachable' });
     await expect.poll(() => sendPacket.mock.calls.length).toBe(1);
     expect(sendPacket).toHaveBeenCalledWith({ macAddress: 'a8:a1:59:aa:bb:cc' });
 
     // Immediate retry within cooldown does not spam another Magic Packet.
     now += 2000;
-    await expect(manager.getStatus('host-test-1')).rejects.toThrow();
+    await expect(manager.getStatus('host-test-1')).resolves.toMatchObject({ kind: 'unreachable' });
     expect(sendPacket).toHaveBeenCalledTimes(1);
 
     // Retrying after cooldown sends one more packet.
     now += 20_000;
-    await expect(manager.getStatus('host-test-1')).rejects.toThrow();
+    await expect(manager.getStatus('host-test-1')).resolves.toMatchObject({ kind: 'unreachable' });
     await expect.poll(() => sendPacket.mock.calls.length).toBe(2);
   });
 });

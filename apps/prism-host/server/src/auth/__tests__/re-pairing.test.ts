@@ -1,79 +1,14 @@
+import { runPakePairing } from '#auth/__tests__/run-pake-pairing';
 import { authorizeRequestDevice, resetHostOwnership, revokeHostPairedDevice } from '#auth/devices';
 import { loadOrCreateHostIdentity } from '#auth/identity';
-import { finishHostPairing, startHostPairing } from '#auth/pairing';
 import { createPairingState, openHostPairingWindow } from '#auth/pairing-window';
 import { closeHostDatabase, openHostDatabase } from '#database/open';
 import { listPairedDevices } from '#repositories/paired-devices';
-import { buildHostCapabilities } from '#server/status-routes';
-import {
-  type DeviceIdentity,
-  finishClientPake,
-  generateDeviceIdentity,
-  startClientPake,
-} from '@prism/sync';
+import { generateDeviceIdentity } from '@prism/sync';
 import { describe, expect, it } from 'vitest';
 
-function runPakePairing(options: {
-  clientIdentity: DeviceIdentity;
-  code: string;
-  db: ReturnType<typeof openHostDatabase>;
-  deviceId: string;
-  deviceName: string;
-  hostIdentity: ReturnType<typeof loadOrCreateHostIdentity>;
-  nowMs: number;
-  state: ReturnType<typeof createPairingState>;
-}) {
-  const clientStart = startClientPake({
-    clientFingerprint: options.clientIdentity.fingerprint,
-    code: options.code,
-    hostFingerprint: options.hostIdentity.spkiFingerprint,
-  });
-
-  const startOutcome = startHostPairing({
-    db: options.db,
-    hostIdentity: options.hostIdentity,
-    nowMs: options.nowMs,
-    peerFingerprint: options.clientIdentity.fingerprint,
-    request: {
-      clientPakeMessageBase64: Buffer.from(clientStart.message).toString('base64'),
-      clientPublicKeyDerBase64: Buffer.from(options.clientIdentity.publicKeyDer).toString('base64'),
-      deviceId: options.deviceId,
-      deviceName: options.deviceName,
-    },
-    state: options.state,
-  });
-  if (startOutcome.kind !== 'ok') {
-    return { kind: 'start-error' as const, outcome: startOutcome };
-  }
-
-  const verified = finishClientPake({
-    hostConfirmMac: Buffer.from(startOutcome.response.hostConfirmMacBase64, 'base64'),
-    hostMessage: Buffer.from(startOutcome.response.hostPakeMessageBase64, 'base64'),
-    state: clientStart.state,
-  });
-  expect(verified.kind).toBe('verified');
-  if (verified.kind !== 'verified') {
-    throw new Error(verified.reason);
-  }
-
-  const finishOutcome = finishHostPairing({
-    capabilities: buildHostCapabilities(options.hostIdentity, '0.20.3'),
-    db: options.db,
-    hostIdentity: options.hostIdentity,
-    nowMs: options.nowMs,
-    peerFingerprint: options.clientIdentity.fingerprint,
-    request: {
-      clientConfirmMacBase64: Buffer.from(verified.clientConfirmMac).toString('base64'),
-      sessionId: startOutcome.response.sessionId,
-    },
-    state: options.state,
-  });
-
-  return { kind: 'finished' as const, outcome: finishOutcome };
-}
-
 describe('host device re-pairing after revocation or ownership reset', () => {
-  it('allows the same device to re-pair after resetHostOwnership while rejecting active duplicates', () => {
+  it('allows the same device to re-pair after resetHostOwnership', () => {
     const db = openHostDatabase(':memory:');
     try {
       const hostIdentity = loadOrCreateHostIdentity(db, { name: 'Studio Host' });
@@ -92,23 +27,6 @@ describe('host device re-pairing after revocation or ownership reset', () => {
         state,
       });
       expect(firstPair.kind).toBe('finished');
-
-      // While still active, re-pairing with the same cert or deviceId is refused with 409.
-      const duplicateWindow = openHostPairingWindow(state, { nowMs: 2000, role: 'owner' });
-      const activeDuplicate = runPakePairing({
-        clientIdentity: laptop,
-        code: duplicateWindow.formattedCode,
-        db,
-        deviceId: 'laptop-1',
-        deviceName: 'MacBook Pro',
-        hostIdentity,
-        nowMs: 2000,
-        state,
-      });
-      expect(activeDuplicate).toMatchObject({
-        kind: 'start-error',
-        outcome: { kind: 'error', status: 409 },
-      });
 
       // Resetting ownership revokes the owner and opens a fresh setup window.
       const reset = resetHostOwnership(db, state, { nowMs: 3000 });

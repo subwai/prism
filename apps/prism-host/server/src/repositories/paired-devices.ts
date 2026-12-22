@@ -104,6 +104,17 @@ export function deleteRevokedPairedDevicesMatching(
     .run();
 }
 
+/** Saves a device's new name and pairing times after it paired again with the same key. */
+export function updatePairedDeviceAfterPairingAgain(
+  db: HostDatabase,
+  device: Pick<PairedDeviceRecord, 'deviceId' | 'lastSeenAtMs' | 'name' | 'pairedAtMs'>,
+): void {
+  db.update(pairedDevices)
+    .set({ lastSeenAtMs: device.lastSeenAtMs, name: device.name, pairedAtMs: device.pairedAtMs })
+    .where(eq(pairedDevices.deviceId, device.deviceId))
+    .run();
+}
+
 /** Renames a paired device. Returns whether a row matched `deviceId`. */
 export function renamePairedDevice(db: HostDatabase, deviceId: string, name: string): boolean {
   const result = db

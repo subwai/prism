@@ -160,6 +160,7 @@ export function registerHostsAPI(): HostManager {
 
   const manager = new HostManager({
     dataDirectory: path.join(app.getPath('userData'), HOSTS_DIRECTORY_NAME),
+    isDevelopmentBuild: !app.isPackaged,
     prismVersion: app.getVersion(),
   });
   activeManager = manager;

@@ -49,18 +49,21 @@ export type {
   HandOverStart,
 } from '#hand-over';
 export { HOST_CHANNELS } from '#host-channels';
-export { DEVICE_ROLES, HOST_ROLES } from '#hosts';
+export type {
+  HostCapabilitiesInfo,
+  HostDiskSpace,
+  HostStatusInfo,
+  HostStatusResult,
+} from '#host-status';
+export { DEVICE_ROLES, formatShortFingerprint, HOST_ROLES } from '#hosts';
 export type {
   DeviceRole,
   DiscoveredHost,
   HostAddresses,
-  HostCapabilitiesInfo,
   HostDiskFolderEntry,
-  HostDiskSpace,
   HostFolderBrowseResult,
   HostRole,
   HostsAPI,
-  HostStatusInfo,
   LibrarySource,
   LocalDeviceInfo,
   OpenPairingWindowInput,

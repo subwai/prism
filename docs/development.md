@@ -59,7 +59,13 @@ A development build keeps its data, such as thumbnails, the photo index, keybind
 folder opened, in `Prism Development` in the system's app data folder
 (`~/Library/Application Support` on macOS), which every checkout shares. The installed app keeps
 its own in `Prism`. The end-to-end tests give each launch a temporary profile, and fail if the
-app uses any other.
+app uses any other. Each of the two has a key of its own for pairing with a Prism Host, so a host
+lists them as two devices; the development build's name ends in "(dev)" to tell them apart.
+
+Prism Host keeps everything, its `host.db` and the tray window's own files alike, in a folder
+named `Prism Host` (`%LOCALAPPDATA%` and `%APPDATA%` on Windows). `start:host-tray` uses that
+folder, as the installed app does. `dev:host-tray` uses `Prism Host (dev)` and ignores an
+installed Windows service, so a change you try out never touches the host you really use.
 
 On macOS, `dev` and `start` run the app from `out/development/Prism.app`, a copy of Electron.app
 that a script in `scripts/` renames, gives Prism's icon and the bundle ID
