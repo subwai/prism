@@ -7,10 +7,11 @@ import path from 'node:path';
 
 const require = createRequire(import.meta.url);
 
+const BUILT_HOST = path.resolve(import.meta.dirname, '../../out/host-service');
 /** Path to the built standalone plain-Node Prism Host entry point. */
-const HOST_ENTRY = path.resolve(import.meta.dirname, '../../out/host/index.js');
+const HOST_ENTRY = path.join(BUILT_HOST, 'index.js');
 /** Path to the built catalog worker thread spawned by Prism Host. */
-const HOST_CATALOG_THREAD = path.resolve(import.meta.dirname, '../../out/host/catalog-thread.js');
+const HOST_CATALOG_THREAD = path.join(BUILT_HOST, 'catalog-thread.js');
 
 const DEFAULT_HOST_NAME = 'Smoke Test Host';
 const DEFAULT_STARTUP_TIMEOUT_MS = 15_000;
@@ -67,7 +68,7 @@ export async function createTempHostLibrary(options: {
   };
 }
 
-/** Options for spawning a real built `out/host/index.js` process in an end-to-end test. */
+/** Options for spawning a real built `out/host-service/index.js` process in an end-to-end test. */
 export interface SpawnedHostOptions {
   /** Allowed browse roots passed via `--browse-root` so the host never exposes real user disks. */
   allowedBrowseRoots: readonly string[];
@@ -77,7 +78,7 @@ export interface SpawnedHostOptions {
   startupTimeoutMs?: number;
 }
 
-/** Handle to a running spawned `out/host/index.js` process and its isolated temporary data folder. */
+/** Handle to a running `out/host-service/index.js` process and its isolated temporary data folder. */
 export interface SpawnedPrismHost {
   /** Temporary SSD data folder holding `host.db`, catalog, thumbnails, and snapshots. */
   readonly dataDir: string;
@@ -218,8 +219,8 @@ function waitForHostStartup(
 }
 
 /**
- * Spawns the built standalone `out/host/index.js` process against a fresh temporary `dataDir` on
- * `127.0.0.1:0` with mDNS and router port mapping disabled. Call `stop()` in a `finally` block so
+ * Spawns the built standalone `out/host-service/index.js` process against a fresh temporary
+ * `dataDir` on `127.0.0.1:0` with mDNS and router port mapping disabled. Call `stop()` in a `finally` block so
  * the process and temporary folder are always cleaned up.
  */
 export async function startSpawnedHost(options: SpawnedHostOptions): Promise<SpawnedPrismHost> {

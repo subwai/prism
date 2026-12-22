@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "outputs": ["$TURBO_ROOT$/out/host-tray/preload/**"],
+      "outputs": ["$TURBO_ROOT$/out/host-desktop/preload/**"],
     },
   },
 }

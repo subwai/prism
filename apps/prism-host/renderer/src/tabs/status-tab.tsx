@@ -1,13 +1,13 @@
 import { StatusDetailsGrid } from '#components/status-details-grid';
 import { Badge, Button, EmptyState, Spinner } from '@prism/design-system';
-import type { HostConnectionState, HostTrayAPI, HostTrayState } from '@prism/host-ipc';
+import type { HostAppAPI, HostAppState, HostConnectionState } from '@prism/host-ipc';
 import { Play, RotateCw, Square } from 'lucide-react';
 import { useState } from 'react';
 
 interface StatusTabProps {
-  api: HostTrayAPI;
+  api: HostAppAPI;
   onOpenSettings: () => void;
-  state: HostTrayState;
+  state: HostAppState;
 }
 
 function connectionHeading(connection: HostConnectionState): string {
@@ -31,7 +31,7 @@ function connectionHeading(connection: HostConnectionState): string {
 /** Tab 1: Host status banner, lifecycle controls, library health, and live indexing progress. */
 export function StatusTab({ api, onOpenSettings, state }: StatusTabProps) {
   const [busyAction, setBusyAction] = useState<'restart' | 'start' | 'stop' | null>(null);
-  const { connection, managedByTray } = state;
+  const { connection, startedByApp } = state;
 
   const runAction = async (kind: 'restart' | 'start' | 'stop'): Promise<void> => {
     setBusyAction(kind);
@@ -67,7 +67,7 @@ export function StatusTab({ api, onOpenSettings, state }: StatusTabProps) {
             {isStarting && <Spinner size={13} />}
             <h2 className="text-md font-semibold">{connectionHeading(connection)}</h2>
             <Badge className={isConnected ? 'border-accent/50 text-accent' : ''}>
-              {managedByTray ? 'Managed by tray' : 'External service'}
+              {startedByApp ? 'Started by this app' : 'External service'}
             </Badge>
           </div>
           <p className="text-label-secondary mt-0.5 text-sm wrap-anywhere">

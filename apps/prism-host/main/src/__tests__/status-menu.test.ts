@@ -1,25 +1,25 @@
 import { makeStatus } from '#__tests__/host-supervisor.test';
-import { buildTrayMenuModel, formatTraySummary } from '#tray-format';
+import { buildStatusMenu, formatStatusSummary } from '#status-menu';
 import type { HostConnectionState } from '@prism/host-ipc';
 import { describe, expect, it } from 'vitest';
 
-describe('tray tooltip and menu formatting', () => {
+describe('status icon tooltip and menu formatting', () => {
   it('formats live tooltips across connection and activity states', () => {
     const starting: HostConnectionState = {
       kind: 'starting',
-      managedByTray: true,
       message: 'Starting…',
+      startedByApp: true,
     };
-    expect(formatTraySummary(starting)).toBe('Prism Host — Starting…');
+    expect(formatStatusSummary(starting)).toBe('Prism Host — Starting…');
 
-    expect(formatTraySummary({ kind: 'stopped', managedByTray: false, message: 'Stopped' })).toBe(
+    expect(formatStatusSummary({ kind: 'stopped', message: 'Stopped', startedByApp: false })).toBe(
       'Prism Host — Stopped',
     );
 
     expect(
-      formatTraySummary({
+      formatStatusSummary({
         kind: 'connected',
-        managedByTray: true,
+        startedByApp: true,
         status: makeStatus({ devices: [] }),
       }),
     ).toBe('Prism Host — Waiting for setup');
@@ -32,23 +32,27 @@ describe('tray tooltip and menu formatting', () => {
       },
     });
     expect(
-      formatTraySummary({ kind: 'connected', managedByTray: true, status: indexingStatus }),
+      formatStatusSummary({ kind: 'connected', startedByApp: true, status: indexingStatus }),
     ).toBe('Prism Host — Indexing 12,124 folders (167,033 items)');
 
     const connectedClientStatus = makeStatus({
       activity: { ...baseStatus.activity, connectedClients: 1 },
     });
     expect(
-      formatTraySummary({ kind: 'connected', managedByTray: false, status: connectedClientStatus }),
+      formatStatusSummary({
+        kind: 'connected',
+        startedByApp: false,
+        status: connectedClientStatus,
+      }),
     ).toBe('Prism Host — Ready · 1 client connected');
   });
 
   it('includes Copy Setup Code only while a pairing window is active and labels Quit accurately', () => {
     const nowMs = 1_700_000_000_000;
-    const withCode = buildTrayMenuModel({
+    const withCode = buildStatusMenu({
       connection: {
         kind: 'connected',
-        managedByTray: true,
+        startedByApp: true,
         status: makeStatus({
           pairingWindow: {
             code: 'ABCD-EFGH',
@@ -58,8 +62,8 @@ describe('tray tooltip and menu formatting', () => {
           },
         }),
       },
-      managedByTray: true,
       nowMs,
+      startedByApp: true,
     });
 
     expect(
@@ -71,10 +75,10 @@ describe('tray tooltip and menu formatting', () => {
       withCode.some((item) => item.kind === 'action' && item.label === 'Quit Prism Host'),
     ).toBe(true);
 
-    const externalStopped = buildTrayMenuModel({
-      connection: { kind: 'stopped', managedByTray: false, message: 'Stopped' },
-      managedByTray: false,
+    const externalStopped = buildStatusMenu({
+      connection: { kind: 'stopped', message: 'Stopped', startedByApp: false },
       nowMs,
+      startedByApp: false,
     });
     expect(
       externalStopped.some((item) => item.kind === 'action' && item.id === 'copy-setup-code'),
@@ -83,7 +87,9 @@ describe('tray tooltip and menu formatting', () => {
       externalStopped.some((item) => item.kind === 'action' && item.label === 'Start Host'),
     ).toBe(true);
     expect(
-      externalStopped.some((item) => item.kind === 'action' && item.label === 'Quit Tray'),
+      externalStopped.some(
+        (item) => item.kind === 'action' && item.label === 'Quit (Host Keeps Running)',
+      ),
     ).toBe(true);
   });
 });

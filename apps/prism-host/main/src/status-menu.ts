@@ -1,8 +1,8 @@
 import type { HostConnectionState } from '@prism/host-ipc';
 import type { HostControlStatus } from '@prism/host-service/control';
 
-/** Action identifiers emitted by the native system tray menu. */
-export type TrayMenuActionId =
+/** Action identifiers emitted by the status icon's menu. */
+export type StatusMenuActionId =
   | 'copy-setup-code'
   | 'open-window'
   | 'quit'
@@ -10,11 +10,11 @@ export type TrayMenuActionId =
   | 'start-host'
   | 'stop-host';
 
-/** Plain, platform-independent descriptor for one item in the native tray menu. */
-export type TrayMenuEntry =
+/** Plain, platform-independent descriptor for one item in the native status icon menu. */
+export type StatusMenuEntry =
   | { kind: 'status'; label: string }
   | { kind: 'separator' }
-  | { enabled: boolean; id: TrayMenuActionId; kind: 'action'; label: string };
+  | { enabled: boolean; id: StatusMenuActionId; kind: 'action'; label: string };
 
 function formatInteger(value: number): string {
   return value.toLocaleString('en-US');
@@ -24,8 +24,8 @@ function hasActiveOwner(status: HostControlStatus): boolean {
   return status.devices.some((device) => device.role === 'owner' && device.revokedAtMs === null);
 }
 
-/** Formats the concise live status string used for both the tray tooltip and menu header. */
-export function formatTraySummary(connection: HostConnectionState): string {
+/** Formats the concise live status string used for both the status icon's tooltip and menu header. */
+export function formatStatusSummary(connection: HostConnectionState): string {
   switch (connection.kind) {
     case 'starting': {
       return 'Prism Host — Starting…';
@@ -76,16 +76,16 @@ function formatConnectedSummary(status: HostControlStatus): string {
   return 'Prism Host — Ready';
 }
 
-/** Builds the native tray menu items for the current connection state and supervision mode. */
-export function buildTrayMenuModel(options: {
+/** Builds the native status icon menu items for the current connection state and supervision mode. */
+export function buildStatusMenu(options: {
   connection: HostConnectionState;
-  managedByTray: boolean;
+  startedByApp: boolean;
   nowMs?: number;
-}): TrayMenuEntry[] {
-  const { connection, managedByTray } = options;
+}): StatusMenuEntry[] {
+  const { connection, startedByApp } = options;
   const nowMs = options.nowMs ?? Date.now();
-  const entries: TrayMenuEntry[] = [
-    { kind: 'status', label: formatTraySummary(connection) },
+  const entries: StatusMenuEntry[] = [
+    { kind: 'status', label: formatStatusSummary(connection) },
     { enabled: true, id: 'open-window', kind: 'action', label: 'Open Prism Host…' },
   ];
 
@@ -133,7 +133,7 @@ export function buildTrayMenuModel(options: {
       enabled: true,
       id: 'quit',
       kind: 'action',
-      label: managedByTray ? 'Quit Prism Host' : 'Quit Tray',
+      label: startedByApp ? 'Quit Prism Host' : 'Quit (Host Keeps Running)',
     },
   );
 

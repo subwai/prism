@@ -15,7 +15,7 @@ HTTP/2 + mTLS API.
 | `database/`     | Opening `host.db` (schema and migrations) and read-only lookups on the library DB.                                                                                                                                                                          |
 | `repositories/` | One-query SQL functions over `host.db` and the library catalog, one file per table.                                                                                                                                                                         |
 | `auth/`         | Host identity initialization, PAKE pairing windows, device roles, and revocations.                                                                                                                                                                          |
-| `control/`      | Local-only loopback HTTP control server, bearer-token discovery file, bounded live log ring buffer, and NDJSON status/log streaming for desktop tray apps.                                                                                                  |
+| `control/`      | Local-only loopback HTTP control server, bearer-token discovery file, bounded live log ring buffer, and NDJSON status/log streaming for desktop apps.                                                                                                       |
 | `disk/`         | Safe host-side folder browsing and library root path validation.                                                                                                                                                                                            |
 | `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                                                                                                                                                                |
 | `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                             |
@@ -171,7 +171,7 @@ HTTP/2 + mTLS API.
   `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the
   native addons), and the license. `pnpm deploy` copies those packages from the lockfile, for the
   system it runs on, so each installer is built on its own system. The Windows installer runs the
-  host as a service under the LocalService account alongside the Prism Host desktop tray app
+  host as a service under the LocalService account alongside the Prism Host desktop app
   (auto-started on desktop sign-in), keeping `host.db` and `host-settings.json` in
   `%ProgramData%\Prism Host\data` (readable only by LocalService, SYSTEM and Administrators) while
   placing `control.json` in `%ProgramData%\Prism Host\control` with read-only access for locally
@@ -184,7 +184,7 @@ HTTP/2 + mTLS API.
 ## Rules
 
 - **Plain Node only:** never import `electron`, `@prism/main`, or `@prism/renderer`. The build
-  bundles `src/index.ts` and `src/catalog-thread.ts` into `out/host/` as plain Node ESM with native
+  bundles `src/index.ts` and `src/catalog-thread.ts` into `out/host-service/` as plain Node ESM with native
   addons external.
 - **Database layers:** only `database/` opens SQLite connections (through `@prism/shared/sqlite` in
   WAL mode). All SQL lives in `repositories/`, one file per table and one query per function; auth

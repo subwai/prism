@@ -99,7 +99,7 @@ describe('resolveHostDataDir', () => {
     ).toBe(path.resolve('/Users/alice/Library/Application Support/Prism Host'));
   });
 
-  it('keeps a dev:host-tray run in a folder of its own, even where the service is installed', () => {
+  it('keeps a dev:host run in a folder of its own, even where the service is installed', () => {
     const programData = String.raw`C:\ProgramData`;
     const localAppData = String.raw`C:\Users\test\AppData\Local`;
     const devRun = { ELECTRON_RENDERER_URL: 'http://localhost:5173/' };
@@ -121,8 +121,8 @@ describe('resolveHostDataDir', () => {
 
 describe('HostControlClient and ControlEventStream against loopback PrismHost', () => {
   it('authenticates via control.json and calls status, logs, pairing, folders, settings, and shutdown', async () => {
-    const dataDir = makeTempDir('prism-tray-data-');
-    const libraryDir = makeTempDir('prism-tray-library-');
+    const dataDir = makeTempDir('prism-host-app-data-');
+    const libraryDir = makeTempDir('prism-host-app-library-');
     mkdirSync(path.join(libraryDir, 'Trips'), { recursive: true });
 
     let shutdownRequested = false;
@@ -132,7 +132,7 @@ describe('HostControlClient and ControlEventStream against loopback PrismHost', 
       controlServer: true,
       dataDir,
       host: '127.0.0.1',
-      name: 'Tray Test Host',
+      name: 'Test Host',
       onShutdownRequest: () => {
         shutdownRequested = true;
       },
@@ -157,7 +157,7 @@ describe('HostControlClient and ControlEventStream against loopback PrismHost', 
       } satisfies Partial<HostControlApiError>);
 
       const status = await client.getStatus();
-      expect(status.name).toBe('Tray Test Host');
+      expect(status.name).toBe('Test Host');
       expect(status.restartRequired).toBe(false);
 
       const initialLogs = await client.getLogs();
@@ -182,9 +182,9 @@ describe('HostControlClient and ControlEventStream against loopback PrismHost', 
       const liveUpdate = await client.updateSettings({
         announce: false,
         keepAwake: 'always',
-        name: 'Renamed Tray Host',
+        name: 'Renamed Test Host',
       });
-      expect(liveUpdate.settings.name).toBe('Renamed Tray Host');
+      expect(liveUpdate.settings.name).toBe('Renamed Test Host');
       expect(liveUpdate.settings.keepAwake).toBe('always');
       expect(liveUpdate.restartRequired).toBe(false);
 
@@ -200,7 +200,7 @@ describe('HostControlClient and ControlEventStream against loopback PrismHost', 
   });
 
   it('streams live NDJSON events and reconnects cleanly after the host restarts on a new port', async () => {
-    const dataDir = makeTempDir('prism-tray-stream-');
+    const dataDir = makeTempDir('prism-host-app-stream-');
     let host = await startPrismHost({
       announce: false,
       controlHeartbeatIntervalMs: 50,

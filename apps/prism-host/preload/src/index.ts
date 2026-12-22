@@ -1,4 +1,4 @@
-import { HOST_TRAY_CHANNELS, type HostTrayAPI, type HostTrayState } from '@prism/host-ipc';
+import { HOST_APP_CHANNELS, type HostAppAPI, type HostAppState } from '@prism/host-ipc';
 import { contextBridge, ipcRenderer } from 'electron';
 
 function listenOnChannel<Payload>(
@@ -14,29 +14,29 @@ function listenOnChannel<Payload>(
   };
 }
 
-const api: HostTrayAPI = {
-  browseFolders: (folderPath) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.browseFolders, folderPath),
-  clearLogsView: () => ipcRenderer.invoke(HOST_TRAY_CHANNELS.clearLogsView),
-  closePairingWindow: () => ipcRenderer.invoke(HOST_TRAY_CHANNELS.closePairingWindow),
-  copyText: (text) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.copyText, text),
-  getAccentColor: () => ipcRenderer.invoke(HOST_TRAY_CHANNELS.accentColor),
-  getState: () => ipcRenderer.invoke(HOST_TRAY_CHANNELS.getState),
+const api: HostAppAPI = {
+  browseFolders: (folderPath) => ipcRenderer.invoke(HOST_APP_CHANNELS.browseFolders, folderPath),
+  clearLogsView: () => ipcRenderer.invoke(HOST_APP_CHANNELS.clearLogsView),
+  closePairingWindow: () => ipcRenderer.invoke(HOST_APP_CHANNELS.closePairingWindow),
+  copyText: (text) => ipcRenderer.invoke(HOST_APP_CHANNELS.copyText, text),
+  getAccentColor: () => ipcRenderer.invoke(HOST_APP_CHANNELS.accentColor),
+  getState: () => ipcRenderer.invoke(HOST_APP_CHANNELS.getState),
   onAccentColorChange: (listener) =>
-    listenOnChannel<string | null>(HOST_TRAY_CHANNELS.accentColorChanged, listener),
+    listenOnChannel<string | null>(HOST_APP_CHANNELS.accentColorChanged, listener),
   onStateChange: (listener) =>
-    listenOnChannel<HostTrayState>(HOST_TRAY_CHANNELS.stateChanged, listener),
-  openPairingWindow: (input) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.openPairingWindow, input),
+    listenOnChannel<HostAppState>(HOST_APP_CHANNELS.stateChanged, listener),
+  openPairingWindow: (input) => ipcRenderer.invoke(HOST_APP_CHANNELS.openPairingWindow, input),
   platform: process.platform,
-  renameDevice: (input) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.renameDevice, input),
-  resetOwnership: (input) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.resetOwnership, input),
-  restartHost: () => ipcRenderer.invoke(HOST_TRAY_CHANNELS.restartHost),
-  revokeDevice: (deviceId) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.revokeDevice, deviceId),
-  setLibraryRoot: (folderPath) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.setLibraryRoot, folderPath),
-  setStartOnLogin: (enabled) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.setStartOnLogin, enabled),
-  startHost: () => ipcRenderer.invoke(HOST_TRAY_CHANNELS.startHost),
-  stopHost: () => ipcRenderer.invoke(HOST_TRAY_CHANNELS.stopHost),
-  updateDeviceRole: (input) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.updateDeviceRole, input),
-  updateSettings: (patch) => ipcRenderer.invoke(HOST_TRAY_CHANNELS.updateSettings, patch),
+  renameDevice: (input) => ipcRenderer.invoke(HOST_APP_CHANNELS.renameDevice, input),
+  resetOwnership: (input) => ipcRenderer.invoke(HOST_APP_CHANNELS.resetOwnership, input),
+  restartHost: () => ipcRenderer.invoke(HOST_APP_CHANNELS.restartHost),
+  revokeDevice: (deviceId) => ipcRenderer.invoke(HOST_APP_CHANNELS.revokeDevice, deviceId),
+  setLibraryRoot: (folderPath) => ipcRenderer.invoke(HOST_APP_CHANNELS.setLibraryRoot, folderPath),
+  setStartOnLogin: (enabled) => ipcRenderer.invoke(HOST_APP_CHANNELS.setStartOnLogin, enabled),
+  startHost: () => ipcRenderer.invoke(HOST_APP_CHANNELS.startHost),
+  stopHost: () => ipcRenderer.invoke(HOST_APP_CHANNELS.stopHost),
+  updateDeviceRole: (input) => ipcRenderer.invoke(HOST_APP_CHANNELS.updateDeviceRole, input),
+  updateSettings: (patch) => ipcRenderer.invoke(HOST_APP_CHANNELS.updateSettings, patch),
 };
 
-contextBridge.exposeInMainWorld('hostTray', api);
+contextBridge.exposeInMainWorld('hostApp', api);

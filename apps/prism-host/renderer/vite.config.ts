@@ -7,7 +7,7 @@ export default defineConfig({
   base: './',
   build: {
     emptyOutDir: true,
-    outDir: path.resolve(import.meta.dirname, '../../../out/host-tray/renderer'),
+    outDir: path.resolve(import.meta.dirname, '../../../out/host-desktop/renderer'),
     rolldownOptions: {
       input: path.join(import.meta.dirname, 'src/index.html'),
     },

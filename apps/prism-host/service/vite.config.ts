@@ -35,7 +35,7 @@ export default defineConfig({
       fileName: (_format, entryName) => `${entryName}.js`,
       formats: ['es'],
     },
-    outDir: path.resolve(import.meta.dirname, '../../../out/host'),
+    outDir: path.resolve(import.meta.dirname, '../../../out/host-service'),
     rolldownOptions: {
       external: (id) =>
         id.startsWith('node:') ||
@@ -50,6 +50,6 @@ export default defineConfig({
   },
   define: { PRISM_VERSION: JSON.stringify(rootPackage.version) },
   root: import.meta.dirname,
-  // Bundles every dependency, except the externals above, so the host runs from `out/host`.
+  // Bundles every dependency, except the externals above, so the host runs from `out/host-service`.
   ssr: { noExternal: true },
 });

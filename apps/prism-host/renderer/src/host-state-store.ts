@@ -1,27 +1,27 @@
-import type { HostTrayAPI, HostTrayState } from '@prism/host-ipc';
+import type { HostAppAPI, HostAppState } from '@prism/host-ipc';
 import { useSyncExternalStore } from 'react';
 
-const INITIAL_STATE: HostTrayState = {
+const INITIAL_STATE: HostAppState = {
   connection: {
     kind: 'starting',
-    managedByTray: false,
     message: 'Connecting to Prism Host…',
+    startedByApp: false,
   },
   dataDir: '',
   logs: [],
-  managedByTray: false,
   startOnLogin: false,
+  startedByApp: false,
 };
 
-/** External store holding the latest `HostTrayState` synchronized from Electron main. */
-interface TrayStateStore {
-  getSnapshot: () => HostTrayState;
+/** External store holding the latest `HostAppState` synchronized from Electron main. */
+interface HostStateStore {
+  getSnapshot: () => HostAppState;
   subscribe: (listener: () => void) => () => void;
 }
 
 /** Creates an external store bound to `api` so React reads live updates via `useSyncExternalStore`. */
-function createTrayStateStore(api: HostTrayAPI): TrayStateStore {
-  let snapshot: HostTrayState = INITIAL_STATE;
+function createHostStateStore(api: HostAppAPI): HostStateStore {
+  let snapshot: HostAppState = INITIAL_STATE;
   const listeners = new Set<() => void>();
   let unsubscribeBridge: (() => void) | null = null;
   let loaded = false;
@@ -32,7 +32,7 @@ function createTrayStateStore(api: HostTrayAPI): TrayStateStore {
     }
   };
 
-  const applyState = (next: HostTrayState): void => {
+  const applyState = (next: HostAppState): void => {
     snapshot = next;
     notify();
   };
@@ -69,19 +69,19 @@ function createTrayStateStore(api: HostTrayAPI): TrayStateStore {
   };
 }
 
-const storesByApi = new WeakMap<HostTrayAPI, TrayStateStore>();
+const storesByApi = new WeakMap<HostAppAPI, HostStateStore>();
 
-function getStoreForApi(api: HostTrayAPI): TrayStateStore {
+function getStoreForApi(api: HostAppAPI): HostStateStore {
   let store = storesByApi.get(api);
   if (!store) {
-    store = createTrayStateStore(api);
+    store = createHostStateStore(api);
     storesByApi.set(api, store);
   }
   return store;
 }
 
-/** Subscribes a component to live `HostTrayState` snapshots without `useEffect`. */
-export function useTrayState(api: HostTrayAPI = globalThis.hostTray): HostTrayState {
+/** Subscribes a component to live `HostAppState` snapshots without `useEffect`. */
+export function useHostState(api: HostAppAPI = globalThis.hostApp): HostAppState {
   const store = getStoreForApi(api);
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }

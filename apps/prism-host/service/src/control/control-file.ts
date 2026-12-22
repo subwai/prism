@@ -5,7 +5,7 @@ import path from 'node:path';
 import { parse, safeParse } from 'valibot';
 
 /**
- * Atomically writes `<controlDir>/control.json` with mode `0o600` so the local tray app can
+ * Atomically writes `<controlDir>/control.json` with mode `0o600` so the local desktop app can
  * discover the loopback control port and bearer token without ever seeing a half-written file.
  */
 export function writeControlFile(controlDir: string, info: ControlFileInfo): void {

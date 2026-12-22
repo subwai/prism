@@ -74,7 +74,7 @@ describe('resolveHostDirectories', () => {
         resolveHostDirectories({
           argv: [],
           env: { PROGRAMDATA: programData, PROGRAMFILES: programFiles },
-          execPath: path.join(String.raw`D:\PrismHost`, 'tray', 'Prism Host.exe'),
+          execPath: path.join(String.raw`D:\PrismHost`, 'desktop', 'Prism Host.exe'),
           fileExists: (candidate) =>
             candidate === path.resolve(String.raw`D:\PrismHost`, WINDOWS_SERVICE_EXE),
           platform: 'win32',
@@ -107,9 +107,9 @@ describe('resolveHostDirectories', () => {
 });
 
 describe('resolveHostLaunchTarget', () => {
-  it('resolves packaged ../app/index.js and ../runtime/node.exe beside the Windows tray executable', () => {
+  it('resolves packaged ../app/index.js and ../runtime/node.exe beside the Windows desktop app executable', () => {
     const installRoot = path.resolve('/install/Prism Host');
-    const execPath = path.join(installRoot, 'tray', 'Prism Host.exe');
+    const execPath = path.join(installRoot, 'desktop', 'Prism Host.exe');
     const expectedEntry = path.join(installRoot, 'app', 'index.js');
     const expectedNode = path.join(installRoot, 'runtime', 'node.exe');
 
@@ -117,14 +117,14 @@ describe('resolveHostLaunchTarget', () => {
       env: {},
       execPath,
       fileExists: (candidate) => candidate === expectedEntry || candidate === expectedNode,
-      moduleDir: path.join(installRoot, 'tray', 'resources'),
+      moduleDir: path.join(installRoot, 'desktop', 'resources'),
       platform: 'win32',
     });
 
     expect(target).toEqual({ entryPath: expectedEntry, nodeExecutable: expectedNode });
   });
 
-  it('resolves macOS /Library/Application Support/Prism Host bundle and falls back to dev out/host', () => {
+  it('resolves macOS /Library/Application Support/Prism Host bundle and falls back to dev out/host-service', () => {
     const macEntry = path.resolve('/Library/Application Support/Prism Host', 'app', 'index.js');
     const macNode = path.resolve('/Library/Application Support/Prism Host', 'runtime', 'node');
 
@@ -138,8 +138,8 @@ describe('resolveHostLaunchTarget', () => {
       }),
     ).toEqual({ entryPath: macEntry, nodeExecutable: macNode });
 
-    const devModuleDir = path.resolve('/repo/out/host-tray/main');
-    const devEntry = path.resolve(devModuleDir, '../../host/index.js');
+    const devModuleDir = path.resolve('/repo/out/host-desktop/main');
+    const devEntry = path.resolve(devModuleDir, '../../host-service/index.js');
     expect(
       resolveHostLaunchTarget({
         env: {},
@@ -158,7 +158,7 @@ describe('service-control', () => {
     const serviceExe = path.join(installRoot, WINDOWS_SERVICE_EXE);
     const detected = detectInstalledHostService({
       env: {},
-      execPath: path.join(installRoot, 'tray', 'Prism Host.exe'),
+      execPath: path.join(installRoot, 'desktop', 'Prism Host.exe'),
       fileExists: (candidate) => candidate === serviceExe,
       platform: 'win32',
     });
@@ -173,7 +173,7 @@ describe('service-control', () => {
       .mockResolvedValue({ exitCode: 0, stderr: '', stdout: '' });
     const elevatedController = createHostServiceController({
       env: {},
-      execPath: path.join(installRoot, 'tray', 'Prism Host.exe'),
+      execPath: path.join(installRoot, 'desktop', 'Prism Host.exe'),
       fileExists: (candidate) => candidate === serviceExe,
       isElevated: () => Promise.resolve(true),
       platform: 'win32',
@@ -194,7 +194,7 @@ describe('service-control', () => {
       .mockResolvedValue({ exitCode: 0, stderr: '', stdout: '' });
     const standardController = createHostServiceController({
       env: {},
-      execPath: path.join(installRoot, 'tray', 'Prism Host.exe'),
+      execPath: path.join(installRoot, 'desktop', 'Prism Host.exe'),
       fileExists: (candidate) => candidate === serviceExe,
       isElevated: () => Promise.resolve(false),
       platform: 'win32',

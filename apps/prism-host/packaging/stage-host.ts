@@ -3,7 +3,7 @@ import { cpSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..');
-const BUILT_HOST = path.join(REPO_ROOT, 'out', 'host');
+const BUILT_HOST = path.join(REPO_ROOT, 'out', 'host-service');
 
 /** Where `pnpm turbo stage -F @prism/host-packaging` puts the staged host. */
 export const DEFAULT_STAGE_FOLDER = path.join(REPO_ROOT, 'out', 'host-stage');

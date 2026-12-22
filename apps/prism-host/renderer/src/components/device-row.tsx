@@ -1,6 +1,6 @@
 import { formatRelativeTime } from '#format';
 import { Badge, Button, Select, type SelectOption, TextField } from '@prism/design-system';
-import type { HostTrayAPI } from '@prism/host-ipc';
+import type { HostAppAPI } from '@prism/host-ipc';
 import { errorMessage } from '@prism/shared';
 import type { DeviceRole, PairedDevice } from '@prism/sync';
 import { Check, Pencil, ShieldOff, X } from 'lucide-react';
@@ -13,7 +13,7 @@ const ROLE_OPTIONS: SelectOption<DeviceRole>[] = [
 ];
 
 interface DeviceRowProps {
-  api: HostTrayAPI;
+  api: HostAppAPI;
   device: PairedDevice;
   nowMs: number;
 }

@@ -1,6 +1,6 @@
 import { formatLogsForClipboard, formatLogTime } from '#format';
 import { Badge, Button, cn, EmptyState, Select, type SelectOption } from '@prism/design-system';
-import type { HostLogCategory, HostLogLevel, HostTrayAPI, HostTrayState } from '@prism/host-ipc';
+import type { HostAppAPI, HostAppState, HostLogCategory, HostLogLevel } from '@prism/host-ipc';
 import { Check, Copy, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -32,8 +32,8 @@ function levelClassName(level: HostLogLevel): string {
 }
 
 interface LogsTabProps {
-  api: HostTrayAPI;
-  state: HostTrayState;
+  api: HostAppAPI;
+  state: HostAppState;
 }
 
 /** Tab 4: Live tail of structured host logs with category filtering, clipboard copy, and clear. */

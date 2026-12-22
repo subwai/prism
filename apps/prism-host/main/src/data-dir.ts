@@ -6,13 +6,13 @@ import path from 'node:path';
 
 const WINDOWS_SERVICE_EXE = 'PrismHostService.exe';
 
-/** Options for resolving the Prism Host data and control directories watched by the tray app. */
+/** Options for resolving the Prism Host data and control directories watched by the desktop app. */
 export interface ResolveHostDataDirOptions {
   /** CLI arguments (defaults to `process.argv.slice(2)`). */
   argv?: readonly string[];
   /** Environment variables (defaults to `process.env`). */
   env?: NodeJS.ProcessEnv;
-  /** Tray executable path used to check for a co-installed Windows service binary. */
+  /** Desktop app executable path used to check for a co-installed Windows service binary. */
   execPath?: string;
   /** File existence probe injected for unit tests. */
   fileExists?: (filePath: string) => boolean;
@@ -22,7 +22,7 @@ export interface ResolveHostDataDirOptions {
   platform?: NodeJS.Platform;
 }
 
-/** Resolved Prism Host directories used by the tray app. */
+/** Resolved Prism Host directories used by the desktop app. */
 export interface ResolvedHostDirectories {
   /** Directory containing `control.json` (may be ACL-separated from `dataDir` on Windows). */
   controlDir: string;
@@ -106,13 +106,13 @@ function findWindowsServiceDirectories(options: {
 }
 
 /**
- * Resolves both `dataDir` and `controlDir` for the tray app:
+ * Resolves both `dataDir` and `controlDir` for the desktop app:
  * - Honors explicit `--control-dir` / `PRISM_HOST_CONTROL_DIR` first for `controlDir`.
  * - Honors explicit `--data-dir` / `PRISM_HOST_DATA_DIR` for standalone/dev overrides.
- * - On Windows Service installs, except in a `dev:host-tray` run, uses `%ProgramData%\Prism Host\control` for `control.json` so
- *   the non-elevated tray app never needs access to `%ProgramData%\Prism Host\data\host.db`.
+ * - On Windows Service installs, except in a `dev:host` run, uses `%ProgramData%\Prism Host\control` for `control.json` so
+ *   the non-elevated desktop app never needs access to `%ProgramData%\Prism Host\data\host.db`.
  * - Defaults `controlDir` to `dataDir` everywhere else (macOS LaunchAgent, standalone/dev mode).
- * - Names the default folder `Prism Host`, or `Prism Host (dev)` in a `dev:host-tray` run.
+ * - Names the default folder `Prism Host`, or `Prism Host (dev)` in a `dev:host` run.
  */
 export function resolveHostDirectories(
   options: ResolveHostDataDirOptions = {},

@@ -37,7 +37,7 @@ function isAllowedRendererUrl(targetUrl: string): boolean {
 
 /**
  * Manages the compact settings & status `BrowserWindow`: created on demand when the user clicks
- * the tray icon and destroyed on close so idle memory stays minimal while the tray stays alive.
+ * the status icon and destroyed on close so idle memory stays minimal while the status icon stays alive.
  */
 export class SettingsWindowController {
   #window: BrowserWindow | null = null;

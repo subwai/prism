@@ -2,7 +2,7 @@
 ; It passes the version, the folder of files to install, the license and the installer's path
 ; as VERSION, FILE_VERSION, PAYLOAD, LICENSE and OUTFILE.
 ;
-; It installs Prism Host as a Windows service alongside its system-tray app and never touches a
+; It installs Prism Host as a Windows service alongside its desktop app and never touches a
 ; photo library. Uninstalling keeps the host's data, so installing again keeps its keys and paired
 ; devices.
 
@@ -19,7 +19,7 @@ RequestExecutionLevel admin
 !include "x64.nsh"
 
 !define SERVICE "$INSTDIR\PrismHostService.exe"
-!define TRAY_EXE "$INSTDIR\tray\Prism Host.exe"
+!define DESKTOP_APP_EXE "$INSTDIR\desktop\Prism Host.exe"
 ; The data, control and log folders, which PrismHostService.xml names too: %ProgramData%, which
 ; NSIS calls $APPDATA once `SetShellVarContext all` picks the folders shared by every user.
 !define DATA_ROOT "$APPDATA\Prism Host"
@@ -41,13 +41,13 @@ VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "Prism Host installer"
 VIAddVersionKey "LegalCopyright" "GPL-3.0-only"
 
-; The last page offers to launch the system-tray app, which shows status, setup code and settings.
+; The last page offers to launch the desktop app, which shows status, setup code and settings.
 !define MUI_FINISHPAGE_TITLE "Prism Host is running"
 !define MUI_FINISHPAGE_TEXT "Prism Host runs as a Windows service, also with nobody signed in.$\r$\n$\r$\nOpen Prism Host from the system tray or Start menu to view status, copy the setup code, and adjust settings."
 ; Through a function, since MUI's own run option puts the program and its arguments inside one
 ; double-quoted string.
 !define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_FUNCTION LaunchTrayApp
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchDesktopApp
 !define MUI_FINISHPAGE_RUN_TEXT "Launch Prism Host in the system tray"
 !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
 !insertmacro MUI_PAGE_DIRECTORY
@@ -66,8 +66,8 @@ Function .onInit
   SetShellVarContext all
 FunctionEnd
 
-Function LaunchTrayApp
-  Exec '"${TRAY_EXE}"'
+Function LaunchDesktopApp
+  Exec '"${DESKTOP_APP_EXE}"'
 FunctionEnd
 
 Function un.onInit
@@ -76,12 +76,14 @@ Function un.onInit
 FunctionEnd
 
 Section "Prism Host"
-  ; An update stops the running tray app and service first, since Windows can't replace running files.
+  ; An update stops the running desktop app and service first, since Windows can't replace running files.
   nsExec::ExecToLog 'taskkill /IM "Prism Host.exe" /F'
   ${If} ${FileExists} "${SERVICE}"
     nsExec::ExecToLog '"${SERVICE}" stop'
     nsExec::ExecToLog '"${SERVICE}" uninstall'
   ${EndIf}
+  ; Earlier builds kept the desktop app in a folder named tray, so an update removes that copy.
+  RMDir /r "$INSTDIR\tray"
 
   SetOutPath "$INSTDIR"
   File /r "${PAYLOAD}\*.*"
@@ -95,7 +97,7 @@ Section "Prism Host"
   CreateDirectory "${DATA_ROOT}\control"
   nsExec::ExecToLog 'icacls "${DATA_ROOT}" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M'
   ; Only the control folder grants read access to the locally signed-in user (INTERACTIVE, S-1-5-4)
-  ; so the tray app can read control.json without ever gaining access to data\host.db.
+  ; so the desktop app can read control.json without ever gaining access to data\host.db.
   nsExec::ExecToLog 'icacls "${DATA_ROOT}\control" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F *S-1-5-19:(OI)(CI)M *S-1-5-4:(OI)(CI)R'
 
   ; Devices on the network reach the host on TCP 8443 and discover it via mDNS on UDP 5353.
@@ -107,13 +109,13 @@ Section "Prism Host"
   nsExec::ExecToLog '"${SERVICE}" start'
 
   CreateDirectory "$SMPROGRAMS\Prism Host"
-  CreateShortcut "$SMPROGRAMS\Prism Host\Prism Host.lnk" "${TRAY_EXE}"
+  CreateShortcut "$SMPROGRAMS\Prism Host\Prism Host.lnk" "${DESKTOP_APP_EXE}"
   CreateShortcut "$SMPROGRAMS\Prism Host\Show Setup Code.lnk" "${POWERSHELL}" '${SCRIPT_ARGS} "$INSTDIR\show-setup-code.ps1"'
   CreateShortcut "$SMPROGRAMS\Prism Host\Reset Ownership.lnk" "${POWERSHELL}" '-NoProfile -ExecutionPolicy Bypass -File "$INSTDIR\reset-ownership.ps1"'
   CreateShortcut "$SMPROGRAMS\Prism Host\Uninstall Prism Host.lnk" "$INSTDIR\Uninstall.exe"
 
-  ; Start the tray icon automatically when a desktop user signs in.
-  WriteRegStr HKLM "${RUN_KEY}" "${RUN_VALUE}" '"${TRAY_EXE}"'
+  ; Start the desktop app automatically when a desktop user signs in.
+  WriteRegStr HKLM "${RUN_KEY}" "${RUN_VALUE}" '"${DESKTOP_APP_EXE}"'
 
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayName" "Prism Host"
   WriteRegStr HKLM "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"

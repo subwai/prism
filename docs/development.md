@@ -35,7 +35,7 @@ its agent starts, and the Dev script runs `pnpm turbo dev`.
 
 The shared dev runner in `scripts/` uses electron-vite's main and preload build presets and
 connects their watchers to the renderer's Vite dev server. `pnpm turbo dev` runs Prism this way,
-and `pnpm turbo dev:host-tray` runs the Prism Host tray app and watches `@prism/host-service` alongside it
+and `pnpm turbo dev:host` runs the Prism Host desktop app and watches `@prism/host-service` alongside it
 so server edits rebuild and restart the managed host too:
 
 | What changed             | What happens                                                   |
@@ -62,9 +62,9 @@ its own in `Prism`. The end-to-end tests give each launch a temporary profile, a
 app uses any other. Each of the two has a key of its own for pairing with a Prism Host, so a host
 lists them as two devices; the development build's name ends in "(dev)" to tell them apart.
 
-Prism Host keeps everything, its `host.db` and the tray window's own files alike, in a folder
-named `Prism Host` (`%LOCALAPPDATA%` and `%APPDATA%` on Windows). `start:host-tray` uses that
-folder, as the installed app does. `dev:host-tray` uses `Prism Host (dev)` and ignores an
+Prism Host keeps everything, its `host.db` and the desktop app's own files alike, in a folder
+named `Prism Host` (`%LOCALAPPDATA%` and `%APPDATA%` on Windows). `start:host` uses that
+folder, as the installed app does. `dev:host` uses `Prism Host (dev)` and ignores an
 installed Windows service, so a change you try out never touches the host you really use.
 
 On macOS, `dev` and `start` run the app from `out/development/Prism.app`, a copy of Electron.app
@@ -95,8 +95,8 @@ pnpm turbo dist          # Build installers and update metadata under out/releas
 pnpm turbo dist:mac -F @prism/host-packaging      # Build Prism Host's Mac installer, on a Mac
 pnpm turbo dist:windows -F @prism/host-packaging  # Build its Windows installer, on Windows with NSIS
 pnpm turbo docker:build -F @prism/host-packaging  # Build its Docker image
-pnpm turbo dev:host-tray                          # Run Prism Host's desktop tray app with HMR
-pnpm turbo start:host-tray                        # Build and open Prism Host's desktop tray app
+pnpm turbo dev:host                               # Run Prism Host's desktop app with HMR
+pnpm turbo start:host                             # Build and open Prism Host's desktop app
 pnpm changeset           # Record a patch, minor, or major app change
 pnpm turbo db:generate   # Write the photo and thumbnail indexes' next migrations from their schemas
 pnpm turbo icons         # Render the app icons from @prism/brand's vector layers

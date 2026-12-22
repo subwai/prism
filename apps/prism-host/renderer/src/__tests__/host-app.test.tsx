@@ -1,13 +1,13 @@
 import '#style.css';
-import { createFakeTrayApi } from '#__tests__/fake-tray-api';
-import { HostTrayApp } from '#app';
+import { createFakeHostApi } from '#__tests__/fake-host-api';
+import { HostApp } from '#app';
 import { describe, expect, test } from 'vitest';
 import { render } from 'vitest-browser-react';
 
-describe('HostTrayApp', () => {
+describe('HostApp', () => {
   test('renders Status & Activity tab with live progress, keep-awake badge, and lifecycle controls', async () => {
-    const { api } = createFakeTrayApi();
-    const screen = await render(<HostTrayApp api={api} />);
+    const { api } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
 
     await expect.element(screen.getByText('Prism Host Online')).toBeVisible();
     await expect.element(screen.getByText(String.raw`D:\Photos`)).toBeVisible();
@@ -23,8 +23,8 @@ describe('HostTrayApp', () => {
   });
 
   test('manages pairing window, device rename/revoke errors, and Reset Ownership confirmation dialog', async () => {
-    const { api } = createFakeTrayApi();
-    const screen = await render(<HostTrayApp api={api} />);
+    const { api } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
 
     await screen.getByRole('tab', { name: 'Pairing & Devices' }).click();
     await expect.element(screen.getByText('MacBook Pro')).toBeVisible();
@@ -67,8 +67,8 @@ describe('HostTrayApp', () => {
   });
 
   test('saves settings, shows restart banner on port change, and picks library folder via dialog', async () => {
-    const { api } = createFakeTrayApi();
-    const screen = await render(<HostTrayApp api={api} />);
+    const { api } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
 
     await screen.getByRole('tab', { name: 'Settings & Network' }).click();
     await expect.element(screen.getByText('192.168.1.42:8443')).toBeVisible();
@@ -101,8 +101,8 @@ describe('HostTrayApp', () => {
   });
 
   test('filters live logs by category, copies visible logs, and clears the log view', async () => {
-    const { api } = createFakeTrayApi();
-    const screen = await render(<HostTrayApp api={api} />);
+    const { api } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
 
     await screen.getByRole('tab', { name: 'Logs' }).click();
     await expect.element(screen.getByText('Prism Host listening on port 8443')).toBeVisible();

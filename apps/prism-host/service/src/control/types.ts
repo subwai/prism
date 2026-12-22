@@ -48,7 +48,7 @@ export interface HostLogEntry {
   timeMs: number;
 }
 
-/** Validated contents of `<dataDir>/control.json` used by the local tray app to connect. */
+/** Validated contents of `<dataDir>/control.json` used by the local desktop app to connect. */
 export const ControlFileSchema = object({
   /** OS process ID of the running Prism Host process. */
   pid: pipe(number(), safeInteger(), minValue(1)),

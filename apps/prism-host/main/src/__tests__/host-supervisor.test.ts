@@ -139,7 +139,7 @@ describe('HostSupervisor', () => {
 
     await supervisor.start();
     expect(spawnHost).not.toHaveBeenCalled();
-    expect(supervisor.getState().managedByTray).toBe(false);
+    expect(supervisor.getState().startedByApp).toBe(false);
     expect(supervisor.getState().connection.kind).toBe('connected');
     expect(supervisor.getState().logs).toHaveLength(1);
 
@@ -157,7 +157,7 @@ describe('HostSupervisor', () => {
     });
     expect(supervisor.getState().logs.map((entry) => entry.id)).toEqual([3]);
 
-    // Quitting tray must NOT shut down an externally managed service.
+    // Quitting the app must NOT shut down an externally managed service.
     await supervisor.disposeForQuit();
     expect(stopStream).toHaveBeenCalled();
     expect(requestShutdown).not.toHaveBeenCalled();
@@ -185,7 +185,7 @@ describe('HostSupervisor', () => {
         }) as unknown as HostControlClient,
       createEventStream: () => ({ start: vi.fn(), stop: vi.fn() }),
       dataDir: '/tmp/managed-host',
-      hostEntryPath: '/fake/out/host/index.js',
+      hostEntryPath: '/fake/out/host-service/index.js',
       pollIntervalMs: 1,
       readControl: () => activeControl,
       sleep: noopSleep,
@@ -206,13 +206,13 @@ describe('HostSupervisor', () => {
 
     await supervisor.start();
     expect(spawnedChildren).toHaveLength(1);
-    expect(supervisor.getState().managedByTray).toBe(true);
+    expect(supervisor.getState().startedByApp).toBe(true);
     expect(supervisor.getState().connection.kind).toBe('connected');
 
     await supervisor.restart();
     expect(requestShutdown).toHaveBeenCalledTimes(1);
     expect(spawnedChildren).toHaveLength(2);
-    expect(supervisor.getState().managedByTray).toBe(true);
+    expect(supervisor.getState().startedByApp).toBe(true);
 
     await supervisor.disposeForQuit();
     expect(requestShutdown).toHaveBeenCalledTimes(2);
@@ -237,7 +237,7 @@ describe('HostSupervisor', () => {
         }) as unknown as HostControlClient,
       createEventStream: () => ({ start: vi.fn(), stop: vi.fn() }),
       dataDir: '/tmp/crash-host',
-      hostEntryPath: '/fake/out/host/index.js',
+      hostEntryPath: '/fake/out/host-service/index.js',
       readControl: () => (spawned && fake.child.exitCode === null ? activeControl : null),
       sleep: noopSleep,
       spawnHost: () => {

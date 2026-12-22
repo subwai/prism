@@ -3,8 +3,8 @@ import { NetworkStatusCard } from '#components/network-status-card';
 import { WakeOnLanCard } from '#components/wake-on-lan-card';
 import { Button, EmptyState, Select, type SelectOption, TextField } from '@prism/design-system';
 import type {
-  HostTrayAPI,
-  HostTrayState,
+  HostAppAPI,
+  HostAppState,
   KeepAwakeMode,
   PersistedHostSettings,
 } from '@prism/host-ipc';
@@ -20,8 +20,8 @@ const KEEP_AWAKE_OPTIONS: SelectOption<KeepAwakeMode>[] = [
 ];
 
 interface SettingsTabProps {
-  api: HostTrayAPI;
-  state: HostTrayState;
+  api: HostAppAPI;
+  state: HostAppState;
 }
 
 function ToggleRow({
@@ -252,7 +252,7 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
           </div>
           <ToggleRow
             label="Start on login"
-            description="Launch Prism Host in the system tray automatically when you sign in."
+            description="Open Prism Host automatically when you sign in."
             checked={state.startOnLogin}
             disabled={saving}
             onChange={(checked) => {

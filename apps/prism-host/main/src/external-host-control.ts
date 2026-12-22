@@ -35,7 +35,7 @@ async function runServiceStartAndAttach(options: {
     if (info && (await options.attach(info))) {
       return null;
     }
-    return { kind: 'error', managedByTray: false, message: errorMessage(error) };
+    return { kind: 'error', message: errorMessage(error), startedByApp: false };
   }
 
   const outcome = await pollForControlAttachment({
@@ -50,7 +50,7 @@ async function runServiceStartAndAttach(options: {
   });
   return outcome === 'attached'
     ? null
-    : { kind: 'error', managedByTray: false, message: options.failureFallback };
+    : { kind: 'error', message: options.failureFallback, startedByApp: false };
 }
 
 /** Starts an installed OS service and waits for its `control.json` to become reachable. */
@@ -64,8 +64,8 @@ export function startInstalledHostService(options: {
   if (!serviceController) {
     return Promise.resolve({
       kind: 'stopped',
-      managedByTray: false,
       message: 'Prism Host is not running.',
+      startedByApp: false,
     });
   }
   options.onStatus('Starting Prism Host service…');
@@ -91,22 +91,22 @@ export async function stopExternalHost(options: {
     await options.client?.requestShutdown().catch(() => null);
     return {
       kind: 'stopped',
-      managedByTray: false,
       message: options.client
         ? 'Requested shutdown of external Prism Host service.'
         : 'Prism Host is stopped.',
+      startedByApp: false,
     };
   }
   options.onStatus('Stopping Prism Host service…');
   try {
     await serviceController.stopService();
-    return { kind: 'stopped', managedByTray: false, message: 'Prism Host service stopped.' };
+    return { kind: 'stopped', message: 'Prism Host service stopped.', startedByApp: false };
   } catch (error) {
     const info = options.supervisor.readControl(options.supervisor.controlDir);
     if (info && (await options.attach(info))) {
       return null;
     }
-    return { kind: 'error', managedByTray: false, message: errorMessage(error) };
+    return { kind: 'error', message: errorMessage(error), startedByApp: false };
   }
 }
 
@@ -145,8 +145,8 @@ export async function restartExternalHost(options: {
     ? null
     : {
         kind: 'stopped',
-        managedByTray: false,
         message:
           'External Prism Host service stopped. Start it from your OS service manager or click Start Host.',
+        startedByApp: false,
       };
 }

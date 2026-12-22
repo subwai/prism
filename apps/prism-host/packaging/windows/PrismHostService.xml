@@ -23,7 +23,7 @@
   <env name="PATH" value="%BASE%\runtime;%PATH%" />
   <!-- The installer lets only this account and administrators into this folder. -->
   <env name="PRISM_HOST_DATA_DIR" value="%ProgramData%\Prism Host\data" />
-  <!-- Holds only control.json so the desktop tray app can connect without access to host.db. -->
+  <!-- Holds only control.json so the desktop app can connect without access to host.db. -->
   <env name="PRISM_HOST_CONTROL_DIR" value="%ProgramData%\Prism Host\control" />
   <logpath>%ProgramData%\Prism Host\logs</logpath>
   <log mode="roll-by-size">

@@ -1,6 +1,6 @@
 import type { HostSupervisor } from '#host-supervisor';
 import type { SettingsWindowController } from '#window';
-import { HOST_TRAY_CHANNELS, type HostTrayState } from '@prism/host-ipc';
+import { HOST_APP_CHANNELS, type HostAppState } from '@prism/host-ipc';
 import {
   ControlResetOwnershipRequestSchema,
   OpenPairingWindowRequestSchema,
@@ -34,7 +34,7 @@ function readAccentColor(): string | null {
   }
 }
 
-/** Reads whether the tray app is currently registered to start automatically at OS sign-in. */
+/** Reads whether the desktop app is currently registered to start automatically at OS sign-in. */
 export function readStartOnLogin(): boolean {
   try {
     return app.getLoginItemSettings().openAtLogin;
@@ -53,78 +53,78 @@ function applyStartOnLogin(enabled: boolean): boolean {
 }
 
 /**
- * Registers validated `ipcMain` handlers for `window.hostTray` and forwards live supervisor state
+ * Registers validated `ipcMain` handlers for `window.hostApp` and forwards live supervisor state
  * and OS accent-color updates to the settings window whenever it is open.
  */
-export function registerHostTrayIpc(options: {
+export function registerIpcHandlers(options: {
   supervisor: HostSupervisor;
   windowController: SettingsWindowController;
 }): () => void {
   const { supervisor, windowController } = options;
 
-  const sendState = (state: HostTrayState): void => {
-    windowController.window?.webContents.send(HOST_TRAY_CHANNELS.stateChanged, state);
+  const sendState = (state: HostAppState): void => {
+    windowController.window?.webContents.send(HOST_APP_CHANNELS.stateChanged, state);
   };
   const sendAccent = (): void => {
     windowController.window?.webContents.send(
-      HOST_TRAY_CHANNELS.accentColorChanged,
+      HOST_APP_CHANNELS.accentColorChanged,
       readAccentColor(),
     );
   };
 
-  ipcMain.handle(HOST_TRAY_CHANNELS.getState, () => supervisor.getState());
-  ipcMain.handle(HOST_TRAY_CHANNELS.accentColor, () => readAccentColor());
-  ipcMain.handle(HOST_TRAY_CHANNELS.startHost, () => supervisor.start());
-  ipcMain.handle(HOST_TRAY_CHANNELS.stopHost, () => supervisor.stop());
-  ipcMain.handle(HOST_TRAY_CHANNELS.restartHost, () => supervisor.restart());
-  ipcMain.handle(HOST_TRAY_CHANNELS.openPairingWindow, (_event, rawInput: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.getState, () => supervisor.getState());
+  ipcMain.handle(HOST_APP_CHANNELS.accentColor, () => readAccentColor());
+  ipcMain.handle(HOST_APP_CHANNELS.startHost, () => supervisor.start());
+  ipcMain.handle(HOST_APP_CHANNELS.stopHost, () => supervisor.stop());
+  ipcMain.handle(HOST_APP_CHANNELS.restartHost, () => supervisor.restart());
+  ipcMain.handle(HOST_APP_CHANNELS.openPairingWindow, (_event, rawInput: unknown) => {
     const input = parse(OpenPairingWindowRequestSchema, rawInput);
     return supervisor.runControlAction((client) => client.openPairingWindow(input));
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.closePairingWindow, () =>
+  ipcMain.handle(HOST_APP_CHANNELS.closePairingWindow, () =>
     supervisor.runControlAction((client) => client.closePairingWindow()),
   );
-  ipcMain.handle(HOST_TRAY_CHANNELS.renameDevice, (_event, rawInput: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.renameDevice, (_event, rawInput: unknown) => {
     const input = parse(RenameDeviceIpcSchema, rawInput);
     return supervisor.runControlAction((client) => client.renameDevice(input));
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.updateDeviceRole, (_event, rawInput: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.updateDeviceRole, (_event, rawInput: unknown) => {
     const input = parse(UpdateDeviceRoleIpcSchema, rawInput);
     parse(UpdateDeviceRoleRequestSchema, { role: input.role });
     return supervisor.runControlAction((client) => client.updateDeviceRole(input));
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.revokeDevice, (_event, rawDeviceId: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.revokeDevice, (_event, rawDeviceId: unknown) => {
     const deviceId = parse(DeviceIdSchema, rawDeviceId);
     return supervisor.runControlAction((client) => client.revokeDevice(deviceId));
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.resetOwnership, (_event, rawInput: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.resetOwnership, (_event, rawInput: unknown) => {
     const input = parse(OptionalResetOwnershipIpcSchema, rawInput);
     return supervisor.runControlAction((client) => client.resetOwnership(input));
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.browseFolders, (_event, rawPath: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.browseFolders, (_event, rawPath: unknown) => {
     const { path } = parse(HostFolderBrowseRequestSchema, { path: rawPath });
     return supervisor.runControlAction((client) => client.browseFolders(path), {
       refreshStatus: false,
     });
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.setLibraryRoot, (_event, rawPath: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.setLibraryRoot, (_event, rawPath: unknown) => {
     const { path } = parse(SetLibraryRootRequestSchema, { path: rawPath });
     return supervisor.runControlAction((client) => client.setLibraryRoot(path));
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.updateSettings, (_event, rawPatch: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.updateSettings, (_event, rawPatch: unknown) => {
     const patch = parse(PersistedHostSettingsSchema, rawPatch);
     return supervisor.runControlAction((client) => client.updateSettings(patch));
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.setStartOnLogin, (_event, rawEnabled: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.setStartOnLogin, (_event, rawEnabled: unknown) => {
     const enabled = parse(boolean(), rawEnabled);
     const applied = applyStartOnLogin(enabled);
     supervisor.setStartOnLogin(applied);
     return { startOnLogin: applied };
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.copyText, (_event, rawText: unknown) => {
+  ipcMain.handle(HOST_APP_CHANNELS.copyText, (_event, rawText: unknown) => {
     clipboard.writeText(parse(CopyTextSchema, rawText));
   });
-  ipcMain.handle(HOST_TRAY_CHANNELS.clearLogsView, () => {
+  ipcMain.handle(HOST_APP_CHANNELS.clearLogsView, () => {
     supervisor.clearLogsView();
   });
 
@@ -146,7 +146,7 @@ export function registerHostTrayIpc(options: {
     } else if (process.platform !== 'darwin') {
       systemPreferences.off('accent-color-changed', sendAccent);
     }
-    for (const channel of Object.values(HOST_TRAY_CHANNELS)) {
+    for (const channel of Object.values(HOST_APP_CHANNELS)) {
       ipcMain.removeHandler(channel);
     }
   };

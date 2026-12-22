@@ -25,7 +25,7 @@ describe('the Windows installer', () => {
     expect(makensisArgs({ ...base, fast: true })).toContain('/DFAST_COMPRESS');
   });
 
-  it('isolates host.db ACLs while granting INTERACTIVE read-only access to the control folder and wiring tray startup', () => {
+  it('isolates host.db ACLs while granting INTERACTIVE read-only access to the control folder and wiring desktop app startup', () => {
     const serviceXml = readFileSync(
       path.join(import.meta.dirname, '../windows/PrismHostService.xml'),
       'utf8',
