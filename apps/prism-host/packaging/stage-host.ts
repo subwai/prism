@@ -29,7 +29,7 @@ export function stageHost(folder: string): void {
  */
 function copyRuntimePackages(folder: string): void {
   // Through the shell, which finds pnpm's command on Windows.
-  const command = `pnpm --config.node-linker=hoisted --filter @prism/host deploy --prod ${JSON.stringify(folder)}`;
+  const command = `pnpm --config.node-linker=hoisted --filter @prism/host-service deploy --prod ${JSON.stringify(folder)}`;
   const { status } = spawnSync(command, { cwd: REPO_ROOT, shell: true, stdio: 'inherit' });
   if (status !== 0) {
     throw new Error(`${command} failed with ${status}.`);

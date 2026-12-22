@@ -15,7 +15,7 @@
     "test:ui": "vitest watch --ui"
   },
   "devDependencies": {
-    "@prism/host": "workspace:*",
+    "@prism/host-service": "workspace:*",
     "@prism/typescript-configs": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/ui": "catalog:",

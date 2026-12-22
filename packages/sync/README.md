@@ -128,7 +128,7 @@ Prism Host and the desktop app's main process and host worker.
   `node:stream`) and must never be imported by `apps/prism/renderer` or browser bundles. UI-facing
   host and pairing types belong in `@prism/shared`.
 - **Dependencies:** `@prism/sync` may depend only on `@prism/shared` and catalog packages. It never
-  imports Electron, `@prism/catalog`, `@prism/media`, `@prism/library`, or `@prism/host`.
+  imports Electron, `@prism/catalog`, `@prism/media`, `@prism/library`, or `@prism/host-service`.
 - **Stream large payloads:** binary transfers (snapshots, originals, thumbnails) must stay
   streamed with bounded memory and never buffer whole files in memory.
 - **No guessing on versions:** protocol mismatches must explicitly report whether the client or the

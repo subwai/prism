@@ -111,7 +111,7 @@ interface ParsedStartupInfo {
 function assertHostBuildExists(): void {
   if (!existsSync(HOST_ENTRY) || !existsSync(HOST_CATALOG_THREAD)) {
     throw new Error(
-      'Build Prism Host before running host end-to-end tests: pnpm turbo build -F @prism/host',
+      'Build Prism Host before running host end-to-end tests: pnpm turbo build -F @prism/host-service',
     );
   }
 }

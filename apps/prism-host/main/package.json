@@ -1,0 +1,40 @@
+{
+  "name": "@prism/host-main",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": [
+      "./src/*",
+      "./src/*.ts",
+      "./src/*/index.ts"
+    ]
+  },
+  "scripts": {
+    "build": "electron-vite build --ignoreConfigWarning",
+    "check": "tsc",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:ui": "vitest watch --ui"
+  },
+  "dependencies": {
+    "@prism/brand": "workspace:*",
+    "@prism/host-ipc": "workspace:*",
+    "@prism/host-service": "workspace:*",
+    "@prism/shared": "workspace:*",
+    "@prism/sync": "workspace:*",
+    "valibot": "catalog:"
+  },
+  "devDependencies": {
+    "@prism/typescript-configs": "workspace:*",
+    "@prism/vitest-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/ui": "catalog:",
+    "electron": "catalog:",
+    "electron-vite": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}
