@@ -1,4 +1,4 @@
-appId: com.subwai.prism.host.desktop
+appId: com.subwai.prism.host
 productName: Prism Host
 npmRebuild: false
 files:

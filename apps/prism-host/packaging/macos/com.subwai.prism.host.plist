@@ -10,6 +10,12 @@
   <key>Label</key>
   <string>com.subwai.prism.host</string>
   <!--
+    The desktop app's bundle ID, the same as the label, so System Settings › Login Items lists
+    this agent under Prism Host instead of as an unknown item.
+  -->
+  <key>AssociatedBundleIdentifiers</key>
+  <string>com.subwai.prism.host</string>
+  <!--
     Through the shell, which expands $HOME for the log, a path launchd can't take from a
     variable. `exec` hands the shell's place to Node, so launchd stops Node itself.
   -->
