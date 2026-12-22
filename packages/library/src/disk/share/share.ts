@@ -19,7 +19,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 export type ShareState = 'online' | 'offline' | 'gone';
 
 /** What a check of the library's folder found. */
-interface ShareReading {
+export interface ShareReading {
   state: ShareState;
   /**
    * Which folder is at the library's path, by its disk and inode numbers, such as `16777232:42`,

@@ -1,149 +1,181 @@
-import { createShareCheck, Share } from '#disk/share/share';
-import { type PathChanges, watchFolder } from '#disk/watcher';
-import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { Share, type ShareReading } from '#disk/share/share';
+import { type FolderTreeWatch, type PathChanges, watchFolder } from '#disk/watcher';
+import { PRISM_TRASH } from '@prism/media';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+
+// What the watcher reports, and when, with a fake of the system's watch that each test tells of
+// changes, and fake timers for the wait that gathers changes into one report. The system's own
+// watch of a real folder is checked in `watcher.integration.test.ts`.
+
+/** How long the watcher gathers changes before it reports them. */
+const BATCH_MS = 250;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+});
+
+/** A fake of the system's watch of a folder, which a test tells of changes, or makes fail. */
+class FakeWatch implements FolderTreeWatch {
+  isClosed = false;
+  #errorListener: ((error: Error) => void) | undefined;
+
+  constructor(readonly changed: (relativePath: string | null) => void) {}
+
+  close() {
+    this.isClosed = true;
+  }
+
+  onError(listener: (error: Error) => void) {
+    this.#errorListener = listener;
+  }
+
+  fail() {
+    this.#errorListener?.(new Error('The watched folder is gone.'));
+  }
+}
 
 /**
- * Watches `root` until `signal` aborts, with the share's checks running as the worker runs them,
- * and returns what it reports.
+ * Watches a library folder with fake watches, and returns what it reports, each watch it started,
+ * and how to set what the share's next check finds at the library's folder: a folder's device and
+ * inode, `null` for nothing there, or a check that gave up.
  */
-function watch(root: string, signal: AbortSignal) {
+function watched({ folderThere = true } = {}) {
   const reports: PathChanges[] = [];
-  const share = new Share(createShareCheck(root));
-  share.watch(signal, 50).catch(() => null);
-  watchFolder({ report: (changes) => reports.push(changes), root, share, signal });
-  return reports;
-}
-
-async function watched() {
-  const created = await mkdtemp(path.join(tmpdir(), 'photo-watch-'));
-  // Events name paths under the real location, which on macOS is past a symlink.
-  const root = await realpath(created);
+  const watches: FakeWatch[] = [];
+  const library = { folderThere };
+  let reading: ShareReading = { folderAtRoot: 'disk:1', state: 'online' };
+  const share = new Share(() => Promise.resolve(reading));
   const controller = new AbortController();
-  onTestFinished(async () => {
-    controller.abort();
-    await rm(root, { force: true, recursive: true });
-  });
-  await mkdir(path.join(root, 'Trips'));
-  const reports = watch(root, controller.signal);
-  // Watching starts asynchronously on some platforms.
-  await new Promise((resolve) => {
-    setTimeout(resolve, 200);
-  });
-  return { reports, root };
-}
-
-test('reports changes in nested folders by entry and parent, in batches', async () => {
-  const { reports, root } = await watched();
-  await writeFile(path.join(root, 'Trips', 'a.jpg'), '');
-  await writeFile(path.join(root, 'Trips', 'b.jpg'), '');
-  await vi.waitFor(
-    () => {
-      const changed = reports.flatMap((report) => report.changed);
-      expect(changed).toContainEqual({ id: 'Trips/a.jpg', parentId: 'Trips' });
-      expect(changed).toContainEqual({ id: 'Trips/b.jpg', parentId: 'Trips' });
-    },
-    { timeout: 5000 },
-  );
-  expect(reports.length).toBeLessThan(3);
-  expect(reports.every((report) => !report.everything)).toBe(true);
-});
-
-test('skips the metadata files the system writes', async () => {
-  const { reports, root } = await watched();
-  await writeFile(path.join(root, '.DS_Store'), '');
-  await writeFile(path.join(root, 'photo.jpg'), '');
-  await vi.waitFor(
-    () =>
-      expect(reports.flatMap((report) => report.changed.map((change) => change.id))).toContain(
-        'photo.jpg',
-      ),
-    { timeout: 5000 },
-  );
-  expect(reports.flatMap((report) => report.changed.map((change) => change.id))).not.toContain(
-    '.DS_Store',
-  );
-});
-
-test('watches again when another folder takes its place, as a remounted share does', async () => {
-  const { reports, root } = await watched();
-  const moved = `${root}-unmounted`;
-  onTestFinished(() => rm(moved, { force: true, recursive: true }));
-  await rename(root, moved);
-  await mkdir(root);
-  await vi.waitFor(() => expect(reports.some((report) => report.everything)).toBe(true), {
-    timeout: 8000,
-  });
-  await writeFile(path.join(root, 'photo.jpg'), '');
-  await vi.waitFor(
-    () =>
-      expect(reports.flatMap((report) => report.changed.map((change) => change.id))).toContain(
-        'photo.jpg',
-      ),
-    { timeout: 5000 },
-  );
-}, 15_000);
-
-test('watches a folder not there when it starts once it comes, as a share back online', async () => {
-  const created = await mkdtemp(path.join(tmpdir(), 'photo-watch-'));
-  const parent = await realpath(created);
-  const root = path.join(parent, 'offline');
-  const controller = new AbortController();
-  onTestFinished(async () => {
-    controller.abort();
-    await rm(parent, { force: true, recursive: true });
-  });
-  const reports = watch(root, controller.signal);
-  await mkdir(root);
-  await vi.waitFor(() => expect(reports.some((report) => report.everything)).toBe(true), {
-    timeout: 8000,
-  });
-  await writeFile(path.join(root, 'photo.jpg'), '');
-  await vi.waitFor(
-    () =>
-      expect(reports.flatMap((report) => report.changed.map((change) => change.id))).toContain(
-        'photo.jpg',
-      ),
-    { timeout: 5000 },
-  );
-}, 15_000);
-
-test('a share check that gives up waiting leaves the folder watched as it was', async () => {
-  const created = await mkdtemp(path.join(tmpdir(), 'photo-watch-'));
-  const root = await realpath(created);
-  const controller = new AbortController();
-  onTestFinished(async () => {
-    controller.abort();
-    await rm(root, { force: true, recursive: true });
-  });
-  const answers = [
-    { folderAtRoot: 'disk:1', state: 'online' as const },
-    { state: 'offline' as const },
-  ];
-  const share = new Share(() => Promise.resolve(answers.shift() ?? { state: 'offline' }));
-  const reports: PathChanges[] = [];
+  onTestFinished(() => controller.abort());
   watchFolder({
     report: (changes) => reports.push(changes),
-    root,
+    root: '/Photos',
     share,
     signal: controller.signal,
+    startWatch: (_root, _signal, changed) => {
+      if (!library.folderThere) {
+        throw new Error('No folder to watch.');
+      }
+      const watch = new FakeWatch(changed);
+      watches.push(watch);
+      return watch;
+    },
   });
-  await share.check();
-  await share.check();
-  // Watching starts asynchronously on some platforms.
-  await new Promise((resolve) => {
-    setTimeout(resolve, 200);
-  });
+  const checkFinds = (next: ShareReading) => {
+    reading = next;
+    return share.check();
+  };
+  return { checkFinds, controller, library, reports, watches };
+}
 
-  await writeFile(path.join(root, 'photo.jpg'), '');
-  await vi.waitFor(
-    () =>
-      expect(reports.flatMap((report) => report.changed.map((change) => change.id))).toContain(
-        'photo.jpg',
-      ),
-    { timeout: 5000 },
-  );
-  expect(reports.some((report) => report.everything)).toBe(false);
+/** The IDs of the entries `reports` say changed. */
+function changedIds(reports: PathChanges[]) {
+  return reports.flatMap((report) => report.changed.map((change) => change.id));
+}
+
+test('changes are reported by entry and parent, together once the batch’s time is up', () => {
+  const { reports, watches } = watched();
+  watches[0]?.changed('Trips/a.jpg');
+  watches[0]?.changed('Trips/b.jpg');
+  watches[0]?.changed('Trips/a.jpg');
+  vi.advanceTimersByTime(BATCH_MS - 1);
+  expect(reports).toEqual([]);
+
+  vi.advanceTimersByTime(1);
+  expect(reports).toEqual([
+    {
+      changed: [
+        { id: 'Trips/a.jpg', parentId: 'Trips' },
+        { id: 'Trips/b.jpg', parentId: 'Trips' },
+      ],
+      everything: false,
+    },
+  ]);
+});
+
+test('the files the system writes, and anything in Prism’s own folders, are skipped', () => {
+  const { reports, watches } = watched();
+  watches[0]?.changed('.DS_Store');
+  watches[0]?.changed('Trips/Thumbs.db');
+  watches[0]?.changed(`Trips/${PRISM_TRASH}/a.jpg`);
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports).toEqual([]);
+
+  watches[0]?.changed('photo.jpg');
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(changedIds(reports)).toEqual(['photo.jpg']);
+});
+
+test('a change the system can’t name, or more than ten thousand, reports everything', () => {
+  const { reports, watches } = watched();
+  watches[0]?.changed(null);
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports).toEqual([{ changed: [], everything: true }]);
+
+  for (let index = 0; index <= 10_000; index += 1) {
+    watches[0]?.changed(`${index}.jpg`);
+  }
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports.at(-1)).toEqual({ changed: [], everything: true });
+});
+
+test('a watch that fails reports everything, and the next check finding the folder watches it again', async () => {
+  const { checkFinds, reports, watches } = watched();
+  watches[0]?.fail();
+  expect(watches[0]?.isClosed).toBe(true);
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports).toEqual([{ changed: [], everything: true }]);
+
+  await checkFinds({ folderAtRoot: 'disk:1', state: 'online' });
+  expect(watches).toHaveLength(2);
+  watches[1]?.changed('photo.jpg');
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports.at(-1)).toEqual({ changed: [], everything: true });
+});
+
+test('another folder found in the library’s place is watched instead, as a remounted share is', async () => {
+  const { checkFinds, reports, watches } = watched();
+  await checkFinds({ folderAtRoot: 'disk:1', state: 'online' });
+  expect(watches).toHaveLength(1);
+
+  await checkFinds({ folderAtRoot: 'disk:2', state: 'online' });
+  expect(watches[0]?.isClosed).toBe(true);
+  expect(watches).toHaveLength(2);
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports).toEqual([{ changed: [], everything: true }]);
+});
+
+test('a folder not there at first is watched once a check finds it, as a share back online', async () => {
+  const { checkFinds, library, reports, watches } = watched({ folderThere: false });
+  await checkFinds({ folderAtRoot: null, state: 'gone' });
+  expect(watches).toHaveLength(0);
+
+  library.folderThere = true;
+  await checkFinds({ folderAtRoot: 'disk:1', state: 'online' });
+  expect(watches).toHaveLength(1);
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports).toEqual([{ changed: [], everything: true }]);
+});
+
+test('a check that gives up waiting leaves the folder watched as it was', async () => {
+  const { checkFinds, reports, watches } = watched();
+  await checkFinds({ folderAtRoot: 'disk:1', state: 'online' });
+  await checkFinds({ state: 'offline' });
+  expect(watches).toHaveLength(1);
+  expect(watches[0]?.isClosed).toBe(false);
+
+  watches[0]?.changed('photo.jpg');
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports).toEqual([{ changed: [{ id: 'photo.jpg', parentId: '.' }], everything: false }]);
+});
+
+test('changes not yet reported when the watch stops are dropped', () => {
+  const { controller, reports, watches } = watched();
+  watches[0]?.changed('photo.jpg');
+  controller.abort();
+  vi.advanceTimersByTime(BATCH_MS);
+  expect(reports).toEqual([]);
 });

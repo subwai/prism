@@ -20,15 +20,28 @@ interface Suites {
   isolated?: string[];
 }
 
+/** Integration tests: the few that check a real program or the system, such as ffmpeg. */
+const INTEGRATION_TESTS = 'src/**/__tests__/*.integration.test.ts';
+
 /**
- * A package's test suites, in its `__tests__` directories: unit tests, `*.test.ts`, in Node,
- * and with `component`, component tests, `*.test.tsx`, which render in Chromium for the layout,
- * observers and scrolling that a simulated DOM lacks. Unit tests share each worker's module
- * graph (`isolate: false`) so workspace packages aren't re-evaluated for every file; files that
- * use `vi.mock` go in `isolated` so they keep a fresh module graph of their own. Chromium runs
- * headless, so a run never takes over the screen; a package with component tests has its `test`
- * task depend on `@prism/vitest-config#browsers`, which installs it. The component suite also
- * has the commands in `./browser.ts`, such as `mouse`.
+ * Every unit test should finish in this many milliseconds. Vitest prints the time of any test
+ * that takes longer, in yellow, so a slow one shows in every run. Vitest takes the threshold for
+ * a whole run, not a project, so packages with component tests, which take longer by nature,
+ * keep its default of 300 ms.
+ */
+const SLOW_UNIT_TEST_MS = 100;
+
+/**
+ * A package's test suites, in its `__tests__` directories: unit tests, `*.test.ts`, in Node;
+ * integration tests, `*.integration.test.ts`, in Node too, for the few that need a real program
+ * or the system's own behaviour; and with `component`, component tests, `*.test.tsx`, which
+ * render in Chromium for the layout, observers and scrolling that a simulated DOM lacks. Unit
+ * tests share each worker's module graph (`isolate: false`) so workspace packages aren't
+ * re-evaluated for every file; files that use `vi.mock` go in `isolated` so they keep a fresh
+ * module graph of their own. Chromium runs headless, so a run never takes over the screen; a
+ * package with component tests has its `test` task depend on `@prism/vitest-config#browsers`,
+ * which installs it. The component suite also has the commands in `./browser.ts`, such as
+ * `mouse`.
  */
 export function defineTestConfig({ component, isolated = [], unit }: Suites = {}) {
   const unitPlugins = [uncachedGlobs(), ...(unit?.plugins ?? [])];
@@ -36,12 +49,20 @@ export function defineTestConfig({ component, isolated = [], unit }: Suites = {}
     {
       plugins: unitPlugins,
       test: {
-        exclude: [...configDefaults.exclude, ...isolated],
+        exclude: [...configDefaults.exclude, INTEGRATION_TESTS, ...isolated],
         include: ['src/**/__tests__/*.test.ts'],
         // Reusing each worker's evaluated module graph avoids re-importing heavy workspace
         // barrels once per file (30-50% of unit test time on CI).
         isolate: false,
         name: 'unit',
+      },
+    },
+    {
+      plugins: unitPlugins,
+      test: {
+        include: [INTEGRATION_TESTS],
+        isolate: false,
+        name: 'integration',
       },
     },
   ];
@@ -86,6 +107,7 @@ export function defineTestConfig({ component, isolated = [], unit }: Suites = {}
       onUnhandledError: (error) =>
         !(error.name === 'AbortError' && error.message.startsWith('Transition was skipped')),
       projects,
+      slowTestThreshold: component ? undefined : SLOW_UNIT_TEST_MS,
     },
   });
 }

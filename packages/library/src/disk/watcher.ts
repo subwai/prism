@@ -3,7 +3,7 @@ import type { Share } from '#disk/share/share';
 import { isIgnored } from '@prism/media';
 import { debug, DelayedCall, ID_SEPARATOR, parentIdOf } from '@prism/shared';
 import { entryIdOfRelativePath } from '@prism/shared/entry-files';
-import { type FSWatcher, watch } from 'node:fs';
+import { watch } from 'node:fs';
 import path from 'node:path';
 
 // Changes are reported at most this often, so copying many files updates the view a few times
@@ -20,6 +20,39 @@ export interface PathChanges {
   everything: boolean;
 }
 
+/** A running watch of a folder and everything inside it. */
+export interface FolderTreeWatch {
+  close: () => void;
+  /** Calls `listener` when the watch fails, as it does when the folder disappears. */
+  onError: (listener: (error: Error) => void) => void;
+}
+
+/**
+ * Starts watching `root` and everything inside it, calling `changed` with the path of each
+ * change, relative to `root`, or `null` when the system can't say what changed.
+ */
+type StartFolderTreeWatch = (
+  root: string,
+  signal: AbortSignal,
+  changed: (relativePath: string | null) => void,
+) => FolderTreeWatch;
+
+/**
+ * The system's own watch, through Node. Recursive watching uses FSEvents, macOS's reports of
+ * changes to files, on macOS and native recursion on Windows; on Linux, Node watches each folder
+ * itself.
+ */
+const watchWithSystem: StartFolderTreeWatch = (root, signal, changed) => {
+  const watcher = watch(root, { recursive: true, signal }, (event, filename) => {
+    log('%s %s', event, filename);
+    changed(filename);
+  });
+  return {
+    close: () => watcher.close(),
+    onError: (listener) => watcher.on('error', listener),
+  };
+};
+
 /** What `watchFolder` watches, and whom it tells. */
 export interface FolderToWatch {
   root: string;
@@ -27,10 +60,18 @@ export interface FolderToWatch {
   share: Share;
   signal: AbortSignal;
   report: (changes: PathChanges) => void;
+  /** How to watch the folder; the system's own watch unless a test gives a fake one. */
+  startWatch?: StartFolderTreeWatch;
 }
 
 /** Reports changes anywhere under `root`, in batches, until `signal` aborts. */
-export function watchFolder({ root, share, signal, report }: FolderToWatch): void {
+export function watchFolder({
+  root,
+  share,
+  signal,
+  report,
+  startWatch = watchWithSystem,
+}: FolderToWatch): void {
   let changed = new Map<string, PathChange>();
   let everything = false;
   function flush() {
@@ -48,17 +89,14 @@ export function watchFolder({ root, share, signal, report }: FolderToWatch): voi
   }
   signal.addEventListener('abort', () => flushSoon.cancel(), { once: true });
 
-  let watcher: FSWatcher | undefined;
+  let watcher: FolderTreeWatch | undefined;
   function start() {
-    // Recursive watching uses FSEvents, macOS's reports of changes to files, on macOS and native
-    // recursion on Windows; on Linux, Node watches each folder itself.
     log('watching %s', root);
-    const current = watch(root, { recursive: true, signal }, (event, filename) => {
-      log('%s %s', event, filename);
-      if (filename === null) {
+    const current = startWatch(root, signal, (relativePath) => {
+      if (relativePath === null) {
         everything = true;
       } else {
-        const id = entryIdOfRelativePath(path.normalize(filename));
+        const id = entryIdOfRelativePath(path.normalize(relativePath));
         // Anything inside an ignored folder too, such as Prism's Trash.
         if (id.split(ID_SEPARATOR).some((name) => isIgnored(name))) {
           return;
@@ -70,7 +108,7 @@ export function watchFolder({ root, share, signal, report }: FolderToWatch): voi
     });
     // The folder itself may disappear; reading it again then shows why, and the checks below
     // watch it again once it is back.
-    current.on('error', (error) => {
+    current.onError((error) => {
       log('failed: %s', String(error));
       current.close();
       if (watcher === current && !signal.aborted) {

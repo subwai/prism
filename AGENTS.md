@@ -137,6 +137,14 @@ without a browser, is the fastest and the most precise about what broke, so when
 tested apart from React and the DOM, test it there, and pull it out of a component into a plain
 function if that's what it takes.
 
+Every unit test runs in under 100 ms; Vitest prints the time of any that takes longer. One that
+takes longer is waiting on something it shouldn't: a real delay, the system or another program.
+Drive the app's own delays with fake timers, and give the code a fake of the system or program it
+calls. The few checks that need the real thing, such as the system's file watching or ffmpeg
+playing a clip, go in an integration test, a `*.integration.test.ts` file beside the unit tests,
+which Vitest runs as a project of its own and CI runs with the rest. Keep them few: one or two per
+program, for what only it can show.
+
 Otherwise, write a component test, not an end-to-end test, for anything a renderer component
 shows on its own: render it with `renderInLibrary` and a fake API, as the tests in
 `apps/prism/renderer/src/components/__tests__` do. End-to-end tests are slow and launch the whole

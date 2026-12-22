@@ -1,10 +1,13 @@
 # @prism/vitest-config
 
 The Vitest setup every package's tests share. A package's `vitest.config.ts` calls
-`defineTestConfig()`, and the tests in its `__tests__` folders run as one or two suites:
+`defineTestConfig()`, and the tests in its `__tests__` folders run as these suites:
 
 - **unit tests**, `*.test.ts`, in Node, sharing each worker's module graph (`isolate: false`);
-  pass `isolated` for files that use `vi.mock` so they run in their own isolated project;
+  pass `isolated` for files that use `vi.mock` so they run in their own isolated project. Vitest
+  prints the time of any that takes over 100 ms, in packages without component tests;
+- **integration tests**, `*.integration.test.ts`, in Node as a project of their own, for the few
+  checks that need a real program or the system;
 - **component tests**, `*.test.tsx`, in headless Chromium through Vitest Browser Mode, when the
   config passes `component`. They get the commands in `@prism/vitest-config/browser` to drive
   the page as a person would.
