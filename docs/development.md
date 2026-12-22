@@ -35,7 +35,7 @@ its agent starts, and the Dev script runs `pnpm turbo dev`.
 
 The shared dev runner in `scripts/` uses electron-vite's main and preload build presets and
 connects their watchers to the renderer's Vite dev server. `pnpm turbo dev` runs Prism this way,
-and `pnpm turbo dev:host-tray` runs the Prism Host tray app and watches `@prism/host` alongside it
+and `pnpm turbo dev:host-tray` runs the Prism Host tray app and watches `@prism/host-service` alongside it
 so server edits rebuild and restart the managed host too:
 
 | What changed             | What happens                                                   |
@@ -243,10 +243,13 @@ an older build never undoes a newer one's work.
 ```text
 apps/
   prism/             # Prism desktop app, one workspace per Electron process: main, preload, renderer
-  prism-host/
-    server/          # Standalone plain-Node Prism Host server (@prism/host)
+  prism-host/        # Prism Host: the background service and the desktop app that manages it
+    service/         # Plain-Node host service that runs as an OS service or in Docker (@prism/host-service)
+    main/            # The desktop app's Electron processes: main, preload, renderer,
+    preload/         #   and ipc, the types and channel names they share
+    renderer/
+    ipc/
     packaging/       # macOS .pkg, Windows NSIS, and Docker packaging (@prism/host-packaging)
-    tray/            # Companion Electron tray app: main, preload, renderer, and shared IPC
 packages/            # Shared workspaces, such as the design system, the IPC types and the app icons
 e2e/                 # End-to-end tests against the built app
 scripts/             # Build tooling, such as the dev runners

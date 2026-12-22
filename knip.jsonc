@@ -21,10 +21,10 @@
       "ignoreDependencies": ["@prism/main", "@prism/preload", "@prism/renderer"],
     },
     "apps/prism-host/packaging": {
-      // Turborepo prunes and builds `@prism/host` for staging, installers, and Docker.
-      "ignoreDependencies": ["@prism/host"],
+      // Turborepo prunes and builds `@prism/host-service` for staging, installers, and Docker.
+      "ignoreDependencies": ["@prism/host-service"],
     },
-    "apps/prism-host/server": {
+    "apps/prism-host/service": {
       // The host's build leaves these out, and its packaging ships them from `dependencies`.
       "ignoreDependencies": [
         "@prism/trash",

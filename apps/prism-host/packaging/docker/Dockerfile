@@ -10,7 +10,7 @@ FROM rust:1.99.1-slim-trixie AS rust
 
 FROM node:24.24.0-trixie-slim AS base
 
-# Prunes the monorepo to `@prism/host` and its workspace dependencies so unrelated changes
+# Prunes the monorepo to `@prism/host-service` and its workspace dependencies so unrelated changes
 # (including the Electron tray app) do not invalidate the dependency install layer.
 FROM base AS prune
 RUN apt-get update \
@@ -37,7 +37,7 @@ RUN set -eu; \
   chmod 755 /usr/local/bin/turbo; \
   rm -f SHA256SUMS turbo-checksum "$archive"
 COPY . .
-RUN turbo --skip-infer --no-update-notifier prune @prism/host --docker
+RUN turbo --skip-infer --no-update-notifier prune @prism/host-service --docker
 
 # Builds the host and stages it with the packages it loads at run time.
 FROM base AS build
@@ -68,7 +68,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git \
   --mount=type=cache,id=cargo-target-fs-native,target=/repo/packages/fs-native/target \
   --mount=type=cache,id=cargo-target-trash,target=/repo/packages/trash/target \
-  pnpm turbo build -F @prism/host && node apps/prism-host/packaging/stage-host.ts /stage
+  pnpm turbo build -F @prism/host-service && node apps/prism-host/packaging/stage-host.ts /stage
 
 # What runs: Node.js, the staged host, and the programs it calls. Sharp brings its own libvips.
 FROM node:24.24.0-trixie-slim

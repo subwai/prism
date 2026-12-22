@@ -290,9 +290,46 @@ snapshots:
 			},
 		},
 
+		"apps/prism-host/ipc": {
+			"name": "@prism/host-ipc",
+			"dependencies": {
+				"@prism/host-service": "workspace:*",
+				"@prism/sync": "workspace:*",
+			},
+			"devDependencies": {
+				"@prism/typescript-configs": "workspace:*",
+				"@types/node": "catalog:",
+				"oxlint": "catalog:",
+				"typescript": "catalog:",
+			},
+		},
+
+		"apps/prism-host/main": {
+			"dependencies": {
+				"@prism/brand": "workspace:*",
+				"@prism/host-ipc": "workspace:*",
+				"@prism/host-service": "workspace:*",
+				"@prism/shared": "workspace:*",
+				"@prism/sync": "workspace:*",
+				"valibot": "catalog:",
+			},
+			"devDependencies": {
+				"@prism/typescript-configs": "workspace:*",
+				"@prism/vitest-config": "workspace:*",
+				"@types/node": "catalog:",
+				"@vitest/ui": "catalog:",
+				"electron": "catalog:",
+				"electron-vite": "catalog:",
+				"oxlint": "catalog:",
+				"typescript": "catalog:",
+				"vite": "catalog:",
+				"vitest": "catalog:",
+			},
+		},
+
 		"apps/prism-host/packaging": {
 			"devDependencies": {
-				"@prism/host": "workspace:*",
+				"@prism/host-service": "workspace:*",
 				"@prism/typescript-configs": "workspace:*",
 				"@types/node": "catalog:",
 				"@vitest/ui": "catalog:",
@@ -302,8 +339,51 @@ snapshots:
 			},
 		},
 
-		"apps/prism-host/server": {
-			"name": "@prism/host",
+		"apps/prism-host/preload": {
+			"dependencies": {
+				"@prism/host-ipc": "workspace:*",
+			},
+			"devDependencies": {
+				"@prism/typescript-configs": "workspace:*",
+				"@types/node": "catalog:",
+				"electron": "catalog:",
+				"electron-vite": "catalog:",
+				"oxlint": "catalog:",
+				"typescript": "catalog:",
+			},
+		},
+
+		"apps/prism-host/renderer": {
+			"dependencies": {
+				"@prism/design-system": "workspace:*",
+				"@prism/host-ipc": "workspace:*",
+				"@prism/shared": "workspace:*",
+				"@prism/sync": "workspace:*",
+				"lucide-react": "catalog:",
+				"react": "catalog:",
+				"react-dom": "catalog:",
+			},
+			"devDependencies": {
+				"@prism/typescript-configs": "workspace:*",
+				"@prism/vitest-config": "workspace:*",
+				"@tailwindcss/vite": "catalog:",
+				"@types/node": "catalog:",
+				"@types/react": "catalog:",
+				"@types/react-dom": "catalog:",
+				"@vitejs/plugin-react": "catalog:",
+				"@vitest/ui": "catalog:",
+				"oxc-transform-react": "catalog:",
+				"oxlint": "catalog:",
+				"tailwindcss": "catalog:",
+				"typescript": "catalog:",
+				"vite": "catalog:",
+				"vitest": "catalog:",
+				"vitest-browser-react": "catalog:",
+			},
+		},
+
+		"apps/prism-host/service": {
+			"name": "@prism/host-service",
 			"dependencies": {
 				"@prism/fs-native": "workspace:*",
 				"@prism/trash": "workspace:*",
@@ -330,86 +410,6 @@ snapshots:
 				"valibot": "catalog:",
 				"vite": "catalog:",
 				"vitest": "catalog:",
-			},
-		},
-
-		"apps/prism-host/tray/main": {
-			"dependencies": {
-				"@prism/brand": "workspace:*",
-				"@prism/host": "workspace:*",
-				"@prism/host-tray-shared": "workspace:*",
-				"@prism/shared": "workspace:*",
-				"@prism/sync": "workspace:*",
-				"valibot": "catalog:",
-			},
-			"devDependencies": {
-				"@prism/typescript-configs": "workspace:*",
-				"@prism/vitest-config": "workspace:*",
-				"@types/node": "catalog:",
-				"@vitest/ui": "catalog:",
-				"electron": "catalog:",
-				"electron-vite": "catalog:",
-				"oxlint": "catalog:",
-				"typescript": "catalog:",
-				"vite": "catalog:",
-				"vitest": "catalog:",
-			},
-		},
-
-		"apps/prism-host/tray/preload": {
-			"dependencies": {
-				"@prism/host-tray-shared": "workspace:*",
-			},
-			"devDependencies": {
-				"@prism/typescript-configs": "workspace:*",
-				"@types/node": "catalog:",
-				"electron": "catalog:",
-				"electron-vite": "catalog:",
-				"oxlint": "catalog:",
-				"typescript": "catalog:",
-			},
-		},
-
-		"apps/prism-host/tray/renderer": {
-			"dependencies": {
-				"@prism/design-system": "workspace:*",
-				"@prism/host-tray-shared": "workspace:*",
-				"@prism/shared": "workspace:*",
-				"@prism/sync": "workspace:*",
-				"lucide-react": "catalog:",
-				"react": "catalog:",
-				"react-dom": "catalog:",
-			},
-			"devDependencies": {
-				"@prism/typescript-configs": "workspace:*",
-				"@prism/vitest-config": "workspace:*",
-				"@tailwindcss/vite": "catalog:",
-				"@types/node": "catalog:",
-				"@types/react": "catalog:",
-				"@types/react-dom": "catalog:",
-				"@vitejs/plugin-react": "catalog:",
-				"@vitest/ui": "catalog:",
-				"oxc-transform-react": "catalog:",
-				"oxlint": "catalog:",
-				"tailwindcss": "catalog:",
-				"typescript": "catalog:",
-				"vite": "catalog:",
-				"vitest": "catalog:",
-				"vitest-browser-react": "catalog:",
-			},
-		},
-
-		"apps/prism-host/tray/shared": {
-			"name": "@prism/host-tray-shared",
-			"dependencies": {
-				"@prism/host": "workspace:*",
-				"@prism/sync": "workspace:*",
-			},
-			"devDependencies": {
-				"@prism/typescript-configs": "workspace:*",
-				"@types/node": "catalog:",
-				"oxlint": "catalog:",
-				"typescript": "catalog:",
 			},
 		},
 

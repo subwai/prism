@@ -153,7 +153,7 @@ async function main(): Promise<void> {
     'component-tests': hasAny([
       '@prism/renderer#test',
       '@prism/design-system#test',
-      '@prism/host-tray-renderer#test',
+      '@prism/host-renderer#test',
     ]),
     e2e: affected.has('@prism/e2e#test:ci'),
     'host-docker': affected.has('@prism/host-packaging#docker:build'),

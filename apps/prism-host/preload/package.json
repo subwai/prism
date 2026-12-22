@@ -1,0 +1,22 @@
+{
+  "name": "@prism/host-preload",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "electron-vite build --ignoreConfigWarning",
+    "check": "tsc",
+    "lint": "oxlint"
+  },
+  "dependencies": {
+    "@prism/host-ipc": "workspace:*"
+  },
+  "devDependencies": {
+    "@prism/typescript-configs": "workspace:*",
+    "@types/node": "catalog:",
+    "electron": "catalog:",
+    "electron-vite": "catalog:",
+    "oxlint": "catalog:",
+    "typescript": "catalog:"
+  }
+}

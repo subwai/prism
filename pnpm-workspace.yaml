@@ -2,9 +2,7 @@ packages:
   # Include the app manifest in Changesets versioning.
   - .
   - apps/prism/*
-  - apps/prism-host/packaging
-  - apps/prism-host/server
-  - apps/prism-host/tray/*
+  - apps/prism-host/*
   - packages/**
   - e2e
   - .github

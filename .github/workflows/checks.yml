@@ -68,7 +68,7 @@ jobs:
       # Browser component tests run beside this job in `component-tests` so Chromium never
       # competes with Node unit tests for CPU.
       - name: Run unit tests
-        run: pnpm turbo test $AFFECTED --filter='!@prism/e2e' --filter='!@prism/renderer' --filter='!@prism/design-system' --filter='!@prism/host-tray-renderer'
+        run: pnpm turbo test $AFFECTED --filter='!@prism/e2e' --filter='!@prism/renderer' --filter='!@prism/design-system' --filter='!@prism/host-renderer'
 
   component-tests:
     needs: plan
@@ -91,7 +91,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
           restore-keys: playwright-${{ runner.os }}-${{ runner.arch }}-
       - name: Run component tests
-        run: pnpm turbo test -F @prism/renderer -F @prism/design-system -F @prism/host-tray-renderer $AFFECTED
+        run: pnpm turbo test -F @prism/renderer -F @prism/design-system -F @prism/host-renderer $AFFECTED
 
   # Required status check on `main`, combining `plan`, `unit-checks` and `component-tests`.
   checks:

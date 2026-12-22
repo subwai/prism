@@ -126,7 +126,7 @@ export function stageTray(options: { outputDir: string; platform: TrayStagePlatf
   const mainEntry = path.join(BUILT_TRAY, 'main', 'index.js');
   if (!existsSync(mainEntry)) {
     throw new Error(
-      `Missing built tray bundle at ${mainEntry}. Run \`pnpm turbo build -F @prism/host-tray-main -F @prism/host-tray-preload -F @prism/host-tray-renderer\` first.`,
+      `Missing built tray bundle at ${mainEntry}. Run \`pnpm turbo build -F @prism/host-main -F @prism/host-preload -F @prism/host-renderer\` first.`,
     );
   }
 

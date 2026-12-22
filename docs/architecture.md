@@ -1841,7 +1841,7 @@ would be left with less than 1 GiB free beyond the copy; a change in place needs
 A photo or video added on a Mac through Prism Host travels to the primary host as an upload, and
 the primary files it into the library when it applies the add's note. Only a primary takes
 uploads, and only from an owner's or a member's device; a read-only host writes nothing into its
-library, so it refuses them. The pieces live in `apps/prism-host/server/src/notes/uploads/`, each a short list of
+library, so it refuses them. The pieces live in `apps/prism-host/service/src/notes/uploads/`, each a short list of
 steps written out at the top of its module.
 
 **Staging.** An upload is named by its content hash (`sha256:<hex>`, the algorithm named in every
@@ -1913,7 +1913,7 @@ other, and at 10 a second, about half of one spinning disk.
 A Mac editing through Prism Host doesn't write into the photo. It sends a signed note (see
 `@prism/sync`'s README), and the primary host applies it. Only a primary takes notes, and only
 from an owner's or a member's device: a viewer's are refused, and a read-only host takes none. The
-pieces live in `apps/prism-host/server/src/notes/`: receiving, applying, and the uploads above.
+pieces live in `apps/prism-host/service/src/notes/`: receiving, applying, and the uploads above.
 
 **Receiving.** A device sends its notes in order, up to 256 a request. Each is checked to be
 signed, unchanged, by the sending device's own paired key, in a note format this host reads, and is
@@ -1980,7 +1980,7 @@ and moves cost more, while the pace keeps a run to about one disk's worth.
 A primary logs every change it makes to its library's files, so a mirror can replay them in order
 and stay an exact copy. The log lives in `host.db` on the host's SSD, in `@prism/sync`'s format:
 each entry is kept as its exact JSON text, with the hash of the entry before it. The pieces live
-in `apps/prism-host/server/src/operations/`.
+in `apps/prism-host/service/src/operations/`.
 
 **The first primary record.** A host only logs once it holds a signed primary record naming it.
 Making a host primary sends record number 1, signed by the owner's device that asks, naming the

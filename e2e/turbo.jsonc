@@ -4,18 +4,18 @@
   "tasks": {
     // Runs against the built app and standalone host, so their builds finish first.
     "test": {
-      "dependsOn": ["^build", "@prism/host#build"],
+      "dependsOn": ["^build", "@prism/host-service#build"],
       "passThroughEnv": ["DISPLAY", "XAUTHORITY"],
     },
     // Dedicated CI script so Linux runs headed with two workers without passthrough args that
     // bust Turbo's cache hashes for upstream app and native builds.
     "test:ci": {
-      "dependsOn": ["^build", "@prism/host#build"],
+      "dependsOn": ["^build", "@prism/host-service#build"],
       "inputs": ["$TURBO_DEFAULT$", "!README.md", "!**/*.md"],
       "passThroughEnv": ["DISPLAY", "XAUTHORITY"],
     },
     "test:ui": {
-      "dependsOn": ["^build", "@prism/host#build"],
+      "dependsOn": ["^build", "@prism/host-service#build"],
       "passThroughEnv": ["DISPLAY", "XAUTHORITY"],
     },
   },
