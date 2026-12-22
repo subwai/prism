@@ -214,6 +214,7 @@ snapshots:
 				"exifr": "7.1.3",
 				"exiftool-vendored": "39.5.0",
 				"fflate": "0.8.4",
+				"ffmpeg-static": "5.3.0",
 				"jsonc-parser": "3.3.1",
 				"knip": "6.56.2",
 				"lefthook": "2.3.3",
@@ -268,6 +269,7 @@ snapshots:
 				"electron": "catalog:",
 				"electron-builder": "catalog:",
 				"electron-vite": "catalog:",
+				"ffmpeg-static": "catalog:",
 				"knip": "catalog:",
 				"lefthook": "catalog:",
 				"node": {
@@ -510,6 +512,7 @@ snapshots:
 				"@types/node": "catalog:",
 				"@vitest/ui": "catalog:",
 				"electron": "catalog:",
+				"ffmpeg-static": "catalog:",
 				"oxlint": "catalog:",
 				"playwright-core": "catalog:",
 				"rrweb-snapshot": "catalog:",
@@ -607,6 +610,7 @@ snapshots:
 			"devDependencies": {
 				"@types/node": "catalog:",
 				"@vitest/ui": "catalog:",
+				"ffmpeg-static": "catalog:",
 				"oxlint": "catalog:",
 				"typescript": "catalog:",
 				"vitest": "catalog:",
@@ -693,6 +697,7 @@ snapshots:
 						},
 					},
 				},
+				"ffmpeg-static": "catalog:",
 				"oxlint": "catalog:",
 				"typescript": "catalog:",
 				"vite": "catalog:",
@@ -1251,6 +1256,17 @@ snapshots:
 				"fast-string-width": "3.0.2",
 				"fast-wrap-ansi": "0.2.2",
 				"sisteransi": "1.0.5",
+			},
+		},
+
+		"@derhuerst/http-basic@8.2.4": {
+			"integrity": "sha512-F9rL9k9Xjf5blCz8HsJRO4diy111cayL2vkY2XE4r4t3n0yPXVYy3KD3nJ1qbrSn9743UWSXH4IwuCa/HWlGFw==",
+			"engines": {"node": ">=6.0.0"},
+			"dependencies": {
+				"caseless": "0.12.0",
+				"concat-stream": "2.0.0",
+				"http-response-object": "3.0.2",
+				"parse-cache-control": "1.0.1",
 			},
 		},
 
@@ -4425,6 +4441,10 @@ snapshots:
 			"integrity": "sha512-GsCCIZDE/p3i96vtEqx+7dBUGXrc7zeSK3wwPHIaRThS+9OhWIXRqzs4d6k1SVU8g91DrNRWxWUGhp5KXQb2VA==",
 		},
 
+		"@types/node@10.17.60": {
+			"integrity": "sha512-F0KIgDJfy2nA3zMLmWGKxcH2ZVEtCZXHHdOQs2gSaQ27+lNeEfGxzkIw90aXswATX7AZ33tahPbzy6KAfUreVw==",
+		},
+
 		"@types/node@24.19.5": {
 			"integrity": "sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==",
 			"dependencies": {
@@ -4598,6 +4618,20 @@ snapshots:
 		"abbrev@4.0.0": {
 			"integrity": "sha512-a1wflyaL0tHtJSmLSOVybYhy22vRih4eduhhrkcjgrWGnRfrZtovJ2FRjxuTtkkj47O/baf0R86QU5OuYpz8fA==",
 			"engines": {"node": "^20.17.0 || >=22.9.0"},
+		},
+
+		"agent-base@6.0.2": {
+			"integrity": "sha512-RZNwNclF7+MS/8bDg70amg32dyeZGZxiDuQmZxKLAlQjr3jGyLx+4Kkk58UO7D2QdgFIQCovuSuZESne6RG6XQ==",
+			"engines": {"node": ">= 6.0.0"},
+			"peerDependencies": {
+				"supports-color": {
+					"version": "7.2.0",
+					"below": true,
+				},
+			},
+			"dependencies": {
+				"debug": "4.4.3",
+			},
 		},
 
 		"agent-base@7.1.4": {
@@ -4917,6 +4951,10 @@ snapshots:
 			"integrity": "sha512-LFUqIIAwpzsIuevnKnsR9qnStBcgzPShTX61lBwN9uFkkf8o8zLiebEjbW8AYtZiF+1YKDWfdt/pWDtMuG8Xwg==",
 		},
 
+		"caseless@0.12.0": {
+			"integrity": "sha512-4tYFyifaFfGacoiObjJegolkwSU4xQNGbVgUiNYVUxbQ2x2lUsFvY4hVgVzGiIe6WLOPqycWXA40l+PWsxthUw==",
+		},
+
 		"chai@6.3.0": {
 			"integrity": "sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==",
 			"engines": {"node": ">=18"},
@@ -5036,6 +5074,16 @@ snapshots:
 
 		"concat-map@0.0.1": {
 			"integrity": "sha512-/Srv4dswyQNBfohGpz9o6Yb3Gz3SrUDqBH5rTuhGR7ahtlbYKnVxw2bCFMRljaA7EXHaXZ8wsHdodFvbkhKmqg==",
+		},
+
+		"concat-stream@2.0.0": {
+			"integrity": "sha512-MWufYdFw53ccGjCA+Ol7XJYpAlW6/prSMzuPOTRnJGcGzuhLn4Scrz7qf6o8bROZ514ltazcIFJZevcfbo0x7A==",
+			"dependencies": {
+				"buffer-from": "1.1.2",
+				"inherits": "2.0.4",
+				"readable-stream": "3.6.2",
+				"typedarray": "0.0.6",
+			},
 		},
 
 		"confbox@0.3.1": {
@@ -5826,6 +5874,23 @@ snapshots:
 			"integrity": "sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==",
 		},
 
+		"ffmpeg-static@5.3.0": {
+			"integrity": "sha512-H+K6sW6TiIX6VGend0KQwthe+kaceeH/luE8dIZyOP35ik7ahYojDuqlTV1bOrtEwl01sy2HFNGQfi5IDJvotg==",
+			"engines": {"node": ">=16"},
+			"peerDependencies": {
+				"supports-color": {
+					"version": "7.2.0",
+					"below": true,
+				},
+			},
+			"dependencies": {
+				"@derhuerst/http-basic": "8.2.4",
+				"env-paths": "2.2.1",
+				"https-proxy-agent": "5.0.1",
+				"progress": "2.0.3",
+			},
+		},
+
 		"filelist@1.0.6": {
 			"integrity": "sha512-5giy2PkLYY1cP39p17Ech+2xlpTRL9HLspOfEgm0L6CwBXBTgsK5ou0JtzYuepxkaQ/tvhCFIJ5uXo0OrM2DxA==",
 			"dependencies": {
@@ -6132,12 +6197,34 @@ snapshots:
 			},
 		},
 
+		"http-response-object@3.0.2": {
+			"integrity": "sha512-bqX0XTF6fnXSQcEJ2Iuyr75yVakyjIDCqroJQ/aHfSdlM743Cwqoi2nDYMzLGWUcuTWGWy8AAvOKXTfiv6q9RA==",
+			"dependencies": {
+				"@types/node": "10.17.60",
+			},
+		},
+
 		"http2-wrapper@1.0.3": {
 			"integrity": "sha512-V+23sDMr12Wnz7iTcDeJr3O6AIxlnvT/bmaAAAP/Xda35C90p9599p0F1eHR/N1KILWSoWVAiOMFjBBXaXSMxg==",
 			"engines": {"node": ">=10.19.0"},
 			"dependencies": {
 				"quick-lru": "5.1.1",
 				"resolve-alpn": "1.2.1",
+			},
+		},
+
+		"https-proxy-agent@5.0.1": {
+			"integrity": "sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==",
+			"engines": {"node": ">= 6"},
+			"peerDependencies": {
+				"supports-color": {
+					"version": "7.2.0",
+					"below": true,
+				},
+			},
+			"dependencies": {
+				"agent-base": "6.0.2",
+				"debug": "4.4.3",
 			},
 		},
 
@@ -7256,6 +7343,10 @@ snapshots:
 			"integrity": "sha512-zAMfbta9nPA8AKkA4WdmNAT8R8s6Dk0/xwPsqNnRidMFcLo1YkLuPDTgs2f64XdzS8vbLNnoJ+uUIkgbz7oRHA==",
 		},
 
+		"parse-cache-control@1.0.1": {
+			"integrity": "sha512-60zvsJReQPX5/QP0Kzfd/VrpjScIQ7SHBW6bFCYfEP+fp0Eppr1SHhIO5nd1PjZtvclzSzES9D/p5nFJurwfWg==",
+		},
+
 		"parse-standard-args@0.3.0": {
 			"integrity": "sha512-SH663jox6V7vxSZgroZJw9DgvSbcNHWOnjHjgvsPyj0/+OIbFraNJyDQbA+ATaAUIi0OGAmV27bIGUgcAEM41g==",
 			"engines": {"node": ">=18.7.0"},
@@ -7536,6 +7627,16 @@ snapshots:
 				"isarray": "1.0.0",
 				"process-nextick-args": "2.0.1",
 				"safe-buffer": "5.1.2",
+				"string_decoder": "1.1.1",
+				"util-deprecate": "1.0.2",
+			},
+		},
+
+		"readable-stream@3.6.2": {
+			"integrity": "sha512-9u/sniCrY3D5WdsERHzHE4G2YCXqoG5FTHUiCC4SIbr6XcLZBY05ya9EKjYek9O5xOAwjGq+1JdGBAS7Q9ScoA==",
+			"engines": {"node": ">= 6"},
+			"dependencies": {
+				"inherits": "2.0.4",
 				"string_decoder": "1.1.1",
 				"util-deprecate": "1.0.2",
 			},
@@ -8076,6 +8177,10 @@ snapshots:
 			"integrity": "sha512-34R7HTnG0XIJcBSn5XhDd7nNFPRcXYRZrBB2O2jdKqYODldSzBAqzsWoZYYvduky73toYS/ESqxPvkDf/F0XMg==",
 			"engines": {"node": ">=10"},
 			"optional": true,
+		},
+
+		"typedarray@0.0.6": {
+			"integrity": "sha512-/aCDEGatGvZ2BIk+HmLf4ifCJFwvKFNb9/JeZPMulfgFracn9QFcAf5GO8B/mweUjSoblS5In0cWhqpfs/5PQA==",
 		},
 
 		"typescript@6.0.3": {

@@ -1,9 +1,12 @@
-import { execFile as execFileCallback, spawnSync } from 'node:child_process';
+import { execFile as execFileCallback } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { expect, onTestFinished, test } from 'vitest';
+import { onTestFinished, test } from 'vitest';
+
+const require = createRequire(import.meta.url);
 
 const execFile = promisify(execFileCallback);
 
@@ -42,11 +45,13 @@ export function changedBytes(before: Buffer, after: Buffer): number {
   return changed;
 }
 
-/** Whether ffmpeg and ffprobe are installed, which check that a video still plays. */
-const hasFfmpeg = ['ffmpeg', 'ffprobe'].every((tool) => spawnSync(tool, ['-version']).status === 0);
-
-/** Whether this run is on CI, where the playback checks must run. */
-const isCI = Boolean(process.env.CI);
+// The ffmpeg that checks a video still plays. `ffmpeg-static` downloads it on install. Its types
+// declare an ES default export, but it is a CommonJS module whose export is the path itself.
+const ffmpegPath = require('ffmpeg-static') as string | null;
+if (ffmpegPath === null) {
+  throw new Error('ffmpeg-static has no ffmpeg for this computer.');
+}
+const FFMPEG = ffmpegPath;
 
 /**
  * How long a playback test may take. Each runs ffmpeg several times, one after another: on CI's
@@ -55,20 +60,9 @@ const isCI = Boolean(process.env.CI);
  */
 const PLAYBACK_TIMEOUT_MS = 30_000;
 
-/**
- * A test that checks with ffmpeg that a video still plays after a write. Where ffmpeg isn't
- * installed it is reported as skipped, except on CI, where it fails instead: a check that went
- * missing there would go unnoticed.
- */
+/** A test that checks with ffmpeg that a video still plays after a write. */
 export function playbackTest(name: string, body: () => Promise<void>): void {
-  test.skipIf(!hasFfmpeg && !isCI)(
-    name,
-    async () => {
-      expect(hasFfmpeg, 'ffmpeg and ffprobe must be installed on CI').toBe(true);
-      await body();
-    },
-    PLAYBACK_TIMEOUT_MS,
-  );
+  test(name, body, PLAYBACK_TIMEOUT_MS);
 }
 
 /**
@@ -76,7 +70,7 @@ export function playbackTest(name: string, body: () => Promise<void>): void {
  * copied-packet checksums of every stream, which a tag-only write must keep identical.
  */
 export async function verifyPlayback(file: string): Promise<string[]> {
-  const { stderr, stdout } = await execFile('ffmpeg', [
+  const { stderr, stdout } = await execFile(FFMPEG, [
     '-v',
     'error',
     '-nostdin',
@@ -105,18 +99,30 @@ export async function verifyPlayback(file: string): Promise<string[]> {
   return checksums;
 }
 
-/** The file's global tags as ffprobe reads them, which is how players see them. */
-export async function ffprobeTags(file: string): Promise<Record<string, string>> {
-  const { stdout } = await execFile('ffprobe', [
+/**
+ * The file's global tags as ffmpeg reads them, which is how players see them. ffmpeg prints them
+ * in its metadata format: a `;FFMETADATA1` header, then a `name=value` line for each, before any
+ * `[STREAM]` or `[CHAPTER]` section. The format escapes `=`, `;`, `#`, `\` and line breaks with a
+ * backslash, and the tags these tests write hold none of them, so nothing is unescaped.
+ */
+export async function ffmpegTags(file: string): Promise<Record<string, string>> {
+  const { stdout } = await execFile(FFMPEG, [
     '-v',
     'error',
-    '-show_entries',
-    'format_tags',
-    '-of',
-    'json',
+    '-nostdin',
+    '-i',
     file,
+    '-f',
+    'ffmetadata',
+    '-',
   ]);
-  return (JSON.parse(stdout) as { format?: { tags?: Record<string, string> } }).format?.tags ?? {};
+  const globalLines = stdout.split('\n').slice(1);
+  const sectionStart = globalLines.findIndex((line) => line.startsWith('['));
+  const tagLines = sectionStart === -1 ? globalLines : globalLines.slice(0, sectionStart);
+  const tags = tagLines
+    .filter((line) => line.includes('='))
+    .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]);
+  return Object.fromEntries(tags);
 }
 
 /** The bytes of `file`. */

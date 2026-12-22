@@ -13,18 +13,12 @@ outputs:
   windows:
     description: Whether any Windows check is affected.
     value: ${{ steps.plan.outputs.windows }}
-  unit-ffmpeg:
-    description: Whether Linux unit tests need ffmpeg.
-    value: ${{ steps.plan.outputs.unit-ffmpeg }}
   unit-libheif:
     description: Whether Linux unit tests need libheif's `heif-dec`.
     value: ${{ steps.plan.outputs.unit-libheif }}
   linux-rust:
     description: Whether Linux native Rust addons changed and need Cargo's cache.
     value: ${{ steps.plan.outputs.linux-rust }}
-  windows-ffmpeg:
-    description: Whether Windows tests need ffmpeg.
-    value: ${{ steps.plan.outputs.windows-ffmpeg }}
   windows-installer:
     description: Whether the Windows NSIS installer check is affected.
     value: ${{ steps.plan.outputs.windows-installer }}

@@ -2,7 +2,6 @@ import { hasThumbnail, thumbnailCache, thumbnailFile } from '#thumbnails/cache';
 import { generateThumbnail } from '#thumbnails/generate-thumbnail';
 import { thumbnailKey } from '#thumbnails/thumbnail-key';
 import { ffmpegStillReader, readVideoStill } from '#video-stills';
-import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -11,23 +10,19 @@ import sharp from 'sharp';
 import { expect, onTestFinished, test } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-const isCI = Boolean(process.env.CI);
 const FFMPEG_TIMEOUT_MS = 30_000;
 
-/**
- * Runs a test requiring ffmpeg. Skips locally if ffmpeg is not installed, but fails on CI so a
- * missing binary there cannot silently disable video-still verification.
- */
+// `ffmpeg-static` downloads ffmpeg on install, the same build Prism Host's installers bundle. Its
+// types declare an ES default export, but it is a CommonJS module whose export is the path itself.
+const ffmpegPath = require('ffmpeg-static') as string | null;
+if (ffmpegPath === null) {
+  throw new Error('ffmpeg-static has no ffmpeg for this computer.');
+}
+const FFMPEG = { ffmpegPath };
+
+/** Runs a test that makes stills with ffmpeg, which takes longer than Vitest's default 5 s on CI. */
 function ffmpegTest(name: string, body: () => Promise<void>): void {
-  test.skipIf(!hasFfmpeg && !isCI)(
-    name,
-    async () => {
-      expect(hasFfmpeg, 'ffmpeg must be installed on CI').toBe(true);
-      await body();
-    },
-    FFMPEG_TIMEOUT_MS,
-  );
+  test(name, body, FFMPEG_TIMEOUT_MS);
 }
 
 async function tempDirectory() {
@@ -41,14 +36,14 @@ ffmpegTest('extracts a PNG opening frame from MP4 and WebM without upscaling', a
   const mp4 = require.resolve('@prism/test-media/clip.mp4');
   const webm = require.resolve('@prism/test-media/clip.webm');
 
-  const mp4Still = await readVideoStill(mp4, { height: 384, width: 384 }, signal);
+  const mp4Still = await readVideoStill(mp4, { height: 384, width: 384 }, signal, FFMPEG);
   expect(await sharp(mp4Still).metadata()).toMatchObject({
     format: 'png',
     height: 180,
     width: 320,
   });
 
-  const webmStill = await readVideoStill(webm, { height: 384, width: 384 }, signal);
+  const webmStill = await readVideoStill(webm, { height: 384, width: 384 }, signal, FFMPEG);
   expect(await sharp(webmStill).metadata()).toMatchObject({
     format: 'png',
     height: 180,
@@ -60,7 +55,7 @@ ffmpegTest('scales down larger videos to fit inside the requested size', async (
   const { signal } = new AbortController();
   const mp4 = require.resolve('@prism/test-media/clip.mp4');
 
-  const scaled = await readVideoStill(mp4, { height: 160, width: 160 }, signal);
+  const scaled = await readVideoStill(mp4, { height: 160, width: 160 }, signal, FFMPEG);
   expect(await sharp(scaled).metadata()).toMatchObject({
     format: 'png',
     height: 90,
@@ -79,7 +74,7 @@ ffmpegTest('plugs into generateThumbnail as a plain-Node StillImageReader', asyn
     key,
     signal: new AbortController().signal,
     source,
-    stillImage: ffmpegStillReader(),
+    stillImage: ffmpegStillReader(FFMPEG),
   });
 
   await expect(hasThumbnail(cache, key)).resolves.toBe(true);
@@ -95,13 +90,13 @@ ffmpegTest('enforces maxOutputBytes cap and rejects corrupt video files', async 
   const mp4 = require.resolve('@prism/test-media/clip.mp4');
 
   await expect(
-    readVideoStill(mp4, { height: 384, width: 384 }, signal, { maxOutputBytes: 64 }),
+    readVideoStill(mp4, { height: 384, width: 384 }, signal, { ...FFMPEG, maxOutputBytes: 64 }),
   ).rejects.toThrow(/exceeded/u);
 
   const dir = await tempDirectory();
   const broken = path.join(dir, 'broken.mp4');
   await writeFile(broken, 'not a real video file');
-  await expect(readVideoStill(broken, { height: 384, width: 384 }, signal)).rejects.toThrow(
+  await expect(readVideoStill(broken, { height: 384, width: 384 }, signal, FFMPEG)).rejects.toThrow(
     /ffmpeg failed/u,
   );
 });

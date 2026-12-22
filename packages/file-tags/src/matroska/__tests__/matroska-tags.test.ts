@@ -4,7 +4,7 @@ import {
   bytesOf,
   changedBytes,
   copyOfFixture,
-  ffprobeTags,
+  ffmpegTags,
   fileOf,
   playbackTest,
   verifyPlayback,
@@ -66,7 +66,7 @@ playbackTest(
     ];
     for (const [changes, shown] of writes) {
       await writeFileTags(file, changes);
-      const [afterFrames, probed] = await Promise.all([verifyPlayback(file), ffprobeTags(file)]);
+      const [afterFrames, probed] = await Promise.all([verifyPlayback(file), ffmpegTags(file)]);
       expect(afterFrames).toEqual(frames);
       const tags = Object.entries(probed);
       const ours = tags.filter(([name]) => name.startsWith('RATING') || name.startsWith('SITE_'));

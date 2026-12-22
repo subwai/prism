@@ -1,9 +1,8 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  // The file tags' tests check that videos still decode with ffmpeg and ffprobe where they are
-  // installed, and the tests that a replaced file keeps its metadata set and read extended
-  // attributes with macOS's `xattr` and Linux's `setfattr` and `getfattr`.
-  "ignoreBinaries": ["ffmpeg", "ffprobe", "xattr", "setfattr", "getfattr"],
+  // The tests that a replaced file keeps its metadata set and read extended attributes with
+  // macOS's `xattr` and Linux's `setfattr` and `getfattr`.
+  "ignoreBinaries": ["xattr", "setfattr", "getfattr"],
   "workspaces": {
     ".": {
       // electron-builder ships the root package's dependencies with the app, and the bundled main
