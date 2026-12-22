@@ -3,7 +3,7 @@ import {
   type EditsForOwner,
   errorMessage,
   type HostFolderBrowseResult,
-  type HostStatusInfo,
+  type HostStatusResult,
   type LocalDeviceInfo,
   type PairedDeviceInfo,
 } from '@prism/shared';
@@ -12,11 +12,6 @@ import {
 export type BrowseFoldersResult =
   | { kind: 'loaded'; data: HostFolderBrowseResult }
   | { kind: 'failed'; error: string };
-
-/** Result of fetching live status for a paired Prism Host. */
-export type HostStatusResult =
-  | { kind: 'online'; status: HostStatusInfo }
-  | { kind: 'offline'; error: string };
 
 /** Result of listing devices paired with a Prism Host. */
 export type PairedDevicesResult =
@@ -34,12 +29,14 @@ export function loadHostFolders(
   );
 }
 
-/** Fetches live status for `hostId`, returning an offline result if the host cannot be reached. */
+/**
+ * Fetches live status for `hostId`. Main already turns a host's failures into results; this
+ * also turns a failed call itself into one.
+ */
 export function loadHostStatus(hostId: string): Promise<HostStatusResult> {
-  return globalThis.app.hosts.getStatus(hostId).then(
-    (status): HostStatusResult => ({ kind: 'online', status }),
-    (error: unknown): HostStatusResult => ({ error: errorMessage(error), kind: 'offline' }),
-  );
+  return globalThis.app.hosts
+    .getStatus(hostId)
+    .catch((error: unknown): HostStatusResult => ({ error: errorMessage(error), kind: 'failed' }));
 }
 
 /** Lists devices paired with `hostId`, returning errors as data. */

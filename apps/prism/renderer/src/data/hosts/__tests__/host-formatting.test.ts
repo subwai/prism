@@ -7,7 +7,6 @@ import {
   formatHostActionError,
   formatHostEndpoint,
   formatPairingCountdown,
-  formatShortFingerprint,
   hostAddressRows,
   parseHostAddressInput,
   parseHostPort,
@@ -94,9 +93,6 @@ describe('host address and status formatting', () => {
     expect(formatPairingCountdown(10_000 + 125_000, 10_000)).toBe('2m 05s remaining');
     expect(formatPairingCountdown(10_000 + 9000, 10_000)).toBe('9s remaining');
     expect(formatPairingCountdown(10_000, 10_000)).toBe('Expired');
-    expect(formatShortFingerprint('sha256:0123456789abcdef0123456789abcdef')).toBe(
-      '01234567…89abcdef',
-    );
   });
 });
 

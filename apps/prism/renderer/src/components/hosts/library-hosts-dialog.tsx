@@ -1,7 +1,11 @@
 import { HostDetailsPanel } from '#components/hosts/host-details-panel';
 import { HostFolderPickerDialog } from '#components/hosts/host-folder-picker-dialog';
 import { PairHostDialog } from '#components/hosts/pair-host-dialog';
-import { DEVICE_ROLE_LABELS } from '#data/hosts/host-formatting';
+import {
+  DEVICE_ROLE_LABELS,
+  type PairingTarget,
+  pairingTargetForSavedHost,
+} from '#data/hosts/host-formatting';
 import { loadLocalDevice } from '#data/hosts/host-requests';
 import { useSavedHosts } from '#data/hosts/host-stores';
 import {
@@ -26,6 +30,7 @@ function HostListContent({
   openingLibrary,
   onSelect,
   onPair,
+  onPairAgain,
   onPickFolder,
   onRemoved,
   onOpenLibrary,
@@ -37,6 +42,7 @@ function HostListContent({
   openingLibrary: boolean;
   onSelect: (hostId: string) => void;
   onPair: () => void;
+  onPairAgain: (host: SavedHost) => void;
   onPickFolder: (host: SavedHost) => void;
   onRemoved: () => void;
   onOpenLibrary: (hostId: string, libraryId: string) => void;
@@ -94,10 +100,13 @@ function HostListContent({
 
       {selectedHost && (
         <HostDetailsPanel
-          key={selectedHost.hostId}
+          // Pairing the same host again gives it a new pairing time. The new key makes the
+          // panel load its status afresh, rather than keep showing the refusal from before.
+          key={`${selectedHost.hostId}:${selectedHost.pairedAtMs}`}
           host={selectedHost}
           localDevicePromise={localDevicePromise}
           onPickFolder={() => onPickFolder(selectedHost)}
+          onPairAgain={() => onPairAgain(selectedHost)}
           onRemoved={onRemoved}
           onOpenLibrary={onOpenLibrary}
           openingLibrary={openingLibrary}
@@ -123,7 +132,8 @@ export function LibraryHostsDialog({
   const { hosts, loaded } = useSavedHosts();
   const open = useFetcher({ key: 'open-library' });
   const [selectedId, setSelectedId] = useState<string | null>(initialHostId);
-  const [pairingOpen, setPairingOpen] = useState(false);
+  // `null` while closed; `{ target: null }` pairs a new host, chosen in the dialog.
+  const [pairing, setPairing] = useState<{ target: PairingTarget | null } | null>(null);
   const [folderPickerHost, setFolderPickerHost] = useState<SavedHost | null>(null);
   const localDevicePromise = useMemo(() => loadLocalDevice(), []);
 
@@ -138,7 +148,7 @@ export function LibraryHostsDialog({
   }
 
   function handlePaired(host: SavedHost) {
-    setPairingOpen(false);
+    setPairing(null);
     setSelectedId(host.hostId);
     if (host.role === 'owner' && host.libraryId === null) {
       setFolderPickerHost(host);
@@ -160,7 +170,7 @@ export function LibraryHostsDialog({
               Manage paired Prism Hosts, remote hostnames, and device access.
             </p>
           </div>
-          <Button onClick={() => setPairingOpen(true)}>
+          <Button onClick={() => setPairing({ target: null })}>
             <Plus />
             Pair a host
           </Button>
@@ -173,7 +183,8 @@ export function LibraryHostsDialog({
           localDevicePromise={localDevicePromise}
           openingLibrary={open.state !== 'idle'}
           onSelect={setSelectedId}
-          onPair={() => setPairingOpen(true)}
+          onPair={() => setPairing({ target: null })}
+          onPairAgain={(host) => setPairing({ target: pairingTargetForSavedHost(host) })}
           onPickFolder={setFolderPickerHost}
           onRemoved={() => setSelectedId(null)}
           onOpenLibrary={openHostLibrary}
@@ -186,8 +197,12 @@ export function LibraryHostsDialog({
         </div>
       </Dialog>
 
-      {pairingOpen && (
-        <PairHostDialog onPaired={handlePaired} onClose={() => setPairingOpen(false)} />
+      {pairing && (
+        <PairHostDialog
+          initialHost={pairing.target}
+          onPaired={handlePaired}
+          onClose={() => setPairing(null)}
+        />
       )}
       {folderPickerHost && (
         <HostFolderPickerDialog

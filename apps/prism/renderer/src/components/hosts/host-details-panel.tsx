@@ -1,27 +1,31 @@
 import { ForgetHostSection, HostAddressesForm } from '#components/hosts/host-addresses-form';
 import { HostDevicesSection } from '#components/hosts/host-devices-section';
+import { HostStatusHeading, HostStatusProblem } from '#components/hosts/host-status-summary';
 import { OwnerEditsSection } from '#components/hosts/owner-edits-section';
 import { OwnerLibraryActions } from '#components/hosts/owner-library-actions';
 import { PairingWindowCard } from '#components/hosts/pairing-window-card';
-import { WakeHostControl } from '#components/hosts/wake-host-button';
 import {
   DEVICE_ROLE_LABELS,
   formatDiskSpace,
   formatHostEndpoint,
-  formatShortFingerprint,
   HOST_ROLE_LABELS,
 } from '#data/hosts/host-formatting';
 import {
   type EditsForOwnerResult,
-  type HostStatusResult,
   loadEditsForOwner,
   loadHostStatus,
   loadPairedDevices,
   type PairedDevicesResult,
 } from '#data/hosts/host-requests';
 import { Badge, Button, LoadingState, Property, PropertyList, Spinner } from '@prism/design-system';
-import type { HostStatusInfo, LocalDeviceInfo, SavedHost } from '@prism/shared';
-import { CloudOff, FolderOpen, HardDrive, RefreshCw, Wifi } from 'lucide-react';
+import {
+  formatShortFingerprint,
+  type HostStatusInfo,
+  type HostStatusResult,
+  type LocalDeviceInfo,
+  type SavedHost,
+} from '@prism/shared';
+import { FolderOpen, HardDrive, RefreshCw } from 'lucide-react';
 import { Suspense, use, useState } from 'react';
 
 function HostStatusAction({
@@ -101,6 +105,7 @@ function HostStatusDetails({
   ownerEditsPromise,
   localDevicePromise,
   onPickFolder,
+  onPairAgain,
   onRefresh,
   onOpenLibrary,
   openingLibrary,
@@ -111,6 +116,7 @@ function HostStatusDetails({
   ownerEditsPromise: Promise<EditsForOwnerResult>;
   localDevicePromise: Promise<LocalDeviceInfo | null>;
   onPickFolder: () => void;
+  onPairAgain: () => void;
   onRefresh: () => void;
   onOpenLibrary: (hostId: string, libraryId: string) => void;
   openingLibrary: boolean;
@@ -128,12 +134,7 @@ function HostStatusDetails({
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            {onlineStatus ? (
-              <Wifi size={15} className="text-accent shrink-0" aria-hidden />
-            ) : (
-              <CloudOff size={15} className="text-warning shrink-0" aria-hidden />
-            )}
-            <span className="font-semibold">{onlineStatus ? 'Online' : 'Offline'}</span>
+            <HostStatusHeading kind={statusResult.kind} />
             {onlineStatus && <Badge>{HOST_ROLE_LABELS[onlineStatus.role]}</Badge>}
             <Badge>{DEVICE_ROLE_LABELS[host.role]}</Badge>
           </div>
@@ -153,17 +154,10 @@ function HostStatusDetails({
           </div>
         </div>
 
-        {onlineStatus ? (
-          <OnlineHostProperties host={host} libraryId={libraryId} status={onlineStatus} />
+        {statusResult.kind === 'online' ? (
+          <OnlineHostProperties host={host} libraryId={libraryId} status={statusResult.status} />
         ) : (
-          <div className="flex flex-col gap-2.5">
-            <p className="text-label-secondary text-sm">
-              Prism could not reach this host (
-              {statusResult.kind === 'offline' ? statusResult.error : 'unreachable'}). You can still
-              update its custom hostname or browse its cached catalog once opened.
-            </p>
-            {host.lanMacAddress && <WakeHostControl hostId={host.hostId} />}
-          </div>
+          <HostStatusProblem host={host} result={statusResult} onPairAgain={onPairAgain} />
         )}
 
         {isOwner && onlineStatus && (
@@ -234,6 +228,7 @@ export function HostDetailsPanel({
   host,
   localDevicePromise,
   onPickFolder,
+  onPairAgain,
   onRemoved,
   onOpenLibrary,
   openingLibrary,
@@ -241,6 +236,7 @@ export function HostDetailsPanel({
   host: SavedHost;
   localDevicePromise: Promise<LocalDeviceInfo | null>;
   onPickFolder: () => void;
+  onPairAgain: () => void;
   onRemoved: () => void;
   onOpenLibrary: (hostId: string, libraryId: string) => void;
   openingLibrary: boolean;
@@ -266,6 +262,7 @@ export function HostDetailsPanel({
           ownerEditsPromise={requests.ownerEdits}
           localDevicePromise={localDevicePromise}
           onPickFolder={onPickFolder}
+          onPairAgain={onPairAgain}
           onRefresh={refresh}
           onOpenLibrary={onOpenLibrary}
           openingLibrary={openingLibrary}

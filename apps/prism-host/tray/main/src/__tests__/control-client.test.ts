@@ -94,6 +94,25 @@ describe('resolveHostDataDir', () => {
       }),
     ).toBe(path.resolve('/Users/alice/Library/Application Support/Prism Host'));
   });
+
+  it('keeps a dev:host-tray run in a folder of its own, even where the service is installed', () => {
+    const programData = String.raw`C:\ProgramData`;
+    const localAppData = String.raw`C:\Users\test\AppData\Local`;
+    const devRun = { ELECTRON_RENDERER_URL: 'http://localhost:5173/' };
+
+    expect(
+      resolveHostDataDir({
+        argv: [],
+        env: { ...devRun, LOCALAPPDATA: localAppData, PROGRAMDATA: programData },
+        fileExists: () => true,
+        homedir: String.raw`C:\Users\test`,
+        platform: 'win32',
+      }),
+    ).toBe(path.resolve(path.join(localAppData, 'Prism Host (dev)')));
+    expect(
+      resolveHostDataDir({ argv: [], env: devRun, homedir: '/Users/alice', platform: 'darwin' }),
+    ).toBe(path.resolve('/Users/alice/Library/Application Support/Prism Host (dev)'));
+  });
 });
 
 describe('HostControlClient and ControlEventStream against loopback PrismHost', () => {

@@ -2,6 +2,7 @@ import { DiscoveredHostList, HostAddressFields } from '#components/hosts/pair-ho
 import {
   classifyPairingError,
   DEFAULT_HOST_PORT,
+  type PairingTarget,
   parseHostAddressInput,
 } from '#data/hosts/host-formatting';
 import { loadLocalDevice } from '#data/hosts/host-requests';
@@ -24,7 +25,7 @@ function PairHostForm({
   onPaired,
   onClose,
 }: {
-  initialHost: DiscoveredHost | null;
+  initialHost: PairingTarget | null;
   localDevicePromise: ReturnType<typeof loadLocalDevice>;
   titleId: string;
   onPaired: (host: SavedHost) => void;
@@ -185,14 +186,15 @@ function PairHostForm({
 
 /**
  * Native modal `<dialog>` for pairing this computer with a Prism Host using a one-time PAKE code.
- * Can start pre-filled from an mDNS `initialHost` or open in manual address mode.
+ * Can start pre-filled with `initialHost`, one heard on the network or a saved host to pair
+ * again, or open in manual address mode.
  */
 export function PairHostDialog({
   initialHost = null,
   onPaired,
   onClose,
 }: {
-  initialHost?: DiscoveredHost | null;
+  initialHost?: PairingTarget | null;
   onPaired: (host: SavedHost) => void;
   onClose: () => void;
 }) {

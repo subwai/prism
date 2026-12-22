@@ -224,6 +224,38 @@ describe('LibraryHostsDialog', () => {
     expect(screen.getByRole('button', { name: 'Wake Host' }).query()).toBeNull();
   });
 
+  test('says a host that refuses this computer is not paired, and pairing again shows it online', async () => {
+    const hosts = fakeHosts({
+      saved: [{ ...OWNER_HOST, lanMacAddress: 'a8:a1:59:11:22:33' }],
+      statusFailures: { 'host-win': { kind: 'not-paired' } },
+    });
+    const pairedAgain: SavedHost = { ...OWNER_HOST, pairedAtMs: OWNER_HOST.pairedAtMs + 1 };
+    hosts.pair.mockImplementation(() => {
+      hosts.setStatus('host-win', HOST_STATUS);
+      hosts.pushSaved([pairedAgain]);
+      return Promise.resolve({ host: pairedAgain, kind: 'paired' });
+    });
+
+    const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, {
+      hosts,
+    });
+
+    await expect.element(screen.getByText('Not paired')).toBeVisible();
+    await expect.element(screen.getByText(/no longer accepts this computer/u)).toBeVisible();
+    // The host answered, so it is awake: waking it would not help.
+    expect(screen.getByRole('button', { name: 'Wake Host' }).query()).toBeNull();
+
+    await screen.getByRole('button', { name: 'Pair again' }).click();
+    await expect.element(screen.getByText('192.168.1.50:8443')).toBeVisible();
+    await userEvent.fill(screen.getByLabelText(/code/iu), 'K7M9-P4X2');
+    await screen.getByRole('button', { name: 'Pair host' }).click();
+
+    expect(hosts.pair).toHaveBeenCalledWith(
+      expect.objectContaining({ address: '192.168.1.50', code: 'K7M9-P4X2', port: 8443 }),
+    );
+    await expect.element(screen.getByText('Online')).toBeVisible();
+  });
+
   test('portals out of ancestor title-bar drag regions and scrolls the host details pane', async () => {
     const hosts = fakeHosts({
       devices: { 'host-win': PAIRED_DEVICES },

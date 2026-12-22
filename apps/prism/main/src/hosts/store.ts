@@ -59,13 +59,19 @@ function normalizePatchAddress(value: string | null | undefined): string | null 
  */
 export class HostStore {
   private readonly directory: string;
+  private readonly isDevelopmentBuild: boolean;
   private readonly writes = new OneAfterAnother();
   private readonly savedHostsListeners = new Listeners<SavedHost[]>();
   private identityCache: StoredDeviceIdentity | null = null;
   private hostsCache: SavedHost[] | null = null;
 
-  constructor(directory: string) {
+  /**
+   * `isDevelopmentBuild` marks the name this computer first pairs under with "(dev)": a
+   * development build has a key of its own, so a host lists it apart from the installed app.
+   */
+  constructor(directory: string, options: { isDevelopmentBuild?: boolean } = {}) {
     this.directory = directory;
+    this.isDevelopmentBuild = options.isDevelopmentBuild ?? false;
   }
 
   private identityPath(): string {
@@ -115,7 +121,7 @@ export class HostStore {
       }
 
       const deviceId = randomUUID();
-      const deviceName = defaultDeviceName();
+      const deviceName = defaultDeviceName({ isDevelopmentBuild: this.isDevelopmentBuild });
       const generated = generateDeviceIdentity({ commonName: `prism-client-${deviceId}` });
       const created: StoredDeviceIdentity = {
         certificatePem: generated.certificatePem,

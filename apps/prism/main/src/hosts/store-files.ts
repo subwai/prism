@@ -92,10 +92,14 @@ function isFileMissingError(error: unknown): boolean {
   );
 }
 
-/** Friendly fallback name for this computer when pairing with a host. */
-export function defaultDeviceName(): string {
-  const name = hostname().trim();
-  return name.length > 0 ? name.slice(0, MAX_TEXT_LENGTH) : 'Prism Desktop';
+/**
+ * Friendly fallback name for this computer when pairing with a host, such as "MacBook.local", or
+ * "MacBook.local (dev)" for a development build.
+ */
+export function defaultDeviceName(options: { isDevelopmentBuild: boolean }): string {
+  const computerName = hostname().trim() || 'Prism Desktop';
+  const name = options.isDevelopmentBuild ? `${computerName} (dev)` : computerName;
+  return name.slice(0, MAX_TEXT_LENGTH);
 }
 
 /** Validates and normalizes an optional LAN MAC address before persisting it. */

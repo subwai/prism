@@ -7,6 +7,13 @@ into `out/host-tray/main/`.
 
 ## Rules
 
+- **One folder for all of Prism Host:** the host's data and Electron's own files, such as
+  Chromium's caches, go in a folder named `Prism Host`, as for the installed app. A
+  `dev:host-tray` run uses `Prism Host (dev)` instead and never attaches to an installed
+  service, so trying out a change never touches the host the user really uses. A
+  `start:host-tray` run counts as the real one. The name is decided in one module beside the
+  entry point, and every path in this package uses it.
+
 - **Talk to the host over the loopback control API only:** never import `@prism/host` server
   internals or open `host.db` directly. Import control schemas, paths, and types from
   `@prism/host/control`.

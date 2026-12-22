@@ -1,5 +1,10 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import {
+  DEVICE_CONFLICT_MESSAGE,
+  matchPairingDevice,
+  savePairedDevice,
+} from '#auth/pairing-devices';
+import {
   checkOpenWindow,
   lockWindowNow,
   type PairingState,
@@ -7,13 +12,7 @@ import {
   recordWindowFailure,
 } from '#auth/pairing-window';
 import { type HostDatabase, runHostTransaction } from '#database/open';
-import {
-  deleteRevokedPairedDevicesMatching,
-  findPairedDeviceByFingerprint,
-  findPairedDeviceById,
-  insertPairedDevice,
-  type PairedDeviceRecord,
-} from '#repositories/paired-devices';
+import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import {
   consumePairingWindow,
   fingerprintsEqual,
@@ -38,19 +37,6 @@ export type StartPairingOutcome =
 export type FinishPairingOutcome =
   | { device: PairedDeviceRecord; kind: 'ok'; response: PairingFinishResponse }
   | { kind: 'error'; message: string; status: number };
-
-function hasActiveDeviceConflict(
-  db: HostDatabase,
-  deviceId: string,
-  publicKeyFingerprint: string,
-): boolean {
-  const byFingerprint = findPairedDeviceByFingerprint(db, publicKeyFingerprint);
-  if (byFingerprint !== null && byFingerprint.revokedAtMs === null) {
-    return true;
-  }
-  const byId = findPairedDeviceById(db, deviceId);
-  return byId !== null && byId.revokedAtMs === null;
-}
 
 function decodeBase64Field(encoded: string): Buffer | null {
   const trimmed = encoded.trim();
@@ -111,12 +97,9 @@ export function startHostPairing(options: {
     };
   }
 
-  if (hasActiveDeviceConflict(options.db, options.request.deviceId, options.peerFingerprint)) {
-    return {
-      kind: 'error',
-      message: 'This device is already registered with this host.',
-      status: 409,
-    };
+  const match = matchPairingDevice(options.db, options.request.deviceId, options.peerFingerprint);
+  if (match.kind === 'conflict') {
+    return { kind: 'error', message: DEVICE_CONFLICT_MESSAGE, status: 409 };
   }
 
   const clientMessage = decodeBase64Field(options.request.clientPakeMessageBase64);
@@ -245,40 +228,30 @@ export function finishHostPairing(options: {
     };
   }
 
-  const pairedDevice: PairedDeviceRecord = {
-    deviceId: session.deviceId,
-    lastSeenAtMs: nowMs,
-    name: session.deviceName,
-    pairedAtMs: nowMs,
-    publicKeyFingerprint: session.clientFingerprint,
-    revokedAtMs: null,
-    role: session.role,
-  };
-
-  const commitError = runHostTransaction(
+  const commit = runHostTransaction(
     options.db,
-    (): { message: string; status: number } | null => {
+    ():
+      | { device: PairedDeviceRecord; kind: 'ok' }
+      | { kind: 'error'; message: string; status: number } => {
       const recheck = checkOpenWindow(options.state, nowMs);
       if (recheck.kind !== 'open') {
-        return { message: recheck.message, status: recheck.status };
+        return { kind: 'error', message: recheck.message, status: recheck.status };
       }
-      if (hasActiveDeviceConflict(options.db, session.deviceId, session.clientFingerprint)) {
-        return { message: 'This device is already registered with this host.', status: 409 };
+      const match = matchPairingDevice(options.db, session.deviceId, session.clientFingerprint);
+      if (match.kind === 'conflict') {
+        return { kind: 'error', message: DEVICE_CONFLICT_MESSAGE, status: 409 };
       }
-      deleteRevokedPairedDevicesMatching(options.db, {
-        deviceId: pairedDevice.deviceId,
-        publicKeyFingerprint: pairedDevice.publicKeyFingerprint,
-      });
-      insertPairedDevice(options.db, pairedDevice);
+      const device = savePairedDevice(options.db, { match, nowMs, session });
       options.state.activeWindow = consumePairingWindow(recheck.window, nowMs);
       options.state.pendingSessions.clear();
-      return null;
+      return { device, kind: 'ok' };
     },
   );
 
-  if (commitError) {
-    return { kind: 'error', message: commitError.message, status: commitError.status };
+  if (commit.kind === 'error') {
+    return commit;
   }
+  const pairedDevice = commit.device;
 
   return {
     device: pairedDevice,
