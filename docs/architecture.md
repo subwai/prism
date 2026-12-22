@@ -734,8 +734,10 @@ never seen broken.
 
 HEIC and HEIF photos are compressed with HEVC, which neither Sharp's build nor Chromium decodes,
 so the system's codecs show them. The viewer is given a full-size JPEG, converted by `sips` on
-macOS and on Windows by the imaging component, which the `@prism/windows-imaging` addon calls on a
-background thread. Their thumbnails are that same JPEG, shrunk by Sharp like any other photo.
+macOS, on Windows by the imaging component, which the `@prism/windows-imaging` addon calls on a
+background thread, and on Linux by libheif's `heif-dec`, which Prism Host's Docker image installs
+with libheif's HEVC plugin. Their thumbnails are that same JPEG, shrunk by Sharp like any other
+photo.
 
 Quick Look's and the Windows shell's still images are quicker but scaled their own way, and Quick
 Look's sit about half a pixel lower than the picture, which shows as a jump when the viewer swaps
@@ -746,8 +748,8 @@ thumbnails are decoded at once. The worker keeps the most recent conversions in 
 its budget.
 
 Windows decodes HEIF only with the HEIF Image Extensions and HEVC Video Extensions from the
-Microsoft Store, and the viewer says so when they are missing. Other platforms list HEIF photos
-without showing them.
+Microsoft Store, and the viewer says so when they are missing. On Linux, a missing `heif-dec` is
+named in the same way. Other platforms list HEIF photos without showing them.
 
 ### TIFF photos
 
