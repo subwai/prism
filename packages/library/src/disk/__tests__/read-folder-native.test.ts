@@ -10,7 +10,7 @@ import { entriesIn, folder } from '#library/__tests__/launches';
 import { PhotoLibrary } from '#library/library';
 import { PRISM_TRASH } from '@prism/media';
 import type { PhotoEntry } from '@prism/shared';
-import { mkdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test } from 'vitest';
 
@@ -57,6 +57,13 @@ test('readFolderNative matches readFolder on files, folders, symlinks, and ignor
     await symlink('nowhere', path.join(root, 'dangling.jpg'));
   }
 
+  // Windows lists a folder's modified time from a copy it keeps in the parent folder, and may not
+  // update that copy when a file is added inside. Setting the times updates it.
+  const modified = new Date('2026-01-02T03:04:05Z');
+  for (const name of ['Trips', 'beach.jpg', 'clip.mp4', 'folder.jpg', 'notes.txt']) {
+    await utimes(path.join(root, name), modified, modified);
+  }
+
   const [nodeParts, nativeParts] = await Promise.all([
     collectParts(readFolder, root, '.'),
     collectParts(readFolderNative, root, '.'),
@@ -86,9 +93,8 @@ test('readFolderNative matches readFolder on files, folders, symlinks, and ignor
     } else {
       expect(nativeEntry?.metadata?.size).toBe(nodeEntry.metadata?.size);
     }
-    expect(
-      Math.abs((nativeEntry?.metadata?.modifiedMs ?? 0) - (nodeEntry.metadata?.modifiedMs ?? 0)),
-    ).toBeLessThan(10);
+    expect(nativeEntry?.metadata?.modifiedMs, id).toBe(modified.getTime());
+    expect(nodeEntry.metadata?.modifiedMs, id).toBe(modified.getTime());
   }
 
   // Both end with matching folder-times.
