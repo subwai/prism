@@ -24,9 +24,9 @@ interface TabDescriptor {
 }
 
 const TABS: readonly TabDescriptor[] = [
-  { icon: <Activity />, id: 'status', label: 'Status & Activity' },
-  { icon: <KeyRound />, id: 'pairing', label: 'Pairing & Devices' },
-  { icon: <SlidersHorizontal />, id: 'settings', label: 'Settings & Network' },
+  { icon: <Activity />, id: 'status', label: 'Status' },
+  { icon: <KeyRound />, id: 'pairing', label: 'Devices' },
+  { icon: <SlidersHorizontal />, id: 'settings', label: 'Settings' },
   { icon: <ScrollText />, id: 'logs', label: 'Logs' },
 ];
 
@@ -57,19 +57,22 @@ export function HostApp({ api = globalThis.hostApp }: HostAppProps) {
     <Window className="bg-window">
       <header
         className={cn(
-          'drag border-separator flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2.5',
+          'drag border-separator h-titlebar flex shrink-0 items-center justify-between gap-3 border-b px-4',
           api.platform === 'darwin' && 'pl-traffic-lights',
         )}
       >
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div
+          className={cn('flex min-w-0 items-center gap-2.5', api.platform === 'darwin' && 'pl-3')}
+        >
           <PrismMark className="size-6 shrink-0" />
-          <div className="min-w-0">
-            <h1 className="text-md text-label truncate font-semibold">{hostTitle}</h1>
-            <p className="text-label-tertiary truncate text-xs">{state.dataDir || 'Local host'}</p>
-          </div>
+          <h1 className="text-md text-label truncate font-semibold">{hostTitle}</h1>
         </div>
 
-        <div aria-label="Prism Host sections" role="tablist" className="no-drag flex gap-1">
+        <div
+          aria-label="Prism Host sections"
+          role="tablist"
+          className="no-drag flex shrink-0 gap-1"
+        >
           {TABS.map((tab) => {
             const selected = activeTab === tab.id;
             return (

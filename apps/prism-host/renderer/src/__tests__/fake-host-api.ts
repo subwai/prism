@@ -1,11 +1,10 @@
+import { browseFakeFolders } from '#__tests__/fake-folders';
 import type { HostAppAPI, HostAppState, HostControlStatus, HostLogEntry } from '@prism/host-ipc';
 import { IDLE_ACTIVITY } from '@prism/shared';
-import type { HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
+import type { PairedDevice } from '@prism/sync';
 import { vi } from 'vitest';
 
 const PHOTOS_ROOT = String.raw`D:\Photos`;
-const ARCHIVE_FOLDER = String.raw`D:\Photos\Archive`;
-const DRIVE_ROOT = PHOTOS_ROOT.slice(0, 3);
 
 /** Builds a realistic connected `HostControlStatus` fixture for component tests. */
 function makeHostControlStatus(overrides: Partial<HostControlStatus> = {}): HostControlStatus {
@@ -160,27 +159,7 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
   };
 
   const api: HostAppAPI = {
-    browseFolders: vi.fn((folderPath: string | null): Promise<HostFolderBrowseResponse> => {
-      if (folderPath === ARCHIVE_FOLDER) {
-        return Promise.resolve({
-          currentPath: ARCHIVE_FOLDER,
-          entries: [],
-          parentPath: PHOTOS_ROOT,
-        });
-      }
-      return Promise.resolve({
-        currentPath: PHOTOS_ROOT,
-        entries: [
-          {
-            hasSubfolders: false,
-            name: 'Archive',
-            path: ARCHIVE_FOLDER,
-            readable: true,
-          },
-        ],
-        parentPath: DRIVE_ROOT,
-      });
-    }),
+    browseFolders: vi.fn(browseFakeFolders),
     clearLogsView: vi.fn(() => {
       emit({ ...state, logs: [] });
       return Promise.resolve();

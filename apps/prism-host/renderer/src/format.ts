@@ -76,7 +76,7 @@ export function formatLogTime(timestampMs: number): string {
   return `${hours}:${minutes}:${seconds}`;
 }
 
-/** Plain-English summary of `RemoteReachability` for the Settings & Network tab. */
+/** Plain-English summary of `RemoteReachability` for the Settings tab. */
 export interface ReachabilitySummary {
   badge: string;
   detail: string;

@@ -1,7 +1,7 @@
 import { formatRelativeTime } from '#format';
+import { hostErrorMessage } from '#host-error-message';
 import { Badge, Button, Select, type SelectOption, TextField } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
-import { errorMessage } from '@prism/shared';
 import type { DeviceRole, PairedDevice } from '@prism/sync';
 import { Check, Pencil, ShieldOff, X } from 'lucide-react';
 import { useState } from 'react';
@@ -37,7 +37,7 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
       await api.renameDevice({ deviceId: device.deviceId, name: trimmed });
       setEditing(false);
     } catch (renameError) {
-      setError(errorMessage(renameError));
+      setError(hostErrorMessage(renameError));
     } finally {
       setBusy(false);
     }
@@ -52,7 +52,7 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
     try {
       await api.updateDeviceRole({ deviceId: device.deviceId, role: nextRole });
     } catch (roleError) {
-      setError(errorMessage(roleError));
+      setError(hostErrorMessage(roleError));
     } finally {
       setBusy(false);
     }
@@ -64,7 +64,7 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
     try {
       await api.revokeDevice(device.deviceId);
     } catch (revokeError) {
-      setError(errorMessage(revokeError));
+      setError(hostErrorMessage(revokeError));
     } finally {
       setBusy(false);
     }

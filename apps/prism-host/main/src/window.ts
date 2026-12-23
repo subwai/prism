@@ -8,7 +8,8 @@ const WINDOW_HEIGHT = 560;
 const MIN_WINDOW_WIDTH = 600;
 const MIN_WINDOW_HEIGHT = 440;
 const WINDOW_BACKGROUND = '#1c1c20';
-const TRAFFIC_LIGHT_INSET = 16;
+/** Centres the traffic lights in the title bar, whose height is the theme's `titlebar`. */
+const TRAFFIC_LIGHT_INSET = 19;
 
 const MAC_WINDOW_FRAME = {
   backgroundColor: '#00000000',
