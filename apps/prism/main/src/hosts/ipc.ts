@@ -1,7 +1,9 @@
 import { HostManager } from '#hosts/manager';
 import {
+  parseApproveMassChangeInput,
   parseDecideEditInput,
   parseHostId,
+  parseMakeMirrorInput,
   parseNullableHostPath,
   parseOpenPairingWindowInput,
   parsePairHostInput,
@@ -55,6 +57,10 @@ export function createHostIpcHandlers(
   checkSender: (event: SenderCheckEvent) => void = requireRendererSender,
 ): Record<HostInvokeChannel, HostIpcHandler> {
   return {
+    [HOST_CHANNELS.approveMassChange]: (event, input) => {
+      checkSender(event);
+      return manager.approveMassChange(parseApproveMassChangeInput(input));
+    },
     [HOST_CHANNELS.browseFolders]: (event, hostId, folderPath) => {
       checkSender(event);
       return manager.browseFolders(parseHostId(hostId), parseNullableHostPath(folderPath));
@@ -87,9 +93,17 @@ export function createHostIpcHandlers(
       checkSender(event);
       return manager.editsForOwner(parseHostId(hostId));
     },
+    [HOST_CHANNELS.makeMirror]: (event, input) => {
+      checkSender(event);
+      return manager.makeMirror(parseMakeMirrorInput(input));
+    },
     [HOST_CHANNELS.makePrimary]: (event, hostId) => {
       checkSender(event);
       return manager.makePrimary(parseHostId(hostId));
+    },
+    [HOST_CHANNELS.mirrorStatus]: (event, hostId) => {
+      checkSender(event);
+      return manager.mirrorStatus(parseHostId(hostId));
     },
     [HOST_CHANNELS.openPairingWindow]: (event, input) => {
       checkSender(event);

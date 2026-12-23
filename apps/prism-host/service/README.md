@@ -187,9 +187,10 @@ HTTP/2 + mTLS API.
   and limits.
 
 - **Becoming a mirror:** an owner makes a read-only host a mirror, once
-  (`POST /api/v1/library/mirror`), with a code from the primary's pairing window, the primary's
-  address and an empty folder. The host connects to the primary with its own keys, as a paired
-  viewer. `GET` on the same path says how many files are still missing and what stopped the mirror,
+  (`POST /api/v1/library/mirror`). The request holds a code from the primary's pairing window, the
+  primary's key and the addresses it may answer at, and where to make the folder for the copy. The
+  host pairs with the primary as a viewer, at the first address that answers, and keeps that
+  address. `GET` on the same path says how many files are still missing and what stopped the mirror,
   if anything did, and `POST /api/v1/library/mirror/approval` lets it apply a mass change.
 
 - **A mirror's folder:** a mirror replaces and deletes files in its copy of the library, so it only

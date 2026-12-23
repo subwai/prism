@@ -130,6 +130,12 @@ export type {
   PinnedOriginalsAPI,
   PinnedWait,
 } from '#pinned-originals';
+export type {
+  ApproveMassChangeInput,
+  MakeMirrorInput,
+  MirrorProblemInfo,
+  MirrorStatus,
+} from '#mirrors';
 export type { DecideEditInput, EditForOwner, EditsForOwner, OwnerDecision } from '#owner-edits';
 export type {
   EntryMenuAction,

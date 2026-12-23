@@ -1,0 +1,151 @@
+import { fakeHosts } from '#components/__tests__/fake-hosts';
+import { renderInLibrary } from '#components/__tests__/render';
+import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
+import type { HostRole, HostStatusInfo, MirrorStatus, SavedHost } from '@prism/shared';
+import { describe, expect, test } from 'vitest';
+
+const PRIMARY: SavedHost = {
+  addresses: { custom: null, local: '192.168.1.50', public: null },
+  displayName: 'Windows PC',
+  fingerprint: 'sha256:abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789',
+  hostId: 'host-win',
+  hostRole: 'primary',
+  lastConnectedMs: null,
+  libraryId: 'lib-main',
+  libraryName: 'Family Archive',
+  pairedAtMs: 1_700_000_000_000,
+  port: 8443,
+  role: 'owner',
+};
+
+/** A second host, which has no library of its own yet. */
+const SPARE: SavedHost = {
+  ...PRIMARY,
+  displayName: 'Attic NAS',
+  hostId: 'host-nas',
+  hostRole: 'read-only',
+  libraryId: null,
+  libraryName: null,
+};
+
+function statusOf(host: SavedHost, role: HostRole): HostStatusInfo {
+  return {
+    capabilities: {
+      apiVersions: [1],
+      catalogEpoch: null,
+      catalogMigrations: [],
+      changeFormats: [1],
+      hostRole: role,
+      libraryId: host.libraryId,
+      noteFormats: [],
+      prismVersion: '0.12.0',
+      snapshotFormats: [1],
+    },
+    catalogEpoch: null,
+    diskSpace: null,
+    hostId: host.hostId,
+    latestChangeNumber: 0,
+    libraryId: host.libraryId,
+    libraryOnline: host.libraryId !== null,
+    name: host.displayName,
+    pairedDeviceCount: 1,
+    pairingOpen: false,
+    publicAddress: null,
+    role,
+  };
+}
+
+/** Shows Library Hosts on the Attic NAS, a mirror whose copy is as `mirror` says. */
+async function showMirror(mirror: MirrorStatus, role: SavedHost['role'] = 'owner') {
+  const host: SavedHost = { ...SPARE, hostRole: 'mirror', libraryId: 'lib-main', role };
+  const hosts = fakeHosts({
+    devices: { 'host-nas': [] },
+    mirrors: { 'host-nas': mirror },
+    saved: [host],
+    statuses: { 'host-nas': statusOf(host, 'mirror') },
+  });
+  const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, { hosts });
+  return { copy: screen.getByRole('region', { name: 'Copy of the library' }), hosts, screen };
+}
+
+describe('mirror hosts', () => {
+  test('an owner makes a host a mirror by picking where its copy goes', async () => {
+    const hosts = fakeHosts({
+      devices: { 'host-nas': [] },
+      folders: {
+        'host-nas:': {
+          currentPath: null,
+          entries: [{ hasSubfolders: false, name: 'Backup', path: '/backup', readable: true }],
+          parentPath: null,
+        },
+      },
+      saved: [PRIMARY, SPARE],
+      statuses: { 'host-nas': statusOf(SPARE, 'read-only') },
+    });
+    const { screen } = await renderInLibrary(
+      <LibraryHostsDialog initialHostId="host-nas" onClose={() => null} />,
+      { hosts },
+    );
+    await expect
+      .element(screen.getByText(/second copy of “Family Archive” from Windows PC/u))
+      .toBeVisible();
+    await screen.getByRole('button', { name: 'Make Mirror…' }).click();
+
+    const picker = screen.getByRole('dialog', { name: 'Choose where Attic NAS keeps its copy' });
+    await picker.getByRole('button', { name: 'Backup' }).click();
+    hosts.makeMirror.mockRejectedValueOnce(new Error('This host can’t reach the primary.'));
+    await picker.getByRole('button', { name: 'Make Mirror' }).click();
+    await expect
+      .element(picker.getByRole('alert'))
+      .toHaveTextContent('This host can’t reach the primary.');
+
+    await picker.getByRole('button', { name: 'Make Mirror' }).click();
+    expect(hosts.makeMirror).toHaveBeenLastCalledWith({
+      hostId: 'host-nas',
+      location: '/backup',
+      primaryHostId: 'host-win',
+    });
+    await expect.element(screen.getByText('Mirror host')).toBeVisible();
+    await expect.element(screen.getByText(/Finding out which files to copy/u)).toBeVisible();
+    // Its folder is the copy's, so nothing offers to change it or to make it a primary.
+    await expect
+      .element(screen.getByRole('button', { name: /library folder…|Make Primary|Make Mirror/u }))
+      .not.toBeInTheDocument();
+  });
+
+  test('a mirror says how many files are still to copy, or that it has them all', async () => {
+    const first = await showMirror({ hasCompared: true, missingFiles: 1234, problem: null });
+    await expect.element(first.copy.getByText('1,234 files still to copy.')).toBeVisible();
+    await first.screen.unmount();
+    const second = await showMirror({ hasCompared: true, missingFiles: 0, problem: null });
+    await expect.element(second.copy.getByText('Every file is copied.')).toBeVisible();
+  });
+
+  test('an owner allows a mass change the mirror stopped at', async () => {
+    const problem = {
+      approvableThroughSequence: 42,
+      message: 'Stopped before deleting 812 files.',
+    };
+    const { copy, hosts } = await showMirror({ hasCompared: true, missingFiles: 0, problem });
+    await expect.element(copy.getByText('Stopped before deleting 812 files.')).toBeVisible();
+    await copy.getByRole('button', { name: 'Allow This Change' }).click();
+    expect(hosts.approveMassChange).toHaveBeenCalledWith({
+      hostId: 'host-nas',
+      throughSequence: 42,
+    });
+    await expect.element(copy.getByText('Every file is copied.')).toBeVisible();
+  });
+
+  test('only an owner may allow it, and only a mass change can be allowed', async () => {
+    const problem = { approvableThroughSequence: 42, message: 'Stopped.' };
+    const viewer = await showMirror({ hasCompared: true, missingFiles: 0, problem }, 'viewer');
+    await expect.element(viewer.copy.getByText('Stopped.')).toBeVisible();
+    expect(viewer.copy.getByRole('button').query()).toBeNull();
+    await viewer.screen.unmount();
+
+    const offline = { approvableThroughSequence: null, message: 'Couldn’t follow the primary.' };
+    const owner = await showMirror({ hasCompared: false, missingFiles: 0, problem: offline });
+    await expect.element(owner.copy.getByText('Couldn’t follow the primary.')).toBeVisible();
+    expect(owner.copy.getByRole('button').query()).toBeNull();
+  });
+});

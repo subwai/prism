@@ -84,8 +84,8 @@ test(
     });
     onTestFinished(() => mirrorClient.close());
 
-    /** Makes the host a mirror in `folder`, with a new code from the primary. */
-    const makeMirror = async (folder: string) => {
+    /** Makes the host a mirror with its copy in `location`, with a new code from the primary. */
+    const makeMirror = async (location: string) => {
       const { body: window } = await primary.client.requestJson({
         body: { role: 'viewer' },
         method: 'POST',
@@ -93,15 +93,25 @@ test(
         schema: OpenPairingWindowResponseSchema,
       });
       return mirrorClient.requestJson({
-        body: { code: window.code, folder, primaryOrigin: primary.host.origin },
+        body: {
+          code: window.code,
+          folderName: 'Photos',
+          location,
+          primaryKey: primary.host.identity.spkiFingerprint,
+          // Nothing answers at the first address.
+          primaryOrigins: ['https://127.0.0.1:1', primary.host.origin],
+        },
         method: 'POST',
         path: HOST_MANAGEMENT_PATHS.libraryMirror,
       });
     };
     // A folder with someone's files in it is never taken.
-    await expect(makeMirror(primary.library)).rejects.toMatchObject({ status: 409 });
-    const copy = await makeTestFolder();
-    await expect(makeMirror(copy)).resolves.toMatchObject({ body: { hostRole: 'mirror' } });
+    const taken = await makeTestFolder();
+    await mkdir(path.join(taken, 'Photos/Summer'), { recursive: true });
+    await expect(makeMirror(taken)).rejects.toMatchObject({ status: 409 });
+    const location = await makeTestFolder();
+    const copy = path.join(location, 'Photos');
+    await expect(makeMirror(location)).resolves.toMatchObject({ body: { hostRole: 'mirror' } });
     await expect(makeMirror(await makeTestFolder())).rejects.toMatchObject({ status: 409 });
     await expect(
       mirrorClient.requestJson({
@@ -158,6 +168,6 @@ test(
       path: HOST_MANAGEMENT_PATHS.libraryMirror,
       schema: MirrorStatusSchema,
     });
-    expect(status.body).toEqual({ missingFiles: 0, problem: null });
+    expect(status.body).toEqual({ hasCompared: true, missingFiles: 0, problem: null });
   },
 );

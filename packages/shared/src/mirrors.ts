@@ -1,0 +1,40 @@
+// Making a paired host a mirror, which keeps its own copy of the library the primary holds, and
+// how that copy is doing. Library Hosts shows both.
+
+/** What an owner chose for a host's copy of the library. */
+export interface MakeMirrorInput {
+  /** The host to make a mirror. */
+  hostId: string;
+  /** The primary whose library it copies, which this computer is paired with as an owner too. */
+  primaryHostId: string;
+  /** The folder on the mirror's disks to make the copy's folder in. */
+  location: string;
+}
+
+/** How a mirror's copy is doing. */
+export interface MirrorStatus {
+  /** Whether the mirror knows which files it lacks; until then `missingFiles` isn't all of them. */
+  hasCompared: boolean;
+  /** How many files are still to be copied from the primary. */
+  missingFiles: number;
+  /** What stopped the mirror, or `null` if nothing did. */
+  problem: MirrorProblemInfo | null;
+}
+
+/** What stopped a mirror. */
+export interface MirrorProblemInfo {
+  /** What is wrong and what to do about it, to show as it is. */
+  message: string;
+  /**
+   * For a change to so many files that the mirror waits for an owner, what to approve it with;
+   * `null` for any other problem.
+   */
+  approvableThroughSequence: number | null;
+}
+
+/** An owner's go-ahead for the mass change a mirror stopped at. */
+export interface ApproveMassChangeInput {
+  hostId: string;
+  /** The problem's `approvableThroughSequence`. */
+  throughSequence: number;
+}

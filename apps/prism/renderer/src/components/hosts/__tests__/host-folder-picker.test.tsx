@@ -1,9 +1,9 @@
 import { fakeHosts } from '#components/__tests__/fake-hosts';
 import { renderInLibrary } from '#components/__tests__/render';
-import { HostFolderPickerDialog } from '#components/hosts/host-folder-picker-dialog';
+import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-folder-dialog';
 import { describe, expect, test, vi } from 'vitest';
 
-describe('HostFolderPickerDialog', () => {
+describe('ChooseLibraryFolderDialog', () => {
   test('browses drives, enters subfolders, navigates up, disables unreadable folders, and saves library root', async () => {
     const hosts = fakeHosts({
       folders: {
@@ -36,7 +36,7 @@ describe('HostFolderPickerDialog', () => {
     });
     const onSelected = vi.fn();
     const { screen } = await renderInLibrary(
-      <HostFolderPickerDialog
+      <ChooseLibraryFolderDialog
         host={{ displayName: 'Studio Mac', hostId: 'host-1' }}
         onSelected={onSelected}
         onClose={() => null}
@@ -81,7 +81,7 @@ describe('HostFolderPickerDialog', () => {
       });
 
     const { screen } = await renderInLibrary(
-      <HostFolderPickerDialog
+      <ChooseLibraryFolderDialog
         host={{ displayName: 'Linux Box', hostId: 'host-2' }}
         onSelected={() => null}
         onClose={() => null}

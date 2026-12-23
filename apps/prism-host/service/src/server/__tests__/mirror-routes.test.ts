@@ -1,6 +1,7 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
 import { HOST_MANAGEMENT_PATHS, startPrismHost } from '#index';
 import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 
@@ -22,24 +23,37 @@ it('says why a host can’t become a mirror, and stays as it was', async () => {
   });
   const libraryRoot = makeTrackedTempDir(tempDirs);
   const { client } = await pairAndConfigureLibrary(host, libraryRoot, 'owner-mac');
-  const makeMirror = (options: { folder: string; primaryOrigin: string }) =>
+  const location = makeTrackedTempDir(tempDirs);
+  const makeMirror = (change: object) =>
     client.requestJson({
-      body: { code: '123456', ...options },
+      body: {
+        code: '123456',
+        folderName: 'Photos',
+        location,
+        primaryKey: 'sha256:00',
+        // Nothing answers on port 1.
+        primaryOrigins: ['https://127.0.0.1:1'],
+        ...change,
+      },
       method: 'POST',
       path: HOST_MANAGEMENT_PATHS.libraryMirror,
     });
-  const folder = makeTrackedTempDir(tempDirs);
   try {
-    await expect(
-      makeMirror({ folder: path.join(folder, 'missing'), primaryOrigin: 'https://127.0.0.1:1' }),
-    ).rejects.toMatchObject({ status: 404 });
-    // Nothing answers on port 1.
-    await expect(
-      makeMirror({ folder, primaryOrigin: 'https://127.0.0.1:1' }),
-    ).rejects.toMatchObject({ status: 502 });
-    await expect(makeMirror({ folder, primaryOrigin: 'http://127.0.0.1:1' })).rejects.toMatchObject(
-      { status: 400 },
-    );
+    await expect(makeMirror({ location: path.join(location, 'missing') })).rejects.toMatchObject({
+      status: 404,
+    });
+    await expect(makeMirror({})).rejects.toMatchObject({
+      message: expect.stringContaining('can’t reach the primary'),
+      status: 502,
+    });
+    for (const change of [
+      { primaryOrigins: ['http://127.0.0.1:1'] },
+      { folderName: '../Photos' },
+      { folderName: 'a:b' },
+    ]) {
+      await expect(makeMirror(change)).rejects.toMatchObject({ status: 400 });
+    }
+    expect(await readdir(location)).toEqual([]);
 
     expect(host.identity.role).toBe('read-only');
     await expect(

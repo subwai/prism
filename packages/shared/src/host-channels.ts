@@ -1,5 +1,6 @@
 /** IPC channels on which the window manages paired and discovered Prism Hosts in main. */
 export const HOST_CHANNELS = {
+  approveMassChange: 'hosts:approve-mass-change',
   browseFolders: 'hosts:browse-folders',
   closePairingWindow: 'hosts:close-pairing-window',
   decideEdit: 'hosts:decide-edit',
@@ -9,7 +10,9 @@ export const HOST_CHANNELS = {
   getStatus: 'hosts:get-status',
   listDevices: 'hosts:list-devices',
   localDevice: 'hosts:local-device',
+  makeMirror: 'hosts:make-mirror',
   makePrimary: 'hosts:make-primary',
+  mirrorStatus: 'hosts:mirror-status',
   openPairingWindow: 'hosts:open-pairing-window',
   pair: 'hosts:pair',
   removeSavedHost: 'hosts:remove-saved-host',

@@ -2096,10 +2096,14 @@ in the copy goes back. The code is in the host's `mirror/` folder. Apart from th
 the same library code on its copy as any read-only host, so it makes its own catalog and
 thumbnails, and nothing of either is sent between hosts.
 
-**Making a host a mirror.** An owner opens a pairing window on the primary, for a viewer, and
-gives its code to the other host with the primary's address and an empty folder. The host pairs
-with the primary as any device does, checks that it is one, takes the folder, and opens its library
-again as a mirror's. It trusts the primary's signed records only if they are signed by an owner
+**Making a host a mirror.** In Library Hosts, an owner of both hosts picks where on the new
+mirror its copy goes. Prism then opens a pairing window on the primary, for a viewer, and sends its
+code to the new mirror with the primary's key, every address it knows the primary by, and a name
+for the copy's folder. The host takes the first address where the primary's key answers, so a
+mirror at home uses the local one and a mirror elsewhere the public one. It pairs there as any
+device does, checks that the host is a primary, makes the folder, and opens its library again as a
+mirror's. A folder of that name that already holds files is refused. The mirror keeps that one
+address, so it stops following a primary whose address changes until it can be given the new one. It trusts the primary's signed records only if they are signed by an owner
 paired with the mirror itself, so an owner must be paired with both hosts. It then keeps the folder
 it was given: choosing another library folder is refused.
 

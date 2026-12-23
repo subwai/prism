@@ -9,12 +9,7 @@ import {
   LoadingState,
   Spinner,
 } from '@prism/design-system';
-import {
-  errorMessage,
-  type HostDiskFolderEntry,
-  type SavedHost,
-  type SetHostLibraryRootResult,
-} from '@prism/shared';
+import { errorMessage, type HostDiskFolderEntry } from '@prism/shared';
 import { ArrowUp, ChevronRight, Folder, HardDrive, Lock, RefreshCw } from 'lucide-react';
 import { Suspense, use, useId, useState } from 'react';
 
@@ -121,7 +116,7 @@ function FolderListContent({
           title={currentPath ? 'No subfolders here' : 'No drives available'}
           description={
             currentPath
-              ? 'You can still choose this folder as your library root.'
+              ? 'You can still choose this folder.'
               : 'Prism Host did not list any readable drives or root volumes.'
           }
         />
@@ -177,22 +172,28 @@ function FolderListContent({
 }
 
 /**
- * Native `<dialog>` letting an owner browse drives and folders on a Prism Host's own disks and
- * confirm the library root via `hosts.setLibraryRoot`.
+ * Lets an owner browse the drives and folders on a Prism Host's own disks and pick one, which
+ * `onConfirm` then puts to use. If that fails, the dialog stays open and says why.
  */
 export function HostFolderPickerDialog({
-  host,
-  onSelected,
+  hostId,
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
   onClose,
 }: {
-  host: Pick<SavedHost, 'displayName' | 'hostId'>;
-  onSelected: (result: SetHostLibraryRootResult) => void;
+  hostId: string;
+  title: string;
+  description: string;
+  confirmLabel: string;
+  onConfirm: (path: string) => Promise<void>;
   onClose: () => void;
 }) {
   const titleId = useId();
   const [currentPath, setCurrentPath] = useState<string | null>(null);
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
-  const [browsePromise, setBrowsePromise] = useState(() => loadHostFolders(host.hostId, null));
+  const [browsePromise, setBrowsePromise] = useState(() => loadHostFolders(hostId, null));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -202,7 +203,7 @@ export function HostFolderPickerDialog({
     setCurrentPath(nextPath);
     setSelectedPath(null);
     setSaveError(null);
-    setBrowsePromise(loadHostFolders(host.hostId, nextPath));
+    setBrowsePromise(loadHostFolders(hostId, nextPath));
   }
 
   async function confirmSelection() {
@@ -212,13 +213,9 @@ export function HostFolderPickerDialog({
     setSaving(true);
     setSaveError(null);
     try {
-      const result = await globalThis.app.hosts.setLibraryRoot({
-        hostId: host.hostId,
-        path: chosenPath,
-      });
-      onSelected(result);
+      await onConfirm(chosenPath);
     } catch (error) {
-      setSaveError(errorMessage(error) || 'Could not set that folder as the library root.');
+      setSaveError(errorMessage(error) || 'The host could not use that folder.');
     } finally {
       setSaving(false);
     }
@@ -227,11 +224,8 @@ export function HostFolderPickerDialog({
   return (
     <Dialog labelledBy={titleId} onClose={onClose} size="medium">
       <div className="border-separator flex flex-col gap-1 border-b px-5 py-4">
-        <DialogTitle id={titleId}>Choose library folder on {host.displayName}</DialogTitle>
-        <p className="text-label-secondary text-sm">
-          Pick the folder on {host.displayName}’s disks that holds your photos. Prism Host reads it
-          without modifying your files.
-        </p>
+        <DialogTitle id={titleId}>{title}</DialogTitle>
+        <p className="text-label-secondary text-sm">{description}</p>
       </div>
 
       <Suspense fallback={<LoadingState label="Reading folders on host…" />}>
@@ -268,7 +262,7 @@ export function HostFolderPickerDialog({
           </Button>
           <Button variant="primary" disabled={!chosenPath || saving} onClick={confirmSelection}>
             {saving && <Spinner />}
-            {saving ? 'Saving…' : 'Use this folder'}
+            {confirmLabel}
           </Button>
         </DialogFooter>
       </div>

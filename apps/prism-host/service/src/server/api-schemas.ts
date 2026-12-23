@@ -1,7 +1,8 @@
-import { DeviceRoleSchema, PairedDeviceSchema } from '@prism/sync';
+import { checkWindowsSegment, DeviceRoleSchema, NameSchema, PairedDeviceSchema } from '@prism/sync';
 import {
   array,
   boolean,
+  check,
   type InferOutput,
   maxLength,
   maxValue,
@@ -22,6 +23,7 @@ const MIN_PAIRING_WINDOW_TTL_MS = 30_000;
 const MAX_PAIRING_WINDOW_TTL_MS = 30 * 60_000;
 const MAX_SHORT_TEXT = 512;
 const MAX_PATH_TEXT = 32_768;
+const MAX_PRIMARY_ORIGINS = 8;
 
 const NonEmptyShortText = pipe(string(), nonEmpty(), maxLength(MAX_SHORT_TEXT));
 const PathText = pipe(string(), nonEmpty(), maxLength(MAX_PATH_TEXT));
@@ -103,13 +105,22 @@ export const SetLibraryRootRequestSchema = object({
   path: PathText,
 });
 
+const OriginSchema = pipe(NonEmptyShortText, startsWith('https://'));
+
 export const MakeMirrorRequestSchema = object({
   /** The one-time code from the primary's pairing window. */
   code: NonEmptyShortText,
-  /** An empty folder on this host for its copy of the library. */
-  folder: PathText,
-  /** Where this host reaches the primary, `https://host:port`. */
-  primaryOrigin: pipe(NonEmptyShortText, startsWith('https://')),
+  /** What to call the folder for the copy, a name Windows can hold too. */
+  folderName: pipe(
+    NameSchema,
+    check((name) => checkWindowsSegment(name).length === 0, 'Folder name isn’t valid on Windows.'),
+  ),
+  /** The folder on this host to make the copy's folder in. */
+  location: PathText,
+  /** The primary's public-key fingerprint, `sha256:<hex>`. */
+  primaryKey: NonEmptyShortText,
+  /** Where the primary may answer, `https://host:port`, in the order to try. */
+  primaryOrigins: pipe(array(OriginSchema), nonEmpty(), maxLength(MAX_PRIMARY_ORIGINS)),
 });
 
 export const ApproveMassChangeRequestSchema = object({
@@ -126,6 +137,8 @@ const MirrorProblemSchema = object({
 });
 
 export const MirrorStatusSchema = object({
+  /** Whether the mirror knows which files it lacks; until then `missingFiles` isn't all of them. */
+  hasCompared: boolean(),
   /** How many files are still to be copied from the primary. */
   missingFiles: NonNegativeInt,
   /** What stopped the mirror, or `null` if nothing did. */

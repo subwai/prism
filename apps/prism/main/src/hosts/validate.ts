@@ -1,7 +1,9 @@
 import { normalizeNetworkAddress } from '#hosts/validate-address';
 import {
+  type ApproveMassChangeInput,
   type DecideEditInput,
   DEVICE_ROLES,
+  type MakeMirrorInput,
   type OpenPairingWindowInput,
   type PairHostInput,
   type RenamePairedDeviceInput,
@@ -164,6 +166,23 @@ const DecideEditInputSchema: GenericSchema<unknown, DecideEditInput> = object(
   'Invalid decision on a waiting edit.',
 );
 
+const MakeMirrorInputSchema: GenericSchema<unknown, MakeMirrorInput> = object(
+  {
+    hostId: HostIdSchema,
+    location: HostPathSchema,
+    primaryHostId: HostIdSchema,
+  },
+  'Invalid mirror request.',
+);
+
+const ApproveMassChangeInputSchema: GenericSchema<unknown, ApproveMassChangeInput> = object(
+  {
+    hostId: HostIdSchema,
+    throughSequence: pipe(number(), safeInteger(), minValue(0)),
+  },
+  'Invalid approval of a mirror’s change.',
+);
+
 const RevokePairedDeviceInputSchema: GenericSchema<unknown, RevokePairedDeviceInput> = object(
   {
     deviceId: DeviceIdSchema,
@@ -226,6 +245,14 @@ export function parseUpdatePairedDeviceRoleInput(value: unknown): UpdatePairedDe
 
 export function parseDecideEditInput(value: unknown): DecideEditInput {
   return parseOrThrow(DecideEditInputSchema, value);
+}
+
+export function parseMakeMirrorInput(value: unknown): MakeMirrorInput {
+  return parseOrThrow(MakeMirrorInputSchema, value);
+}
+
+export function parseApproveMassChangeInput(value: unknown): ApproveMassChangeInput {
+  return parseOrThrow(ApproveMassChangeInputSchema, value);
 }
 
 export function parseRevokePairedDeviceInput(value: unknown): RevokePairedDeviceInput {
