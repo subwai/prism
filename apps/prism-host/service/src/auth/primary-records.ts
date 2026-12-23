@@ -1,11 +1,20 @@
 import type { HostDatabase } from '#database/open';
 import type { LogWriter } from '#operations/operation-log';
-import { findNewestPrimaryRecord, insertPrimaryRecord } from '#repositories/primary-records';
 import {
+  findNewestPrimaryRecord,
+  insertPrimaryRecord,
+  listPrimaryRecords,
+  type StoredPrimaryRecord,
+} from '#repositories/primary-records';
+import {
+  checkPrimaryRecord,
   type ExpectedSigner,
   fingerprintsEqual,
+  type LogPoint,
+  MAX_PRIMARY_RECORDS,
   type PrimaryRecord,
   readSignedPrimaryRecord,
+  type SignedPrimaryRecord,
 } from '@prism/sync';
 
 // A library's primary-number records, as this host keeps them. The first starts the operation
@@ -71,10 +80,72 @@ export function findLogWriter(db: HostDatabase, hostKey: string): LogWriter | nu
   if (!newest) {
     return null;
   }
-  // It passed its checks when it was kept, so its text is a valid record.
-  const record = JSON.parse(newest.signed.recordText) as PrimaryRecord;
+  const record = readKeptRecord(newest);
   if (!fingerprintsEqual(record.primaryHostKey, hostKey)) {
     return null;
   }
   return { epoch: record.epoch, primaryNumber: record.primaryNumber };
+}
+
+/** The host the newest record names as the library's primary, by its key, or `null` without one. */
+export function findPrimaryHostKey(db: HostDatabase): string | null {
+  const newest = findNewestPrimaryRecord(db);
+  return newest && readKeptRecord(newest).primaryHostKey;
+}
+
+/**
+ * Checks the records a primary sent, oldest first, and keeps those this host lacks. Returns why
+ * one was refused, having kept those before it, or `null` if every one is in order.
+ */
+export function keepReceivedPrimaryRecords(
+  db: HostDatabase,
+  options: {
+    libraryId: string;
+    /** The library's current owners, one of whom must have signed each new record. */
+    owners: readonly ExpectedSigner[];
+    received: readonly SignedPrimaryRecord[];
+  },
+): string | null {
+  let known = findNewestPrimaryRecord(db);
+  const knownText = known?.signed.recordText;
+  // -1 when the newest record known isn't among them, so every one is checked.
+  const lastKnown = options.received.findIndex(({ recordText }) => recordText === knownText);
+  for (const signed of options.received.slice(lastKnown + 1)) {
+    const read = readSignedPrimaryRecord({ owners: options.owners, signedRecord: signed });
+    if (read.kind !== 'valid') {
+      return `The primary record isn’t valid (${read.kind}).`;
+    }
+    const { hash, record } = read;
+    if (record.libraryId !== options.libraryId) {
+      return 'The primary record is for another library.';
+    }
+    const check = checkPrimaryRecord({
+      known: known && { hash: known.recordHash, record: readKeptRecord(known) },
+      received: { hash, record },
+    });
+    if (check.kind === 'conflicting') {
+      return `The primary record conflicts with the one known (${check.reason}).`;
+    }
+    if (check.kind === 'newer') {
+      known = { primaryNumber: record.primaryNumber, recordHash: hash, signed };
+      insertPrimaryRecord(db, known);
+    }
+  }
+  return null;
+}
+
+/**
+ * Where the log's `epoch` began: the entry it carries on from, or `null` if it started an empty
+ * log.
+ */
+export function findEpochStart(db: HostDatabase, epoch: number): LogPoint | null {
+  const first = listPrimaryRecords(db, MAX_PRIMARY_RECORDS)
+    .map((stored) => readKeptRecord(stored))
+    .find((record) => record.epoch === epoch);
+  return first?.continuesAfter ?? null;
+}
+
+/** A kept record's fields. It passed its checks when it was kept, so its text is a valid record. */
+function readKeptRecord(kept: StoredPrimaryRecord): PrimaryRecord {
+  return JSON.parse(kept.signed.recordText) as PrimaryRecord;
 }

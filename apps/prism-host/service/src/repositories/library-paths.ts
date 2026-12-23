@@ -12,7 +12,10 @@ export function isAtOrInside(column: Column, path: string): SQL | undefined {
   );
 }
 
-/** `column`'s path with its start `from` changed to `to`, for rows `isAtOrInside(column, from)`. */
+/**
+ * `column`'s path with its start `from` changed to `to`, for rows `isAtOrInside(column, from)`.
+ * SQLite measures `from`, since it counts an emoji as one character and JavaScript as two.
+ */
 export function movedPath(column: Column, move: { from: string; to: string }): SQL {
-  return sql`${move.to} || substr(${column}, ${move.from.length + 1})`;
+  return sql`${move.to} || substr(${column}, length(${move.from}) + 1)`;
 }

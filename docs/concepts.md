@@ -176,3 +176,8 @@ code itself.
 - **Mass-change pause:** A mirror stops pulling before it would delete, or take outside rewrites
   of, more than 500 files within a day, until an owner confirms. Sync copies mistakes too; this
   keeps a mass delete or ransomware on the primary from reaching every copy.
+- **Missing files:** The files a mirror should hold but hasn't copied yet. A mirror first applies
+  the log's moves and deletes, and copies files after, so a file can move or go while it is
+  missing.
+- **Kept files:** What a mirror replaced or deleted, kept on its own disk for 30 days by default,
+  so a mistake on the primary can be undone.

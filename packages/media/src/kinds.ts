@@ -49,14 +49,22 @@ export const LIBRARY_ID_FILE = '.prism-library.json';
  */
 export const PRISM_UPLOADS = '.prism-uploads';
 
+/**
+ * The folder at the root of a mirror's copy of a library where Prism Host keeps what is its own:
+ * the file that says the copy is this mirror's, the file it is downloading, and the files it
+ * replaced or deleted. It is on the copy's own disk, so putting a file in or out is a rename.
+ */
+export const PRISM_MIRROR = '.prism-mirror';
+
 // Folder metadata the system writes, often just from browsing in Finder or Explorer, Prism's
-// Trash, whose contents are gone as far as any view goes, Prism's library identity file, and the
-// folder of uploads not yet filed.
+// Trash, whose contents are gone as far as any view goes, Prism's library identity file, the
+// folder of uploads not yet filed, and a mirror's own folder.
 const IGNORED_NAMES = new Set([
   '.DS_Store',
   'Thumbs.db',
   'desktop.ini',
   LIBRARY_ID_FILE,
+  PRISM_MIRROR,
   PRISM_TRASH,
   PRISM_UPLOADS,
 ]);

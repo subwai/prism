@@ -12,7 +12,7 @@ export {
   type VolumeIdentity,
   writeLibraryIdFile,
 } from '#disk/library-identity';
-export { isNameTaken, isNotFound, isNotFoundOrNotAFolder } from '#disk/fs-errors';
+export { isBusy, isNameTaken, isNotFound, isNotFoundOrNotAFolder } from '#disk/fs-errors';
 export {
   type DirectoryReaderOption,
   type FolderReader,

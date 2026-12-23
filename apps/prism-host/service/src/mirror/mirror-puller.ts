@@ -1,0 +1,150 @@
+import { findPrimaryHostKey, keepReceivedPrimaryRecords } from '#auth/primary-records';
+import { copyMissingFiles } from '#mirror/copy-missing-files';
+import { approveMassChange, followLog } from '#mirror/follow-log';
+import { deleteExpiredKeptFiles } from '#mirror/kept-files';
+import type { Mirror, MirrorProblem } from '#mirror/mirror';
+import { isMirrorFolder } from '#mirror/mirror-folder';
+import { findMirrorProgress } from '#repositories/mirror-progress';
+import type { MissingFilePlace } from '#repositories/missing-files';
+import { debug, errorMessage, RepeatingRun } from '@prism/shared';
+import {
+  type ExpectedSigner,
+  fingerprintsEqual,
+  OPERATION_API_PATHS,
+  PrimaryRecordsResponseSchema,
+  type SyncTransportClient,
+} from '@prism/sync';
+
+const log = debug('host:mirror');
+
+const CHECK_INTERVAL_MS = 30_000;
+
+export interface MirrorPullerOptions {
+  mirror: Mirror;
+  /** Connects to the primary, for one check. */
+  connectPrimary: () => Promise<SyncTransportClient>;
+  /** The library's current owners, who sign which host is the primary. */
+  listOwners: () => readonly ExpectedSigner[];
+  /** How often to look for new entries in the primary's log. */
+  checkIntervalMs?: number;
+}
+
+/**
+ * Keeps this host's copy of the library up to date with the primary's, one way. Every check
+ * applies what is new in the primary's log, then copies missing files until it is time for the
+ * next check, so new changes never wait behind a long first copy.
+ */
+export class MirrorPuller {
+  readonly #options: MirrorPullerOptions;
+  readonly #checkIntervalMs: number;
+  readonly #run: RepeatingRun;
+  readonly #timer: NodeJS.Timeout;
+  #problem: MirrorProblem | null = null;
+  /** Where copying carries on, or `null` to start from the newest file. */
+  #place: MissingFilePlace | null = null;
+
+  constructor(options: MirrorPullerOptions) {
+    this.#options = options;
+    this.#checkIntervalMs = options.checkIntervalMs ?? CHECK_INTERVAL_MS;
+    this.#run = new RepeatingRun(
+      async (signal) => {
+        this.#problem = await this.#check(signal);
+      },
+      (error) => {
+        log('check failed: %s', errorMessage(error));
+        this.#problem = { kind: 'failed', message: errorMessage(error) };
+      },
+    );
+    this.#timer = setInterval(() => this.#run.ask(), this.#checkIntervalMs);
+    this.#timer.unref();
+    this.#run.ask();
+  }
+
+  /** What stopped the last check, or `null` if nothing did. */
+  get problem(): MirrorProblem | null {
+    return this.#problem;
+  }
+
+  /** The check under way, if one is; for tests. */
+  get underWay(): Promise<void> | undefined {
+    return this.#run.underWay;
+  }
+
+  /**
+   * An owner's go-ahead for the mass change that stopped the mirror, up to the log entry the
+   * problem named, so changes made since are counted again.
+   */
+  approveMassChange(throughSequence: number): void {
+    approveMassChange(this.#options.mirror.db, throughSequence);
+    this.#run.ask();
+  }
+
+  async close(): Promise<void> {
+    clearInterval(this.#timer);
+    this.#run.close();
+    await this.#run.underWay;
+  }
+
+  async #check(signal: AbortSignal): Promise<MirrorProblem | null> {
+    const { mirror } = this.#options;
+    const untilMs = mirror.nowMs() + this.#checkIntervalMs;
+    if (!(await isMirrorFolder(mirror.folder, mirror.identity))) {
+      return { kind: 'folder-missing' };
+    }
+    const client = await this.#options.connectPrimary();
+    try {
+      const problem =
+        (await this.#checkPrimary(client, signal)) ?? (await this.#followLog(client, signal));
+      if (problem) {
+        return problem;
+      }
+      // Only now: while the log is stopped, such as at a mass delete, the good copies stay.
+      await deleteExpiredKeptFiles(mirror);
+      const run = await copyMissingFiles(mirror, { client, place: this.#place, signal, untilMs });
+      this.#place = run.kind === 'time-up' ? run.place : null;
+      return run.kind === 'folder-missing' || run.kind === 'low-on-space' ? run : null;
+    } finally {
+      await client.close();
+    }
+  }
+
+  /** Checks that the host it is connected to is the library's primary, as its owners signed. */
+  async #checkPrimary(
+    client: SyncTransportClient,
+    signal: AbortSignal,
+  ): Promise<MirrorProblem | null> {
+    const { db, identity } = this.#options.mirror;
+    const { body } = await client.requestJson({
+      method: 'GET',
+      path: OPERATION_API_PATHS.primaryRecords,
+      schema: PrimaryRecordsResponseSchema,
+      signal,
+    });
+    const reason = keepReceivedPrimaryRecords(db, {
+      libraryId: identity.libraryId,
+      owners: this.#options.listOwners(),
+      received: body.records,
+    });
+    if (reason !== null) {
+      return { kind: 'untrusted-primary', reason };
+    }
+    const primaryKey = findPrimaryHostKey(db);
+    return primaryKey !== null && fingerprintsEqual(primaryKey, client.peerFingerprint)
+      ? null
+      : { kind: 'not-the-primary' };
+  }
+
+  async #followLog(
+    client: SyncTransportClient,
+    signal: AbortSignal,
+  ): Promise<MirrorProblem | null> {
+    const { mirror } = this.#options;
+    const before = findMirrorProgress(mirror.db).lastApplied?.sequence;
+    const problem = await followLog(mirror, { client, signal });
+    if (findMirrorProgress(mirror.db).lastApplied?.sequence !== before) {
+      // The entries may name new files, which come first.
+      this.#place = null;
+    }
+    return problem;
+  }
+}

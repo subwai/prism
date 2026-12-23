@@ -2056,7 +2056,8 @@ bytes kept, so appending and trimming never count the table.
 one large entry never blocks the log. Asking after sequence N confirms N for that device, as note
 results do, and trimming goes no lower than the lowest confirmation of a device that is still
 paired. A mirror that asks after entries the log has already dropped hears `trimmed` with the
-oldest sequence kept, and must catch up from a full copy instead. `GET /api/v1/operations/primary-records` lists the signed records, so a mirror can check whose
+oldest sequence kept, and must catch up from a full copy instead.
+`GET /api/v1/operations/primary-records` lists the signed records, so a mirror can check whose
 entries it is replaying. `POST /api/v1/operations/bytes` streams one or more requested byte slices
 of a library file (for either a patch or a whole/resumed file pull) in 8 MiB background scheduler
 chunks, paced to 20 MB/s while live clients recently read the disks and unthrottled when idle. Any
@@ -2070,6 +2071,63 @@ Moving or sending a folder to the Trash counts the files inside it on the catalo
 2026, load average 3.5), 136,000 files in 8,000 folders took 30 ms, and all 1.85 million files 2.9
 s from a cold cache. The first change of a file reads it whole in the background, at the disk's
 pace; Prism's own rating writes are small next to that.
+
+### Keeping a mirror up to date
+
+A mirror is a host that keeps its own copy of the primary's library, one way: nothing that happens
+in the copy goes back. The code is in the host's `mirror/` folder. It isn't connected to the
+running host yet: making a host a mirror, and its first copy of a library that was there before
+the log began, come next.
+
+Every 30 seconds the mirror connects to the primary and makes one check:
+
+```mermaid
+flowchart TD
+  Start[Is the folder there, and this mirror's?] --> Records[Is this host the primary the owners signed?]
+  Records --> Log[Apply the new log entries, in order]
+  Log --> Expire[Delete kept files past their time]
+  Expire --> Copy[Copy missing files until the next check is due]
+  Log -- the change to the files --> Library[(The library's copy)]
+  Log -- files still to copy --> Missing[(missing_files)]
+  Missing --> Copy
+  Copy --> Library
+```
+
+**Two steps.** Applying an entry makes its moves and deletes in the copy at once, but only notes a
+new or changed file in `missing_files`. Copying it comes after, so a 4 GB video never holds up the
+changes behind it. A missing file that the log moves or deletes moves or goes in the table too. That
+is also how a file is found again when it changed before the mirror got to it: the primary answers
+that it no longer has that version, the file stays on the list, and a later entry corrects it. The
+newest entries' files are copied first, and those of one entry folder by folder.
+
+**Copying a file.** Files come one at a time into `.prism-mirror/incoming`, are checked against
+their hash, and are then moved into place, so the library never holds half a file. A download that
+was cut off carries on where it stopped. A file that can't be copied stays on the list and the rest
+go on. A small change, such as a rating, is written straight into the copy when that is exactly the
+version the patch is for and the patch is at most 16 MiB; otherwise the file is copied whole.
+
+**Stopping in between.** An entry is recorded as applied, with its change to `missing_files`, in one
+transaction after its change to the files. After a crash the entry is applied again, which leaves
+alone what is already done.
+
+**Kept files.** What a mirror replaces or deletes goes into `.prism-mirror/kept`, in a folder for
+the day, for 30 days by default. A patch keeps only the bytes it replaced. Days that are over are
+deleted only after a check that followed the log to its end, so while a mass delete waits for an
+owner the good copies stay. Low disk space stops the copying, never the log, and never deletes kept
+files early.
+
+**When it stops.** A mirror stops at the first entry it can't apply safely, and says why: a mass
+change an owner has to confirm, a log that is damaged or isn't the one it followed, a new primary
+that lacks entries it applied, an entry from a newer version, or a log that no longer reaches back
+far enough. Nothing about the stop is stored. Each check meets the same entry again, and goes on
+once the cause is gone; only an owner's go-ahead for a mass change is saved. A mirror takes only an
+empty folder on the host's own disks, and marks it as its own. Before it records anything it looks
+for that mark, since the empty folder an unplugged disk can leave would make every delete look done.
+
+**Costs at scale.** With 2 million files missing, `missing_files` is about 415 MB, and shrinks as
+they are copied. Finding the next file takes under 0.1 ms, and moving a folder of 200,000 missing
+files 0.5 s (measured on made-up rows, December 2026, load average 5.7). Only one download, and at
+most 16 MiB of a patch, is ever under way.
 
 ### A Mac sending its edits
 
