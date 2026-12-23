@@ -11,6 +11,7 @@ import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
 import type { HostPreviewCache } from '#library/preview-cache';
 import type { HostThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { MirrorPuller } from '#mirror/mirror-puller';
+import { ByteRateLimiter } from '#operations/byte-rate-limiter';
 import { describeAndRecordWatcherChanges } from '#operations/outside-watcher';
 import {
   findCatalogEntriesByNumbers,
@@ -50,6 +51,8 @@ export class HostLibraryRuntime {
   readonly changeNotifier: CatalogChangeNotifier;
   /** Follows the library's primary, on a mirror; `null` on any other host. */
   readonly mirror: MirrorPuller | null;
+  /** Throttles the file bytes mirrors read while live clients read the disks. */
+  readonly mirrorRateLimiter: ByteRateLimiter;
 
   readonly #events: HostEventBroadcaster;
   readonly #lookupDb: CatalogLookupConnection;
@@ -73,6 +76,7 @@ export class HostLibraryRuntime {
     this.thumbnails = resources.thumbnails;
     this.primary = resources.primary;
     this.mirror = resources.mirror;
+    this.mirrorRateLimiter = new ByteRateLimiter({ nowMs: resources.nowMs });
     this.#events = resources.events;
     this.#lookupDb = resources.lookupDb;
     this.#nowMs = resources.nowMs;

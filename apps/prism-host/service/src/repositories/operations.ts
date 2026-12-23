@@ -65,3 +65,7 @@ export function findOldestOperationSequence(db: HostDatabase): number | null {
 export function deleteOperationsThrough(db: HostDatabase, throughSequence: number): void {
   db.delete(operations).where(lte(operations.sequence, throughSequence)).run();
 }
+
+export function deleteAllOperations(db: HostDatabase): void {
+  db.delete(operations).run();
+}

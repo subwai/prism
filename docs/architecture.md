@@ -2078,7 +2078,8 @@ oldest sequence kept, and must catch up from a full copy instead.
 entries it is replaying. `POST /api/v1/operations/bytes` streams one or more requested byte slices
 of a library file (for either a patch or a whole/resumed file pull) in 8 MiB background scheduler
 chunks, paced to 20 MB/s while live clients recently read the disks and unthrottled when idle. Any
-paired device may pull; a host that isn't the primary answers 409.
+paired device may pull; a host that has no log, such as a mirror, answers 409. A host that was the
+primary until an owner moved the role still answers, so the next primary can finish.
 
 **Costs at scale.** An entry is about 300 bytes of text, so 1 GB holds about 3.5 million changes.
 `file_contents` grows with the files ever changed or added, at most about 2 million rows (about
@@ -2145,6 +2146,36 @@ gone goes to the kept files. So a file someone puts into a mirror's folder by ha
 again. A comparison that would delete, or replace, more than 500 files stops for an owner like the
 log does, before the first file goes. Until they confirm it is tried again every 6 hours, in case
 the files are back.
+
+**Moving the primary to a mirror.** An owner's device signs the next primary record, a `handover`
+that names the mirror and the last log entry the mirror says it applied, once the mirror has every
+file. It sends the record to the primary, which alone decides:
+
+```mermaid
+sequenceDiagram
+  participant Owner as Owner's device
+  participant Old as Old primary
+  participant New as Mirror
+  Owner->>New: How far are you?
+  New-->>Owner: Every file, up to entry 1,204
+  Owner->>Old: Signed record: the mirror is next, after entry 1,204
+  Note over Old: Is 1,204 my last entry, with nothing waiting?<br/>Keep the record and stop writing for good
+  New->>Old: Next check: any new records?
+  Old-->>New: The record that names you
+  Note over New: I have everything up to 1,204:<br/>become the primary, and log from 1,205
+```
+
+- The primary refuses while an edit, an upload or a change to log still waits, or if its last entry
+  is a later one. Nothing changes then, and the owner tries again.
+- Otherwise it keeps the record and becomes read-only in one transaction, with no wait between the
+  checks and that, so no edit slips in. It never writes again, even after a restart.
+- The mirror reads the record on its next check and becomes the primary in one transaction. Its log
+  carries on from the old one's last entry, so other mirrors would see one unbroken log.
+
+So the two hosts never write at the same time, and nothing is left half done if the owner's device,
+or either host, goes away in between: until the mirror is back, the library has no primary and takes
+no edits. The old primary keeps its files and stays readable, but no longer changes. A file put into
+its folder by hand in the last seconds, before its watcher reports it, isn't carried over.
 
 **Two steps.** Applying an entry makes its moves and deletes in the copy at once, but only notes a
 new or changed file in `missing_files`. Copying it comes after, so a 4 GB video never holds up the

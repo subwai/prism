@@ -4,7 +4,6 @@ import { filingLibraryOf } from '#library/filing-library';
 import { notesLibraryOf } from '#library/notes-library';
 import { HostNotes } from '#notes/host-notes';
 import { HostUploads } from '#notes/uploads/host-uploads';
-import { ByteRateLimiter } from '#operations/byte-rate-limiter';
 import { OperationLogger } from '#operations/operation-logger';
 import { OutsideChangeQueue } from '#operations/outside-change-queue';
 import type { PhotoLibrary } from '@prism/library';
@@ -20,8 +19,6 @@ export interface HostPrimary {
   operations: OperationLogger;
   /** Quiet-time buffer turning watcher-detected outside edits into pending operation-log entries. */
   outsideChanges: OutsideChangeQueue;
-  /** Throttles background mirror byte reads when live clients read the disks recently. */
-  mirrorRateLimiter: ByteRateLimiter;
 }
 
 /** What a primary's parts work with, from the host's library runtime. */
@@ -76,8 +73,7 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     onFlushed: () => operations.wake(),
     quietTimeMs: sources.outsideQuietTimeMs,
   });
-  const mirrorRateLimiter = new ByteRateLimiter({ nowMs });
-  return { mirrorRateLimiter, notes, operations, outsideChanges, uploads };
+  return { notes, operations, outsideChanges, uploads };
 }
 
 /** Stops a primary's notes, flushes buffered outside changes, then stops its log and uploads. */

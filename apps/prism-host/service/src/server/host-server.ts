@@ -1,12 +1,13 @@
 import { resetHostOwnership } from '#auth/devices';
-import type { LoadedHostIdentity } from '#auth/identity';
+import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identity';
+import { LastSeenTimes } from '#auth/last-seen';
 import { removeSetupCodeFile, updateSetupCodeFile } from '#auth/setup-code-file';
 import type { HostLogBuffer } from '#control/log-buffer';
 import type { ControlResetOwnershipResponse, ControlSettingsUpdateResponse } from '#control/types';
 import { closeHostDatabase } from '#database/open';
 import type { RemoteReachability } from '#discovery/remote/port-mapper';
 import type { HostLibraryRuntime } from '#library/host-library';
-import { countActiveOwners, touchPairedDeviceLastSeen } from '#repositories/paired-devices';
+import { countActiveOwners } from '#repositories/paired-devices';
 import { startHostControlServer } from '#server/host-control-bridge';
 import { applyLiveHostSettings } from '#server/host-live-settings';
 import {
@@ -27,7 +28,6 @@ import { debug, errorMessage, OneAfterAnother } from '@prism/shared';
 export type { PrismHostOptions } from '#server/host-server-helpers';
 
 const log = debug('host:server');
-const LAST_SEEN_THROTTLE_MS = 60_000;
 
 /**
  * Running standalone Prism Host server. Owns `host.db`, the HTTP/2 mTLS server, pairing state,
@@ -42,7 +42,7 @@ export class PrismHost {
   readonly origin: string;
 
   private readonly deps: PrismHostDependencies;
-  private readonly lastSeenWrittenAtMs = new Map<string, number>();
+  private readonly lastSeenTimes: LastSeenTimes;
   private readonly librarySwitchQueue = new OneAfterAnother();
   private readonly settingsQueue = new OneAfterAnother();
   private closed = false;
@@ -52,6 +52,7 @@ export class PrismHost {
 
   private constructor(deps: PrismHostDependencies) {
     this.deps = deps;
+    this.lastSeenTimes = new LastSeenTimes(deps);
     this.dataDir = deps.options.dataDir;
     this.controlDir = deps.options.controlDir ?? deps.options.dataDir;
     this.currentIdentity = deps.identity;
@@ -114,20 +115,16 @@ export class PrismHost {
 
   /** Local-only ownership reset: revokes all owners and opens a fresh one-time setup window. */
   resetOwnership(ttlMs?: number): ControlResetOwnershipResponse {
-    const result = resetHostOwnership(this.deps.db, this.deps.pairingState, {
+    const { revokedOwnerCount, window } = resetHostOwnership(this.deps.db, this.deps.pairingState, {
       nowMs: this.deps.nowMs(),
       ttlMs,
     });
     this.deps.logBuffer.info(
       'auth',
-      `Ownership reset: revoked ${result.revokedOwnerCount} owner(s) and opened new setup window.`,
+      `Ownership reset: revoked ${revokedOwnerCount} owner(s) and opened new setup window.`,
     );
     this.refreshState();
-    return {
-      code: result.window.formattedCode,
-      expiresAtMs: result.window.expiresAtMs,
-      revokedOwnerCount: result.revokedOwnerCount,
-    };
+    return { code: window.formattedCode, expiresAtMs: window.expiresAtMs, revokedOwnerCount };
   }
 
   /** Gracefully stops control server, live events, port mapping, mDNS, HTTP/2, library, and `host.db`. */
@@ -154,6 +151,8 @@ export class PrismHost {
   private async finishStartup(
     onRemoteAccessChange: (reachability: RemoteReachability, publicAddress: string | null) => void,
   ): Promise<void> {
+    // A mirror may have taken over while the rest of the host was still starting.
+    this.openLibraryForNewRole();
     if (this.deps.options.controlServer === true) {
       const started = await startHostControlServer(this.deps, {
         configureLibraryRuntime: (updated) => this.configureLibraryRuntime(updated),
@@ -229,12 +228,25 @@ export class PrismHost {
       identity: this.currentIdentity,
       library: this.libraryRuntime,
       notifyControlStatus: (options) => this.deps.controlEvents?.notifyStatusChanged(options),
+      openLibraryForNewRole: this.openLibraryForNewRole,
       publicAddress: this.publicAddress,
-      recordDeviceSeen: (deviceId) => this.recordDeviceSeen(deviceId),
+      recordDeviceSeen: (deviceId) => this.lastSeenTimes.record(deviceId),
       refreshAfterStateChange: () => this.refreshState(),
       setIdentity: this.setIdentity,
     };
   }
+
+  /** Opens the library again if `host.db` has a new role for the host: a mirror that took over. */
+  private readonly openLibraryForNewRole = (): void => {
+    const identity = loadOrCreateHostIdentity(this.deps.db);
+    if (identity.role === this.currentIdentity.role) {
+      return;
+    }
+    this.setIdentity(identity);
+    this.configureLibraryRuntime(identity)
+      .then(() => !this.closed && this.refreshState())
+      .catch((error: unknown) => log('opening the library failed: %s', errorMessage(error)));
+  };
 
   private configureLibraryRuntime(updated: LoadedHostIdentity): Promise<void> {
     return this.librarySwitchQueue.run(async () => {
@@ -244,28 +256,15 @@ export class PrismHost {
       const previous = this.libraryRuntime;
       this.libraryRuntime = null;
       this.libraryRuntime = await switchHostLibraryRuntime({
-        db: this.deps.db,
-        events: this.deps.events,
+        ...this.deps,
         isClosed: () => this.closed,
-        logBuffer: this.deps.logBuffer,
-        nowMs: this.deps.nowMs,
-        options: this.deps.options,
+        onBecamePrimary: this.openLibraryForNewRole,
         previous,
         updated,
       });
       this.libraryRuntime?.thumbnails.setMakeAll(this.deps.settings.makeAllThumbnails);
       this.libraryRuntime?.emitActivity();
     });
-  }
-
-  private recordDeviceSeen(deviceId: string): void {
-    const now = this.deps.nowMs();
-    const lastWritten = this.lastSeenWrittenAtMs.get(deviceId);
-    if (lastWritten !== undefined && now - lastWritten < LAST_SEEN_THROTTLE_MS) {
-      return;
-    }
-    this.lastSeenWrittenAtMs.set(deviceId, now);
-    touchPairedDeviceLastSeen(this.deps.db, deviceId, now);
   }
 
   private refreshState(): void {

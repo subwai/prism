@@ -43,10 +43,12 @@ export const HOST_MANAGEMENT_PATHS = {
   libraryMirror: '/api/v1/library/mirror',
   /** Owner-only: lets a mirror apply a mass delete or rewrite it stopped at. */
   libraryMirrorApproval: '/api/v1/library/mirror/approval',
-  /** Owner-only: makes this host the library's primary, the one host that writes into it. */
   /** Owner-only: gives a mirror the addresses its primary may answer at now. */
   libraryMirrorPrimaryAddress: '/api/v1/library/mirror/primary-address',
+  /** Owner-only: makes this host the library's primary, the one host that writes into it. */
   libraryPrimary: '/api/v1/library/primary',
+  /** Owner-only: has this primary stop, for the mirror a signed record names to take over. */
+  libraryPrimaryMove: '/api/v1/library/primary/move',
   libraryRoot: '/api/v1/library/root',
   pairingWindow: '/api/v1/pairing/window',
 } as const;
@@ -146,6 +148,8 @@ const MirrorProblemSchema = object({
 export const MirrorStatusSchema = object({
   /** Whether the mirror knows which files it lacks; until then `missingFiles` isn't all of them. */
   hasCompared: boolean(),
+  /** The last entry of the primary's log this mirror applied, or `null` before the first. */
+  lastApplied: nullable(object({ hash: NonEmptyShortText, sequence: PositiveInt })),
   /** How many files are still to be copied from the primary. */
   missingFiles: NonNegativeInt,
   /** What stopped the mirror, or `null` if nothing did. */

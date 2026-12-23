@@ -36,6 +36,7 @@ async function openPrimaryLibrary(files: Record<string, Buffer>) {
     inProcessCatalog: true,
     libraryId: 'test-library',
     libraryRootPath: root,
+    onBecamePrimary: () => null,
     onMirrorProblemChanged: () => null,
     snapshotIntervalMs: 0,
   });

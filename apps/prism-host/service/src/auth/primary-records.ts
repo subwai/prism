@@ -1,5 +1,6 @@
 import type { HostDatabase } from '#database/open';
 import type { LogWriter } from '#operations/operation-log';
+import { findPairedDeviceByFingerprint } from '#repositories/paired-devices';
 import {
   findNewestPrimaryRecord,
   insertPrimaryRecord,
@@ -20,9 +21,9 @@ import {
 // A library's primary-number records, as this host keeps them. The first starts the operation
 // log: it names this host as the primary, and the log's entries carry its number and epoch.
 
-export type FirstRecordCheck =
+export type SentRecordCheck =
   | { kind: 'accepted'; record: PrimaryRecord; recordHash: string }
-  /** Not a record that makes this host the library's first primary; `reason` says why. */
+  /** Not a record for what the owner's device asks of this host; `reason` says why. */
   | { kind: 'refused'; reason: string };
 
 /**
@@ -35,7 +36,59 @@ export function checkFirstPrimaryRecord(options: {
   signer: ExpectedSigner;
   hostKey: string;
   libraryId: string;
-}): FirstRecordCheck {
+}): SentRecordCheck {
+  const sent = readSentRecord(options);
+  if (sent.kind === 'refused') {
+    return sent;
+  }
+  if (sent.record.reason !== 'first-primary') {
+    return { kind: 'refused', reason: 'Only a first primary record makes a host primary here.' };
+  }
+  if (!fingerprintsEqual(sent.record.primaryHostKey, options.hostKey)) {
+    return { kind: 'refused', reason: 'The primary record names another host.' };
+  }
+  return sent;
+}
+
+/**
+ * Checks the record an owner's device sent to this primary to move the role to another host:
+ * signed, unchanged, by that very device, the next record of this library, and naming a host that
+ * is paired with this one, as its mirrors are.
+ */
+export function checkHandoverRecord(
+  db: HostDatabase,
+  options: { signedRecord: unknown; signer: ExpectedSigner; hostKey: string; libraryId: string },
+): SentRecordCheck {
+  const sent = readSentRecord(options);
+  if (sent.kind === 'refused') {
+    return sent;
+  }
+  const { record, recordHash } = sent;
+  if (record.reason !== 'handover') {
+    return { kind: 'refused', reason: 'Only a handover record moves the primary here.' };
+  }
+  const known = findNewestPrimaryRecord(db);
+  const check = checkPrimaryRecord({
+    known: known && { hash: known.recordHash, record: readKeptRecord(known) },
+    received: { hash: recordHash, record },
+  });
+  if (check.kind !== 'newer') {
+    return { kind: 'refused', reason: 'The primary record doesn’t follow the one this host has.' };
+  }
+  const nextPrimary = findPairedDeviceByFingerprint(db, record.primaryHostKey);
+  const isAnotherHost = !fingerprintsEqual(record.primaryHostKey, options.hostKey);
+  if (!isAnotherHost || !nextPrimary || nextPrimary.revokedAtMs !== null) {
+    return { kind: 'refused', reason: 'The primary record doesn’t name a mirror of this host.' };
+  }
+  return sent;
+}
+
+/** Reads a record an owner's device sent, which that device must have signed, for this library. */
+function readSentRecord(options: {
+  signedRecord: unknown;
+  signer: ExpectedSigner;
+  libraryId: string;
+}): SentRecordCheck {
   const read = readSignedPrimaryRecord({
     owners: [options.signer],
     signedRecord: options.signedRecord,
@@ -43,17 +96,10 @@ export function checkFirstPrimaryRecord(options: {
   if (read.kind !== 'valid') {
     return { kind: 'refused', reason: `The primary record isn’t valid (${read.kind}).` };
   }
-  const { record } = read;
-  if (record.reason !== 'first-primary') {
-    return { kind: 'refused', reason: 'Only a first primary record makes a host primary here.' };
-  }
-  if (record.libraryId !== options.libraryId) {
+  if (read.record.libraryId !== options.libraryId) {
     return { kind: 'refused', reason: 'The primary record is for another library.' };
   }
-  if (!fingerprintsEqual(record.primaryHostKey, options.hostKey)) {
-    return { kind: 'refused', reason: 'The primary record names another host.' };
-  }
-  return { kind: 'accepted', record, recordHash: read.hash };
+  return { kind: 'accepted', record: read.record, recordHash: read.hash };
 }
 
 /** Keeps the library's first primary record; run it in the transaction that makes the host primary. */
@@ -76,21 +122,17 @@ export function keepFirstPrimaryRecord(
  * host, or the host has none: then the host logs nothing.
  */
 export function findLogWriter(db: HostDatabase, hostKey: string): LogWriter | null {
-  const newest = findNewestPrimaryRecord(db);
-  if (!newest) {
-    return null;
-  }
-  const record = readKeptRecord(newest);
-  if (!fingerprintsEqual(record.primaryHostKey, hostKey)) {
+  const record = readNewestPrimaryRecord(db);
+  if (!record || !fingerprintsEqual(record.primaryHostKey, hostKey)) {
     return null;
   }
   return { epoch: record.epoch, primaryNumber: record.primaryNumber };
 }
 
-/** The host the newest record names as the library's primary, by its key, or `null` without one. */
-export function findPrimaryHostKey(db: HostDatabase): string | null {
+/** The newest record this host has, which says who the library's primary is, or `null`. */
+export function readNewestPrimaryRecord(db: HostDatabase): PrimaryRecord | null {
   const newest = findNewestPrimaryRecord(db);
-  return newest && readKeptRecord(newest).primaryHostKey;
+  return newest && readKeptRecord(newest);
 }
 
 /**

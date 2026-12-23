@@ -1,4 +1,4 @@
-import { findPrimaryHostKey, keepReceivedPrimaryRecords } from '#auth/primary-records';
+import { keepReceivedPrimaryRecords, readNewestPrimaryRecord } from '#auth/primary-records';
 import { compareWithPrimary } from '#mirror/compare-with-primary';
 import { copyMissingFiles } from '#mirror/copy-missing-files';
 import { clearIncomingFiles } from '#mirror/download-file';
@@ -7,6 +7,7 @@ import { deleteExpiredKeptFiles } from '#mirror/kept-files';
 import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
 import type { MirrorProblem } from '#mirror/mirror-problem';
+import { takeOverIfNamed } from '#mirror/take-over';
 import { findMirrorProgress } from '#repositories/mirror-progress';
 import type { MissingFilePlace } from '#repositories/missing-files';
 import { debug, errorMessage, RepeatingRun } from '@prism/shared';
@@ -30,12 +31,16 @@ const COMPARE_AGAIN_MS = 6 * 60 * 60 * 1000;
 
 export interface MirrorPullerOptions {
   mirror: Mirror;
+  /** This host's public-key fingerprint, which a primary record names to make it the primary. */
+  hostKey: string;
   /** Connects to the primary, for one check. */
   connectPrimary: () => Promise<SyncTransportClient>;
   /** The library's current owners, who sign which host is the primary. */
   listOwners: () => readonly ExpectedSigner[];
   /** How often to look for new entries in the primary's log. */
   checkIntervalMs?: number;
+  /** Hears that this host took over as the primary, so the puller has to be closed. */
+  onBecamePrimary: () => void;
   /** Hears when a check finds another problem than the one before, or `null` once it is gone. */
   onProblemChanged?: (problem: MirrorProblem | null) => void;
 }
@@ -144,13 +149,19 @@ export class MirrorPuller {
       await deleteExpiredKeptFiles(mirror);
       const run = await copyMissingFiles(mirror, { client, place: this.#place, signal, untilMs });
       this.#place = run.kind === 'time-up' ? run.place : null;
+      if (run.kind === 'finished' && takeOverIfNamed(mirror.db, this.#options.hostKey)) {
+        this.#options.onBecamePrimary();
+      }
       return run.kind === 'folder-missing' || run.kind === 'low-on-space' ? run : null;
     } finally {
       await client.close();
     }
   }
 
-  /** Checks that the host it is connected to is the library's primary, as its owners signed. */
+  /**
+   * Checks that the host it is connected to is the library's primary, as its owners signed, or was
+   * until they named this mirror the next one: it then has what this one still needs to take over.
+   */
   async #checkPrimary(
     client: SyncTransportClient,
     signal: AbortSignal,
@@ -170,10 +181,11 @@ export class MirrorPuller {
     if (reason !== null) {
       return { kind: 'untrusted-primary', reason };
     }
-    const primaryKey = findPrimaryHostKey(db);
-    return primaryKey !== null && fingerprintsEqual(primaryKey, client.peerFingerprint)
-      ? null
-      : { kind: 'not-the-primary' };
+    const primaryKey = readNewestPrimaryRecord(db)?.primaryHostKey ?? '';
+    const isExpected = [client.peerFingerprint, this.#options.hostKey].some((key) =>
+      fingerprintsEqual(primaryKey, key),
+    );
+    return isExpected ? null : { kind: 'not-the-primary' };
   }
 
   /** Brings the mirror up to date with the primary's log, or by comparing the two. */

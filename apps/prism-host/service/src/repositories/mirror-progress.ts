@@ -67,3 +67,7 @@ function saveColumns(db: HostDatabase, columns: Partial<typeof mirrorProgress.$i
     .onConflictDoUpdate({ set: columns, target: mirrorProgress.id })
     .run();
 }
+
+export function deleteMirrorProgress(db: HostDatabase): void {
+  db.delete(mirrorProgress).run();
+}

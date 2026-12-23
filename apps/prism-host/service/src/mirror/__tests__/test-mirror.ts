@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { onTestFinished } from 'vitest';
 
+export const MIRROR_KEY = `sha256:${'b'.repeat(64)}`;
 export const NOW_MS = Date.parse('2026-12-23T14:15:30Z');
 
 export async function makeTestFolder(): Promise<string> {
@@ -53,12 +54,15 @@ export async function checkOnce(mirror: Mirror, primary: FakePrimary) {
 export function makeTestPuller(
   mirror: Mirror,
   primary: Pick<FakePrimary, 'connect'>,
+  onBecamePrimary: () => void = () => null,
 ): MirrorPuller {
   return new MirrorPuller({
     checkIntervalMs: 60 * 60 * 1000,
     connectPrimary: () => Promise.resolve(primary.connect()),
+    hostKey: MIRROR_KEY,
     listOwners: () => OWNERS,
     mirror,
+    onBecamePrimary,
   });
 }
 

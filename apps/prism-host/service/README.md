@@ -163,6 +163,12 @@ HTTP/2 + mTLS API.
   primary's, with notes, uploads and the operation log, which `library/` groups as the primary's
   parts.
 
+- **Moving the primary:** an owner moves the role to a mirror with a signed record that names it
+  (`POST /api/v1/library/primary/move`). The primary answers 409 while the mirror would lack a
+  change; otherwise it is read-only from then on, and still gives its log out. The mirror finds the
+  record on its next check, becomes the primary, and opens its library again as one.
+  `docs/architecture.md` has the steps.
+
 - **Notes on a primary:** A device's edits arrive as signed notes, which only a primary takes, and
   only from an owner's or member's device. Each is committed to `host.db` before the device hears
   it was kept, and applied in its device's unbroken run, one note at a time, through the safe

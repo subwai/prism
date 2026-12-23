@@ -1,4 +1,4 @@
-import { findLogWriter } from '#auth/primary-records';
+import { readNewestPrimaryRecord } from '#auth/primary-records';
 import type { HostDatabase } from '#database/open';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { saveMirrorConfirmation } from '#repositories/mirror-confirmations';
@@ -22,17 +22,16 @@ type CatalogEntry = ReturnType<HostLibraryRuntime['listEntriesAfter']>[number];
 export async function readLibraryEntriesPage(options: {
   db: HostDatabase;
   deviceId: string;
-  hostKey: string;
   nowMs: number;
   request: LibraryEntriesRequest;
   runtime: HostLibraryRuntime;
 }): Promise<LibraryEntriesResponse> {
   const { db, request, runtime } = options;
   const head = findOperationLogHead(db);
-  const writer = findLogWriter(db, options.hostKey);
+  const epoch = readNewestPrimaryRecord(db)?.epoch;
   const logEnd =
-    head && writer
-      ? { epoch: writer.epoch, hash: head.lastHash, sequence: head.lastSequence }
+    head && epoch !== undefined
+      ? { epoch, hash: head.lastHash, sequence: head.lastSequence }
       : null;
   if (request.after === null) {
     saveMirrorConfirmation(db, {

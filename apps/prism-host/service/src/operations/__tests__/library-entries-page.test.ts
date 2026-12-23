@@ -16,7 +16,6 @@ test('lists every file and folder, and says where the log was', async () => {
     readLibraryEntriesPage({
       db: hostDb,
       deviceId: owner.deviceId,
-      hostKey: TEST_HOST_KEY,
       nowMs: 0,
       request: { after },
       runtime,

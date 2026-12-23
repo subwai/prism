@@ -6,6 +6,7 @@ import {
   hashPrimaryRecord,
   type OperationEntry,
   PRIMARY_RECORD_FORMAT_VERSION,
+  type PrimaryRecord,
   readOperation,
   type SignedPrimaryRecord,
   signPrimaryRecord,
@@ -36,16 +37,41 @@ export function signFirstPrimaryRecord(options: {
   });
 }
 
+/** The record after `previous`, naming `hostKey` as the next primary, signed by the owner `owner`. */
+export function signHandoverRecord(options: {
+  continuesAfter: { hash: string; sequence: number } | null;
+  hostKey: string;
+  owner: Pick<TestDevice, 'deviceId' | 'identity'>;
+  previous: SignedPrimaryRecord;
+}): SignedPrimaryRecord {
+  const { continuesAfter, hostKey, owner, previous } = options;
+  const known = JSON.parse(previous.recordText) as PrimaryRecord;
+  return signPrimaryRecord({
+    identity: owner.identity,
+    record: {
+      ...known,
+      confirmedAtMs: Date.now(),
+      confirmedByDeviceId: owner.deviceId,
+      continuesAfter,
+      previousRecordHash: hashPrimaryRecord(previous.recordText),
+      primaryHostKey: hostKey,
+      primaryNumber: known.primaryNumber + 1,
+      reason: 'handover',
+    },
+  });
+}
+
 /** Keeps a first primary record naming `hostKey`, so the host's operation log starts writing. */
 export function keepTestPrimaryRecord(
   db: HostDatabase,
   options: { hostKey: string; owner: Pick<TestDevice, 'deviceId' | 'identity'> },
-): void {
+): SignedPrimaryRecord {
   const signedRecord = signFirstPrimaryRecord({ ...options, libraryId: 'test-library' });
   keepFirstPrimaryRecord(db, {
     recordHash: hashPrimaryRecord(signedRecord.recordText),
     signedRecord,
   });
+  return signedRecord;
 }
 
 /** Every entry the log holds, read back and checked. */

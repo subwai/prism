@@ -43,10 +43,6 @@ function parseEntryNumberSuffix(pathname: string, prefix: string): number | null
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : -1;
 }
 
-function noteLiveDiskActivity(runtime: HostLibraryRuntime): void {
-  runtime.primary?.mirrorRateLimiter.noteDiskActivity();
-}
-
 function requireLibraryRuntime(
   context: HostRouteContext,
   response: SyncServerResponse,
@@ -75,7 +71,7 @@ export async function handleThumbnailStreamRoute(
   }
 
   const body = await request.readJson(ThumbnailStreamRequestSchema);
-  noteLiveDiskActivity(runtime);
+  runtime.mirrorRateLimiter.noteDiskActivity();
   const entriesByNumber = runtime.findEntriesByNumbers(body.items.map((item) => item.entry));
   const stream = createThumbnailStream({
     entriesByNumber,
@@ -158,7 +154,7 @@ export async function handlePreviewRoute(
       return true;
     }
     try {
-      noteLiveDiskActivity(runtime);
+      runtime.mirrorRateLimiter.noteDiskActivity();
       preview = await runtime.previewCache.getOrGenerate({
         entry,
         library: runtime.library,
@@ -226,7 +222,7 @@ export async function handleOriginalRoute(
     return true;
   }
 
-  noteLiveDiskActivity(runtime);
+  runtime.mirrorRateLimiter.noteDiskActivity();
   await streamOriginalEntry({
     entry,
     library: runtime.library,

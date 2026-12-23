@@ -33,3 +33,7 @@ export function saveOperationLogHead(db: HostDatabase, head: OperationLogHead): 
     .onConflictDoUpdate({ set: head, target: operationLogHead.id })
     .run();
 }
+
+export function deleteOperationLogHead(db: HostDatabase): void {
+  db.delete(operationLogHead).run();
+}

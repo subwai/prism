@@ -154,11 +154,11 @@ export const GonePathsResponseSchema = strictObject({
   gone: LibraryPathsSchema,
 });
 
-/** Makes the host the library's first primary, with the record an owner's device signed. */
-export const MakePrimaryRequestSchema = strictObject({
+/** A primary record an owner's device signed, which makes a host the primary or has it stop. */
+export const PrimaryRecordRequestSchema = strictObject({
   record: SignedPrimaryRecordSchema,
 });
-export type MakePrimaryRequest = InferOutput<typeof MakePrimaryRequestSchema>;
+export type PrimaryRecordRequest = InferOutput<typeof PrimaryRecordRequestSchema>;
 
 /** One byte slice to fetch from a file on the primary. */
 export const ByteSliceSchema = strictObject({

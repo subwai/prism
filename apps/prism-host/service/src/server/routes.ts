@@ -44,7 +44,7 @@ import {
   handleOperationPageRoute,
   handlePrimaryRecordsRoute,
 } from '#server/operation-routes';
-import { handleMakePrimaryRoute } from '#server/primary-routes';
+import { handleMakePrimaryRoute, handleMovePrimaryRoute } from '#server/primary-routes';
 import {
   buildHostCapabilities,
   handleActivityRoute,
@@ -227,6 +227,7 @@ const EXACT_ROUTES: Readonly<
   [HOST_MANAGEMENT_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress]: handlePrimaryAddressRoute,
   [HOST_MANAGEMENT_PATHS.libraryPrimary]: handleMakePrimaryRoute,
+  [HOST_MANAGEMENT_PATHS.libraryPrimaryMove]: handleMovePrimaryRoute,
   [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
   [NOTE_API_PATHS.notes]: handleSendNotesRoute,
