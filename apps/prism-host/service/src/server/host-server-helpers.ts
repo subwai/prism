@@ -58,6 +58,8 @@ export interface PrismHostOptions {
   inProcessCatalog?: boolean;
   /** Sleep-prevention policy (`'off' | 'active' | 'always'`). Defaults to persisted setting or `'active'`. */
   keepAwake?: KeepAwakeMode;
+  /** Whether to make every thumbnail in the background. Defaults to the persisted setting or `false`. */
+  makeAllThumbnails?: boolean;
   name?: string;
   nowMs?: () => number;
   onSetupCode?: (info: { code: string; expiresAtMs: number; role: DeviceRole }) => void;

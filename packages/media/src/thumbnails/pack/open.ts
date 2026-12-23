@@ -4,9 +4,12 @@ import type { MigrationMeta } from 'drizzle-orm/migrator';
 import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import { migrateSync } from 'drizzle-orm/sqlite-core/async/session';
 import { createHash } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
+
+/** The index's file name, beside the pack files in the store's folder. */
+const PACK_INDEX_FILE = 'pack-index.db';
 
 /** How long a write waits for another connection before failing. */
 const BUSY_TIMEOUT_MS = 5000;
@@ -98,4 +101,21 @@ export function openPackIndex(file: string): PackIndex {
     },
   });
   return drizzle({ client: database });
+}
+
+/** Where the index of the store in `directory` is. */
+export function packIndexFile(directory: string): string {
+  return path.join(directory, PACK_INDEX_FILE);
+}
+
+/**
+ * Closes `index`, the index of the store in `directory`, and deletes its files. Deleting two
+ * million rows would take many seconds instead, and leave the file as large as it was. It never
+ * waits, so if a new index is opened straight after, no other call sees the store without one.
+ */
+export function deletePackIndex(directory: string, index: PackIndex): void {
+  index.$client.close();
+  for (const suffix of ['-wal', '-shm', '']) {
+    rmSync(`${packIndexFile(directory)}${suffix}`, { force: true });
+  }
 }

@@ -55,11 +55,13 @@ export function makeStatus(overrides: Partial<HostControlStatus> = {}): HostCont
     settings: {
       announce: true,
       keepAwake: 'active',
+      makeAllThumbnails: false,
       name: 'Home NAS',
       port: 8443,
       remoteAccess: false,
     },
     startedAtMs: 1_700_000_000_000,
+    storedThumbnails: { bytes: 1_200_000_000, count: 48_000 },
     ...overrides,
   };
 }

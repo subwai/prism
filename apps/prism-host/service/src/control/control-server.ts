@@ -1,5 +1,6 @@
 import { removeControlFile, writeControlFile } from '#control/control-file';
-import { type ControlRouteContext, handleControlRequest } from '#control/control-routes';
+import type { ControlRouteContext } from '#control/control-route-context';
+import { handleControlRequest } from '#control/control-routes';
 import { sendControlError } from '#control/http-io';
 import { debug, errorMessage } from '@prism/shared';
 import { randomBytes, timingSafeEqual } from 'node:crypto';

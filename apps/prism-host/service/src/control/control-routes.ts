@@ -1,15 +1,7 @@
 import type { DeviceMutationResult } from '#auth/devices';
-import type { ControlEventBroadcaster } from '#control/control-events';
+import type { ControlRouteContext } from '#control/control-route-context';
 import { readControlJsonBody, sendControlError, sendControlJson } from '#control/http-io';
-import type { HostLogBuffer } from '#control/log-buffer';
-import {
-  type ControlPairingWindow,
-  ControlResetOwnershipRequestSchema,
-  type ControlResetOwnershipResponse,
-  type ControlSettingsUpdateResponse,
-  HOST_CONTROL_PATHS,
-  type HostControlStatus,
-} from '#control/types';
+import { ControlResetOwnershipRequestSchema, HOST_CONTROL_PATHS } from '#control/types';
 import { browseHostFolders } from '#disk/browse-folders';
 import {
   OpenPairingWindowRequestSchema,
@@ -17,34 +9,12 @@ import {
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
 } from '#server/api-schemas';
-import { type PersistedHostSettings, PersistedHostSettingsSchema } from '#settings';
-import { type DeviceRole, HostFolderBrowseRequestSchema } from '@prism/sync';
+import { PersistedHostSettingsSchema } from '#settings';
+import { HostFolderBrowseRequestSchema } from '@prism/sync';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const CONTROL_DEVICE_ACTION_PATTERN =
   /^\/control\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;
-
-/** Result of configuring the library root folder via the local control API. */
-export type ConfigureLibraryRootResult =
-  | { kind: 'ok'; libraryId: string | null; libraryRootPath: string | null }
-  | { kind: 'error'; message: string; status: number };
-
-/** Live host operations exposed to the loopback control HTTP routes. */
-export interface ControlRouteContext {
-  allowedBrowseRoots?: readonly string[];
-  closePairingWindow: () => boolean;
-  configureLibraryRoot: (folderPath: string) => Promise<ConfigureLibraryRootResult>;
-  events: ControlEventBroadcaster;
-  getFreshStatus: () => Promise<HostControlStatus>;
-  logBuffer: HostLogBuffer;
-  openPairingWindow: (options: { role: DeviceRole; ttlMs?: number }) => ControlPairingWindow;
-  renameDevice: (options: { deviceId: string; name: string }) => DeviceMutationResult;
-  requestShutdown: () => void;
-  resetOwnership: (ttlMs?: number) => ControlResetOwnershipResponse;
-  revokeDevice: (deviceId: string) => DeviceMutationResult;
-  updateDeviceRole: (options: { deviceId: string; role: DeviceRole }) => DeviceMutationResult;
-  updateSettings: (patch: PersistedHostSettings) => Promise<ControlSettingsUpdateResponse>;
-}
 
 async function handlePairingWindowControlRoute(
   context: ControlRouteContext,
@@ -254,6 +224,21 @@ async function handleSettingsRoute(
   sendControlJson(res, 200, await context.updateSettings(body.value));
 }
 
+async function handleThumbnailsRoute(
+  context: ControlRouteContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (!requireMethod(req, res, 'DELETE')) {
+    return;
+  }
+  if (!(await context.clearThumbnails())) {
+    sendControlError(res, 409, 'No library is open, so there are no thumbnails to clear.');
+    return;
+  }
+  sendControlJson(res, 200, { cleared: true });
+}
+
 function handleShutdownRoute(
   context: ControlRouteContext,
   req: IncomingMessage,
@@ -278,6 +263,7 @@ const EXACT_CONTROL_ROUTES: Readonly<Record<string, ExactControlHandler>> = {
   [HOST_CONTROL_PATHS.settings]: handleSettingsRoute,
   [HOST_CONTROL_PATHS.shutdown]: handleShutdownRoute,
   [HOST_CONTROL_PATHS.status]: handleStatusRoute,
+  [HOST_CONTROL_PATHS.thumbnails]: handleThumbnailsRoute,
 };
 
 /** Dispatches one authenticated loopback control API request. */

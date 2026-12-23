@@ -57,11 +57,8 @@ function formatConnectedSummary(status: HostControlStatus): string {
   if (activity.details !== null && activity.details.read < activity.details.photos) {
     return `Prism Host — Reading details (${formatInteger(activity.details.read)} / ${formatInteger(activity.details.photos)})`;
   }
-  if (
-    activity.packedThumbnails !== null &&
-    activity.packedThumbnails.built < activity.packedThumbnails.total
-  ) {
-    return `Prism Host — Building thumbnails (${formatInteger(activity.packedThumbnails.built)} / ${formatInteger(activity.packedThumbnails.total)})`;
+  if (activity.packedThumbnails !== null) {
+    return `Prism Host — Making thumbnails (${formatInteger(activity.packedThumbnails.built)} / ${formatInteger(activity.packedThumbnails.total)})`;
   }
   if (activity.snapshotBuilding) {
     return 'Prism Host — Building snapshot…';

@@ -123,6 +123,7 @@ async function serve(config: HostCliConfig): Promise<void> {
     dataDir: config.dataDir,
     host: config.host,
     keepAwake: config.keepAwake,
+    makeAllThumbnails: config.makeAllThumbnails,
     name: config.name,
     onSetupCode: ({ code, expiresAtMs }) => {
       printSetupCode(code, expiresAtMs);

@@ -8,7 +8,7 @@ import type { HandOverPage } from '@prism/sync';
 import { rm } from 'node:fs/promises';
 
 // The host's side of a hand-over from a Mac's catalog of the share: it keeps each page, and its
-// media pass adopts the details of each file its own walk lists the same. The thumbnails that
+// details pass adopts the details of each file its own walk lists the same. The thumbnails that
 // came with a page wait in a pack of their own until their files are adopted, so none that
 // nothing adopts is left in the library's pack for good: one whose file changed is dropped as
 // soon as its row goes, and the whole pack once no handed-over file waits, as after the monthly
@@ -97,7 +97,7 @@ export class HandOverIntake {
 
   /**
    * Drops the hand-overs that went quiet a month ago, and the waiting pack once no handed-over
-   * file waits. The media pass asks each time it runs out of photos to read.
+   * file waits. The details pass asks each time it runs out of photos to read.
    */
   reclaim(): Promise<void> {
     return this.#steps.run(async () => {

@@ -1,11 +1,15 @@
 import { type CompactionResult, type CompactOptions, compactPacks } from '#thumbnails/pack/compact';
-import { openPackIndex, type PackIndex } from '#thumbnails/pack/open';
+import {
+  deletePackIndex,
+  openPackIndex,
+  type PackIndex,
+  packIndexFile,
+} from '#thumbnails/pack/open';
 import {
   isMissing,
   openPackForWrite,
   packFilePath,
   PackReadPool,
-  recoverPackFiles,
   writeAll,
 } from '#thumbnails/pack/pack-files';
 import {
@@ -14,6 +18,7 @@ import {
   deletePackedThumbnail,
   findPackedThumbnail,
   hasPackedThumbnail,
+  listPacks,
   nextPackId,
   type PackedThumbnailStats,
   type PackRecord,
@@ -24,28 +29,7 @@ import {
   transaction,
 } from '#thumbnails/pack/queries';
 import { OneAfterAnother } from '@prism/shared';
-import { type FileHandle, mkdir, open } from 'node:fs/promises';
-import path from 'node:path';
-
-/**
- * Default target size of each append-only pack file: 128 MiB keeps a ~21 GB thumbnail library
- * (about 1.85M thumbnails) in ~170 pack files instead of millions of tiny files on NTFS.
- */
-export const DEFAULT_PACK_TARGET_BYTES = 128 * 1024 * 1024;
-
-/** Default cap on open read-only pack file handles kept warm for ~1–2 ms slice reads. */
-const DEFAULT_MAX_OPEN_PACKS = 32;
-
-/** SQLite index file kept alongside the pack files inside the store directory. */
-const PACK_INDEX_FILE = 'pack-index.db';
-
-/** Options for opening a packed thumbnail store. */
-export interface PackedThumbnailStoreOptions {
-  /** Target size in bytes at which writes rotate to a new pack file. Defaults to 128 MiB. */
-  maxPackBytes?: number;
-  /** Maximum open read-only pack file handles kept in the LRU cache. Defaults to 32. */
-  maxOpenPacks?: number;
-}
+import { type FileHandle, open, rm } from 'node:fs/promises';
 
 /**
  * Append-only packed thumbnail store for Prism Host.
@@ -57,7 +41,7 @@ export interface PackedThumbnailStoreOptions {
 export class PackedThumbnailStore {
   readonly #directory: string;
   readonly #maxPackBytes: number;
-  readonly #db: PackIndex;
+  #db: PackIndex;
   readonly #reads: PackReadPool;
   readonly #writes = new OneAfterAnother();
   #activePack: PackRecord | undefined;
@@ -177,6 +161,31 @@ export class PackedThumbnailStore {
     });
   }
 
+  /**
+   * Deletes every thumbnail and gives their disk space back. Writes asked for meanwhile wait, and
+   * go into the empty store.
+   */
+  clear(): Promise<void> {
+    return this.#writes.run(async () => {
+      this.#ensureOpen();
+      await this.#closeActiveWriteHandle(false);
+      const packIds = listPacks(this.#db).map(({ id }) => id);
+      try {
+        deletePackIndex(this.#directory, this.#db);
+      } finally {
+        // Also if it couldn't be deleted, so the store goes on working with what it had.
+        this.#db = openPackIndex(packIndexFile(this.#directory));
+        this.#activePack = activePack(this.#db);
+      }
+      // The new index knows none of these files, so if the host stops here, the next start
+      // removes the rest as orphans.
+      for (const packId of packIds) {
+        await this.#reads.evict(packId);
+        await rm(packFilePath(this.#directory, packId), { force: true });
+      }
+    });
+  }
+
   /** Waits for pending writes, syncs the active pack, and closes all file handles and SQLite. */
   async close(): Promise<void> {
     if (this.#closed) {
@@ -264,32 +273,5 @@ export class PackedThumbnailStore {
       throw error;
     }
     return { offset, pack };
-  }
-}
-
-/**
- * Opens (or creates) a packed thumbnail store in `directory`, running SQLite migrations and
- * recovering from any partial append or orphan pack file left by an earlier crash.
- */
-export async function openPackedThumbnailStore(
-  directory: string,
-  options: PackedThumbnailStoreOptions = {},
-): Promise<PackedThumbnailStore> {
-  const maxPackBytes = options.maxPackBytes ?? DEFAULT_PACK_TARGET_BYTES;
-  const maxOpenPacks = options.maxOpenPacks ?? DEFAULT_MAX_OPEN_PACKS;
-  if (!Number.isSafeInteger(maxPackBytes) || maxPackBytes <= 0) {
-    throw new RangeError('maxPackBytes must be a positive integer.');
-  }
-  if (!Number.isSafeInteger(maxOpenPacks) || maxOpenPacks <= 0) {
-    throw new RangeError('maxOpenPacks must be a positive integer.');
-  }
-  await mkdir(directory, { recursive: true });
-  const db = openPackIndex(path.join(directory, PACK_INDEX_FILE));
-  try {
-    await recoverPackFiles(directory, db);
-    return new PackedThumbnailStore(directory, db, maxPackBytes, maxOpenPacks);
-  } catch (error) {
-    db.$client.close();
-    throw error;
   }
 }

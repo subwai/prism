@@ -1,4 +1,5 @@
 import type { RemoteReachability } from '#discovery/remote/port-mapper';
+import type { StoredThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { HostSettings } from '#settings';
 import type { DeviceRole, DiskSpace, HostActivity, HostRole, PairedDevice } from '@prism/sync';
 import {
@@ -132,6 +133,8 @@ export interface HostControlStatus {
   settings: HostSettings;
   /** Host startup timestamp in milliseconds since Unix epoch. */
   startedAtMs: number;
+  /** The thumbnails the host has stored, or `null` while no library is open. */
+  storedThumbnails: StoredThumbnails | null;
 }
 
 /** Live NDJSON event emitted by `GET /control/events`. */
@@ -176,6 +179,7 @@ export const HOST_CONTROL_PATHS = {
   settings: '/control/settings',
   shutdown: '/control/shutdown',
   status: '/control/status',
+  thumbnails: '/control/thumbnails',
 } as const;
 
 /** Builds the control API path to rename a paired device. */

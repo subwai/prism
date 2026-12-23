@@ -115,6 +115,9 @@ export function registerIpcHandlers(options: {
     const patch = parse(PersistedHostSettingsSchema, rawPatch);
     return supervisor.runControlAction((client) => client.updateSettings(patch));
   });
+  ipcMain.handle(HOST_APP_CHANNELS.clearThumbnails, () =>
+    supervisor.runControlAction((client) => client.clearThumbnails()),
+  );
   ipcMain.handle(HOST_APP_CHANNELS.setStartOnLogin, (_event, rawEnabled: unknown) => {
     const enabled = parse(boolean(), rawEnabled);
     const applied = applyStartOnLogin(enabled);

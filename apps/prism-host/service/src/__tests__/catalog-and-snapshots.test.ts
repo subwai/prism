@@ -86,7 +86,9 @@ describe('PrismHost catalog snapshots, paged changes, and live NDJSON events', (
           schema: HostActivitySchema,
         });
         expect(activity.body.offline).toBe(false);
-        expect(activity.body.packedThumbnails?.built).toBeGreaterThanOrEqual(2);
+        // Nobody has looked at the photos yet, and the host isn't set to make every thumbnail.
+        expect(activity.body.packedThumbnails).toBeNull();
+        expect(runtime.thumbnails.stored().count).toBe(0);
 
         const { body: meta } = await client.requestJson({
           method: 'GET',
@@ -191,7 +193,7 @@ describe('PrismHost catalog snapshots, paged changes, and live NDJSON events', (
         runtime.library.forget(['2026']);
         await runtime.library.readFolder('2026');
         await runtime.library.catalog.committed();
-        await runtime.mediaPass.whenIdle();
+        await runtime.detailsPass.whenIdle();
         await runtime.library.catalog.committed();
 
         const changeEvent = await Promise.race([

@@ -67,11 +67,13 @@ function makeHostControlStatus(overrides: Partial<HostControlStatus> = {}): Host
     settings: {
       announce: true,
       keepAwake: 'active',
+      makeAllThumbnails: false,
       name: 'Studio Host',
       port: 8443,
       remoteAccess: true,
     },
     startedAtMs: Date.now() - 3_600_000,
+    storedThumbnails: { bytes: 1_200_000_000, count: 48_000 },
     ...overrides,
   };
 }
@@ -182,6 +184,10 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
     clearLogsView: vi.fn(() => {
       emit({ ...state, logs: [] });
       return Promise.resolve();
+    }),
+    clearThumbnails: vi.fn(() => {
+      updateStatus((current) => ({ ...current, storedThumbnails: { bytes: 0, count: 0 } }));
+      return Promise.resolve({ cleared: true as const });
     }),
     closePairingWindow: vi.fn(() => {
       updateStatus((current) => ({ ...current, pairingWindow: null }));

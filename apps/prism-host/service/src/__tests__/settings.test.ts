@@ -33,6 +33,7 @@ describe('persisted host settings', () => {
     const written = writeHostSettings(dataDir, {
       announce: false,
       keepAwake: 'always',
+      makeAllThumbnails: true,
       name: '  Studio Host  ',
       port: 9443,
       remoteAccess: true,
@@ -41,6 +42,7 @@ describe('persisted host settings', () => {
     expect(written).toEqual({
       announce: false,
       keepAwake: 'always',
+      makeAllThumbnails: true,
       name: 'Studio Host',
       port: 9443,
       remoteAccess: true,
@@ -56,6 +58,7 @@ describe('persisted host settings', () => {
     expect(updated).toEqual({
       announce: false,
       keepAwake: 'off',
+      makeAllThumbnails: true,
       name: 'Studio Host',
       port: 8444,
       remoteAccess: true,

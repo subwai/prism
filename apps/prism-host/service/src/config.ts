@@ -32,6 +32,7 @@ export interface HostCliConfig {
   dataDir: string;
   host: string;
   keepAwake: KeepAwakeMode;
+  makeAllThumbnails: boolean;
   name?: string;
   port: number;
   remoteAccess: boolean;
@@ -192,6 +193,7 @@ interface ParsedEnvOverrides {
   dataDir?: string;
   host?: string;
   keepAwake?: KeepAwakeMode;
+  makeAllThumbnails?: boolean;
   name?: string;
   port?: number;
   remoteAccess?: boolean;
@@ -206,6 +208,7 @@ function parseEnvOverrides(env: NodeJS.ProcessEnv): ParsedEnvOverrides {
     dataDir: env.PRISM_HOST_DATA_DIR?.trim() || undefined,
     host: env.PRISM_HOST_BIND?.trim() || undefined,
     keepAwake: parseOptionalKeepAwake(env.PRISM_HOST_KEEP_AWAKE),
+    makeAllThumbnails: parseOptionalBooleanFlag(env.PRISM_HOST_MAKE_ALL_THUMBNAILS),
     name: env.PRISM_HOST_NAME?.trim() || undefined,
     port: env.PRISM_HOST_PORT ? parsePort(env.PRISM_HOST_PORT) : undefined,
     remoteAccess: parseOptionalBooleanFlag(env.PRISM_HOST_REMOTE_ACCESS),
@@ -247,6 +250,10 @@ export function loadHostConfig(
     dataDir,
     host: firstDefined([cli.host, envOverrides.host], DEFAULT_HOST_BIND),
     keepAwake: firstDefined([envOverrides.keepAwake, persisted.keepAwake], DEFAULT_KEEP_AWAKE_MODE),
+    makeAllThumbnails: firstDefined(
+      [envOverrides.makeAllThumbnails, persisted.makeAllThumbnails],
+      false,
+    ),
     name: cli.name ?? envOverrides.name ?? persisted.name,
     port: firstDefined([cli.port, envOverrides.port, persisted.port], DEFAULT_HOST_PORT),
     remoteAccess: firstDefined(

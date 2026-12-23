@@ -56,6 +56,7 @@ export const HOST_APP_CHANNELS = {
   accentColorChanged: 'host-app:accent-color-changed',
   browseFolders: 'host-app:browse-folders',
   clearLogsView: 'host-app:clear-logs-view',
+  clearThumbnails: 'host-app:clear-thumbnails',
   closePairingWindow: 'host-app:close-pairing-window',
   copyText: 'host-app:copy-text',
   getState: 'host-app:get-state',
@@ -77,6 +78,7 @@ export const HOST_APP_CHANNELS = {
 export interface HostAppAPI {
   browseFolders: (folderPath: string | null) => Promise<HostFolderBrowseResponse>;
   clearLogsView: () => Promise<void>;
+  clearThumbnails: () => Promise<{ cleared: true }>;
   closePairingWindow: () => Promise<{ closed: boolean }>;
   copyText: (text: string) => Promise<void>;
   getAccentColor: () => Promise<string | null>;

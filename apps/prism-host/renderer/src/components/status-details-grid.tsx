@@ -1,4 +1,4 @@
-import { formatBytes, formatKeepAwakeLabel } from '#format';
+import { formatBytes, formatKeepAwakeLabel, formatStoredThumbnails } from '#format';
 import { Badge, Button, cn } from '@prism/design-system';
 import type { HostControlStatus } from '@prism/host-ipc';
 import { Activity, FolderOpen, HardDrive, Moon, Users, Zap } from 'lucide-react';
@@ -57,9 +57,6 @@ export function StatusDetailsGrid({
   const { activity, diskSpace } = status;
   const detailsActive =
     activity.details !== null && activity.details.read < activity.details.photos;
-  const thumbsActive =
-    activity.packedThumbnails !== null &&
-    activity.packedThumbnails.built < activity.packedThumbnails.total;
   const diskUsedRatio =
     diskSpace && diskSpace.totalBytes > 0
       ? (diskSpace.totalBytes - diskSpace.freeBytes) / diskSpace.totalBytes
@@ -146,15 +143,15 @@ export function StatusDetailsGrid({
           }
         />
         <ActivityProgressRow
-          active={thumbsActive}
-          label="Packed thumbnails"
+          active={activity.packedThumbnails !== null}
+          label="Thumbnails"
           detail={
             activity.packedThumbnails
               ? `${activity.packedThumbnails.built.toLocaleString('en-US')} / ${activity.packedThumbnails.total.toLocaleString('en-US')}`
-              : 'Up to date'
+              : formatStoredThumbnails(status.storedThumbnails)
           }
           progress={
-            thumbsActive && activity.packedThumbnails
+            activity.packedThumbnails
               ? formatRatio(activity.packedThumbnails.built, activity.packedThumbnails.total)
               : undefined
           }

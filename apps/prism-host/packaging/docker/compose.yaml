@@ -15,6 +15,9 @@ services:
     #   ports: ['8443:8443']
     #   environment: { PRISM_HOST_REMOTE_ACCESS: '0' }
     network_mode: host
+    # The host makes a thumbnail when someone first views a photo. To make them all ahead of time:
+    #   environment: { PRISM_HOST_MAKE_ALL_THUMBNAILS: '1' }
+    # To clear the stored ones, stop the host, delete `thumbnails` in its data volume, and start it.
     volumes:
       # The host's catalog, thumbnails and keys. Keep this on an SSD.
       - prism-host-data:/data

@@ -179,6 +179,8 @@ describe('HostControlClient and ControlEventStream against loopback PrismHost', 
       const rootResult = await client.setLibraryRoot(libraryDir);
       expect(rootResult.libraryRootPath).toBe(libraryDir);
 
+      expect(await client.clearThumbnails()).toEqual({ cleared: true });
+
       const liveUpdate = await client.updateSettings({
         announce: false,
         keepAwake: 'always',

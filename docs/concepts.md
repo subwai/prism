@@ -89,7 +89,8 @@ code itself.
 - **Pack files (packed thumbnails):** Instead of keeping ~2 million thumbnails as separate tiny
   files on the host's disk, Prism Host packs them end-to-end inside ~170 large container files
   indexed by SQLite. That avoids gigabytes of disk block slack and antivirus overhead while still
-  reading any thumbnail in 1–2 ms. See `@prism/media`'s [README](../packages/media/README.md) for
+  reading any thumbnail in 1–2 ms. A thumbnail is made the first time someone views its photo,
+  unless the host is set to make them all in the background. See `@prism/media`'s [README](../packages/media/README.md) for
   how pack files and compaction work.
 - **Screen-sized preview:** A sharp resized copy of a photo (up to 2560 pixels on the long edge,
   around 200 KB) sent to the viewer when browsing away from home—looking identical at fit-to-screen

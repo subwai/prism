@@ -45,6 +45,8 @@ export const PersistedHostSettingsSchema = object({
   announce: optional(boolean()),
   /** Whether and when the host prevents the machine from sleeping. */
   keepAwake: optional(KeepAwakeModeSchema),
+  /** Whether the host makes every thumbnail in the background, or only those a client shows. */
+  makeAllThumbnails: optional(boolean()),
   /** Friendly display name advertised to Prism desktop apps. */
   name: optional(HostNameSchema),
   /** Preferred TCP port for the HTTP/2 + mTLS sync server (`0` selects an ephemeral port). */
@@ -62,6 +64,8 @@ export interface HostSettings {
   announce: boolean;
   /** Active sleep-prevention policy. */
   keepAwake: KeepAwakeMode;
+  /** Whether the host makes every thumbnail in the background, or only those a client shows. */
+  makeAllThumbnails: boolean;
   /** Current host display name. */
   name: string;
   /** Configured TCP port (may differ from the currently bound port until restart). */
@@ -150,6 +154,9 @@ function stripUndefinedFields(settings: PersistedHostSettings): PersistedHostSet
   }
   if (settings.keepAwake !== undefined) {
     result.keepAwake = settings.keepAwake;
+  }
+  if (settings.makeAllThumbnails !== undefined) {
+    result.makeAllThumbnails = settings.makeAllThumbnails;
   }
   if (settings.name !== undefined) {
     result.name = settings.name;

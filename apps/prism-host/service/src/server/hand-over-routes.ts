@@ -61,7 +61,7 @@ export async function handleHandOverRoute(
 
 /**
  * Handles `POST /api/v1/hand-over/pages`: keeps a page, its thumbnails to wait for adoption and
- * its details in the catalog, and wakes the media pass to adopt them; see `HandOverIntake`.
+ * its details in the catalog, and wakes the details pass to adopt them; see `HandOverIntake`.
  */
 export async function handleHandOverPagesRoute(
   context: HostRouteContext,
@@ -85,7 +85,7 @@ export async function handleHandOverPagesRoute(
     );
     return;
   }
-  await runtime.mediaPass.handOver.keepPage(page);
-  runtime.mediaPass.wake();
+  await runtime.detailsPass.handOver.keepPage(page);
+  runtime.detailsPass.wake();
   response.sendJson(200, await handOverState(runtime), API_VERSION_HEADERS);
 }

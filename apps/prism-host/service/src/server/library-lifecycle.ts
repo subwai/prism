@@ -1,7 +1,7 @@
 import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identity';
 import type { PairingState } from '#auth/pairing-window';
 import type { ControlEventBroadcaster } from '#control/control-events';
-import type { ConfigureLibraryRootResult } from '#control/control-routes';
+import type { ConfigureLibraryRootResult } from '#control/control-route-context';
 import type { HostControlServer } from '#control/control-server';
 import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostDatabase } from '#database/open';

@@ -17,6 +17,7 @@ function listenOnChannel<Payload>(
 const api: HostAppAPI = {
   browseFolders: (folderPath) => ipcRenderer.invoke(HOST_APP_CHANNELS.browseFolders, folderPath),
   clearLogsView: () => ipcRenderer.invoke(HOST_APP_CHANNELS.clearLogsView),
+  clearThumbnails: () => ipcRenderer.invoke(HOST_APP_CHANNELS.clearThumbnails),
   closePairingWindow: () => ipcRenderer.invoke(HOST_APP_CHANNELS.closePairingWindow),
   copyText: (text) => ipcRenderer.invoke(HOST_APP_CHANNELS.copyText, text),
   getAccentColor: () => ipcRenderer.invoke(HOST_APP_CHANNELS.accentColor),
