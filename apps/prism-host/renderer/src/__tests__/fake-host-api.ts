@@ -1,4 +1,3 @@
-import { browseFakeFolders } from '#__tests__/fake-folders';
 import type { HostAppAPI, HostAppState, HostControlStatus, HostLogEntry } from '@prism/host-ipc';
 import { IDLE_ACTIVITY } from '@prism/shared';
 import type { PairedDevice } from '@prism/sync';
@@ -159,7 +158,20 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
   };
 
   const api: HostAppAPI = {
-    browseFolders: vi.fn(browseFakeFolders),
+    browseFolders: vi.fn(() =>
+      Promise.resolve({
+        currentPath: String.raw`D:\Photos`,
+        entries: [
+          {
+            hasSubfolders: false,
+            name: 'Archive',
+            path: String.raw`D:\Photos\Archive`,
+            readable: true,
+          },
+        ],
+        parentPath: 'D:\\',
+      }),
+    ),
     clearLogsView: vi.fn(() => {
       emit({ ...state, logs: [] });
       return Promise.resolve();

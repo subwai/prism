@@ -100,6 +100,8 @@ export type HostFolderBrowseRequest = InferOutput<typeof HostFolderBrowseRequest
 
 export const HostDiskEntrySchema = object({
   hasSubfolders: boolean(),
+  /** Whether it is a whole disk. Left out for a folder, and by older hosts. */
+  isDrive: optional(boolean()),
   name: NonEmptyShortText,
   path: PathText,
   readable: boolean(),

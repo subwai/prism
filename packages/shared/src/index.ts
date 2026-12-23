@@ -35,7 +35,7 @@ export {
   parentIdOf,
   placeOf,
 } from '#entry-ids';
-export { errorMessage } from '#errors';
+export { errorMessage, mainProcessErrorMessage } from '#errors';
 export type { FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
 export { cachedThumbnailURL } from '#thumbnails';
 export type { ThumbnailStillImage, ThumbnailUpdate, ThumbnailResult } from '#thumbnails';

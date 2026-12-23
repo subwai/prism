@@ -1,6 +1,7 @@
 import {
   folderAbove,
   pathToLookInside,
+  splitIntoSteps,
   splitTypedPath,
 } from '#components/folder-picker/typed-path';
 import { describe, expect, test } from 'vitest';
@@ -43,5 +44,23 @@ describe('folderAbove', () => {
     { above: 'D:\\', folder: 'D:\\Photos\\' },
   ])('goes from "$folder" up to $above', ({ above, folder }) => {
     expect(folderAbove(folder)).toBe(above);
+  });
+});
+
+describe('splitIntoSteps', () => {
+  test.each([
+    { path: '/', steps: ['/'] },
+    { path: '/Volumes/Photos', steps: ['/Volumes', '/Volumes/Photos'] },
+    { path: 'D:\\', steps: ['D:\\'] },
+    {
+      path: String.raw`D:\Photos\2024`,
+      steps: ['D:\\', String.raw`D:\Photos`, String.raw`D:\Photos\2024`],
+    },
+    {
+      path: String.raw`\\nas\photos\2024`,
+      steps: [String.raw`\\nas\photos`, String.raw`\\nas\photos\2024`],
+    },
+  ])('goes to "$path" by way of $steps', ({ path, steps }) => {
+    expect(splitIntoSteps(path).map((step) => step.path)).toEqual(steps);
   });
 });

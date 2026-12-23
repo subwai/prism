@@ -105,7 +105,7 @@ describe('mirror hosts', () => {
     await screen.getByRole('button', { name: 'Make Mirror…' }).click();
 
     const picker = screen.getByRole('dialog', { name: 'Choose where Attic NAS keeps its copy' });
-    await picker.getByRole('button', { name: 'Backup' }).click();
+    await picker.getByRole('option', { name: 'Backup' }).click();
     hosts.makeMirror.mockRejectedValueOnce(new Error('This host can’t reach the primary.'));
     await picker.getByRole('button', { name: 'Make Mirror' }).click();
     await expect

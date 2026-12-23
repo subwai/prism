@@ -99,8 +99,8 @@ HTTP/2 + mTLS API.
   _global unicast_ IPv6 address (`2000::/3`) is directly reachable across the internet without port
   forwarding. When the host has a global IPv6 address—even if IPv4 is behind CGNAT or the router
   disallows UPnP—it advertises that global address so paired clients can connect from away.
-- **Host folder browser:** An owner-only endpoint that lists drives or mount roots and subfolders
-  on the host's own disks so the desktop app can pick the library folder remotely while rejecting
+- **Host folder browser:** An owner-only endpoint that lists the user's home and Pictures folders,
+  the disks, and the subfolders of any of them so the desktop app can pick the library folder remotely while rejecting
   relative paths, traversal segments (`..`), and NUL bytes.
 - **Read-only volume identity ("missing is not empty"):** Phase 1 never writes anything inside the
   photo library folder. When an owner configures the library root, Prism Host records the disk's

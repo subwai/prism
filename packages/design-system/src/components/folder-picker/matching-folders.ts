@@ -1,4 +1,4 @@
-import type { HostDiskEntry } from '@prism/sync';
+import type { PickableFolder } from '#components/folder-picker/folder-listing';
 
 /**
  * Text to compare names by, so typing finds a name whatever its case. macOS may store "å" as
@@ -13,13 +13,13 @@ function toComparableText(text: string): string {
  * folders, whose names start with a dot, only show once a dot is typed.
  */
 export function findMatchingFolders(
-  folders: readonly HostDiskEntry[],
+  folders: readonly PickableFolder[],
   typedName: string,
-): HostDiskEntry[] {
+): PickableFolder[] {
   const typed = toComparableText(typedName);
   const showsHidden = typed.startsWith('.');
-  const startsWithTyped: HostDiskEntry[] = [];
-  const containsTyped: HostDiskEntry[] = [];
+  const startsWithTyped: PickableFolder[] = [];
+  const containsTyped: PickableFolder[] = [];
   for (const folder of folders) {
     const name = toComparableText(folder.name);
     if (name.startsWith('.') && !showsHidden) {
@@ -35,13 +35,24 @@ export function findMatchingFolders(
 }
 
 /**
+ * The folder that what is typed most likely means, out of those that match it: the one with
+ * that whole name, or else the first.
+ */
+export function findBestMatch(
+  matches: readonly PickableFolder[],
+  typedName: string,
+): PickableFolder | null {
+  return findFolderNamed(matches, typedName) ?? matches[0] ?? null;
+}
+
+/**
  * The folder whose whole name is typed, if there is one. A disk that tells names apart by case
  * can hold both "Photos" and "photos", so a name typed exactly wins over one that differs in case.
  */
-export function findFolderNamed(
-  folders: readonly HostDiskEntry[],
+function findFolderNamed(
+  folders: readonly PickableFolder[],
   typedName: string,
-): HostDiskEntry | null {
+): PickableFolder | null {
   const typed = toComparableText(typedName);
   return (
     folders.find((folder) => folder.name === typedName) ??

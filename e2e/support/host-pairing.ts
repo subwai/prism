@@ -23,16 +23,14 @@ export async function pickHostLibraryFolder(
   libraryName: string,
 ): Promise<void> {
   await page.getByRole('heading', { name: `Choose library folder on ${hostName}` }).waitFor();
-  const folderList = page.getByRole('list', { name: 'Folders on host' });
-  await folderList.getByRole('button', { name: rootLabel }).waitFor();
-  await folderList.getByRole('button', { name: 'Open' }).first().click();
+  const folderList = page.getByRole('listbox', { name: 'Folders' });
+  await folderList.getByRole('option', { name: rootLabel }).dblclick();
 
-  const libraryButton = folderList.getByRole('button', { name: libraryName });
-  await libraryButton.waitFor();
-  await libraryButton.click();
-  await expect.poll(() => libraryButton.getAttribute('aria-pressed')).toBe('true');
+  const libraryFolder = folderList.getByRole('option', { name: libraryName });
+  await libraryFolder.click();
+  await expect.poll(() => libraryFolder.getAttribute('aria-selected')).toBe('true');
 
-  await page.getByRole('button', { name: 'Use this folder' }).click();
+  await page.getByRole('button', { name: 'Use This Folder' }).click();
 }
 
 /** Polls until the gallery tile for `entryName` decodes a non-empty thumbnail image. */

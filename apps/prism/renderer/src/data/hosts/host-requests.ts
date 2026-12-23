@@ -2,33 +2,16 @@ import { formatHostActionError } from '#data/hosts/host-formatting';
 import {
   type EditsForOwner,
   errorMessage,
-  type HostFolderBrowseResult,
   type HostStatusResult,
   type LocalDeviceInfo,
   type MirrorStatus,
   type PairedDeviceInfo,
 } from '@prism/shared';
 
-/** Result of loading folders on a Prism Host's own disks. */
-export type BrowseFoldersResult =
-  | { kind: 'loaded'; data: HostFolderBrowseResult }
-  | { kind: 'failed'; error: string };
-
 /** Result of listing devices paired with a Prism Host. */
 export type PairedDevicesResult =
   | { kind: 'loaded'; devices: PairedDeviceInfo[] }
   | { kind: 'failed'; error: string };
-
-/** Loads drives or subfolders on `hostId`, returning errors as data so Suspense stays calm. */
-export function loadHostFolders(
-  hostId: string,
-  folderPath: string | null,
-): Promise<BrowseFoldersResult> {
-  return globalThis.app.hosts.browseFolders(hostId, folderPath).then(
-    (data): BrowseFoldersResult => ({ data, kind: 'loaded' }),
-    (error: unknown): BrowseFoldersResult => ({ error: errorMessage(error), kind: 'failed' }),
-  );
-}
 
 /**
  * Fetches live status for `hostId`. Main already turns a host's failures into results; this

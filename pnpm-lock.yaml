@@ -361,7 +361,6 @@ snapshots:
 				"@prism/host-ipc": "workspace:*",
 				"@prism/shared": "workspace:*",
 				"@prism/sync": "workspace:*",
-				"@tanstack/react-virtual": "catalog:",
 				"lucide-react": "catalog:",
 				"react": "catalog:",
 				"react-dom": "catalog:",
@@ -568,6 +567,7 @@ snapshots:
 				"@base-ui/react": "catalog:",
 				"@fontsource-variable/public-sans": "catalog:",
 				"@prism/brand": "workspace:*",
+				"@tanstack/react-virtual": "catalog:",
 				"lucide-react": "catalog:",
 				"tailwind-merge": "catalog:",
 				"tailwind-variants": "catalog:",
@@ -576,6 +576,7 @@ snapshots:
 			"devDependencies": {
 				"@prism/typescript-configs": "workspace:*",
 				"@prism/vitest-config": "workspace:*",
+				"@tailwindcss/vite": "catalog:",
 				"@types/react": "catalog:",
 				"@types/react-dom": "catalog:",
 				"@vitest/ui": "catalog:",

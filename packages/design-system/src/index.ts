@@ -7,6 +7,7 @@ export { type Choice, ChoiceToggle } from '#components/buttons/choice-toggle';
 export { Dialog, DialogFooter, DialogTitle } from '#components/window/dialog';
 export { EmptyState } from '#components/feedback/empty-state';
 export { FilterField } from '#components/fields/filter-field';
+export { FolderPickerDialog } from '#components/folder-picker/folder-picker-dialog';
 export { FloatingControls } from '#components/window/floating-controls';
 export { FloatingToolbar, FloatingToolbarDivider } from '#components/window/floating-toolbar';
 export { GridCell } from '#components/lists/grid-cell';

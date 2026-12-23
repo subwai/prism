@@ -16,8 +16,8 @@ export function ChooseLibraryFolderDialog({
       hostId={host.hostId}
       title={`Choose library folder on ${host.displayName}`}
       description={`Pick the folder on ${host.displayName}’s disks that holds your photos. Prism Host reads it without modifying your files.`}
-      confirmLabel="Use this folder"
-      onConfirm={async (path) => {
+      confirmLabel="Use This Folder"
+      onChoose={async (path) => {
         onSelected(await globalThis.app.hosts.setLibraryRoot({ hostId: host.hostId, path }));
       }}
       onClose={onClose}

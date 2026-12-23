@@ -27,6 +27,7 @@
     "@base-ui/react": "catalog:",
     "@fontsource-variable/public-sans": "catalog:",
     "@prism/brand": "workspace:*",
+    "@tanstack/react-virtual": "catalog:",
     "lucide-react": "catalog:",
     "tailwind-merge": "catalog:",
     "tailwind-variants": "catalog:",
@@ -35,6 +36,7 @@
   "devDependencies": {
     "@prism/typescript-configs": "workspace:*",
     "@prism/vitest-config": "workspace:*",
+    "@tailwindcss/vite": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitest/ui": "catalog:",
