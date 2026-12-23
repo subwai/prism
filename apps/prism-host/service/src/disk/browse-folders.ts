@@ -1,12 +1,15 @@
+import { isDirectoryPath } from '#disk/is-directory-path';
 import {
   type BrowseHostFoldersOptions,
   getFsErrorCode,
   isWithinAllowedRoots,
   validateHostDiskPath,
 } from '#disk/path-safety';
+import { listDrives, listPersonalFolders, type StartingPlace } from '#disk/starting-places';
 import { runAFewAtATime } from '@prism/shared';
 import type { HostDiskEntry, HostFolderBrowseResponse } from '@prism/sync';
-import { opendir, readdir, realpath, stat } from 'node:fs/promises';
+import { opendir, readdir, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 /** Matches `HostFolderBrowseResponseSchema`'s upper bound on returned folder entries. */
@@ -15,6 +18,8 @@ const MAX_BROWSE_ENTRIES = 16_384;
 const MAX_SUBFOLDER_PROBE_ENTRIES = 2000;
 /** Number of subfolder probes run in parallel while building a browse response. */
 const PROBE_CONCURRENCY = 8;
+/** Folders in a Mac's home that macOS asks the user about before an app may look inside. */
+const MAC_GUARDED_FOLDERS = new Set(['Desktop', 'Documents', 'Downloads']);
 
 export type BrowseFoldersResult =
   | { kind: 'ok'; response: HostFolderBrowseResponse }
@@ -47,13 +52,12 @@ async function mapConcurrently<Item, Output>(
   return results;
 }
 
-async function isDirectoryPath(targetPath: string): Promise<boolean> {
-  try {
-    const info = await stat(targetPath);
-    return info.isDirectory();
-  } catch {
-    return false;
-  }
+function isGuardedByMacOS(folderPath: string): boolean {
+  return (
+    process.platform === 'darwin' &&
+    path.dirname(folderPath) === homedir() &&
+    MAC_GUARDED_FOLDERS.has(path.basename(folderPath))
+  );
 }
 
 /**
@@ -61,6 +65,11 @@ async function isDirectoryPath(targetPath: string): Promise<boolean> {
  * tens of thousands of photos never stall the host folder picker.
  */
 async function probeFolderEntry(folderPath: string, name: string): Promise<HostDiskEntry> {
+  if (isGuardedByMacOS(folderPath)) {
+    // Peeking would have macOS ask about each of them as soon as the home folder is listed, and
+    // the peek would wait for the answer. It asks when the user opens one instead.
+    return { hasSubfolders: true, name, path: folderPath, readable: true };
+  }
   let dir;
   try {
     dir = await opendir(folderPath);
@@ -94,50 +103,8 @@ async function probeFolderEntry(folderPath: string, name: string): Promise<HostD
   return { hasSubfolders, name, path: folderPath, readable: true };
 }
 
-async function listWindowsDrives(): Promise<{ name: string; path: string }[]> {
-  const candidates = Array.from(
-    { length: 26 },
-    (_unused, index) => `${String.fromCodePoint(65 + index)}:\\`,
-  );
-  const exists = await mapConcurrently(candidates, PROBE_CONCURRENCY, isDirectoryPath);
-  return candidates
-    .filter((_drive, index) => exists[index] === true)
-    .map((drivePath) => ({ name: drivePath, path: drivePath }));
-}
-
-async function listUnixMountRoots(): Promise<{ name: string; path: string }[]> {
-  const roots: { name: string; path: string }[] = [{ name: '/', path: '/' }];
-  const mountDirs = process.platform === 'darwin' ? ['/Volumes'] : ['/mnt', '/media'];
-
-  for (const mountDir of mountDirs) {
-    let entries;
-    try {
-      entries = await readdir(mountDir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      const fullPath = path.join(mountDir, entry.name);
-      if (!(await isDirectoryPath(fullPath))) {
-        continue;
-      }
-      // On macOS, `/Volumes/Macintosh HD` is a symlink back to `/`; skip duplicates of `/`.
-      try {
-        if ((await realpath(fullPath)) === '/') {
-          continue;
-        }
-      } catch {
-        continue;
-      }
-      roots.push({ name: entry.name, path: fullPath });
-    }
-  }
-
-  return roots;
-}
-
 async function listRootEntries(allowedRoots?: readonly string[]): Promise<HostDiskEntry[]> {
-  let candidates: { name: string; path: string }[];
+  let candidates: StartingPlace[];
   if (allowedRoots && allowedRoots.length > 0) {
     candidates = [];
     for (const root of allowedRoots) {
@@ -146,15 +113,14 @@ async function listRootEntries(allowedRoots?: readonly string[]): Promise<HostDi
         candidates.push({ name: path.basename(resolved) || resolved, path: resolved });
       }
     }
-  } else if (process.platform === 'win32') {
-    candidates = await listWindowsDrives();
   } else {
-    candidates = await listUnixMountRoots();
+    candidates = [...(await listPersonalFolders()), ...(await listDrives())];
   }
 
-  return mapConcurrently(candidates, PROBE_CONCURRENCY, (candidate) =>
-    probeFolderEntry(candidate.path, candidate.name),
-  );
+  return mapConcurrently(candidates, PROBE_CONCURRENCY, async ({ isDrive, name, path: place }) => ({
+    ...(await probeFolderEntry(place, name)),
+    ...(isDrive && { isDrive }),
+  }));
 }
 
 function computeParentPath(
@@ -172,7 +138,8 @@ function computeParentPath(
 }
 
 /**
- * Safely lists drives/mount roots (when `requestedPath` is `null`) or subdirectories of an
+ * Safely lists the places to start from (when `requestedPath` is `null`): the user's own folders
+ * and the disks, or only the allowed roots if there are any. Otherwise lists the subdirectories of an
  * absolute folder on the host's own disk so an owner can pick the library folder from the app.
  */
 export async function browseHostFolders(

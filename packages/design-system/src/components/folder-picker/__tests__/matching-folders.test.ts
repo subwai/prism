@@ -1,12 +1,12 @@
-import { findFolderNamed, findMatchingFolders } from '#components/folder-picker/matching-folders';
-import type { HostDiskEntry } from '@prism/sync';
+import type { PickableFolder } from '#components/folder-picker/folder-listing';
+import { findBestMatch, findMatchingFolders } from '#components/folder-picker/matching-folders';
 import { describe, expect, test } from 'vitest';
 
-function foldersNamed(...names: string[]): HostDiskEntry[] {
+function foldersNamed(...names: string[]): PickableFolder[] {
   return names.map((name) => ({ hasSubfolders: false, name, path: `/${name}`, readable: true }));
 }
 
-function namesOf(folders: HostDiskEntry[]): string[] {
+function namesOf(folders: PickableFolder[]): string[] {
   return folders.map((folder) => folder.name);
 }
 
@@ -29,11 +29,12 @@ describe('findMatchingFolders', () => {
   });
 });
 
-describe('findFolderNamed', () => {
-  test('takes a whole name in any case, but one typed exactly first', () => {
-    const folders = foldersNamed('Photos', 'photos', 'Music');
-    expect(findFolderNamed(folders, 'photos')?.name).toBe('photos');
-    expect(findFolderNamed(folders, 'music')?.name).toBe('Music');
-    expect(findFolderNamed(folders, 'Mus')).toBeNull();
+describe('findBestMatch', () => {
+  test('takes a name typed exactly, then in any case, then the first match', () => {
+    const matches = foldersNamed('Photos 2024', 'Photos', 'photos');
+    expect(findBestMatch(matches, 'photos')?.name).toBe('photos');
+    expect(findBestMatch(matches, 'PHOTOS')?.name).toBe('Photos');
+    expect(findBestMatch(matches, 'Pho')?.name).toBe('Photos 2024');
+    expect(findBestMatch([], 'Pho')).toBeNull();
   });
 });

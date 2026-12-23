@@ -172,6 +172,8 @@ export interface RevokePairedDeviceInput {
 /** One folder or drive shown when browsing a host's own disks. */
 export interface HostDiskFolderEntry {
   name: string;
+  /** Whether it is a whole disk. Left out for a folder, and by older hosts. */
+  isDrive?: boolean;
   path: string;
   hasSubfolders: boolean;
   readable: boolean;

@@ -1,16 +1,22 @@
-import { FolderPickerDialog } from '#components/folder-picker/folder-picker-dialog';
 import { NetworkStatusCard } from '#components/network-status-card';
 import { ThumbnailsCard } from '#components/thumbnails-card';
 import { ToggleRow } from '#components/toggle-row';
 import { WakeOnLanCard } from '#components/wake-on-lan-card';
-import { hostErrorMessage } from '#host-error-message';
-import { Button, EmptyState, Select, type SelectOption, TextField } from '@prism/design-system';
+import {
+  Button,
+  EmptyState,
+  FolderPickerDialog,
+  Select,
+  type SelectOption,
+  TextField,
+} from '@prism/design-system';
 import type {
   HostAppAPI,
   HostAppState,
   KeepAwakeMode,
   PersistedHostSettings,
 } from '@prism/host-ipc';
+import { mainProcessErrorMessage } from '@prism/shared';
 import { FolderOpen, Save, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 
@@ -67,7 +73,7 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
           : 'Settings saved.',
       );
     } catch (saveError) {
-      setError(hostErrorMessage(saveError));
+      setError(mainProcessErrorMessage(saveError));
     } finally {
       setSaving(false);
     }
@@ -93,7 +99,7 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
     try {
       await api.setStartOnLogin(enabled);
     } catch (loginError) {
-      setError(hostErrorMessage(loginError));
+      setError(mainProcessErrorMessage(loginError));
     } finally {
       setSaving(false);
     }
@@ -235,13 +241,21 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
 
       {isChoosingFolder && (
         <FolderPickerDialog
-          api={api}
+          title="Choose Library Folder"
+          confirmLabel="Use This Folder"
+          source={{
+            browseFolders: api.browseFolders,
+            describeError: mainProcessErrorMessage,
+          }}
           initialFolderPath={status.libraryRootPath}
-          onClose={() => {
+          isMac={api.platform === 'darwin'}
+          onChoose={async (folderPath) => {
+            await api.setLibraryRoot(folderPath);
+            setSavedNotice('Library folder updated.');
             setIsChoosingFolder(false);
           }}
-          onSelected={() => {
-            setSavedNotice('Library folder updated.');
+          onClose={() => {
+            setIsChoosingFolder(false);
           }}
         />
       )}

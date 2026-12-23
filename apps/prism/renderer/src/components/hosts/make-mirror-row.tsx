@@ -50,7 +50,7 @@ export function MakeMirrorRow({
               : ''
           }`}
           confirmLabel="Make Mirror"
-          onConfirm={makeMirror}
+          onChoose={makeMirror}
           onClose={() => setPicking(false)}
         />
       )}

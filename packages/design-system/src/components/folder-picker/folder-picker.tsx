@@ -1,22 +1,25 @@
+import { Button, IconButton } from '#components/buttons/button';
+import { Spinner } from '#components/feedback/spinner';
+import { ChosenFolderTrail } from '#components/folder-picker/chosen-folder-trail';
 import {
   FolderList,
   type FolderListHandle,
   folderRowId,
 } from '#components/folder-picker/folder-list';
 import {
-  findTypedFolder,
+  findChosenPath,
   type FolderListing,
+  type FolderSource,
   loadFolderListing,
 } from '#components/folder-picker/folder-listing';
-import { findMatchingFolders } from '#components/folder-picker/matching-folders';
+import { findBestMatch, findMatchingFolders } from '#components/folder-picker/matching-folders';
+import { NoFolders } from '#components/folder-picker/no-folders';
 import {
   folderAbove,
   pathToLookInside,
   splitTypedPath,
 } from '#components/folder-picker/typed-path';
-import { hostErrorMessage } from '#host-error-message';
-import { Button, DialogFooter, EmptyState, IconButton, Spinner } from '@prism/design-system';
-import type { HostAppAPI } from '@prism/host-ipc';
+import { DialogFooter } from '#components/window/dialog';
 import { ArrowUp } from 'lucide-react';
 import { type KeyboardEvent, use, useDeferredValue, useId, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
@@ -29,47 +32,37 @@ export interface PickerLocation {
   listing: Promise<FolderListing>;
 }
 
-/** Says why there are no folders to list. */
-function NoFolders({ listing, typedName }: { listing: FolderListing; typedName: string }) {
-  if (listing.kind === 'failed') {
-    return <EmptyState title="Can’t open this folder" description={listing.reason} />;
-  }
-  if (typedName !== '') {
-    return <EmptyState description={`No folder here matches “${typedName}”.`} />;
-  }
-  if (listing.folderPath === null) {
-    return <EmptyState description="The host found no drives." />;
-  }
-  return <EmptyState description="There are no folders inside this one." />;
-}
-
 /**
- * A path field over the folders in that path, and the picker's buttons. Typing narrows the
- * folders to those that match, and opens the ones the path goes through.
+ * A path field over the folders in that path, the chosen folder below them, and the picker's
+ * buttons. Typing narrows the folders to those that match, and opens the ones the path goes
+ * through. The selected folder is the one used, or else the open one.
  *
  * The keys are its own rather than those of Base UI's autocomplete, which keeps a row
  * highlighted when a folder opens and has no way to clear it: Enter would then open the first
  * folder inside instead of using the one just opened.
  */
 export function FolderPicker({
-  api,
+  confirmLabel,
+  isMac,
   location,
+  source,
+  onChoose,
   onClose,
   onLocationChange,
-  onSelected,
 }: {
-  api: HostAppAPI;
+  confirmLabel: string;
+  isMac: boolean;
   location: PickerLocation;
+  source: FolderSource;
+  onChoose: (folderPath: string) => Promise<void>;
   onClose: () => void;
   onLocationChange: (location: PickerLocation) => void;
-  onSelected: () => void;
 }) {
-  const isMac = api.platform === 'darwin';
   const listId = useId();
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<FolderListHandle>(null);
-  // The row the arrow keys moved to, or `null` until they are used on these folders.
-  const [movedToIndex, setMovedToIndex] = useState<number | null>(null);
+  // The folder selected with a click or the arrow keys, or `null` until one is.
+  const [pickedPath, setPickedPath] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -80,19 +73,28 @@ export function FolderPicker({
   const isLoading = shownLocation !== location;
   const shownName = splitTypedPath(shownLocation.typedPath).name;
   const listing = use(shownLocation.listing);
-  const matches = listing.kind === 'loaded' ? findMatchingFolders(listing.folders, shownName) : [];
-  // Enter opens the first match of a name being typed.
-  const highlightedIndex = movedToIndex ?? (shownName !== '' && matches.length > 0 ? 0 : null);
-  const chosenPath = findTypedFolder(listing, shownName);
+  const matches =
+    listing.kind === 'loaded' ? findMatchingFolders(listing.contents.entries, shownName) : [];
+  const picked = matches.find((folder) => folder.path === pickedPath) ?? null;
+  // Typing a name selects a folder too: the one it most likely means.
+  const selected = picked ?? (shownName === '' ? null : findBestMatch(matches, shownName));
+  const selectedIndex = selected && matches.indexOf(selected);
+  const currentPath = listing.kind === 'loaded' ? listing.contents.currentPath : null;
+  const chosenPath = findChosenPath({ currentPath, selected, typedName: shownName });
 
   const changePath = (typedPath: string): void => {
     const { folder } = splitTypedPath(typedPath);
     setSaveError(null);
-    setMovedToIndex(null);
+    setPickedPath(null);
     onLocationChange({
-      listing: folder === typed.folder ? location.listing : loadFolderListing(api, folder),
+      listing: folder === typed.folder ? location.listing : loadFolderListing(source, folder),
       typedPath,
     });
+  };
+
+  const selectFolder = (folderPath: string): void => {
+    setSaveError(null);
+    setPickedPath(folderPath);
   };
 
   /** Goes to a folder picked with a click or a key, leaving the field ready to type on from it. */
@@ -108,39 +110,55 @@ export function FolderPicker({
   };
 
   const openFolderAbove = (): void => {
-    if (typed.folder !== null) {
-      openFolder(folderAbove(typed.folder));
+    if (typed.folder === null) {
+      return;
     }
+    // The host knows best what is above: one that shares only some folders, as in Docker, goes
+    // from those straight to the list of them. Until it has answered, the path itself tells.
+    const isListed = listing.kind === 'loaded' && shownLocation.listing === location.listing;
+    openFolder(isListed ? listing.contents.parentPath : folderAbove(typed.folder));
+  };
+
+  /** Reads the folder again after it failed, such as once the host is back. */
+  const retry = (): void => {
+    onLocationChange({ ...location, listing: loadFolderListing(source, typed.folder) });
+    field.current?.focus();
   };
 
   /**
-   * Opens the first match for the name typed, waiting for its folders if they are still being
+   * Opens the best match for the name typed, waiting for its folders if they are still being
    * read, as when a whole path is pasted. Does nothing if more is typed meanwhile.
    */
-  const openFirstMatch = async (): Promise<void> => {
+  const openTypedFolder = async (): Promise<void> => {
     const loaded = await location.listing;
-    const [match] = loaded.kind === 'loaded' ? findMatchingFolders(loaded.folders, typed.name) : [];
+    if (loaded.kind === 'failed') {
+      return;
+    }
+    const match = findBestMatch(
+      findMatchingFolders(loaded.contents.entries, typed.name),
+      typed.name,
+    );
     if (match?.readable && field.current?.value === location.typedPath) {
       openFolder(match.path);
     }
   };
 
-  const moveHighlight = (step: -1 | 1): void => {
-    if (matches.length === 0) {
-      return;
-    }
+  const moveSelection = (step: -1 | 1): void => {
     // From no row, down goes to the first and up to the last.
-    const from = highlightedIndex ?? (step === 1 ? -1 : matches.length);
-    const next = (from + step + matches.length) % matches.length;
-    setMovedToIndex(next);
-    list.current?.scrollToRow(next);
+    const from = selectedIndex ?? (step === 1 ? -1 : matches.length);
+    const nextIndex = (from + step + matches.length) % matches.length;
+    const next = matches[nextIndex];
+    if (next) {
+      selectFolder(next.path);
+      list.current?.scrollToRow(nextIndex);
+    }
   };
 
   const handleFieldKeys = (event: KeyboardEvent): void => {
     switch (event.key) {
       case 'ArrowDown': {
         event.preventDefault();
-        moveHighlight(1);
+        moveSelection(1);
         break;
       }
       case 'ArrowUp': {
@@ -148,20 +166,19 @@ export function FolderPicker({
         if (isMac ? event.metaKey : event.altKey) {
           openFolderAbove();
         } else {
-          moveHighlight(-1);
+          moveSelection(-1);
         }
         break;
       }
       case 'Enter': {
-        const movedTo = movedToIndex === null ? undefined : matches[movedToIndex];
-        if (movedTo) {
+        if (picked) {
           event.preventDefault();
-          if (movedTo.readable) {
-            openFolder(movedTo.path);
+          if (picked.readable) {
+            openFolder(picked.path);
           }
         } else if (typed.name !== '') {
           event.preventDefault();
-          openFirstMatch().catch(() => null);
+          openTypedFolder().catch(() => null);
         }
         // Otherwise the form takes it, and uses the folder the picker is in.
         break;
@@ -170,15 +187,13 @@ export function FolderPicker({
     }
   };
 
-  const saveChosenFolder = async (folderPath: string): Promise<void> => {
+  const applyChosenFolder = async (folderPath: string): Promise<void> => {
     setIsSaving(true);
     setSaveError(null);
     try {
-      await api.setLibraryRoot(folderPath);
-      onSelected();
-      onClose();
+      await onChoose(folderPath);
     } catch (error) {
-      setSaveError(hostErrorMessage(error));
+      setSaveError(source.describeError(error));
     } finally {
       setIsSaving(false);
     }
@@ -190,7 +205,7 @@ export function FolderPicker({
       onSubmit={(event) => {
         event.preventDefault();
         if (chosenPath !== null) {
-          saveChosenFolder(chosenPath).catch(() => null);
+          applyChosenFolder(chosenPath).catch(() => null);
         }
       }}
     >
@@ -215,13 +230,13 @@ export function FolderPicker({
             aria-expanded={matches.length > 0}
             aria-controls={listId}
             aria-activedescendant={
-              highlightedIndex === null ? undefined : folderRowId(listId, highlightedIndex)
+              selectedIndex === null ? undefined : folderRowId(listId, selectedIndex)
             }
             // oxlint-disable-next-line jsx-a11y/no-autofocus -- The dialog opens to type in it.
             autoFocus
             autoComplete="off"
             spellCheck={false}
-            placeholder="Choose a drive, or type a path"
+            placeholder="Type a name, or paste a path"
             value={location.typedPath}
             onChange={(event) => {
               changePath(event.target.value);
@@ -239,19 +254,20 @@ export function FolderPicker({
 
       <div className="border-separator bg-content rounded-card flex min-h-0 flex-1 flex-col overflow-hidden border">
         {matches.length === 0 ? (
-          <NoFolders listing={listing} typedName={shownName} />
+          <NoFolders listing={listing} typedName={shownName} onRetry={retry} />
         ) : (
           <FolderList
             // Each folder's list starts at its top.
-            key={listing.kind === 'loaded' ? listing.folderPath : null}
+            key={currentPath}
             ref={list}
             id={listId}
-            areDrives={listing.kind === 'loaded' && listing.folderPath === null}
             folders={matches}
-            highlightedIndex={highlightedIndex}
+            selectedIndex={selectedIndex}
             onOpenFolder={openFolder}
+            onSelectFolder={selectFolder}
           />
         )}
+        <ChosenFolderTrail folderPath={selected?.path ?? currentPath} onOpenFolder={openFolder} />
       </div>
 
       {saveError && (
@@ -269,7 +285,8 @@ export function FolderPicker({
           variant="primary"
           disabled={chosenPath === null || isLoading || isSaving}
         >
-          {isSaving ? 'Saving…' : 'Use This Folder'}
+          {isSaving && <Spinner size={13} />}
+          {confirmLabel}
         </Button>
       </DialogFooter>
     </form>

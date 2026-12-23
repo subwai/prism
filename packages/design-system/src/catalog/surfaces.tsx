@@ -3,9 +3,6 @@ import {
   Badge,
   Banner,
   Button,
-  Dialog,
-  DialogFooter,
-  DialogTitle,
   EmptyState,
   FloatingControls,
   FloatingToolbar,
@@ -17,7 +14,6 @@ import {
   LoadingState,
   MediaCaption,
   Placeholder,
-  PreviewSheet,
   ShimmerText,
   Sidebar,
   SidebarDisclosure,
@@ -26,8 +22,6 @@ import {
   SidebarRow,
   Spinner,
   StatusIndicator,
-  TextField,
-  Toast,
 } from '#index';
 import {
   ChevronLeft,
@@ -40,7 +34,7 @@ import {
   Play,
   Video,
 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 export function Sidebars() {
   // Until it is resized, the sidebar keeps the theme's width.
@@ -240,47 +234,6 @@ export function Media() {
           <Placeholder />
         </div>
       </div>
-    </Section>
-  );
-}
-
-export function Overlays() {
-  const [open, setOpen] = useState<'dialog' | 'sheet' | 'toast' | 'info' | null>(null);
-  const titleId = useId();
-  return (
-    <Section title="Overlays">
-      <div className="flex gap-3">
-        <Button onClick={() => setOpen('dialog')}>Open dialog</Button>
-        <Button onClick={() => setOpen('sheet')}>Open preview sheet</Button>
-        <Button onClick={() => setOpen(open === 'toast' ? null : 'toast')}>Toggle toast</Button>
-        <Button onClick={() => setOpen(open === 'info' ? null : 'info')}>Toggle info toast</Button>
-      </div>
-      {open === 'dialog' && (
-        <Dialog labelledBy={titleId} size="small" onClose={() => setOpen(null)}>
-          <DialogTitle id={titleId}>Rename “landscape.jpg”</DialogTitle>
-          <TextField label="Name" defaultValue="landscape.jpg" autoFocus />
-          <DialogFooter>
-            <Button onClick={() => setOpen(null)}>Cancel</Button>
-            <Button variant="primary" onClick={() => setOpen(null)}>
-              Rename
-            </Button>
-          </DialogFooter>
-        </Dialog>
-      )}
-      {open === 'sheet' && (
-        <PreviewSheet
-          title="Iceland 2024"
-          caption="Folder"
-          size="medium"
-          onClose={() => setOpen(null)}
-        >
-          <EmptyState description="No photos or folders here" />
-        </PreviewSheet>
-      )}
-      {open === 'toast' && <Toast>The folder could not be watched for changes.</Toast>}
-      {open === 'info' && (
-        <Toast tone="info">You’re up to date: Prism 1.4.0 is the newest version.</Toast>
-      )}
     </Section>
   );
 }

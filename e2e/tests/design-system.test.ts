@@ -55,4 +55,12 @@ describe('the design system', () => {
     await dialog.waitFor();
     await expectScreenshot(dialog, 'design-system-dialog', annotate);
   });
+
+  test('the folder picker', async ({ page, annotate }) => {
+    await openCatalog(page);
+    await page.getByRole('button', { name: 'Open folder picker' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Choose Library Folder' });
+    await dialog.getByRole('option', { name: '2024' }).click();
+    await expectScreenshot(dialog, 'design-system-folder-picker', annotate);
+  });
 });

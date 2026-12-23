@@ -117,9 +117,9 @@ describe('start screen hosts and PAKE pairing flow', () => {
     await expect
       .element(screen.getByRole('heading', { name: 'Choose library folder on Home NAS' }))
       .toBeVisible();
-    await screen.getByRole('button', { name: 'Open' }).click();
-    await screen.getByRole('button', { name: 'Photos' }).click();
-    await screen.getByRole('button', { name: 'Use this folder' }).click();
+    await screen.getByRole('option', { name: 'D:\\' }).dblClick();
+    await screen.getByRole('option', { name: 'Photos' }).click();
+    await screen.getByRole('button', { name: 'Use This Folder' }).click();
 
     expect(hosts.setLibraryRoot).toHaveBeenCalledWith({
       hostId: 'host-nas',

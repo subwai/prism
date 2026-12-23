@@ -25,7 +25,6 @@
     "@prism/host-ipc": "workspace:*",
     "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*",
-    "@tanstack/react-virtual": "catalog:",
     "lucide-react": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
