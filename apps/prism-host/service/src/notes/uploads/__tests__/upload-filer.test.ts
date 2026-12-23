@@ -1,7 +1,7 @@
 import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#database/open';
 import { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HostLibraryRuntime } from '#library/host-library';
-import { TEST_HOST_KEY } from '#notes/__tests__/primary-library';
+import { TEST_PRIMARY_IDENTITY } from '#notes/__tests__/primary-library';
 import {
   expectSameBytes,
   hashOfBytes,
@@ -32,11 +32,11 @@ async function openPrimaryLibrary(files: Record<string, Buffer>) {
     dataDir: await makeTempFolder('prism-uploads-data-'),
     events,
     hostDb,
-    hostKey: TEST_HOST_KEY,
-    hostRole: 'primary',
+    hostIdentity: TEST_PRIMARY_IDENTITY,
     inProcessCatalog: true,
     libraryId: 'test-library',
     libraryRootPath: root,
+    onMirrorProblemChanged: () => null,
     snapshotIntervalMs: 0,
   });
   onTestFinished(async () => {

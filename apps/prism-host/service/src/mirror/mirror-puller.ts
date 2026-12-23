@@ -1,9 +1,12 @@
 import { findPrimaryHostKey, keepReceivedPrimaryRecords } from '#auth/primary-records';
+import { compareWithPrimary } from '#mirror/compare-with-primary';
 import { copyMissingFiles } from '#mirror/copy-missing-files';
+import { clearIncomingFiles } from '#mirror/download-file';
 import { approveMassChange, followLog } from '#mirror/follow-log';
 import { deleteExpiredKeptFiles } from '#mirror/kept-files';
-import type { Mirror, MirrorProblem } from '#mirror/mirror';
+import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
+import type { MirrorProblem } from '#mirror/mirror-problem';
 import { findMirrorProgress } from '#repositories/mirror-progress';
 import type { MissingFilePlace } from '#repositories/missing-files';
 import { debug, errorMessage, RepeatingRun } from '@prism/shared';
@@ -27,12 +30,15 @@ export interface MirrorPullerOptions {
   listOwners: () => readonly ExpectedSigner[];
   /** How often to look for new entries in the primary's log. */
   checkIntervalMs?: number;
+  /** Hears when a check finds another problem than the one before, or `null` once it is gone. */
+  onProblemChanged?: (problem: MirrorProblem | null) => void;
 }
 
 /**
- * Keeps this host's copy of the library up to date with the primary's, one way. Every check
- * applies what is new in the primary's log, then copies missing files until it is time for the
- * next check, so new changes never wait behind a long first copy.
+ * Keeps this host's copy of the library up to date with the primary's, one way. The first check
+ * compares the two, which finds every file to copy when the mirror is new. Every check applies what
+ * is new in the primary's log, then copies missing files until it is time for the next check, so
+ * new changes never wait behind a long first copy.
  */
 export class MirrorPuller {
   readonly #options: MirrorPullerOptions;
@@ -42,17 +48,18 @@ export class MirrorPuller {
   #problem: MirrorProblem | null = null;
   /** Where copying carries on, or `null` to start from the newest file. */
   #place: MissingFilePlace | null = null;
+  #hasClearedIncoming = false;
 
   constructor(options: MirrorPullerOptions) {
     this.#options = options;
     this.#checkIntervalMs = options.checkIntervalMs ?? CHECK_INTERVAL_MS;
     this.#run = new RepeatingRun(
       async (signal) => {
-        this.#problem = await this.#check(signal);
+        this.#setProblem(await this.#check(signal));
       },
       (error) => {
         log('check failed: %s', errorMessage(error));
-        this.#problem = { kind: 'failed', message: errorMessage(error) };
+        this.#setProblem({ kind: 'failed', message: errorMessage(error) });
       },
     );
     this.#timer = setInterval(() => this.#run.ask(), this.#checkIntervalMs);
@@ -85,11 +92,23 @@ export class MirrorPuller {
     await this.#run.underWay;
   }
 
+  #setProblem(problem: MirrorProblem | null): void {
+    const isSameKind = problem?.kind === this.#problem?.kind;
+    this.#problem = problem;
+    if (!isSameKind) {
+      this.#options.onProblemChanged?.(problem);
+    }
+  }
+
   async #check(signal: AbortSignal): Promise<MirrorProblem | null> {
     const { mirror } = this.#options;
     const untilMs = mirror.nowMs() + this.#checkIntervalMs;
     if (!(await isMirrorFolder(mirror.folder, mirror.identity))) {
       return { kind: 'folder-missing' };
+    }
+    if (!this.#hasClearedIncoming) {
+      await clearIncomingFiles(mirror);
+      this.#hasClearedIncoming = true;
     }
     const client = await this.#options.connectPrimary();
     try {
@@ -140,7 +159,14 @@ export class MirrorPuller {
   ): Promise<MirrorProblem | null> {
     const { mirror } = this.#options;
     const before = findMirrorProgress(mirror.db).lastApplied?.sequence;
-    const problem = await followLog(mirror, { client, signal });
+    if (findMirrorProgress(mirror.db).comparedAtMs === null) {
+      await compareWithPrimary(mirror, { client, signal });
+    }
+    let problem = await followLog(mirror, { client, signal });
+    if (problem?.kind === 'out-of-step') {
+      await compareWithPrimary(mirror, { client, signal });
+      problem = null;
+    }
     if (findMirrorProgress(mirror.db).lastApplied?.sequence !== before) {
       // The entries may name new files, which come first.
       this.#place = null;

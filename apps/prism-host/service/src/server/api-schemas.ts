@@ -2,6 +2,7 @@ import { DeviceRoleSchema, PairedDeviceSchema } from '@prism/sync';
 import {
   array,
   boolean,
+  type InferOutput,
   maxLength,
   maxValue,
   minValue,
@@ -12,6 +13,7 @@ import {
   optional,
   pipe,
   safeInteger,
+  startsWith,
   string,
 } from 'valibot';
 
@@ -35,6 +37,10 @@ const PairingTtlSchema = pipe(
 /** Host-management routes complementing `@prism/sync`'s `HOST_API_PATHS`. */
 export const HOST_MANAGEMENT_PATHS = {
   devices: '/api/v1/devices',
+  /** `GET`: how this mirror is doing. `POST`, owner-only: makes this host a mirror. */
+  libraryMirror: '/api/v1/library/mirror',
+  /** Owner-only: lets a mirror apply a mass delete or rewrite it stopped at. */
+  libraryMirrorApproval: '/api/v1/library/mirror/approval',
   /** Owner-only: makes this host the library's primary, the one host that writes into it. */
   libraryPrimary: '/api/v1/library/primary',
   libraryRoot: '/api/v1/library/root',
@@ -96,3 +102,33 @@ export const LibraryRootResponseSchema = object({
 export const SetLibraryRootRequestSchema = object({
   path: PathText,
 });
+
+export const MakeMirrorRequestSchema = object({
+  /** The one-time code from the primary's pairing window. */
+  code: NonEmptyShortText,
+  /** An empty folder on this host for its copy of the library. */
+  folder: PathText,
+  /** Where this host reaches the primary, `https://host:port`. */
+  primaryOrigin: pipe(NonEmptyShortText, startsWith('https://')),
+});
+
+export const ApproveMassChangeRequestSchema = object({
+  /** The mirror status's `approvableThroughSequence`. */
+  throughSequence: PositiveInt,
+});
+
+/** What stopped a mirror. */
+const MirrorProblemSchema = object({
+  /** For a mass change, what to approve it with; `null` for any other problem. */
+  approvableThroughSequence: nullable(PositiveInt),
+  /** What is wrong and what to do about it, to show as it is. */
+  message: string(),
+});
+
+export const MirrorStatusSchema = object({
+  /** How many files are still to be copied from the primary. */
+  missingFiles: NonNegativeInt,
+  /** What stopped the mirror, or `null` if nothing did. */
+  problem: nullable(MirrorProblemSchema),
+});
+export type MirrorStatus = InferOutput<typeof MirrorStatusSchema>;

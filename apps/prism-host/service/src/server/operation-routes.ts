@@ -1,4 +1,5 @@
 import { authorizeRequestDevice } from '#auth/devices';
+import { readLibraryEntriesPage } from '#operations/library-entries-page';
 import { streamMirrorFileBytes } from '#operations/mirror-bytes-streamer';
 import { readOperationPage } from '#operations/operation-page';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
@@ -7,6 +8,7 @@ import type { HostRouteContext } from '#server/routes';
 import {
   FileBytesRequestSchema,
   HOST_API_VERSION,
+  LibraryEntriesRequestSchema,
   MAX_PRIMARY_RECORDS,
   OperationPageRequestSchema,
   type PrimaryRecordsResponse,
@@ -17,7 +19,7 @@ import {
 
 // The operation-log routes of `@prism/sync`'s `protocol/operations.ts`, which mirrors pull from.
 // Only a primary keeps a log. Any paired device may read it, as it names only what the catalog
-// already shows; the mirror's own pairing and role are the mirror's work (Task 3.3).
+// already shows.
 
 const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
@@ -106,4 +108,34 @@ export async function handleOperationBytesRoute(
     request,
     response,
   });
+}
+
+/**
+ * `POST /api/v1/operations/entries`: a page of every file and folder in the library, for a mirror
+ * that is new or has fallen too far behind the log.
+ */
+export async function handleLibraryEntriesRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  const device = requirePrimaryLog(context, { method: 'POST', request, response });
+  if (!device) {
+    return;
+  }
+  const entriesRequest = await request.readJson(LibraryEntriesRequestSchema);
+  const runtime = context.getLibraryRuntime();
+  if (!runtime?.hasCheckedFolders) {
+    response.sendError(503, 'The primary is still reading its library.');
+    return;
+  }
+  const page = await readLibraryEntriesPage({
+    db: context.db,
+    deviceId: device.deviceId,
+    hostKey: context.getHostIdentity().spkiFingerprint,
+    nowMs: context.nowMs(),
+    request: entriesRequest,
+    runtime,
+  });
+  response.sendJson(200, page, API_VERSION_HEADERS);
 }

@@ -31,7 +31,7 @@ interface NotesSources {
   lookupDb: CatalogLookupConnection;
   packedStore: PackedThumbnailStore;
   uploads: HostUploads;
-  /** Tells clients the catalog changed; see `HostLibraryRuntime.scheduleCatalogChangeCheck`. */
+  /** Tells clients the catalog changed; see `CatalogChangeNotifier`. */
   onCatalogChanged: () => void;
 }
 

@@ -101,9 +101,16 @@ async function openPartialFile(mirror: Mirror, file: MissingFile): Promise<Parti
     }
   }
   const partial = path.join(folder, name);
-  // Without a hash to check the whole against, what an earlier try left can't be trusted.
-  const handle = await open(partial, contentHash === null ? 'w' : 'a');
+  const handle = await open(partial, 'a');
   return { handle, path: partial, sizeBytes: (await stat(partial)).size };
+}
+
+/**
+ * Deletes what a run of Prism Host before this one had received: a power cut can leave a file
+ * with its length but not its bytes, and not every file has a hash to catch that with.
+ */
+export async function clearIncomingFiles(mirror: Mirror): Promise<void> {
+  await rm(incomingFolder(mirror.folder), { force: true, recursive: true });
 }
 
 /** Receives what `partial` still lacks, and checks the whole file against its hash. */

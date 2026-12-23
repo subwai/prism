@@ -21,8 +21,8 @@ HTTP/2 + mTLS API.
 | `library/`      | The `@prism/library` runtime, photos' details, thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                               |
 | `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                         |
 | `notes/`        | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, and `uploads/` stages and files adds. The applier and its general mechanisms (each device's run, the owner's confirmation) sit at the top. |
-| `operations/`   | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, trimming, and the page of entries a mirror pulls.                                                                               |
-| `mirror/`       | What a mirror host does: following the primary's operation log, copying the files it lacks, and keeping the ones it replaces or deletes. It isn't connected to the running host yet.                                                                        |
+| `operations/`   | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, trimming, and the pages of entries and of library files a mirror pulls.                                                         |
+| `mirror/`       | What a mirror host does: pairing with the primary, comparing itself with it, following its operation log, copying the files it lacks, and keeping the ones it replaces or deletes.                                                                          |
 | `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                                                                                                                                                          |
 
 ## Concepts
@@ -185,6 +185,12 @@ HTTP/2 + mTLS API.
   settle before hashing), and logged with `source: 'outside'`. Entries are kept while a mirror
   still needs them, but never past 90 days or 1 GB. `docs/architecture.md` has the steps, costs
   and limits.
+
+- **Becoming a mirror:** an owner makes a read-only host a mirror, once
+  (`POST /api/v1/library/mirror`), with a code from the primary's pairing window, the primary's
+  address and an empty folder. The host connects to the primary with its own keys, as a paired
+  viewer. `GET` on the same path says how many files are still missing and what stopped the mirror,
+  if anything did, and `POST /api/v1/library/mirror/approval` lets it apply a mass change.
 
 - **A mirror's folder:** a mirror replaces and deletes files in its copy of the library, so it only
   takes an empty folder on the host's own disks, never one that already holds photos. It puts a

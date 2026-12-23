@@ -1,0 +1,129 @@
+import { type FakeFile, FakePrimary, targetOf } from '#mirror/__tests__/fake-primary';
+import {
+  checkOnce,
+  makeNewMirror,
+  makeTestMirror,
+  readLibrary,
+} from '#mirror/__tests__/test-mirror';
+import { findMirrorProgress } from '#repositories/mirror-progress';
+import { countMissingFiles } from '#repositories/missing-files';
+import { stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { describe, expect, test } from 'vitest';
+
+const BEACH: FakeFile = { content: 'a photo of a beach', modifiedTimeMs: 1_700_000_000_123 };
+const FOREST: FakeFile = { content: 'a photo of a forest', modifiedTimeMs: 1_700_000_100_000 };
+const LAKE: FakeFile = { content: 'a photo of a lake', modifiedTimeMs: 1_700_000_200_000 };
+
+/** Logs that the folder `Old`, with `fileCount` files, is now `New`. */
+function logFolderMove(primary: FakePrimary, fileCount: number): void {
+  const target = { fileCount, kind: 'folder' } as const;
+  primary.log({ fromPath: 'Old', kind: 'move', target, toPath: 'New' });
+}
+
+describe('a new mirror', () => {
+  test('copies files from before the log began, then follows it', async () => {
+    const [mirror, primary] = [await makeNewMirror(), new FakePrimary()];
+    primary.folders.add('Trips').add('Trips/Empty');
+    primary.files.set('Trips/beach.jpg', BEACH).set('forest.jpg', FOREST);
+
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    const files = {
+      'Trips/beach.jpg': BEACH.content,
+      'forest.jpg': FOREST.content,
+    };
+    expect(await readLibrary(mirror)).toEqual(files);
+    expect((await stat(path.join(mirror.folder, 'Trips/Empty'))).isDirectory()).toBe(true);
+
+    primary.addFile('new.jpg', BEACH);
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({ ...files, 'new.jpg': BEACH.content });
+  });
+
+  test('keeps a new file where another moved from, while it listed the primary', async () => {
+    const [mirror, primary] = [await makeNewMirror(), new FakePrimary()];
+    primary.addFile('photo.jpg', BEACH);
+    primary.log({
+      fromPath: 'photo.jpg',
+      kind: 'move',
+      target: targetOf(BEACH),
+      toPath: 'Trips/photo.jpg',
+    });
+    primary.addFile('photo.jpg', FOREST);
+    primary.files.set('Trips/photo.jpg', BEACH);
+    // The listing already shows the move, which the log then has the mirror make again.
+    primary.loggedBeforeListing = 1;
+
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({
+      'Trips/photo.jpg': BEACH.content,
+      'photo.jpg': FOREST.content,
+    });
+    expect(findMirrorProgress(mirror.db).lastApplied?.sequence).toBe(3);
+    expect(primary.byteRequests).toHaveLength(2);
+  });
+});
+
+describe('a mirror the log can’t bring up to date', () => {
+  test('compares again when the primary dropped entries it lacks', async () => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+    primary.addFile('beach.jpg', BEACH);
+    primary.addFile('gone.jpg', LAKE);
+    primary.failingPaths.set('gone.jpg', 500);
+    await checkOnce(mirror, primary);
+    expect(countMissingFiles(mirror.db)).toBe(1);
+
+    primary.files.delete('gone.jpg');
+    primary.log({ kind: 'delete', path: 'gone.jpg', target: targetOf(LAKE) });
+    primary.addFile('forest.jpg', FOREST);
+    primary.oldestSequence = 4;
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({
+      'beach.jpg': BEACH.content,
+      'forest.jpg': FOREST.content,
+    });
+    // It doesn't go on asking for a file the primary no longer has.
+    expect(countMissingFiles(mirror.db)).toBe(0);
+    expect(findMirrorProgress(mirror.db).lastApplied?.sequence).toBe(4);
+  });
+
+  test('compares again when the log moves a folder it never had', async () => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+    primary.files.set('New/beach.jpg', BEACH);
+    logFolderMove(primary, 1);
+
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({ 'New/beach.jpg': BEACH.content });
+  });
+
+  test('starts over when a comparison was cut off', async () => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+    primary.files.set('New/beach.jpg', BEACH).set('New/forest.jpg', FOREST);
+    primary.files.set('New/lake.jpg', LAKE);
+    logFolderMove(primary, 3);
+    primary.listingPagesLeft = 1;
+    expect(await checkOnce(mirror, primary)).toMatchObject({ kind: 'failed' });
+    primary.listingPagesLeft = Number.POSITIVE_INFINITY;
+
+    // Without starting over, the first page's files would make the move look done.
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(Object.keys(await readLibrary(mirror)).toSorted()).toEqual([
+      'New/beach.jpg',
+      'New/forest.jpg',
+      'New/lake.jpg',
+    ]);
+  });
+
+  test('leaves a file the primary doesn’t have where it is', async () => {
+    const [mirror, primary] = [await makeNewMirror(), new FakePrimary()];
+    primary.files.set('beach.jpg', BEACH);
+    await writeFile(path.join(mirror.folder, 'forest.jpg'), FOREST.content);
+
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({
+      'beach.jpg': BEACH.content,
+      'forest.jpg': FOREST.content,
+    });
+  });
+});

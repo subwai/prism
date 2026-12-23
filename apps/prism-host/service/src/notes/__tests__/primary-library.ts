@@ -1,3 +1,4 @@
+import type { LoadedHostIdentity } from '#auth/identity';
 import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#database/open';
 import { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HostLibraryRuntime } from '#library/host-library';
@@ -50,6 +51,22 @@ export const MEDIA = {
  */
 export const TEST_HOST_KEY = `sha256:${'e'.repeat(64)}`;
 
+/** The primary host the test runtimes are opened as. Only a mirror uses its private key. */
+export const TEST_PRIMARY_IDENTITY: LoadedHostIdentity = {
+  certificatePem: '',
+  hostId: 'test-host',
+  libraryId: 'test-library',
+  libraryRootFileId: null,
+  libraryRootPath: null,
+  libraryVolumeId: null,
+  name: 'Test Host',
+  privateKeyPem: '',
+  publicKeyDer: new Uint8Array(),
+  publicKeyDerBase64: '',
+  role: 'primary',
+  spkiFingerprint: TEST_HOST_KEY,
+};
+
 /** What a library's file holds: a copy of the file at a path, such as a test media file, or bytes. */
 export type FileContent = string | Buffer;
 
@@ -84,14 +101,14 @@ export async function openPrimaryLibrary(
     dataDir,
     events,
     hostDb,
-    hostKey: TEST_HOST_KEY,
-    hostRole: 'primary',
+    hostIdentity: TEST_PRIMARY_IDENTITY,
     // As a host set up on this folder checks it, which also tells the library it is on a host.
     identityCheck: { kind: 'volume', ...(await readVolumeIdentity(root)) },
     inProcessCatalog: true,
     libraryId: 'test-library',
     libraryRootPath: root,
     nowMs: options.nowMs,
+    onMirrorProblemChanged: () => null,
     outsideQuietTimeMs: options.outsideQuietTimeMs,
     snapshotIntervalMs: 0,
   });

@@ -44,6 +44,7 @@ export {
   HOST_MANAGEMENT_PATHS,
   LibraryRootResponseSchema,
   ListDevicesResponseSchema,
+  MirrorStatusSchema,
   OpenPairingWindowRequestSchema,
   OpenPairingWindowResponseSchema,
   RenameDeviceRequestSchema,

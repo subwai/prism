@@ -3,6 +3,7 @@ import { type FakePrimary, LIBRARY_ID, OWNERS } from '#mirror/__tests__/fake-pri
 import type { Mirror } from '#mirror/mirror';
 import { claimMirrorFolder } from '#mirror/mirror-folder';
 import { MirrorPuller } from '#mirror/mirror-puller';
+import { saveComparison } from '#repositories/mirror-progress';
 import { PRISM_MIRROR } from '@prism/media';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,8 +18,8 @@ export async function makeTestFolder(): Promise<string> {
   return folder;
 }
 
-/** A mirror with an empty library folder of its own. */
-export async function makeTestMirror(options: Partial<Mirror> = {}): Promise<Mirror> {
+/** A new mirror with an empty library folder, which has yet to compare itself with its primary. */
+export async function makeNewMirror(options: Partial<Mirror> = {}): Promise<Mirror> {
   const mirror: Mirror = {
     db: openHostDatabase(':memory:'),
     folder: await makeTestFolder(),
@@ -29,6 +30,13 @@ export async function makeTestMirror(options: Partial<Mirror> = {}): Promise<Mir
     ...options,
   };
   await claimMirrorFolder(mirror.folder, mirror.identity);
+  return mirror;
+}
+
+/** A mirror of a primary that had no files at first, so it learns of them all from the log. */
+export async function makeTestMirror(options: Partial<Mirror> = {}): Promise<Mirror> {
+  const mirror = await makeNewMirror(options);
+  saveComparison(mirror.db, { comparedAtMs: NOW_MS, logEnd: null });
   return mirror;
 }
 

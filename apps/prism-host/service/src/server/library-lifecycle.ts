@@ -15,6 +15,7 @@ import {
   SNAPSHOTS_DIR_NAME,
   THUMBNAILS_DIR_NAME,
 } from '#library/host-library-setup';
+import { describeMirrorProblem } from '#mirror/mirror-problem';
 import { deleteAllFileContents } from '#repositories/file-contents';
 import {
   updateHostLibraryRoot,
@@ -92,13 +93,20 @@ function openHostLibraryForIdentity(params: {
     events,
     ffmpeg: options.ffmpeg,
     hostDb: db,
-    hostKey: identity.spkiFingerprint,
-    hostRole: identity.role,
+    hostIdentity: identity,
     identityCheck: volumeIdentityCheckOf(identity),
     inProcessCatalog: options.inProcessCatalog,
     libraryId: identity.libraryId,
     libraryRootPath: identity.libraryRootPath,
+    mirrorCheckIntervalMs: options.mirrorCheckIntervalMs,
     nowMs,
+    onMirrorProblemChanged: (problem) => {
+      if (problem) {
+        logBuffer.warn('library', describeMirrorProblem(problem));
+      } else {
+        logBuffer.info('library', 'The mirror is following the primary again.');
+      }
+    },
     onSnapshotBuildingChanged: (building) => {
       logBuffer.info(
         'snapshots',
@@ -123,6 +131,10 @@ export async function configureHostLibraryRoot(params: {
   onLibraryConfigured: (updated: LoadedHostIdentity) => Promise<void>;
   refreshHostIdentity: () => LoadedHostIdentity;
 }): Promise<ConfigureLibraryRootResult> {
+  if (params.getHostIdentity().role === 'mirror') {
+    const message = 'This host is a mirror, which keeps its copy in the folder it was given.';
+    return { kind: 'error', message, status: 409 };
+  }
   const validation = await validateLibraryRootPath(params.folderPath, {
     allowedRoots: params.allowedBrowseRoots,
   });
@@ -213,7 +225,7 @@ export async function stopServerResources(resources: {
 
 /**
  * Whether the host's library runtime must open again for `updated`: its folder changed, or its
- * role did, as only a primary's runtime takes notes and uploads.
+ * role did, as only a primary's runtime takes notes and uploads, and only a mirror's follows one.
  */
 export function needsNewLibraryRuntime(
   current: HostLibraryRuntime | null,
@@ -222,7 +234,8 @@ export function needsNewLibraryRuntime(
   return (
     current?.libraryId !== updated.libraryId ||
     current.libraryRootPath !== updated.libraryRootPath ||
-    (current.primary !== null) !== (updated.role === 'primary')
+    (current.primary !== null) !== (updated.role === 'primary') ||
+    (current.mirror !== null) !== (updated.role === 'mirror')
   );
 }
 

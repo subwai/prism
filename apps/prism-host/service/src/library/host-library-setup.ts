@@ -1,3 +1,4 @@
+import type { LoadedHostIdentity } from '#auth/identity';
 import {
   type CatalogLookupConnection,
   closeCatalogLookup,
@@ -7,9 +8,12 @@ import {
 import { HostDetailsPass } from '#library/details-pass';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HandOverIntake } from '#library/hand-over-intake';
+import { openHostMirror } from '#library/host-mirror';
 import { type HostPrimary, openHostPrimary } from '#library/host-primary';
 import { HostPreviewCache } from '#library/preview-cache';
 import { HostThumbnails } from '#library/thumbnails/host-thumbnails';
+import type { MirrorProblem } from '#mirror/mirror-problem';
+import type { MirrorPuller } from '#mirror/mirror-puller';
 import { SnapshotManager } from '#snapshots/snapshot-manager';
 import {
   Catalog,
@@ -24,7 +28,6 @@ import {
   type PackedThumbnailStore,
   type VideoStillOptions,
 } from '@prism/media';
-import type { HostRole } from '@prism/sync';
 import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -45,15 +48,17 @@ export interface HostLibraryRuntimeOptions {
   ffmpeg?: VideoStillOptions;
   /** The host's own database, which keeps the hashes of library files uploads were checked against. */
   hostDb: HostDatabase;
-  /** This host's public-key fingerprint, which a primary record names to make it the primary. */
-  hostKey: string;
-  /** What this host is for the library; only a primary takes uploads. */
-  hostRole: HostRole;
+  /** This host's keys, and what it is for the library: only a primary takes uploads. */
+  hostIdentity: LoadedHostIdentity;
   identityCheck?: ExpectedLibraryIdentity;
   inProcessCatalog?: boolean;
   libraryId: string;
   libraryRootPath: string;
+  /** How often a mirror looks for changes on its primary; tests make it short. */
+  mirrorCheckIntervalMs?: number;
   nowMs?: () => number;
+  /** Hears when a mirror meets another problem, or `null` once it is gone. */
+  onMirrorProblemChanged: (problem: MirrorProblem | null) => void;
   /** Called when a background or on-demand catalog snapshot starts or finishes building. */
   onSnapshotBuildingChanged?: (building: boolean) => void;
   outsideQuietTimeMs?: number;
@@ -71,6 +76,8 @@ export interface OpenedHostLibraryResources {
   lookupDb: CatalogLookupConnection;
   detailsPass: HostDetailsPass;
   migrations: readonly string[];
+  /** Follows the primary, on a mirror; `null` on any other host. */
+  mirror: MirrorPuller | null;
   nowMs: () => number;
   previewCache: HostPreviewCache;
   snapshots: SnapshotManager;
@@ -181,17 +188,29 @@ export async function openHostLibraryResources(
     });
     await snapshots.start();
     const primary =
-      options.hostRole === 'primary'
+      options.hostIdentity.role === 'primary'
         ? await openHostPrimary({
             db: options.hostDb,
             detailsPass,
-            hostKey: options.hostKey,
+            hostKey: options.hostIdentity.spkiFingerprint,
             library: openedLibrary,
             lookupDb,
             nowMs,
             onLibraryWritten: hooks.onLibraryWritten,
             outsideQuietTimeMs: options.outsideQuietTimeMs,
             packedStore,
+          })
+        : null;
+    const mirror =
+      options.hostIdentity.role === 'mirror'
+        ? openHostMirror({
+            checkIntervalMs: options.mirrorCheckIntervalMs,
+            db: options.hostDb,
+            folder: canonicalRoot,
+            host: options.hostIdentity,
+            libraryId: options.libraryId,
+            nowMs,
+            onProblemChanged: options.onMirrorProblemChanged,
           })
         : null;
 
@@ -205,6 +224,7 @@ export async function openHostLibraryResources(
       libraryRootPath: options.libraryRootPath,
       lookupDb,
       migrations: knownIndexMigrations(),
+      mirror,
       nowMs,
       previewCache,
       primary,

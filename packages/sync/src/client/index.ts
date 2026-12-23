@@ -13,6 +13,11 @@ export {
   type NoteToSend,
 } from '#client/note-exchange';
 export {
+  type PairedWithHost,
+  pairWithHost,
+  type PairWithHostOptions,
+} from '#client/pair-with-host';
+export {
   handOverCatalog,
   type HandOverEnd,
   type HandOverOptions,

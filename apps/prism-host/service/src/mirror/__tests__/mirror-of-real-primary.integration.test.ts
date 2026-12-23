@@ -1,115 +1,163 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
-import { HOST_MANAGEMENT_PATHS, startPrismHost } from '#index';
-import { makeTestFolder, makeTestMirror, readKeptFiles } from '#mirror/__tests__/test-mirror';
-import { MirrorPuller } from '#mirror/mirror-puller';
+import {
+  HOST_MANAGEMENT_PATHS,
+  MirrorStatusSchema,
+  OpenPairingWindowResponseSchema,
+  startPrismHost,
+} from '#index';
+import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
 import { signFirstPrimaryRecord } from '#operations/__tests__/test-operations';
-import { findMirrorProgress } from '#repositories/mirror-progress';
+import { pairClientOverHttp2 } from '#server/__tests__/helpers';
 import {
   Http2SyncClient,
   NOTE_API_PATHS,
   type NoteEdit,
   SendNotesResponseSchema,
 } from '@prism/sync';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test, vi } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
-// The one test of a mirror against a real primary: that the two agree on the requests, the log's
-// entries and the bytes sent over a real connection. The rest is tested with a fake primary.
+// The one test of two real hosts, over real connections: that a host can be made a mirror and
+// keeps up with its primary. The rest is tested with a fake primary.
 
-test('follows a real primary’s edits over a real connection', { timeout: 30_000 }, async () => {
-  const library = await makeTestFolder();
-  await mkdir(path.join(library, 'Trips'));
-  await writeFile(path.join(library, 'Trips/beach.jpg'), MEDIA.photo);
+const WAIT = { interval: 20, timeout: 15_000 };
+
+async function startHost() {
   const host = await startPrismHost({
     announce: false,
     dataDir: await makeTestFolder(),
     heartbeatIntervalMs: 0,
     host: '127.0.0.1',
     inProcessCatalog: true,
+    mirrorCheckIntervalMs: 50,
     port: 0,
     snapshotIntervalMs: 0,
   });
+  onTestFinished(() => host.close());
+  return host;
+}
+
+/** A primary host of a new library that holds one photo, and its owner's connection to it. */
+async function startPrimary() {
+  const library = await makeTestFolder();
+  await mkdir(path.join(library, 'Trips'));
+  await writeFile(path.join(library, 'Trips/beach.jpg'), MEDIA.photo);
+  const host = await startHost();
   const { client, ownerIdentity } = await pairAndConfigureLibrary(host, library, 'owner-mac');
+  onTestFinished(() => client.close());
   const owner: TestDevice = { deviceId: 'owner-mac', identity: ownerIdentity, nextSequence: 1 };
-  const libraryId = host.library?.libraryId ?? '';
-  const hostKey = host.identity.spkiFingerprint;
+  const record = signFirstPrimaryRecord({
+    hostKey: host.identity.spkiFingerprint,
+    libraryId: host.library?.libraryId ?? '',
+    owner,
+  });
   await client.requestJson({
-    body: { record: signFirstPrimaryRecord({ hostKey, libraryId, owner }) },
+    body: { record },
     method: 'POST',
     path: HOST_MANAGEMENT_PATHS.libraryPrimary,
   });
   await host.library?.waitUntilReady();
+  return { client, host, library, owner };
+}
 
-  const mirror = await makeTestMirror({ identity: { libraryId, mirrorHostId: 'mirror-1' } });
-  const puller = new MirrorPuller({
-    checkIntervalMs: 50,
-    connectPrimary: () =>
-      Http2SyncClient.connect({
-        clientIdentity: ownerIdentity,
-        mode: { expectedHostFingerprint: hostKey, kind: 'pinned' },
-        origin: host.origin,
+test(
+  'makes a host a mirror, which then keeps up with its primary',
+  { timeout: 60_000 },
+  async () => {
+    const primary = await startPrimary();
+    const mirrorHost = await startHost();
+    const { identity } = primary.owner;
+    await pairClientOverHttp2({
+      clientIdentity: identity,
+      code: mirrorHost.initialSetupCode ?? '',
+      deviceId: 'owner-mac',
+      deviceName: 'Owner Mac',
+      origin: mirrorHost.origin,
+    });
+    const mirrorClient = await Http2SyncClient.connect({
+      clientIdentity: identity,
+      mode: { expectedHostFingerprint: mirrorHost.identity.spkiFingerprint, kind: 'pinned' },
+      origin: mirrorHost.origin,
+    });
+    onTestFinished(() => mirrorClient.close());
+
+    /** Makes the host a mirror in `folder`, with a new code from the primary. */
+    const makeMirror = async (folder: string) => {
+      const { body: window } = await primary.client.requestJson({
+        body: { role: 'viewer' },
+        method: 'POST',
+        path: HOST_MANAGEMENT_PATHS.pairingWindow,
+        schema: OpenPairingWindowResponseSchema,
+      });
+      return mirrorClient.requestJson({
+        body: { code: window.code, folder, primaryOrigin: primary.host.origin },
+        method: 'POST',
+        path: HOST_MANAGEMENT_PATHS.libraryMirror,
+      });
+    };
+    // A folder with someone's files in it is never taken.
+    await expect(makeMirror(primary.library)).rejects.toMatchObject({ status: 409 });
+    const copy = await makeTestFolder();
+    await expect(makeMirror(copy)).resolves.toMatchObject({ body: { hostRole: 'mirror' } });
+    await expect(makeMirror(await makeTestFolder())).rejects.toMatchObject({ status: 409 });
+    await expect(
+      mirrorClient.requestJson({
+        body: { path: await makeTestFolder() },
+        method: 'PUT',
+        path: HOST_MANAGEMENT_PATHS.libraryRoot,
       }),
-    listOwners: () => [{ deviceId: 'owner-mac', publicKeyFingerprint: ownerIdentity.fingerprint }],
-    mirror,
-  });
+    ).rejects.toMatchObject({ status: 409 });
 
-  /** Makes one edit on the primary, and waits until the mirror has applied `sequence`. */
-  async function editAndFollow(edit: NoteEdit, sequence: number): Promise<void> {
-    await client.requestJson({
-      body: { notes: [makeNote(owner, edit)] },
-      method: 'POST',
-      path: NOTE_API_PATHS.notes,
-      schema: SendNotesResponseSchema,
-    });
-    await vi.waitFor(
-      () => {
-        expect(puller.problem).toBeNull();
-        expect(findMirrorProgress(mirror.db).lastApplied?.sequence).toBe(sequence);
-      },
-      { interval: 20, timeout: 10_000 },
-    );
-  }
-  const expectSameFile = (name: string) =>
-    vi.waitFor(
-      async () => {
-        const [copy, original] = await Promise.all(
-          [mirror.folder, library].map((folder) => readFile(path.join(folder, name))),
+    const edit = (change: NoteEdit) =>
+      primary.client.requestJson({
+        body: { notes: [makeNote(primary.owner, change)] },
+        method: 'POST',
+        path: NOTE_API_PATHS.notes,
+        schema: SendNotesResponseSchema,
+      });
+    const expectSameFile = (name: string) =>
+      vi.waitFor(async () => {
+        const [copied, original] = await Promise.all(
+          [copy, primary.library].map((folder) => readFile(path.join(folder, name))),
         );
-        expect(copy?.equals(original ?? Buffer.alloc(0))).toBe(true);
-      },
-      { interval: 20, timeout: 10_000 },
-    );
+        expect(copied?.equals(original ?? Buffer.alloc(0))).toBe(true);
+      }, WAIT);
+    const beach = 'Trips/beach.jpg';
 
-  try {
-    // The log began after the photo was there, so the mirror first hears of it when it's rated,
-    // and copies it whole.
-    const rate = async (rating: 2 | 5): Promise<NoteEdit> => ({
-      file: await identityOf(library, 'Trips/beach.jpg'),
-      kind: 'rate-file',
-      rating,
+    // The photo was there before the log began.
+    await expectSameFile(beach);
+    await edit({ file: await identityOf(primary.library, beach), kind: 'rate-file', rating: 5 });
+    await vi.waitFor(async () => {
+      expect((await readFile(path.join(copy, beach))).equals(MEDIA.photo)).toBe(false);
+    }, WAIT);
+    await expectSameFile(beach);
+
+    const { ino } = await stat(path.join(copy, beach));
+    await edit({
+      file: await identityOf(primary.library, beach),
+      kind: 'rename-file',
+      newName: 'sunset.jpg',
     });
-    await editAndFollow(await rate(5), 1);
-    await expectSameFile('Trips/beach.jpg');
-    // The second rating is a patch, written into the copy.
-    await editAndFollow(await rate(2), 2);
-    await expectSameFile('Trips/beach.jpg');
-    expect(Object.keys(await readKeptFiles(mirror))).toEqual(['Trips/beach.jpg.replaced-bytes']);
-
-    await editAndFollow(
-      {
-        file: await identityOf(library, 'Trips/beach.jpg'),
-        kind: 'rename-file',
-        newName: 'sunset.jpg',
-      },
-      3,
-    );
     await expectSameFile('Trips/sunset.jpg');
-  } finally {
-    await puller.close();
-    await client.close();
-    await host.close();
-  }
-});
+    // The same file, moved rather than copied again.
+    expect((await stat(path.join(copy, 'Trips/sunset.jpg'))).ino).toBe(ino);
+
+    // The mirror's own catalog lists its copy, so its clients can browse it.
+    await vi.waitFor(async () => {
+      const entry = await mirrorHost.library?.library.catalog.call(
+        'entryNumber',
+        'Trips/sunset.jpg',
+      );
+      expect(entry).toEqual(expect.any(Number));
+    }, WAIT);
+    const status = await mirrorClient.requestJson({
+      method: 'GET',
+      path: HOST_MANAGEMENT_PATHS.libraryMirror,
+      schema: MirrorStatusSchema,
+    });
+    expect(status.body).toEqual({ missingFiles: 0, problem: null });
+  },
+);

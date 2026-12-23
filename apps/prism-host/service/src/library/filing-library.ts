@@ -19,7 +19,7 @@ interface FilingSources {
   /** The read-only catalog connection, for lookups that never wait for the writer. */
   lookupDb: CatalogLookupConnection;
   detailsPass: HostDetailsPass;
-  /** Tells clients that entries were added; see `HostLibraryRuntime.scheduleCatalogChangeCheck`. */
+  /** Tells clients that entries were added; see `CatalogChangeNotifier`. */
   onEntriesAdded: () => void;
 }
 

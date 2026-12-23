@@ -26,6 +26,7 @@ import {
   handlePreviewRoute,
   handleThumbnailStreamRoute,
 } from '#server/media-routes';
+import { handleMassChangeApprovalRoute, handleMirrorRoute } from '#server/mirror-routes';
 import {
   handleNoteDecisionRoute,
   handleNoteResultsRoute,
@@ -33,6 +34,7 @@ import {
   handleSendNotesRoute,
 } from '#server/note-routes';
 import {
+  handleLibraryEntriesRoute,
   handleOperationBytesRoute,
   handleOperationPageRoute,
   handlePrimaryRecordsRoute,
@@ -216,6 +218,8 @@ const EXACT_ROUTES: Readonly<
   [HOST_API_PATHS.status]: handleStatusRoute,
   [HOST_API_PATHS.thumbnailsStream]: handleThumbnailStreamRoute,
   [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirror]: handleMirrorRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
   [HOST_MANAGEMENT_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
@@ -223,6 +227,7 @@ const EXACT_ROUTES: Readonly<
   [NOTE_API_PATHS.notesDecision]: handleNoteDecisionRoute,
   [NOTE_API_PATHS.notesForOwner]: handleNotesForOwnerRoute,
   [NOTE_API_PATHS.notesResults]: handleNoteResultsRoute,
+  [OPERATION_API_PATHS.entries]: handleLibraryEntriesRoute,
   [OPERATION_API_PATHS.fileBytes]: handleOperationBytesRoute,
   [OPERATION_API_PATHS.operations]: handleOperationPageRoute,
   [OPERATION_API_PATHS.primaryRecords]: handlePrimaryRecordsRoute,
