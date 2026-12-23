@@ -266,3 +266,5 @@ export const fileContents = sqliteTable('file_contents', {
   /** The block-hash table in its binary form, for files over 16 MiB; `NULL` for smaller ones. */
   blockTable: blob('block_table', { mode: 'buffer' }),
 });
+
+export { mirrorMassChanges, mirrorProgress, missingFiles } from '#database/mirror-schema';

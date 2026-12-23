@@ -22,6 +22,7 @@ HTTP/2 + mTLS API.
 | `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                         |
 | `notes/`        | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, and `uploads/` stages and files adds. The applier and its general mechanisms (each device's run, the owner's confirmation) sit at the top. |
 | `operations/`   | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, trimming, and the page of entries a mirror pulls.                                                                               |
+| `mirror/`       | What a mirror host does: following the primary's operation log, copying the files it lacks, and keeping the ones it replaces or deletes. It isn't connected to the running host yet.                                                                        |
 | `server/`       | HTTP/2 + mTLS request routing, API schemas, and server startup/shutdown lifecycle.                                                                                                                                                                          |
 
 ## Concepts
@@ -167,6 +168,12 @@ HTTP/2 + mTLS API.
   still needs them, but never past 90 days or 1 GB. `docs/architecture.md` has the steps, costs
   and limits.
 
+- **A mirror's folder:** a mirror replaces and deletes files in its copy of the library, so it only
+  takes an empty folder on the host's own disks, never one that already holds photos. It puts a
+  `.prism-mirror` folder inside, which every Prism connection ignores: `mirror.json` says which
+  mirror and library the copy belongs to, `incoming/` holds the file being downloaded, and `kept/`
+  the files it replaced or deleted, by the day. `docs/architecture.md` has the steps.
+
 - **Packaged host:** every package runs the same staged folder with plain Node: the built
   `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the
   native addons), and the license. `pnpm deploy` copies those packages from the lockfile, for the
@@ -189,7 +196,8 @@ HTTP/2 + mTLS API.
 - **Database layers:** only `database/` opens SQLite connections (through `@prism/shared/sqlite` in
   WAL mode). All SQL lives in `repositories/`, one file per table and one query per function; auth
   and server modules hold no SQL.
-- **Migrations:** change tables by editing `database/schema.ts` and running
+- **Migrations:** change tables by editing `database/schema.ts`, or `database/mirror-schema.ts` for
+  a mirror's, and running
   `pnpm turbo db:generate -F @prism/host-service`. Never edit a migration that has shipped.
 - **Security invariants:** never skip pairing windows or mTLS checks based on local/private IP
   addresses, never trust unpinned certificates outside an open pairing window, never open an outside

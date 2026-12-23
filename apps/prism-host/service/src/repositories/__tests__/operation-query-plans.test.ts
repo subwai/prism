@@ -1,6 +1,9 @@
 import { openHostDatabase } from '#database/open';
 import { findFileContents } from '#repositories/file-contents';
 import { findLowestMirrorConfirmation } from '#repositories/mirror-confirmations';
+import { sumMassChangesSince } from '#repositories/mirror-mass-changes';
+import { findMirrorProgress } from '#repositories/mirror-progress';
+import { findNextMissingFile, hasMissingFiles, saveMissingFile } from '#repositories/missing-files';
 import { findOperationLogHead } from '#repositories/operation-log-head';
 import {
   findOldestOperationSequence,
@@ -70,4 +73,35 @@ test('mirrors’ confirmations look each mirror up by its device ID', () => {
   const db = openHostDatabase(':memory:');
   const [plan = ''] = plansOf(db, () => findLowestMirrorConfirmation(db));
   expect(plan).toMatch(/SEARCH paired_devices USING INDEX sqlite_autoindex_paired_devices_1/u);
+});
+
+test('a mirror’s missing files are read by index, however many there are', () => {
+  const db = openHostDatabase(':memory:');
+  const file = { contentHash: null, modifiedTimeMs: 0, sizeBytes: 0 };
+  saveMissingFile(db, { ...file, loggedSequence: 1, path: 'Trips/a.jpg' });
+  const plans = plansOf(db, () => {
+    findNextMissingFile(db, null);
+    findNextMissingFile(db, { loggedSequence: 2, path: 'Trips/a.jpg' });
+    hasMissingFiles(db, 'Trips');
+    findMirrorProgress(db);
+    sumMassChangesSince(db, 0);
+  });
+  const nextOfEntry =
+    'SEARCH missing_files USING INDEX missing_files_logged (logged_sequence=? AND path>?)';
+  expect(plans).toEqual([
+    'SCAN missing_files USING COVERING INDEX missing_files_logged',
+    nextOfEntry,
+    nextOfEntry,
+    'SEARCH missing_files USING COVERING INDEX missing_files_logged (logged_sequence<?)',
+    nextOfEntry,
+    [
+      'MULTI-INDEX OR',
+      'INDEX 1',
+      'SEARCH missing_files USING COVERING INDEX sqlite_autoindex_missing_files_1 (path=?)',
+      'INDEX 2',
+      'SEARCH missing_files USING COVERING INDEX sqlite_autoindex_missing_files_1 (path>? AND path<?)',
+    ].join('\n'),
+    'SEARCH mirror_progress USING INTEGER PRIMARY KEY (rowid=?)',
+    'SEARCH mirror_mass_changes USING INDEX mirror_mass_changes_recorded_at (recorded_at_ms>?)',
+  ]);
 });
