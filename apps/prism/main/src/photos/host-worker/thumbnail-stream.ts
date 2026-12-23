@@ -86,9 +86,24 @@ export class HostThumbnailStreamer {
     this.#restartStream();
   }
 
-  /** Resumes streaming for the currently visible screen once the host comes back online. */
+  /**
+   * Asks again for what is on screen, once the host comes back online. What the host couldn't
+   * make before is asked for too: it may have restarted, or its photos may be reachable again.
+   */
   onHostOnline(): void {
-    if (this.#screen.shown.size > 0 || this.#screen.views.length > 0) {
+    this.#missing.clear();
+    if (this.#hasScreen()) {
+      this.#restartStream();
+    }
+  }
+
+  /**
+   * Asks for the thumbnails the screen shows since the catalog changed. The window reports its
+   * screen again only when it shows other entries, but a folder already on screen can get covers
+   * as the host lists its photos.
+   */
+  onCatalogUpdated(): void {
+    if (this.#hasScreen()) {
       this.#restartStream();
     }
   }
@@ -109,6 +124,10 @@ export class HostThumbnailStreamer {
     this.#generation += 1;
     this.#activeController?.abort();
     this.#activeController = null;
+  }
+
+  #hasScreen(): boolean {
+    return this.#screen.shown.size > 0 || this.#screen.views.length > 0;
   }
 
   #restartStream(): void {

@@ -94,7 +94,8 @@ async function removePartialFiles(partFile: string, stateFile: string): Promise<
   await Promise.all([rm(partFile, { force: true }), rm(stateFile, { force: true })]);
 }
 
-async function fetchSnapshotMeta(
+/** What the host's snapshot holds. The host builds one first if it has none. */
+export async function fetchSnapshotMeta(
   client: SyncTransportClient,
   signal: AbortSignal | undefined,
   timeoutMs: number | undefined,

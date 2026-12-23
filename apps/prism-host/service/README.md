@@ -112,11 +112,18 @@ HTTP/2 + mTLS API.
   and its Display P3 WebP thumbnail into the host's packed thumbnail store (`thumbnails/`). Video
   stills come from `ffmpeg` without reading the whole video. Thumbnail keys use the same
   library-relative path formula as desktop clients so local 5 GB caches stay identical.
+- **Thumbnail streams:** A client asks for the thumbnails on its screen in one request, which it
+  drops and replaces as the user scrolls. Stored thumbnails go out first; the rest are made a few
+  at a time and go out as each is ready. A thumbnail whose file is already being read is finished
+  and stored even if the client dropped the request, because its next request usually wants the
+  same one and joins that work. The host says `missing` only for a file it can't make a thumbnail
+  of. While the library's disk is offline, the thumbnails wait for it.
 - **Scheduled zstd snapshots and resumable catch-up:** Compressed catalog snapshots are built into
   `snapshots/` via `VACUUM INTO` + streaming zstd and refcounted while clients download them with
   HTTP `Range` and `If-Match`. Clients then page through indexed changes up to 4,096 rows at a time
   and listen on `/api/v1/events` for live NDJSON pushes (throttled to at most once per second for
-  catalog changes).
+  catalog changes). A host answers with its last snapshot even if its catalog has grown far past it,
+  as during the first read of a library; clients read the rest as changes.
 
 - **Uploads, staging and filing:** Only a _primary_ host writes into its library, so only a
   primary takes uploads. A device sends a file it added to the upload path named by the file's

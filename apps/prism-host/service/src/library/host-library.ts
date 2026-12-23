@@ -7,8 +7,9 @@ import {
 } from '#library/host-library-setup';
 import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
 import type { HostMediaPass } from '#library/media-pass';
-import { packedThumbnailProgress } from '#library/packed-thumbnail-progress';
 import type { HostPreviewCache } from '#library/preview-cache';
+import { packedThumbnailProgress } from '#library/thumbnails/packed-thumbnail-progress';
+import type { ThumbnailMaker } from '#library/thumbnails/thumbnail-maker';
 import { describeAndRecordWatcherChanges } from '#operations/outside-watcher';
 import {
   findCatalogEntriesByNumbers,
@@ -40,6 +41,7 @@ export class HostLibraryRuntime {
   readonly packedStore: PackedThumbnailStore;
   readonly previewCache: HostPreviewCache;
   readonly snapshots: SnapshotManager;
+  readonly thumbnailMaker: ThumbnailMaker;
   /** What only a primary has: its uploads, notes and operation log; `null` on any other host. */
   readonly primary: HostPrimary | null;
 
@@ -65,6 +67,7 @@ export class HostLibraryRuntime {
     this.packedStore = resources.packedStore;
     this.previewCache = resources.previewCache;
     this.snapshots = resources.snapshots;
+    this.thumbnailMaker = resources.thumbnailMaker;
     this.primary = resources.primary;
     this.#events = resources.events;
     this.#lookupDb = resources.lookupDb;

@@ -1,5 +1,5 @@
-import { entryThumbnailKey } from '#library/entry-thumbnail-key';
 import { fileAsListed } from '#library/listed-photo-file';
+import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import type { AdoptedPhoto, HandOverAdoption, PhotoFile, UnreadPhoto } from '@prism/catalog';
 import type { PhotoLibrary } from '@prism/library';
 import { openPackedThumbnailStore, type PackedThumbnailStore } from '@prism/media';

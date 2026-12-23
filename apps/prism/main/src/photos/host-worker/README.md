@@ -21,6 +21,19 @@ identically while direct local/SMB folders remain untouched.
   shared 5 GB thumbnail cache with zero network waits. When the host is unreachable, background
   sync backs off gently without retry storms.
 
+## Opening a library its host is still reading
+
+A host's first read of a large library takes a while, and the library can be browsed from the
+start. The worker restores the host's last snapshot, then reads what the host listed since, a page
+at a time, and again each time the host says its catalog changed. When over a tenth of the library
+changed, downloading a snapshot is quicker than reading the changes, but only if the host has made
+a newer one: hosts make one every 15 minutes, and a first read outgrows it in seconds. Without a
+newer one the worker reads the changes, however many there are.
+
+Thumbnails work the same way. The worker asks for what is on screen, and asks again after each
+catalog update and each reconnect. The host answers `missing` only for a thumbnail it can't make,
+and the worker doesn't ask for that one again until it reconnects or the user refreshes.
+
 ## Edits through the outbox
 
 A host library is edited through the outbox beside its catalog, never its files: the worker turns

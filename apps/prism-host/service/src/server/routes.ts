@@ -46,7 +46,6 @@ import {
   handleStatusRoute,
 } from '#server/status-routes';
 import { handleUploadRoute } from '#server/upload-routes';
-import type { VideoStillOptions } from '@prism/media';
 import {
   HOST_API_PATHS,
   HOST_API_VERSION,
@@ -71,7 +70,6 @@ export interface HostRouteContext {
   dataDir: string;
   db: HostDatabase;
   events: HostEventBroadcaster;
-  ffmpeg?: VideoStillOptions;
   getHostIdentity: () => LoadedHostIdentity;
   getLanMacAddress?: () => string | null;
   getLibraryRuntime: () => HostLibraryRuntime | null;

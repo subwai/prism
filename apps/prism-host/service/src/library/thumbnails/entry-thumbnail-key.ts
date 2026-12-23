@@ -1,14 +1,4 @@
-import {
-  generatePreviewFromBuffer,
-  listedThumbnailKey,
-  mediaKind,
-  readVideoStill,
-  type VideoStillOptions,
-} from '@prism/media';
-
-/** Thumbnail dimensions and quality matching `@prism/media`'s WebP thumbnail pipeline. */
-const HOST_THUMBNAIL_EDGE_PX = 384;
-const HOST_THUMBNAIL_QUALITY = 75;
+import { listedThumbnailKey, mediaKind } from '@prism/media';
 
 /** Minimal catalog entry fields required to compute a client/host shared thumbnail key. */
 export interface ThumbnailKeyEntry {
@@ -43,28 +33,4 @@ export function entryThumbnailKey(entry: ThumbnailKeyEntry): string | null {
     },
     kind === 'video',
   );
-}
-
-/**
- * Extracts a single opening frame from video `filePath` with `ffmpeg` and encodes it into a
- * Display P3 WebP thumbnail in memory so plain-Node Prism Host never needs Electron's thumbnailer.
- */
-export async function renderVideoThumbnailBytes(
-  filePath: string,
-  signal: AbortSignal,
-  options: VideoStillOptions = {},
-): Promise<Uint8Array> {
-  const stillPng = await readVideoStill(
-    filePath,
-    { height: HOST_THUMBNAIL_EDGE_PX, width: HOST_THUMBNAIL_EDGE_PX },
-    signal,
-    options,
-  );
-  const encoded = await generatePreviewFromBuffer(stillPng, {
-    format: 'webp',
-    maxEdge: HOST_THUMBNAIL_EDGE_PX,
-    quality: HOST_THUMBNAIL_QUALITY,
-    signal,
-  });
-  return encoded.data;
 }

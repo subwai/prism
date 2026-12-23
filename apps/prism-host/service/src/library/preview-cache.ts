@@ -1,4 +1,4 @@
-import { entryThumbnailKey } from '#library/entry-thumbnail-key';
+import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import type { PhotoLibrary } from '@prism/library';
 import { generatePreview, mediaKind, type PreviewFormat, type ScreenPreview } from '@prism/media';
