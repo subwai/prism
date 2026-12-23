@@ -1,6 +1,6 @@
 import { HOST_MANAGEMENT_PATHS, LibraryRootResponseSchema, type PrismHost } from '#index';
-import { entryThumbnailKey } from '#library/entry-thumbnail-key';
 import type { HostLibraryRuntime } from '#library/host-library';
+import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import { pairClientOverHttp2 } from '#server/__tests__/helpers';
 import {
   generateDeviceIdentity,

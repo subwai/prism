@@ -7,6 +7,7 @@ import {
   type HostSyncClientOptions,
   type HostSyncStatus,
   IncompatibleHostError,
+  isSameStatus,
   mapHostActivity,
   openHostEventStream,
   readClientIdentityFile,
@@ -126,10 +127,7 @@ export class HostSyncClient {
   }
 
   #setStatus(next: HostSyncStatus): void {
-    const previous = this.#status;
-    const prevReason = 'reason' in previous ? previous.reason : undefined;
-    const nextReason = 'reason' in next ? next.reason : undefined;
-    if (previous.kind === next.kind && prevReason === nextReason) {
+    if (isSameStatus(this.#status, next)) {
       return;
     }
     this.#status = next;
@@ -294,6 +292,8 @@ export class HostSyncClient {
       if (result.readOnlyNewer) {
         this.#markConnectedStatus();
       }
+      // The host may have listed much more since it made its snapshot, so those changes are next.
+      this.#pendingSync ||= result.update.kind === 'snapshot';
       await this.#options.onCatalogUpdated(result.update);
     }
   }

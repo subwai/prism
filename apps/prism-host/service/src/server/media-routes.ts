@@ -1,7 +1,7 @@
 import type { HostLibraryRuntime } from '#library/host-library';
 import { streamOriginalEntry } from '#library/original-streamer';
 import { parsePreviewQueryParams, previewCacheKeyFor } from '#library/preview-cache';
-import { createThumbnailStream } from '#library/thumbnail-streamer';
+import { createThumbnailStream } from '#library/thumbnails/thumbnail-streamer';
 import type { HostRouteContext } from '#server/routes';
 import { mediaKind } from '@prism/media';
 import {
@@ -79,15 +79,11 @@ export async function handleThumbnailStreamRoute(
   const entriesByNumber = runtime.findEntriesByNumbers(body.items.map((item) => item.entry));
   const stream = createThumbnailStream({
     entriesByNumber,
-    ffmpeg: context.ffmpeg,
     items: body.items,
-    library: runtime.library,
+    maker: runtime.thumbnailMaker,
     maxInFlightBytes: body.maxInFlightBytes,
-    onThumbnailPacked: () => {
-      runtime.emitActivity();
-    },
     packedStore: runtime.packedStore,
-    signal: request.signal,
+    signal: AbortSignal.any([request.signal, runtime.library.signal]),
   });
   await response.sendStream(200, stream, {
     ...API_VERSION_HEADERS,

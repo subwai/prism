@@ -224,7 +224,6 @@ export function createHostRouteContext(params: {
     dataDir: params.options.dataDir,
     db: params.db,
     events: params.events,
-    ffmpeg: params.options.ffmpeg,
     getHostIdentity: () => params.getHost()?.identity ?? fallbackIdentity,
     getLibraryRuntime: () => params.getHost()?.library ?? params.initialLibrary,
     getPublicAddress: () =>

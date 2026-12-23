@@ -5,10 +5,11 @@ import {
   recordAffectedFolders,
   toCatchUpPageResult,
 } from '#photos/host-worker/change-page-adapter';
-import { downloadSnapshot } from '#photos/host-worker/snapshot-download';
+import { downloadSnapshot, fetchSnapshotMeta } from '#photos/host-worker/snapshot-download';
 import { API_VERSION_HEADERS } from '#photos/host-worker/sync-connection';
 import {
   applyCatchUpToFile,
+  type ApplyCatchUpToFileResult,
   type CatchUpPageRequest,
   type CatchUpPageResult,
   type FolderRename,
@@ -23,6 +24,12 @@ import {
 } from '@prism/sync';
 
 const log = debug('host-worker:sync');
+
+/**
+ * How long the host may take to answer about its snapshot. It builds one first when it has none,
+ * which takes far longer than other answers: it copies and compresses the whole catalog.
+ */
+const SNAPSHOT_TIMEOUT_MS = 5 * 60_000;
 
 /** Summary emitted after the local per-host catalog file is updated from the host. */
 export type CatalogSyncUpdate =
@@ -57,12 +64,12 @@ export interface SyncCatalogPassOptions {
 async function downloadAndRestore(
   options: SyncCatalogPassOptions,
 ): Promise<CatalogSyncPassOutcome> {
-  const { catalogStore, client, onUpgrading, requestTimeoutMs, signal } = options;
+  const { catalogStore, client, onUpgrading, signal } = options;
   const downloaded = await downloadSnapshot({
     catalogFile: catalogStore.catalogFile,
     client,
     signal,
-    timeoutMs: requestTimeoutMs,
+    timeoutMs: SNAPSHOT_TIMEOUT_MS,
   });
   try {
     const restored = await catalogStore.replaceFile(({ beforeSwap }) =>
@@ -84,26 +91,31 @@ async function downloadAndRestore(
   }
 }
 
+/** Which catalog a set of changes starts from: the catalog's epoch, and its last change. */
+interface CatalogPoint {
+  changeNumber: number;
+  epoch: string;
+}
+
+/** Whether the host's snapshot holds changes the local catalog lacks. */
+async function hasNewerSnapshot(
+  { client, signal }: SyncCatalogPassOptions,
+  local: CatalogPoint,
+): Promise<boolean> {
+  const snapshot = await fetchSnapshotMeta(client, signal, SNAPSHOT_TIMEOUT_MS);
+  return snapshot.catalogEpoch !== local.epoch || snapshot.changeNumber > local.changeNumber;
+}
+
 /**
- * Runs one catalog sync pass: restores a fresh resumable zstd snapshot when the local catalog is
- * empty or its epoch differs from the host's, or applies 4,096-row incremental catch-up pages via
- * copy-on-write clone swap (falling back to snapshot if tombstones were pruned or >10% changed).
+ * Reads the changes since the local catalog's last one, 4,096 rows at a time, into the local
+ * file. With `atAnySize`, it reads them all however many there are; otherwise it stops and
+ * answers `requiresSnapshot` once they come to over a tenth of the library.
  */
-export async function runCatalogSyncPass(
+async function catchUp(
   options: SyncCatalogPassOptions,
-): Promise<CatalogSyncPassOutcome> {
-  const { catalogStore, client, hostEpoch, requestTimeoutMs, signal } = options;
-  if (catalogStore.isReadOnlyNewer) {
-    return { kind: 'upToDate' };
-  }
-
-  const { meta: localMeta } = inspectIndexFile(catalogStore.catalogFile);
-  // A brand-new local catalog gets a random epoch that never matches the host's epoch, so
-  // checking `localMeta.epoch !== hostEpoch` catches both initial opens and host epoch rotations.
-  if (!localMeta || (hostEpoch !== null && localMeta.epoch !== hostEpoch)) {
-    return await downloadAndRestore(options);
-  }
-
+  { atAnySize }: { atAnySize: boolean },
+): Promise<{ affected: AffectedTreeFolders; outcome: ApplyCatchUpToFileResult }> {
+  const { catalogStore, client, requestTimeoutMs, signal } = options;
   const affected: AffectedTreeFolders = {
     folders: new Set(),
     hasRemovedFolders: false,
@@ -131,16 +143,54 @@ export async function runCatalogSyncPass(
       cloneMode: 'auto',
       fetchPage,
       targetFile: catalogStore.catalogFile,
+      ...(atAnySize ? { snapshotRatio: Infinity } : {}),
     }),
   );
+  return { affected, outcome };
+}
+
+/**
+ * Runs one catalog sync pass. It restores the host's snapshot when the local catalog is empty or
+ * its epoch differs from the host's, and otherwise reads the changes since the last pass.
+ *
+ * When over a tenth of the library changed, or the host no longer knows what was removed since,
+ * it restores the snapshot instead, but only one newer than the local catalog. While a host reads
+ * its library for the first time, its catalog outgrows its last snapshot within seconds.
+ * Restoring that same snapshot again would undo what was caught up and never get further, so the
+ * changes are read however many there are.
+ *
+ * A restored snapshot can be a while behind the host, so the caller runs another pass after it.
+ */
+export async function runCatalogSyncPass(
+  options: SyncCatalogPassOptions,
+): Promise<CatalogSyncPassOutcome> {
+  const { catalogStore, hostEpoch } = options;
+  if (catalogStore.isReadOnlyNewer) {
+    return { kind: 'upToDate' };
+  }
+
+  const { meta: localMeta } = inspectIndexFile(catalogStore.catalogFile);
+  // A brand-new local catalog gets a random epoch that never matches the host's epoch, so
+  // checking `localMeta.epoch !== hostEpoch` catches both initial opens and host epoch rotations.
+  if (!localMeta || (hostEpoch !== null && localMeta.epoch !== hostEpoch)) {
+    return await downloadAndRestore(options);
+  }
+
+  let { affected, outcome } = await catchUp(options, { atAnySize: false });
+  if (outcome.kind === 'requiresSnapshot') {
+    log('incremental catch-up requires snapshot (%s)', outcome.reason);
+    if (await hasNewerSnapshot(options, localMeta)) {
+      return await downloadAndRestore(options);
+    }
+    ({ affected, outcome } = await catchUp(options, { atAnySize: true }));
+  }
 
   switch (outcome.kind) {
     case 'upToDate': {
       return { kind: 'upToDate' };
     }
     case 'requiresSnapshot': {
-      log('incremental catch-up requires snapshot (%s)', outcome.reason);
-      return await downloadAndRestore(options);
+      throw new Error(`The host has no snapshot newer than this catalog (${outcome.reason}).`);
     }
     case 'applied': {
       if (outcome.strategy === 'batchedWal') {

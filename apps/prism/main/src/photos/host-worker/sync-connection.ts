@@ -50,6 +50,13 @@ export type HostSyncStatus =
   | { kind: 'incompatible'; reason: string }
   | { kind: 'readOnlyNewer'; reason: string };
 
+/** Whether two statuses say the same, for the same reason. */
+export function isSameStatus(left: HostSyncStatus, right: HostSyncStatus): boolean {
+  const leftReason = 'reason' in left ? left.reason : undefined;
+  const rightReason = 'reason' in right ? right.reason : undefined;
+  return left.kind === right.kind && leftReason === rightReason;
+}
+
 /** Options for creating a `HostSyncClient`. */
 export interface HostSyncClientOptions {
   catalogStore: HostCatalogStore;

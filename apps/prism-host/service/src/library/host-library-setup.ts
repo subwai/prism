@@ -9,6 +9,7 @@ import { HandOverIntake } from '#library/hand-over-intake';
 import { type HostPrimary, openHostPrimary } from '#library/host-primary';
 import { HostMediaPass } from '#library/media-pass';
 import { HostPreviewCache } from '#library/preview-cache';
+import { ThumbnailMaker } from '#library/thumbnails/thumbnail-maker';
 import { SnapshotManager } from '#snapshots/snapshot-manager';
 import {
   Catalog,
@@ -74,6 +75,7 @@ export interface OpenedHostLibraryResources {
   packedStore: PackedThumbnailStore;
   previewCache: HostPreviewCache;
   snapshots: SnapshotManager;
+  thumbnailMaker: ThumbnailMaker;
   /** What only a primary has; `null` on any other host. */
   primary: HostPrimary | null;
 }
@@ -148,6 +150,12 @@ export async function openHostLibraryResources(
       onThumbnailPacked: hooks.onActivityChanged,
       packedStore,
     });
+    const thumbnailMaker = new ThumbnailMaker({
+      ffmpeg: options.ffmpeg,
+      library: openedLibrary,
+      onThumbnailPacked: hooks.onActivityChanged,
+      packedStore,
+    });
     const mediaPass = new HostMediaPass({
       ffmpeg: options.ffmpeg,
       handOver,
@@ -204,6 +212,7 @@ export async function openHostLibraryResources(
       previewCache,
       primary,
       snapshots,
+      thumbnailMaker,
     };
   } catch (error) {
     await snapshots?.close().catch(() => null);

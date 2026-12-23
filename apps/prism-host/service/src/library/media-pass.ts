@@ -1,6 +1,7 @@
-import { entryThumbnailKey, renderVideoThumbnailBytes } from '#library/entry-thumbnail-key';
 import type { HandOverIntake } from '#library/hand-over-intake';
 import { fileAsListed } from '#library/listed-photo-file';
+import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
+import { renderVideoThumbnail } from '#library/thumbnails/render-video-thumbnail';
 import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
 import { type PhotoLibrary, type Priority, ShareOfflineError } from '@prism/library';
 import {
@@ -67,9 +68,8 @@ async function resolvePhotoFile(root: string, photo: UnreadPhoto): Promise<Photo
 }
 
 /**
- * Single-pass background reader for Prism Host: reads each photo once via `readPhotoOnce` to
- * populate both its EXIF catalog details and its packed WebP thumbnail, and reads video ratings
- * plus opening-frame ffmpeg thumbnails without scanning the whole video.
+ * Reads each photo once in the background, for both its details and its thumbnail. Of a video, it
+ * reads the rating, and ffmpeg takes a thumbnail of its opening frame.
  */
 export class HostMediaPass {
   /** Takes hand-overs from Macs' catalogs, whose files this pass adopts as its walk lists them. */
@@ -272,7 +272,7 @@ export class HostMediaPass {
           'decode',
           `pass-video:${photo.id}`,
           () => (signal.aborted ? null : 'ahead'),
-          () => renderVideoThumbnailBytes(file.file, signal, ffmpeg),
+          () => renderVideoThumbnail(file.file, signal, ffmpeg),
         );
         await packedStore.put(thumbKey, bytes);
         this.#options.onThumbnailPacked?.();

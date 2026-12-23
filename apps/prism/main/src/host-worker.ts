@@ -54,6 +54,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   // Made once the sync client they use is; a catalog update can only come after that.
   let outboxSync: OutboxSync | null = null;
   let pinned: PinnedOriginals | null = null;
+  let thumbnails: HostThumbnailStreamer | null = null;
   // What the host said it supports when last reached; the outbox sync sends notes only to a primary.
   let hostCapabilities: HostCapabilities | null = null;
 
@@ -76,6 +77,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     // First, so an added file the host filed into a pinned folder is kept, not downloaded again.
     await outboxSync?.catalogUpdated();
     pinned?.catalogUpdated(update);
+    thumbnails?.onCatalogUpdated();
     switch (update.kind) {
       case 'snapshot': {
         broadcast({
@@ -139,16 +141,17 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   outboxSync = outbox;
 
   const cache = thumbnailCache(config.cacheDirectory);
-  const thumbnails = new HostThumbnailStreamer({
+  const thumbnailStreamer = new HostThumbnailStreamer({
     cache,
     catalogStore,
     getClient: () => syncClient.getClient(),
     sendThumbnail: (thumbnail) => broadcast({ kind: 'thumbnail', thumbnail }),
   });
+  thumbnails = thumbnailStreamer;
 
   syncClient.onOnline((capabilities) => {
     hostCapabilities = capabilities;
-    thumbnails.onHostOnline();
+    thumbnailStreamer.onHostOnline();
     outbox.connected();
     pinnedOriginals.hostOnline();
     // Main remembers the host's role, so the library opens with the right edit rights next time.
@@ -187,7 +190,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     libraryName,
     pinned: pinnedOriginals,
     syncClient,
-    thumbnails,
+    thumbnails: thumbnailStreamer,
     views,
   });
 
