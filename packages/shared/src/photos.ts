@@ -223,8 +223,8 @@ export interface PhotosAPI {
   openFolder: () => Promise<PhotoRoot | null>;
   /** Opens a library served by a paired Prism Host, receiving a worker port like `openFolder`. */
   openHostLibrary: (hostId: string, libraryId: string) => Promise<PhotoRoot>;
-  /** Opens the library from the previous session again, if its folder still exists. */
-  restoreFolder: () => Promise<PhotoRoot | null>;
+  /** Opens the library opened last again, a folder or a Prism Host's, after a reload or relaunch. */
+  restoreLibrary: () => Promise<PhotoRoot | null>;
   /**
    * Subscribes to whether the catalog is being upgraded as a library opens, which can take a
    * minute on a large one. Returns the unsubscribe function.

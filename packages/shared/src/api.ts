@@ -118,7 +118,7 @@ export type PhotosMainAPI = Pick<
   | 'rememberCurrentFolder'
   | 'rememberOpenedFolders'
   | 'rememberViewPreferences'
-  | 'restoreFolder'
+  | 'restoreLibrary'
   | 'showEntryMenu'
   | 'viewPreferences'
 >;

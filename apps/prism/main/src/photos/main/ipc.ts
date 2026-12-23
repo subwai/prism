@@ -1,9 +1,10 @@
-import { closeHosts, getHostLaunchInfo, hostsWritten, rememberHostRole } from '#hosts';
+import { closeHosts, hostsWritten } from '#hosts';
 import { addPhotosFromDialog } from '#photos/main/add-photos';
 import { popUpEntryMenu } from '#photos/main/entry-menu';
 import { originalURL, registerMediaProtocol } from '#photos/main/media-protocol/media-protocol';
+import { openLibrary } from '#photos/main/open-library';
 import { currentFolder, rememberCurrentFolder } from '#photos/main/remembered/current-folder';
-import { lastFolder, rememberFolder } from '#photos/main/remembered/last-folder';
+import { lastLibrary, rememberLibrary } from '#photos/main/remembered/last-library';
 import { openedFolders, rememberOpenedFolders } from '#photos/main/remembered/opened-folders';
 import { rememberedFilesWritten } from '#photos/main/remembered/remembered-file';
 import { rememberViewPreferences, viewPreferences } from '#photos/main/remembered/view-preferences';
@@ -12,8 +13,6 @@ import {
   closeSession,
   isBackgroundWorkPaused,
   onBackgroundWorkPaused,
-  openHostLibrary,
-  openSession,
   pauseBackgroundWork,
   saveLibrariesBeforeQuitting,
   sessionOf,
@@ -27,62 +26,11 @@ import {
   requireString,
 } from '#photos/validate';
 import { isRendererURL } from '#renderer-url';
-import { type MenuPosition, PHOTO_CHANNELS, type PhotoRoot } from '@prism/shared';
-import {
-  app,
-  BrowserWindow,
-  dialog,
-  ipcMain,
-  type IpcMainInvokeEvent,
-  type WebContents,
-} from 'electron';
+import { type MenuPosition, PHOTO_CHANNELS } from '@prism/shared';
+import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { realpath } from 'node:fs/promises';
 
 const NO_FOLDER = 'Select a folder first.';
-
-/** Tells the window whether the catalog is being upgraded, which can take a minute. */
-function sendUpgrading(window: WebContents, upgrading: boolean) {
-  if (!window.isDestroyed()) {
-    window.send(PHOTO_CHANNELS.upgrading, upgrading);
-  }
-}
-
-/**
- * Opens `root` for the window asking, and gives it a port to call the library worker on, with
- * the session's ID; the port arrives before the folder does.
- */
-async function open(event: IpcMainInvokeEvent, owner: number, root: string) {
-  const { client, id } = openSession(owner, root, () => sendUpgrading(event.sender, true));
-  const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));
-  event.sender.postMessage(PHOTO_CHANNELS.worker, id, [await client.connect()]);
-  return { ...folder, session: id } satisfies PhotoRoot;
-}
-
-/**
- * Opens a library served by a paired Prism Host for the window asking, handing it a direct
- * `MessagePort` speaking `PhotoBackend` just like `open`.
- */
-async function openHost(
-  event: IpcMainInvokeEvent,
-  owner: number,
-  hostId: string,
-  libraryId: string,
-): Promise<PhotoRoot> {
-  const { host, identityFile, prismVersion } = await getHostLaunchInfo(hostId);
-  const { client, session } = openHostLibrary(owner, {
-    host,
-    hostRoleSeen: (hostRole) => {
-      rememberHostRole(hostId, hostRole).catch(() => null);
-    },
-    identityFile,
-    libraryId,
-    prismVersion,
-    upgrading: () => sendUpgrading(event.sender, true),
-  });
-  const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));
-  event.sender.postMessage(PHOTO_CHANNELS.worker, session.id, [await client.connect()]);
-  return { ...folder, session: session.id } satisfies PhotoRoot;
-}
 
 export function registerPhotosAPI(): void {
   const choosing = new Map<number, symbol>();
@@ -135,8 +83,9 @@ export function registerPhotosAPI(): void {
       if (event.sender.isDestroyed() || choosing.get(owner) !== token) {
         return null;
       }
-      const folder = await open(event, owner, root);
-      await rememberFolder(root);
+      const library = { kind: 'folder', root } as const;
+      const folder = await openLibrary(event, owner, library);
+      await rememberLibrary(library);
       return folder;
     } finally {
       if (choosing.get(owner) === token) {
@@ -158,18 +107,22 @@ export function registerPhotosAPI(): void {
       if (event.sender.isDestroyed()) {
         throw new Error('Application window closed while opening host library.');
       }
-      return await openHost(event, owner, hostId, libraryId);
+      const library = { hostId, kind: 'host', libraryId } as const;
+      const root = await openLibrary(event, owner, library);
+      await rememberLibrary(library);
+      return root;
     },
   );
-  // Only reopens a folder the user picked through the dialog in an earlier session, whether or
-  // not it is there now: the window shows it from its catalog, and says so if it is gone.
-  ipcMain.handle(PHOTO_CHANNELS.restoreFolder, async (event) => {
+  // Only reopens a library the user opened before, a folder picked through the dialog or a paired
+  // host's library, whether or not it can be reached now: the window shows it from its catalog.
+  // One that can't open, such as a host's that is no longer paired, leaves the start screen.
+  ipcMain.handle(PHOTO_CHANNELS.restoreLibrary, async (event) => {
     const owner = ownerOf(event);
-    const root = await lastFolder();
-    if (!root || sessionOf(owner) || choosing.has(owner) || event.sender.isDestroyed()) {
+    const library = await lastLibrary();
+    if (!library || sessionOf(owner) || choosing.has(owner) || event.sender.isDestroyed()) {
       return null;
     }
-    return open(event, owner, root).catch(() => null);
+    return openLibrary(event, owner, library).catch(() => null);
   });
   ipcMain.handle(PHOTO_CHANNELS.closeFolder, (event) => close(ownerOf(event)));
   ipcMain.handle(PHOTO_CHANNELS.openedFolders, (event) => {

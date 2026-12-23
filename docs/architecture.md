@@ -114,8 +114,8 @@ such as the folder, search, sort and preview, lives in the URL, so Back closes a
 every view can be linked to. Router updates apply at once rather than as transitions (the
 renderer's client entry sets this), so the previewed photo follows every key press; views that
 should hold what they show until the next is ready defer it with `useDeferredValue`. Folder IDs
-stay opaque. A page reload returns to the folder picker because filesystem access belongs to the
-current session.
+stay opaque. A page reload closes the library's session, and the window reopens the last library
+before its first frame, so the URL shows the same view of it again.
 
 What the window remembers outside the URL:
 
@@ -141,6 +141,10 @@ What the window remembers outside the URL:
   and goes by it after that, in the remembered last folder too. So a launch reopens the folder,
   and its worker its catalog, without looking at the disk, even if the folder is gone or on a
   share that is offline; reads of it then say so.
+- **The open library.** The main process remembers the library opened last, whether a picked folder
+  or one a paired Prism Host serves, by the host's and the library's IDs. A reload or a launch
+  reopens it from this computer's catalog of it, so it doesn't wait for the host either. If the
+  host is no longer paired, the start screen shows.
 - **The tree's opened folders.** The folders the tree opened or closed by hand belong to the open
   folder, and their IDs are the main process's to read, so it keeps them per folder, the same way
   as the last view.

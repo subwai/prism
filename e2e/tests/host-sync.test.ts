@@ -238,6 +238,12 @@ describe('Phase 1 host sync smoke test', () => {
         await tree.getByRole('treeitem', { name: SUBFOLDER_NAME }).click();
         await waitForThumbnailLoaded(page, SUBFOLDER_PHOTO);
 
+        // A reload reopens the host's library in the same folder, also with the host offline.
+        const shownURL = page.url();
+        await page.reload();
+        await waitForThumbnailLoaded(page, SUBFOLDER_PHOTO);
+        expect(page.url()).toBe(shownURL);
+
         await tree.getByRole('treeitem', { name: LIBRARY_NAME }).click();
         await waitForThumbnailLoaded(page, 'landscape.jpg');
         await waitForThumbnailLoaded(page, VIDEO);
