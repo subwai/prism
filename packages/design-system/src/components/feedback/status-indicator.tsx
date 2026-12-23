@@ -26,12 +26,15 @@ export interface StatusDetails {
   action?: ReactNode;
 }
 
-/** The rows of a status's details, under its title and beside its `action`. */
+/**
+ * The rows of a status's details, under its title and beside its `action`. A long title wraps, to
+ * two lines no taller than a button. An action too wide to leave the title 8rem goes below it.
+ */
 function Details({ title, items, action }: StatusDetails) {
   return (
     <>
-      <div className="mb-2 flex items-center justify-between gap-4">
-        <p className="eyebrow">{title}</p>
+      <div className="mb-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-1">
+        <p className="eyebrow flex-1 basis-32 text-balance whitespace-normal">{title}</p>
         {action}
       </div>
       <ul className="flex flex-col gap-1.5">

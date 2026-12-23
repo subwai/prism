@@ -177,6 +177,41 @@ test('the popover’s button pauses background work at once, before anything rep
   expect(popover?.textContent).toContain('Background work paused');
 });
 
+/** Whether anything in the popover reaches past its sides, which would let it scroll sideways. */
+function overflowsSideways(popover: HTMLElement | null) {
+  return popover !== null && popover.scrollWidth > popover.clientWidth;
+}
+
+test('the popover’s title and buttons fit its width, however long the title is', async () => {
+  const api = fakeAPI([]);
+  const { screen } = await renderInLibrary(status(1234), { api });
+  const popover = await openPopover(screen.getByRole('button', { name: '1,234 photos' }));
+
+  const lastCheck = { complete: true, endedMs: Date.now(), found: 4, fullRead: false, looked: 4 };
+  sendActivity(api, { ...IDLE_ACTIVITY, lastCheck });
+  await expect.poll(() => popover?.textContent).toContain('Nothing running · catalog up to date');
+  expect(overflowsSideways(popover)).toBe(false);
+
+  // The longest title, beside both buttons.
+  sendActivity(api, {
+    ...IDLE_ACTIVITY,
+    offline: true,
+    outbox: {
+      setAsideEdits: 2,
+      wait: null,
+      waitingAddBytes: 0,
+      waitingAdds: 0,
+      waitingEdits: 0,
+    },
+  });
+  sendBackgroundPaused(api, true);
+  await expect.poll(() => popover?.textContent).toContain('Background work paused · share offline');
+  await expect
+    .element(screen.getByRole('button', { name: 'Review Set-Aside Edits' }))
+    .toBeVisible();
+  expect(overflowsSideways(popover)).toBe(false);
+});
+
 test('a pause the main process fails to take goes back', async () => {
   const api = fakeAPI([]);
   api.pauseBackgroundWork.mockRejectedValue(new Error('No window.'));
