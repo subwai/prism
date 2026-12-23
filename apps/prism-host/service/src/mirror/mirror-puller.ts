@@ -43,8 +43,8 @@ export interface MirrorPullerOptions {
 /**
  * Keeps this host's copy of the library up to date with the primary's, one way. The first check
  * compares the two, which finds every file to copy when the mirror is new, and one does so again
- * every week. Every check applies what is new in the primary's log, then copies missing files until it is time for the next check, so
- * new changes never wait behind a long first copy.
+ * every week. Every check applies what is new in the primary's log, then copies missing files until
+ * it is time for the next check, so new changes never wait behind a long first copy.
  */
 export class MirrorPuller {
   readonly #options: MirrorPullerOptions;
@@ -95,6 +95,11 @@ export class MirrorPuller {
     if (this.#pausedComparison && this.#pausedComparison.problem === this.#problem) {
       this.#pausedComparison.isApproved = true;
     }
+    this.checkAgain();
+  }
+
+  /** Checks at once, without what stopped the last check, which may have been put right. */
+  checkAgain(): void {
     this.#setProblem(null);
     this.#run.ask();
   }
@@ -123,7 +128,12 @@ export class MirrorPuller {
       await clearIncomingFiles(mirror);
       this.#hasClearedIncoming = true;
     }
-    const client = await this.#options.connectPrimary();
+    let client: SyncTransportClient;
+    try {
+      client = await this.#options.connectPrimary();
+    } catch (error) {
+      return { kind: 'unreachable', message: errorMessage(error) };
+    }
     try {
       const problem =
         (await this.#checkPrimary(client, signal)) ?? (await this.#catchUp(client, signal));

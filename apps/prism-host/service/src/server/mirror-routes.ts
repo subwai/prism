@@ -1,13 +1,16 @@
 import { authorizeRequestDevice } from '#auth/devices';
 import { becomeMirror } from '#mirror/become-mirror';
+import { describeUnreachablePrimary, findAnsweringOrigin } from '#mirror/find-primary';
 import { describeMirrorProblem, type MirrorProblem } from '#mirror/mirror-problem';
 import type { MirrorPuller } from '#mirror/mirror-puller';
 import { findMirrorProgress } from '#repositories/mirror-progress';
+import { findMirrorSource, saveMirrorSource } from '#repositories/mirror-source';
 import { countMissingFiles } from '#repositories/missing-files';
 import {
   ApproveMassChangeRequestSchema,
   MakeMirrorRequestSchema,
   type MirrorStatus,
+  PrimaryAddressRequestSchema,
 } from '#server/api-schemas';
 import type { HostRouteContext } from '#server/routes';
 import {
@@ -86,6 +89,44 @@ export async function handleMassChangeApprovalRoute(
   response.sendJson(200, statusOf(context, puller), API_VERSION_HEADERS);
 }
 
+/**
+ * `PUT /api/v1/library/mirror/primary-address` (owner-only): has the mirror follow its primary at
+ * the first of the addresses given that answers. The mirror keeps to the primary it already
+ * trusts, by its key, so this can't point it at another host.
+ */
+export async function handlePrimaryAddressRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  if (request.method !== 'PUT') {
+    response.sendError(405, 'Method not allowed.');
+    return;
+  }
+  if (!requireOwner(context, request, response)) {
+    return;
+  }
+  const puller = requireMirror(context, response);
+  const primary = findMirrorSource(context.db);
+  if (!puller || !primary) {
+    return;
+  }
+  const { primaryOrigins } = await request.readJson(PrimaryAddressRequestSchema);
+  const origin = await findAnsweringOrigin({
+    host: context.getHostIdentity(),
+    primaryKey: primary.hostKey,
+    primaryOrigins,
+  });
+  if (origin === null) {
+    response.sendError(502, describeUnreachablePrimary(primaryOrigins));
+    return;
+  }
+  saveMirrorSource(context.db, { ...primary, origin });
+  context.logBuffer?.info('library', `This mirror now follows its primary at ${origin}.`);
+  puller.checkAgain();
+  response.sendJson(200, statusOf(context, puller), API_VERSION_HEADERS);
+}
+
 function requireMirror(
   context: HostRouteContext,
   response: SyncServerResponse,
@@ -141,6 +182,7 @@ function toProblemOnWire(problem: MirrorProblem): MirrorStatus['problem'] {
   const isMassChange = problem.kind === 'mass-delete' || problem.kind === 'mass-rewrite';
   return {
     approvableThroughSequence: isMassChange ? problem.throughSequence : null,
+    isPrimaryUnreachable: problem.kind === 'unreachable',
     message: describeMirrorProblem(problem),
   };
 }

@@ -1,17 +1,15 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import { type HostDatabase, runHostTransaction } from '#database/open';
 import { validateLibraryRootPath } from '#disk/path-safety';
+import { describeUnreachablePrimary, findAnsweringOrigin } from '#mirror/find-primary';
 import { claimMirrorFolder, type MirrorIdentity } from '#mirror/mirror-folder';
 import { updateHostLibraryRoot, updateHostRole } from '#repositories/host-identity';
 import { saveMirrorSource } from '#repositories/mirror-source';
 import { folderLocation, readVolumeIdentity } from '@prism/library';
 import { errorMessage } from '@prism/shared';
-import { Http2SyncClient, type PairedWithHost, pairWithHost } from '@prism/sync';
+import { type PairedWithHost, pairWithHost } from '@prism/sync';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
-
-/** How long each of the primary's addresses gets to answer. */
-const CONNECT_TIMEOUT_MS = 5000;
 
 export interface BecomeMirrorOptions {
   /** Folders the library must be inside, or `undefined` for any. */
@@ -49,10 +47,10 @@ export async function becomeMirror(options: BecomeMirrorOptions): Promise<Become
   if (location.kind === 'error') {
     return location;
   }
+  // Found before pairing, so that the one-time code is only ever used at the right address.
   const primaryOrigin = await findAnsweringOrigin(options);
   if (primaryOrigin === null) {
-    const tried = options.primaryOrigins.join(', ');
-    return refuse(502, `This host can’t reach the primary. It tried ${tried}.`);
+    return refuse(502, describeUnreachablePrimary(options.primaryOrigins));
   }
   let primary: PairedWithHost;
   try {
@@ -102,30 +100,6 @@ async function checkLocation(
     return refuse(409, 'A mirror needs a folder on this host’s own disks, not on a network share.');
   }
   return location;
-}
-
-/**
- * The first of the primary's addresses that answers from here, or `null`. Which one does depends
- * on where this host is: at home the primary's local address, elsewhere its public one. Checked
- * before pairing, so that the one-time code is only ever used at the right address.
- */
-async function findAnsweringOrigin(options: BecomeMirrorOptions): Promise<string | null> {
-  const { host, primaryKey, primaryOrigins } = options;
-  for (const origin of primaryOrigins) {
-    try {
-      const client = await Http2SyncClient.connect({
-        clientIdentity: host,
-        connectTimeoutMs: CONNECT_TIMEOUT_MS,
-        mode: { expectedHostFingerprint: primaryKey, kind: 'pinned' },
-        origin,
-      });
-      await client.close();
-      return origin;
-    } catch {
-      // Nothing answers there, or another host does.
-    }
-  }
-  return null;
 }
 
 function pairWithPrimary(options: BecomeMirrorOptions, origin: string): Promise<PairedWithHost> {

@@ -35,6 +35,10 @@ export interface FakeHostsOptions {
   ownerEdits?: Record<string, EditsForOwner>;
 }
 
+function countOwners(devices: PairedDeviceInfo[]): number {
+  return devices.filter(({ revokedAtMs, role }) => role === 'owner' && revokedAtMs === null).length;
+}
+
 /**
  * Stateful fake `HostsAPI` for component tests: tracks saved and discovered hosts, notifies live
  * subscribers, and exposes spies on every IPC call.
@@ -69,14 +73,16 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     }
   }
 
+  function settleMirrorProblem({ hostId }: { hostId: string }) {
+    const mirror = mirrors.get(hostId);
+    if (mirror) {
+      mirrors.set(hostId, { ...mirror, problem: null });
+    }
+    return Promise.resolve();
+  }
+
   const api = {
-    approveMassChange: vi.fn<AppAPI['hosts']['approveMassChange']>(({ hostId }) => {
-      const mirror = mirrors.get(hostId);
-      if (mirror) {
-        mirrors.set(hostId, { ...mirror, problem: null });
-      }
-      return Promise.resolve();
-    }),
+    approveMassChange: vi.fn<AppAPI['hosts']['approveMassChange']>(settleMirrorProblem),
     browseFolders: vi.fn<AppAPI['hosts']['browseFolders']>((hostId, folderPath) => {
       const key = `${hostId}:${folderPath ?? ''}`;
       const result = folders.get(key) ?? folders.get(folderPath ?? '');
@@ -194,14 +200,11 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     }),
     revokeDevice: vi.fn<AppAPI['hosts']['revokeDevice']>(({ deviceId, hostId }) => {
       const list = devices.get(hostId) ?? [];
-      const activeOwners = list.filter(
-        (device) => device.role === 'owner' && device.revokedAtMs === null,
-      );
       const target = list.find((device) => device.deviceId === deviceId);
       if (!target) {
         return Promise.reject(new Error('Device not found.'));
       }
-      if (target.role === 'owner' && activeOwners.length <= 1) {
+      if (target.role === 'owner' && countOwners(list) <= 1) {
         return Promise.reject(new Error('Cannot revoke the last owner device.'));
       }
       const revoked = { ...target, revokedAtMs: Date.now() };
@@ -248,14 +251,11 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     ),
     updateDeviceRole: vi.fn<AppAPI['hosts']['updateDeviceRole']>(({ deviceId, hostId, role }) => {
       const list = devices.get(hostId) ?? [];
-      const activeOwners = list.filter(
-        (device) => device.role === 'owner' && device.revokedAtMs === null,
-      );
       const target = list.find((device) => device.deviceId === deviceId);
       if (!target) {
         return Promise.reject(new Error('Device not found.'));
       }
-      if (target.role === 'owner' && role !== 'owner' && activeOwners.length <= 1) {
+      if (target.role === 'owner' && role !== 'owner' && countOwners(list) <= 1) {
         return Promise.reject(new Error('Cannot demote the last owner device.'));
       }
       const updated = { ...target, role };
@@ -265,6 +265,7 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       );
       return Promise.resolve(updated);
     }),
+    updatePrimaryAddress: vi.fn<AppAPI['hosts']['updatePrimaryAddress']>(settleMirrorProblem),
     wake: vi.fn<AppAPI['hosts']['wake']>((hostId) => {
       const host = saved.find((candidate) => candidate.hostId === hostId);
       if (!host?.lanMacAddress) {

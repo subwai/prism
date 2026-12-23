@@ -1,6 +1,8 @@
 import { formatHostActionError } from '#data/hosts/host-formatting';
 import type { MirrorStatusResult } from '#data/hosts/host-requests';
-import { Button } from '@prism/design-system';
+import { useSavedHosts } from '#data/hosts/host-stores';
+import { primaryOfMirror } from '#data/hosts/mirror-choices';
+import { Button, Spinner } from '@prism/design-system';
 import { errorMessage, type MirrorStatus } from '@prism/shared';
 import { use, useState } from 'react';
 
@@ -18,7 +20,8 @@ function describeProgress({ hasCompared, missingFiles, problem }: MirrorStatus):
 
 /**
  * How a mirror's copy of the library is doing, and what stopped it if anything did. An owner can
- * let it go on with a change to very many files, which a mirror never makes by itself.
+ * let it go on with a change to very many files, which a mirror never makes by itself, and tell it
+ * where its primary is now when it can't reach it.
  */
 export function MirrorSection({
   hostId,
@@ -32,6 +35,7 @@ export function MirrorSection({
   onReload: () => void;
 }) {
   const result = use(mirrorPromise);
+  const { hosts } = useSavedHosts();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (result.kind === 'failed') {
@@ -40,12 +44,13 @@ export function MirrorSection({
   const { problem } = result.mirror;
   const progress = describeProgress(result.mirror);
   const throughSequence = problem?.approvableThroughSequence ?? null;
+  const primary = problem?.isPrimaryUnreachable ? primaryOfMirror(hosts, hostId) : null;
 
-  async function approve(sequence: number) {
+  async function act(action: () => Promise<void>) {
     setBusy(true);
     setError(null);
     try {
-      await globalThis.app.hosts.approveMassChange({ hostId, throughSequence: sequence });
+      await action();
       onReload();
     } catch (error_) {
       setError(formatHostActionError(errorMessage(error_)));
@@ -64,8 +69,35 @@ export function MirrorSection({
           <span className="text-label-secondary text-sm">
             The mirror keeps the files it replaces or deletes for 30 days.
           </span>
-          <Button disabled={busy} onClick={() => approve(throughSequence)}>
+          <Button
+            disabled={busy}
+            onClick={() =>
+              act(() => globalThis.app.hosts.approveMassChange({ hostId, throughSequence }))
+            }
+          >
             Allow This Change
+          </Button>
+        </div>
+      )}
+      {isOwner && primary && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-label-secondary text-sm">
+            If the address of {primary.displayName} has changed, this Mac can tell the mirror the
+            new one.
+          </span>
+          <Button
+            disabled={busy}
+            onClick={() =>
+              act(() =>
+                globalThis.app.hosts.updatePrimaryAddress({
+                  hostId,
+                  primaryHostId: primary.hostId,
+                }),
+              )
+            }
+          >
+            {busy && <Spinner />}
+            Update Address
           </Button>
         </div>
       )}

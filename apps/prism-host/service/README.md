@@ -191,7 +191,8 @@ HTTP/2 + mTLS API.
   primary's key and the addresses it may answer at, and where to make the folder for the copy. The
   host pairs with the primary as a viewer, at the first address that answers, and keeps that
   address. `GET` on the same path says how many files are still missing and what stopped the mirror,
-  if anything did, and `POST /api/v1/library/mirror/approval` lets it apply a mass change.
+  if anything did, `POST /api/v1/library/mirror/approval` lets it apply a mass change, and
+  `PUT /api/v1/library/mirror/primary-address` gives it the primary's new addresses.
 
 - **A mirror's folder:** a mirror replaces and deletes files in its copy of the library, so it only
   takes an empty folder on the host's own disks, never one that already holds photos. It puts a

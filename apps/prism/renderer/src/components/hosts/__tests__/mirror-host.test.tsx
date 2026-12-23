@@ -1,7 +1,13 @@
 import { fakeHosts } from '#components/__tests__/fake-hosts';
 import { renderInLibrary } from '#components/__tests__/render';
 import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
-import type { HostRole, HostStatusInfo, MirrorStatus, SavedHost } from '@prism/shared';
+import type {
+  HostRole,
+  HostStatusInfo,
+  MirrorProblemInfo,
+  MirrorStatus,
+  SavedHost,
+} from '@prism/shared';
 import { describe, expect, test } from 'vitest';
 
 const PRIMARY: SavedHost = {
@@ -61,11 +67,18 @@ async function showMirror(mirror: MirrorStatus, role: SavedHost['role'] = 'owner
   const hosts = fakeHosts({
     devices: { 'host-nas': [] },
     mirrors: { 'host-nas': mirror },
-    saved: [host],
+    saved: [PRIMARY, host],
     statuses: { 'host-nas': statusOf(host, 'mirror') },
   });
-  const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, { hosts });
+  const { screen } = await renderInLibrary(
+    <LibraryHostsDialog initialHostId="host-nas" onClose={() => null} />,
+    { hosts },
+  );
   return { copy: screen.getByRole('region', { name: 'Copy of the library' }), hosts, screen };
+}
+
+function massChange(message: string): MirrorProblemInfo {
+  return { approvableThroughSequence: 42, isPrimaryUnreachable: false, message };
 }
 
 describe('mirror hosts', () => {
@@ -122,10 +135,7 @@ describe('mirror hosts', () => {
   });
 
   test('an owner allows a mass change the mirror stopped at', async () => {
-    const problem = {
-      approvableThroughSequence: 42,
-      message: 'Stopped before deleting 812 files.',
-    };
+    const problem = massChange('Stopped before deleting 812 files.');
     const { copy, hosts } = await showMirror({ hasCompared: true, missingFiles: 0, problem });
     await expect.element(copy.getByText('Stopped before deleting 812 files.')).toBeVisible();
     await copy.getByRole('button', { name: 'Allow This Change' }).click();
@@ -137,15 +147,41 @@ describe('mirror hosts', () => {
   });
 
   test('only an owner may allow it, and only a mass change can be allowed', async () => {
-    const problem = { approvableThroughSequence: 42, message: 'Stopped.' };
+    const problem = massChange('Stopped.');
     const viewer = await showMirror({ hasCompared: true, missingFiles: 0, problem }, 'viewer');
     await expect.element(viewer.copy.getByText('Stopped.')).toBeVisible();
     expect(viewer.copy.getByRole('button').query()).toBeNull();
     await viewer.screen.unmount();
 
-    const offline = { approvableThroughSequence: null, message: 'Couldn’t follow the primary.' };
-    const owner = await showMirror({ hasCompared: false, missingFiles: 0, problem: offline });
+    const failed = {
+      ...massChange('Couldn’t follow the primary.'),
+      approvableThroughSequence: null,
+    };
+    const owner = await showMirror({ hasCompared: false, missingFiles: 0, problem: failed });
     await expect.element(owner.copy.getByText('Couldn’t follow the primary.')).toBeVisible();
     expect(owner.copy.getByRole('button').query()).toBeNull();
+  });
+
+  test('an owner tells a mirror that can’t reach its primary where the primary is now', async () => {
+    const { copy, hosts } = await showMirror({
+      hasCompared: true,
+      missingFiles: 0,
+      problem: {
+        approvableThroughSequence: null,
+        isPrimaryUnreachable: true,
+        message: 'Can’t reach the primary.',
+      },
+    });
+    await expect.element(copy.getByText(/If the address of Windows PC has changed/u)).toBeVisible();
+    hosts.updatePrimaryAddress.mockRejectedValueOnce(new Error('It tried 192.168.1.50.'));
+    await copy.getByRole('button', { name: 'Update Address' }).click();
+    await expect.element(copy.getByText('It tried 192.168.1.50.')).toBeVisible();
+
+    await copy.getByRole('button', { name: 'Update Address' }).click();
+    expect(hosts.updatePrimaryAddress).toHaveBeenLastCalledWith({
+      hostId: 'host-nas',
+      primaryHostId: 'host-win',
+    });
+    await expect.element(copy.getByText('Every file is copied.')).toBeVisible();
   });
 });

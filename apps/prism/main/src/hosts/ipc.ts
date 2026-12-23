@@ -1,5 +1,11 @@
 import { HostManager } from '#hosts/manager';
 import {
+  approveMassChange,
+  fetchMirrorStatus,
+  makeHostMirror,
+  updateMirrorPrimaryAddress,
+} from '#hosts/mirrors';
+import {
   parseApproveMassChangeInput,
   parseDecideEditInput,
   parseHostId,
@@ -12,6 +18,7 @@ import {
   parseSetHostLibraryRootInput,
   parseUpdateHostAddressesInput,
   parseUpdatePairedDeviceRoleInput,
+  parseUpdatePrimaryAddressInput,
 } from '#hosts/validate';
 import { isRendererURL } from '#renderer-url';
 import { HOST_CHANNELS, type HostRole, type SavedHost } from '@prism/shared';
@@ -59,7 +66,7 @@ export function createHostIpcHandlers(
   return {
     [HOST_CHANNELS.approveMassChange]: (event, input) => {
       checkSender(event);
-      return manager.approveMassChange(parseApproveMassChangeInput(input));
+      return approveMassChange(manager.apiDeps(), parseApproveMassChangeInput(input));
     },
     [HOST_CHANNELS.browseFolders]: (event, hostId, folderPath) => {
       checkSender(event);
@@ -95,7 +102,7 @@ export function createHostIpcHandlers(
     },
     [HOST_CHANNELS.makeMirror]: (event, input) => {
       checkSender(event);
-      return manager.makeMirror(parseMakeMirrorInput(input));
+      return makeHostMirror(manager.apiDeps(), parseMakeMirrorInput(input));
     },
     [HOST_CHANNELS.makePrimary]: (event, hostId) => {
       checkSender(event);
@@ -103,7 +110,7 @@ export function createHostIpcHandlers(
     },
     [HOST_CHANNELS.mirrorStatus]: (event, hostId) => {
       checkSender(event);
-      return manager.mirrorStatus(parseHostId(hostId));
+      return fetchMirrorStatus(manager.apiDeps(), parseHostId(hostId));
     },
     [HOST_CHANNELS.openPairingWindow]: (event, input) => {
       checkSender(event);
@@ -148,6 +155,10 @@ export function createHostIpcHandlers(
     [HOST_CHANNELS.updateDeviceRole]: (event, input) => {
       checkSender(event);
       return manager.updateDeviceRole(parseUpdatePairedDeviceRoleInput(input));
+    },
+    [HOST_CHANNELS.updatePrimaryAddress]: (event, input) => {
+      checkSender(event);
+      return updateMirrorPrimaryAddress(manager.apiDeps(), parseUpdatePrimaryAddressInput(input));
     },
     [HOST_CHANNELS.wake]: (event, hostId) => {
       checkSender(event);

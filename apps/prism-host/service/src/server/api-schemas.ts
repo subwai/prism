@@ -44,6 +44,8 @@ export const HOST_MANAGEMENT_PATHS = {
   /** Owner-only: lets a mirror apply a mass delete or rewrite it stopped at. */
   libraryMirrorApproval: '/api/v1/library/mirror/approval',
   /** Owner-only: makes this host the library's primary, the one host that writes into it. */
+  /** Owner-only: gives a mirror the addresses its primary may answer at now. */
+  libraryMirrorPrimaryAddress: '/api/v1/library/mirror/primary-address',
   libraryPrimary: '/api/v1/library/primary',
   libraryRoot: '/api/v1/library/root',
   pairingWindow: '/api/v1/pairing/window',
@@ -106,6 +108,8 @@ export const SetLibraryRootRequestSchema = object({
 });
 
 const OriginSchema = pipe(NonEmptyShortText, startsWith('https://'));
+/** Where the primary may answer, `https://host:port`, in the order to try. */
+const PrimaryOriginsSchema = pipe(array(OriginSchema), nonEmpty(), maxLength(MAX_PRIMARY_ORIGINS));
 
 export const MakeMirrorRequestSchema = object({
   /** The one-time code from the primary's pairing window. */
@@ -119,8 +123,7 @@ export const MakeMirrorRequestSchema = object({
   location: PathText,
   /** The primary's public-key fingerprint, `sha256:<hex>`. */
   primaryKey: NonEmptyShortText,
-  /** Where the primary may answer, `https://host:port`, in the order to try. */
-  primaryOrigins: pipe(array(OriginSchema), nonEmpty(), maxLength(MAX_PRIMARY_ORIGINS)),
+  primaryOrigins: PrimaryOriginsSchema,
 });
 
 export const ApproveMassChangeRequestSchema = object({
@@ -128,10 +131,14 @@ export const ApproveMassChangeRequestSchema = object({
   throughSequence: NonNegativeInt,
 });
 
+export const PrimaryAddressRequestSchema = object({ primaryOrigins: PrimaryOriginsSchema });
+
 /** What stopped a mirror. */
 const MirrorProblemSchema = object({
   /** For a mass change, what to approve it with; `null` for any other problem. */
   approvableThroughSequence: nullable(NonNegativeInt),
+  /** Whether nothing answers at the primary's address, so that it may have a new one. */
+  isPrimaryUnreachable: boolean(),
   /** What is wrong and what to do about it, to show as it is. */
   message: string(),
 });

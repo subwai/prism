@@ -26,7 +26,11 @@ import {
   handlePreviewRoute,
   handleThumbnailStreamRoute,
 } from '#server/media-routes';
-import { handleMassChangeApprovalRoute, handleMirrorRoute } from '#server/mirror-routes';
+import {
+  handleMassChangeApprovalRoute,
+  handleMirrorRoute,
+  handlePrimaryAddressRoute,
+} from '#server/mirror-routes';
 import {
   handleNoteDecisionRoute,
   handleNoteResultsRoute,
@@ -221,6 +225,7 @@ const EXACT_ROUTES: Readonly<
   [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirror]: handleMirrorRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress]: handlePrimaryAddressRoute,
   [HOST_MANAGEMENT_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
