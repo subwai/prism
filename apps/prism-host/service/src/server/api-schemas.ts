@@ -114,13 +114,13 @@ export const MakeMirrorRequestSchema = object({
 
 export const ApproveMassChangeRequestSchema = object({
   /** The mirror status's `approvableThroughSequence`. */
-  throughSequence: PositiveInt,
+  throughSequence: NonNegativeInt,
 });
 
 /** What stopped a mirror. */
 const MirrorProblemSchema = object({
   /** For a mass change, what to approve it with; `null` for any other problem. */
-  approvableThroughSequence: nullable(PositiveInt),
+  approvableThroughSequence: nullable(NonNegativeInt),
   /** What is wrong and what to do about it, to show as it is. */
   message: string(),
 });

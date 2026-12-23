@@ -2115,8 +2115,16 @@ time, in `missing_files`. It then follows the log from where that was at the fir
 covers what changed meanwhile; an entry the listing already showed is left alone. The primary keeps
 the log from that point on, and answers only once it has checked its own folders since it started.
 A mirror compares again when the primary has dropped entries it lacks, or moves a folder it never
-had. A comparison that is cut off starts over. It never deletes: files the primary no longer has
-stay on the mirror.
+had, and once a week, as changes made while the primary was off never reach its log. A comparison
+that is cut off starts over.
+
+Before that listing, the mirror walks its own copy and asks the primary, 1,000 paths at a time,
+which are gone there. The primary looks in its catalog, and on its disk for what the catalog
+doesn't have, such as files in Prism's Trash; while its disk is offline it doesn't answer. What is
+gone goes to the kept files. So a file someone puts into a mirror's folder by hand is taken out
+again. A comparison that would delete, or replace, more than 500 files stops for an owner like the
+log does, before the first file goes. Until they confirm it is tried again every 6 hours, in case
+the files are back.
 
 **Two steps.** Applying an entry makes its moves and deletes in the copy at once, but only notes a
 new or changed file in `missing_files`. Copying it comes after, so a 4 GB video never holds up the
@@ -2153,7 +2161,9 @@ for that mark, since the empty folder an unplugged disk can leave would make eve
 **Costs at scale.** With 2 million files missing, `missing_files` is about 415 MB, and shrinks as
 they are copied. Finding the next file takes under 0.1 ms, and moving a folder of 200,000 missing
 files 0.5 s (measured on made-up rows, December 2026, load average 5.7). Counting them takes 22 ms
-(load average 4.1), and is done only when an owner asks how the mirror is doing. Only one download, and at
+(load average 4.1), and is done only when an owner asks how the mirror is doing. A comparison costs
+the primary 14 ms for each 1,000 paths and 2 ms for each page of its listing: on a copy of a
+catalog of 1.9 million files in 44,000 folders, about 26 s and 1 s in all (load average 4.3). Only one download, and at
 most 16 MiB of a patch, is ever under way.
 
 ### A Mac sending its edits

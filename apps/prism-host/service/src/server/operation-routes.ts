@@ -1,4 +1,6 @@
 import { authorizeRequestDevice } from '#auth/devices';
+import type { HostLibraryRuntime } from '#library/host-library';
+import { findGonePaths } from '#operations/gone-paths';
 import { readLibraryEntriesPage } from '#operations/library-entries-page';
 import { streamMirrorFileBytes } from '#operations/mirror-bytes-streamer';
 import { readOperationPage } from '#operations/operation-page';
@@ -7,6 +9,7 @@ import { listPrimaryRecords } from '#repositories/primary-records';
 import type { HostRouteContext } from '#server/routes';
 import {
   FileBytesRequestSchema,
+  GonePathsRequestSchema,
   HOST_API_VERSION,
   LibraryEntriesRequestSchema,
   MAX_PRIMARY_RECORDS,
@@ -124,9 +127,8 @@ export async function handleLibraryEntriesRoute(
     return;
   }
   const entriesRequest = await request.readJson(LibraryEntriesRequestSchema);
-  const runtime = context.getLibraryRuntime();
-  if (!runtime?.hasCheckedFolders) {
-    response.sendError(503, 'The primary is still reading its library.');
+  const runtime = requireCheckedLibrary(context, response);
+  if (!runtime) {
     return;
   }
   const page = await readLibraryEntriesPage({
@@ -138,4 +140,42 @@ export async function handleLibraryEntriesRoute(
     runtime,
   });
   response.sendJson(200, page, API_VERSION_HEADERS);
+}
+
+/**
+ * `POST /api/v1/operations/gone-paths`: which of the paths a mirror holds the library no longer
+ * has, so the mirror can delete them too.
+ */
+export async function handleGonePathsRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  if (!requirePrimaryLog(context, { method: 'POST', request, response })) {
+    return;
+  }
+  const { paths } = await request.readJson(GonePathsRequestSchema);
+  const runtime = requireCheckedLibrary(context, response);
+  if (!runtime) {
+    return;
+  }
+  const gone = await findGonePaths(runtime, paths);
+  if (gone) {
+    response.sendJson(200, { gone }, API_VERSION_HEADERS);
+  } else {
+    response.sendError(503, 'The primary’s library is offline.');
+  }
+}
+
+/** The library once its folders were checked, so its catalog lists it all, or answers why not. */
+function requireCheckedLibrary(
+  context: HostRouteContext,
+  response: SyncServerResponse,
+): HostLibraryRuntime | null {
+  const runtime = context.getLibraryRuntime();
+  if (!runtime?.hasCheckedFolders) {
+    response.sendError(503, 'The primary is still reading its library.');
+    return null;
+  }
+  return runtime;
 }

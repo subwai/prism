@@ -17,8 +17,9 @@ export type MirrorProblem =
   /** A new primary took over without the entries this mirror applied after `afterSequence`. */
   | { afterSequence: number; kind: 'forked' }
   /**
-   * The primary deleted, or rewrote from outside Prism, so many files in a day that an owner has
-   * to confirm it, by approving the log through `throughSequence`, the newest entry it had.
+   * So many files were deleted, or rewritten from outside Prism, within a day or since the last
+   * comparison, that an owner has to confirm it. They approve the log through `throughSequence`,
+   * the newest entry it had, or the last one applied when a comparison found the files.
    */
   | { fileCount: number; kind: 'mass-delete' | 'mass-rewrite'; throughSequence: number };
 
@@ -50,10 +51,10 @@ export function describeMirrorProblem(problem: MirrorProblem): string {
       return 'The mirror stopped, as it has changes the new primary never got.';
     }
     case 'mass-delete': {
-      return `The mirror stopped before deleting: ${problem.fileCount} files were deleted from the library within a day. An owner has to confirm it.`;
+      return `The mirror stopped before deleting ${problem.fileCount} files the primary no longer has. An owner has to confirm it.`;
     }
     case 'mass-rewrite': {
-      return `The mirror stopped before replacing files: ${problem.fileCount} were changed outside Prism within a day. An owner has to confirm it.`;
+      return `The mirror stopped before replacing ${problem.fileCount} files that were changed on the primary. An owner has to confirm it.`;
     }
     // No default
   }

@@ -116,7 +116,8 @@ Prism Host and the desktop app's main process and host worker.
   for good, or 500 files rewritten outside Prism, within a day of the primary's log times, counted
   since an owner's last go-ahead. Moves, Trash, Put Back, adds and Prism's own edits never count,
   since they lose nothing on a mirror. Emptying more than 500 items from the Trash, which an owner
-  already confirms on the primary, so pauses every mirror for a second go-ahead.
+  already confirms on the primary, so pauses every mirror for a second go-ahead. A mirror's
+  comparison with the primary pauses at the same number, counting all the files it found.
 - **HTTP/2 multiplexing and range requests:** _HTTP/2_ carries many thumbnail and API requests at
   once over one encrypted connection. _Range requests_ fetch a specific byte slice of a file so
   videos can scrub and large snapshot downloads can resume.
