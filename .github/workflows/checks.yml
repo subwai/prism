@@ -27,6 +27,7 @@ jobs:
       host-docker: ${{ steps.plan.outputs.host-docker }}
       linux-rust: ${{ steps.plan.outputs.linux-rust }}
       unit-ffmpeg: ${{ steps.plan.outputs.unit-ffmpeg }}
+      unit-libheif: ${{ steps.plan.outputs.unit-libheif }}
       windows: ${{ steps.plan.outputs.windows }}
       windows-ffmpeg: ${{ steps.plan.outputs.windows-ffmpeg }}
       windows-installer: ${{ steps.plan.outputs.windows-installer }}
@@ -58,6 +59,11 @@ jobs:
       - name: Install ffmpeg
         if: needs.plan.outputs.unit-ffmpeg == 'true'
         uses: ./.github/actions/install-ffmpeg
+      # HEIC photos convert with libheif's `heif-dec` on Linux, installed as Prism Host's Docker
+      # image installs it.
+      - name: Install libheif
+        if: needs.plan.outputs.unit-libheif == 'true'
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libheif-examples libheif-plugin-libde265
       # Formatting, Knip and boundaries read the whole repository, so they always run.
       - name: Check format and Knip
         run: pnpm turbo format:check knip

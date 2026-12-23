@@ -57,20 +57,6 @@ test('a HEIF photo the system cannot read gets no thumbnail', async () => {
   });
 });
 
-test.skipIf(process.platform === 'darwin' || process.platform === 'win32')(
-  'elsewhere, a HEIF photo gets no thumbnail',
-  async () => {
-    const root = await fixture();
-    await heif(path.join(root, 'photo.heic'), 800, 400);
-    const library = await openLibrary(root);
-    const { thumbnail } = openWindow(library, path.join(root, 'cache'));
-    await expect(thumbnail('photo.heic')).resolves.toEqual({
-      message: 'HEIC photos can be shown on macOS and Windows only.',
-      status: 'failed',
-    });
-  },
-);
-
 test.runIf(process.platform === 'darwin')(
   'a HEIF photo opens as a full-size JPEG the system converted, kept in memory',
   async () => {

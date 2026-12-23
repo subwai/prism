@@ -16,6 +16,9 @@ outputs:
   unit-ffmpeg:
     description: Whether Linux unit tests need ffmpeg.
     value: ${{ steps.plan.outputs.unit-ffmpeg }}
+  unit-libheif:
+    description: Whether Linux unit tests need libheif's `heif-dec`.
+    value: ${{ steps.plan.outputs.unit-libheif }}
   linux-rust:
     description: Whether Linux native Rust addons changed and need Cargo's cache.
     value: ${{ steps.plan.outputs.linux-rust }}
