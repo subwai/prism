@@ -2,7 +2,9 @@
 export type MirrorProblem =
   /** The mirror's folder isn't there, such as when its disk is unplugged. */
   | { kind: 'folder-missing' }
-  /** Something failed, such as reaching the primary. The next check tries again. */
+  /** Nothing answers at the primary's address with its key. The next check tries again. */
+  | { kind: 'unreachable'; message: string }
+  /** Something else failed. The next check tries again. */
   | { kind: 'failed'; message: string }
   /** The disk has too little room for the next file. The log is still followed. */
   | { kind: 'low-on-space' }
@@ -28,6 +30,9 @@ export function describeMirrorProblem(problem: MirrorProblem): string {
   switch (problem.kind) {
     case 'folder-missing': {
       return 'The mirror’s folder isn’t there. Is its disk connected?';
+    }
+    case 'unreachable': {
+      return `Can’t reach the primary: ${problem.message}`;
     }
     case 'failed': {
       return `Couldn’t follow the primary: ${problem.message}`;

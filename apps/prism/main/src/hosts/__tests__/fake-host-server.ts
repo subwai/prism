@@ -47,6 +47,8 @@ export interface FakeHost {
   libraryRoot: string | null;
   /** What it was asked to mirror; it refuses the location `/taken`. */
   mirrorRequest: Record<string, unknown> | null;
+  /** Where it was told its primary is now. */
+  newPrimaryOrigins: unknown;
   pairingWindow: PairingWindowState | null;
   port: number;
   server: Http2SyncServer;
@@ -214,6 +216,11 @@ async function handleManagementRequest(
       fakeHost.mirrorRequest = body;
       response.sendJson(200, { hostRole: 'mirror' });
     },
+    [`PUT ${HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress}`]: async () => {
+      const body = (await request.readJson()) as { primaryOrigins: string[] };
+      fakeHost.newPrimaryOrigins = body.primaryOrigins;
+      response.sendJson(200, {});
+    },
     [`PUT ${HOST_MANAGEMENT_PATHS.libraryRoot}`]: async () => {
       const body = (await request.readJson()) as { path: string };
       fakeHost.libraryRoot = body.path;
@@ -235,6 +242,7 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
     identity,
     libraryRoot: null,
     mirrorRequest: null,
+    newPrimaryOrigins: null,
     pairingWindow: openPairingWindow({ role: options.roleForPairing ?? 'owner' }),
     port: 0,
     server: null as unknown as Http2SyncServer,

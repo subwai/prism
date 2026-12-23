@@ -1,11 +1,18 @@
 import { candidateOriginsOf } from '#hosts/connection-pool';
 import {
   closeHostPairingWindow,
+  fetchHostStatus,
   HOST_MANAGEMENT_PATHS,
   type HostApiDeps,
   openHostPairingWindow,
 } from '#hosts/host-api';
-import type { ApproveMassChangeInput, MakeMirrorInput, MirrorStatus } from '@prism/shared';
+import type {
+  ApproveMassChangeInput,
+  MakeMirrorInput,
+  MirrorStatus,
+  SavedHost,
+  UpdatePrimaryAddressInput,
+} from '@prism/shared';
 import { checkWindowsSegment, HOST_API_VERSION, HostRoleSchema, PRISM_HEADERS } from '@prism/sync';
 import { boolean, minValue, nullable, number, object, pipe, safeInteger, string } from 'valibot';
 
@@ -13,13 +20,14 @@ import { boolean, minValue, nullable, number, object, pipe, safeInteger, string 
 
 const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 const DEFAULT_TIMEOUT_MS = 10_000;
-/** The host tries each of the primary's addresses, pairs with it and opens the library again. */
-const MAKE_MIRROR_TIMEOUT_MS = 60_000;
+/** The mirror tries each of the primary's addresses, and may then have to pair and open the copy. */
+const REACH_PRIMARY_TIMEOUT_MS = 60_000;
 const FALLBACK_FOLDER_NAME = 'Photos';
 
 const NonNegativeInt = pipe(number(), safeInteger(), minValue(0));
 const MirrorProblemSchema = object({
   approvableThroughSequence: nullable(NonNegativeInt),
+  isPrimaryUnreachable: boolean(),
   message: string(),
 });
 const MirrorStatusSchema = object({
@@ -33,10 +41,7 @@ const MirrorStatusSchema = object({
  * opens a pairing window there and passes its code on: the owner never sees one.
  */
 export async function makeHostMirror(deps: HostApiDeps, input: MakeMirrorInput): Promise<void> {
-  const primary = await deps.store.getSavedHost(input.primaryHostId);
-  if (!primary) {
-    throw new Error('This computer isn’t paired with the library’s primary.');
-  }
+  const primary = await findPrimary(deps, input.primaryHostId);
   const { code } = await openHostPairingWindow(deps, { hostId: primary.hostId, role: 'viewer' });
   try {
     const { body } = await deps.pool.withClient(input.hostId, (client) =>
@@ -52,7 +57,7 @@ export async function makeHostMirror(deps: HostApiDeps, input: MakeMirrorInput):
         method: 'POST',
         path: HOST_MANAGEMENT_PATHS.libraryMirror,
         schema: object({ hostRole: HostRoleSchema }),
-        timeoutMs: MAKE_MIRROR_TIMEOUT_MS,
+        timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
       }),
     );
     await deps.store.updateHostMetadata(input.hostId, {
@@ -65,6 +70,36 @@ export async function makeHostMirror(deps: HostApiDeps, input: MakeMirrorInput):
     await closeHostPairingWindow(deps, primary.hostId).catch(() => null);
     throw error;
   }
+}
+
+/**
+ * The primary as this computer knows it, after asking it for its public address, which a home's
+ * internet provider changes now and then. If it doesn't answer, what is saved has to do.
+ */
+async function findPrimary(deps: HostApiDeps, hostId: string): Promise<SavedHost> {
+  await fetchHostStatus(deps, hostId).catch(() => null);
+  const primary = await deps.store.getSavedHost(hostId);
+  if (!primary) {
+    throw new Error('This computer isn’t paired with the library’s primary.');
+  }
+  return primary;
+}
+
+/** Tells a mirror every address this computer knows its primary by, for it to try. */
+export async function updateMirrorPrimaryAddress(
+  deps: HostApiDeps,
+  input: UpdatePrimaryAddressInput,
+): Promise<void> {
+  const primary = await findPrimary(deps, input.primaryHostId);
+  await deps.pool.withClient(input.hostId, (client) =>
+    client.requestJson({
+      body: { primaryOrigins: candidateOriginsOf(primary) },
+      headers: API_VERSION_HEADERS,
+      method: 'PUT',
+      path: HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress,
+      timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
+    }),
+  );
 }
 
 /** The library's name, unless that can't be a folder's name on Windows, as a whole drive's can't. */

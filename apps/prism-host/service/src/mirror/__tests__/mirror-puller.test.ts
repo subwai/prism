@@ -15,6 +15,29 @@ import { describe, expect, test } from 'vitest';
 const BEACH: FakeFile = { content: 'a photo of a beach', modifiedTimeMs: 1_700_000_000_123 };
 const FOREST: FakeFile = { content: 'a photo of a forest', modifiedTimeMs: 1_700_000_100_000 };
 
+test('says when it can’t reach the primary, and carries on once told to check again', async () => {
+  const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+  primary.addFile('beach.jpg', BEACH);
+  let isReachable = false;
+  const puller = makeTestPuller(mirror, {
+    connect: () => {
+      if (!isReachable) {
+        throw new Error('Nothing answers.');
+      }
+      return primary.connect();
+    },
+  });
+  await puller.underWay;
+  expect(puller.problem).toEqual({ kind: 'unreachable', message: 'Nothing answers.' });
+
+  isReachable = true;
+  puller.checkAgain();
+  expect(puller.problem).toBeNull();
+  await puller.underWay;
+  expect(await readLibrary(mirror)).toEqual({ 'beach.jpg': BEACH.content });
+  await puller.close();
+});
+
 describe('following the log', () => {
   test('copies new files with their modified times, and new folders', async () => {
     const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];

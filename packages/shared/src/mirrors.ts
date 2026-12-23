@@ -23,6 +23,8 @@ export interface MirrorStatus {
 
 /** What stopped a mirror. */
 export interface MirrorProblemInfo {
+  /** Whether nothing answers at the primary's address, so that it may have a new one. */
+  isPrimaryUnreachable: boolean;
   /** What is wrong and what to do about it, to show as it is. */
   message: string;
   /**
@@ -30,6 +32,14 @@ export interface MirrorProblemInfo {
    * `null` for any other problem.
    */
   approvableThroughSequence: number | null;
+}
+
+/** Which primary to give a mirror the current addresses of. */
+export interface UpdatePrimaryAddressInput {
+  /** The mirror. */
+  hostId: string;
+  /** Its primary, as this computer knows it. */
+  primaryHostId: string;
 }
 
 /** An owner's go-ahead for the mass change a mirror stopped at. */

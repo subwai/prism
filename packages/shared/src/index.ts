@@ -135,6 +135,7 @@ export type {
   MakeMirrorInput,
   MirrorProblemInfo,
   MirrorStatus,
+  UpdatePrimaryAddressInput,
 } from '#mirrors';
 export type { DecideEditInput, EditForOwner, EditsForOwner, OwnerDecision } from '#owner-edits';
 export type {

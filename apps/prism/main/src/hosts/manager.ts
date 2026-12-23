@@ -4,6 +4,7 @@ import {
   browseHostFolders,
   closeHostPairingWindow,
   fetchHostStatus,
+  type HostApiDeps,
   listHostDevices,
   openHostPairingWindow,
   renameHostDevice,
@@ -13,14 +14,12 @@ import {
 } from '#hosts/host-api';
 import { makeHostPrimary } from '#hosts/make-primary';
 import { MdnsHostBrowser } from '#hosts/mdns-browser';
-import { approveMassChange, fetchMirrorStatus, makeHostMirror } from '#hosts/mirrors';
 import { decideHostEdit, fetchEditsForOwner } from '#hosts/owner-edits';
 import { pairAndSaveHost } from '#hosts/pairing';
 import { describeStatusFailure } from '#hosts/status-failure';
 import { HostStore } from '#hosts/store';
 import { HostWakeSender, type HostWakeSenderOptions } from '#hosts/wake-on-lan';
 import {
-  type ApproveMassChangeInput,
   type DecideEditInput,
   type DiscoveredHost,
   type EditsForOwner,
@@ -29,8 +28,6 @@ import {
   type HostStatusResult,
   Listeners,
   type LocalDeviceInfo,
-  type MakeMirrorInput,
-  type MirrorStatus,
   type OpenPairingWindowInput,
   type PairedDeviceInfo,
   type PairHostInput,
@@ -106,7 +103,8 @@ export class HostManager {
     });
   }
 
-  private apiDeps() {
+  /** What the calls to a paired host need, for those made without a method here. */
+  apiDeps(): HostApiDeps {
     return {
       pool: this.pool,
       store: this.store,
@@ -250,15 +248,6 @@ export class HostManager {
 
   makePrimary(hostId: string): Promise<void> {
     return makeHostPrimary(this.apiDeps(), hostId);
-  }
-  makeMirror(input: MakeMirrorInput): Promise<void> {
-    return makeHostMirror(this.apiDeps(), input);
-  }
-  mirrorStatus(hostId: string): Promise<MirrorStatus> {
-    return fetchMirrorStatus(this.apiDeps(), hostId);
-  }
-  approveMassChange(input: ApproveMassChangeInput): Promise<void> {
-    return approveMassChange(this.apiDeps(), input);
   }
   editsForOwner(hostId: string): Promise<EditsForOwner> {
     return fetchEditsForOwner(this.apiDeps(), hostId);
