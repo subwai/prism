@@ -22,6 +22,7 @@
     "@types/node": "catalog:",
     "@vitest/ui": "catalog:",
     "electron": "catalog:",
+    "ffmpeg-static": "catalog:",
     "oxlint": "catalog:",
     "playwright-core": "catalog:",
     "rrweb-snapshot": "catalog:",

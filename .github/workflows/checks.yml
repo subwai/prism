@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   # Runs standalone `turbo query affected` before installing dependencies so unaffected jobs and
-  # slow system tools (`ffmpeg`, NSIS, Rust caches) skip immediately.
+  # slow system tools (libheif, NSIS, Rust caches) skip immediately.
   plan:
     runs-on: ubuntu-latest
     outputs:
@@ -26,10 +26,8 @@ jobs:
       e2e: ${{ steps.plan.outputs.e2e }}
       host-docker: ${{ steps.plan.outputs.host-docker }}
       linux-rust: ${{ steps.plan.outputs.linux-rust }}
-      unit-ffmpeg: ${{ steps.plan.outputs.unit-ffmpeg }}
       unit-libheif: ${{ steps.plan.outputs.unit-libheif }}
       windows: ${{ steps.plan.outputs.windows }}
-      windows-ffmpeg: ${{ steps.plan.outputs.windows-ffmpeg }}
       windows-installer: ${{ steps.plan.outputs.windows-installer }}
       windows-rust: ${{ steps.plan.outputs.windows-rust }}
     steps:
@@ -56,9 +54,6 @@ jobs:
         with:
           rust: ${{ needs.plan.outputs.linux-rust }}
           turbo-cache: 'true'
-      - name: Install ffmpeg
-        if: needs.plan.outputs.unit-ffmpeg == 'true'
-        uses: ./.github/actions/install-ffmpeg
       # HEIC photos convert with libheif's `heif-dec` on Linux, installed as Prism Host's Docker
       # image installs it.
       - name: Install libheif
@@ -160,8 +155,6 @@ jobs:
           path: ~/.cache/electron
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
           restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
-      - name: Install ffmpeg
-        uses: ./.github/actions/install-ffmpeg
       - name: Run end-to-end tests
         run: xvfb-run --auto-servernum pnpm turbo test:ci -F @prism/e2e $AFFECTED
       - id: screenshots
@@ -205,9 +198,6 @@ jobs:
         with:
           rust: ${{ needs.plan.outputs.windows-rust }}
           turbo-cache: 'true'
-      - name: Install ffmpeg
-        if: needs.plan.outputs.windows-ffmpeg == 'true'
-        uses: ./.github/actions/install-ffmpeg
       - name: Run Windows unit tests
         run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags -F @prism/library -F @prism/catalog -F @prism/shared $AFFECTED
         shell: bash

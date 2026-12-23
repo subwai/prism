@@ -114,10 +114,8 @@ async function main(): Promise<void> {
       e2e: true,
       'host-docker': true,
       'linux-rust': true,
-      'unit-ffmpeg': true,
       'unit-libheif': true,
       windows: true,
-      'windows-ffmpeg': true,
       'windows-installer': true,
       'windows-rust': true,
     });
@@ -159,10 +157,8 @@ async function main(): Promise<void> {
     e2e: affected.has('@prism/e2e#test:ci'),
     'host-docker': affected.has('@prism/host-packaging#docker:build'),
     'linux-rust': linuxRust,
-    'unit-ffmpeg': hasAny(['@prism/file-tags#test', '@prism/media#test']),
     'unit-libheif': affected.has('@prism/media#test'),
     windows,
-    'windows-ffmpeg': affected.has('@prism/file-tags#test'),
     'windows-installer': windowsInstaller,
     'windows-rust': windowsRust,
   });

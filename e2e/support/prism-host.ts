@@ -1,3 +1,4 @@
+import { environmentWithFfmpeg } from './ffmpeg-path.ts';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
@@ -246,7 +247,7 @@ export async function startSpawnedHost(options: SpawnedHostOptions): Promise<Spa
 
   const child = spawn(process.execPath, args, {
     env: {
-      ...process.env,
+      ...environmentWithFfmpeg(),
       DEBUG: process.env.DEBUG ?? 'prism:host:*',
     },
     stdio: ['ignore', 'pipe', 'pipe'],

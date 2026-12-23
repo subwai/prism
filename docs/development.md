@@ -25,6 +25,9 @@ rustup default stable
 rustup target add x86_64-apple-darwin  # macOS only
 ```
 
+Nothing else needs installing. The tests and `pnpm dev:host` use ffmpeg from the `ffmpeg-static`
+package, which `pnpm install` downloads. It is the same build Prism Host's installers bundle.
+
 ```sh
 pnpm install
 pnpm turbo dev
@@ -317,8 +320,8 @@ Adapted from
   its own `tsconfig.json` and `vitest.config.ts`, depends on no other workspace, and uses
   only TypeScript that Node runs by stripping the types (`erasableSyntaxOnly`), with `#*`
   pointing straight at `./src/*.ts`. Its test task's settings sit in the root `turbo.jsonc`,
-  for the same reason. Its playback tests need ffmpeg and fail without it on CI, so the Checks
-  workflow installs it on the Linux and Windows runners that run them. See its README.
+  for the same reason. Its playback tests check videos with ffmpeg from the `ffmpeg-static`
+  dev dependency. See its README.
 - Package-local aliases use native `package.json` `imports`, with `#*` pointing to source. No
   TypeScript `paths` or Vite alias table is needed.
 - Shared packages export source through `exports` and are bundled into consumers, so there is
@@ -459,9 +462,9 @@ A window opening or going full screen over another app's on the display takes it
 hover and drags, so files that go full screen form their own Vitest project, which runs one
 file at a time after the rest. List a new one in `ALONE` in `e2e/vitest.config.ts`.
 
-The host sync test runs the built Prism Host as plain Node beside the app, so it needs `ffmpeg`
-on `PATH` for the host's video thumbnails, and the e2e job installs it on its runner. When it
-fails, the host's own log is kept as `host.log` beside the app's.
+The host sync test runs the built Prism Host as plain Node beside the app. The host finds ffmpeg
+for video thumbnails on its `PATH`, so the test puts `ffmpeg-static`'s folder first, as
+`pnpm dev:host` does. When it fails, the host's own log is kept as `host.log` beside the app's.
 
 ## Debug logs
 

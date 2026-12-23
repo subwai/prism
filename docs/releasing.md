@@ -14,7 +14,7 @@
 
 The Checks workflow runs lint, type checking, tests, formatting and package boundaries on pull
 requests targeting `main`. A planning job runs the standalone `turbo` binary's `query affected`
-without installing dependencies, skipping unaffected jobs and conditional system tools (`ffmpeg`,
+without installing dependencies, skipping unaffected jobs and conditional system tools (libheif,
 NSIS) before runners spend time setting them up. Node unit checks and Chromium component tests run
 in parallel behind the required `checks` status gate. The end-to-end tests run in a job beside the
 rest, under Xvfb so they have a display. The Windows job builds and tests the native addons, file

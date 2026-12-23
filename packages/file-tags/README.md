@@ -166,8 +166,8 @@ so each layout is shown byte by byte. That ExifTool and the details reader read 
 rating as written is checked in `@prism/media`'s tests.
 
 The playback tests write to the fixtures and check with ffmpeg, a test-only tool the package never
-uses, that each frame's checksum is unchanged and every frame still decodes, and with ffprobe
-that players see a WebM file's rating and site counts. That ExifTool reads the site counts in an
+uses, that each frame's checksum is unchanged, every frame still decodes, and players see a WebM
+file's rating and site counts. ffmpeg comes from the `ffmpeg-static` dev dependency, which
+downloads it on install, so nothing needs installing. That ExifTool reads the site counts in an
 MP4 file is checked in `@prism/media`'s tests, which have ExifTool, since this package can't
-depend on it. Without ffmpeg and ffprobe they are reported as skipped,
-except where `CI` is set, where they fail, so a CI runner that lacks ffmpeg can't hide them.
+depend on it.
