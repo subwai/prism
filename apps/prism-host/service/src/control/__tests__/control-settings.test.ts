@@ -105,6 +105,7 @@ describe('HostControlServer library, settings, and shutdown', () => {
         body: JSON.stringify({
           announce: true,
           keepAwake: 'always',
+          makeAllThumbnails: true,
           name: 'Renamed Studio',
           port: 9443,
           remoteAccess: true,
@@ -120,6 +121,7 @@ describe('HostControlServer library, settings, and shutdown', () => {
         settings: {
           announce: true,
           keepAwake: 'always',
+          makeAllThumbnails: true,
           name: 'Renamed Studio',
           port: 9443,
           remoteAccess: true,
@@ -132,6 +134,7 @@ describe('HostControlServer library, settings, and shutdown', () => {
       expect(readHostSettings(dataDir)).toEqual({
         announce: true,
         keepAwake: 'always',
+        makeAllThumbnails: true,
         name: 'Renamed Studio',
         port: 9443,
         remoteAccess: true,

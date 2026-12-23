@@ -1,21 +1,13 @@
 import type { HandOverIntake } from '#library/hand-over-intake';
 import { fileAsListed } from '#library/listed-photo-file';
-import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
-import { renderVideoThumbnail } from '#library/thumbnails/render-video-thumbnail';
 import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
 import { type PhotoLibrary, type Priority, ShareOfflineError } from '@prism/library';
-import {
-  mediaKind,
-  type PackedThumbnailStore,
-  readExif,
-  readPhotoOnce,
-  type VideoStillOptions,
-} from '@prism/media';
+import { readExif } from '@prism/media';
 import { debug, errorMessage, runAFewAtATime } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import { stat } from 'node:fs/promises';
 
-const log = debug('host:media-pass');
+const log = debug('host:details-pass');
 const BACKGROUND_CONCURRENCY = 8;
 const BATCH_SIZE = 64;
 const OFFLINE_ERROR_CODES = new Set([
@@ -35,15 +27,12 @@ const OFFLINE_ERROR_CODES = new Set([
   'ETIMEDOUT',
 ]);
 
-/** Options for creating the host's single-pass details + packed thumbnail reader. */
-export interface HostMediaPassOptions {
-  ffmpeg?: VideoStillOptions;
+/** What the details pass works with. */
+export interface HostDetailsPassOptions {
   /** Adopts what hand-overs from Macs' catalogs brought, before photos are read. */
   handOver: HandOverIntake;
   library: PhotoLibrary;
   onDetailsWritten?: () => void;
-  onThumbnailPacked?: () => void;
-  packedStore: PackedThumbnailStore;
 }
 
 function isOfflineErrorCode(error: unknown): boolean {
@@ -67,14 +56,21 @@ async function resolvePhotoFile(root: string, photo: UnreadPhoto): Promise<Photo
   return { file: filePath, id: photo.id, inode: String(ino), modifiedMs: mtimeMs, size };
 }
 
+/** The photo's or video's details, with the file they were read from. */
+async function readDetails(root: string, photo: UnreadPhoto): Promise<ReadDetails> {
+  const file = await resolvePhotoFile(root, photo);
+  return { ...file, exif: await readExif(file.file) };
+}
+
 /**
- * Reads each photo once in the background, for both its details and its thumbnail. Of a video, it
- * reads the rating, and ffmpeg takes a thumbnail of its opening frame.
+ * Reads the details of every photo and video in the background, such as the date taken and the
+ * rating. They sit near the start of a file, so it doesn't read whole photos, and it makes no
+ * thumbnails: those are made when a client shows them, or by the `AllThumbnailsPass`.
  */
-export class HostMediaPass {
+export class HostDetailsPass {
   /** Takes hand-overs from Macs' catalogs, whose files this pass adopts as its walk lists them. */
   readonly handOver: HandOverIntake;
-  readonly #options: HostMediaPassOptions;
+  readonly #options: HostDetailsPassOptions;
   readonly #reading = new Set<number>();
   #waiting: UnreadPhoto[] = [];
   #woken = Promise.withResolvers<null>();
@@ -83,7 +79,7 @@ export class HostMediaPass {
   #started = false;
   #busy = false;
 
-  constructor(options: HostMediaPassOptions) {
+  constructor(options: HostDetailsPassOptions) {
     this.#options = options;
     this.handOver = options.handOver;
     this.#idle.resolve(null);
@@ -108,7 +104,7 @@ export class HostMediaPass {
     );
     this.#run().catch((error: unknown) => {
       if (!this.#options.library.signal.aborted) {
-        log('media pass stopped unexpectedly: %s', errorMessage(error));
+        log('details pass stopped unexpectedly: %s', errorMessage(error));
       }
     });
   }
@@ -174,13 +170,12 @@ export class HostMediaPass {
   }
 
   async #fetchUnreadBatch(): Promise<UnreadPhoto[]> {
-    const { library, packedStore } = this.#options;
-    const { catalog, root, signal } = library;
+    const { catalog, root, signal } = this.#options.library;
     while (!signal.aborted) {
-      const listed = await catalog
+      const candidates = await catalog
         .call('photosToRead', BATCH_SIZE + this.#reading.size)
         .catch((): UnreadPhoto[] => []);
-      const waiting = listed.filter((photo) => !this.#reading.has(photo.entry));
+      const waiting = candidates.filter((photo) => !this.#reading.has(photo.entry));
       if (waiting.length === 0) {
         // In the background, so the pass goes idle as soon as nothing is left to read.
         this.handOver.reclaim().catch(() => null);
@@ -191,40 +186,29 @@ export class HostMediaPass {
         continue;
       }
 
-      // Only reuse cached EXIF for entries whose thumbnail is already packed; others need one read.
-      const reusable: PhotoFile[] = [];
-      const reusableIds = new Set<string>();
-      for (const photo of fresh) {
-        const listedFile = fileAsListed(root, photo);
-        const key = entryThumbnailKey(photo);
-        if (listedFile && key && packedStore.has(key)) {
-          reusable.push(listedFile);
-          reusableIds.add(photo.id);
-        }
-      }
-      if (reusable.length === 0) {
-        return fresh;
-      }
-
-      const unread = new Set(
-        await catalog.call('reuseDetails', reusable).catch(() => reusable.map((item) => item.id)),
+      const listed = fresh
+        .map((photo) => fileAsListed(root, photo))
+        .filter((file) => file !== null);
+      const toRead = new Set(
+        await catalog.call('reuseDetails', listed).catch(() => listed.map(({ id }) => id)),
       );
-      if (unread.size < reusable.length) {
+      if (toRead.size < listed.length) {
         this.#options.onDetailsWritten?.();
       }
-      const remaining = fresh.filter((photo) => !reusableIds.has(photo.id) || unread.has(photo.id));
-      if (remaining.length > 0) {
-        return remaining;
+      const listedIds = new Set(listed.map(({ id }) => id));
+      const unread = fresh.filter(({ id }) => !listedIds.has(id) || toRead.has(id));
+      if (unread.length > 0) {
+        return unread;
       }
     }
     return [];
   }
 
   async #processEntry(photo: UnreadPhoto): Promise<void> {
-    const { catalog, scheduler, signal } = this.#options.library;
+    const { catalog, root, scheduler, signal } = this.#options.library;
     try {
-      const details = await scheduler.run('details', photo.id, this.#priority, (jobSignal) =>
-        this.#readEntryOnce(photo, jobSignal),
+      const details = await scheduler.run('details', photo.id, this.#priority, () =>
+        readDetails(root, photo),
       );
       catalog.write({ details: [details], kind: 'storeDetails' });
       this.#options.onDetailsWritten?.();
@@ -235,54 +219,6 @@ export class HostMediaPass {
     } finally {
       this.#reading.delete(photo.entry);
     }
-  }
-
-  async #readEntryOnce(photo: UnreadPhoto, signal: AbortSignal): Promise<ReadDetails> {
-    const { ffmpeg, library, packedStore } = this.#options;
-    const { root, scheduler } = library;
-    const file = await resolvePhotoFile(root, photo);
-    const kind = mediaKind(photo.id);
-    const thumbKey = entryThumbnailKey({
-      id: photo.id,
-      inode: file.inode,
-      modifiedMs: file.modifiedMs,
-      size: file.size,
-    });
-
-    if (kind === 'image') {
-      const decodeSlot = <Value>(decode: () => Promise<Value>): Promise<Value> =>
-        scheduler.run(
-          'decode',
-          `pass:${photo.id}`,
-          () => (signal.aborted ? null : 'ahead'),
-          decode,
-        );
-      const result = await readPhotoOnce(file.file, { decodeSlot, signal });
-      if (thumbKey && !packedStore.has(thumbKey)) {
-        await packedStore.put(thumbKey, result.thumbnail);
-        this.#options.onThumbnailPacked?.();
-      }
-      return { ...file, exif: result.exif };
-    }
-
-    const exif = await readExif(file.file);
-    if (kind === 'video' && thumbKey && !packedStore.has(thumbKey)) {
-      try {
-        const bytes = await scheduler.run(
-          'decode',
-          `pass-video:${photo.id}`,
-          () => (signal.aborted ? null : 'ahead'),
-          () => renderVideoThumbnail(file.file, signal, ffmpeg),
-        );
-        await packedStore.put(thumbKey, bytes);
-        this.#options.onThumbnailPacked?.();
-      } catch (error) {
-        if (!signal.aborted) {
-          log('video thumbnail skipped for %s: %s', photo.id, errorMessage(error));
-        }
-      }
-    }
-    return { ...file, exif };
   }
 
   async #recordFailure(catalog: Catalog, photo: UnreadPhoto, error: unknown): Promise<void> {

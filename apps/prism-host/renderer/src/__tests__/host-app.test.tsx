@@ -1,7 +1,7 @@
 import '#style.css';
 import { createFakeHostApi } from '#__tests__/fake-host-api';
 import { HostApp } from '#app';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 
 describe('HostApp', () => {
@@ -98,6 +98,37 @@ describe('HostApp', () => {
     await screen.getByRole('button', { name: 'Use This Folder' }).click();
     expect(api.setLibraryRoot).toHaveBeenCalledWith(String.raw`D:\Photos\Archive`);
     await expect.element(screen.getByText(String.raw`D:\Photos\Archive`)).toBeVisible();
+  });
+
+  test('makes all thumbnails when told to, and clears the stored ones after asking', async () => {
+    const { api } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
+
+    await screen.getByRole('tab', { name: 'Settings & Network' }).click();
+    await expect.element(screen.getByText('48,000 stored · 1.2 GB')).toBeVisible();
+    await screen.getByLabelText('Make all thumbnails in the background').click();
+    expect(api.updateSettings).toHaveBeenCalledWith({ makeAllThumbnails: true });
+
+    await screen.getByRole('button', { name: 'Clear Thumbnails…' }).click();
+    const dialog = screen.getByRole('dialog');
+    await expect.element(dialog.getByText(/starts making them all again/u)).toBeVisible();
+    expect(api.clearThumbnails).not.toHaveBeenCalled();
+    await dialog.getByRole('button', { name: 'Clear Thumbnails' }).click();
+    expect(api.clearThumbnails).toHaveBeenCalledOnce();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(screen.getByText('None stored yet')).toBeVisible();
+  });
+
+  test('says why thumbnails could not be cleared', async () => {
+    const { api } = createFakeHostApi();
+    vi.mocked(api.clearThumbnails).mockRejectedValue(new Error('The disk is busy.'));
+    const screen = await render(<HostApp api={api} />);
+
+    await screen.getByRole('tab', { name: 'Settings & Network' }).click();
+    await screen.getByRole('button', { name: 'Clear Thumbnails…' }).click();
+    const dialog = screen.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Clear Thumbnails' }).click();
+    await expect.element(dialog.getByRole('alert')).toHaveTextContent('The disk is busy.');
   });
 
   test('filters live logs by category, copies visible logs, and clears the log view', async () => {

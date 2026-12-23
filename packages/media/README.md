@@ -34,7 +34,9 @@ make its next migration; after changing the packed store's schema, run
   index of each thumbnail's pack file, starting byte (_offset_), and length so any thumbnail reads
   in 1–2 ms. When a thumbnail is deleted or replaced, its old bytes stay in the pack file as unused
   _dead bytes_; _compaction_ periodically copies the remaining live thumbnails out of packs with too
-  much dead space into a new pack file and deletes the old one.
+  much dead space into a new pack file and deletes the old one. Clearing the store starts a new,
+  empty index before it deletes the pack files, so a crash halfway never leaves an index that points
+  at missing files.
 - **Screen-sized previews:** A 2560 px long-edge WebP/JPEG (~200 KB) rendered for viewing photos
   away from home so stepping through photos stays fast on a home upload link without upscaling
   smaller images.

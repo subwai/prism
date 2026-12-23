@@ -2,6 +2,7 @@ import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identit
 import type { ControlSettingsUpdateResponse } from '#control/types';
 import { MdnsAdvertiser } from '#discovery/mdns-advertiser';
 import { type RemoteReachability, RouterPortMapper } from '#discovery/remote/port-mapper';
+import type { HostLibraryRuntime } from '#library/host-library';
 import { updateHostName } from '#repositories/host-identity';
 import { buildHostServiceRecord, type PrismHostOptions } from '#server/host-server-helpers';
 import type { PrismHostDependencies } from '#server/library-lifecycle';
@@ -28,6 +29,7 @@ export function resolveInitialHostSettings(params: {
   return {
     announce: params.options.announce !== false,
     keepAwake: params.options.keepAwake ?? persisted.keepAwake ?? DEFAULT_KEEP_AWAKE_MODE,
+    makeAllThumbnails: params.options.makeAllThumbnails ?? persisted.makeAllThumbnails ?? false,
     name: params.identityName,
     port: configuredPort,
     remoteAccess: params.options.remoteAccess === true,
@@ -37,6 +39,7 @@ export function resolveInitialHostSettings(params: {
 /** Callbacks from `PrismHost` used when updating live settings. */
 export interface LiveSettingsCallbacks {
   getIdentity: () => LoadedHostIdentity;
+  getLibrary: () => HostLibraryRuntime | null;
   isClosed: () => boolean;
   onRemoteAccessChange: (reachability: RemoteReachability, publicAddress: string | null) => void;
   refreshAfterStateChange: () => void;
@@ -46,8 +49,8 @@ export interface LiveSettingsCallbacks {
 
 /**
  * Validates and persists a partial settings update to `host-settings.json`, applies live-safe
- * changes (`name`, `announce`, `remoteAccess`, `keepAwake`), and reports whether a port change
- * requires a restart.
+ * changes (`name`, `announce`, `remoteAccess`, `keepAwake`, `makeAllThumbnails`), and reports
+ * whether a port change requires a restart.
  */
 export async function applyLiveHostSettings(
   deps: PrismHostDependencies,
@@ -78,6 +81,15 @@ export async function applyLiveHostSettings(
     deps.settings.keepAwake = saved.keepAwake;
     deps.keepAwake.setMode(saved.keepAwake);
     changedFields.push('keepAwake');
+  }
+
+  if (
+    patch.makeAllThumbnails !== undefined &&
+    patch.makeAllThumbnails !== deps.settings.makeAllThumbnails
+  ) {
+    deps.settings.makeAllThumbnails = patch.makeAllThumbnails;
+    callbacks.getLibrary()?.thumbnails.setMakeAll(patch.makeAllThumbnails);
+    changedFields.push('makeAllThumbnails');
   }
 
   if (patch.announce !== undefined && patch.announce !== deps.settings.announce) {

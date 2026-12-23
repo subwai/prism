@@ -189,14 +189,14 @@ describe('hand-over routes', () => {
         await runtime.library.readFolder('.');
         await runtime.library.readFolder('2026');
         await runtime.library.catalog.committed();
-        await runtime.mediaPass.whenIdle();
+        await runtime.detailsPass.whenIdle();
         await runtime.library.catalog.committed();
 
         for (const photo of same) {
           const entry = await runtime.library.catalog.call('entryAt', photo.id);
           expect(entry?.exif?.camera).toBe(CAMERA_ON_THE_MAC);
           const { thumbnailKey } = await requireEntryAndKey(runtime, photo.id);
-          const thumbnail = await runtime.packedStore.get(thumbnailKey);
+          const thumbnail = await runtime.thumbnails.store.get(thumbnailKey);
           expect(Buffer.from(requirePresent(thumbnail, 'thumbnail'))).toEqual(
             THUMBNAIL_FROM_THE_MAC,
           );
@@ -204,14 +204,14 @@ describe('hand-over routes', () => {
         // The changed file was read here, and its handed-over thumbnail dropped with its row.
         const changedEntry = await runtime.library.catalog.call('entryAt', changed.id);
         expect(changedEntry?.exif?.camera).toBeUndefined();
-        await runtime.mediaPass.handOver.close();
+        await runtime.detailsPass.handOver.close();
         expect(await isWaiting(waitingDir, 'a'.repeat(64))).toBe(false);
         expect(await isWaiting(waitingDir, 'c'.repeat(64))).toBe(false);
         expect(await isWaiting(waitingDir, 'd'.repeat(64))).toBe(true);
 
         // A month on, the prune drops the file never listed, and with it the whole waiting pack.
         vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000);
-        await runtime.mediaPass.handOver.reclaim();
+        await runtime.detailsPass.handOver.reclaim();
         vi.restoreAllMocks();
         expect(existsSync(waitingDir)).toBe(false);
 

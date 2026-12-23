@@ -4,6 +4,7 @@ import {
   countCatalogFilesInside,
   findCatalogEntryInFolder,
   findCatalogFilesOfSize,
+  readMediaEntriesPage,
 } from '#repositories/catalog-entries';
 import { Catalog, prepareHostCatalog, STANDALONE_ROOT } from '@prism/catalog';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -95,4 +96,13 @@ test('counts a folder’s files for a move or a Trash run through the same index
   expect(files).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
   expect(files).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);
   expect(files).not.toMatch(/SCAN e/u);
+});
+
+test('pages through photos and videos by when they changed, without sorting', async () => {
+  const lookup = await openEmptyHostCatalog();
+  const [page = ''] = plansOf(lookup, () =>
+    readMediaEntriesPage(lookup, { limit: 256, position: { changeNumber: 7, entry: 3 } }),
+  );
+  expect(page).toMatch(/SEARCH e USING INDEX entries_change \(library=\? AND change_number>\?\)/u);
+  expect(page).not.toMatch(/TEMP B-TREE/u);
 });

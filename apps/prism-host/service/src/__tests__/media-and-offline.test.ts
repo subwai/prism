@@ -53,7 +53,13 @@ describe('PrismHost thumbnails, previews, range originals, and offline volume id
       try {
         const alpha = await requireEntryAndKey(runtime, '2026/alpha.png');
         const beta = await requireEntryAndKey(runtime, '2026/beta.png');
-        expect(runtime.packedStore.has(alpha.thumbnailKey)).toBe(true);
+        // Made as a client first asks for it, and stored for the next time.
+        expect(runtime.thumbnails.store.has(alpha.thumbnailKey)).toBe(false);
+        await fetchThumbnailFrames(client, [
+          { entry: alpha.entryNumber, priority: 'visible', thumbnailKey: alpha.thumbnailKey },
+          { entry: beta.entryNumber, priority: 'nearby', thumbnailKey: beta.thumbnailKey },
+        ]);
+        expect(runtime.thumbnails.store.has(alpha.thumbnailKey)).toBe(true);
 
         const frames = await fetchThumbnailFrames(
           client,
@@ -193,6 +199,9 @@ describe('PrismHost thumbnails, previews, range originals, and offline volume id
 
       try {
         const keep = await requireEntryAndKey(runtime, 'keep.png');
+        await fetchThumbnailFrames(client, [
+          { entry: keep.entryNumber, priority: 'visible', thumbnailKey: keep.thumbnailKey },
+        ]);
 
         // Simulate an unmounted volume leaving behind an empty folder with a new root file ID.
         renameSync(libraryRoot, movedAside);

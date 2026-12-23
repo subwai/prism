@@ -1,4 +1,5 @@
 import { type CatalogLookupConnection, closeCatalogLookup } from '#database/open';
+import type { HostDetailsPass } from '#library/details-pass';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import {
   type HostLibraryRuntimeOptions,
@@ -6,10 +7,8 @@ import {
   openHostLibraryResources,
 } from '#library/host-library-setup';
 import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
-import type { HostMediaPass } from '#library/media-pass';
 import type { HostPreviewCache } from '#library/preview-cache';
-import { packedThumbnailProgress } from '#library/thumbnails/packed-thumbnail-progress';
-import type { ThumbnailMaker } from '#library/thumbnails/thumbnail-maker';
+import type { HostThumbnails } from '#library/thumbnails/host-thumbnails';
 import { describeAndRecordWatcherChanges } from '#operations/outside-watcher';
 import {
   findCatalogEntriesByNumbers,
@@ -19,7 +18,6 @@ import {
 import type { SnapshotManager } from '#snapshots/snapshot-manager';
 import type { CatalogMeta } from '@prism/catalog';
 import { type PathChanges, type PhotoLibrary, watchFolder } from '@prism/library';
-import type { PackedThumbnailStore } from '@prism/media';
 import { debug, errorMessage, OneAfterAnother } from '@prism/shared';
 import type { HostActivity } from '@prism/sync';
 
@@ -27,7 +25,7 @@ const log = debug('host:library');
 
 /**
  * Owns the live library runtime inside Prism Host: standalone catalog (`views: false`),
- * native-walk `PhotoLibrary` with volume-identity guard, single-pass packed thumbnails, scheduled
+ * native-walk `PhotoLibrary` with volume-identity guard, details and packed thumbnails, scheduled
  * zstd snapshots, bounded previews, live NDJSON change/activity notifications, and on a primary
  * host the uploads waiting to be filed and the notes it applies.
  */
@@ -36,12 +34,11 @@ export class HostLibraryRuntime {
   readonly library: PhotoLibrary;
   readonly libraryId: string;
   readonly libraryRootPath: string;
-  readonly mediaPass: HostMediaPass;
+  readonly detailsPass: HostDetailsPass;
   readonly migrations: readonly string[];
-  readonly packedStore: PackedThumbnailStore;
   readonly previewCache: HostPreviewCache;
   readonly snapshots: SnapshotManager;
-  readonly thumbnailMaker: ThumbnailMaker;
+  readonly thumbnails: HostThumbnails;
   /** What only a primary has: its uploads, notes and operation log; `null` on any other host. */
   readonly primary: HostPrimary | null;
 
@@ -62,12 +59,11 @@ export class HostLibraryRuntime {
     this.library = resources.library;
     this.libraryId = resources.libraryId;
     this.libraryRootPath = resources.libraryRootPath;
-    this.mediaPass = resources.mediaPass;
+    this.detailsPass = resources.detailsPass;
     this.migrations = resources.migrations;
-    this.packedStore = resources.packedStore;
     this.previewCache = resources.previewCache;
     this.snapshots = resources.snapshots;
-    this.thumbnailMaker = resources.thumbnailMaker;
+    this.thumbnails = resources.thumbnails;
     this.primary = resources.primary;
     this.#events = resources.events;
     this.#lookupDb = resources.lookupDb;
@@ -126,16 +122,13 @@ export class HostLibraryRuntime {
   /** Builds the current `HostActivity` snapshot for `/api/v1/activity` and `/api/v1/events`. */
   currentActivity(): HostActivity {
     const activity = this.library.activity.current();
-    const packedThumbnails = this.#closed
-      ? null
-      : packedThumbnailProgress(this.packedStore, activity.details);
     return {
       connectedClients: this.#events.connectedClients,
       details: activity.details,
       jobs: activity.jobs,
       lastCheck: activity.lastCheck,
       offline: activity.offline,
-      packedThumbnails,
+      packedThumbnails: this.#closed ? null : this.thumbnails.progress(activity.details),
       snapshotBuilding: this.snapshots.isBuilding,
       updatedMs: this.#nowMs(),
       waitingForLaunchCheck: activity.waitingForLaunchCheck,
@@ -149,11 +142,11 @@ export class HostLibraryRuntime {
     }
   }
 
-  /** Waits for the initial folder check, queued catalog writes, and background media pass. */
+  /** Waits for the initial folder check, queued catalog writes, and background details pass. */
   async waitUntilReady(): Promise<void> {
     await this.#initialCheckDone;
     await this.library.catalog.committed();
-    await this.mediaPass.whenIdle();
+    await this.detailsPass.whenIdle();
     await this.library.catalog.committed();
     await this.readCatalogMeta();
   }
@@ -173,13 +166,13 @@ export class HostLibraryRuntime {
     await this.snapshots.close().catch(() => null);
     await this.library.close().catch(() => null);
     closeCatalogLookup(this.#lookupDb);
-    await this.packedStore.close().catch(() => null);
+    await this.thumbnails.store.close().catch(() => null);
   }
 
   #wireEvents(): void {
     this.#unsubscribe.push(
       this.library.onFoldersChanged(() => {
-        this.mediaPass.wake();
+        this.detailsPass.wake();
         this.scheduleCatalogChangeCheck(true);
       }),
       this.library.activity.onChange(() => {
@@ -191,11 +184,11 @@ export class HostLibraryRuntime {
         this.#events.notifyLibraryStatus({ libraryId: this.libraryId, online });
         this.emitActivity();
         if (online) {
-          this.mediaPass.wake();
+          this.detailsPass.wake();
         }
       }),
       this.library.onDetailsForgotten(() => {
-        this.mediaPass.wake();
+        this.detailsPass.wake();
       }),
     );
   }
@@ -212,7 +205,7 @@ export class HostLibraryRuntime {
       share: this.library.share,
       signal: this.library.signal,
     });
-    this.mediaPass.start();
+    this.detailsPass.start();
     this.#initialCheckDone = this.library
       .checkEveryFolder()
       .then(async () => {
@@ -220,7 +213,7 @@ export class HostLibraryRuntime {
           return;
         }
         await this.library.catalog.committed();
-        this.mediaPass.wake();
+        this.detailsPass.wake();
         this.scheduleCatalogChangeCheck(true);
         this.snapshots.rebuildIfChanged().catch((error: unknown) => {
           if (!this.#closed) {
@@ -253,7 +246,7 @@ export class HostLibraryRuntime {
           });
         }
         await this.library.catalog.committed();
-        this.mediaPass.wake();
+        this.detailsPass.wake();
         this.scheduleCatalogChangeCheck(true);
       })
       .catch((error: unknown) => {
@@ -287,6 +280,7 @@ export class HostLibraryRuntime {
         }
         const detailsOnly = !this.#pendingStructuralChange;
         this.#pendingStructuralChange = false;
+        this.thumbnails.catalogChanged();
         this.#events.notifyCatalogChanged({
           catalogEpoch: current.epoch,
           detailsOnly,

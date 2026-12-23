@@ -1162,11 +1162,11 @@ which a Mac keeps a copy of, to the share connection.
 - **Kept, then adopted:** the receiver keeps the pages in `handed_over_files` as they come, with
   where the sender is (`hand_overs`), so a hand-over cut off carries on from its last page, and
   another hand-over starts it over. When the receiver's own read lists a photo, the details reader
-  (or the host's media pass) first asks the writer to adopt it: a file at the same path with the
+  (or the host's details pass) first asks the writer to adopt it: a file at the same path with the
   same size and a modified time within 2 s (`MODIFIED_TIME_TOLERANCE_MS`, for NTFS, HFS+ and FAT's
   different precisions) takes the details, never matched by inode, which a share and the host's
   own disk report differently. The row goes either way: a file that changed is read as any other.
-  Rows nothing listed are dropped a month after the hand-over's last page, by the host's media
+  Rows nothing listed are dropped a month after the hand-over's last page, by the host's details
   pass or the Mac's details reader each time it runs out of photos to read.
 - **Thumbnails:** adoption returns the key the handed-over thumbnail waits under, and the caller
   keeps it under the key the file has here: the Mac copies it in its cache, as the host library's

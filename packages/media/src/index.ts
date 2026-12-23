@@ -84,7 +84,7 @@ export type { PackedThumbnailStats } from '#thumbnails/pack/queries';
 export {
   DEFAULT_PACK_TARGET_BYTES,
   openPackedThumbnailStore,
-  PackedThumbnailStore,
   type PackedThumbnailStoreOptions,
-} from '#thumbnails/pack/store';
+} from '#thumbnails/pack/open-store';
+export { PackedThumbnailStore } from '#thumbnails/pack/store';
 export { ffmpegStillReader, readVideoStill, type VideoStillOptions } from '#video-stills';

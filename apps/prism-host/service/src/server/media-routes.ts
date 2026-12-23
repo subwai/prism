@@ -80,9 +80,9 @@ export async function handleThumbnailStreamRoute(
   const stream = createThumbnailStream({
     entriesByNumber,
     items: body.items,
-    maker: runtime.thumbnailMaker,
+    maker: runtime.thumbnails.maker,
     maxInFlightBytes: body.maxInFlightBytes,
-    packedStore: runtime.packedStore,
+    packedStore: runtime.thumbnails.store,
     signal: AbortSignal.any([request.signal, runtime.library.signal]),
   });
   await response.sendStream(200, stream, {

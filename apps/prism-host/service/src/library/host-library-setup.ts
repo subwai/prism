@@ -4,12 +4,12 @@ import {
   type HostDatabase,
   openCatalogLookup,
 } from '#database/open';
+import { HostDetailsPass } from '#library/details-pass';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HandOverIntake } from '#library/hand-over-intake';
 import { type HostPrimary, openHostPrimary } from '#library/host-primary';
-import { HostMediaPass } from '#library/media-pass';
 import { HostPreviewCache } from '#library/preview-cache';
-import { ThumbnailMaker } from '#library/thumbnails/thumbnail-maker';
+import { HostThumbnails } from '#library/thumbnails/host-thumbnails';
 import { SnapshotManager } from '#snapshots/snapshot-manager';
 import {
   Catalog,
@@ -69,13 +69,12 @@ export interface OpenedHostLibraryResources {
   libraryId: string;
   libraryRootPath: string;
   lookupDb: CatalogLookupConnection;
-  mediaPass: HostMediaPass;
+  detailsPass: HostDetailsPass;
   migrations: readonly string[];
   nowMs: () => number;
-  packedStore: PackedThumbnailStore;
   previewCache: HostPreviewCache;
   snapshots: SnapshotManager;
-  thumbnailMaker: ThumbnailMaker;
+  thumbnails: HostThumbnails;
   /** What only a primary has; `null` on any other host. */
   primary: HostPrimary | null;
 }
@@ -150,19 +149,18 @@ export async function openHostLibraryResources(
       onThumbnailPacked: hooks.onActivityChanged,
       packedStore,
     });
-    const thumbnailMaker = new ThumbnailMaker({
-      ffmpeg: options.ffmpeg,
-      library: openedLibrary,
-      onThumbnailPacked: hooks.onActivityChanged,
-      packedStore,
-    });
-    const mediaPass = new HostMediaPass({
-      ffmpeg: options.ffmpeg,
+    const detailsPass = new HostDetailsPass({
       handOver,
       library: openedLibrary,
       onDetailsWritten: hooks.onDetailsWritten,
-      onThumbnailPacked: hooks.onActivityChanged,
-      packedStore,
+    });
+    const thumbnails = new HostThumbnails({
+      ffmpeg: options.ffmpeg,
+      library: openedLibrary,
+      lookupDb,
+      onChanged: hooks.onActivityChanged,
+      store: packedStore,
+      whenDetailsRead: () => detailsPass.whenIdle(),
     });
 
     snapshots = new SnapshotManager({
@@ -186,10 +184,10 @@ export async function openHostLibraryResources(
       options.hostRole === 'primary'
         ? await openHostPrimary({
             db: options.hostDb,
+            detailsPass,
             hostKey: options.hostKey,
             library: openedLibrary,
             lookupDb,
-            mediaPass,
             nowMs,
             onLibraryWritten: hooks.onLibraryWritten,
             outsideQuietTimeMs: options.outsideQuietTimeMs,
@@ -199,20 +197,19 @@ export async function openHostLibraryResources(
 
     return {
       catalogFile,
+      detailsPass,
       events: options.events,
       initialMeta,
       library: openedLibrary,
       libraryId: options.libraryId,
       libraryRootPath: options.libraryRootPath,
       lookupDb,
-      mediaPass,
       migrations: knownIndexMigrations(),
       nowMs,
-      packedStore,
       previewCache,
       primary,
       snapshots,
-      thumbnailMaker,
+      thumbnails,
     };
   } catch (error) {
     await snapshots?.close().catch(() => null);

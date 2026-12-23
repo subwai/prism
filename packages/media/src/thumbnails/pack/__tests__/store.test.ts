@@ -1,5 +1,5 @@
+import { openPackedThumbnailStore } from '#thumbnails/pack/open-store';
 import { packFilePath } from '#thumbnails/pack/pack-files';
-import { openPackedThumbnailStore } from '#thumbnails/pack/store';
 import { appendFile, mkdtemp, readdir, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -62,6 +62,31 @@ test('puts, reads, overwrites, deletes, and persists thumbnails across reopen', 
   await reopened.put('k3', third);
   expect(await reopened.get('k3')).toEqual(third);
   expect(await reopened.get('k1')).toEqual(replacement);
+});
+
+test('clearing deletes every thumbnail and pack file, and the store keeps working', async () => {
+  const dir = await tempDirectory();
+  const store = await openPackedThumbnailStore(dir, { maxPackBytes: 200 });
+  for (const key of ['a', 'b', 'c']) {
+    await store.put(key, bytesOf(1, 120));
+  }
+  // A read under way as the store is cleared ends before its file goes, and a write waits.
+  const read = store.get('a');
+  const cleared = store.clear();
+  const written = store.put('later', bytesOf(9, 50));
+  expect(await read).toEqual(bytesOf(1, 120));
+  await Promise.all([cleared, written]);
+
+  expect(store.has('a')).toBe(false);
+  expect(await store.get('b')).toBeUndefined();
+  expect(await store.get('later')).toEqual(bytesOf(9, 50));
+  expect(store.stats()).toEqual({ count: 1, liveBytes: 50, packCount: 1, totalBytes: 50 });
+  expect((await readdir(dir)).filter((name) => name.endsWith('.pack'))).toHaveLength(1);
+
+  await store.close();
+  const reopened = await openPackedThumbnailStore(dir);
+  onTestFinished(() => reopened.close());
+  expect(await reopened.get('later')).toEqual(bytesOf(9, 50));
 });
 
 test('rotates to new pack files at maxPackBytes and handles oversized single entries', async () => {

@@ -28,8 +28,8 @@ export interface KeepAwakeControllerOptions {
 /**
  * Returns `true` when the host has active work that should keep the machine awake in `'active'`
  * mode: serving connected clients, building a catalog snapshot, running scheduler jobs, or
- * (while the library folder is online) walking folders, reading unread photo details, or packing
- * remaining thumbnails.
+ * (while the library folder is online) walking folders, reading unread photo details, or making
+ * every thumbnail.
  */
 export function isHostActivityBusy(activity: HostActivity): boolean {
   if (activity.connectedClients > 0 || activity.snapshotBuilding) {
@@ -52,21 +52,7 @@ export function isHostActivityBusy(activity: HostActivity): boolean {
 
   const hasUnreadDetails =
     activity.details !== null && activity.details.read < activity.details.photos;
-  if (hasUnreadDetails) {
-    return true;
-  }
-
-  // Once every photo's details are read, any remaining gap between `packedThumbnails.built` and
-  // `total` is permanently unreadable files or skipped videos, not active thumbnail packing.
-  if (
-    activity.details === null &&
-    activity.packedThumbnails !== null &&
-    activity.packedThumbnails.built < activity.packedThumbnails.total
-  ) {
-    return true;
-  }
-
-  return false;
+  return hasUnreadDetails || activity.packedThumbnails !== null;
 }
 
 /**

@@ -71,6 +71,7 @@ export const HostActivitySchema = object({
   jobs: JobCountsByKindSchema,
   lastCheck: nullable(FolderCheckSchema),
   offline: boolean(),
+  /** How far making every thumbnail has come; `null` while the host isn't doing that. */
   packedThumbnails: nullable(PackedThumbnailsProgressSchema),
   snapshotBuilding: boolean(),
   updatedMs: NonNegativeInt,

@@ -85,3 +85,11 @@ test('work nothing wants is never started, and is not running work to make way f
   expect(jobsToStart(jobs('thumbnail', null, 2), [])).toEqual([]);
   expect(jobsToStart(jobs('details', 'background', 1), jobs('thumbnail', null, 1))).toEqual([0]);
 });
+
+test('thumbnails are made in the background only while nobody waits for one', () => {
+  const background = jobs('thumbnail', 'background', 8);
+  expect(jobsToStart(background, [])).toHaveLength(LIMITS.thumbnail.background);
+  expect(jobsToStart(background, jobs('thumbnail', 'visible', 1))).toEqual([]);
+  // One wanted now starts beside those already being made.
+  expect(jobsToStart(jobs('thumbnail', 'visible', 1), background.slice(0, 4))).toEqual([0]);
+});

@@ -86,6 +86,50 @@ export function findCatalogEntriesByNumbers(
 /** The library's own number in a host catalog, which holds that one library at the root `/`. */
 const HOST_LIBRARY = `(SELECT library FROM libraries WHERE root = '${STANDALONE_ROOT}')`;
 
+/** Photos and videos in the order they last changed, and where the next page starts. */
+export interface MediaEntriesPage {
+  /** The last entry's change number and entry number; `null` if the page is empty. */
+  end: { changeNumber: number; entry: number } | null;
+  entries: HostCatalogEntryRecord[];
+}
+
+/**
+ * Up to `limit` photos and videos that changed after `position`, least recently changed first,
+ * through the `entries_change` index. A `null` position starts from the first.
+ */
+export function readMediaEntriesPage(
+  connection: CatalogLookupConnection,
+  { limit, position }: { limit: number; position: MediaEntriesPage['end'] },
+): MediaEntriesPage {
+  const rows = connection
+    .prepare(
+      `SELECT
+         e.change_number AS changeNumber,
+         e.entry AS entry,
+         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
+         e.inode AS inode,
+         e.kind AS kind,
+         e.modified_ms AS modifiedMs,
+         e.size AS size
+       FROM entries e INDEXED BY entries_change
+       JOIN folders f ON f.folder = e.parent
+       WHERE e.library = ${HOST_LIBRARY} AND e.kind IN (1, 2)
+         AND (e.change_number, e.entry) > (?, ?)
+       ORDER BY e.change_number, e.entry
+       LIMIT ?`,
+    )
+    .all(
+      position?.changeNumber ?? -1,
+      position?.entry ?? -1,
+      limit,
+    ) as unknown as (HostCatalogEntryRecord & { changeNumber: number })[];
+  const last = rows.at(-1);
+  return {
+    end: last ? { changeNumber: last.changeNumber, entry: last.entry } : null,
+    entries: rows,
+  };
+}
+
 /**
  * Up to `limit` of the catalog's files of exactly `sizeBytes`, after the entry numbered `after`,
  * in order of entry number, through the `entries_size` index. Paged, as a size that uncompressed

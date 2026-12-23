@@ -162,6 +162,13 @@ export class HostControlClient {
     });
   }
 
+  clearThumbnails(): Promise<{ cleared: true }> {
+    return this.#requestJson<{ cleared: true }>({
+      method: 'DELETE',
+      path: HOST_CONTROL_PATHS.thumbnails,
+    });
+  }
+
   requestShutdown(): Promise<ControlShutdownResponse> {
     return this.#requestJson<ControlShutdownResponse>({
       method: 'POST',

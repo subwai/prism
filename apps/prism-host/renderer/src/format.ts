@@ -1,4 +1,9 @@
-import type { HostLogEntry, KeepAwakeMode, RemoteReachability } from '@prism/host-ipc';
+import type {
+  HostControlStatus,
+  HostLogEntry,
+  KeepAwakeMode,
+  RemoteReachability,
+} from '@prism/host-ipc';
 
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
 
@@ -18,6 +23,13 @@ export function formatBytes(bytes: number): string {
     decimals = 0;
   }
   return `${value.toFixed(decimals)} ${BYTE_UNITS[unitIndex] ?? 'B'}`;
+}
+
+/** Says how many thumbnails the host has stored, and their size (e.g. `48,000 stored · 1.2 GB`). */
+export function formatStoredThumbnails(stored: HostControlStatus['storedThumbnails']): string {
+  return stored && stored.count > 0
+    ? `${stored.count.toLocaleString('en-US')} stored · ${formatBytes(stored.bytes)}`
+    : 'None stored yet';
 }
 
 /** Formats remaining time until `expiresAtMs` as `m:ss`, or `"Expired"` once past. */

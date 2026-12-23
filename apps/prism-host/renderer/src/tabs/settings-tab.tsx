@@ -1,5 +1,7 @@
 import { FolderPickerDialog } from '#components/folder-picker-dialog';
 import { NetworkStatusCard } from '#components/network-status-card';
+import { ThumbnailsCard } from '#components/thumbnails-card';
+import { ToggleRow } from '#components/toggle-row';
 import { WakeOnLanCard } from '#components/wake-on-lan-card';
 import { Button, EmptyState, Select, type SelectOption, TextField } from '@prism/design-system';
 import type {
@@ -11,7 +13,7 @@ import type {
 import { errorMessage } from '@prism/shared';
 import type { HostFolderBrowseResponse } from '@prism/sync';
 import { FolderOpen, Save, SlidersHorizontal } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 const KEEP_AWAKE_OPTIONS: SelectOption<KeepAwakeMode>[] = [
   { label: 'Off', value: 'off' },
@@ -22,42 +24,6 @@ const KEEP_AWAKE_OPTIONS: SelectOption<KeepAwakeMode>[] = [
 interface SettingsTabProps {
   api: HostAppAPI;
   state: HostAppState;
-}
-
-function ToggleRow({
-  checked,
-  description,
-  disabled,
-  label,
-  onChange,
-}: {
-  checked: boolean;
-  description: string;
-  disabled: boolean;
-  label: string;
-  onChange: (checked: boolean) => void;
-}) {
-  const inputId = useId();
-  return (
-    <div className="flex items-center justify-between gap-3 py-1.5">
-      <div className="min-w-0 flex-1">
-        <label htmlFor={inputId} className="text-label block cursor-pointer text-sm font-medium">
-          {label}
-        </label>
-        <span className="text-label-tertiary block text-xs">{description}</span>
-      </div>
-      <input
-        id={inputId}
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => {
-          onChange(event.target.checked);
-        }}
-        className="accent-accent size-4 cursor-pointer"
-      />
-    </div>
-  );
 }
 
 /** Tab 3: Library folder picker, LAN/remote reachability status, and host settings controls. */
@@ -172,6 +138,8 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
           {status.libraryRootPath ?? 'No library folder configured yet.'}
         </p>
       </section>
+
+      <ThumbnailsCard api={api} status={status} />
 
       <NetworkStatusCard status={status} />
 

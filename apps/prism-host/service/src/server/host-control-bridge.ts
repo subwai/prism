@@ -12,7 +12,7 @@ import {
   type PairingState,
 } from '#auth/pairing-window';
 import { ControlEventBroadcaster } from '#control/control-events';
-import type { ControlRouteContext } from '#control/control-routes';
+import type { ControlRouteContext } from '#control/control-route-context';
 import { HostControlServer } from '#control/control-server';
 import type { HostLogBuffer } from '#control/log-buffer';
 import type {
@@ -154,6 +154,7 @@ export async function startHostControlServer(
       role: identity.role,
       settings: { ...deps.settings },
       startedAtMs: deps.startedAtMs,
+      storedThumbnails: runtime?.thumbnails.stored() ?? null,
     };
   };
 
@@ -178,6 +179,16 @@ export async function startHostControlServer(
 
   const context: ControlRouteContext = {
     allowedBrowseRoots: deps.options.allowedBrowseRoots,
+    clearThumbnails: async () => {
+      const library = callbacks.getLibrary();
+      if (!library) {
+        return false;
+      }
+      await library.thumbnails.clear();
+      deps.logBuffer.info('library', 'Cleared the stored thumbnails.');
+      callbacks.refreshAfterStateChange();
+      return true;
+    },
     closePairingWindow: () => {
       const closed = closeHostPairingWindow(deps.pairingState, deps.nowMs());
       if (closed) {

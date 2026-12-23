@@ -63,7 +63,6 @@ describe('isHostActivityBusy', () => {
       isHostActivityBusy(
         onlineIdle({
           details: { photos: 100, read: 100, unreadable: 2 },
-          packedThumbnails: { built: 98, total: 100 },
         }),
       ),
     ).toBe(false);
@@ -76,7 +75,7 @@ describe('isHostActivityBusy', () => {
       [onlineIdle({ details: { photos: 10, read: 4, unreadable: 0 } }), true],
       [onlineIdle({ details: { photos: 10, read: 4, unreadable: 0 }, offline: true }), false],
       [onlineIdle({ packedThumbnails: { built: 3, total: 10 } }), true],
-      [onlineIdle({ packedThumbnails: { built: 10, total: 10 } }), false],
+      [onlineIdle({ packedThumbnails: { built: 10, total: 10 } }), true],
       [onlineIdle({ offline: true, packedThumbnails: { built: 3, total: 10 } }), false],
       [onlineIdle({ snapshotBuilding: true }), true],
       [onlineIdle({ offline: true, snapshotBuilding: true }), true],

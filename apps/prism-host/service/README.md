@@ -18,7 +18,7 @@ HTTP/2 + mTLS API.
 | `control/`      | Local-only loopback HTTP control server, bearer-token discovery file, bounded live log ring buffer, and NDJSON status/log streaming for desktop apps.                                                                                                       |
 | `disk/`         | Safe host-side folder browsing and library root path validation.                                                                                                                                                                                            |
 | `discovery/`    | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                                                                                                                                                                |
-| `library/`      | The `@prism/library` runtime, single-pass packed thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                             |
+| `library/`      | The `@prism/library` runtime, photos' details, thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                               |
 | `snapshots/`    | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                         |
 | `notes/`        | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, and `uploads/` stages and files adds. The applier and its general mechanisms (each device's run, the owner's confirmation) sit at the top. |
 | `operations/`   | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, trimming, and the page of entries a mirror pulls.                                                                               |
@@ -72,7 +72,7 @@ HTTP/2 + mTLS API.
   variables and CLI flags in startup precedence), and request a graceful shutdown.
 - **Idle sleep prevention (`keepAwake`):** Prevents the host machine from going to idle sleep
   (while still allowing the display to turn off) via `@prism/fs-native`. In `active` mode (the
-  default), the host holds an OS sleep guard only while indexing, packing thumbnails, building a
+  default), the host holds an OS sleep guard only while indexing, making thumbnails, building a
   snapshot, or serving connected clients; `always` holds it for the host's entire lifetime, and
   `off` never acquires one. Mode changes from `PUT /control/settings` apply live and the guard is
   always released on idle or shutdown.
@@ -107,11 +107,22 @@ HTTP/2 + mTLS API.
   volume serial/UUID and the root folder's own file ID in `host.db`. If a drive is unmounted or
   replaced with an empty mount-point folder, the host marks the library offline, returns `503` for
   originals, and pauses indexing without deleting any catalog rows.
-- **Single-pass details and packed thumbnails:** Prism Host runs `@prism/catalog` without a views
-  thread (`views: false`) and reads each photo once in the background to save both its EXIF details
-  and its Display P3 WebP thumbnail into the host's packed thumbnail store (`thumbnails/`). Video
-  stills come from `ffmpeg` without reading the whole video. Thumbnail keys use the same
-  library-relative path formula as desktop clients so local 5 GB caches stay identical.
+- **Details pass:** Prism Host runs `@prism/catalog` without a views thread (`views: false`) and
+  reads each photo's EXIF details in the background, as sorting and filters need them. That
+  takes a small part of each file, where a thumbnail takes the whole of it.
+- **Thumbnails on demand:** The host makes a thumbnail the first time a client shows the photo, and
+  keeps it in its packed thumbnail store (`thumbnails/`). Video stills come from `ffmpeg` without
+  reading the whole video. Thumbnail keys use the same library-relative path formula as desktop
+  clients so local 5 GB caches stay identical.
+- **Making every thumbnail (`makeAllThumbnails`):** Off by default, as it reads every photo whole.
+  Turned on in the desktop app, with `PUT /control/settings` or with
+  `PRISM_HOST_MAKE_ALL_THUMBNAILS=1`, the host makes the thumbnails nobody has viewed yet, once
+  photos' details are read, after what clients ask for. It goes through the catalog in the order
+  entries changed, so it looks at each entry once, and then only at what is new.
+- **Clearing the stored thumbnails:** `DELETE /control/thumbnails`, or Clear Thumbnails in the
+  desktop app. It starts an empty store, then deletes the old pack files. Clients keep their own
+  copies. In Docker, where no desktop app runs, stop the container and delete `thumbnails/` in its
+  data folder.
 - **Thumbnail streams:** A client asks for the thumbnails on its screen in one request, which it
   drops and replaces as the user scrolls. Stored thumbnails go out first; the rest are made a few
   at a time and go out as each is ready. A thumbnail whose file is already being read is finished
@@ -140,7 +151,7 @@ HTTP/2 + mTLS API.
   read-only too, as it writes nothing into the library. `GET /api/v1/hand-over` says how far the
   last one got, and `POST /api/v1/hand-over/pages` keeps the next page: its thumbnails wait in a
   pack of their own under the Mac's keys, and its details in the catalog's staging table. The
-  media pass adopts each photo its own walk lists at the same path, size and modified time, and
+  details pass adopts each photo its own walk lists at the same path, size and modified time, and
   moves its thumbnail into the library's pack under the key it has here. Thumbnails of files it
   drops unadopted are deleted, and the waiting pack goes once nothing waits. `docs/architecture.md` has the steps and costs.
 

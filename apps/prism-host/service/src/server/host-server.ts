@@ -162,9 +162,7 @@ export class PrismHost {
         refreshAfterStateChange: () => this.refreshState(),
         requestShutdown: () => this.handleControlShutdown(),
         resetOwnership: (ttlMs) => this.resetOwnership(ttlMs),
-        setIdentity: (reloaded) => {
-          this.currentIdentity = reloaded;
-        },
+        setIdentity: this.setIdentity,
         updateSettings: (patch) => this.updateSettings(patch, onRemoteAccessChange),
       });
       this.deps.controlEvents = started.controlEvents;
@@ -187,6 +185,10 @@ export class PrismHost {
     log('started %s at %s', this.currentIdentity.name, this.origin);
   }
 
+  private readonly setIdentity = (reloaded: LoadedHostIdentity): void => {
+    this.currentIdentity = reloaded;
+  };
+
   private handleControlShutdown(): void {
     this.deps.logBuffer.info('server', 'Graceful shutdown requested via local control API.');
     const action = this.deps.options.onShutdownRequest
@@ -206,12 +208,11 @@ export class PrismHost {
         this.deps,
         {
           getIdentity: () => this.currentIdentity,
+          getLibrary: () => this.libraryRuntime,
           isClosed: () => this.closed,
           onRemoteAccessChange,
           refreshAfterStateChange: () => this.refreshState(),
-          setIdentity: (reloaded) => {
-            this.currentIdentity = reloaded;
-          },
+          setIdentity: this.setIdentity,
           waitForRemoteAccessSync: () => this.waitForRemoteAccessSync(),
         },
         patch,
@@ -231,9 +232,7 @@ export class PrismHost {
       publicAddress: this.publicAddress,
       recordDeviceSeen: (deviceId) => this.recordDeviceSeen(deviceId),
       refreshAfterStateChange: () => this.refreshState(),
-      setIdentity: (reloaded) => {
-        this.currentIdentity = reloaded;
-      },
+      setIdentity: this.setIdentity,
     };
   }
 
@@ -254,6 +253,7 @@ export class PrismHost {
         previous,
         updated,
       });
+      this.libraryRuntime?.thumbnails.setMakeAll(this.deps.settings.makeAllThumbnails);
       this.libraryRuntime?.emitActivity();
     });
   }

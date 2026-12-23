@@ -151,6 +151,7 @@ export async function openHostStartupDependencies(
       identityName: identity.name,
       options,
     });
+    libraryRuntime?.thumbnails.setMakeAll(settings.makeAllThumbnails);
     const initialActivity = libraryRuntime
       ? libraryRuntime.currentActivity()
       : idleHostActivity(events.connectedClients, nowMs());
