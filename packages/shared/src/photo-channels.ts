@@ -17,7 +17,7 @@ export const PHOTO_CHANNELS = {
   rememberCurrentFolder: 'photos:remember-current-folder',
   rememberOpenedFolders: 'photos:remember-opened-folders',
   rememberViewPreferences: 'photos:remember-view-preferences',
-  restoreFolder: 'photos:restore-folder',
+  restoreLibrary: 'photos:restore-library',
   showEntryMenu: 'photos:show-entry-menu',
   upgrading: 'photos:upgrading',
   viewPreferences: 'photos:view-preferences',

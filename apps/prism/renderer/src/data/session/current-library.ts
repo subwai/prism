@@ -15,10 +15,10 @@ export function requireLibrary() {
   return library;
 }
 
-/** Reopens the previous session's folder once per page load, so reloads keep their place. */
+/** Reopens the library opened last once per page load, so reloads keep their place. */
 export async function restoreLibrary() {
   restoring ??= globalThis.app.photos
-    .restoreFolder()
+    .restoreLibrary()
     .then((root) => {
       if (root && !library) {
         library = new LibrarySession(root, globalThis.app.photos, globalThis.app.trash);

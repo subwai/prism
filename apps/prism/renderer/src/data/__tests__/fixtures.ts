@@ -148,7 +148,7 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
       Promise.resolve<RenameResult>({ error: 'Not renamed.', kind: 'failed' }),
     ),
     reportScreenContents: vi.fn<PhotosAPI['reportScreenContents']>(() => Promise.resolve()),
-    restoreFolder: vi.fn(() => Promise.resolve(null)),
+    restoreLibrary: vi.fn(() => Promise.resolve(null)),
     showEntryMenu: vi.fn<PhotosAPI['showEntryMenu']>(() => Promise.resolve(null)),
     storeThumbnail: vi.fn<PhotosAPI['storeThumbnail']>(({ entryId }) =>
       Promise.resolve<ThumbnailResult>({ status: 'ready', url: `media://thumbnail/${entryId}` }),

@@ -72,7 +72,7 @@ export function photosAPI(main: PhotosMainAPI, worker: LibraryWorker): PhotosAPI
         .call('rename', entryId, name)
         .then(({ changes, entry }) => ({ changes, entry, kind: 'renamed' as const }), failed),
     reportScreenContents: (contents) => worker.call('reportScreenContents', contents),
-    restoreFolder: () => main.restoreFolder().then(connectTo),
+    restoreLibrary: () => main.restoreLibrary().then(connectTo),
     // A still image stored as the folder closes comes back as a failed result, which the tile
     // shows, rather than as an error.
     storeThumbnail: (stillImage) =>
