@@ -12,6 +12,7 @@ export function AppMenuButton() {
   return (
     <IconButton
       label="Menu"
+      showsTooltip={false}
       // Pressing it leaves focus where it was, as the menu's items, such as Paste and Rename…,
       // act on what has focus.
       onMouseDown={(event) => event.preventDefault()}

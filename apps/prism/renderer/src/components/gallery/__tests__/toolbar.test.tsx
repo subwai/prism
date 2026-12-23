@@ -261,3 +261,12 @@ test('the subfolders switch puts the depth in the URL, and takes it out again', 
   await expect.element(params).not.toHaveTextContent('depth');
   await expect.element(direct).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('in the narrowest window, every button stays inside the toolbar', async () => {
+  // The window's 740px, less the sidebar.
+  const { screen } = await renderToolbar(FACETS, { width: 508 });
+  const last = screen.getByRole('button', { name: 'Include subfolders' });
+  await expect.element(last).toBeVisible();
+  const toolbar = screen.getByRole('banner').element().getBoundingClientRect();
+  expect(last.element().getBoundingClientRect().right).toBeLessThanOrEqual(toolbar.right);
+});

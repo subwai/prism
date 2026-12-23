@@ -140,7 +140,8 @@ export function Toolbar({
           />
         </IconButton>
       </ToolbarGroup>
-      <div className="w-48 shrink-0 @3xl:w-72">
+      {/* Gives way once the path has no room left, so the buttons after it stay in the toolbar. */}
+      <div className="w-48 min-w-20 @3xl:w-72">
         <SearchAndFilters gallery={gallery} />
       </div>
       {isHostLibrary(library.root) && !readOnly && (
