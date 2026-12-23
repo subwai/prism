@@ -161,6 +161,12 @@ export interface ControlResetOwnershipResponse {
   revokedOwnerCount: number;
 }
 
+/** Response payload for `POST /control/library/primary`. */
+export interface ControlMakePrimaryResponse {
+  /** The host's role now. */
+  hostRole: HostRole;
+}
+
 /** Response payload for `POST /control/shutdown`. */
 export interface ControlShutdownResponse {
   /** Always `true` once graceful shutdown has been scheduled. */
@@ -172,6 +178,7 @@ export const HOST_CONTROL_PATHS = {
   devices: '/control/devices',
   events: '/control/events',
   foldersBrowse: '/control/folders/browse',
+  libraryPrimary: '/control/library/primary',
   libraryRoot: '/control/library/root',
   logs: '/control/logs',
   pairingWindow: '/control/pairing/window',

@@ -2,7 +2,7 @@ import { pairAndConfigureLibrary } from '#__tests__/test-media';
 import { HOST_MANAGEMENT_PATHS, OpenPairingWindowResponseSchema, startPrismHost } from '#index';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
-import { signFirstPrimaryRecord } from '#operations/__tests__/test-operations';
+import { signOwnersFirstRecord } from '#operations/__tests__/test-operations';
 import {
   cleanupTempDirs,
   makeTrackedTempDir,
@@ -99,7 +99,7 @@ describe('making a host the library’s primary', () => {
       );
       const libraryId = host.library?.libraryId ?? '';
       const ownerDevice = { deviceId: 'owner-mac', identity: ownerIdentity };
-      const record = signFirstPrimaryRecord({
+      const record = signOwnersFirstRecord({
         hostKey: host.identity.spkiFingerprint,
         libraryId,
         owner: ownerDevice,
@@ -128,13 +128,13 @@ describe('making a host the library’s primary', () => {
         // A read-only host keeps no operation log.
         await expect(pullOperations(owner, 0)).rejects.toMatchObject({ status: 409 });
         // The record must name this host, and be signed by the owner's Mac that sends it.
-        const otherHost = signFirstPrimaryRecord({
+        const otherHost = signOwnersFirstRecord({
           hostKey: `sha256:${'0'.repeat(64)}`,
           libraryId,
           owner: ownerDevice,
         });
         await expect(makePrimary(owner, otherHost)).rejects.toMatchObject({ status: 400 });
-        const signedByMember = signFirstPrimaryRecord({
+        const signedByMember = signOwnersFirstRecord({
           hostKey: host.identity.spkiFingerprint,
           libraryId,
           owner: { deviceId: 'member-mac', identity: memberIdentity },

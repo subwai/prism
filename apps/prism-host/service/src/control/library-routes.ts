@@ -1,0 +1,78 @@
+import type { ControlRouteContext } from '#control/control-route-context';
+import {
+  readControlJsonBody,
+  requireMethod,
+  sendControlError,
+  sendControlJson,
+} from '#control/http-io';
+import type { ControlMakePrimaryResponse } from '#control/types';
+import { browseHostFolders } from '#disk/browse-folders';
+import { SetLibraryRootRequestSchema } from '#server/api-schemas';
+import { HostFolderBrowseRequestSchema } from '@prism/sync';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+// The control API's routes for the host's library: its folder, and the host's role for it.
+
+export async function handleFoldersBrowseRoute(
+  context: ControlRouteContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (!requireMethod(req, res, 'POST')) {
+    return;
+  }
+  const body = await readControlJsonBody(req, HostFolderBrowseRequestSchema);
+  if (body.kind !== 'ok') {
+    sendControlError(res, body.status, body.message);
+    return;
+  }
+  const result = await browseHostFolders(body.value.path, {
+    allowedRoots: context.allowedBrowseRoots,
+  });
+  if (result.kind !== 'ok') {
+    sendControlError(res, result.status, result.message);
+    return;
+  }
+  sendControlJson(res, 200, result.response);
+}
+
+export async function handleLibraryRootRoute(
+  context: ControlRouteContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (!requireMethod(req, res, 'PUT')) {
+    return;
+  }
+  const body = await readControlJsonBody(req, SetLibraryRootRequestSchema);
+  if (body.kind !== 'ok') {
+    sendControlError(res, body.status, body.message);
+    return;
+  }
+  const result = await context.configureLibraryRoot(body.value.path);
+  if (result.kind !== 'ok') {
+    sendControlError(res, result.status, result.message);
+    return;
+  }
+  sendControlJson(res, 200, {
+    libraryId: result.libraryId,
+    libraryRootPath: result.libraryRootPath,
+  });
+}
+
+export async function handleMakePrimaryRoute(
+  context: ControlRouteContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (!requireMethod(req, res, 'POST')) {
+    return;
+  }
+  const result = await context.makePrimary();
+  if (result.kind === 'refused') {
+    sendControlError(res, 409, result.reason);
+    return;
+  }
+  const answer: ControlMakePrimaryResponse = { hostRole: result.hostRole };
+  sendControlJson(res, 200, answer);
+}

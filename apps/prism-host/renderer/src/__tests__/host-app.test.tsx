@@ -100,6 +100,32 @@ describe('HostApp', () => {
     await expect.element(screen.getByText(String.raw`D:\Photos\Archive`)).toBeVisible();
   });
 
+  test('makes the host the primary after asking, and says why when it can’t', async () => {
+    const { api, updateStatus } = createFakeHostApi();
+    vi.mocked(api.makePrimary).mockRejectedValueOnce(new Error('Another host is the primary.'));
+    const screen = await render(<HostApp api={api} />);
+
+    await screen.getByRole('tab', { name: 'Settings' }).click();
+    const card = screen.getByRole('region', { name: 'Library role' });
+    await expect.element(card.getByText('Primary host')).toBeVisible();
+    await expect
+      .element(card.getByRole('button', { name: 'Make Primary…' }))
+      .not.toBeInTheDocument();
+
+    updateStatus((current) => ({ ...current, role: 'read-only' }));
+    await expect.element(card.getByText('Read-only host')).toBeVisible();
+    await card.getByRole('button', { name: 'Make Primary…' }).click();
+    const dialog = screen.getByRole('dialog');
+    expect(api.makePrimary).not.toHaveBeenCalled();
+    await dialog.getByRole('button', { name: 'Make Primary' }).click();
+    await expect
+      .element(dialog.getByRole('alert'))
+      .toHaveTextContent('Another host is the primary.');
+    await dialog.getByRole('button', { name: 'Make Primary' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(card.getByText('Primary host')).toBeVisible();
+  });
+
   test('makes all thumbnails when told to, and clears the stored ones after asking', async () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);

@@ -172,7 +172,7 @@ code itself.
   of each 4 MiB piece, so when part of a large file changes only the changed pieces travel to
   mirrors. Prism's own edits, such as a rating, send just the bytes they wrote.
 - **Primary number:** A count, signed by an owner's device, of which host is the library's
-  primary. It only ever goes up when an owner moves the role, so an old primary that comes back
+  primary. The first can be signed by the host itself, when it is made the primary in Prism Host. It only ever goes up when an owner moves the role, so an old primary that comes back
   after a switch sees a higher number naming another host and never writes again.
 - **Mass-change pause:** A mirror stops pulling before it would delete, or take outside rewrites
   of, more than 500 files within a day, until an owner confirms. Sync copies mistakes too; this

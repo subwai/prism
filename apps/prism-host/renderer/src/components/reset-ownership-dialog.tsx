@@ -1,3 +1,4 @@
+import { ErrorText } from '#components/error-text';
 import { Button, Dialog, DialogFooter, DialogTitle } from '@prism/design-system';
 import { useId } from 'react';
 
@@ -25,11 +26,7 @@ export function ResetOwnershipDialog({
         This revokes every active owner device on this Prism Host and opens a fresh one-time setup
         code so a new owner can pair. Member and viewer devices keep their access until revoked.
       </p>
-      {error && (
-        <p role="alert" className="rounded-field bg-danger-fill text-danger px-2.5 py-1.5 text-sm">
-          {error}
-        </p>
-      )}
+      {error && <ErrorText>{error}</ErrorText>}
       <DialogFooter>
         <Button disabled={busy} onClick={onCancel}>
           Cancel

@@ -1,13 +1,10 @@
 import { HOST_MANAGEMENT_PATHS, type HostApiDeps } from '#hosts/host-api';
-import type { StoredDeviceIdentity } from '#hosts/store';
-import type { SavedHost } from '@prism/shared';
 import {
   HOST_API_VERSION,
   HostRoleSchema,
-  PRIMARY_RECORD_FORMAT_VERSION,
   type PrimaryRecordRequest,
   PRISM_HEADERS,
-  signPrimaryRecord,
+  signFirstPrimaryRecord,
 } from '@prism/sync';
 import { object } from 'valibot';
 
@@ -27,7 +24,18 @@ export async function makeHostPrimary(deps: HostApiDeps, hostId: string): Promis
   }
   const identity = await deps.store.getOrCreateIdentity();
   const request: PrimaryRecordRequest = {
-    record: firstPrimaryRecord({ host, identity, libraryId: host.libraryId, nowMs: Date.now() }),
+    record: signFirstPrimaryRecord({
+      confirmedAtMs: Date.now(),
+      hostKey: host.fingerprint,
+      libraryId: host.libraryId,
+      signer: {
+        deviceId: identity.deviceId,
+        identity: {
+          privateKeyPem: identity.privateKeyPem,
+          publicKeyDer: Buffer.from(identity.publicKeyDerBase64, 'base64'),
+        },
+      },
+    }),
   };
   const { body } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
@@ -40,32 +48,4 @@ export async function makeHostPrimary(deps: HostApiDeps, hostId: string): Promis
     }),
   );
   await deps.store.updateHostMetadata(hostId, { hostRole: body.hostRole });
-}
-
-/** The library's first primary record, naming `host`, signed by this Mac's paired key. */
-function firstPrimaryRecord(options: {
-  host: SavedHost;
-  identity: StoredDeviceIdentity;
-  libraryId: string;
-  nowMs: number;
-}) {
-  const { host, identity, libraryId, nowMs } = options;
-  return signPrimaryRecord({
-    identity: {
-      privateKeyPem: identity.privateKeyPem,
-      publicKeyDer: Buffer.from(identity.publicKeyDerBase64, 'base64'),
-    },
-    record: {
-      confirmedAtMs: nowMs,
-      confirmedByDeviceId: identity.deviceId,
-      continuesAfter: null,
-      epoch: 1,
-      formatVersion: PRIMARY_RECORD_FORMAT_VERSION,
-      libraryId,
-      previousRecordHash: null,
-      primaryHostKey: host.fingerprint,
-      primaryNumber: 1,
-      reason: 'first-primary',
-    },
-  });
 }

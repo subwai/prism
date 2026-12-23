@@ -5,6 +5,7 @@ import {
   controlDeviceRevokePath,
   controlDeviceRolePath,
   type ControlFileInfo,
+  type ControlMakePrimaryResponse,
   type ControlPairingWindow,
   type ControlResetOwnershipResponse,
   type ControlSettingsUpdateResponse,
@@ -24,6 +25,8 @@ export { ControlEventStream } from '#control-event-stream';
 
 const CONTROL_HOST = '127.0.0.1';
 const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
+/** For a new role, which has the host close its library and open it again. */
+const CHANGE_ROLE_TIMEOUT_MS = 30_000;
 
 /** Options for creating a loopback `HostControlClient`. */
 export interface HostControlClientOptions {
@@ -36,6 +39,8 @@ interface LoopbackRequestOptions {
   method: 'DELETE' | 'GET' | 'POST' | 'PUT';
   path: string;
   signal?: AbortSignal;
+  /** How long this request may take, if longer than most. */
+  timeoutMs?: number;
 }
 
 function parseErrorBody(rawBody: string, status: number): string {
@@ -154,6 +159,14 @@ export class HostControlClient {
     });
   }
 
+  makePrimary(): Promise<ControlMakePrimaryResponse> {
+    return this.#requestJson<ControlMakePrimaryResponse>({
+      method: 'POST',
+      path: HOST_CONTROL_PATHS.libraryPrimary,
+      timeoutMs: CHANGE_ROLE_TIMEOUT_MS,
+    });
+  }
+
   updateSettings(patch: PersistedHostSettings): Promise<ControlSettingsUpdateResponse> {
     return this.#requestJson<ControlSettingsUpdateResponse>({
       body: patch,
@@ -195,7 +208,7 @@ export class HostControlClient {
           path: options.path,
           port: this.connection.port,
           signal: options.signal,
-          timeout: this.#requestTimeoutMs,
+          timeout: options.timeoutMs ?? this.#requestTimeoutMs,
         },
         (res) => {
           const chunks: Buffer[] = [];

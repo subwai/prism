@@ -1,4 +1,4 @@
-import { signFirstPrimaryRecord } from '#operations/__tests__/test-operations';
+import { signOwnersFirstRecord } from '#operations/__tests__/test-operations';
 import {
   BlockHasher,
   encodeOperation,
@@ -76,7 +76,7 @@ export class FakePrimary {
   /** How many bytes to send of a file before cutting off, or `null` to send them all. */
   cutOffAfterBytes: number | null = null;
   peerFingerprint = PRIMARY_KEY;
-  records = [signFirstPrimaryRecord({ hostKey: PRIMARY_KEY, libraryId: LIBRARY_ID, owner })];
+  records = [signOwnersFirstRecord({ hostKey: PRIMARY_KEY, libraryId: LIBRARY_ID, owner })];
   readonly #hashes: string[] = [];
 
   /** Logs `change`, made a second after the one before unless `entry` says otherwise. */

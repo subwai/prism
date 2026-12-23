@@ -9,7 +9,7 @@ import {
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
-import { signFirstPrimaryRecord, signHandoverRecord } from '#operations/__tests__/test-operations';
+import { signHandoverRecord, signOwnersFirstRecord } from '#operations/__tests__/test-operations';
 import { pairClientOverHttp2 } from '#server/__tests__/helpers';
 import {
   Http2SyncClient,
@@ -53,7 +53,7 @@ async function startPrimary() {
   const { client, ownerIdentity } = await pairAndConfigureLibrary(host, library, 'owner-mac');
   onTestFinished(() => client.close());
   const owner: TestDevice = { deviceId: 'owner-mac', identity: ownerIdentity, nextSequence: 1 };
-  const record = signFirstPrimaryRecord({
+  const record = signOwnersFirstRecord({
     hostKey: host.identity.spkiFingerprint,
     libraryId: host.library?.libraryId ?? '',
     owner,

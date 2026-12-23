@@ -5,36 +5,23 @@ import { listOperationTextsAfter } from '#repositories/operations';
 import {
   hashPrimaryRecord,
   type OperationEntry,
-  PRIMARY_RECORD_FORMAT_VERSION,
   type PrimaryRecord,
   readOperation,
   type SignedPrimaryRecord,
+  signFirstPrimaryRecord,
   signPrimaryRecord,
 } from '@prism/sync';
 
 // Primary records and operation-log entries for tests of the host's operation log.
 
 /** The library's first primary record naming `hostKey`, signed by the owner `owner`. */
-export function signFirstPrimaryRecord(options: {
+export function signOwnersFirstRecord(options: {
   hostKey: string;
   libraryId: string;
   owner: Pick<TestDevice, 'deviceId' | 'identity'>;
 }): SignedPrimaryRecord {
-  return signPrimaryRecord({
-    identity: options.owner.identity,
-    record: {
-      confirmedAtMs: Date.now(),
-      confirmedByDeviceId: options.owner.deviceId,
-      continuesAfter: null,
-      epoch: 1,
-      formatVersion: PRIMARY_RECORD_FORMAT_VERSION,
-      libraryId: options.libraryId,
-      previousRecordHash: null,
-      primaryHostKey: options.hostKey,
-      primaryNumber: 1,
-      reason: 'first-primary',
-    },
-  });
+  const { hostKey, libraryId, owner } = options;
+  return signFirstPrimaryRecord({ confirmedAtMs: Date.now(), hostKey, libraryId, signer: owner });
 }
 
 /** The record after `previous`, naming `hostKey` as the next primary, signed by the owner `owner`. */
@@ -66,7 +53,7 @@ export function keepTestPrimaryRecord(
   db: HostDatabase,
   options: { hostKey: string; owner: Pick<TestDevice, 'deviceId' | 'identity'> },
 ): SignedPrimaryRecord {
-  const signedRecord = signFirstPrimaryRecord({ ...options, libraryId: 'test-library' });
+  const signedRecord = signOwnersFirstRecord({ ...options, libraryId: 'test-library' });
   keepFirstPrimaryRecord(db, {
     recordHash: hashPrimaryRecord(signedRecord.recordText),
     signedRecord,

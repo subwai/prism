@@ -32,6 +32,22 @@ export function formatStoredThumbnails(stored: HostControlStatus['storedThumbnai
     : 'None stored yet';
 }
 
+/** What to call the host's part in keeping its library. */
+export function formatHostRole(role: HostControlStatus['role']): string {
+  switch (role) {
+    case 'read-only': {
+      return 'Read-only host';
+    }
+    case 'primary': {
+      return 'Primary host';
+    }
+    case 'mirror': {
+      return 'Mirror host';
+    }
+    // No default
+  }
+}
+
 /** Formats remaining time until `expiresAtMs` as `m:ss`, or `"Expired"` once past. */
 export function formatCountdown(expiresAtMs: number, nowMs: number): string {
   const remainingSec = Math.ceil((expiresAtMs - nowMs) / 1000);

@@ -1,5 +1,6 @@
 // A primary-number record says which host is a library's primary, the one host that writes its
-// files. An owner's device signs each one, the number only ever goes up, and every host keeps the
+// files. An owner's device signs each one, or the host itself its library's first when someone at
+// that host makes it the primary. The number only ever goes up, and every host keeps the
 // newest it has seen: a host that finds a newer record naming another host stops writing, so an
 // old primary that comes back after a switch can never write again.
 
@@ -41,7 +42,7 @@ const HostFingerprintSchema = pipe(
 
 /**
  * Why the primary changed:
- * - `first-primary`: an owner made a host the library's first primary;
+ * - `first-primary`: an owner, or someone at the host, made it the library's first primary;
  * - `handover`: an owner moved the role to a mirror that had pulled everything, so the operation
  *   log carries on unbroken;
  * - `emergency-promotion`: the primary was dead, and an owner promoted a mirror that may lack its
@@ -59,7 +60,7 @@ const LogPointSchema = strictObject({
 const RecordFieldsSchema = strictObject({
   /** When the owner confirmed it, in their device's wall-clock milliseconds since 1970. */
   confirmedAtMs: NonNegativeInt,
-  /** The owner's device that confirmed and signed it. */
+  /** The owner's device that confirmed and signed it, or the host's own ID if it signed it. */
   confirmedByDeviceId: NonEmptyShortText,
   /**
    * The last log entry before the new primary's first, or `null` when the log has none yet.

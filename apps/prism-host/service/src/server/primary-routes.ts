@@ -1,13 +1,8 @@
 import { authorizeRequestDevice } from '#auth/devices';
-import {
-  checkFirstPrimaryRecord,
-  keepFirstPrimaryRecord,
-  readNewestPrimaryRecord,
-} from '#auth/primary-records';
-import { runHostTransaction } from '#database/open';
+import { checkFirstPrimaryRecord } from '#auth/primary-records';
 import { stepDown } from '#operations/step-down';
-import { updateHostRole } from '#repositories/host-identity';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
+import { becomePrimary, refusalToMakePrimary } from '#server/make-primary';
 import type { HostRouteContext } from '#server/routes';
 import {
   HOST_API_VERSION,
@@ -21,30 +16,6 @@ import {
 // mirror, each with a primary record an owner's device signed.
 
 const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
-
-/** Why this host can't be made the library's primary now, or `null` if it can. */
-function refusalToMakePrimary(context: HostRouteContext): string | null {
-  const { libraryId, role } = context.getHostIdentity();
-  if (!libraryId) {
-    return 'Choose the library folder on this host first.';
-  }
-  switch (role) {
-    case 'read-only': {
-      // It was the primary until an owner moved the role.
-      return readNewestPrimaryRecord(context.db) && 'Another host is the library’s primary now.';
-    }
-    case 'primary': {
-      return 'This host is already the library’s primary.';
-    }
-    case 'mirror': {
-      // Its primary has to stop first; see `handleMovePrimaryRoute`.
-      return 'A mirror takes over once its primary hands it the role.';
-    }
-    default: {
-      return role satisfies never;
-    }
-  }
-}
 
 /**
  * Handles `POST /api/v1/library/primary` (owner-only): makes this host the library's primary,
@@ -79,14 +50,7 @@ export async function handleMakePrimaryRoute(
     response.sendError(400, check.reason);
     return;
   }
-  runHostTransaction(context.db, () => {
-    keepFirstPrimaryRecord(context.db, { recordHash: check.recordHash, signedRecord: record });
-    updateHostRole(context.db, 'primary');
-  });
-  const updated = context.refreshHostIdentity();
-  await context.onLibraryConfigured(updated);
-  context.onHostStateChanged();
-  response.sendJson(200, { hostRole: updated.role }, API_VERSION_HEADERS);
+  response.sendJson(200, await becomePrimary(context, record), API_VERSION_HEADERS);
 }
 
 /**

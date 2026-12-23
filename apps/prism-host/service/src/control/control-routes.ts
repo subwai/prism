@@ -1,16 +1,23 @@
 import type { DeviceMutationResult } from '#auth/devices';
 import type { ControlRouteContext } from '#control/control-route-context';
-import { readControlJsonBody, sendControlError, sendControlJson } from '#control/http-io';
+import {
+  readControlJsonBody,
+  requireMethod,
+  sendControlError,
+  sendControlJson,
+} from '#control/http-io';
+import {
+  handleFoldersBrowseRoute,
+  handleLibraryRootRoute,
+  handleMakePrimaryRoute,
+} from '#control/library-routes';
 import { ControlResetOwnershipRequestSchema, HOST_CONTROL_PATHS } from '#control/types';
-import { browseHostFolders } from '#disk/browse-folders';
 import {
   OpenPairingWindowRequestSchema,
   RenameDeviceRequestSchema,
-  SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
 } from '#server/api-schemas';
 import { PersistedHostSettingsSchema } from '#settings';
-import { HostFolderBrowseRequestSchema } from '@prism/sync';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const CONTROL_DEVICE_ACTION_PATTERN =
@@ -105,14 +112,6 @@ type ExactControlHandler = (
   res: ServerResponse,
 ) => Promise<void> | void;
 
-function requireMethod(req: IncomingMessage, res: ServerResponse, expected: string): boolean {
-  if (req.method === expected) {
-    return true;
-  }
-  sendControlError(res, 405, 'Method not allowed.');
-  return false;
-}
-
 async function handleStatusRoute(
   context: ControlRouteContext,
   req: IncomingMessage,
@@ -159,53 +158,6 @@ async function handleResetOwnershipRoute(
     return;
   }
   sendControlJson(res, 200, context.resetOwnership(body.value.ttlMs));
-}
-
-async function handleFoldersBrowseRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (!requireMethod(req, res, 'POST')) {
-    return;
-  }
-  const body = await readControlJsonBody(req, HostFolderBrowseRequestSchema);
-  if (body.kind !== 'ok') {
-    sendControlError(res, body.status, body.message);
-    return;
-  }
-  const result = await browseHostFolders(body.value.path, {
-    allowedRoots: context.allowedBrowseRoots,
-  });
-  if (result.kind !== 'ok') {
-    sendControlError(res, result.status, result.message);
-    return;
-  }
-  sendControlJson(res, 200, result.response);
-}
-
-async function handleLibraryRootRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (!requireMethod(req, res, 'PUT')) {
-    return;
-  }
-  const body = await readControlJsonBody(req, SetLibraryRootRequestSchema);
-  if (body.kind !== 'ok') {
-    sendControlError(res, body.status, body.message);
-    return;
-  }
-  const result = await context.configureLibraryRoot(body.value.path);
-  if (result.kind !== 'ok') {
-    sendControlError(res, result.status, result.message);
-    return;
-  }
-  sendControlJson(res, 200, {
-    libraryId: result.libraryId,
-    libraryRootPath: result.libraryRootPath,
-  });
 }
 
 async function handleSettingsRoute(
@@ -256,6 +208,7 @@ function handleShutdownRoute(
 const EXACT_CONTROL_ROUTES: Readonly<Record<string, ExactControlHandler>> = {
   [HOST_CONTROL_PATHS.events]: handleEventsRoute,
   [HOST_CONTROL_PATHS.foldersBrowse]: handleFoldersBrowseRoute,
+  [HOST_CONTROL_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_CONTROL_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_CONTROL_PATHS.logs]: handleLogsRoute,
   [HOST_CONTROL_PATHS.pairingWindow]: handlePairingWindowControlRoute,

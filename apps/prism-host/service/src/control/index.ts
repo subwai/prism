@@ -5,6 +5,7 @@ export {
   controlDeviceRevokePath,
   controlDeviceRolePath,
   type ControlFileInfo,
+  type ControlMakePrimaryResponse,
   type ControlPairingWindow,
   ControlResetOwnershipRequestSchema,
   type ControlResetOwnershipResponse,

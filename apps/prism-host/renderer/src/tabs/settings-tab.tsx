@@ -1,3 +1,5 @@
+import { ErrorText } from '#components/error-text';
+import { LibraryRoleCard } from '#components/library-role-card';
 import { NetworkStatusCard } from '#components/network-status-card';
 import { ThumbnailsCard } from '#components/thumbnails-card';
 import { ToggleRow } from '#components/toggle-row';
@@ -127,6 +129,8 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
         </p>
       </section>
 
+      <LibraryRoleCard api={api} status={status} />
+
       <ThumbnailsCard api={api} status={status} />
 
       <NetworkStatusCard status={status} />
@@ -224,14 +228,7 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
           </div>
         </div>
 
-        {error && (
-          <p
-            role="alert"
-            className="rounded-field bg-danger-fill text-danger px-2.5 py-1.5 text-sm"
-          >
-            {error}
-          </p>
-        )}
+        {error && <ErrorText>{error}</ErrorText>}
         {savedNotice && !error && (
           <p role="status" className="text-accent text-xs">
             {savedNotice}
