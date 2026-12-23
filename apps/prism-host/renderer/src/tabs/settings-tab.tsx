@@ -1,8 +1,9 @@
-import { FolderPickerDialog } from '#components/folder-picker-dialog';
+import { FolderPickerDialog } from '#components/folder-picker/folder-picker-dialog';
 import { NetworkStatusCard } from '#components/network-status-card';
 import { ThumbnailsCard } from '#components/thumbnails-card';
 import { ToggleRow } from '#components/toggle-row';
 import { WakeOnLanCard } from '#components/wake-on-lan-card';
+import { hostErrorMessage } from '#host-error-message';
 import { Button, EmptyState, Select, type SelectOption, TextField } from '@prism/design-system';
 import type {
   HostAppAPI,
@@ -10,8 +11,6 @@ import type {
   KeepAwakeMode,
   PersistedHostSettings,
 } from '@prism/host-ipc';
-import { errorMessage } from '@prism/shared';
-import type { HostFolderBrowseResponse } from '@prism/sync';
 import { FolderOpen, Save, SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 
@@ -33,11 +32,7 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  const [pickerState, setPickerState] = useState<{
-    initialBrowse: HostFolderBrowseResponse | null;
-    initialError: string | null;
-    open: boolean;
-  }>({ initialBrowse: null, initialError: null, open: false });
+  const [isChoosingFolder, setIsChoosingFolder] = useState(false);
 
   const status = state.connection.kind === 'connected' ? state.connection.status : null;
   if (!status) {
@@ -72,7 +67,7 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
           : 'Settings saved.',
       );
     } catch (saveError) {
-      setError(errorMessage(saveError));
+      setError(hostErrorMessage(saveError));
     } finally {
       setSaving(false);
     }
@@ -92,27 +87,13 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
     await persistPatch({ name: trimmedName, port: parsedPort }, true);
   };
 
-  const openFolderPicker = async (): Promise<void> => {
-    setError(null);
-    try {
-      const initialBrowse = await api.browseFolders(status.libraryRootPath);
-      setPickerState({ initialBrowse, initialError: null, open: true });
-    } catch (browseError) {
-      setPickerState({
-        initialBrowse: null,
-        initialError: errorMessage(browseError),
-        open: true,
-      });
-    }
-  };
-
   const toggleStartOnLogin = async (enabled: boolean): Promise<void> => {
     setSaving(true);
     setError(null);
     try {
       await api.setStartOnLogin(enabled);
     } catch (loginError) {
-      setError(errorMessage(loginError));
+      setError(hostErrorMessage(loginError));
     } finally {
       setSaving(false);
     }
@@ -128,7 +109,8 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
           </div>
           <Button
             onClick={() => {
-              openFolderPicker().catch(() => null);
+              setError(null);
+              setIsChoosingFolder(true);
             }}
           >
             Choose Folder…
@@ -152,7 +134,7 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
         </div>
 
         <form
-          className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-end gap-2.5"
+          className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-start gap-2.5"
           onSubmit={(event) => {
             event.preventDefault();
             saveIdentity().catch(() => null);
@@ -175,7 +157,8 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
             type="submit"
             variant="primary"
             disabled={saving || !hasUnsavedIdentity}
-            className="mb-5 px-3 py-1.5"
+            // Down past the fields' labels, so it lines up with the fields themselves.
+            className="mt-5.5 px-3 py-1.5"
           >
             <Save />
             Save
@@ -227,6 +210,12 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
               toggleStartOnLogin(checked).catch(() => null);
             }}
           />
+          <div className="py-2">
+            <span className="text-label block text-sm font-medium">Data folder</span>
+            <span className="text-label-tertiary block text-xs wrap-anywhere select-text">
+              {state.dataDir}
+            </span>
+          </div>
         </div>
 
         {error && (
@@ -244,13 +233,12 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
         )}
       </section>
 
-      {pickerState.open && (
+      {isChoosingFolder && (
         <FolderPickerDialog
           api={api}
-          initialBrowse={pickerState.initialBrowse}
-          initialError={pickerState.initialError}
+          initialFolderPath={status.libraryRootPath}
           onClose={() => {
-            setPickerState({ initialBrowse: null, initialError: null, open: false });
+            setIsChoosingFolder(false);
           }}
           onSelected={() => {
             setSavedNotice('Library folder updated.');

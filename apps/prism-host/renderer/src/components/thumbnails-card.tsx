@@ -1,9 +1,9 @@
 import { ClearThumbnailsDialog } from '#components/clear-thumbnails-dialog';
 import { ToggleRow } from '#components/toggle-row';
 import { formatStoredThumbnails } from '#format';
+import { hostErrorMessage } from '#host-error-message';
 import { Button } from '@prism/design-system';
 import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
-import { errorMessage } from '@prism/shared';
 import { Images } from 'lucide-react';
 import { useState } from 'react';
 
@@ -27,7 +27,7 @@ export function ThumbnailsCard({ api, status }: ThumbnailsCardProps) {
       await change();
       return true;
     } catch (changeError) {
-      setError(errorMessage(changeError));
+      setError(hostErrorMessage(changeError));
       return false;
     } finally {
       setBusy(false);

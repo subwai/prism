@@ -5,7 +5,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 
 describe('HostApp', () => {
-  test('renders Status & Activity tab with live progress, keep-awake badge, and lifecycle controls', async () => {
+  test('renders Status tab with live progress, keep-awake badge, and lifecycle controls', async () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);
 
@@ -26,7 +26,7 @@ describe('HostApp', () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);
 
-    await screen.getByRole('tab', { name: 'Pairing & Devices' }).click();
+    await screen.getByRole('tab', { name: 'Devices' }).click();
     await expect.element(screen.getByText('MacBook Pro')).toBeVisible();
 
     // Open a pairing window and copy the code.
@@ -70,7 +70,7 @@ describe('HostApp', () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);
 
-    await screen.getByRole('tab', { name: 'Settings & Network' }).click();
+    await screen.getByRole('tab', { name: 'Settings' }).click();
     await expect.element(screen.getByText('192.168.1.42:8443')).toBeVisible();
     await expect.element(screen.getByText('Mapped (UPNP)')).toBeVisible();
     const wakeCard = screen.getByRole('region', { name: 'Wake-on-LAN' });
@@ -94,7 +94,7 @@ describe('HostApp', () => {
     // Open folder picker dialog, navigate into Archive, and select it.
     await screen.getByRole('button', { name: 'Choose Folder…' }).click();
     await expect.element(screen.getByRole('dialog')).toBeVisible();
-    await screen.getByRole('button', { name: 'Archive' }).click();
+    await screen.getByRole('option', { name: 'Archive' }).click();
     await screen.getByRole('button', { name: 'Use This Folder' }).click();
     expect(api.setLibraryRoot).toHaveBeenCalledWith(String.raw`D:\Photos\Archive`);
     await expect.element(screen.getByText(String.raw`D:\Photos\Archive`)).toBeVisible();
@@ -104,7 +104,7 @@ describe('HostApp', () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);
 
-    await screen.getByRole('tab', { name: 'Settings & Network' }).click();
+    await screen.getByRole('tab', { name: 'Settings' }).click();
     await expect.element(screen.getByText('48,000 stored · 1.2 GB')).toBeVisible();
     await screen.getByLabelText('Make all thumbnails in the background').click();
     expect(api.updateSettings).toHaveBeenCalledWith({ makeAllThumbnails: true });
@@ -124,7 +124,7 @@ describe('HostApp', () => {
     vi.mocked(api.clearThumbnails).mockRejectedValue(new Error('The disk is busy.'));
     const screen = await render(<HostApp api={api} />);
 
-    await screen.getByRole('tab', { name: 'Settings & Network' }).click();
+    await screen.getByRole('tab', { name: 'Settings' }).click();
     await screen.getByRole('button', { name: 'Clear Thumbnails…' }).click();
     const dialog = screen.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Clear Thumbnails' }).click();

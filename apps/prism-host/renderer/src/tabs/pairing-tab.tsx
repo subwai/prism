@@ -1,10 +1,10 @@
 import { DeviceRow } from '#components/device-row';
 import { ResetOwnershipDialog } from '#components/reset-ownership-dialog';
 import { formatCountdown } from '#format';
+import { hostErrorMessage } from '#host-error-message';
 import { useCurrentSecond } from '#host-state-store';
 import { Badge, Button, type Choice, ChoiceToggle, EmptyState } from '@prism/design-system';
 import type { HostAppAPI, HostAppState } from '@prism/host-ipc';
-import { errorMessage } from '@prism/shared';
 import type { DeviceRole } from '@prism/sync';
 import { Check, Copy, KeyRound, ShieldAlert, X } from 'lucide-react';
 import { useState } from 'react';
@@ -51,7 +51,7 @@ export function PairingTab({ api, state }: PairingTabProps) {
     try {
       await api.openPairingWindow({ role: selectedRole });
     } catch (openError) {
-      setPairingError(errorMessage(openError));
+      setPairingError(hostErrorMessage(openError));
     } finally {
       setPairingBusy(false);
     }
@@ -63,7 +63,7 @@ export function PairingTab({ api, state }: PairingTabProps) {
     try {
       await api.closePairingWindow();
     } catch (closeError) {
-      setPairingError(errorMessage(closeError));
+      setPairingError(hostErrorMessage(closeError));
     } finally {
       setPairingBusy(false);
     }
@@ -84,7 +84,7 @@ export function PairingTab({ api, state }: PairingTabProps) {
       await api.resetOwnership();
       setResetOpen(false);
     } catch (error) {
-      setResetError(errorMessage(error));
+      setResetError(hostErrorMessage(error));
     } finally {
       setResetBusy(false);
     }
