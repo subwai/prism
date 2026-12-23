@@ -1,5 +1,5 @@
+import { developmentExecutable, PRISM_HOST } from './development-app.ts';
 import { runElectronDev } from './electron-dev.ts';
-import electronPath from 'electron';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 
@@ -21,7 +21,7 @@ process.env.PATH = [path.dirname(ffmpegPath), process.env.PATH].join(path.delimi
  */
 await runElectronDev({
   entry: 'out/host-desktop/main/index.js',
-  executable: electronPath as unknown as string,
+  executable: await developmentExecutable(PRISM_HOST),
   mainConfigFile: 'apps/prism-host/main/electron.vite.config.ts',
   preloadConfigFile: 'apps/prism-host/preload/electron.vite.config.ts',
   rendererConfigFile: 'apps/prism-host/renderer/vite.config.ts',

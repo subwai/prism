@@ -10,8 +10,8 @@ files:
 extraResources:
   - LICENSE
 mac:
-  # Drawn with the margin and corners of Apple's template, which icon.png's circle lacks.
-  icon: icon-mac.png
+  # Drawn with the margin and corners of Apple's template, which host-icon.png's circle lacks.
+  icon: host-icon-mac.png
   # Prism Host installers are unsigned, matching Prism's test builds.
   notarize: false
   hardenedRuntime: false
@@ -21,7 +21,7 @@ mac:
       arch:
         - universal
 win:
-  icon: icon.png
+  icon: host-icon.png
   target:
     - target: dir
       arch:

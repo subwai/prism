@@ -1,4 +1,4 @@
-import { developmentExecutable } from './development-app.ts';
+import { developmentExecutable, PRISM } from './development-app.ts';
 import { runElectronDev } from './electron-dev.ts';
 
 /**
@@ -9,7 +9,7 @@ import { runElectronDev } from './electron-dev.ts';
  */
 await runElectronDev({
   entry: '.',
-  executable: await developmentExecutable(),
+  executable: await developmentExecutable(PRISM),
   mainConfigFile: 'apps/prism/main/electron.vite.config.ts',
   preloadConfigFile: 'apps/prism/preload/electron.vite.config.ts',
   rendererConfigFile: 'apps/prism/renderer/vite.config.ts',

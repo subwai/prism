@@ -25,7 +25,7 @@ export type DesktopAppPlatform = 'mac' | 'win';
 export interface DesktopAppBuilderArgsOptions {
   /** Minimal staged app folder holding `package.json`, `LICENSE`, and `out/host-desktop` bundles. */
   appDir: string;
-  /** Folder holding `@prism/brand` icons (`icon.png`, `icon-mac.png`). */
+  /** Folder holding `@prism/brand` icons (`host-icon.png`, `host-icon-mac.png`). */
   buildResources: string;
   /** Path to `apps/prism-host/packaging/electron-builder.yml`. */
   configPath: string;

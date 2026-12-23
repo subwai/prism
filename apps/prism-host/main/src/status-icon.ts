@@ -1,5 +1,5 @@
 import { buildStatusMenu, formatStatusSummary, type StatusMenuActionId } from '#status-menu';
-import iconPath from '@prism/brand/icon.png?asset';
+import iconPath from '@prism/brand/host-icon.png?asset';
 import type { HostAppState } from '@prism/host-ipc';
 import { clipboard, Menu, type MenuItemConstructorOptions, nativeImage, Tray } from 'electron';
 

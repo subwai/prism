@@ -73,7 +73,9 @@ installed Windows service, so a change you try out never touches the host you re
 On macOS, `dev` and `start` run the app from `out/development/Prism.app`, a copy of Electron.app
 that a script in `scripts/` renames, gives Prism's icon and the bundle ID
 `com.subwai.prism.development`, so the Dock, the menu bar and Activity Monitor show Prism rather
-than Electron. It is rebuilt when Electron or the icon changes. The main executable inside keeps
+than Electron. `dev:host` and `start:host` do the same with `out/development/Prism Host.app`, which
+has Prism Host's icon and the bundle ID `com.subwai.prism.host.development`. Each copy is rebuilt
+when Electron or its icon changes. The main executable inside keeps
 the name `Electron`, because Electron treats any other name as a packaged build. Other platforms,
 and the end-to-end tests, run the stock Electron.
 

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <!-- The prism's own glass. -->
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#b3dcf7"/>
+      <stop offset="1" stop-color="#6ea4d4"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.9"/>
+      <stop offset="0.7" stop-color="#fff" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <!-- A server unit, centred under the prism, with its lights in the spectrum's colours. -->
+  <rect x="169" y="742" width="570" height="150" rx="56" fill="url(#body)"/>
+  <rect x="172.5" y="745.5" width="563" height="143" rx="52.5" fill="none" stroke="url(#rim)" stroke-width="7"/>
+  <rect x="226" y="805" width="210" height="24" rx="12" fill="#23406e" opacity="0.55"/>
+  <circle cx="522" cy="817" r="25" fill="#dd5790"/>
+  <circle cx="598" cy="817" r="25" fill="#ffd064"/>
+  <circle cx="674" cy="817" r="25" fill="#5e54ac"/>
+</svg>
