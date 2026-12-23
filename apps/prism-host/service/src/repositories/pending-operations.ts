@@ -52,3 +52,7 @@ export function deletePendingOperation(db: HostDatabase, id: number): void {
 export function countPendingOperations(db: HostDatabase): number {
   return db.select({ count: count() }).from(pendingOperations).get()?.count ?? 0;
 }
+
+export function deleteAllPendingOperations(db: HostDatabase): void {
+  db.delete(pendingOperations).run();
+}

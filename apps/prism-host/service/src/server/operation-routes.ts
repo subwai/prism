@@ -5,7 +5,7 @@ import { readLibraryEntriesPage } from '#operations/library-entries-page';
 import { streamMirrorFileBytes } from '#operations/mirror-bytes-streamer';
 import { readOperationPage } from '#operations/operation-page';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
-import { listPrimaryRecords } from '#repositories/primary-records';
+import { findNewestPrimaryRecord, listPrimaryRecords } from '#repositories/primary-records';
 import type { HostRouteContext } from '#server/routes';
 import {
   FileBytesRequestSchema,
@@ -21,13 +21,14 @@ import {
 } from '@prism/sync';
 
 // The operation-log routes of `@prism/sync`'s `protocol/operations.ts`, which mirrors pull from.
-// Only a primary keeps a log. Any paired device may read it, as it names only what the catalog
-// already shows.
+// Only a primary keeps a log, and the last primary still gives its log out after an owner moved the
+// role, so the mirror taking over can finish. Any paired device may read it, as it names only what
+// the catalog already shows.
 
 const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
-/** The device sending `request`, on a primary, or answers why not. */
-function requirePrimaryLog(
+/** The device sending `request`, on a host that has a log, or answers why not. */
+function requireLog(
   context: HostRouteContext,
   exchange: { method: string; request: SyncServerRequest; response: SyncServerResponse },
 ): PairedDeviceRecord | null {
@@ -41,7 +42,9 @@ function requirePrimaryLog(
     response.sendError(403, 'This device isn’t paired with this host.');
     return null;
   }
-  if (context.getHostIdentity().role !== 'primary') {
+  // A mirror has the primary's signed records too, but no log of its own.
+  const isMirror = context.getHostIdentity().role === 'mirror';
+  if (isMirror || findNewestPrimaryRecord(context.db) === null) {
     response.sendError(409, 'Only the library’s primary host keeps an operation log.');
     return null;
   }
@@ -57,7 +60,7 @@ export async function handleOperationPageRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  const device = requirePrimaryLog(context, { method: 'POST', request, response });
+  const device = requireLog(context, { method: 'POST', request, response });
   if (!device) {
     return;
   }
@@ -76,7 +79,7 @@ export function handlePrimaryRecordsRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): void {
-  if (!requirePrimaryLog(context, { method: 'GET', request, response })) {
+  if (!requireLog(context, { method: 'GET', request, response })) {
     return;
   }
   const answer: PrimaryRecordsResponse = {
@@ -94,20 +97,19 @@ export async function handleOperationBytesRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (!requirePrimaryLog(context, { method: 'POST', request, response })) {
+  if (!requireLog(context, { method: 'POST', request, response })) {
     return;
   }
   const runtime = context.getLibraryRuntime();
-  const primary = runtime?.primary;
-  if (!runtime || !primary) {
-    response.sendError(503, 'No primary library is configured on this host yet.');
+  if (!runtime) {
+    response.sendError(503, 'The library isn’t open on this host yet.');
     return;
   }
   const body = await request.readJson(FileBytesRequestSchema);
   await streamMirrorFileBytes({
     body,
     library: runtime.library,
-    rateLimiter: primary.mirrorRateLimiter,
+    rateLimiter: runtime.mirrorRateLimiter,
     request,
     response,
   });
@@ -122,7 +124,7 @@ export async function handleLibraryEntriesRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  const device = requirePrimaryLog(context, { method: 'POST', request, response });
+  const device = requireLog(context, { method: 'POST', request, response });
   if (!device) {
     return;
   }
@@ -134,7 +136,6 @@ export async function handleLibraryEntriesRoute(
   const page = await readLibraryEntriesPage({
     db: context.db,
     deviceId: device.deviceId,
-    hostKey: context.getHostIdentity().spkiFingerprint,
     nowMs: context.nowMs(),
     request: entriesRequest,
     runtime,
@@ -151,7 +152,7 @@ export async function handleGonePathsRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (!requirePrimaryLog(context, { method: 'POST', request, response })) {
+  if (!requireLog(context, { method: 'POST', request, response })) {
     return;
   }
   const { paths } = await request.readJson(GonePathsRequestSchema);

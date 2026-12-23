@@ -57,6 +57,8 @@ export interface HostLibraryRuntimeOptions {
   /** How often a mirror looks for changes on its primary; tests make it short. */
   mirrorCheckIntervalMs?: number;
   nowMs?: () => number;
+  /** Hears that a mirror took over as the primary, so the runtime has to be opened again. */
+  onBecamePrimary: () => void;
   /** Hears when a mirror meets another problem, or `null` once it is gone. */
   onMirrorProblemChanged: (problem: MirrorProblem | null) => void;
   /** Called when a background or on-demand catalog snapshot starts or finishes building. */
@@ -210,6 +212,7 @@ export async function openHostLibraryResources(
             host: options.hostIdentity,
             libraryId: options.libraryId,
             nowMs,
+            onBecamePrimary: options.onBecamePrimary,
             onProblemChanged: options.onMirrorProblemChanged,
           })
         : null;

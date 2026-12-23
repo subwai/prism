@@ -48,7 +48,8 @@ function requirePrimaryDevice(
     return null;
   }
   const notes = context.getLibraryRuntime()?.primary?.notes;
-  if (!notes) {
+  // A primary that just stepped down has its library open as a primary's for a moment longer.
+  if (!notes || context.getHostIdentity().role !== 'primary') {
     response.sendError(409, 'Only the library’s primary host takes edits.');
     return null;
   }
@@ -61,11 +62,12 @@ export async function handleSendNotesRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
+  // Read first: a primary may step down meanwhile, and must keep no note after that.
+  const body = await request.readJson(SendNotesRequestSchema, MAX_NOTES_REQUEST_BYTES);
   const allowed = requirePrimaryDevice(context, { request, response, role: 'member' });
   if (!allowed) {
     return;
   }
-  const body = await request.readJson(SendNotesRequestSchema, MAX_NOTES_REQUEST_BYTES);
   const receipts = receiveNotes({
     db: context.db,
     device: allowed.device,

@@ -108,6 +108,7 @@ export async function openPrimaryLibrary(
     libraryId: 'test-library',
     libraryRootPath: root,
     nowMs: options.nowMs,
+    onBecamePrimary: () => null,
     onMirrorProblemChanged: () => null,
     outsideQuietTimeMs: options.outsideQuietTimeMs,
     snapshotIntervalMs: 0,

@@ -26,7 +26,10 @@ import { parse } from 'valibot';
 export const LIBRARY_ID = 'library-1';
 const PRIMARY_KEY = `sha256:${'a'.repeat(64)}`;
 
-const owner = { deviceId: 'owner-mac', identity: generateDeviceIdentity({ commonName: 'owner' }) };
+export const owner = {
+  deviceId: 'owner-mac',
+  identity: generateDeviceIdentity({ commonName: 'owner' }),
+};
 export const OWNERS = [
   { deviceId: owner.deviceId, publicKeyFingerprint: owner.identity.fingerprint },
 ];
@@ -95,6 +98,12 @@ export class FakePrimary {
     });
     this.entryTexts.push(entryText);
     this.#hashes.push(hash);
+  }
+
+  /** Its newest entry, as a primary record names the one the next primary carries on from. */
+  get logEnd(): { hash: string; sequence: number } | null {
+    const hash = this.#hashes.at(-1);
+    return hash === undefined ? null : { hash, sequence: this.#hashes.length };
   }
 
   /** Puts a new file at `path` and logs it. */

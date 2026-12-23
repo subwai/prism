@@ -82,9 +82,10 @@ function openHostLibraryForIdentity(params: {
   identity: LoadedHostIdentity;
   logBuffer: HostLogBuffer;
   nowMs: () => number;
+  onBecamePrimary: () => void;
   options: PrismHostOptions;
 }): Promise<HostLibraryRuntime | null> {
-  const { db, events, identity, logBuffer, nowMs, options } = params;
+  const { db, events, identity, logBuffer, nowMs, onBecamePrimary, options } = params;
   if (!identity.libraryRootPath || !identity.libraryId) {
     return Promise.resolve(null);
   }
@@ -100,6 +101,10 @@ function openHostLibraryForIdentity(params: {
     libraryRootPath: identity.libraryRootPath,
     mirrorCheckIntervalMs: options.mirrorCheckIntervalMs,
     nowMs,
+    onBecamePrimary: () => {
+      logBuffer.info('library', 'This mirror took over as the library’s primary.');
+      onBecamePrimary();
+    },
     onMirrorProblemChanged: (problem) => {
       if (problem) {
         logBuffer.warn('library', describeMirrorProblem(problem));
@@ -175,6 +180,7 @@ export async function openStartupLibraryRuntime(params: {
   identity: LoadedHostIdentity;
   logBuffer: HostLogBuffer;
   nowMs: () => number;
+  onBecamePrimary: () => void;
   options: PrismHostOptions;
 }): Promise<{ identity: LoadedHostIdentity; runtime: HostLibraryRuntime | null }> {
   let { identity } = params;
@@ -191,14 +197,7 @@ export async function openStartupLibraryRuntime(params: {
       identity = loadOrCreateHostIdentity(params.db);
     }
   }
-  const runtime = await openHostLibraryForIdentity({
-    db: params.db,
-    events: params.events,
-    identity,
-    logBuffer: params.logBuffer,
-    nowMs: params.nowMs,
-    options: params.options,
-  });
+  const runtime = await openHostLibraryForIdentity({ ...params, identity });
   return { identity, runtime };
 }
 
@@ -249,11 +248,13 @@ export async function switchHostLibraryRuntime(params: {
   isClosed: () => boolean;
   logBuffer: HostLogBuffer;
   nowMs: () => number;
+  /** Hears that a mirror took over as the primary, so the runtime has to be opened again. */
+  onBecamePrimary: () => void;
   options: PrismHostOptions;
   previous: HostLibraryRuntime | null;
   updated: LoadedHostIdentity;
 }): Promise<HostLibraryRuntime | null> {
-  const { db, events, isClosed, logBuffer, nowMs, options, previous, updated } = params;
+  const { db, isClosed, options, previous, updated } = params;
   const libraryChanged = previous !== null && previous.libraryId !== updated.libraryId;
   await previous?.close().catch(() => null);
   if (libraryChanged) {
@@ -264,5 +265,5 @@ export async function switchHostLibraryRuntime(params: {
   if (isClosed()) {
     return null;
   }
-  return openHostLibraryForIdentity({ db, events, identity: updated, logBuffer, nowMs, options });
+  return openHostLibraryForIdentity({ ...params, identity: updated });
 }

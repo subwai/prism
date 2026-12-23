@@ -175,7 +175,7 @@ export {
 export {
   ByteSliceSchema,
   FileBytesRequestSchema,
-  MakePrimaryRequestSchema,
+  PrimaryRecordRequestSchema,
   MAX_OPERATION_PAGE_TEXT,
   MAX_OPERATIONS_PER_PAGE,
   MAX_PRIMARY_RECORDS,
@@ -194,7 +194,7 @@ export {
   type LibraryEntriesRequest,
   type LibraryEntriesResponse,
   type LibraryEntry,
-  type MakePrimaryRequest,
+  type PrimaryRecordRequest,
   type OperationPageRequest,
   type OperationPageResponse,
   type PrimaryRecordsResponse,

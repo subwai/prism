@@ -9,20 +9,22 @@ import {
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
-import { signFirstPrimaryRecord } from '#operations/__tests__/test-operations';
+import { signFirstPrimaryRecord, signHandoverRecord } from '#operations/__tests__/test-operations';
 import { pairClientOverHttp2 } from '#server/__tests__/helpers';
 import {
   Http2SyncClient,
   NOTE_API_PATHS,
   type NoteEdit,
+  OPERATION_API_PATHS,
+  OperationPageResponseSchema,
   SendNotesResponseSchema,
 } from '@prism/sync';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
-// The one test of two real hosts, over real connections: that a host can be made a mirror and
-// keeps up with its primary. The rest is tested with a fake primary.
+// The one test of two real hosts, over real connections: that a host can be made a mirror, keeps up
+// with its primary, and can take over from it. The rest is tested with a fake primary.
 
 const WAIT = { interval: 20, timeout: 15_000 };
 
@@ -62,7 +64,7 @@ async function startPrimary() {
     path: HOST_MANAGEMENT_PATHS.libraryPrimary,
   });
   await host.library?.waitUntilReady();
-  return { client, dataDir, host, library, owner };
+  return { client, dataDir, host, library, owner, record };
 }
 
 /** The connection of an owner already paired with `host`. */
@@ -77,7 +79,7 @@ async function connectOwner(host: PrismHost, { identity }: TestDevice) {
 }
 
 test(
-  'makes a host a mirror, which then keeps up with its primary',
+  'makes a host a mirror, which keeps up with its primary and then takes over from it',
   { timeout: 60_000 },
   async () => {
     const primary = await startPrimary();
@@ -179,7 +181,12 @@ test(
       });
       return body;
     };
-    expect(await readStatus()).toEqual({ hasCompared: true, missingFiles: 0, problem: null });
+    expect(await readStatus()).toEqual({
+      hasCompared: true,
+      lastApplied: { hash: expect.any(String), sequence: 2 },
+      missingFiles: 0,
+      problem: null,
+    });
 
     // The primary comes back at another address.
     await primary.client.close();
@@ -202,7 +209,75 @@ test(
       kind: 'rename-file',
       newName: 'dusk.jpg',
     };
-    await edit(change, await connectOwner(movedPrimary, primary.owner));
+    const primaryClient = await connectOwner(movedPrimary, primary.owner);
+    await edit(change, primaryClient);
     await expectSameFile('Trips/dusk.jpg');
+
+    // The owner moves the primary to the mirror, by what the mirror says it has.
+    await vi.waitFor(async () => {
+      const { lastApplied, missingFiles } = await readStatus();
+      expect(missingFiles).toBe(0);
+      const record = signHandoverRecord({
+        continuesAfter: lastApplied,
+        hostKey: mirrorHost.identity.spkiFingerprint,
+        owner: primary.owner,
+        previous: primary.record,
+      });
+      await expect(
+        primaryClient.requestJson({
+          body: { record },
+          method: 'POST',
+          path: HOST_MANAGEMENT_PATHS.libraryPrimaryMove,
+        }),
+      ).resolves.toMatchObject({ body: { hostRole: 'read-only' } });
+    }, WAIT);
+    await vi.waitFor(() => {
+      expect(mirrorHost.library?.primary).toBeTruthy();
+    }, WAIT);
+
+    // The new primary writes the owner's edits, and logs them after the old one's.
+    const owner = { ...primary.owner, nextSequence: 1 };
+    const rating: NoteEdit = {
+      file: await identityOf(copy, 'Trips/dusk.jpg'),
+      kind: 'rate-file',
+      rating: 2,
+    };
+    const before = await readFile(path.join(copy, 'Trips/dusk.jpg'));
+    await mirrorClient.requestJson({
+      body: { notes: [makeNote(owner, rating)] },
+      method: 'POST',
+      path: NOTE_API_PATHS.notes,
+      schema: SendNotesResponseSchema,
+    });
+    await vi.waitFor(async () => {
+      const { body } = await mirrorClient.requestJson({
+        body: { afterSequence: 3 },
+        method: 'POST',
+        path: OPERATION_API_PATHS.operations,
+        schema: OperationPageResponseSchema,
+      });
+      const [entryText = '{}'] = body.kind === 'entries' ? body.entries : [];
+      expect(JSON.parse(entryText)).toMatchObject({ primaryNumber: 2, sequence: 4 });
+    }, WAIT);
+    expect((await readFile(path.join(copy, 'Trips/dusk.jpg'))).equals(before)).toBe(false);
+
+    // The old one never writes again, even after a restart.
+    await expect(edit(change, primaryClient)).rejects.toMatchObject({ status: 409 });
+    await primaryClient.close();
+    await movedPrimary.close();
+    const restarted = await startHost(primary.dataDir);
+    expect(restarted.identity.role).toBe('read-only');
+    const restartedClient = await connectOwner(restarted, primary.owner);
+    await expect(edit(change, restartedClient)).rejects.toMatchObject({ status: 409 });
+    await expect(
+      restartedClient.requestJson({
+        body: { record: primary.record },
+        method: 'POST',
+        path: HOST_MANAGEMENT_PATHS.libraryPrimary,
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect((await readFile(path.join(primary.library, 'Trips/dusk.jpg'))).equals(before)).toBe(
+      true,
+    );
   },
 );

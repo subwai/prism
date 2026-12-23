@@ -34,6 +34,7 @@ export interface StartupHostAdapter {
   identity: LoadedHostIdentity;
   library: HostLibraryRuntime | null;
   notifyControlStatus: (options?: { immediate?: boolean }) => void;
+  openLibraryForNewRole: () => void;
   publicAddress: string | null;
   recordDeviceSeen: (deviceId: string) => void;
   refreshAfterStateChange: () => void;
@@ -111,6 +112,7 @@ export async function openHostStartupDependencies(
       identity: loadedIdentity,
       logBuffer,
       nowMs,
+      onBecamePrimary: () => getHost()?.openLibraryForNewRole(),
       options,
     });
     const { identity } = startup;

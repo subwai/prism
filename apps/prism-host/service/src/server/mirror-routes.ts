@@ -171,8 +171,10 @@ async function makeMirror(
 }
 
 function statusOf(context: HostRouteContext, puller: MirrorPuller): MirrorStatus {
+  const { comparedAtMs, lastApplied } = findMirrorProgress(context.db);
   return {
-    hasCompared: findMirrorProgress(context.db).comparedAtMs !== null,
+    hasCompared: comparedAtMs !== null,
+    lastApplied: lastApplied && { hash: lastApplied.hash, sequence: lastApplied.sequence },
     missingFiles: countMissingFiles(context.db),
     problem: puller.problem && toProblemOnWire(puller.problem),
   };

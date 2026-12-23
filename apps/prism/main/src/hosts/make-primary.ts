@@ -4,8 +4,8 @@ import type { SavedHost } from '@prism/shared';
 import {
   HOST_API_VERSION,
   HostRoleSchema,
-  type MakePrimaryRequest,
   PRIMARY_RECORD_FORMAT_VERSION,
+  type PrimaryRecordRequest,
   PRISM_HEADERS,
   signPrimaryRecord,
 } from '@prism/sync';
@@ -26,7 +26,7 @@ export async function makeHostPrimary(deps: HostApiDeps, hostId: string): Promis
     throw new Error('Choose the library folder on this host first.');
   }
   const identity = await deps.store.getOrCreateIdentity();
-  const request: MakePrimaryRequest = {
+  const request: PrimaryRecordRequest = {
     record: firstPrimaryRecord({ host, identity, libraryId: host.libraryId, nowMs: Date.now() }),
   };
   const { body } = await deps.pool.withClient(hostId, (client) =>

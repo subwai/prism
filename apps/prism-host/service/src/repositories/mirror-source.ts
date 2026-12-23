@@ -27,3 +27,7 @@ export function saveMirrorSource(db: HostDatabase, source: MirrorSource): void {
     .onConflictDoUpdate({ set: source, target: mirrorSource.id })
     .run();
 }
+
+export function deleteMirrorSource(db: HostDatabase): void {
+  db.delete(mirrorSource).run();
+}
