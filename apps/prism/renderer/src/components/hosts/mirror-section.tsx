@@ -3,20 +3,8 @@ import type { MirrorStatusResult } from '#data/hosts/host-requests';
 import { useSavedHosts } from '#data/hosts/host-stores';
 import { primaryOfMirror } from '#data/hosts/mirror-choices';
 import { Button, Spinner } from '@prism/design-system';
-import { errorMessage, type MirrorStatus } from '@prism/shared';
+import { describeMirrorProgress, errorMessage } from '@prism/shared';
 import { use, useState } from 'react';
-
-/** How far the copy is, in a sentence, or `null` when only the problem is worth saying. */
-function describeProgress({ hasCompared, missingFiles, problem }: MirrorStatus): string | null {
-  if (!hasCompared) {
-    return problem ? null : 'Finding out which files to copy from the primary…';
-  }
-  if (missingFiles === 0) {
-    return problem ? null : 'Every file is copied.';
-  }
-  const noun = missingFiles === 1 ? 'file' : 'files';
-  return `${missingFiles.toLocaleString()} ${noun} still to copy.`;
-}
 
 /**
  * How a mirror's copy of the library is doing, and what stopped it if anything did. An owner can
@@ -42,7 +30,7 @@ export function MirrorSection({
     return <p className="text-label-secondary text-sm">{result.error}</p>;
   }
   const { problem } = result.mirror;
-  const progress = describeProgress(result.mirror);
+  const progress = describeMirrorProgress(result.mirror);
   const throughSequence = problem?.approvableThroughSequence ?? null;
   const primary = problem?.isPrimaryUnreachable ? primaryOfMirror(hosts, hostId) : null;
 

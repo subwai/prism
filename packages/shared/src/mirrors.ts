@@ -34,6 +34,26 @@ export interface MirrorProblemInfo {
   approvableThroughSequence: number | null;
 }
 
+/**
+ * How far a mirror's copy is, in a sentence, or `null` when only its problem is worth saying.
+ */
+export function describeMirrorProgress(mirror: {
+  hasCompared: boolean;
+  missingFiles: number;
+  /** What stopped the mirror, or `null` if nothing did. */
+  problem: object | null;
+}): string | null {
+  const { hasCompared, missingFiles, problem } = mirror;
+  if (!hasCompared) {
+    return problem ? null : 'Finding out which files to copy from the primary…';
+  }
+  if (missingFiles === 0) {
+    return problem ? null : 'Every file is copied.';
+  }
+  const noun = missingFiles === 1 ? 'file' : 'files';
+  return `${missingFiles.toLocaleString()} ${noun} still to copy.`;
+}
+
 /** Which primary to give a mirror the current addresses of. */
 export interface UpdatePrimaryAddressInput {
   /** The mirror. */

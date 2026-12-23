@@ -13,11 +13,18 @@ import {
   HOST_CONTROL_PATHS,
   type HostControlStatus,
   type HostLogEntry,
+  type MirrorStatus,
   type PersistedHostSettings,
   readControlFile,
 } from '@prism/host-service/control';
 import { errorMessage } from '@prism/shared';
-import type { DeviceRole, HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
+import type {
+  DeviceRole,
+  HostFolderBrowseResponse,
+  NoteDecisionRequest,
+  NotesForOwnerResponse,
+  PairedDevice,
+} from '@prism/sync';
 import { request as httpRequest } from 'node:http';
 
 export { HostControlApiError } from '#control-errors';
@@ -164,6 +171,36 @@ export class HostControlClient {
       method: 'POST',
       path: HOST_CONTROL_PATHS.libraryPrimary,
       timeoutMs: CHANGE_ROLE_TIMEOUT_MS,
+    });
+  }
+
+  getMirrorStatus(): Promise<MirrorStatus> {
+    return this.#requestJson<MirrorStatus>({
+      method: 'GET',
+      path: HOST_CONTROL_PATHS.libraryMirror,
+    });
+  }
+
+  async approveMassChange(throughSequence: number): Promise<void> {
+    await this.#requestJson({
+      body: { throughSequence },
+      method: 'POST',
+      path: HOST_CONTROL_PATHS.libraryMirrorApproval,
+    });
+  }
+
+  getNotesForOwner(): Promise<NotesForOwnerResponse> {
+    return this.#requestJson<NotesForOwnerResponse>({
+      method: 'GET',
+      path: HOST_CONTROL_PATHS.notesForOwner,
+    });
+  }
+
+  async decideNote(decision: NoteDecisionRequest): Promise<void> {
+    await this.#requestJson({
+      body: decision,
+      method: 'POST',
+      path: HOST_CONTROL_PATHS.notesDecision,
     });
   }
 

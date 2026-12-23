@@ -1,3 +1,5 @@
+import { MirrorCopyCard } from '#components/mirror-copy-card';
+import { OwnerEditsCard } from '#components/owner-edits-card';
 import { StatusDetailsGrid } from '#components/status-details-grid';
 import { formatHostRole } from '#format';
 import { Badge, Button, EmptyState, Spinner } from '@prism/design-system';
@@ -114,7 +116,13 @@ export function StatusTab({ api, onOpenSettings, state }: StatusTabProps) {
       </section>
 
       {connection.kind === 'connected' ? (
-        <StatusDetailsGrid onOpenSettings={onOpenSettings} status={connection.status} />
+        <>
+          {connection.status.role === 'mirror' && <MirrorCopyCard api={api} />}
+          {connection.status.role === 'primary' && (
+            <OwnerEditsCard api={api} devices={connection.status.devices} />
+          )}
+          <StatusDetailsGrid onOpenSettings={onOpenSettings} status={connection.status} />
+        </>
       ) : (
         <div className="border-separator bg-fill rounded-card border p-8">
           <EmptyState

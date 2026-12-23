@@ -1,15 +1,12 @@
 import { authorizeRequestDevice } from '#auth/devices';
 import { becomeMirror } from '#mirror/become-mirror';
 import { describeUnreachablePrimary, findAnsweringOrigin } from '#mirror/find-primary';
-import { describeMirrorProblem, type MirrorProblem } from '#mirror/mirror-problem';
 import type { MirrorPuller } from '#mirror/mirror-puller';
-import { findMirrorProgress } from '#repositories/mirror-progress';
+import { readMirrorStatus } from '#mirror/mirror-status';
 import { findMirrorSource, saveMirrorSource } from '#repositories/mirror-source';
-import { countMissingFiles } from '#repositories/missing-files';
 import {
   ApproveMassChangeRequestSchema,
   MakeMirrorRequestSchema,
-  type MirrorStatus,
   PrimaryAddressRequestSchema,
 } from '#server/api-schemas';
 import type { HostRouteContext } from '#server/routes';
@@ -51,7 +48,7 @@ export async function handleMirrorRoute(
     case 'GET': {
       const puller = requireMirror(context, response);
       if (puller) {
-        response.sendJson(200, statusOf(context, puller), API_VERSION_HEADERS);
+        response.sendJson(200, readMirrorStatus(context.db, puller.problem), API_VERSION_HEADERS);
       }
       break;
     }
@@ -86,7 +83,7 @@ export async function handleMassChangeApprovalRoute(
   }
   const { throughSequence } = await request.readJson(ApproveMassChangeRequestSchema);
   puller.approveMassChange(throughSequence);
-  response.sendJson(200, statusOf(context, puller), API_VERSION_HEADERS);
+  response.sendJson(200, readMirrorStatus(context.db, puller.problem), API_VERSION_HEADERS);
 }
 
 /**
@@ -124,7 +121,7 @@ export async function handlePrimaryAddressRoute(
   saveMirrorSource(context.db, { ...primary, origin });
   context.logBuffer?.info('library', `This mirror now follows its primary at ${origin}.`);
   puller.checkAgain();
-  response.sendJson(200, statusOf(context, puller), API_VERSION_HEADERS);
+  response.sendJson(200, readMirrorStatus(context.db, puller.problem), API_VERSION_HEADERS);
 }
 
 function requireMirror(
@@ -168,23 +165,4 @@ async function makeMirror(
   );
   context.onHostStateChanged();
   response.sendJson(200, { hostRole: updated.role }, API_VERSION_HEADERS);
-}
-
-function statusOf(context: HostRouteContext, puller: MirrorPuller): MirrorStatus {
-  const { comparedAtMs, lastApplied } = findMirrorProgress(context.db);
-  return {
-    hasCompared: comparedAtMs !== null,
-    lastApplied: lastApplied && { hash: lastApplied.hash, sequence: lastApplied.sequence },
-    missingFiles: countMissingFiles(context.db),
-    problem: puller.problem && toProblemOnWire(puller.problem),
-  };
-}
-
-function toProblemOnWire(problem: MirrorProblem): MirrorStatus['problem'] {
-  const isMassChange = problem.kind === 'mass-delete' || problem.kind === 'mass-rewrite';
-  return {
-    approvableThroughSequence: isMassChange ? problem.throughSequence : null,
-    isPrimaryUnreachable: problem.kind === 'unreachable',
-    message: describeMirrorProblem(problem),
-  };
 }

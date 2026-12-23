@@ -1,10 +1,12 @@
 import { useHostState } from '#host-state-store';
+import { queryClientOf } from '#owner-queries';
 import { LogsTab } from '#tabs/logs-tab';
 import { PairingTab } from '#tabs/pairing-tab';
 import { SettingsTab } from '#tabs/settings-tab';
 import { StatusTab } from '#tabs/status-tab';
 import { Banner, Button, cn, PrismMark, Window } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
+import { QueryClientProvider } from '@tanstack/react-query';
 import {
   Activity,
   AlertTriangle,
@@ -37,6 +39,14 @@ export interface HostAppProps {
 
 /** Compact settings & live status window for Prism Host, built on `@prism/design-system`. */
 export function HostApp({ api = globalThis.hostApp }: HostAppProps) {
+  return (
+    <QueryClientProvider client={queryClientOf(api)}>
+      <HostWindow api={api} />
+    </QueryClientProvider>
+  );
+}
+
+function HostWindow({ api }: { api: HostAppAPI }) {
   const state = useHostState(api);
   const [activeTab, setActiveTab] = useState<TabId>('status');
   const [restarting, setRestarting] = useState(false);

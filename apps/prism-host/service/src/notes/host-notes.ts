@@ -4,7 +4,7 @@ import { NoteApplier } from '#notes/note-applier';
 import { clockAheadBy } from '#notes/note-gates';
 import { readStoredNote } from '#notes/read-stored-note';
 import { findNote, saveOwnerDecision } from '#repositories/notes';
-import type { NoteDecisionRequest } from '@prism/sync';
+import type { NoteDecisionRequest, NotesForOwnerResponse } from '@prism/sync';
 
 /** How an owner's word on a held note went; see each kind. */
 export type OwnerDecisionResult =
@@ -33,6 +33,14 @@ export class HostNotes {
     this.#db = options.db;
     this.#nowMs = options.nowMs;
     this.applier = new NoteApplier(options);
+  }
+
+  /** The notes that wait for an owner, and the devices whose edits failed. */
+  get forOwner(): NotesForOwnerResponse {
+    return {
+      failedDevices: this.applier.failedDevices(),
+      questions: this.applier.ownerQuestions(),
+    };
   }
 
   /**

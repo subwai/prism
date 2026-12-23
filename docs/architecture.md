@@ -2208,7 +2208,8 @@ files early.
 **When it stops.** A mirror stops at the first entry it can't apply safely, and says why: a mass
 change an owner has to confirm, a log that is damaged or isn't the one it followed, a new primary
 that lacks entries it applied, or an entry from a newer version. The reason goes to the host's
-log, and an owner's device can ask for it with the number of files still missing. Nothing about the stop is stored. Each check meets the same entry again, and goes on
+log, and an owner's device can ask for it with the number of files still missing, as can Prism
+Host's own window, which can also let a mass change go on. Nothing about the stop is stored. Each check meets the same entry again, and goes on
 once the cause is gone; only an owner's go-ahead for a mass change is saved. A mirror takes only an
 empty folder on the host's own disks, and marks it as its own. Before it records anything it looks
 for that mark, since the empty folder an unplugged disk can leave would make every delete look done.

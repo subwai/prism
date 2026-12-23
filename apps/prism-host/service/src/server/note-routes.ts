@@ -11,7 +11,6 @@ import {
   NoteDecisionRequestSchema,
   NoteResultsRequestSchema,
   type NoteResultsResponse,
-  type NotesForOwnerResponse,
   PRISM_HEADERS,
   SendNotesRequestSchema,
   type SendNotesResponse,
@@ -116,11 +115,7 @@ export function handleNotesForOwnerRoute(
   if (!allowed) {
     return;
   }
-  const answer: NotesForOwnerResponse = {
-    failedDevices: allowed.notes.applier.failedDevices(),
-    questions: allowed.notes.applier.ownerQuestions(),
-  };
-  response.sendJson(200, answer, API_VERSION_HEADERS);
+  response.sendJson(200, allowed.notes.forOwner, API_VERSION_HEADERS);
 }
 
 /** `POST /api/v1/notes/decision`: an owner applies a waiting note, or sets it aside. */

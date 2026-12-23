@@ -14,7 +14,6 @@ import {
 import { ControlEventBroadcaster } from '#control/control-events';
 import type { ControlRouteContext } from '#control/control-route-context';
 import { HostControlServer } from '#control/control-server';
-import type { HostLogBuffer } from '#control/log-buffer';
 import type {
   ControlPairingWindow,
   ControlResetOwnershipResponse,
@@ -22,61 +21,15 @@ import type {
   HostControlStatus,
 } from '#control/types';
 import { collectLocalNetworkAddresses } from '#discovery/local-network';
-import type { RemoteReachability } from '#discovery/remote/port-mapper';
 import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
 import type { HostLibraryRuntime } from '#library/host-library';
+import { readMirrorStatus } from '#mirror/mirror-status';
 import { configureHostLibraryRoot, type PrismHostDependencies } from '#server/library-lifecycle';
 import { makePrimaryAtHost } from '#server/make-primary';
 import { idleHostActivity } from '#server/status-routes';
 import type { PersistedHostSettings } from '#settings';
 import { HOST_PRISM_VERSION } from '#version';
 import type { DiskSpace } from '@prism/sync';
-
-/** Records a human-readable structured log entry when remote port-mapping reachability changes. */
-export function logRemoteReachabilityChange(
-  logBuffer: HostLogBuffer,
-  reachability: RemoteReachability,
-  publicAddress: string | null,
-): void {
-  switch (reachability.kind) {
-    case 'mapped': {
-      const target =
-        publicAddress ?? `${reachability.externalAddress}:${reachability.externalPort}`;
-      logBuffer.info(
-        'remote-access',
-        `Mapped external address ${target} via ${reachability.protocol}.`,
-      );
-      break;
-    }
-    case 'ipv6-direct': {
-      logBuffer.info(
-        'remote-access',
-        `Direct IPv6 reachability at ${reachability.externalAddress}:${reachability.externalPort}.`,
-      );
-      break;
-    }
-    case 'cgnat': {
-      logBuffer.warn(
-        'remote-access',
-        `Remote access blocked by ${reachability.reason} (${reachability.reportedAddress}).`,
-      );
-      break;
-    }
-    case 'unavailable': {
-      logBuffer.warn('remote-access', `Remote port mapping unavailable: ${reachability.reason}.`);
-      break;
-    }
-    case 'awaiting-owner': {
-      logBuffer.info('remote-access', 'Remote access waiting for an owner device to pair.');
-      break;
-    }
-    case 'disabled': {
-      logBuffer.info('remote-access', 'Remote access disabled.');
-      break;
-    }
-    // No default
-  }
-}
 
 function readOpenPairingWindow(
   pairingState: PairingState,
@@ -186,6 +139,11 @@ export async function startHostControlServer(
 
   const context: ControlRouteContext = {
     allowedBrowseRoots: deps.options.allowedBrowseRoots,
+    approveMassChange: (throughSequence) => {
+      const mirror = callbacks.getLibrary()?.mirror;
+      mirror?.approveMassChange(throughSequence);
+      return Boolean(mirror);
+    },
     clearThumbnails: async () => {
       const library = callbacks.getLibrary();
       if (!library) {
@@ -217,6 +175,15 @@ export async function startHostControlServer(
       }),
     events: controlEvents,
     getFreshStatus,
+    getMirrorStatus: () => {
+      const mirror = callbacks.getLibrary()?.mirror;
+      return mirror ? readMirrorStatus(deps.db, mirror.problem) : null;
+    },
+    // A primary that just stepped down has its library open as a primary's for a moment longer.
+    getNotes: () =>
+      callbacks.getIdentity().role === 'primary'
+        ? (callbacks.getLibrary()?.primary?.notes ?? null)
+        : null,
     logBuffer: deps.logBuffer,
     makePrimary: () =>
       makePrimaryAtHost(
