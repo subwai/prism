@@ -3,6 +3,7 @@ import { type FakePrimary, LIBRARY_ID, OWNERS } from '#mirror/__tests__/fake-pri
 import type { Mirror } from '#mirror/mirror';
 import { claimMirrorFolder } from '#mirror/mirror-folder';
 import { MirrorPuller } from '#mirror/mirror-puller';
+import { saveComparison } from '#repositories/mirror-progress';
 import { PRISM_MIRROR } from '@prism/media';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,8 +18,8 @@ export async function makeTestFolder(): Promise<string> {
   return folder;
 }
 
-/** A mirror with an empty library folder of its own. */
-export async function makeTestMirror(options: Partial<Mirror> = {}): Promise<Mirror> {
+/** A new mirror with an empty library folder, which has yet to compare itself with its primary. */
+export async function makeNewMirror(options: Partial<Mirror> = {}): Promise<Mirror> {
   const mirror: Mirror = {
     db: openHostDatabase(':memory:'),
     folder: await makeTestFolder(),
@@ -32,6 +33,13 @@ export async function makeTestMirror(options: Partial<Mirror> = {}): Promise<Mir
   return mirror;
 }
 
+/** A mirror of a primary that had no files at first, so it learns of them all from the log. */
+export async function makeTestMirror(options: Partial<Mirror> = {}): Promise<Mirror> {
+  const mirror = await makeNewMirror(options);
+  saveComparison(mirror.db, { comparedAtMs: NOW_MS, logEnd: null });
+  return mirror;
+}
+
 /** Runs one whole check of `primary` by `mirror`, and gives the problem it ended with. */
 export async function checkOnce(mirror: Mirror, primary: FakePrimary) {
   const puller = makeTestPuller(mirror, primary);
@@ -41,10 +49,14 @@ export async function checkOnce(mirror: Mirror, primary: FakePrimary) {
   return problem;
 }
 
-/** A puller that checks once when made, and again only when asked. */
-export function makeTestPuller(mirror: Mirror, primary: FakePrimary): MirrorPuller {
+/** A puller that checks once when made, and again only when asked or after `checkIntervalMs`. */
+export function makeTestPuller(
+  mirror: Mirror,
+  primary: FakePrimary,
+  { checkIntervalMs = 60 * 60 * 1000 } = {},
+): MirrorPuller {
   return new MirrorPuller({
-    checkIntervalMs: 60 * 60 * 1000,
+    checkIntervalMs,
     connectPrimary: () => Promise.resolve(primary.connect()),
     listOwners: () => OWNERS,
     mirror,

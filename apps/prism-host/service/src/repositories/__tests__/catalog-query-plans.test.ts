@@ -4,6 +4,7 @@ import {
   countCatalogFilesInside,
   findCatalogEntryInFolder,
   findCatalogFilesOfSize,
+  listCatalogEntriesAfter,
   readMediaEntriesPage,
 } from '#repositories/catalog-entries';
 import { Catalog, prepareHostCatalog, STANDALONE_ROOT } from '@prism/catalog';
@@ -72,6 +73,14 @@ test('finds files by size and entries by path through their named indexes', asyn
   );
   expect(bySize).toMatch(/SEARCH e USING INDEX entries_size \(library=\? AND size=\?/u);
   expect(bySize).not.toMatch(/TEMP B-TREE/u);
+
+  // A mirror pages through every entry, so each page goes on by the primary key with no sort.
+  const [page = ''] = plansOf(lookup, () =>
+    listCatalogEntriesAfter(lookup, { after: 4096, limit: 4096 }),
+  );
+  expect(page).toBe(
+    'SEARCH e USING INTEGER PRIMARY KEY (rowid>?)\nSEARCH f USING INTEGER PRIMARY KEY (rowid=?)',
+  );
 
   const [byPath = ''] = plansOf(lookup, () =>
     findCatalogEntryInFolder(lookup, { folderId: 'Trips/2026', name: 'IMG_1.jpg' }),

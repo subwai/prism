@@ -267,4 +267,9 @@ export const fileContents = sqliteTable('file_contents', {
   blockTable: blob('block_table', { mode: 'buffer' }),
 });
 
-export { mirrorMassChanges, mirrorProgress, missingFiles } from '#database/mirror-schema';
+export {
+  mirrorMassChanges,
+  mirrorProgress,
+  mirrorSource,
+  missingFiles,
+} from '#database/mirror-schema';

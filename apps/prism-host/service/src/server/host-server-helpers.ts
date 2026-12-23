@@ -60,6 +60,8 @@ export interface PrismHostOptions {
   keepAwake?: KeepAwakeMode;
   /** Whether to make every thumbnail in the background. Defaults to the persisted setting or `false`. */
   makeAllThumbnails?: boolean;
+  /** How often a mirror looks for changes on its primary, in ms (default 30 s). */
+  mirrorCheckIntervalMs?: number;
   name?: string;
   nowMs?: () => number;
   onSetupCode?: (info: { code: string; expiresAtMs: number; role: DeviceRole }) => void;

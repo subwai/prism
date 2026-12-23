@@ -157,6 +157,29 @@ export function findCatalogFilesOfSize(
     .all(query.sizeBytes, query.after, query.limit) as unknown as HostCatalogEntryRecord[];
 }
 
+/** Up to `limit` entries numbered after `after`, in order of number, by the primary key. */
+export function listCatalogEntriesAfter(
+  connection: CatalogLookupConnection,
+  query: { after: number; limit: number },
+): HostCatalogEntryRecord[] {
+  return connection
+    .prepare(
+      `SELECT
+         e.entry AS entry,
+         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
+         e.inode AS inode,
+         e.kind AS kind,
+         e.modified_ms AS modifiedMs,
+         e.size AS size
+       FROM entries e
+       CROSS JOIN folders f ON f.folder = e.parent
+       WHERE e.entry > ?
+       ORDER BY e.entry
+       LIMIT ?`,
+    )
+    .all(query.after, query.limit) as unknown as HostCatalogEntryRecord[];
+}
+
 /**
  * The entry named `name` in the folder whose ID is `folderId` (`.` for the library's own), through
  * the `folders_path` and `entries_name` indexes, or `null` if the catalog holds none.

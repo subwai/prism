@@ -1,8 +1,9 @@
 import { findEpochStart } from '#auth/primary-records';
 import { type HostDatabase, runHostTransaction } from '#database/open';
 import { applyToLibrary, updateMissingFiles } from '#mirror/apply-change';
-import type { Mirror, MirrorProblem } from '#mirror/mirror';
+import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
+import type { MirrorProblem } from '#mirror/mirror-problem';
 import {
   deleteAllMassChanges,
   deleteMassChangesBefore,
@@ -28,13 +29,21 @@ import {
 } from '@prism/sync';
 
 /**
+ * The log alone can't bring the mirror up to date: the primary has dropped entries it lacks, or
+ * moved a folder it never had. It has to compare itself with all the primary holds.
+ */
+export interface OutOfStep {
+  kind: 'out-of-step';
+}
+
+/**
  * Applies the entries of the primary's log after the last one this mirror applied, in order.
  * Returns `null` once it has them all, or the problem that stopped it before one.
  */
 export async function followLog(
   mirror: Mirror,
   options: { client: SyncTransportClient; signal: AbortSignal },
-): Promise<MirrorProblem | null> {
+): Promise<MirrorProblem | OutOfStep | null> {
   for (;;) {
     const lastSequence = findMirrorProgress(mirror.db).lastApplied?.sequence ?? 0;
     // oxlint-disable-next-line no-await-in-loop -- each page starts where the last one ended
@@ -89,7 +98,7 @@ async function applyEntry(
     newestSequence: number;
     signal: AbortSignal;
   },
-): Promise<MirrorProblem | null> {
+): Promise<MirrorProblem | OutOfStep | null> {
   const { db } = mirror;
   const { client, entryText, newestSequence, signal } = options;
   const read = readOperation(entryText);

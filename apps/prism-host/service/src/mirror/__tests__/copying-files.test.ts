@@ -2,6 +2,7 @@ import { type FakeFile, FakePrimary, stateOf } from '#mirror/__tests__/fake-prim
 import {
   checkOnce,
   makeTestMirror,
+  makeTestPuller,
   readKeptFiles,
   readLibrary,
 } from '#mirror/__tests__/test-mirror';
@@ -10,7 +11,7 @@ import type { OperationChange } from '@prism/sync';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 const BEACH: FakeFile = { content: 'a photo of a beach', modifiedTimeMs: 1_700_000_000_123 };
 const FOREST: FakeFile = { content: 'a photo of a forest', modifiedTimeMs: 1_700_000_100_000 };
@@ -83,17 +84,31 @@ describe('copying files', () => {
     const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
     primary.addFile('beach.jpg', BEACH);
     primary.cutOffAfterBytes = 7;
-    expect(await checkOnce(mirror, primary)).toEqual({
-      kind: 'failed',
-      message: 'The connection was cut off.',
-    });
+    const puller = makeTestPuller(mirror, primary, { checkIntervalMs: 5 });
+    await puller.underWay;
+    expect(puller.problem).toEqual({ kind: 'failed', message: 'The connection was cut off.' });
+
+    primary.cutOffAfterBytes = null;
+    await vi.waitFor(() => expect(puller.problem).toBeNull(), { interval: 2 });
+    await puller.close();
+    expect(await readLibrary(mirror)).toEqual({ 'beach.jpg': BEACH.content });
+    expect(primary.byteRequests[1]?.ranges).toEqual([
+      { length: BEACH.content.length - 7, offset: 7 },
+    ]);
+  });
+
+  test('starts a cut-off download again after a restart, as a power cut may have hurt it', async () => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+    primary.addFile('beach.jpg', BEACH);
+    primary.cutOffAfterBytes = 7;
+    await checkOnce(mirror, primary);
     expect(await readLibrary(mirror)).toEqual({});
 
     primary.cutOffAfterBytes = null;
     expect(await checkOnce(mirror, primary)).toBeNull();
     expect(await readLibrary(mirror)).toEqual({ 'beach.jpg': BEACH.content });
     expect(primary.byteRequests.at(-1)?.ranges).toEqual([
-      { length: BEACH.content.length - 7, offset: 7 },
+      { length: BEACH.content.length, offset: 0 },
     ]);
   });
 

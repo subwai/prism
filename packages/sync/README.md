@@ -16,7 +16,7 @@ Prism Host and the desktop app's main process and host worker.
 | `clock/`      | The hybrid logical clock that orders edits from different devices.                   |
 | `notes/`      | The versioned, signed edit-note format: schemas, signing, reading and plan hashes.   |
 | `merge/`      | The fixed merge rules: which edit wins, free names, Trash plans, note-to-file match. |
-| `client/`     | A device's side of sending notes and uploads to the primary, over a transport.       |
+| `client/`     | A device's side of pairing with a host, and of sending notes and uploads to it.      |
 | `operations/` | The operation log's versioned, hash-chained entry format, for mirrors to pull.       |
 | `blocks/`     | 4 MiB block-hash tables, their binary form, and the file patch format.               |
 | `primary/`    | Signed primary-number records: which host is the primary, and how to order them.     |
@@ -116,8 +116,7 @@ Prism Host and the desktop app's main process and host worker.
   for good, or 500 files rewritten outside Prism, within a day of the primary's log times, counted
   since an owner's last go-ahead. Moves, Trash, Put Back, adds and Prism's own edits never count,
   since they lose nothing on a mirror. Emptying more than 500 items from the Trash, which an owner
-  already confirms on the primary, so pauses every mirror for a second go-ahead; whether a mirror
-  should accept the primary's confirmation instead is left to the mirror's puller (Task 3.3).
+  already confirms on the primary, so pauses every mirror for a second go-ahead.
 - **HTTP/2 multiplexing and range requests:** _HTTP/2_ carries many thumbnail and API requests at
   once over one encrypted connection. _Range requests_ fetch a specific byte slice of a file so
   videos can scrub and large snapshot downloads can resume.

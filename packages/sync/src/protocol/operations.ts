@@ -1,4 +1,5 @@
 import { MAX_PATCH_RANGES } from '#blocks/file-patch';
+import { OperationHashSchema } from '#operations/operation-schema';
 import { MAX_OPERATION_TEXT_LENGTH } from '#operations/operation-text';
 import { LibraryPathSchema } from '#paths/path-schemas';
 import { SignedPrimaryRecordSchema } from '#primary/signed-primary-record';
@@ -11,6 +12,7 @@ import {
   maxLength,
   maxValue,
   minLength,
+  nullable,
   number,
   optional,
   pipe,
@@ -29,11 +31,16 @@ import {
 // 3. If the primary trimmed entries the mirror still lacks, the answer says so, and the mirror
 //    catches up from the primary's catalog instead.
 //
+// A mirror that has nothing yet, or has fallen too far behind the log, first asks `entries` for
+// all the primary's catalog lists, page by page, and then follows the log from where the first
+// page says it was.
+//
 // An owner makes a host the library's first primary by sending `libraryPrimary` the first
 // primary record, signed on the owner's device.
 
 /** The operation-log paths of the host API. */
 export const OPERATION_API_PATHS = {
+  entries: '/api/v1/operations/entries',
   fileBytes: '/api/v1/operations/bytes',
   operations: '/api/v1/operations',
   primaryRecords: '/api/v1/operations/primary-records',
@@ -95,6 +102,44 @@ export const PrimaryRecordsResponseSchema = strictObject({
 });
 export type PrimaryRecordsResponse = InferOutput<typeof PrimaryRecordsResponseSchema>;
 
+const ModifiedTimeSchema = pipe(number(), finite());
+
+/** The most files and folders one page of the library's entries lists. */
+export const MAX_LIBRARY_ENTRIES_PER_PAGE = 4096;
+
+/** Asks for the library's files and folders, in no order that means anything. */
+export const LibraryEntriesRequestSchema = strictObject({
+  /** `next` of the page before, or `null` for the first page. */
+  after: nullable(PositiveInt),
+});
+export type LibraryEntriesRequest = InferOutput<typeof LibraryEntriesRequestSchema>;
+
+const LibraryEntrySchema = variant('kind', [
+  strictObject({
+    kind: literal('file'),
+    modifiedTimeMs: ModifiedTimeSchema,
+    path: LibraryPathSchema,
+    sizeBytes: NonNegativeInt,
+  }),
+  strictObject({ kind: literal('folder'), path: LibraryPathSchema }),
+]);
+export type LibraryEntry = InferOutput<typeof LibraryEntrySchema>;
+
+export const LibraryEntriesResponseSchema = strictObject({
+  entries: pipe(array(LibraryEntrySchema), maxLength(MAX_LIBRARY_ENTRIES_PER_PAGE)),
+  /**
+   * The log's newest entry when the page was read, or `null` while the log has none. A change made
+   * while the pages are read is logged after the first page's, so a mirror that follows the log
+   * from there misses nothing.
+   */
+  logEnd: nullable(
+    strictObject({ epoch: PositiveInt, hash: OperationHashSchema, sequence: PositiveInt }),
+  ),
+  /** What to ask for the next page with, or `null` on the last. */
+  next: nullable(PositiveInt),
+});
+export type LibraryEntriesResponse = InferOutput<typeof LibraryEntriesResponseSchema>;
+
 /** Makes the host the library's first primary, with the record an owner's device signed. */
 export const MakePrimaryRequestSchema = strictObject({
   record: SignedPrimaryRecordSchema,
@@ -107,8 +152,6 @@ export const ByteSliceSchema = strictObject({
   offset: NonNegativeInt,
 });
 export type ByteSlice = InferOutput<typeof ByteSliceSchema>;
-
-const ModifiedTimeSchema = pipe(number(), finite());
 
 /**
  * Asks the primary to stream one or more byte slices of a library file in order, with nothing

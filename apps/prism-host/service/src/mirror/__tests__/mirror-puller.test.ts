@@ -175,23 +175,9 @@ describe('stopping', () => {
     expect(await checkOnce(mirror, restarted)).toEqual({ kind: 'broken-log' });
 
     primary.addFile('forest.jpg', FOREST);
-    primary.oldestSequence = 3;
-    expect(await checkOnce(mirror, primary)).toEqual({ kind: 'out-of-step' });
-    primary.oldestSequence = 1;
     primary.entryTexts[1] = JSON.stringify({ formatVersion: 99 });
     expect(await checkOnce(mirror, primary)).toEqual({ kind: 'needs-update' });
     expect(await readLibrary(mirror)).toEqual({ 'beach.jpg': BEACH.content });
-  });
-
-  test('asks to be compared when the log moves a folder it never had', async () => {
-    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
-    primary.log({
-      fromPath: 'Old',
-      kind: 'move',
-      target: { fileCount: 3, kind: 'folder' },
-      toPath: 'New',
-    });
-    expect(await checkOnce(mirror, primary)).toEqual({ kind: 'out-of-step' });
   });
 
   test('takes nothing from a host its owners didn’t name as the primary', async () => {

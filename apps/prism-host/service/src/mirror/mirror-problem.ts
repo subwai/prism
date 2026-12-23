@@ -1,0 +1,60 @@
+/** Why a mirror isn't following its primary. Each check finds it again until it is settled. */
+export type MirrorProblem =
+  /** The mirror's folder isn't there, such as when its disk is unplugged. */
+  | { kind: 'folder-missing' }
+  /** Something failed, such as reaching the primary. The next check tries again. */
+  | { kind: 'failed'; message: string }
+  /** The disk has too little room for the next file. The log is still followed. */
+  | { kind: 'low-on-space' }
+  /** The host it is connected to is no longer the library's primary. */
+  | { kind: 'not-the-primary' }
+  /** The primary's signed records can't be trusted; `reason` says why. */
+  | { kind: 'untrusted-primary'; reason: string }
+  /** The log has an entry this version of Prism Host can't read. */
+  | { kind: 'needs-update' }
+  /** The log is damaged, or isn't the one this mirror followed. */
+  | { kind: 'broken-log' }
+  /** A new primary took over without the entries this mirror applied after `afterSequence`. */
+  | { afterSequence: number; kind: 'forked' }
+  /**
+   * The primary deleted, or rewrote from outside Prism, so many files in a day that an owner has
+   * to confirm it, by approving the log through `throughSequence`, the newest entry it had.
+   */
+  | { fileCount: number; kind: 'mass-delete' | 'mass-rewrite'; throughSequence: number };
+
+/** Says what stopped the mirror, and what to do about it, for the host's log and its owners. */
+export function describeMirrorProblem(problem: MirrorProblem): string {
+  switch (problem.kind) {
+    case 'folder-missing': {
+      return 'The mirror’s folder isn’t there. Is its disk connected?';
+    }
+    case 'failed': {
+      return `Couldn’t follow the primary: ${problem.message}`;
+    }
+    case 'low-on-space': {
+      return 'The mirror’s disk is nearly full, so no more files are copied until it has room.';
+    }
+    case 'not-the-primary': {
+      return 'The host this mirror copies is no longer the library’s primary.';
+    }
+    case 'untrusted-primary': {
+      return `The mirror stopped, as it can’t be sure which host is the primary. ${problem.reason}`;
+    }
+    case 'needs-update': {
+      return 'The primary runs a newer version. Update Prism Host on this mirror.';
+    }
+    case 'broken-log': {
+      return 'The mirror stopped, as the primary’s list of changes doesn’t fit the one it followed.';
+    }
+    case 'forked': {
+      return 'The mirror stopped, as it has changes the new primary never got.';
+    }
+    case 'mass-delete': {
+      return `The mirror stopped before deleting: ${problem.fileCount} files were deleted from the library within a day. An owner has to confirm it.`;
+    }
+    case 'mass-rewrite': {
+      return `The mirror stopped before replacing files: ${problem.fileCount} were changed outside Prism within a day. An owner has to confirm it.`;
+    }
+    // No default
+  }
+}

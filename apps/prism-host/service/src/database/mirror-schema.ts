@@ -18,6 +18,18 @@ export const mirrorProgress = sqliteTable('mirror_progress', {
    * without being counted for the pause.
    */
   approvedThroughSequence: integer('approved_through_sequence').notNull().default(0),
+  /** When the mirror last compared itself with all the primary holds; `NULL` if it has to. */
+  comparedAtMs: integer('compared_at_ms'),
+});
+
+/** The primary this mirror copies, in one row (id 1), which there is only on a mirror. */
+export const mirrorSource = sqliteTable('mirror_source', {
+  /** Always 1, so the table holds one row at most. */
+  id: integer('id').primaryKey(),
+  /** Where to reach it, `https://host:port`. */
+  origin: text('origin').notNull(),
+  /** Its public-key fingerprint, `sha256:<hex>`, checked on every connection. */
+  hostKey: text('host_key').notNull(),
 });
 
 /**

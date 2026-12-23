@@ -6,6 +6,9 @@ import {
   type FileState,
   generateDeviceIdentity,
   type HashedFileState,
+  LibraryEntriesRequestSchema,
+  type LibraryEntriesResponse,
+  type LibraryEntry,
   OPERATION_API_PATHS,
   OPERATION_FORMAT_VERSION,
   type OperationChange,
@@ -52,6 +55,8 @@ export function targetOf(file: FakeFile): { file: FileState; kind: 'file' } {
 export class FakePrimary {
   /** The files it has now, by library path. */
   readonly files = new Map<string, FakeFile>();
+  /** The folders it has now, by library path. */
+  readonly folders = new Set<string>();
   /** Each request for a file's bytes, as its path and the ranges asked for. */
   readonly byteRequests: { path: string; ranges: { length: number; offset: number }[] }[] = [];
   /** The log's entry texts, in order. */
@@ -60,11 +65,15 @@ export class FakePrimary {
   readonly failingPaths = new Map<string, number>();
   /** The oldest entry it says it still has. */
   oldestSequence = 1;
+  /** How many entries its log had when a mirror began to list its files, or `null` for all. */
+  loggedBeforeListing: number | null = null;
+  /** How many pages of its files and folders to answer before failing. */
+  listingPagesLeft = Number.POSITIVE_INFINITY;
   /** How many bytes to send of a file before cutting off, or `null` to send them all. */
   cutOffAfterBytes: number | null = null;
   peerFingerprint = PRIMARY_KEY;
   records = [signFirstPrimaryRecord({ hostKey: PRIMARY_KEY, libraryId: LIBRARY_ID, owner })];
-  #lastHash: string | null = null;
+  readonly #hashes: string[] = [];
 
   /** Logs `change`, made a second after the one before unless `entry` says otherwise. */
   log(
@@ -76,7 +85,7 @@ export class FakePrimary {
       change,
       epoch: 1,
       formatVersion: OPERATION_FORMAT_VERSION,
-      previousHash: this.#lastHash,
+      previousHash: this.#hashes.at(-1) ?? null,
       primaryNumber: 1,
       recordedAtMs: sequence * 1000,
       sequence,
@@ -84,7 +93,7 @@ export class FakePrimary {
       ...entry,
     });
     this.entryTexts.push(entryText);
-    this.#lastHash = hash;
+    this.#hashes.push(hash);
   }
 
   /** Puts a new file at `path` and logs it. */
@@ -100,11 +109,11 @@ export class FakePrimary {
         Promise.resolve(this.#answerBytes(JSON.parse(body as string) as unknown)),
       peerFingerprint: this.peerFingerprint,
       requestJson: <TResponse>({ body, path }: { body?: unknown; path: string }) =>
-        Promise.resolve({
+        Promise.resolve().then(() => ({
           body: this.#answerJson(path, body) as TResponse,
           headers: {},
           status: 200,
-        }),
+        })),
       subscribeEvents: () => Promise.reject(new Error('The fake primary has no events.')),
     };
   }
@@ -112,6 +121,9 @@ export class FakePrimary {
   #answerJson(path: string, body: unknown): unknown {
     if (path === OPERATION_API_PATHS.primaryRecords) {
       return { records: this.records };
+    }
+    if (path === OPERATION_API_PATHS.entries) {
+      return this.#listEntries(parse(LibraryEntriesRequestSchema, body).after ?? 0);
     }
     const { afterSequence } = parse(OperationPageRequestSchema, body);
     const lastSequence = this.entryTexts.length;
@@ -121,6 +133,28 @@ export class FakePrimary {
     // Two entries a page, so tests cover asking for the next one.
     const entries = this.entryTexts.slice(afterSequence, afterSequence + 2);
     return { entries, kind: 'entries', lastSequence };
+  }
+
+  /** Two files or folders a page, numbered from 1, so tests cover asking for the next page. */
+  #listEntries(after: number): LibraryEntriesResponse {
+    if (this.listingPagesLeft === 0) {
+      throw new Error('The connection was cut off.');
+    }
+    this.listingPagesLeft -= 1;
+    const all: LibraryEntry[] = [
+      ...Array.from(this.folders, (path) => ({ kind: 'folder' as const, path })),
+      ...Array.from(this.files, ([path, file]) => {
+        const { modifiedTimeMs, sizeBytes } = stateOf(file);
+        return { kind: 'file' as const, modifiedTimeMs, path, sizeBytes };
+      }),
+    ];
+    const sequence = this.loggedBeforeListing ?? this.entryTexts.length;
+    const hash = this.#hashes[sequence - 1];
+    return {
+      entries: all.slice(after, after + 2),
+      logEnd: hash === undefined ? null : { epoch: 1, hash, sequence },
+      next: after + 2 < all.length ? after + 2 : null,
+    };
   }
 
   #answerBytes(body: unknown): SyncStreamResponse {

@@ -13,7 +13,7 @@ import {
 import { makeHostPrimary } from '#hosts/make-primary';
 import { MdnsHostBrowser } from '#hosts/mdns-browser';
 import { decideHostEdit, fetchEditsForOwner } from '#hosts/owner-edits';
-import { pairWithHost } from '#hosts/pairing';
+import { pairAndSaveHost } from '#hosts/pairing';
 import { describeStatusFailure } from '#hosts/status-failure';
 import { HostStore } from '#hosts/store';
 import { HostWakeSender, type HostWakeSenderOptions } from '#hosts/wake-on-lan';
@@ -165,7 +165,7 @@ export class HostManager {
 
   /** Pairs this computer with a Prism Host using a one-time PAKE code. */
   async pair(input: PairHostInput): Promise<PairHostResult> {
-    const result = await pairWithHost(input, {
+    const result = await pairAndSaveHost(input, {
       prismVersion: this.prismVersion,
       store: this.store,
       timeoutMs: this.requestTimeoutMs,

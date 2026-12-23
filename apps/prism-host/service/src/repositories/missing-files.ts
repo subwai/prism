@@ -2,7 +2,7 @@ import type { HostDatabase } from '#database/open';
 import { missingFiles } from '#database/schema';
 import { isAtOrInside, movedPath } from '#repositories/library-paths';
 import type { FileState } from '@prism/sync';
-import { and, asc, desc, eq, gt, lt } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, lt } from 'drizzle-orm';
 
 /** A file this mirror should hold but hasn't copied yet, as it is on the primary. */
 export interface MissingFile extends FileState {
@@ -73,6 +73,16 @@ function findFirstOfOlderEntries(
   return newestLeft ? findNextOfSameEntry(db, { ...newestLeft, path: '' }) : null;
 }
 
+/** The missing file at exactly `path`, or `null` if none is. */
+export function findMissingFile(db: HostDatabase, path: string): MissingFile | null {
+  return db.select(COLUMNS).from(missingFiles).where(eq(missingFiles.path, path)).get() ?? null;
+}
+
+/** How many files are still to be copied. It reads the whole index, about 20 ms for 2 million. */
+export function countMissingFiles(db: HostDatabase): number {
+  return db.select({ count: count() }).from(missingFiles).get()?.count ?? 0;
+}
+
 /** Whether `path` is a missing file, or a folder holding one. */
 export function hasMissingFiles(db: HostDatabase, path: string): boolean {
   const row = db
@@ -90,6 +100,11 @@ export function moveMissingFiles(db: HostDatabase, move: { from: string; to: str
     .set({ path: movedPath(missingFiles.path, move) })
     .where(isAtOrInside(missingFiles.path, move.from))
     .run();
+}
+
+/** Empties the list, before a comparison with the primary makes it anew. */
+export function deleteAllMissingFiles(db: HostDatabase): void {
+  db.delete(missingFiles).run();
 }
 
 /** Drops the missing file at `path`, and every one inside it if it was a folder. */

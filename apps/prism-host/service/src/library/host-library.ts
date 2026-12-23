@@ -1,4 +1,5 @@
 import { type CatalogLookupConnection, closeCatalogLookup } from '#database/open';
+import { CatalogChangeNotifier } from '#library/catalog-change-notifier';
 import type { HostDetailsPass } from '#library/details-pass';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import {
@@ -9,11 +10,13 @@ import {
 import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
 import type { HostPreviewCache } from '#library/preview-cache';
 import type { HostThumbnails } from '#library/thumbnails/host-thumbnails';
+import type { MirrorPuller } from '#mirror/mirror-puller';
 import { describeAndRecordWatcherChanges } from '#operations/outside-watcher';
 import {
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
   type HostCatalogEntryRecord,
+  listCatalogEntriesAfter,
 } from '#repositories/catalog-entries';
 import type { SnapshotManager } from '#snapshots/snapshot-manager';
 import type { CatalogMeta } from '@prism/catalog';
@@ -27,7 +30,8 @@ const log = debug('host:library');
  * Owns the live library runtime inside Prism Host: standalone catalog (`views: false`),
  * native-walk `PhotoLibrary` with volume-identity guard, details and packed thumbnails, scheduled
  * zstd snapshots, bounded previews, live NDJSON change/activity notifications, and on a primary
- * host the uploads waiting to be filed and the notes it applies.
+ * host the uploads waiting to be filed and the notes it applies, or on a mirror its primary's
+ * changes.
  */
 export class HostLibraryRuntime {
   readonly catalogFile: string;
@@ -41,17 +45,19 @@ export class HostLibraryRuntime {
   readonly thumbnails: HostThumbnails;
   /** What only a primary has: its uploads, notes and operation log; `null` on any other host. */
   readonly primary: HostPrimary | null;
+  /** Tells clients when the catalog changes. */
+  readonly changeNotifier: CatalogChangeNotifier;
+  /** Follows the library's primary, on a mirror; `null` on any other host. */
+  readonly mirror: MirrorPuller | null;
 
   readonly #events: HostEventBroadcaster;
   readonly #lookupDb: CatalogLookupConnection;
   readonly #nowMs: () => number;
   readonly #unsubscribe: (() => void)[] = [];
   readonly #watcherQueue = new OneAfterAnother();
-  readonly #changeCheckQueue = new OneAfterAnother();
 
-  #catalogMeta: CatalogMeta | null;
-  #pendingStructuralChange = false;
   #initialCheckDone: Promise<void> = Promise.resolve();
+  #hasCheckedFolders = false;
   #closed = false;
 
   private constructor(resources: OpenedHostLibraryResources) {
@@ -65,10 +71,11 @@ export class HostLibraryRuntime {
     this.snapshots = resources.snapshots;
     this.thumbnails = resources.thumbnails;
     this.primary = resources.primary;
+    this.mirror = resources.mirror;
     this.#events = resources.events;
     this.#lookupDb = resources.lookupDb;
     this.#nowMs = resources.nowMs;
-    this.#catalogMeta = resources.initialMeta;
+    this.changeNotifier = new CatalogChangeNotifier(resources);
 
     this.#wireEvents();
   }
@@ -78,8 +85,8 @@ export class HostLibraryRuntime {
     let runtimeRef: HostLibraryRuntime | null = null;
     const resources = await openHostLibraryResources(options, {
       onActivityChanged: () => runtimeRef?.emitActivity(),
-      onDetailsWritten: () => runtimeRef?.scheduleCatalogChangeCheck(false),
-      onLibraryWritten: () => runtimeRef?.scheduleCatalogChangeCheck(true),
+      onDetailsWritten: () => runtimeRef?.changeNotifier.scheduleCheck(false),
+      onLibraryWritten: () => runtimeRef?.changeNotifier.scheduleCheck(true),
     });
     const runtime = new HostLibraryRuntime(resources);
     runtimeRef = runtime;
@@ -88,27 +95,28 @@ export class HostLibraryRuntime {
   }
 
   get catalogEpoch(): string | null {
-    return this.#catalogMeta?.epoch ?? null;
+    return this.changeNotifier.meta?.epoch ?? null;
   }
 
   get latestChangeNumber(): number {
-    return this.#catalogMeta?.changeNumber ?? 0;
+    return this.changeNotifier.meta?.changeNumber ?? 0;
   }
 
   get isOnline(): boolean {
     return this.library.share.state === 'online';
   }
 
+  /** Whether the catalog lists the whole library, as a check since the start found it. */
+  get hasCheckedFolders(): boolean {
+    return this.#hasCheckedFolders;
+  }
+
   async checkOnline(): Promise<boolean> {
     return (await this.library.share.check()) === 'online';
   }
 
-  async readCatalogMeta(): Promise<CatalogMeta | null> {
-    const meta = await this.library.catalog.call('catalogMeta');
-    if (meta) {
-      this.#catalogMeta = meta;
-    }
-    return meta;
+  readCatalogMeta(): Promise<CatalogMeta | null> {
+    return this.changeNotifier.readMeta();
   }
 
   findEntryByNumber(entryNumber: number): HostCatalogEntryRecord | null {
@@ -117,6 +125,11 @@ export class HostLibraryRuntime {
 
   findEntriesByNumbers(entryNumbers: readonly number[]): Map<number, HostCatalogEntryRecord> {
     return this.#closed ? new Map() : findCatalogEntriesByNumbers(this.#lookupDb, entryNumbers);
+  }
+
+  /** Up to `limit` of the catalog's files and folders numbered after `after`, in that order. */
+  listEntriesAfter(after: number, limit: number): HostCatalogEntryRecord[] {
+    return this.#closed ? [] : listCatalogEntriesAfter(this.#lookupDb, { after, limit });
   }
 
   /** Builds the current `HostActivity` snapshot for `/api/v1/activity` and `/api/v1/events`. */
@@ -156,6 +169,8 @@ export class HostLibraryRuntime {
       return;
     }
     this.#closed = true;
+    this.changeNotifier.close();
+    await this.mirror?.close();
     if (this.primary) {
       await closeHostPrimary(this.primary);
     }
@@ -173,11 +188,11 @@ export class HostLibraryRuntime {
     this.#unsubscribe.push(
       this.library.onFoldersChanged(() => {
         this.detailsPass.wake();
-        this.scheduleCatalogChangeCheck(true);
+        this.changeNotifier.scheduleCheck(true);
       }),
       this.library.activity.onChange(() => {
         this.emitActivity();
-        this.scheduleCatalogChangeCheck(false);
+        this.changeNotifier.scheduleCheck(false);
       }),
       this.library.share.onChange((state) => {
         const online = state === 'online';
@@ -213,8 +228,9 @@ export class HostLibraryRuntime {
           return;
         }
         await this.library.catalog.committed();
+        this.#hasCheckedFolders = this.isOnline;
         this.detailsPass.wake();
-        this.scheduleCatalogChangeCheck(true);
+        this.changeNotifier.scheduleCheck(true);
         this.snapshots.rebuildIfChanged().catch((error: unknown) => {
           if (!this.#closed) {
             log('initial snapshot build failed: %s', errorMessage(error));
@@ -247,47 +263,12 @@ export class HostLibraryRuntime {
         }
         await this.library.catalog.committed();
         this.detailsPass.wake();
-        this.scheduleCatalogChangeCheck(true);
+        this.changeNotifier.scheduleCheck(true);
       })
       .catch((error: unknown) => {
         if (!this.#closed) {
           log('watcher change handling failed: %s', errorMessage(error));
         }
       });
-  }
-
-  scheduleCatalogChangeCheck(structural: boolean): void {
-    if (this.#closed) {
-      return;
-    }
-    if (structural) {
-      this.#pendingStructuralChange = true;
-    }
-    this.#changeCheckQueue
-      .run(async () => {
-        if (this.#closed) {
-          return;
-        }
-        const previous = this.#catalogMeta;
-        const current = await this.readCatalogMeta();
-        if (
-          !current ||
-          (previous &&
-            current.epoch === previous.epoch &&
-            current.changeNumber <= previous.changeNumber)
-        ) {
-          return;
-        }
-        const detailsOnly = !this.#pendingStructuralChange;
-        this.#pendingStructuralChange = false;
-        this.thumbnails.catalogChanged();
-        this.#events.notifyCatalogChanged({
-          catalogEpoch: current.epoch,
-          detailsOnly,
-          latestChangeNumber: current.changeNumber,
-          libraryId: this.libraryId,
-        });
-      })
-      .catch(() => null);
   }
 }

@@ -1,11 +1,12 @@
 import type { HostDatabase } from '#database/open';
-import { isInState, isThere } from '#mirror/file-state';
+import { isInState, isSameVersion, isThere } from '#mirror/file-state';
 import { removeFromLibrary } from '#mirror/kept-files';
 import type { Mirror } from '#mirror/mirror';
 import { moveEntry } from '#mirror/move-entry';
 import { patchFile } from '#mirror/patch-file';
 import {
   deleteMissingFiles,
+  findMissingFile,
   hasMissingFiles,
   moveMissingFiles,
   saveMissingFile,
@@ -110,7 +111,11 @@ export function updateMissingFiles(
   }
 }
 
-async function needFile(
+/**
+ * What it means for the missing files that the primary has `file` at `path`: it still has to be
+ * copied, unless the library holds it already.
+ */
+export async function needFile(
   mirror: Mirror,
   { file, path }: { file: FileState; path: string },
 ): Promise<MissingFilesUpdate> {
@@ -118,41 +123,85 @@ async function needFile(
   return isCopied ? { kind: 'remove', path } : { file, kind: 'add', path };
 }
 
-/** Moves a file or folder, some or all of which may still be missing. */
-async function moveInLibrary(
+/** A move, a Trash or a Put Back: something goes from one library path to another. */
+interface Move {
+  from: string;
+  target: OperationTarget;
+  to: string;
+}
+
+function moveInLibrary(
   mirror: Mirror,
-  { from, target, to }: { from: string; target: OperationTarget; to: string },
+  { from, target, to }: Move,
 ): Promise<MissingFilesUpdate | UnknownFolder> {
-  const source = fileOfEntry(mirror.folder, from);
-  const destination = fileOfEntry(mirror.folder, to);
-  if (await isThere(source)) {
-    try {
-      await moveEntry(source, destination);
-    } catch (error) {
-      if (!isNameTaken(error)) {
-        throw error;
-      }
-      // The primary had nothing there, so what the mirror has is out of date.
-      await removeFromLibrary(mirror, to);
-      await moveEntry(source, destination);
+  switch (target.kind) {
+    case 'file': {
+      return moveFile(mirror, { file: target.file, from, to });
     }
+    case 'folder': {
+      return moveFolder(mirror, { fileCount: target.fileCount, from, to });
+    }
+    // No default
+  }
+}
+
+/**
+ * Moves a file, which may still be missing. After a comparison with the primary, the log repeats
+ * moves the mirror already has, and by then another file may be at `from`: that one stays.
+ */
+async function moveFile(
+  mirror: Mirror,
+  { file, from, to }: { file: FileState; from: string; to: string },
+): Promise<MissingFilesUpdate> {
+  const missing = findMissingFile(mirror.db, from);
+  const source = fileOfEntry(mirror.folder, from);
+  const isAtSource = missing ? isSameVersion(missing, file) : await isInState(source, file);
+  if (!isAtSource) {
+    return needFile(mirror, { file, path: to });
+  }
+  if (await isThere(source)) {
+    await moveReplacing(mirror, { from, to });
+  }
+  return { from, kind: 'move', to };
+}
+
+/** Moves a folder, some or all of whose files may still be missing. */
+async function moveFolder(
+  mirror: Mirror,
+  { fileCount, from, to }: { fileCount: number; from: string; to: string },
+): Promise<MissingFilesUpdate | UnknownFolder> {
+  if (await isThere(fileOfEntry(mirror.folder, from))) {
+    await moveReplacing(mirror, { from, to });
     return { from, kind: 'move', to };
   }
   if (hasMissingFiles(mirror.db, from)) {
     return { from, kind: 'move', to };
   }
-  switch (target.kind) {
-    case 'file': {
-      return needFile(mirror, { file: target.file, path: to });
+  const destination = fileOfEntry(mirror.folder, to);
+  if (fileCount === 0) {
+    await mkdir(destination, { recursive: true });
+    return { kind: 'none' };
+  }
+  // Moved already: before Prism stopped, or when the mirror compared itself with the primary.
+  const isMoved = hasMissingFiles(mirror.db, to) || (await isThere(destination));
+  return { kind: isMoved ? 'none' : 'unknown-folder' };
+}
+
+/** Moves what is at `from` to `to`, and takes what is there out of the library first. */
+async function moveReplacing(
+  mirror: Mirror,
+  { from, to }: { from: string; to: string },
+): Promise<void> {
+  const source = fileOfEntry(mirror.folder, from);
+  const destination = fileOfEntry(mirror.folder, to);
+  try {
+    await moveEntry(source, destination);
+  } catch (error) {
+    if (!isNameTaken(error)) {
+      throw error;
     }
-    case 'folder': {
-      if (target.fileCount === 0) {
-        await mkdir(destination, { recursive: true });
-        return { kind: 'none' };
-      }
-      // It is there already if the move was made before but not recorded.
-      return (await isThere(destination)) ? { from, kind: 'move', to } : { kind: 'unknown-folder' };
-    }
-    // No default
+    // The primary had nothing there, so what the mirror has is out of date.
+    await removeFromLibrary(mirror, to);
+    await moveEntry(source, destination);
   }
 }
