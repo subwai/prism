@@ -49,14 +49,10 @@ export async function checkOnce(mirror: Mirror, primary: FakePrimary) {
   return problem;
 }
 
-/** A puller that checks once when made, and again only when asked or after `checkIntervalMs`. */
-export function makeTestPuller(
-  mirror: Mirror,
-  primary: FakePrimary,
-  { checkIntervalMs = 60 * 60 * 1000 } = {},
-): MirrorPuller {
+/** A puller that checks once when made, and again only when asked. */
+export function makeTestPuller(mirror: Mirror, primary: FakePrimary): MirrorPuller {
   return new MirrorPuller({
-    checkIntervalMs,
+    checkIntervalMs: 60 * 60 * 1000,
     connectPrimary: () => Promise.resolve(primary.connect()),
     listOwners: () => OWNERS,
     mirror,

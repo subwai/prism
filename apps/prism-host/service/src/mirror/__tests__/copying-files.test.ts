@@ -11,7 +11,7 @@ import type { OperationChange } from '@prism/sync';
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
 const BEACH: FakeFile = { content: 'a photo of a beach', modifiedTimeMs: 1_700_000_000_123 };
 const FOREST: FakeFile = { content: 'a photo of a forest', modifiedTimeMs: 1_700_000_100_000 };
@@ -84,15 +84,21 @@ describe('copying files', () => {
     const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
     primary.addFile('beach.jpg', BEACH);
     primary.cutOffAfterBytes = 7;
-    const puller = makeTestPuller(mirror, primary, { checkIntervalMs: 5 });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const puller = makeTestPuller(mirror, primary);
     await puller.underWay;
     expect(puller.problem).toEqual({ kind: 'failed', message: 'The connection was cut off.' });
 
     primary.cutOffAfterBytes = null;
-    await vi.waitFor(() => expect(puller.problem).toBeNull(), { interval: 2 });
+    vi.advanceTimersToNextTimer();
+    await puller.underWay;
+    expect(puller.problem).toBeNull();
     await puller.close();
     expect(await readLibrary(mirror)).toEqual({ 'beach.jpg': BEACH.content });
-    expect(primary.byteRequests[1]?.ranges).toEqual([
+    expect(primary.byteRequests.at(-1)?.ranges).toEqual([
       { length: BEACH.content.length - 7, offset: 7 },
     ]);
   });
