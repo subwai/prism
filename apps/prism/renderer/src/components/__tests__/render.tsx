@@ -107,6 +107,7 @@ function fakeApp({
       },
       open: () => Promise.resolve(),
     },
+    menu: { popUp: () => Promise.resolve() },
     onCommand: () => unsubscribe,
     outbox,
     photos,

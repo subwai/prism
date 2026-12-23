@@ -14,7 +14,10 @@ the accent colour comes from the system.
 
 The theme registers this package as a Tailwind source, so its components' classes are generated
 automatically. On macOS the window should be created with `vibrancy: 'sidebar'` and a transparent
-background; the page itself is transparent and each surface paints its own colour.
+background; the page itself is transparent and each surface paints its own colour. On Windows it
+should be created with `titleBarStyle: 'hidden'` and a `titleBarOverlay` as tall as the theme's
+`titlebar`; `Toolbar` then keeps clear of the window controls by itself, and other headers do with
+`pr-window-controls`.
 
 To follow the system's accent colour, pass it to `setAccentColor` (the renderer does this before
 its first frame). Hover colours and text on the accent derive from it, and its lightness is held

@@ -13,6 +13,7 @@ import {
   KEYBINDING_CHANNELS,
   type KeybindingsState,
   type MainProcessAPI,
+  MENU_CHANNELS,
   PHOTO_CHANNELS,
   UPDATE_CHANNELS,
   type UpdateNotice,
@@ -45,6 +46,9 @@ const api: MainProcessAPI = {
     onChange: (listener) =>
       listenOnChannel<KeybindingsState>(KEYBINDING_CHANNELS.changed, listener),
     open: () => ipcRenderer.invoke(KEYBINDING_CHANNELS.open),
+  },
+  menu: {
+    popUp: (position) => ipcRenderer.invoke(MENU_CHANNELS.popUp, position),
   },
   onCommand: (listener) => listenOnChannel<Command>(COMMAND_CHANNEL, listener),
   outbox: {

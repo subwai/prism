@@ -15,6 +15,7 @@ import { installUpdate, startAutoUpdater, type UpdateState } from '#updater';
 import { registerAppearanceAPI } from '#window/appearance';
 import { createWindow } from '#window/create-window';
 import { registerFullScreenAPI } from '#window/full-screen';
+import { registerMenuButtonAPI } from '#window/menu-button';
 import { createKeymap, type Keymap } from '@prism/keybindings';
 import { APP_NAME } from '@prism/shared';
 import { app, BrowserWindow, Menu, protocol } from 'electron';
@@ -65,6 +66,7 @@ async function startApplication(): Promise<void> {
   registerAppearanceAPI();
   registerFullScreenAPI();
   registerHandOverAPI(registerHostsAPI());
+  registerMenuButtonAPI();
   registerPhotosAPI();
   keepCachesTidy();
   upkeepThumbnails();

@@ -13,11 +13,19 @@ export function Window({ children, className }: { children: ReactNode; className
   );
 }
 
+/**
+ * The start of a title bar, as wide as the traffic lights macOS draws there. Where the system
+ * draws none, it holds the app's own `menuButton` in their place.
+ */
+export function TitleBarStart({ menuButton }: { menuButton?: ReactNode }) {
+  return <div className="w-traffic-lights flex shrink-0 items-center pl-2.5">{menuButton}</div>;
+}
+
 /** Invisible title bar for screens without a toolbar, so the window can still be dragged. */
-export function TitleBar({ children }: { children?: ReactNode }) {
+export function TitleBar({ menuButton }: { menuButton?: ReactNode }) {
   return (
-    <div className="drag h-titlebar absolute inset-x-0 top-0 flex items-center justify-center">
-      {children}
+    <div className="drag h-titlebar absolute inset-x-0 top-0 flex items-center">
+      <TitleBarStart menuButton={menuButton} />
     </div>
   );
 }

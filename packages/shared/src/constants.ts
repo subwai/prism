@@ -30,6 +30,10 @@ export const KEYBINDING_CHANNELS = {
   open: 'keybindings:open',
 } as const;
 
+export const MENU_CHANNELS = {
+  popUp: 'menu:pop-up',
+} as const;
+
 export const UPDATE_CHANNELS = {
   install: 'updates:install',
   isReady: 'updates:is-ready',

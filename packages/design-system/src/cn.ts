@@ -20,7 +20,14 @@ const twMergeConfig = {
       ease: ['jelly', 'swift'],
       radius: ['inner', 'control', 'field', 'card', 'menu', 'window', 'pill-end', 'icon'],
       shadow: ['raised', 'button', 'toast', 'window', 'photo', 'icon'],
-      spacing: ['titlebar', 'traffic-lights', 'statusbar', 'sidebar', 'inspector'],
+      spacing: [
+        'titlebar',
+        'traffic-lights',
+        'window-controls',
+        'statusbar',
+        'sidebar',
+        'inspector',
+      ],
       // The scale's sizes are T-shirt sizes, which it knows, besides this one.
       text: ['base'],
       'text-shadow': ['overlay'],

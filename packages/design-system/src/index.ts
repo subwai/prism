@@ -46,7 +46,7 @@ export {
 export { StatusIndicator, type StatusDetail } from '#components/feedback/status-indicator';
 export { StatusBar, Toolbar, ToolbarGroup } from '#components/window/toolbar';
 export { Tooltip } from '#components/window/tooltip';
-export { TitleBar, Window } from '#components/window/window';
+export { TitleBar, TitleBarStart, Window } from '#components/window/window';
 export { setAccentColor } from '#accent';
 export { cn, tv } from '#cn';
 export { mergeRefs } from '#merge-refs';

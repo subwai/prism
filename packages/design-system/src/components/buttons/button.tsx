@@ -74,10 +74,19 @@ export function IconButton({
   disabled,
   label,
   onClick,
+  onMouseDown,
   pressed,
   shortcut,
+  showsTooltip = true,
   type = 'button',
-}: Omit<BaseButtonProps, 'title'> & { label: string; pressed?: boolean; shortcut?: Shortcut }) {
+}: Omit<BaseButtonProps, 'title'> & {
+  label: string;
+  onMouseDown?: MouseEventHandler<HTMLButtonElement>;
+  pressed?: boolean;
+  shortcut?: Shortcut;
+  /** Off for a button that opens a native menu, which the tooltip would stick out from under. */
+  showsTooltip?: boolean;
+}) {
   const tooltip = useId();
   return (
     <>
@@ -88,14 +97,15 @@ export function IconButton({
         aria-pressed={pressed}
         aria-keyshortcuts={shortcut?.keys}
         // oxlint-disable-next-line react/no-unknown-property -- Interest invokers; typed in tooltip.tsx.
-        interestfor={tooltip}
+        interestfor={showsTooltip ? tooltip : undefined}
         className={iconButton({ className })}
         disabled={disabled}
         onClick={onClick}
+        onMouseDown={onMouseDown}
       >
         {children}
       </button>
-      <Tooltip id={tooltip} label={label} shortcut={shortcut} />
+      {showsTooltip && <Tooltip id={tooltip} label={label} shortcut={shortcut} />}
     </>
   );
 }

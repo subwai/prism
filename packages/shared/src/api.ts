@@ -1,7 +1,7 @@
 import type { HandOverAPI } from '#hand-over';
 import type { HostsAPI } from '#hosts';
 import type { OutboxAPI } from '#outbox';
-import type { PhotosAPI } from '#photos';
+import type { MenuPosition, PhotosAPI } from '#photos';
 import type { PinnedOriginalsAPI } from '#pinned-originals';
 import type { TrashAPI } from '#trash';
 import type { Command } from '@prism/keybindings';
@@ -62,6 +62,13 @@ export interface AppAPI {
     onChange: (listener: (state: KeybindingsState) => void) => () => void;
     /** Opens `keybindings.json` in the system's editor, creating it first if need be. */
     open: () => Promise<void>;
+  };
+  menu: {
+    /**
+     * Opens the app's menu, with File, Edit and the rest, at `position`, for the menu button
+     * that stands in for a menu bar on Windows.
+     */
+    popUp: (position: MenuPosition) => Promise<void>;
   };
   updates: {
     /** Subscribes to what checks for updates find; returns the unsubscribe function. */

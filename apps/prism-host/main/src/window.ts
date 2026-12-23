@@ -8,7 +8,9 @@ const WINDOW_HEIGHT = 560;
 const MIN_WINDOW_WIDTH = 600;
 const MIN_WINDOW_HEIGHT = 440;
 const WINDOW_BACKGROUND = '#1c1c20';
-/** Centres the traffic lights in the title bar, whose height is the theme's `titlebar`. */
+/** The theme's `titlebar`, the height of the title bar the page draws. */
+const TITLE_BAR_HEIGHT = 52;
+/** Centres the traffic lights in the title bar. */
 const TRAFFIC_LIGHT_INSET = 19;
 
 const MAC_WINDOW_FRAME = {
@@ -18,6 +20,18 @@ const MAC_WINDOW_FRAME = {
   trafficLightPosition: { x: TRAFFIC_LIGHT_INSET, y: TRAFFIC_LIGHT_INSET },
   vibrancy: 'sidebar',
   visualEffectState: 'followWindow',
+} as const satisfies BrowserWindowConstructorOptions;
+
+/** Windows draws its minimize, maximize and close buttons over the page's own title bar. */
+const WINDOWS_WINDOW_FRAME = {
+  titleBarOverlay: {
+    // Clear, so the page's title bar shows behind the buttons.
+    color: '#00000000',
+    height: TITLE_BAR_HEIGHT,
+    // The theme's `label`.
+    symbolColor: '#ffffffd9',
+  },
+  titleBarStyle: 'hidden',
 } as const satisfies BrowserWindowConstructorOptions;
 
 function rendererEntryPath(): string {
@@ -82,6 +96,7 @@ export class SettingsWindowController {
       },
       width: WINDOW_WIDTH,
       ...(process.platform === 'darwin' ? MAC_WINDOW_FRAME : {}),
+      ...(process.platform === 'win32' ? WINDOWS_WINDOW_FRAME : {}),
     });
 
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
