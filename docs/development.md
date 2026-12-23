@@ -383,13 +383,18 @@ pnpm turbo test -F @prism/e2e    # End-to-end tests
 Each package's `test` script also runs on its own, but only Turbo builds the app before the
 end-to-end tests, and installs the browser the component tests need.
 
-Tests live in `__tests__` directories, in two suites that each package's `vitest.config.ts` sets
+Tests live in `__tests__` directories, in suites that each package's `vitest.config.ts` sets
 up with `defineTestConfig` from `@prism/vitest-config`:
 
 - **Unit tests**, `*.test.ts`, run in Node with module isolation off (`isolate: false`), so each
   worker evaluates shared workspace packages once rather than once per file. List any file that
   mocks modules with `vi.mock` in `isolated` in the package's `vitest.config.ts` so it keeps a
-  fresh module graph of its own.
+  fresh module graph of its own. Each runs in under 100 ms, and Vitest prints the time of any
+  that takes longer: such a test waits on a real delay, the system or another program, which a
+  fake timer or a fake of what it calls takes the place of.
+- **Integration tests**, `*.integration.test.ts`, run in Node as a project of their own, for the
+  few checks that need the real thing, such as the system's file watching or ffmpeg playing a
+  clip. They have no time limit, so keep them to one or two per program.
 - **Component tests**, `*.test.tsx`, render components in headless Chromium with
   [Vitest Browser Mode](https://vitest.dev/guide/browser/) and `vitest-browser-react`, for the
   layout, observers and scrolling a simulated DOM lacks. A package opts in with
