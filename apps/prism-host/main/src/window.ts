@@ -1,4 +1,4 @@
-import iconPath from '@prism/brand/icon.png?asset';
+import iconPath from '@prism/brand/host-icon.png?asset';
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, nativeTheme } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';

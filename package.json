@@ -9,7 +9,7 @@
     "dev": "node scripts/dev.ts",
     "dev:host": "node scripts/dev-host.ts",
     "start": "node scripts/start.ts",
-    "start:host": "electron out/host-desktop/main/index.js",
+    "start:host": "node scripts/start-host.ts",
     "package": "electron-builder --dir --publish never",
     "dist": "electron-builder --publish never",
     "dist:publish": "electron-builder --publish onTagOrDraft",
