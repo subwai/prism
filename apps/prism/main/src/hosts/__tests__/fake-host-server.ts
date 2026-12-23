@@ -1,3 +1,4 @@
+import { handleDeviceRoute } from '#hosts/__tests__/fake-device-routes';
 import { HOST_MANAGEMENT_PATHS } from '#hosts/host-api';
 import {
   CHANGE_FORMAT_VERSION,
@@ -26,9 +27,6 @@ import {
 } from '@prism/sync';
 import { onTestFinished } from 'vitest';
 
-const DEVICE_ACTION_PATTERN =
-  /^\/api\/v1\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;
-
 export interface FakeHostOptions {
   apiVersions?: number[];
   host?: string;
@@ -47,6 +45,8 @@ export interface FakeHost {
   finishCalls: number;
   identity: DeviceIdentity;
   libraryRoot: string | null;
+  /** What it was asked to mirror; it refuses the location `/taken`. */
+  mirrorRequest: Record<string, unknown> | null;
   pairingWindow: PairingWindowState | null;
   port: number;
   server: Http2SyncServer;
@@ -150,46 +150,12 @@ async function handlePairingFinish(
   } satisfies PairingFinishResponse);
 }
 
-async function handleDeviceRoute(
-  runtime: HostRuntime,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): Promise<boolean> {
-  const match = DEVICE_ACTION_PATTERN.exec(request.path);
-  if (!match?.groups?.deviceId || !match.groups.action) {
-    return false;
-  }
-  const deviceId = decodeURIComponent(match.groups.deviceId);
-  const existing = runtime.fakeHost.devices.get(deviceId);
-  if (!existing) {
-    response.sendError(404, 'Device not found.');
-    return true;
-  }
-  const action = match.groups.action as 'name' | 'role' | 'revoke';
-  let updated: PairedDevice | null = null;
-  if (action === 'revoke' && request.method === 'POST') {
-    runtime.fakeHost.authorizedFingerprints.delete(existing.publicKeyFingerprint);
-    updated = { ...existing, revokedAtMs: Date.now() };
-  } else if (action === 'name' && request.method === 'PUT') {
-    updated = { ...existing, name: ((await request.readJson()) as { name: string }).name };
-  } else if (action === 'role' && request.method === 'PUT') {
-    updated = { ...existing, role: ((await request.readJson()) as { role: DeviceRole }).role };
-  }
-  if (!updated) {
-    response.sendError(405, 'Method not allowed.');
-    return true;
-  }
-  runtime.fakeHost.devices.set(deviceId, updated);
-  response.sendJson(200, { device: updated });
-  return true;
-}
-
 async function handleManagementRequest(
   runtime: HostRuntime,
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (await handleDeviceRoute(runtime, request, response)) {
+  if (await handleDeviceRoute(runtime.fakeHost, request, response)) {
     return;
   }
   const { fakeHost } = runtime;
@@ -240,6 +206,14 @@ async function handleManagementRequest(
         role: win.role,
       });
     },
+    [`POST ${HOST_MANAGEMENT_PATHS.libraryMirror}`]: async () => {
+      const body = (await request.readJson()) as Record<string, unknown>;
+      if (body.location === '/taken') {
+        return response.sendError(409, 'There is already a folder with files in it.');
+      }
+      fakeHost.mirrorRequest = body;
+      response.sendJson(200, { hostRole: 'mirror' });
+    },
     [`PUT ${HOST_MANAGEMENT_PATHS.libraryRoot}`]: async () => {
       const body = (await request.readJson()) as { path: string };
       fakeHost.libraryRoot = body.path;
@@ -260,6 +234,7 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
     finishCalls: 0,
     identity,
     libraryRoot: null,
+    mirrorRequest: null,
     pairingWindow: openPairingWindow({ role: options.roleForPairing ?? 'owner' }),
     port: 0,
     server: null as unknown as Http2SyncServer,

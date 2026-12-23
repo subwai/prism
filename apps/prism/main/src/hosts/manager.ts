@@ -1,4 +1,5 @@
 import { HostConnectionPool } from '#hosts/connection-pool';
+import { saveDiscoveredAddresses } from '#hosts/discovered-addresses';
 import {
   browseHostFolders,
   closeHostPairingWindow,
@@ -12,12 +13,14 @@ import {
 } from '#hosts/host-api';
 import { makeHostPrimary } from '#hosts/make-primary';
 import { MdnsHostBrowser } from '#hosts/mdns-browser';
+import { approveMassChange, fetchMirrorStatus, makeHostMirror } from '#hosts/mirrors';
 import { decideHostEdit, fetchEditsForOwner } from '#hosts/owner-edits';
 import { pairAndSaveHost } from '#hosts/pairing';
 import { describeStatusFailure } from '#hosts/status-failure';
 import { HostStore } from '#hosts/store';
 import { HostWakeSender, type HostWakeSenderOptions } from '#hosts/wake-on-lan';
 import {
+  type ApproveMassChangeInput,
   type DecideEditInput,
   type DiscoveredHost,
   type EditsForOwner,
@@ -26,6 +29,8 @@ import {
   type HostStatusResult,
   Listeners,
   type LocalDeviceInfo,
+  type MakeMirrorInput,
+  type MirrorStatus,
   type OpenPairingWindowInput,
   type PairedDeviceInfo,
   type PairHostInput,
@@ -94,7 +99,9 @@ export class HostManager {
     });
 
     this.unsubscribeBrowser = this.browser.onChange((discovered) => {
-      this.syncDiscoveredLocalAddresses(discovered).catch(() => null);
+      this.savedHosts()
+        .then((saved) => saveDiscoveredAddresses(this.store, saved, discovered))
+        .catch(() => null);
       this.emitDiscovered(discovered);
     });
   }
@@ -119,24 +126,6 @@ export class HostManager {
     this.discoveredListeners.tell(this.annotateDiscovered(rawHosts));
   }
 
-  private async syncDiscoveredLocalAddresses(discovered: readonly DiscoveredHost[]): Promise<void> {
-    if (discovered.length === 0) {
-      return;
-    }
-    const saved = await this.store.listSavedHosts();
-    this.knownSavedHostIds = new Set(saved.map((host) => host.hostId));
-    const savedById = new Map(saved.map((host) => [host.hostId, host]));
-    for (const host of discovered) {
-      const existing = savedById.get(host.hostId);
-      if (existing && (existing.addresses.local !== host.address || existing.port !== host.port)) {
-        await this.store.updateHostAddresses(host.hostId, {
-          local: host.address,
-          port: host.port,
-        });
-      }
-    }
-  }
-
   onSavedHostsChange(listener: (hosts: SavedHost[]) => void): () => void {
     return this.store.onSavedHostsChange(listener);
   }
@@ -152,8 +141,7 @@ export class HostManager {
     return hosts;
   }
   async discoveredHosts(): Promise<DiscoveredHost[]> {
-    const saved = await this.store.listSavedHosts();
-    this.knownSavedHostIds = new Set(saved.map((host) => host.hostId));
+    await this.savedHosts();
     return this.annotateDiscovered(this.browser.list());
   }
   startDiscovery(): void {
@@ -262,6 +250,15 @@ export class HostManager {
 
   makePrimary(hostId: string): Promise<void> {
     return makeHostPrimary(this.apiDeps(), hostId);
+  }
+  makeMirror(input: MakeMirrorInput): Promise<void> {
+    return makeHostMirror(this.apiDeps(), input);
+  }
+  mirrorStatus(hostId: string): Promise<MirrorStatus> {
+    return fetchMirrorStatus(this.apiDeps(), hostId);
+  }
+  approveMassChange(input: ApproveMassChangeInput): Promise<void> {
+    return approveMassChange(this.apiDeps(), input);
   }
   editsForOwner(hostId: string): Promise<EditsForOwner> {
     return fetchEditsForOwner(this.apiDeps(), hostId);

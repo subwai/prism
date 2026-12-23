@@ -1,5 +1,8 @@
 import { HandOverButton } from '#components/hosts/hand-over-button';
+import { MakeMirrorRow } from '#components/hosts/make-mirror-row';
 import { MakePrimaryButton } from '#components/hosts/make-primary-button';
+import { useSavedHosts } from '#data/hosts/host-stores';
+import { primariesToMirror } from '#data/hosts/mirror-choices';
 import { Button } from '@prism/design-system';
 import type { HostStatusInfo, SavedHost } from '@prism/shared';
 import { HardDrive } from 'lucide-react';
@@ -7,7 +10,7 @@ import { HardDrive } from 'lucide-react';
 /**
  * An owner's actions on the host's library: picking its folder, handing it this Mac's catalog of
  * the library on the share, and making the host the library's primary while it only shares the
- * library for viewing.
+ * library for viewing. A host may also become a mirror of another primary's library.
  */
 export function OwnerLibraryActions({
   host,
@@ -22,6 +25,11 @@ export function OwnerLibraryActions({
   onPickFolder: () => void;
   onRefresh: () => void;
 }) {
+  const { hosts } = useSavedHosts();
+  if (status.role === 'mirror') {
+    // Its library is the primary's, in the folder it was given.
+    return null;
+  }
   return (
     <>
       <div className="border-separator flex items-center justify-between gap-2 border-t pt-3">
@@ -61,6 +69,10 @@ export function OwnerLibraryActions({
           <MakePrimaryButton hostId={host.hostId} hostName={host.displayName} onDone={onRefresh} />
         </div>
       )}
+      {status.role === 'read-only' &&
+        primariesToMirror(hosts, host.hostId).map((primary) => (
+          <MakeMirrorRow key={primary.hostId} host={host} primary={primary} onDone={onRefresh} />
+        ))}
     </>
   );
 }

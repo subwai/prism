@@ -1,4 +1,4 @@
-import { HostFolderPickerDialog } from '#components/hosts/host-folder-picker-dialog';
+import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-folder-dialog';
 import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
 import { PairHostDialog } from '#components/hosts/pair-host-dialog';
 import {
@@ -7,6 +7,7 @@ import {
   formatHostEndpoint,
 } from '#data/hosts/host-formatting';
 import { useDiscoveredHosts, useSavedHosts } from '#data/hosts/host-stores';
+import { primariesToMirror } from '#data/hosts/mirror-choices';
 import { Badge, Button, Spinner } from '@prism/design-system';
 import type { DiscoveredHost, SavedHost, SetHostLibraryRootResult } from '@prism/shared';
 import { Globe, HardDrive, Server, Settings2, Wifi } from 'lucide-react';
@@ -46,6 +47,16 @@ export function StartScreenHosts() {
     (host) => !host.paired && !savedHostIds.has(host.hostId),
   );
 
+  /**
+   * The modal in which an owner gives `host` a library: its folder picker, or, once there is a
+   * primary it could mirror instead, the dialog that offers both.
+   */
+  function modalForGivingLibrary(host: SavedHost): ActiveModal {
+    return primariesToMirror(savedHosts, host.hostId).length > 0
+      ? { hostId: host.hostId, kind: 'manage' }
+      : { host, kind: 'folder-picker' };
+  }
+
   function openHostLibrary(hostId: string, libraryId: string) {
     setNotice(null);
     open
@@ -60,7 +71,7 @@ export function StartScreenHosts() {
       return;
     }
     if (host.role === 'owner') {
-      setModal({ host, kind: 'folder-picker' });
+      setModal(modalForGivingLibrary(host));
       return;
     }
     setNotice(
@@ -76,7 +87,7 @@ export function StartScreenHosts() {
       return;
     }
     if (host.role === 'owner') {
-      setModal({ host, kind: 'folder-picker' });
+      setModal(modalForGivingLibrary(host));
       return;
     }
     setModal({ kind: 'none' });
@@ -183,7 +194,7 @@ export function StartScreenHosts() {
         />
       )}
       {modal.kind === 'folder-picker' && (
-        <HostFolderPickerDialog
+        <ChooseLibraryFolderDialog
           host={modal.host}
           onSelected={handleFolderSelected}
           onClose={() => setModal({ kind: 'none' })}

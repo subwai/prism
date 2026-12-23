@@ -95,6 +95,7 @@ export class MirrorPuller {
     if (this.#pausedComparison && this.#pausedComparison.problem === this.#problem) {
       this.#pausedComparison.isApproved = true;
     }
+    this.#setProblem(null);
     this.#run.ask();
   }
 

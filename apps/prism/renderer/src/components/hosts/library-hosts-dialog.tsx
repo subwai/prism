@@ -1,5 +1,5 @@
+import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-folder-dialog';
 import { HostDetailsPanel } from '#components/hosts/host-details-panel';
-import { HostFolderPickerDialog } from '#components/hosts/host-folder-picker-dialog';
 import { PairHostDialog } from '#components/hosts/pair-host-dialog';
 import {
   DEVICE_ROLE_LABELS,
@@ -8,6 +8,7 @@ import {
 } from '#data/hosts/host-formatting';
 import { loadLocalDevice } from '#data/hosts/host-requests';
 import { useSavedHosts } from '#data/hosts/host-stores';
+import { primariesToMirror } from '#data/hosts/mirror-choices';
 import {
   Badge,
   Button,
@@ -150,7 +151,9 @@ export function LibraryHostsDialog({
   function handlePaired(host: SavedHost) {
     setPairing(null);
     setSelectedId(host.hostId);
-    if (host.role === 'owner' && host.libraryId === null) {
+    // Once there is a primary, a new host may be meant as its mirror: the panel offers both.
+    const mayMirror = primariesToMirror(hosts, host.hostId).length > 0;
+    if (host.role === 'owner' && host.libraryId === null && !mayMirror) {
       setFolderPickerHost(host);
     }
   }
@@ -205,7 +208,7 @@ export function LibraryHostsDialog({
         />
       )}
       {folderPickerHost && (
-        <HostFolderPickerDialog
+        <ChooseLibraryFolderDialog
           host={folderPickerHost}
           onSelected={handleFolderSelected}
           onClose={() => setFolderPickerHost(null)}

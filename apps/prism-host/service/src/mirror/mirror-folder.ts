@@ -1,6 +1,5 @@
-import { folderLocation, isNotFound } from '@prism/library';
 import { PRISM_MIRROR } from '@prism/media';
-import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type InferOutput,
@@ -41,47 +40,27 @@ const SYSTEM_NAMES = new Set([
   'lost+found',
 ]);
 
-export type ClaimResult =
-  | { kind: 'claimed' }
-  | {
-      kind: 'refused';
-      reason:
-        /** It holds files, and isn't this mirror's. */
-        | 'not-empty'
-        /** It isn't there. */
-        | 'not-found'
-        /** It is on a network share, whose files belong to another computer. */
-        | 'on-network';
-    };
-
-/** Makes `folder` this mirror's, if it is empty, or finds that it already is. */
+/**
+ * Makes `folder`, if it isn't there, and takes it for this mirror. Returns `false`, and leaves it
+ * alone, if it holds anything that isn't this mirror's.
+ */
 export async function claimMirrorFolder(
   folder: string,
   identity: MirrorIdentity,
-): Promise<ClaimResult> {
-  let names: string[];
-  try {
-    if ((await folderLocation(await realpath(folder))) === 'network') {
-      return { kind: 'refused', reason: 'on-network' };
-    }
-    names = await readdir(folder);
-  } catch (error) {
-    if (isNotFound(error)) {
-      return { kind: 'refused', reason: 'not-found' };
-    }
-    throw error;
-  }
+): Promise<boolean> {
+  await mkdir(folder, { recursive: true });
   if (await isMirrorFolder(folder, identity)) {
-    return { kind: 'claimed' };
+    return true;
   }
+  const names = await readdir(folder);
   if (names.some((name) => !SYSTEM_NAMES.has(name))) {
-    return { kind: 'refused', reason: 'not-empty' };
+    return false;
   }
   await mkdir(path.join(folder, PRISM_MIRROR));
   await writeFile(markerFile(folder), JSON.stringify({ ...identity, version: MARKER_VERSION }), {
     flush: true,
   });
-  return { kind: 'claimed' };
+  return true;
 }
 
 /**

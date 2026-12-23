@@ -54,6 +54,8 @@ const PositiveIntSchema = pipe(number(), safeInteger(), minValue(1));
 /** Versioned management paths on Prism Host beyond the core routes in `@prism/sync`. */
 export const HOST_MANAGEMENT_PATHS = {
   devices: '/api/v1/devices',
+  libraryMirror: '/api/v1/library/mirror',
+  libraryMirrorApproval: '/api/v1/library/mirror/approval',
   libraryPrimary: '/api/v1/library/primary',
   libraryRoot: '/api/v1/library/root',
   pairingWindow: '/api/v1/pairing/window',

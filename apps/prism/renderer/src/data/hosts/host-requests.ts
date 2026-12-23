@@ -5,6 +5,7 @@ import {
   type HostFolderBrowseResult,
   type HostStatusResult,
   type LocalDeviceInfo,
+  type MirrorStatus,
   type PairedDeviceInfo,
 } from '@prism/shared';
 
@@ -65,6 +66,22 @@ export function loadEditsForOwner(hostId: string): Promise<EditsForOwnerResult> 
   return globalThis.app.hosts.editsForOwner(hostId).then(
     (waiting): EditsForOwnerResult => ({ kind: 'loaded', waiting }),
     (error: unknown): EditsForOwnerResult => ({
+      error: formatHostActionError(errorMessage(error)),
+      kind: 'failed',
+    }),
+  );
+}
+
+/** Result of reading how a mirror's copy is doing. */
+export type MirrorStatusResult =
+  | { kind: 'loaded'; mirror: MirrorStatus }
+  | { kind: 'failed'; error: string };
+
+/** Reads how the mirror `hostId` is doing, returning errors as data. */
+export function loadMirrorStatus(hostId: string): Promise<MirrorStatusResult> {
+  return globalThis.app.hosts.mirrorStatus(hostId).then(
+    (mirror): MirrorStatusResult => ({ kind: 'loaded', mirror }),
+    (error: unknown): MirrorStatusResult => ({
       error: formatHostActionError(errorMessage(error)),
       kind: 'failed',
     }),

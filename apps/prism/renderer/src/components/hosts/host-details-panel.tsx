@@ -1,6 +1,7 @@
 import { ForgetHostSection, HostAddressesForm } from '#components/hosts/host-addresses-form';
 import { HostDevicesSection } from '#components/hosts/host-devices-section';
 import { HostStatusHeading, HostStatusProblem } from '#components/hosts/host-status-summary';
+import { MirrorSection } from '#components/hosts/mirror-section';
 import { OwnerEditsSection } from '#components/hosts/owner-edits-section';
 import { OwnerLibraryActions } from '#components/hosts/owner-library-actions';
 import { PairingWindowCard } from '#components/hosts/pairing-window-card';
@@ -14,7 +15,9 @@ import {
   type EditsForOwnerResult,
   loadEditsForOwner,
   loadHostStatus,
+  loadMirrorStatus,
   loadPairedDevices,
+  type MirrorStatusResult,
   type PairedDevicesResult,
 } from '#data/hosts/host-requests';
 import { Badge, Button, LoadingState, Property, PropertyList, Spinner } from '@prism/design-system';
@@ -103,6 +106,7 @@ function HostStatusDetails({
   statusPromise,
   devicesPromise,
   ownerEditsPromise,
+  mirrorPromise,
   localDevicePromise,
   onPickFolder,
   onPairAgain,
@@ -114,6 +118,7 @@ function HostStatusDetails({
   statusPromise: Promise<HostStatusResult>;
   devicesPromise: Promise<PairedDevicesResult>;
   ownerEditsPromise: Promise<EditsForOwnerResult>;
+  mirrorPromise: Promise<MirrorStatusResult>;
   localDevicePromise: Promise<LocalDeviceInfo | null>;
   onPickFolder: () => void;
   onPairAgain: () => void;
@@ -171,6 +176,17 @@ function HostStatusDetails({
         )}
       </section>
 
+      {onlineStatus?.role === 'mirror' && (
+        <Suspense fallback={<LoadingState label="Checking the copy…" />}>
+          <MirrorSection
+            hostId={host.hostId}
+            isOwner={isOwner}
+            mirrorPromise={mirrorPromise}
+            onReload={onRefresh}
+          />
+        </Suspense>
+      )}
+
       {isOwner && onlineStatus && (
         <PairingWindowCard
           key={host.hostId}
@@ -207,8 +223,9 @@ function HostStatusDetails({
 }
 
 /**
- * Starts loading what the panel shows of `host`: its status and devices, and for an owner what
- * waits on it for an owner. Each request turns its failure into data, for Suspense to show.
+ * Starts loading what the panel shows of `host`: its status and devices, how its copy is
+ * doing if it is a mirror, and for an owner what waits on it for an owner. Each request turns its
+ * failure into data, for Suspense to show; a host that isn't a mirror only fails that one request.
  */
 function loadHostDetails(host: SavedHost) {
   const nothingWaits: EditsForOwnerResult = {
@@ -217,6 +234,7 @@ function loadHostDetails(host: SavedHost) {
   };
   return {
     devices: loadPairedDevices(host.hostId),
+    mirror: loadMirrorStatus(host.hostId),
     ownerEdits:
       host.role === 'owner' ? loadEditsForOwner(host.hostId) : Promise.resolve(nothingWaits),
     status: loadHostStatus(host.hostId),
@@ -260,6 +278,7 @@ export function HostDetailsPanel({
           statusPromise={requests.status}
           devicesPromise={requests.devices}
           ownerEditsPromise={requests.ownerEdits}
+          mirrorPromise={requests.mirror}
           localDevicePromise={localDevicePromise}
           onPickFolder={onPickFolder}
           onPairAgain={onPairAgain}

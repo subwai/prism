@@ -2,6 +2,7 @@ import { authorizeRequestDevice } from '#auth/devices';
 import { becomeMirror } from '#mirror/become-mirror';
 import { describeMirrorProblem, type MirrorProblem } from '#mirror/mirror-problem';
 import type { MirrorPuller } from '#mirror/mirror-puller';
+import { findMirrorProgress } from '#repositories/mirror-progress';
 import { countMissingFiles } from '#repositories/missing-files';
 import {
   ApproveMassChangeRequestSchema,
@@ -101,19 +102,17 @@ async function makeMirror(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  const { code, folder, primaryOrigin } = await request.readJson(MakeMirrorRequestSchema);
+  const wanted = await request.readJson(MakeMirrorRequestSchema);
   const host = context.getHostIdentity();
   if (host.role !== 'read-only') {
     response.sendError(409, `This host is already the library’s ${host.role}.`);
     return;
   }
   const result = await becomeMirror({
+    ...wanted,
     allowedRoots: context.allowedBrowseRoots,
-    code,
     db: context.db,
-    folder,
     host,
-    primaryOrigin,
     prismVersion: context.prismVersion,
   });
   if (result.kind === 'error') {
@@ -122,13 +121,17 @@ async function makeMirror(
   }
   const updated = context.refreshHostIdentity();
   await context.onLibraryConfigured(updated);
-  context.logBuffer?.info('library', `This host now mirrors ${primaryOrigin} into ${folder}.`);
+  context.logBuffer?.info(
+    'library',
+    `This host now mirrors ${result.primaryOrigin} into ${result.folder}.`,
+  );
   context.onHostStateChanged();
   response.sendJson(200, { hostRole: updated.role }, API_VERSION_HEADERS);
 }
 
 function statusOf(context: HostRouteContext, puller: MirrorPuller): MirrorStatus {
   return {
+    hasCompared: findMirrorProgress(context.db).comparedAtMs !== null,
     missingFiles: countMissingFiles(context.db),
     problem: puller.problem && toProblemOnWire(puller.problem),
   };

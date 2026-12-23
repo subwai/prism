@@ -1,4 +1,5 @@
 import type { HostStatusResult } from '#host-status';
+import type { ApproveMassChangeInput, MakeMirrorInput, MirrorStatus } from '#mirrors';
 import type { DecideEditInput, EditsForOwner } from '#owner-edits';
 
 /** Roles a paired device may hold on a Prism Host. */
@@ -251,6 +252,12 @@ export interface HostsAPI {
   setLibraryRoot: (input: SetHostLibraryRootInput) => Promise<SetHostLibraryRootResult>;
   /** Makes a host its library's primary while the library has none (owner only). */
   makePrimary: (hostId: string) => Promise<void>;
+  /** Makes a host a mirror of a primary's library, with its own copy (owner only). */
+  makeMirror: (input: MakeMirrorInput) => Promise<void>;
+  /** How a mirror's copy of the library is doing. */
+  mirrorStatus: (hostId: string) => Promise<MirrorStatus>;
+  /** Lets a mirror apply the mass change it stopped at (owner only). */
+  approveMassChange: (input: ApproveMassChangeInput) => Promise<void>;
   /** The edits waiting on a primary host for an owner (owner only). */
   editsForOwner: (hostId: string) => Promise<EditsForOwner>;
   /** Applies a waiting edit on a primary host, or sets it aside (owner only). */

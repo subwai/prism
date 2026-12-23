@@ -6,6 +6,7 @@ import type {
   HostStatusInfo,
   HostStatusResult,
   LocalDeviceInfo,
+  MirrorStatus,
   PairedDeviceInfo,
   PairingWindowInfo,
   SavedHost,
@@ -28,6 +29,8 @@ export interface FakeHostsOptions {
   statusFailures?: Record<string, Exclude<HostStatusResult, { kind: 'online' }>>;
   devices?: Record<string, PairedDeviceInfo[]>;
   folders?: Record<string, HostFolderBrowseResult>;
+  /** How each mirror's copy is doing. */
+  mirrors?: Record<string, MirrorStatus>;
   /** What waits on each primary host for an owner. */
   ownerEdits?: Record<string, EditsForOwner>;
 }
@@ -46,10 +49,8 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
   );
   const folders = new Map<string, HostFolderBrowseResult>(Object.entries(options.folders ?? {}));
   const ownerEdits = new Map<string, EditsForOwner>(Object.entries(options.ownerEdits ?? {}));
-  const nothingForOwner: EditsForOwner = {
-    edits: [],
-    failedDevices: [],
-  };
+  const mirrors = new Map<string, MirrorStatus>(Object.entries(options.mirrors ?? {}));
+  const nothingForOwner: EditsForOwner = { edits: [], failedDevices: [] };
   const savedListeners = new Set<(hosts: SavedHost[]) => void>();
   const discoveredListeners = new Set<(hosts: DiscoveredHost[]) => void>();
   const localDevice = options.localDevice ?? DEFAULT_LOCAL_DEVICE;
@@ -69,6 +70,13 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
   }
 
   const api = {
+    approveMassChange: vi.fn<AppAPI['hosts']['approveMassChange']>(({ hostId }) => {
+      const mirror = mirrors.get(hostId);
+      if (mirror) {
+        mirrors.set(hostId, { ...mirror, problem: null });
+      }
+      return Promise.resolve();
+    }),
     browseFolders: vi.fn<AppAPI['hosts']['browseFolders']>((hostId, folderPath) => {
       const key = `${hostId}:${folderPath ?? ''}`;
       const result = folders.get(key) ?? folders.get(folderPath ?? '');
@@ -115,6 +123,15 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       return Promise.resolve([...list]);
     }),
     localDevice: vi.fn<AppAPI['hosts']['localDevice']>(() => Promise.resolve(localDevice)),
+    makeMirror: vi.fn<AppAPI['hosts']['makeMirror']>(({ hostId, primaryHostId }) => {
+      const status = statuses.get(hostId);
+      if (status) {
+        const libraryId = saved.find((host) => host.hostId === primaryHostId)?.libraryId ?? null;
+        statuses.set(hostId, { ...status, libraryId, role: 'mirror' });
+      }
+      mirrors.set(hostId, { hasCompared: false, missingFiles: 0, problem: null });
+      return Promise.resolve();
+    }),
     makePrimary: vi.fn<AppAPI['hosts']['makePrimary']>((hostId) => {
       const status = statuses.get(hostId);
       if (!status || status.role !== 'read-only') {
@@ -122,6 +139,12 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       }
       statuses.set(hostId, { ...status, role: 'primary' });
       return Promise.resolve();
+    }),
+    mirrorStatus: vi.fn<AppAPI['hosts']['mirrorStatus']>((hostId) => {
+      const mirror = mirrors.get(hostId);
+      return mirror
+        ? Promise.resolve(mirror)
+        : Promise.reject(new Error('This host isn’t a mirror.'));
     }),
     onDiscoveredHostsChange: vi.fn<AppAPI['hosts']['onDiscoveredHostsChange']>((listener) => {
       discoveredListeners.add(listener);

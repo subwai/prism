@@ -4,6 +4,7 @@ import { ipcRenderer } from 'electron';
 
 /** Thin IPC bridge for discovering, pairing with, and managing Prism Hosts in main. */
 export const hosts: HostsAPI = {
+  approveMassChange: (input) => ipcRenderer.invoke(HOST_CHANNELS.approveMassChange, input),
   browseFolders: (hostId, folderPath) =>
     ipcRenderer.invoke(HOST_CHANNELS.browseFolders, hostId, folderPath),
   closePairingWindow: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.closePairingWindow, hostId),
@@ -13,7 +14,9 @@ export const hosts: HostsAPI = {
   getStatus: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.getStatus, hostId),
   listDevices: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.listDevices, hostId),
   localDevice: () => ipcRenderer.invoke(HOST_CHANNELS.localDevice),
+  makeMirror: (input) => ipcRenderer.invoke(HOST_CHANNELS.makeMirror, input),
   makePrimary: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.makePrimary, hostId),
+  mirrorStatus: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.mirrorStatus, hostId),
   onDiscoveredHostsChange: (listener) =>
     listenOnChannel<DiscoveredHost[]>(HOST_CHANNELS.discoveredChanged, listener),
   onSavedHostsChange: (listener) =>

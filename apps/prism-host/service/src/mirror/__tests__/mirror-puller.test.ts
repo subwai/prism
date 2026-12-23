@@ -141,6 +141,7 @@ describe('stopping', () => {
 
     primary.log({ kind: 'delete', path: 'Later', target: { fileCount, kind: 'folder' } });
     puller.approveMassChange(2);
+    expect(puller.problem).toBeNull();
     await puller.underWay;
     expect(findMirrorProgress(mirror.db).lastApplied?.sequence).toBe(2);
     expect(puller.problem).toEqual({ fileCount, kind: 'mass-delete', throughSequence: 3 });
