@@ -1,30 +1,66 @@
 import { runHostTransaction } from '#database/open';
 import { type MissingFilesUpdate, needFile, updateMissingFiles } from '#mirror/apply-change';
+import { isThere } from '#mirror/file-state';
+import { countLeftoverFiles, removeLeftovers } from '#mirror/leftovers';
 import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
-import { forgetComparison, saveComparison } from '#repositories/mirror-progress';
+import type { MirrorProblem } from '#mirror/mirror-problem';
+import {
+  findMirrorProgress,
+  forgetComparison,
+  saveComparison,
+} from '#repositories/mirror-progress';
 import { deleteAllMissingFiles } from '#repositories/missing-files';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import {
+  type AppliedLogPoint,
   LibraryEntriesResponseSchema,
   type LibraryEntry,
+  MASS_CHANGE_FILE_LIMIT,
   OPERATION_API_PATHS,
   type SyncTransportClient,
 } from '@prism/sync';
 import { mkdir } from 'node:fs/promises';
 
 /**
- * Goes through every file and folder the primary's catalog lists, and puts those this mirror
- * lacks, or has another version of, on the list of missing files. This is how a new mirror starts,
- * and how one that fell too far behind the log catches up. It then follows the log from where it
- * was when the first page was read.
+ * Makes the mirror's copy match all the primary holds, whatever the log missed: deletes what the
+ * primary no longer has, then lists the files it lacks or has another version of, to be copied.
+ * This is how a new mirror starts, and how any mirror catches up on what isn't in the log.
  *
- * Files the primary no longer has stay on the mirror: only the log deletes.
+ * Returns the problem if it would delete or replace more files than an owner has to confirm;
+ * `isApproved` says one did.
  */
 export async function compareWithPrimary(
   mirror: Mirror,
+  options: { client: SyncTransportClient; isApproved: boolean; signal: AbortSignal },
+): Promise<MirrorProblem | null> {
+  const throughSequence = findMirrorProgress(mirror.db).lastApplied?.sequence ?? 0;
+  const isTooMany = (fileCount: number) =>
+    !options.isApproved && fileCount > MASS_CHANGE_FILE_LIMIT;
+  // Counted first, so that a mass delete is noticed before the first file goes.
+  const leftoverCount = await countLeftoverFiles(mirror, options);
+  if (isTooMany(leftoverCount)) {
+    return { fileCount: leftoverCount, kind: 'mass-delete', throughSequence };
+  }
+  // Before listing what is missing, which then covers a file deleted under its name's old spelling.
+  await removeLeftovers(mirror, options);
+  const { logEnd, replacedCount } = await listMissingFiles(mirror, options);
+  if (isTooMany(replacedCount)) {
+    return { fileCount: replacedCount, kind: 'mass-rewrite', throughSequence };
+  }
+  saveComparison(mirror.db, { comparedAtMs: mirror.nowMs(), logEnd });
+  return null;
+}
+
+/**
+ * Goes through every file and folder the primary's catalog lists, and puts the files to copy on
+ * the list of missing files. Returns how many of them replace another version, and where the log
+ * was when the first page was read, which is where to follow it from.
+ */
+async function listMissingFiles(
+  mirror: Mirror,
   options: { client: SyncTransportClient; signal: AbortSignal },
-): Promise<void> {
+): Promise<{ logEnd: AppliedLogPoint | null; replacedCount: number }> {
   const firstPage = await requestEntries(options, null);
   const loggedSequence = firstPage.logEnd?.sequence ?? 0;
   runHostTransaction(mirror.db, () => {
@@ -35,9 +71,14 @@ export async function compareWithPrimary(
     deleteAllMissingFiles(mirror.db);
   });
   let page = firstPage;
+  let replacedCount = 0;
   for (;;) {
     // oxlint-disable-next-line no-await-in-loop -- one page at a time keeps memory bounded
-    const updates = await findUpdates(mirror, { entries: page.entries, signal: options.signal });
+    const { replaced, updates } = await findUpdates(mirror, {
+      entries: page.entries,
+      signal: options.signal,
+    });
+    replacedCount += replaced;
     runHostTransaction(mirror.db, () => {
       for (const update of updates) {
         updateMissingFiles(mirror.db, update, loggedSequence);
@@ -49,7 +90,7 @@ export async function compareWithPrimary(
     // oxlint-disable-next-line no-await-in-loop
     page = await requestEntries(options, page.next);
   }
-  saveComparison(mirror.db, { comparedAtMs: mirror.nowMs(), logEnd: firstPage.logEnd });
+  return { logEnd: firstPage.logEnd, replacedCount };
 }
 
 async function requestEntries(
@@ -66,15 +107,19 @@ async function requestEntries(
   return body;
 }
 
-/** Makes the folders of a page, and finds which of its files the mirror still needs. */
+/**
+ * Makes the folders of a page, and finds which of its files the mirror still needs, and how many
+ * of those replace something.
+ */
 async function findUpdates(
   mirror: Mirror,
   { entries, signal }: { entries: readonly LibraryEntry[]; signal: AbortSignal },
-): Promise<MissingFilesUpdate[]> {
+): Promise<{ replaced: number; updates: MissingFilesUpdate[] }> {
   if (!(await isMirrorFolder(mirror.folder, mirror.identity))) {
     throw new Error('The mirror’s folder isn’t there.');
   }
   const updates: MissingFilesUpdate[] = [];
+  let replaced = 0;
   for (const entry of entries) {
     signal.throwIfAborted();
     switch (entry.kind) {
@@ -82,7 +127,12 @@ async function findUpdates(
         const { modifiedTimeMs, path, sizeBytes } = entry;
         const file = { contentHash: null, modifiedTimeMs, sizeBytes };
         // oxlint-disable-next-line no-await-in-loop -- looks at one file at a time
-        updates.push(await needFile(mirror, { file, path }));
+        const update = await needFile(mirror, { file, path });
+        updates.push(update);
+        // oxlint-disable-next-line no-await-in-loop
+        if (update.kind === 'add' && (await isThere(fileOfEntry(mirror.folder, path)))) {
+          replaced += 1;
+        }
         break;
       }
       case 'folder': {
@@ -93,5 +143,5 @@ async function findUpdates(
       // No default
     }
   }
-  return updates;
+  return { replaced, updates };
 }

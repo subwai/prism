@@ -34,6 +34,7 @@ import {
   handleSendNotesRoute,
 } from '#server/note-routes';
 import {
+  handleGonePathsRoute,
   handleLibraryEntriesRoute,
   handleOperationBytesRoute,
   handleOperationPageRoute,
@@ -229,6 +230,7 @@ const EXACT_ROUTES: Readonly<
   [NOTE_API_PATHS.notesResults]: handleNoteResultsRoute,
   [OPERATION_API_PATHS.entries]: handleLibraryEntriesRoute,
   [OPERATION_API_PATHS.fileBytes]: handleOperationBytesRoute,
+  [OPERATION_API_PATHS.gonePaths]: handleGonePathsRoute,
   [OPERATION_API_PATHS.operations]: handleOperationPageRoute,
   [OPERATION_API_PATHS.primaryRecords]: handlePrimaryRecordsRoute,
 };

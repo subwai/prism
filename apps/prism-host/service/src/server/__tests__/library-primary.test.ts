@@ -10,6 +10,7 @@ import {
 } from '#server/__tests__/helpers';
 import {
   generateDeviceIdentity,
+  GonePathsResponseSchema,
   HOST_API_PATHS,
   HostCapabilitiesSchema,
   Http2SyncClient,
@@ -207,6 +208,13 @@ describe('making a host the library’s primary', () => {
           },
           kind: 'valid',
         });
+        const { body: goneAnswer } = await owner.requestJson({
+          body: { paths: ['Trips/beach.jpg', 'Trips/forest.jpg'] },
+          method: 'POST',
+          path: OPERATION_API_PATHS.gonePaths,
+          schema: GonePathsResponseSchema,
+        });
+        expect(goneAnswer.gone).toEqual(['Trips/forest.jpg']);
         await expect(pullOperations(owner, 1)).resolves.toEqual({
           entries: [],
           kind: 'entries',

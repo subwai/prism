@@ -5,6 +5,7 @@ import {
   FileBytesRequestSchema,
   type FileState,
   generateDeviceIdentity,
+  GonePathsRequestSchema,
   type HashedFileState,
   LibraryEntriesRequestSchema,
   type LibraryEntriesResponse,
@@ -125,6 +126,10 @@ export class FakePrimary {
     if (path === OPERATION_API_PATHS.entries) {
       return this.#listEntries(parse(LibraryEntriesRequestSchema, body).after ?? 0);
     }
+    if (path === OPERATION_API_PATHS.gonePaths) {
+      const { paths } = parse(GonePathsRequestSchema, body);
+      return { gone: paths.filter((asked) => !this.#holds(asked)) };
+    }
     const { afterSequence } = parse(OperationPageRequestSchema, body);
     const lastSequence = this.entryTexts.length;
     if (afterSequence < lastSequence && afterSequence + 1 < this.oldestSequence) {
@@ -135,25 +140,32 @@ export class FakePrimary {
     return { entries, kind: 'entries', lastSequence };
   }
 
+  #holds(path: string): boolean {
+    const all = [...this.files.keys(), ...this.folders];
+    return all.some((held) => held === path || held.startsWith(`${path}/`));
+  }
+
   /** Two files or folders a page, numbered from 1, so tests cover asking for the next page. */
   #listEntries(after: number): LibraryEntriesResponse {
     if (this.listingPagesLeft === 0) {
       throw new Error('The connection was cut off.');
     }
     this.listingPagesLeft -= 1;
-    const all: LibraryEntry[] = [
-      ...Array.from(this.folders, (path) => ({ kind: 'folder' as const, path })),
-      ...Array.from(this.files, ([path, file]) => {
-        const { modifiedTimeMs, sizeBytes } = stateOf(file);
-        return { kind: 'file' as const, modifiedTimeMs, path, sizeBytes };
-      }),
-    ];
+    const paths = [...this.folders, ...this.files.keys()];
+    const entries = paths.slice(after, after + 2).map((path): LibraryEntry => {
+      const file = this.files.get(path);
+      if (!file) {
+        return { kind: 'folder', path };
+      }
+      const { modifiedTimeMs, sizeBytes } = stateOf(file);
+      return { kind: 'file', modifiedTimeMs, path, sizeBytes };
+    });
     const sequence = this.loggedBeforeListing ?? this.entryTexts.length;
     const hash = this.#hashes[sequence - 1];
     return {
-      entries: all.slice(after, after + 2),
+      entries,
       logEnd: hash === undefined ? null : { epoch: 1, hash, sequence },
-      next: after + 2 < all.length ? after + 2 : null,
+      next: after + 2 < paths.length ? after + 2 : null,
     };
   }
 

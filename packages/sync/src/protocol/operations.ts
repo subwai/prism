@@ -42,6 +42,7 @@ import {
 export const OPERATION_API_PATHS = {
   entries: '/api/v1/operations/entries',
   fileBytes: '/api/v1/operations/bytes',
+  gonePaths: '/api/v1/operations/gone-paths',
   operations: '/api/v1/operations',
   primaryRecords: '/api/v1/operations/primary-records',
 } as const;
@@ -139,6 +140,19 @@ export const LibraryEntriesResponseSchema = strictObject({
   next: nullable(PositiveInt),
 });
 export type LibraryEntriesResponse = InferOutput<typeof LibraryEntriesResponseSchema>;
+
+/** The most paths a mirror asks about at once: at their longest, they fit in one request. */
+export const MAX_PATHS_PER_GONE_CHECK = 1000;
+
+const LibraryPathsSchema = pipe(array(LibraryPathSchema), maxLength(MAX_PATHS_PER_GONE_CHECK));
+
+/** Asks which of these files and folders, which a mirror holds, the primary's library no longer has. */
+export const GonePathsRequestSchema = strictObject({ paths: LibraryPathsSchema });
+
+export const GonePathsResponseSchema = strictObject({
+  /** Those of the paths asked about that are gone. */
+  gone: LibraryPathsSchema,
+});
 
 /** Makes the host the library's first primary, with the record an owner's device signed. */
 export const MakePrimaryRequestSchema = strictObject({

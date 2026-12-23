@@ -22,6 +22,12 @@ const log = debug('host:mirror');
 
 const CHECK_INTERVAL_MS = 30_000;
 
+/** How often to compare all the primary holds, for changes that never reached its log. */
+const COMPARE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** How soon to compare again while an owner hasn't confirmed, as the files may be back by then. */
+const COMPARE_AGAIN_MS = 6 * 60 * 60 * 1000;
+
 export interface MirrorPullerOptions {
   mirror: Mirror;
   /** Connects to the primary, for one check. */
@@ -36,8 +42,8 @@ export interface MirrorPullerOptions {
 
 /**
  * Keeps this host's copy of the library up to date with the primary's, one way. The first check
- * compares the two, which finds every file to copy when the mirror is new. Every check applies what
- * is new in the primary's log, then copies missing files until it is time for the next check, so
+ * compares the two, which finds every file to copy when the mirror is new, and one does so again
+ * every week. Every check applies what is new in the primary's log, then copies missing files until it is time for the next check, so
  * new changes never wait behind a long first copy.
  */
 export class MirrorPuller {
@@ -49,6 +55,8 @@ export class MirrorPuller {
   /** Where copying carries on, or `null` to start from the newest file. */
   #place: MissingFilePlace | null = null;
   #hasClearedIncoming = false;
+  /** The comparison waiting for an owner, or that one approved and is still to be done. */
+  #pausedComparison: { atMs: number; isApproved: boolean; problem: MirrorProblem } | null = null;
 
   constructor(options: MirrorPullerOptions) {
     this.#options = options;
@@ -83,6 +91,10 @@ export class MirrorPuller {
    */
   approveMassChange(throughSequence: number): void {
     approveMassChange(this.#options.mirror.db, throughSequence);
+    // The log may have stopped at a mass change of its own, and that is then the one confirmed.
+    if (this.#pausedComparison && this.#pausedComparison.problem === this.#problem) {
+      this.#pausedComparison.isApproved = true;
+    }
     this.#run.ask();
   }
 
@@ -113,7 +125,7 @@ export class MirrorPuller {
     const client = await this.#options.connectPrimary();
     try {
       const problem =
-        (await this.#checkPrimary(client, signal)) ?? (await this.#followLog(client, signal));
+        (await this.#checkPrimary(client, signal)) ?? (await this.#catchUp(client, signal));
       if (problem) {
         return problem;
       }
@@ -153,24 +165,38 @@ export class MirrorPuller {
       : { kind: 'not-the-primary' };
   }
 
-  async #followLog(
-    client: SyncTransportClient,
-    signal: AbortSignal,
-  ): Promise<MirrorProblem | null> {
+  /** Brings the mirror up to date with the primary's log, or by comparing the two. */
+  async #catchUp(client: SyncTransportClient, signal: AbortSignal): Promise<MirrorProblem | null> {
     const { mirror } = this.#options;
-    const before = findMirrorProgress(mirror.db).lastApplied?.sequence;
-    if (findMirrorProgress(mirror.db).comparedAtMs === null) {
-      await compareWithPrimary(mirror, { client, signal });
+    const { comparedAtMs, lastApplied } = findMirrorProgress(mirror.db);
+    if (comparedAtMs !== null) {
+      const problem = await followLog(mirror, { client, signal });
+      if (findMirrorProgress(mirror.db).lastApplied?.sequence !== lastApplied?.sequence) {
+        // The entries may name new files, which come first.
+        this.#place = null;
+      }
+      if (problem && problem.kind !== 'out-of-step') {
+        return problem;
+      }
+      const isDue = mirror.nowMs() - comparedAtMs >= COMPARE_INTERVAL_MS;
+      if (!problem && !isDue) {
+        return null;
+      }
     }
-    let problem = await followLog(mirror, { client, signal });
-    if (problem?.kind === 'out-of-step') {
-      await compareWithPrimary(mirror, { client, signal });
-      problem = null;
+    return this.#compare(client, signal);
+  }
+
+  /** Compares with the primary, unless that found too much to delete or replace a while ago. */
+  async #compare(client: SyncTransportClient, signal: AbortSignal): Promise<MirrorProblem | null> {
+    const { mirror } = this.#options;
+    const paused = this.#pausedComparison;
+    if (paused && !paused.isApproved && mirror.nowMs() - paused.atMs < COMPARE_AGAIN_MS) {
+      return paused.problem;
     }
-    if (findMirrorProgress(mirror.db).lastApplied?.sequence !== before) {
-      // The entries may name new files, which come first.
-      this.#place = null;
-    }
+    const isApproved = paused?.isApproved ?? false;
+    const problem = await compareWithPrimary(mirror, { client, isApproved, signal });
+    this.#pausedComparison = problem && { atMs: mirror.nowMs(), isApproved: false, problem };
+    this.#place = null;
     return problem;
   }
 }

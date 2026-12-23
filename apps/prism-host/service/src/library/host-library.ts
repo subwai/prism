@@ -15,13 +15,14 @@ import { describeAndRecordWatcherChanges } from '#operations/outside-watcher';
 import {
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
+  findCatalogEntryInFolder,
   type HostCatalogEntryRecord,
   listCatalogEntriesAfter,
 } from '#repositories/catalog-entries';
 import type { SnapshotManager } from '#snapshots/snapshot-manager';
 import type { CatalogMeta } from '@prism/catalog';
 import { type PathChanges, type PhotoLibrary, watchFolder } from '@prism/library';
-import { debug, errorMessage, OneAfterAnother } from '@prism/shared';
+import { debug, errorMessage, OneAfterAnother, placeOf } from '@prism/shared';
 import type { HostActivity } from '@prism/sync';
 
 const log = debug('host:library');
@@ -125,6 +126,12 @@ export class HostLibraryRuntime {
 
   findEntriesByNumbers(entryNumbers: readonly number[]): Map<number, HostCatalogEntryRecord> {
     return this.#closed ? new Map() : findCatalogEntriesByNumbers(this.#lookupDb, entryNumbers);
+  }
+
+  isInCatalog(id: string): boolean {
+    const { name, parentId } = placeOf(id);
+    const place = { folderId: parentId, name };
+    return !this.#closed && findCatalogEntryInFolder(this.#lookupDb, place) !== null;
   }
 
   /** Up to `limit` of the catalog's files and folders numbered after `after`, in that order. */
