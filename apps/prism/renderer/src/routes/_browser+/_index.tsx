@@ -1,3 +1,4 @@
+import { AppMenuButton } from '#components/app-menu-button';
 import { StartScreenHosts } from '#components/hosts/start-screen-hosts';
 import { requireLibrary, restoreLibrary } from '#data/session/current-library';
 import { openingURL } from '#data/views/last-view';
@@ -18,7 +19,7 @@ export default function Welcome() {
   const opening = open.state !== 'idle';
   return (
     <main className="bg-window relative flex flex-1 flex-col items-center justify-center overflow-auto p-8">
-      <TitleBar />
+      <TitleBar menuButton={<AppMenuButton />} />
       <PrismMark className="mb-6 w-40" />
       <span className="eyebrow">Your photos, where they are</span>
       <h1 className="mt-4 mb-2.5 text-3xl font-medium">A fresh perspective.</h1>

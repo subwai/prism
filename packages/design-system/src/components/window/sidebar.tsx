@@ -1,5 +1,6 @@
 import { cn } from '#cn';
 import { ResizeHandle } from '#components/window/resize-handle';
+import { TitleBarStart } from '#components/window/window';
 import { ChevronRight } from 'lucide-react';
 import { type ComponentProps, type ReactNode, useId, useState } from 'react';
 
@@ -71,11 +72,18 @@ export function Sidebar({
   );
 }
 
-/** Top of the sidebar, level with the traffic lights; trailing controls align right. */
-export function SidebarTitleBar({ children }: { children?: ReactNode }) {
+/** Top of the sidebar, level with the traffic lights or `menuButton`; its controls align right. */
+export function SidebarTitleBar({
+  menuButton,
+  children,
+}: {
+  menuButton?: ReactNode;
+  children?: ReactNode;
+}) {
   return (
-    <div className="drag h-titlebar pl-traffic-lights flex shrink-0 items-center justify-end pr-2.5">
-      {children}
+    <div className="drag h-titlebar flex shrink-0 items-center justify-between pr-2.5">
+      <TitleBarStart menuButton={menuButton} />
+      <div className="flex items-center">{children}</div>
     </div>
   );
 }

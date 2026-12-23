@@ -1,3 +1,4 @@
+import { AppMenuButton } from '#components/app-menu-button';
 import { useEntryMenuBelow, useRenameEntry } from '#components/entry-menu';
 import { FolderRow } from '#components/folder-tree/folder-row';
 import { FolderTreeFooter } from '#components/folder-tree/folder-tree-footer';
@@ -184,7 +185,7 @@ export function FolderTree({
 
   return (
     <Sidebar label="Library" width={sidebarWidth} onWidthChange={setSidebarWidth}>
-      <SidebarTitleBar>
+      <SidebarTitleBar menuButton={<AppMenuButton />}>
         <IconButton
           label={tree.anyExpanded ? 'Collapse all folders' : 'Expand all folders'}
           onClick={tree.anyExpanded ? collapseAll : () => tree.expandAll(motion.reveal)}

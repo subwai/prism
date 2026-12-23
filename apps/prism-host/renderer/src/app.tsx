@@ -57,7 +57,7 @@ export function HostApp({ api = globalThis.hostApp }: HostAppProps) {
     <Window className="bg-window">
       <header
         className={cn(
-          'drag border-separator h-titlebar flex shrink-0 items-center justify-between gap-3 border-b px-4',
+          'drag border-separator h-titlebar flex shrink-0 items-center justify-between gap-3 border-b pl-4 pr-window-controls',
           api.platform === 'darwin' && 'pl-traffic-lights',
         )}
       >
@@ -71,7 +71,7 @@ export function HostApp({ api = globalThis.hostApp }: HostAppProps) {
         <div
           aria-label="Prism Host sections"
           role="tablist"
-          className="no-drag flex shrink-0 gap-1"
+          className="no-drag mr-4 flex shrink-0 gap-1"
         >
           {TABS.map((tab) => {
             const selected = activeTab === tab.id;

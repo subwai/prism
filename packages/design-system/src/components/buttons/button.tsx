@@ -74,10 +74,16 @@ export function IconButton({
   disabled,
   label,
   onClick,
+  onMouseDown,
   pressed,
   shortcut,
   type = 'button',
-}: Omit<BaseButtonProps, 'title'> & { label: string; pressed?: boolean; shortcut?: Shortcut }) {
+}: Omit<BaseButtonProps, 'title'> & {
+  label: string;
+  onMouseDown?: MouseEventHandler<HTMLButtonElement>;
+  pressed?: boolean;
+  shortcut?: Shortcut;
+}) {
   const tooltip = useId();
   return (
     <>
@@ -92,6 +98,7 @@ export function IconButton({
         className={iconButton({ className })}
         disabled={disabled}
         onClick={onClick}
+        onMouseDown={onMouseDown}
       >
         {children}
       </button>

@@ -1,3 +1,4 @@
+import { AppMenuButton } from '#components/app-menu-button';
 import { Button, EmptyState, TitleBar } from '@prism/design-system';
 import { FolderOpen, FolderX } from 'lucide-react';
 import { useFetcher, useLocation, useSubmit } from 'react-router';
@@ -13,7 +14,7 @@ export function FolderMissing({ name }: { name: string }) {
   const opening = open.state !== 'idle';
   return (
     <main className="bg-window relative flex flex-1 flex-col">
-      <TitleBar />
+      <TitleBar menuButton={<AppMenuButton />} />
       <EmptyState
         icon={<FolderX size={30} strokeWidth={1} />}
         title="This folder no longer exists"

@@ -125,6 +125,11 @@
   /* Window chrome. The traffic lights sit at 19px, centred in the title bar; content starts after them. */
   --spacing-titlebar: 52px;
   --spacing-traffic-lights: 78px;
+  /* How far the minimize, maximize and close buttons Windows draws over the page reach in from
+     the right. The system says which part of the title bar it leaves free; elsewhere this is 0. */
+  --spacing-window-controls: calc(
+    100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)
+  );
   --spacing-statusbar: 36px;
   --spacing-sidebar: 232px;
   /* A panel of details beside what it describes, such as the viewer's Info panel. */
@@ -319,12 +324,13 @@
   @apply text-2xs tracking-eyebrow text-label-tertiary uppercase;
 }
 /* Floating sheet sizes, for a modal `Dialog`: most of the window, capped on large screens,
-   or a smaller one. */
+   or a smaller one. The large one stays below the window controls Windows draws over the page,
+   which would cover the sheet's own close button. */
 @utility sheet-large {
   width: 92vw;
   height: 90vh;
   max-width: 1500px;
-  max-height: 1100px;
+  max-height: min(1100px, 100vh - 2 * env(titlebar-area-height, 0px));
 }
 @utility sheet-medium {
   width: 72vw;

@@ -1,4 +1,5 @@
-import { Button, Toolbar, Window } from '@prism/design-system';
+import { AppMenuButton } from '#components/app-menu-button';
+import { Button, TitleBarStart, Toolbar, Window } from '@prism/design-system';
 import {
   Buttons,
   Feedback,
@@ -30,8 +31,7 @@ export default function DesignSystem() {
   return (
     <Window className="bg-window select-text">
       <Toolbar>
-        {/* Clear of the window controls, where the platform draws them over the page. */}
-        <span className="w-traffic-lights shrink-0" />
+        <TitleBarStart menuButton={<AppMenuButton />} />
         <Button render={<Link to="/" />}>← Back</Button>
         <h1 className="text-md flex-1 font-semibold">Design system</h1>
       </Toolbar>

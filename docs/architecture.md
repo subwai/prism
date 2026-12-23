@@ -509,6 +509,19 @@ frontmost layer (the open sheet, or else the window), so a sheet's keys work whe
 inside it. Components handle commands on their own element, or for the whole window; `data-keys`
 and `data-layer-keys` attributes give the keymap's `when` contexts.
 
+## Title bar and menu
+
+On macOS and Windows the page draws the title bar itself: the sidebar's top and the toolbar, or in
+Prism Host its header. The system draws only its window buttons over it, the traffic lights at the
+left on macOS and minimize, maximize and close at the right on Windows. The page keeps clear of
+both with the theme's `traffic-lights` and `window-controls` spacing. The second comes from what
+the system says it covers, so it is 0 where nothing is drawn. Linux keeps the system's own frame.
+
+A window without the system's frame has no menu bar on Windows, though the menu's keys still work.
+So a button where macOS has the traffic lights asks the main process to open the same menu, which
+stays a native one. Pressing the button leaves focus where it was, since the menu's items act on
+what has focus. Prism Host has no menu of its own, so it has no button.
+
 ## Styling
 
 Tailwind CSS uses the
