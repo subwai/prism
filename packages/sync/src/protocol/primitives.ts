@@ -19,6 +19,7 @@ export const HOST_API_PATHS = {
   activity: '/api/v1/activity',
   capabilities: '/api/v1/capabilities',
   catalogChanges: '/api/v1/catalog/changes',
+  entryNumbers: '/api/v1/catalog/entry-numbers',
   events: '/api/v1/events',
   foldersBrowse: '/api/v1/folders/browse',
   handOver: '/api/v1/hand-over',

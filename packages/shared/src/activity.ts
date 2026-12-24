@@ -134,6 +134,11 @@ export interface Activity {
    */
   offline: boolean;
   /**
+   * The name of the host that thumbnails and originals come from while the library's own can't be
+   * reached, such as a mirror's; `null` while none stands in, and for a folder.
+   */
+  otherHost: string | null;
+  /**
    * Whether photos' details read in the background and thumbnails ahead of the scroll wait for
    * a launch's check of every folder, which goes first.
    */
@@ -154,6 +159,7 @@ export const IDLE_ACTIVITY: Activity = {
   >,
   lastCheck: null,
   offline: false,
+  otherHost: null,
   outbox: null,
   pinned: null,
   rebuildingTree: false,

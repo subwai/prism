@@ -1,4 +1,4 @@
-import { isSameFile } from '#photos/host-worker/pinned-originals/copies-folder';
+import { isSameFile } from '#photos/host-worker/same-file';
 import type { NumberedCatalogEntry } from '@prism/catalog';
 import { nameOf, type PinnedCounts } from '@prism/shared';
 

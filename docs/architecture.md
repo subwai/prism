@@ -2345,6 +2345,30 @@ what waits there for an owner, from every device: runs of more than 500 items to
 aside, edits held for a clock too far ahead to set aside, and devices whose edits failed. Those go
 over main's connection to the host, as other owner actions do.
 
+### Viewing from a mirror while a host is offline
+
+A library opened from a host keeps showing this Mac's copy of the host's catalog when the host goes
+away. What that lacks is the thumbnails not cached yet and the originals. Those come from another
+host this Mac is paired with that has the same library, such as a mirror, until the library's own
+host is back. Nothing else changes in the window: no other catalog is downloaded, and edits still
+wait in the outbox for the primary, as no edit ever goes to a mirror.
+
+- **When.** The host worker tries the other hosts, one after another, once the connection to the
+  library's own host is lost or can't be made, and every 30 s until one answers. A host that lost
+  power never closes its connection, so each connection is checked with a ping every 10 s and closed
+  when nothing at all has come back by the next one. Main tells the worker which other hosts there
+  are as the library opens, so a mirror paired later is used from the next time.
+- **Finding a file there.** Each host numbers its own catalog, so the worker first asks the other
+  host for its numbers of the files on screen, by their paths. It uses a file only if its size and
+  modified time are what this Mac's catalog lists, within 2 ms, so a mirror that is behind never
+  gives a changed photo its old thumbnail.
+- **Originals.** Main streams originals over its own connections, and asks the worker which host to
+  use for each. If that host turns out to be gone, it asks once more before it gives up. A pinned
+  copy that is up to date still comes first.
+
+The activity panel names the host that stands in. It doesn't do so when the library's own host can be
+reached but its library's disk is offline.
+
 ### Pinned originals
 
 A library opened from a host streams each original from the host as it opens. The user can _pin_

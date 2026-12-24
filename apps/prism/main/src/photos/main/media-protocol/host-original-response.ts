@@ -1,6 +1,7 @@
 import type { PinnedCopy } from '#photos/host-config';
 import {
   hostMediaResponse,
+  type HostMediaResponseOptions,
   type HostMediaStreamOpener,
 } from '#photos/main/media-protocol/host-media-response';
 import {
@@ -37,8 +38,30 @@ export async function hostOriginalResponse(options: {
   if (copy?.isCurrent) {
     return await serveCopy(copy);
   }
-  const streamed = await hostMediaResponse(options);
+  const streamed = await streamFromHost(options);
   return copy && UNREACHABLE_STATUSES.has(streamed.status) ? await serveCopy(copy) : streamed;
+}
+
+/**
+ * Streams the original from the host the worker says to read it from. A host can go away while it
+ * answers, so once it can't be reached the worker, which may have found another, is asked again.
+ */
+async function streamFromHost(
+  options: Omit<HostMediaResponseOptions, 'place'> & { entryId: string; session: HostSession },
+): Promise<Response> {
+  const { entryId, headers, session } = options;
+  const place = await session.locateOriginal(entryId);
+  if (!place) {
+    return new Response('', { headers, status: 404 });
+  }
+  const streamed = await hostMediaResponse({ ...options, place });
+  if (!UNREACHABLE_STATUSES.has(streamed.status)) {
+    return streamed;
+  }
+  const placeNow = await session.locateOriginal(entryId);
+  return placeNow && placeNow.hostId !== place.hostId
+    ? await hostMediaResponse({ ...options, place: placeNow })
+    : streamed;
 }
 
 /**

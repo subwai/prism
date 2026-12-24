@@ -9,6 +9,7 @@ import {
 } from '#photos/host-worker/__tests__/loopback-wire';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import { LibraryHosts } from '#photos/host-worker/library-hosts';
 import { type CatalogSyncUpdate, HostSyncClient } from '#photos/host-worker/sync-client';
 import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
@@ -79,17 +80,18 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
         waiters.push(resolve);
       });
 
+    const config = makeLoopbackConfig({
+      cacheDirectory: cacheDir,
+      catalogFile: clientCatalogFile,
+      fingerprint: host.hostIdentity.fingerprint,
+      identityFile: path.join(dir, 'unused.json'),
+      libraryId: host.libraryId,
+      port: host.port,
+    });
     const syncClient = new HostSyncClient({
       catalogStore,
       clientIdentity: host.clientIdentity,
-      config: makeLoopbackConfig({
-        cacheDirectory: cacheDir,
-        catalogFile: clientCatalogFile,
-        fingerprint: host.hostIdentity.fingerprint,
-        identityFile: path.join(dir, 'unused.json'),
-        libraryId: host.libraryId,
-        port: host.port,
-      }),
+      config,
       initialBackoffMs: 50,
       onCatalogUpdated: async (update) => {
         const refreshed = await views.reloadAfterCatalogSwap();
@@ -98,15 +100,21 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
         }
       },
     });
+    const hosts = new LibraryHosts({
+      clientIdentity: host.clientIdentity,
+      config,
+      syncClient,
+    });
     const thumbnails = new HostThumbnailStreamer({
       cache: thumbnailCache(cacheDir),
       catalogStore,
-      getClient: () => syncClient.getClient(),
+      getHost: () => hosts.current(),
       sendThumbnail: () => null,
     });
     const backend = new HostWorkerBackend({
       catalogStore,
       edits: testHostEdits({ catalogStore, views }),
+      hosts,
       libraryName: 'Family Photos',
       pinned: testPinnedOriginals({ catalogStore }),
       syncClient,
@@ -137,7 +145,10 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
       read: true,
     });
     const hostBeachNumber = await host.catalog.call('entryNumber', 'Trips/beach.jpg');
-    expect(await backend.resolveEntryNumber('Trips/beach.jpg')).toBe(hostBeachNumber);
+    expect(await backend.locateOriginal('Trips/beach.jpg')).toEqual({
+      entry: hostBeachNumber,
+      hostId: 'host-1',
+    });
     expect(
       (await backend.readFileInfo('Trips/beach.jpg')).some((group) => group.name === 'Camera'),
     ).toBe(true);

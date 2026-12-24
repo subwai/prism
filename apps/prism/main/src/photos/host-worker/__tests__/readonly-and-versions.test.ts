@@ -72,6 +72,7 @@ describe('host-worker version mismatch guidance and readOnlyNewer catalogs', () 
         identityFile: path.join(dir, 'unused.json'),
         libraryId: host.libraryId,
         libraryName: 'Photos',
+        otherHosts: [],
         port: host.port,
         prismVersion: '0.20.3',
       },

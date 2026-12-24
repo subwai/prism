@@ -120,7 +120,7 @@ export function defaultHostConnector(options: {
 /** Connects to the first reachable host origin in priority order (local -> custom -> public). */
 export async function connectToHostOrigins(params: {
   clientIdentity: ClientTlsIdentity;
-  config: HostWorkerConfig;
+  config: Pick<HostWorkerConfig, 'addresses' | 'displayName' | 'fingerprint' | 'port'>;
   connect: HostClientConnector;
   connectTimeoutMs: number;
   signal: AbortSignal;
@@ -163,7 +163,7 @@ export async function connectToHostOrigins(params: {
 /** Fetches host capabilities and verifies API/snapshot/change compatibility without guessing. */
 export async function verifyHostCapabilities(params: {
   client: SyncTransportClient;
-  config: HostWorkerConfig;
+  config: Pick<HostWorkerConfig, 'libraryId' | 'prismVersion'>;
   requestTimeoutMs: number;
   signal: AbortSignal;
 }): Promise<HostCapabilities> {
@@ -221,6 +221,7 @@ export function mapHostActivity(
     jobs: hostActivity.jobs,
     lastCheck: hostActivity.lastCheck,
     offline: offline || hostActivity.offline,
+    otherHost: null,
     outbox: null,
     pinned: null,
     rebuildingTree: localActivity.rebuildingTree,

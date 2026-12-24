@@ -1,4 +1,5 @@
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import type { ReadableHost } from '#photos/host-worker/library-hosts';
 import {
   collectScreenThumbnailCandidates,
   keyForNumberedEntry,
@@ -6,6 +7,7 @@ import {
 } from '#photos/host-worker/screen-candidates';
 import { readyThumbnail } from '#photos/worker/on-screen/cached-thumbnails';
 import { LatestScreenContents } from '#photos/worker/on-screen/screen-contents';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import { hasThumbnail, mediaKind, storeThumbnailBytes, type ThumbnailCache } from '@prism/media';
 import { debug, type ScreenContents, type ThumbnailUpdate } from '@prism/shared';
 import {
@@ -13,7 +15,6 @@ import {
   HOST_API_VERSION,
   PRISM_HEADERS,
   readBinaryFrames,
-  type SyncTransportClient,
   ThumbnailFrameHeaderSchema,
   type ThumbnailStreamItem,
   type ThumbnailStreamRequest,
@@ -32,8 +33,8 @@ export interface HostThumbnailStreamerOptions {
   /** Shared local 5 GB thumbnail cache on disk; checked before every network request. */
   cache: ThumbnailCache;
   catalogStore: HostCatalogStore;
-  /** Returns the active host HTTP/2 connection, or `null` while offline. */
-  getClient: () => SyncTransportClient | null;
+  /** The host to ask for thumbnails now, or `null` while none can be reached. */
+  getHost: () => ReadableHost | null;
   /** Soft byte budget of thumbnails kept in flight on one stream (~2 screens). */
   maxInFlightBytes?: number;
   /** Broadcasts each arrived or failed thumbnail to connected windows. */
@@ -67,9 +68,7 @@ export class HostThumbnailStreamer {
     if (!mediaKind(entryId)) {
       return null;
     }
-    const [entry] = await this.#options.catalogStore.withCatalog((catalog) =>
-      catalog.call('numberedEntriesAt', [entryId]),
-    );
+    const entry = await this.#options.catalogStore.findEntry(entryId);
     const key = entry ? keyForNumberedEntry(entry) : null;
     if (!key) {
       return null;
@@ -87,8 +86,9 @@ export class HostThumbnailStreamer {
   }
 
   /**
-   * Asks again for what is on screen, once the host comes back online. What the host couldn't
-   * make before is asked for too: it may have restarted, or its photos may be reachable again.
+   * Asks again for what is on screen, once the host comes back online or another stands in for it.
+   * What a host couldn't make before is asked for too: it may have restarted, or its photos may be
+   * reachable again.
    */
   onHostOnline(): void {
     this.#missing.clear();
@@ -142,7 +142,9 @@ export class HostThumbnailStreamer {
     });
   }
 
-  async #filterUncached(
+  /** What to ask `host` for: those of `candidates` this Mac has no thumbnail of, that `host` has. */
+  async #findWanted(
+    host: ReadableHost,
     candidates: readonly PrioritizedThumbnailCandidate[],
     generation: number,
   ): Promise<{
@@ -156,9 +158,8 @@ export class HostThumbnailStreamer {
       ),
     );
     const byId = new Map(numbered.map((entry) => [entry.id, entry]));
-    const items: ThumbnailStreamItem[] = [];
-    const expectedByNumber = new Map<number, { entryId: string; thumbnailKey: string }>();
-
+    const uncached: { entry: NumberedCatalogEntry; item: Omit<ThumbnailStreamItem, 'entry'> }[] =
+      [];
     for (const candidate of candidates) {
       if (generation !== this.#generation) {
         break;
@@ -171,15 +172,26 @@ export class HostThumbnailStreamer {
       if (await hasThumbnail(this.#options.cache, key).catch(() => false)) {
         continue;
       }
-      items.push({ entry: entry.entry, priority: candidate.priority, thumbnailKey: key });
-      expectedByNumber.set(entry.entry, { entryId: entry.id, thumbnailKey: key });
+      uncached.push({ entry, item: { priority: candidate.priority, thumbnailKey: key } });
     }
 
+    const items: ThumbnailStreamItem[] = [];
+    const expectedByNumber = new Map<number, { entryId: string; thumbnailKey: string }>();
+    const numbers =
+      uncached.length > 0 ? await host.numbersOf(uncached.map(({ entry }) => entry)) : null;
+    for (const { entry, item } of uncached) {
+      const number = numbers?.get(entry.id);
+      if (number !== undefined) {
+        items.push({ ...item, entry: number });
+        expectedByNumber.set(number, { entryId: entry.id, thumbnailKey: item.thumbnailKey });
+      }
+    }
     return { expectedByNumber, items };
   }
 
   async #streamCurrentScreen(generation: number): Promise<void> {
-    if (!this.#options.getClient()) {
+    const host = this.#options.getHost();
+    if (!host) {
       return;
     }
     const candidates = await collectScreenThumbnailCandidates({
@@ -191,13 +203,8 @@ export class HostThumbnailStreamer {
       return;
     }
 
-    const { expectedByNumber, items } = await this.#filterUncached(candidates, generation);
+    const { expectedByNumber, items } = await this.#findWanted(host, candidates, generation);
     if (items.length === 0 || generation !== this.#generation) {
-      return;
-    }
-
-    const client = this.#options.getClient();
-    if (!client) {
       return;
     }
 
@@ -205,7 +212,7 @@ export class HostThumbnailStreamer {
     this.#activeController = controller;
     const payload: ThumbnailStreamRequest = { items, maxInFlightBytes: this.#maxInFlightBytes };
     const body = Buffer.from(JSON.stringify(payload), 'utf8');
-    const response = await client.openStream({
+    const response = await host.client.openStream({
       body,
       headers: {
         [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),

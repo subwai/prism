@@ -1,4 +1,9 @@
-import { hostEditingOf, type HostWorkerConfig, type PinnedCopy } from '#photos/host-config';
+import {
+  hostEditingOf,
+  type HostWorkerConfig,
+  type OriginalPlace,
+  type PinnedCopy,
+} from '#photos/host-config';
 import { hostCatalogFile, photoIndexFile, ratingsFile } from '#photos/main/catalog-files';
 import { PhotoBackendClient } from '#photos/main/client';
 import { HostBackendClient } from '#photos/main/host-client';
@@ -43,8 +48,8 @@ export interface HostSession {
   kind: 'host';
   /** Library identifier on that host. */
   libraryId: string;
-  /** Resolves a library entry ID to its numeric host entry ID when not already numeric. */
-  resolveEntryNumber?: (entryId: string) => Promise<number | null> | number | null;
+  /** Which host to read an original from: another one, such as a mirror, while its own is offline. */
+  locateOriginal: (entryId: string) => Promise<OriginalPlace | null>;
   /** Adds files on this computer to a folder of the library, through its outbox. */
   addFiles?: (folderId: string, sourcePaths: string[]) => Promise<AddFilesResult>;
   /** The copy this computer keeps of an original, if its folder is pinned; see `PinnedCopy`. */
@@ -62,7 +67,7 @@ export interface OpenHostSessionOptions {
   hostId: string;
   id?: string;
   libraryId: string;
-  resolveEntryNumber?: HostSession['resolveEntryNumber'];
+  locateOriginal: HostSession['locateOriginal'];
   addFiles?: HostSession['addFiles'];
   pinnedCopy?: HostSession['pinnedCopy'];
   isEditable?: boolean;
@@ -132,6 +137,8 @@ export interface OpenHostLibraryOptions {
   host: SavedHost;
   identityFile: string;
   libraryId: string;
+  /** The other paired hosts that have the library; see `OtherHost`. */
+  otherHosts: SavedHost[];
   prismVersion: string;
   upgrading: () => void;
   /** Told the role the host holds, when the worker finds it differs from the saved one. */
@@ -140,13 +147,14 @@ export interface OpenHostLibraryOptions {
 
 /**
  * Opens `options.libraryId` on paired host `options.host` for `owner`, spawning a dedicated
- * `host-worker` utility process and wiring `resolveEntryNumber` for `media:` streaming.
+ * `host-worker` utility process and wiring `locateOriginal` for `media:` streaming.
  */
 export function openHostLibrary(
   owner: number,
   options: OpenHostLibraryOptions,
 ): { client: HostBackendClient; session: HostSession } {
-  const { host, identityFile, libraryId, prismVersion, upgrading, hostRoleSeen } = options;
+  const { host, identityFile, libraryId, otherHosts, prismVersion, upgrading, hostRoleSeen } =
+    options;
   const config: HostWorkerConfig = {
     addresses: { ...host.addresses },
     cacheDirectory: thumbnailDirectory(),
@@ -158,6 +166,7 @@ export function openHostLibrary(
     identityFile,
     libraryId,
     libraryName: host.libraryName ?? host.displayName,
+    otherHosts,
     port: host.port,
     prismVersion,
   };
@@ -168,8 +177,8 @@ export function openHostLibrary(
     hostId: host.hostId,
     isEditable: config.editing.kind === 'allowed',
     libraryId,
+    locateOriginal: (entryId) => client.locateOriginal(entryId),
     pinnedCopy: (entryId) => client.pinnedCopy(entryId),
-    resolveEntryNumber: (entryId) => client.resolveEntryNumber(entryId),
   });
   return { client, session };
 }
@@ -184,7 +193,7 @@ export function openHostSession(owner: number, options: OpenHostSessionOptions):
     isEditable: options.isEditable ?? false,
     kind: 'host',
     libraryId: options.libraryId,
-    resolveEntryNumber: options.resolveEntryNumber,
+    locateOriginal: options.locateOriginal,
     ...(options.addFiles ? { addFiles: options.addFiles } : {}),
     ...(options.pinnedCopy ? { pinnedCopy: options.pinnedCopy } : {}),
   };

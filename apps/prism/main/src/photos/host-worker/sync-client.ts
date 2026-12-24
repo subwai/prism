@@ -189,11 +189,9 @@ export class HostSyncClient {
           this.#requestSync(capabilities.catalogEpoch);
         }
         for await (const event of eventStream) {
-          if (this.#controller.signal.aborted) {
-            break;
-          }
           this.#handleEvent(event);
         }
+        throw new Error('The host closed the connection.');
       } catch (error) {
         if (this.#controller.signal.aborted) {
           break;

@@ -508,6 +508,7 @@ snapshots:
 				"@prism/main": "workspace:*",
 				"@prism/preload": "workspace:*",
 				"@prism/renderer": "workspace:*",
+				"@prism/shared": "workspace:*",
 				"@prism/test-media": "workspace:*",
 				"@prism/typescript-configs": "workspace:*",
 				"@types/node": "catalog:",

@@ -132,10 +132,15 @@ export class HostLibraryRuntime {
     return this.#closed ? new Map() : findCatalogEntriesByNumbers(this.#lookupDb, entryNumbers);
   }
 
-  isInCatalog(id: string): boolean {
+  /** The file or folder at the library-relative path `id`, or `null` if the catalog holds none. */
+  findEntryByPath(id: string): HostCatalogEntryRecord | null {
     const { name, parentId } = placeOf(id);
     const place = { folderId: parentId, name };
-    return !this.#closed && findCatalogEntryInFolder(this.#lookupDb, place) !== null;
+    return this.#closed ? null : findCatalogEntryInFolder(this.#lookupDb, place);
+  }
+
+  isInCatalog(id: string): boolean {
+    return this.findEntryByPath(id) !== null;
   }
 
   /** Up to `limit` of the catalog's files and folders numbered after `after`, in that order. */

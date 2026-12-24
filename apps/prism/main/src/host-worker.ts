@@ -3,6 +3,7 @@ import { addedFilesFolderBeside } from '#photos/host-worker/added-files';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { HostEdits } from '#photos/host-worker/host-edits';
+import { LibraryHosts } from '#photos/host-worker/library-hosts';
 import { readNoteSigner } from '#photos/host-worker/note-signer';
 import { OutboxSync } from '#photos/host-worker/outbox-sync';
 import { freeBytesOnDisk } from '#photos/host-worker/pinned-originals/local-copies';
@@ -140,14 +141,19 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   });
   outboxSync = outbox;
 
-  const cache = thumbnailCache(config.cacheDirectory);
+  const hosts = new LibraryHosts({ config, syncClient });
   const thumbnailStreamer = new HostThumbnailStreamer({
-    cache,
+    cache: thumbnailCache(config.cacheDirectory),
     catalogStore,
-    getClient: () => syncClient.getClient(),
+    getHost: () => hosts.current(),
     sendThumbnail: (thumbnail) => broadcast({ kind: 'thumbnail', thumbnail }),
   });
   thumbnails = thumbnailStreamer;
+  hosts.onOtherHostChange(() => {
+    if (hosts.otherHostName() !== null) {
+      thumbnailStreamer.onHostOnline();
+    }
+  });
 
   syncClient.onOnline((capabilities) => {
     hostCapabilities = capabilities;
@@ -162,6 +168,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   const activity = activityReports(
     () => ({
       ...syncClient.activity(),
+      otherHost: hosts.otherHostName(),
       outbox: outbox.activity(),
       pinned: pinnedOriginals.activity(),
     }),
@@ -171,6 +178,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     },
   );
   syncClient.onActivityChange(activity.changed);
+  hosts.onOtherHostChange(activity.changed);
   catalogStore.onActivity(activity.changed);
   outbox.onChange(activity.changed);
   pinnedOriginals.onChange(activity.changed);
@@ -187,6 +195,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   const backend = new HostWorkerBackend({
     catalogStore,
     edits,
+    hosts,
     libraryName,
     pinned: pinnedOriginals,
     syncClient,

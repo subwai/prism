@@ -1,4 +1,4 @@
-import type { HostSession } from '#photos/main/sessions';
+import type { OriginalPlace } from '#photos/host-config';
 import {
   buildOriginalPath,
   buildPreviewPath,
@@ -21,7 +21,6 @@ import { Readable } from 'node:stream';
 // memory small, and cancelling the upstream HTTP/2 stream stops the host from reading further
 // bytes as soon as the user scrubs or leaves the photo.
 
-const NOT_FOUND = 404;
 const BAD_GATEWAY = 502;
 const GATEWAY_TIMEOUT = 504;
 const CLIENT_CLOSED_REQUEST = 499;
@@ -46,12 +45,11 @@ export type HostMediaStreamOpener = (
 
 /** Parameters for streaming a remote original or screen-sized preview from a Prism Host. */
 export interface HostMediaResponseOptions {
-  entryId: string;
   headers: Headers;
   mode: 'original' | 'preview';
   openStream: HostMediaStreamOpener;
+  place: OriginalPlace;
   request: Request;
-  session: HostSession;
   url: URL;
 }
 
@@ -85,29 +83,6 @@ function readHeaderValue(headers: SyncHeaders, name: string): string | null {
   }
   if (Array.isArray(value) && typeof value[0] === 'string') {
     return value[0];
-  }
-  return null;
-}
-
-/** Resolves a `media:` URL's entry identifier to the numeric host entry ID. */
-async function resolveHostEntryNumber(
-  session: HostSession,
-  url: URL,
-  entryId: string,
-): Promise<number | null> {
-  const fromQuery = parsePositiveInt(url.searchParams.get('entry'));
-  if (fromQuery !== null) {
-    return fromQuery;
-  }
-  const fromPath = parsePositiveInt(entryId);
-  if (fromPath !== null) {
-    return fromPath;
-  }
-  if (session.resolveEntryNumber) {
-    const resolved = await session.resolveEntryNumber(entryId);
-    if (resolved !== null && Number.isSafeInteger(resolved) && resolved > 0) {
-      return resolved;
-    }
   }
   return null;
 }
@@ -180,18 +155,13 @@ function hasNoResponseBody(method: string, status: number): boolean {
  * whenever Chromium aborts or cancels the response body.
  */
 export async function hostMediaResponse(options: HostMediaResponseOptions): Promise<Response> {
-  const entryNumber = await resolveHostEntryNumber(options.session, options.url, options.entryId);
-  if (entryNumber === null) {
-    return new Response('', { headers: options.headers, status: NOT_FOUND });
-  }
-
-  const hostPath = buildHostMediaPath(entryNumber, options.mode, options.url);
+  const hostPath = buildHostMediaPath(options.place.entry, options.mode, options.url);
   const method = options.request.method === 'HEAD' ? 'HEAD' : 'GET';
   const upstreamHeaders = buildUpstreamRequestHeaders(options.request, options.url);
 
   let upstream: SyncStreamResponse;
   try {
-    upstream = await options.openStream(options.session.hostId, {
+    upstream = await options.openStream(options.place.hostId, {
       headers: upstreamHeaders,
       method,
       path: hostPath,

@@ -3,7 +3,7 @@ import {
   isOriginalRequest,
   type OriginalBytes,
 } from '#photos/host-worker/__tests__/loopback-originals';
-import { pageToWireResponse } from '#photos/host-worker/__tests__/loopback-wire';
+import { answerCatalogChanges } from '#photos/host-worker/__tests__/loopback-wire';
 import {
   buildSnapshotFromFile,
   Catalog,
@@ -11,12 +11,10 @@ import {
   STANDALONE_ROOT,
 } from '@prism/catalog';
 import {
-  type CatalogChangesRequest,
-  CatalogChangesRequestSchema,
-  type CatalogChangesResponse,
   CHANGE_FORMAT_VERSION,
   clampByteRange,
   encodeBinaryFrame,
+  EntryNumbersRequestSchema,
   formatContentRangeHeader,
   generateDeviceIdentity,
   HOST_API_PATHS,
@@ -69,9 +67,11 @@ export interface LoopbackHostFixture {
 }
 
 /** Starts a loopback pinned-mTLS `Http2SyncServer` backed by a real `@prism/catalog` instance. */
-export async function startLoopbackHost(directory: string): Promise<LoopbackHostFixture> {
+export async function startLoopbackHost(
+  directory: string,
+  clientIdentity = generateDeviceIdentity({ commonName: 'loopback-client' }),
+): Promise<LoopbackHostFixture> {
   const hostIdentity = generateDeviceIdentity({ commonName: 'loopback-host' });
-  const clientIdentity = generateDeviceIdentity({ commonName: 'loopback-client' });
   const catalogFile = path.join(directory, 'host-source.db');
   const snapshotFile = path.join(directory, 'host-snapshot.db.zst');
   const libraryId = 'lib-loopback-1';
@@ -154,39 +154,6 @@ export async function startLoopbackHost(directory: string): Promise<LoopbackHost
     await response.sendStream(parsedRange ? 206 : 200, Readable.from([slice]), headers);
   }
 
-  async function handleCatalogChanges(
-    request: SyncServerRequest,
-    response: SyncServerResponse,
-  ): Promise<void> {
-    const body: CatalogChangesRequest = await request.readJson(CatalogChangesRequestSchema);
-    const result = await catalog.call('readChangesSince', {
-      cursor: body.cursor,
-      expectedEpoch: body.catalogEpoch,
-      limit: body.limit,
-      sinceChangeNumber: body.sinceChangeNumber,
-      upToChangeNumber: body.upToChangeNumber,
-    });
-    if (result.kind === 'requiresSnapshot') {
-      response.sendJson(200, {
-        catalogEpoch: result.epoch,
-        entries: [],
-        folderRatings: [],
-        folders: [],
-        formatVersion: CHANGE_FORMAT_VERSION,
-        fromChangeNumber: body.sinceChangeNumber,
-        hasMore: false,
-        latestChangeNumber: result.currentChangeNumber,
-        minRetainedChangeNumber: result.minRetainedChangeNumber,
-        removed: [],
-        requiresSnapshot: true,
-        requiresSnapshotReason: result.reason,
-        toChangeNumber: result.currentChangeNumber,
-      } satisfies CatalogChangesResponse);
-      return;
-    }
-    response.sendJson(200, pageToWireResponse(result.page, body.sinceChangeNumber));
-  }
-
   async function handleThumbnailStream(
     request: SyncServerRequest,
     response: SyncServerResponse,
@@ -213,6 +180,21 @@ export async function startLoopbackHost(directory: string): Promise<LoopbackHost
     await response.sendStream(200, Readable.from(frames), {
       'content-type': 'application/octet-stream',
     });
+  }
+
+  async function handleEntryNumbers(
+    request: SyncServerRequest,
+    response: SyncServerResponse,
+  ): Promise<void> {
+    const { paths } = await request.readJson(EntryNumbersRequestSchema);
+    const found = await catalog.call('numberedEntriesAt', paths);
+    const files = found.map(({ entry, id, modifiedMs, size }) => ({
+      entry,
+      modifiedMs: modifiedMs ?? 0,
+      path: id,
+      size: size ?? 0,
+    }));
+    response.sendJson(200, { files });
   }
 
   const server = await Http2SyncServer.listen({
@@ -244,7 +226,11 @@ export async function startLoopbackHost(directory: string): Promise<LoopbackHost
           return;
         }
         case HOST_API_PATHS.catalogChanges: {
-          await handleCatalogChanges(request, response);
+          await answerCatalogChanges(catalog, request, response);
+          return;
+        }
+        case HOST_API_PATHS.entryNumbers: {
+          await handleEntryNumbers(request, response);
           return;
         }
         case HOST_API_PATHS.thumbnailsStream: {

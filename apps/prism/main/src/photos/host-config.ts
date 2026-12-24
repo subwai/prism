@@ -8,6 +8,7 @@ import {
 } from '@prism/sync';
 import { isIPv6 } from 'node:net';
 import {
+  array,
   literal,
   maxLength,
   maxValue,
@@ -62,6 +63,15 @@ export function hostEditingOf(host: Pick<SavedHost, 'hostRole' | 'role'>): HostE
   return { kind: 'allowed' };
 }
 
+/** Another paired host that has the same library, such as a mirror of it. */
+export interface OtherHost {
+  addresses: HostAddresses;
+  displayName: string;
+  fingerprint: string;
+  hostId: string;
+  port: number;
+}
+
 /** Configuration sent from main to `host-worker` when opening a paired Prism Host library. */
 export interface HostWorkerConfig {
   /** Remembered local, custom, and public addresses for this host. */
@@ -84,6 +94,8 @@ export interface HostWorkerConfig {
   libraryId: string;
   /** Display name of the library shown as the sidebar root. */
   libraryName: string;
+  /** The hosts to read thumbnails and originals from while this one can't be reached. */
+  otherHosts: OtherHost[];
   /** TCP port the host listens on. */
   port: number;
   /** Desktop app version advertised during protocol compatibility checks. */
@@ -94,6 +106,14 @@ const HostEditingSchema = variant('kind', [
   object({ kind: literal('allowed') }),
   object({ kind: literal('read-only'), reason: ShortTextSchema }),
 ]);
+
+const OtherHostSchema = object({
+  addresses: HostAddressesSchema,
+  displayName: ShortTextSchema,
+  fingerprint: ShortTextSchema,
+  hostId: ShortTextSchema,
+  port: PortSchema,
+});
 
 const HostWorkerConfigSchema = object({
   addresses: HostAddressesSchema,
@@ -106,18 +126,19 @@ const HostWorkerConfigSchema = object({
   identityFile: PathTextSchema,
   libraryId: ShortTextSchema,
   libraryName: ShortTextSchema,
+  otherHosts: array(OtherHostSchema),
   port: PortSchema,
   prismVersion: ShortTextSchema,
 });
 
 /**
- * Full RPC surface implemented by `host-worker`: the standard `PhotoBackend`, numeric entry ID
- * resolution for main's `media://original/` and `media://preview/` streams, adding files the
+ * Full RPC surface implemented by `host-worker`: the standard `PhotoBackend`, where to read an
+ * original for main's `media://original/` and `media://preview/` streams, adding files the
  * person picked in main's open dialog, and the copies of pinned originals main serves.
  */
 export type HostPhotoBackend = PhotoBackend & {
-  /** Resolves a library-relative entry ID to the host's numeric entry ID, or `null` if absent. */
-  resolveEntryNumber: (entryId: string) => Promise<number | null>;
+  /** Which host to read the original `entryId` from, or `null` if the catalog doesn't list it. */
+  locateOriginal: (entryId: string) => Promise<OriginalPlace | null>;
   /**
    * Adds the photos and videos at `sourcePaths` on this computer into the folder `folderId`, to
    * upload to the primary host; says how many went in and which files it left out.
@@ -129,6 +150,12 @@ export type HostPhotoBackend = PhotoBackend & {
    */
   pinnedCopy: (entryId: string) => Promise<PinnedCopy | null>;
 };
+
+/** Where to read an original: a host, and the number that host's own catalog gives the entry. */
+export interface OriginalPlace {
+  entry: number;
+  hostId: string;
+}
 
 /** A copy of an original this Mac keeps, and whether it is the version the catalog lists. */
 export interface PinnedCopy {

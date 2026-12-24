@@ -28,19 +28,3 @@ export function copyPathOf(copiesFolder: string, id: string): string {
   }
   return path.join(copiesFolder, ...parts);
 }
-
-/**
- * How far apart two modified times may be and still be the same file's: a catalog keeps them as
- * floating-point milliseconds, which a file system may round. The host allows the same.
- */
-const MODIFIED_MS_TOLERANCE = 2;
-
-/** Whether a copy with `copy`'s size and time is the file the catalog lists. */
-export function isSameFile(
-  copy: { size: number; mtimeMs: number },
-  listed: { size: number; modifiedMs: number },
-): boolean {
-  return (
-    copy.size === listed.size && Math.abs(copy.mtimeMs - listed.modifiedMs) <= MODIFIED_MS_TOLERANCE
-  );
-}

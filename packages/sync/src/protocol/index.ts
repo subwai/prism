@@ -9,7 +9,10 @@ export {
   CatalogIndexedFolderChangeSchema,
   CatalogLibrarySummarySchema,
   CatalogRemovedRowSchema,
+  EntryNumbersRequestSchema,
+  EntryNumbersResponseSchema,
   MAX_CATALOG_CHANGE_PAGE,
+  MAX_ENTRY_NUMBERS,
   SnapshotMetadataSchema,
   type CatalogCatchUpCursor,
   type CatalogChangesRequest,
@@ -21,6 +24,7 @@ export {
   type CatalogIndexedFolderChange,
   type CatalogLibrarySummary,
   type CatalogRemovedRow,
+  type EntryNumbersResponse,
   type SnapshotMetadata,
 } from '#protocol/catalog';
 export {

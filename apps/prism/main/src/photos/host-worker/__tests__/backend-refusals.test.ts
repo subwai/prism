@@ -49,6 +49,7 @@ describe('a host library’s refusals', () => {
       identityFile: path.join(dir, 'id.json'),
       libraryId: 'lib-ro',
       libraryName: 'Read-Only Library',
+      otherHosts: [],
       port: 8443,
       prismVersion: '0.20.3',
     };
@@ -60,7 +61,7 @@ describe('a host library’s refusals', () => {
     const thumbnails = new HostThumbnailStreamer({
       cache: thumbnailCache(cacheDir),
       catalogStore,
-      getClient: () => null,
+      getHost: () => null,
       sendThumbnail: () => null,
     });
     const backend = new HostWorkerBackend({
@@ -70,6 +71,7 @@ describe('a host library’s refusals', () => {
         editing: { kind: 'read-only', reason: READ_ONLY },
         views,
       }),
+      hosts: { close: () => null, locate: () => Promise.reject(new Error('No host.')) },
       libraryName: 'Family Photos',
       pinned: testPinnedOriginals({ catalogStore }),
       syncClient,

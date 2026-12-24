@@ -1,8 +1,9 @@
-import type { HostPhotoBackend, PinnedCopy } from '#photos/host-config';
+import type { HostPhotoBackend, OriginalPlace, PinnedCopy } from '#photos/host-config';
 import { buildCatalogFileInfo } from '#photos/host-worker/catalog-file-info';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { HostEdits } from '#photos/host-worker/host-edits';
 import { HOST_REFUSALS } from '#photos/host-worker/host-refusals';
+import type { LibraryHosts } from '#photos/host-worker/library-hosts';
 import type { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
 import type { HostSyncClient } from '#photos/host-worker/sync-client';
 import type { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
@@ -43,10 +44,10 @@ import type {
   ViewState,
 } from '@prism/shared';
 
-/** Dependencies wired into `HostWorkerBackend`. */
 export interface HostWorkerBackendOptions {
   catalogStore: HostCatalogStore;
   edits: HostEdits;
+  hosts: Pick<LibraryHosts, 'close' | 'locate'>;
   /** The library's name, which the Trash confirmation names Prism's Trash by. */
   libraryName: string;
   pinned: PinnedOriginals;
@@ -56,10 +57,8 @@ export interface HostWorkerBackendOptions {
 }
 
 /**
- * Implements `PhotoBackend` (plus `resolveEntryNumber` and `addFiles`) for a library served by a
- * paired Prism Host. Every read answers directly from the local standalone per-host catalog and
- * local 5 GB thumbnail cache with zero network waits. Edits go into the outbox as notes, which
- * the primary host applies; see `HostEdits`.
+ * What a library served by a Prism Host answers the window. Reads come from this Mac's copy of the
+ * catalog and its thumbnail cache, never the network; edits go into the outbox, see `HostEdits`.
  */
 export class HostWorkerBackend implements HostPhotoBackend {
   readonly #catalogStore: HostCatalogStore;
@@ -67,6 +66,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
   readonly #syncClient: HostSyncClient;
   readonly #thumbnails: HostThumbnailStreamer;
   readonly #edits: HostEdits;
+  readonly #hosts: HostWorkerBackendOptions['hosts'];
   readonly #libraryName: string;
   readonly #pinned: PinnedOriginals;
   readonly #refusals = HOST_REFUSALS;
@@ -79,6 +79,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
     this.#syncClient = options.syncClient;
     this.#thumbnails = options.thumbnails;
     this.#edits = options.edits;
+    this.#hosts = options.hosts;
     this.#libraryName = options.libraryName;
     this.#pinned = options.pinned;
   }
@@ -90,10 +91,10 @@ export class HostWorkerBackend implements HostPhotoBackend {
     return this.#edits.addFiles(folderId, sourcePaths);
   }
 
-  /** Resolves a library-relative entry ID to the host's numeric entry ID for `media:` streaming. */
-  resolveEntryNumber(entryId: string): Promise<number | null> {
+  async locateOriginal(entryId: string): Promise<OriginalPlace | null> {
     requireEntryId(entryId);
-    return this.#catalogStore.withCatalog((catalog) => catalog.call('entryNumber', entryId));
+    const entry = await this.#catalogStore.findEntry(entryId);
+    return entry ? await this.#hosts.locate(entry) : null;
   }
 
   cachedThumbnail(entryId: string): Promise<string | null> {
@@ -291,6 +292,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
 
   async saveBeforeQuitting(): Promise<void> {
     this.#thumbnails.close();
+    this.#hosts.close();
     await this.#pinned.close();
     await this.#syncClient.close();
     await this.#catalogStore.saveBeforeQuitting();

@@ -27,6 +27,9 @@ test('makes a host a mirror, with a code from the primary and every address it h
     libraryId: 'lib-photos-1',
     libraryName: 'Family Photos',
   });
+  // Opening the library from the primary now brings the mirror along, to read from without it.
+  const { otherHosts } = await manager.getLaunchInfo('primary');
+  expect(otherHosts.map(({ hostId }) => hostId)).toEqual(['mirror']);
 });
 
 test('closes the primary’s pairing window when the host refuses', async () => {
@@ -41,6 +44,7 @@ test('closes the primary’s pairing window when the host refuses', async () => 
   expect(mirror.mirrorRequest).toBeNull();
   expect(primary.pairingWindow).toBeNull();
   expect((await manager.store.getSavedHost('mirror'))?.libraryId).toBeNull();
+  expect((await manager.getLaunchInfo('primary')).otherHosts).toEqual([]);
 });
 
 test('tells a mirror where its primary is now, with the public address it has just learned', async () => {
