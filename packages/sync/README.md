@@ -52,7 +52,7 @@ Prism Host and the desktop app's main process and host worker.
   jumps back. Equal stamps from two devices are ordered by device ID, so every machine orders every
   pair of edits the same way. A primary counts a stamp later than the note's arrival as the time it
   arrived.
-- **Notes:** One edit a device made (a rating, a keyword added or removed, a rename, a folder
+- **Notes:** One edit a device made (a rating, a rename, a folder
   rating, a Trash run, or an added file), with a random 128-bit op ID, the device ID, a gap-free
   per-device sequence number, the HLC stamp, and what the device saw: the file's exact path, size,
   modified time, content fingerprint and file ID as a hint. A note travels as its exact JSON text
@@ -62,8 +62,8 @@ Prism Host and the desktop app's main process and host worker.
 - **Scope notes:** A Trash note names its scope (folder, depth, search, filters and the Trash
   dialog's choices) together with the exact entries it planned and a hash of their paths. The
   primary expands the scope again; if the list differs, the note is set aside rather than applied.
-- **Merge rules:** Later wins by HLC for ratings, each keyword, renames and folder ratings; Trash
-  wins over an edit, but a rating or keyword is still written into the file there, so Put Back
+- **Merge rules:** Later wins by HLC for ratings, renames and folder ratings; Trash
+  wins over an edit, but a rating is still written into the file there, so Put Back
   restores it, while a rename or folder rating is set aside; a name already taken becomes "name
   (2)". The rules belong to the note format version, so two builds reading one version always merge
   the same way.

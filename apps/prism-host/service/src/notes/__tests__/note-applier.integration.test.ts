@@ -37,10 +37,9 @@ describe('the note applier (full disk, EXIF, catalog, and Trash)', () => {
         rating: 5,
       }),
       makeNote(laptop, {
-        action: 'add',
         file: await identityOf(root, 'Trips/clip.mp4'),
-        keyword: 'Beach',
-        kind: 'change-keyword',
+        kind: 'rate-file',
+        rating: 3,
       }),
       makeNote(laptop, {
         file: await identityOf(root, 'Trips/rename-me.jpg'),
@@ -80,7 +79,7 @@ describe('the note applier (full disk, EXIF, catalog, and Trash)', () => {
     }
     expect((await readExif(path.join(root, 'Trips/beach.jpg'))).rating).toBe(4);
     expect(await runtime.library.listedEntry('Trips')).toMatchObject({ rating: 5 });
-    expect((await readExif(path.join(root, 'Trips/clip.mp4'))).tags).toEqual(['Beach']);
+    expect((await readExif(path.join(root, 'Trips/clip.mp4'))).rating).toBe(3);
     expect((await readdir(path.join(root, 'Trips'))).toSorted()).toEqual([
       'beach.jpg',
       'clip.mp4',

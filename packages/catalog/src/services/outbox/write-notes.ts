@@ -72,10 +72,6 @@ function entriesChangedBy(edit: OutboxEdit): NoteEntry[] {
     case 'trash': {
       return edit.plannedEntries.map(({ path }) => ({ ...placeOfPath(path), kind: 'trash' }));
     }
-    case 'change-keyword': {
-      // Nothing in the app edits keywords yet, so views lay none over the catalog.
-      return [];
-    }
     default: {
       return edit satisfies never;
     }

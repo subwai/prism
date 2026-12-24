@@ -33,8 +33,7 @@ export function noteResultsThrough(db: CatalogDatabase): number {
 function pathNamedBy(edit: NoteEdit): string {
   switch (edit.kind) {
     case 'rate-file':
-    case 'rename-file':
-    case 'change-keyword': {
+    case 'rename-file': {
       return edit.file.path;
     }
     case 'rate-folder':

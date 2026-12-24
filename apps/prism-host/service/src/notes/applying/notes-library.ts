@@ -1,6 +1,5 @@
 import type { AddToFile, FilingResult } from '#notes/uploads/upload-filer';
 import type { ChangedByteRange } from '#operations/pending-change';
-import type { KeywordChange } from '@prism/media';
 import type { Rating, TrashPlan, TrashRunSummary } from '@prism/shared';
 import type { TrashScope } from '@prism/sync';
 
@@ -50,11 +49,6 @@ export interface NotesLibrary {
    * be a file's in Prism's Trash.
    */
   rate: (path: string, rating: Rating | null) => Promise<ChangedByteRange[] | null>;
-  /**
-   * Adds a keyword to the video at `path`, which may be in Prism's Trash, or takes one out. Returns
-   * the byte ranges written.
-   */
-  changeKeyword: (path: string, change: KeywordChange) => Promise<ChangedByteRange[] | null>;
   /** Renames the file or folder at `path` to `newName`, a free name in the same folder. */
   rename: (path: string, newName: string) => Promise<void>;
   /** What moving what `scope` covers to the Trash would move, as the catalog has it now. */

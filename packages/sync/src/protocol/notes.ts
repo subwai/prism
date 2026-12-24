@@ -102,7 +102,7 @@ export const SET_ASIDE_REASONS = [
   'changed-outside',
   /** A Trash note's scope covers other entries now than it planned. */
   'plan-changed',
-  /** The host can't make this edit to this file, such as a keyword in a photo; see `detail`. */
+  /** The host can't make this edit to this file, such as a rating of the library's own folder; see `detail`. */
   'cannot-apply',
 ] as const;
 export type SetAsideReason = (typeof SET_ASIDE_REASONS)[number];

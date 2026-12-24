@@ -66,10 +66,9 @@ describe('the operation log', () => {
         rating: 5,
       }),
       makeNote(laptop, {
-        action: 'add',
         file: await identityOf(root, 'Trips/clip.mp4'),
-        keyword: 'Beach',
-        kind: 'change-keyword',
+        kind: 'rate-file',
+        rating: 3,
       }),
       makeNote(laptop, {
         file: await identityOf(root, 'Trips/rename-me.jpg'),
@@ -112,14 +111,14 @@ describe('the operation log', () => {
         expect(entry.previousHash).toBe(hashOperation(JSON.stringify(previous)));
       }
     }
-    const [rating, keyword, rename, trash, add] = entries.map(({ change }) => change);
+    const [rating, videoRating, rename, trash, add] = entries.map(({ change }) => change);
     // Nothing read the photo before its rating, so only its size and time say what it was.
     expect(rating).toMatchObject({
       after: { contentHash: await contentHashOf(root, 'Trips/beach.jpg') },
       before: { contentHash: null },
       path: 'Trips/beach.jpg',
     });
-    expect(keyword).toMatchObject({
+    expect(videoRating).toMatchObject({
       after: { contentHash: await contentHashOf(root, 'Trips/clip.mp4') },
       path: 'Trips/clip.mp4',
     });

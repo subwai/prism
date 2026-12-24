@@ -14,7 +14,6 @@ export function makeFakeNotesLibrary(): FakeNotesLibrary {
       changeNumber += 1;
       return Promise.resolve({ changeNumber, epoch: 'epoch-1' });
     },
-    changeKeyword: () => Promise.resolve([]),
     checkOnline: () => Promise.resolve(true),
     countFilesInside: () => 0,
     fileAdd: () => Promise.resolve({ kind: 'not-uploaded' }),

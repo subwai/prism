@@ -1964,7 +1964,7 @@ A file that isn't at its path may have gone to Prism's Trash since the note was 
 trashes photos that another, offline, rated. A batch keeps each file at the path it had in the
 library, so the host looks at that one path in each batch: 6 ms for a Trash of 1,000 batches, on a
 Mac's SSD at a load average of 16, however many files they hold. The file must match what the note
-saw, as outside the Trash. A rating or keyword is then written into it where it lies, so Put Back
+saw, as outside the Trash. A rating is then written into it where it lies, so Put Back
 brings it back with the edit, and is logged at its path in the Trash, where mirrors have it too. The
 edit's clock and the file's state are kept at the path it goes back to. The note is set aside if no
 file there matches or more than one does. A rename is also set aside, as Put Back goes by the names
@@ -1978,8 +1978,6 @@ the change feed. Measured on a copy of the installed app's catalog (1.89M entrie
 of about 4: a folder of 361 entries took 20 ms, and the whole library 15 s, during which 2,435 reads
 on the reader took at most 0.5 ms (69 s and 6 ms at a load average of 11.5). Writes wait meanwhile;
 on a host they are background work. A rename to a taken name takes the first free "name (2)".
-Keywords are written only into MP4, MOV and M4V videos for now; a keyword note for a photo is set
-aside, as no photo keyword writer exists yet.
 
 Every write into an original goes through the safe writer ([Safe writes to originals](#safe-writes-to-originals)).
 A note's row is marked just before its write starts; a note found marked after a crash may have
@@ -2039,7 +2037,7 @@ one at a time, in the background:
 
 A file is hashed while it streams, in 1 MiB reads, and a file over 16 MiB keeps its table of
 4 MiB block hashes too, so a mirror can later ask for only the blocks that differ. When Prism
-writes exact byte ranges (in-place photo ratings, video ratings, or video keywords), the applier
+writes exact byte ranges (in-place photo ratings, or video ratings), the applier
 records those ranges on the pending change: the logger builds a `FilePatch` from them, and for a
 file over 16 MiB whose block table is already kept, re-hashes only the touched 4 MiB blocks rather
 than reading the whole file. When a large file (>16 MiB) changes without exact ranges and both

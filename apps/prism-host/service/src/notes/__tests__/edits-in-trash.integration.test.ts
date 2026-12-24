@@ -108,20 +108,6 @@ describe('an edit of a file that went to Prism’s Trash', () => {
     });
   });
 
-  it('writes a keyword into a video there', async () => {
-    const library = await openLibraryWithLateEdits({ 'Trips/clip.mp4': MEDIA.clip });
-    const { applyLate, putBackAll, root, trashOne } = library;
-    const saw = await identityOf(root, 'Trips/clip.mp4');
-    await trashOne('Trips/clip.mp4');
-
-    expect(
-      await applyLate({ action: 'add', file: saw, keyword: 'Beach', kind: 'change-keyword' }),
-    ).toEqual({ kind: 'applied' });
-
-    await putBackAll();
-    expect((await readExif(path.join(root, 'Trips/clip.mp4'))).tags).toEqual(['Beach']);
-  });
-
   it('finds a photo whose whole folder was trashed', async () => {
     const library = await openLibraryWithLateEdits({
       'Trips/Rome/a.jpg': MEDIA.photo,
