@@ -1,42 +1,41 @@
 import type { MatroskaChanges, MatroskaTags } from '#matroska/matroska-tags';
 import { refuse } from '#tags-error';
 
-// The keywords of Matroska and WebM files, in the whole-file SimpleTag `KEYWORDS`.
+// The keywords of Matroska and WebM files, in the whole-file SimpleTags named `KEYWORDS`.
 //
-// They are written as one list, `beach,sea`. The Matroska tagging specification allows that for
-// `KEYWORDS`, but recommends a SimpleTag for each keyword. The list is used here because other
-// programs lose keywords kept apart: of several SimpleTags with one name, ffmpeg keeps only the
-// last, so copying the video with it would drop the others, and ExifTool shows only the first
-// unless asked for duplicates. Both forms are read, as other programs may write either.
+// Each keyword is written as a SimpleTag of its own, as the Matroska tagging specification
+// recommends, so a keyword can hold a comma. The specification also allows one SimpleTag with
+// all of them, separated by commas, which is what other programs write. So several `KEYWORDS`
+// are one keyword each, and a single one is a list, split at its commas.
 //
-// The list has no way to say that a comma is part of a keyword: "Paris, France" would be read as
-// two, by this package and by others. So a keyword with a comma is refused rather than split.
+// That leaves one keyword that would be misread: "Paris, France" with no other beside it looks
+// like a list of two. It is written twice, which makes it "several", and the reader keeps each
+// keyword once.
 
 const KEYWORDS = 'KEYWORDS';
 const SEPARATOR = ',';
 
-/** The keywords in a file's whole-file SimpleTags, from every `KEYWORDS`, each split at commas. */
+/**
+ * The keywords in a file's whole-file SimpleTags, as the file gives them: a lone keyword with a
+ * comma comes twice.
+ */
 export function readMatroskaKeywords(tags: MatroskaTags): string[] {
-  return (tags.get(KEYWORDS) ?? []).flatMap((list) => list.split(SEPARATOR));
+  const values = tags.get(KEYWORDS) ?? [];
+  return values.length === 1 ? values.flatMap((list) => list.split(SEPARATOR)) : values;
 }
 
 /** The change to the whole-file SimpleTags that sets `keywords`, or takes them out if empty. */
 export function matroskaKeywordChanges(keywords: string[]): MatroskaChanges {
-  return { [KEYWORDS]: keywords.length === 0 ? null : keywords.join(SEPARATOR) };
+  const looksLikeList = keywords.length === 1 && keywords[0]?.includes(SEPARATOR);
+  return { [KEYWORDS]: looksLikeList ? [...keywords, ...keywords] : keywords };
 }
 
-/** Refuses `keywords` that wouldn't read back from a Matroska file as they were given. */
+/**
+ * Refuses `keywords` a Matroska file can't hold. A string in the file is UTF-8 and ends at its
+ * first NUL. Half of a surrogate pair, such as an emoji cut in two, has no UTF-8 form.
+ */
 export function refuseInvalidMatroskaKeywords(keywords: string[]): void {
-  for (const keyword of keywords) {
-    if (keyword.includes(SEPARATOR)) {
-      refuse(
-        `The keyword “${keyword}” has a comma, which separates keywords in a WebM or Matroska file.`,
-      );
-    }
-    // A string in the file is UTF-8 and ends at its first NUL. Half of a surrogate pair, such as
-    // an emoji cut in two, has no UTF-8 form.
-    if (keyword.includes('\0') || !keyword.isWellFormed()) {
-      refuse('A keyword has characters a WebM or Matroska file can’t hold.');
-    }
+  if (keywords.some((keyword) => keyword.includes('\0') || !keyword.isWellFormed())) {
+    refuse('A keyword has characters a WebM or Matroska file can’t hold.');
   }
 }
