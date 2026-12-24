@@ -226,6 +226,7 @@ export class HostLibraryRuntime {
 
   async #startBackgroundWork(): Promise<void> {
     await this.library.share.check();
+    // Also how connected Macs hear that the library opened again for another role of the host's.
     this.#events.notifyLibraryStatus({ libraryId: this.libraryId, online: this.isOnline });
     this.library.share.watch(this.library.signal).catch(() => null);
     watchFolder({

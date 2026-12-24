@@ -14,6 +14,8 @@ import {
   HOST_API_PATHS,
   HOST_MANAGEMENT_PATHS,
   HostCapabilitiesSchema,
+  type HostEvent,
+  HostEventSchema,
   Http2SyncClient,
   NOTE_API_PATHS,
   NOTE_FORMAT_VERSION,
@@ -84,6 +86,18 @@ async function pullFirstEntries(client: Http2SyncClient): Promise<string[]> {
   throw new Error('The operation log stayed empty.');
 }
 
+/** Reads `events` until the host has sent its library's status `times` times. */
+async function readLibraryStatuses(events: AsyncIterable<HostEvent>, times: number) {
+  let left = times;
+  for await (const event of events) {
+    left -= event.kind === 'library-status' ? 1 : 0;
+    if (left === 0) {
+      return;
+    }
+  }
+  throw new Error('The host closed the event stream.');
+}
+
 describe('making a host the library’s primary', () => {
   it(
     'is an owner’s choice, made once, after which the host takes edits',
@@ -143,9 +157,15 @@ describe('making a host the library’s primary', () => {
         });
         await expect(makePrimary(owner, signedByMember)).rejects.toMatchObject({ status: 400 });
 
+        const events = await member.subscribeEvents({
+          path: HOST_API_PATHS.events,
+          schema: HostEventSchema,
+        });
         await expect(makePrimary(owner, record)).resolves.toMatchObject({
           body: { hostRole: 'primary' },
         });
+        // Sent on subscribing, and again for the new role, when a connected Mac asks for the role.
+        await readLibraryStatuses(events, 2);
         // A second time, or from another owner's Mac, it is refused: the library has a primary.
         await expect(makePrimary(owner, record)).rejects.toMatchObject({ status: 409 });
         const { body: records } = await member.requestJson({

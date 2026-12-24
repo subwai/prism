@@ -1,14 +1,17 @@
-import type { AddFilesResult, HostAddresses, PhotoBackend, SavedHost } from '@prism/shared';
+import type { AddFilesResult, HostAddresses, PhotoBackend } from '@prism/shared';
 import {
   CHANGE_FORMAT_VERSION,
   type ClientCapabilities,
+  type DeviceRole,
+  DeviceRoleSchema,
   HOST_API_VERSION,
+  type HostRole,
+  HostRoleSchema,
   READABLE_NOTE_FORMATS,
   SNAPSHOT_FORMAT_VERSION,
 } from '@prism/sync';
 import {
   array,
-  literal,
   maxLength,
   maxValue,
   minValue,
@@ -20,7 +23,6 @@ import {
   safeInteger,
   safeParse,
   string,
-  variant,
 } from 'valibot';
 
 const MAX_SHORT_TEXT = 512;
@@ -38,28 +40,20 @@ const HostAddressesSchema = object({
 });
 
 /**
- * Whether edits made in a host library go to the host as notes, or why the library is read-only:
- * only an owner's or a member's device edits, and only the library's primary host takes edits.
+ * Why this computer can't edit a host's library, in words for the user, or `null` if it can: only an
+ * owner's or a member's device edits, and only the library's primary host takes edits.
  */
-export type HostEditing = { kind: 'allowed' } | { kind: 'read-only'; reason: string };
-
-/** Whether this computer may edit the library of `host`, as it last saw the host. */
-export function hostEditingOf(host: Pick<SavedHost, 'hostRole' | 'role'>): HostEditing {
-  if (host.role === 'viewer') {
-    return {
-      kind: 'read-only',
-      reason:
-        'This Mac can only view this library. An owner can make it a member in Library Hosts.',
-    };
+export function hostReadOnlyReason(roles: {
+  deviceRole: DeviceRole;
+  hostRole: HostRole | null;
+}): string | null {
+  if (roles.deviceRole === 'viewer') {
+    return 'This Mac can only view this library. An owner can make it a member in Library Hosts.';
   }
-  if (host.hostRole !== 'primary') {
-    return {
-      kind: 'read-only',
-      reason:
-        'This host shares the library for viewing. Only the library’s primary host takes edits.',
-    };
+  if (roles.hostRole !== 'primary') {
+    return 'This host shares the library for viewing. Only the library’s primary host takes edits.';
   }
-  return { kind: 'allowed' };
+  return null;
 }
 
 /** Another paired host that has the same library, such as a mirror of it. */
@@ -79,14 +73,16 @@ export interface HostWorkerConfig {
   cacheDirectory: string;
   /** Path to this host library's standalone SQLite catalog file. */
   catalogFile: string;
+  /** The role this computer holds on the host. */
+  deviceRole: DeviceRole;
   /** Human-readable name of the host. */
   displayName: string;
-  /** Whether edits go to the host, as main worked it out from the saved host. */
-  editing: HostEditing;
   /** Pinned SHA-256 SPKI fingerprint (`sha256:<hex>`) verified on every TLS handshake. */
   fingerprint: string;
   /** Stable identifier of the paired host. */
   hostId: string;
+  /** The role the host held for the library when last seen; the worker hears of a new one. */
+  hostRole: HostRole | null;
   /** Path to this computer's client TLS identity JSON file (read-only). */
   identityFile: string;
   /** Stable identifier of the library on the host. */
@@ -101,11 +97,6 @@ export interface HostWorkerConfig {
   prismVersion: string;
 }
 
-const HostEditingSchema = variant('kind', [
-  object({ kind: literal('allowed') }),
-  object({ kind: literal('read-only'), reason: ShortTextSchema }),
-]);
-
 const OtherHostSchema = object({
   addresses: HostAddressesSchema,
   displayName: ShortTextSchema,
@@ -118,10 +109,11 @@ const HostWorkerConfigSchema = object({
   addresses: HostAddressesSchema,
   cacheDirectory: PathTextSchema,
   catalogFile: PathTextSchema,
+  deviceRole: DeviceRoleSchema,
   displayName: ShortTextSchema,
-  editing: HostEditingSchema,
   fingerprint: ShortTextSchema,
   hostId: ShortTextSchema,
+  hostRole: nullable(HostRoleSchema),
   identityFile: PathTextSchema,
   libraryId: ShortTextSchema,
   libraryName: ShortTextSchema,

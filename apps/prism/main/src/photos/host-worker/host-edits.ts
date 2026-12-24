@@ -1,4 +1,3 @@
-import type { HostEditing } from '#photos/host-config';
 import { copyAddedFile } from '#photos/host-worker/added-files';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { HostViews } from '#photos/host-worker/views';
@@ -34,8 +33,8 @@ const PLAN_CHANGED = 'The folder changed since this was planned. Review it again
 
 /** What edits in a host library work with. */
 export interface HostEditsOptions {
-  /** Whether this Mac may edit the library, as main worked it out; see `hostEditingOf`. */
-  editing: HostEditing;
+  /** Why this Mac can't edit the library now, or `null` if it can; see `hostReadOnlyReason`. */
+  readOnlyReason: () => string | null;
   catalogStore: HostCatalogStore;
   views: HostViews;
   /** How this computer signs its notes; read once, when the first edit is made. */
@@ -250,9 +249,9 @@ export class HostEdits {
 
   /** Throws why this Mac can't edit the library, if it can't. */
   #requireEditing(): void {
-    const { editing } = this.#options;
-    if (editing.kind === 'read-only') {
-      throw new Error(editing.reason);
+    const reason = this.#options.readOnlyReason();
+    if (reason !== null) {
+      throw new Error(reason);
     }
   }
 

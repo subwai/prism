@@ -3,7 +3,14 @@ import type { Indexer } from '#indexer/indexer';
 import type { LibraryCopyCheck } from '#library/library-copy-check';
 import type { Scheduler } from '#scheduler/scheduler';
 import type { Catalog, CatalogActivity } from '@prism/catalog';
-import type { Activity, FolderCheck, JobCounts, JobKind, WalkProgress } from '@prism/shared';
+import {
+  type Activity,
+  type FolderCheck,
+  type JobCounts,
+  type JobKind,
+  LIBRARY_COPY_REASON,
+  type WalkProgress,
+} from '@prism/shared';
 
 /** What `activityOf` builds the library's activity from. */
 export interface ActivityParts {
@@ -15,10 +22,10 @@ export interface ActivityParts {
   lastCheck: FolderCheck | null;
   /** What the catalog is busy with. */
   catalog: CatalogActivity;
-  /** Whether Prism Host keeps the folder only as a copy; see `LibraryCopyCheck`. */
-  isLibraryCopy: boolean;
   /** Whether the library's share is offline, which makes the work wait. */
   offline: boolean;
+  /** Why the library takes no edits; see `Activity`. */
+  readOnlyReason: string | null;
   /** Whether background details and thumbnails ahead of the scroll wait for a launch's check. */
   waitingForLaunchCheck: boolean;
 }
@@ -48,10 +55,10 @@ export function libraryActivity(sources: {
     current: () =>
       activityOf({
         catalog: catalog.activity(),
-        isLibraryCopy: copyCheck.isCopy,
         jobs: scheduler.jobCounts(),
         lastCheck: passes.lastCheck(),
         offline: share.state === 'offline',
+        readOnlyReason: copyCheck.isCopy ? LIBRARY_COPY_REASON : null,
         waitingForLaunchCheck: scheduler.isPaused('launch check'),
         walk: walker.progress(),
       }),

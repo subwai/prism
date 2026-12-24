@@ -1,9 +1,4 @@
-import {
-  hostEditingOf,
-  type HostWorkerConfig,
-  type OriginalPlace,
-  type PinnedCopy,
-} from '#photos/host-config';
+import type { HostWorkerConfig, OriginalPlace, PinnedCopy } from '#photos/host-config';
 import { hostCatalogFile, photoIndexFile, ratingsFile } from '#photos/main/catalog-files';
 import { PhotoBackendClient } from '#photos/main/client';
 import { HostBackendClient } from '#photos/main/host-client';
@@ -138,7 +133,7 @@ export interface OpenHostLibraryOptions {
   otherHosts: SavedHost[];
   prismVersion: string;
   upgrading: () => void;
-  /** Told the role the host holds, when the worker finds it differs from the saved one. */
+  /** Told the role the host holds, on each connection and when it changes. */
   hostRoleSeen: (hostRole: HostRole) => void;
 }
 
@@ -156,10 +151,11 @@ export function openHostLibrary(
     addresses: { ...host.addresses },
     cacheDirectory: thumbnailDirectory(),
     catalogFile: hostCatalogFile(host.hostId, libraryId),
+    deviceRole: host.role,
     displayName: host.displayName,
-    editing: hostEditingOf(host),
     fingerprint: host.fingerprint,
     hostId: host.hostId,
+    hostRole: host.hostRole,
     identityFile,
     libraryId,
     libraryName: host.libraryName ?? host.displayName,

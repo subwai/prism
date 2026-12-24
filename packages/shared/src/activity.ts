@@ -133,11 +133,10 @@ export interface Activity {
   /** How far forgetting every photo's details has got; `null` while none is under way. */
   forgettingDetails: ForgetProgress | null;
   /**
-   * Whether Prism Host keeps the open folder only as a copy of a library, such as a mirror's or an
-   * old primary's, so it is read-only. Never so for a library opened from a host, which says itself
-   * whether it takes edits.
+   * Why the library takes no edits now, in words for the user, or `null` if it takes them. It can
+   * change while the library is open, such as when another host becomes the primary.
    */
-  isLibraryCopy: boolean;
+  readOnlyReason: string | null;
   /**
    * Whether the share the library is on is offline. While it is, the work above waits for it,
    * and the window shows what the catalog already has.
@@ -163,7 +162,6 @@ export interface Activity {
 export const IDLE_ACTIVITY: Activity = {
   details: null,
   forgettingDetails: null,
-  isLibraryCopy: false,
   jobs: Object.fromEntries(JOB_KINDS.map((kind) => [kind, { running: 0, waiting: 0 }])) as Record<
     JobKind,
     JobCounts
@@ -173,6 +171,7 @@ export const IDLE_ACTIVITY: Activity = {
   otherHost: null,
   outbox: null,
   pinned: null,
+  readOnlyReason: null,
   rebuildingTree: false,
   rebuildingViews: false,
   unsavedEntries: 0,

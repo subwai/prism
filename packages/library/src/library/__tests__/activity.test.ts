@@ -20,10 +20,10 @@ const IDLE_CATALOG: CatalogActivity = {
 test("the walker's one count is the walk shown, and none is no walk", () => {
   const parts = {
     catalog: IDLE_CATALOG,
-    isLibraryCopy: false,
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
     offline: false,
+    readOnlyReason: null,
     waitingForLaunchCheck: false,
   };
   const walk = { found: 43_398, fullRead: true, looked: 20_136 };

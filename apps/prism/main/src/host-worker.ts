@@ -1,4 +1,8 @@
-import { type HostWorkerConfig, parseHostWorkerConfig } from '#photos/host-config';
+import {
+  hostReadOnlyReason,
+  type HostWorkerConfig,
+  parseHostWorkerConfig,
+} from '#photos/host-config';
 import { addedFilesFolderBeside } from '#photos/host-worker/added-files';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
@@ -60,7 +64,7 @@ function libraryUpdateOf(update: CatalogSyncUpdate, views: ViewState[]): Library
 
 /** The library as main and the windows know it. */
 function openedLibraryOf(
-  { editing, hostId, libraryId }: HostWorkerConfig,
+  { deviceRole, hostId, hostRole, libraryId }: HostWorkerConfig,
   name: string,
   updateRequired: string | null,
 ): OpenedRoot {
@@ -68,7 +72,7 @@ function openedLibraryOf(
     id: '.',
     location: 'network',
     name,
-    ...(editing.kind === 'read-only' ? { readOnlyReason: editing.reason } : {}),
+    readOnlyReason: hostReadOnlyReason({ deviceRole, hostRole }) ?? undefined,
     source: { hostId, kind: 'host', libraryId },
     ...(updateRequired === null ? {} : { updateRequired }),
   };
@@ -90,6 +94,12 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   let thumbnails: HostThumbnailStreamer | null = null;
   // What the host said it supports when last reached; the outbox sync sends notes only to a primary.
   let hostCapabilities: HostCapabilities | null = null;
+  // Why this Mac can't edit now: the host's role can change while the library is open.
+  const readOnlyReason = () =>
+    hostReadOnlyReason({
+      deviceRole: config.deviceRole,
+      hostRole: hostCapabilities?.hostRole ?? config.hostRole,
+    });
 
   views.onNewVersion((view) => {
     windows.send({ kind: 'update', update: { changes: null, views: [view] } });
@@ -143,27 +153,29 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     }
   });
 
-  syncClient.onOnline((capabilities) => {
-    hostCapabilities = capabilities;
-    thumbnailStreamer.onHostOnline();
-    outbox.connected();
-    pinnedOriginals.hostOnline();
-    // Main remembers the host's role, so the library opens with the right edit rights next time.
-    port.postMessage({ hostRole: capabilities.hostRole, kind: 'hostRole' } satisfies WorkerMessage);
-  });
-
   const activity = activityReports(
     () => ({
       ...syncClient.activity(),
       otherHost: hosts.otherHostName(),
       outbox: outbox.activity(),
       pinned: pinnedOriginals.activity(),
+      readOnlyReason: readOnlyReason(),
     }),
     (now) => {
       logActivity('%o', now);
       windows.send({ activity: now, kind: 'activity' });
     },
   );
+  syncClient.onOnline((capabilities) => {
+    hostCapabilities = capabilities;
+    thumbnailStreamer.onHostOnline();
+    outbox.connected();
+    pinnedOriginals.hostOnline();
+    activity.changed();
+    // Main remembers the host's role, so the library opens with the right edit rights next time.
+    port.postMessage({ hostRole: capabilities.hostRole, kind: 'hostRole' } satisfies WorkerMessage);
+  });
+
   syncClient.onActivityChange(activity.changed);
   hosts.onOtherHostChange(activity.changed);
   catalogStore.onActivity(activity.changed);
@@ -173,8 +185,8 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   const edits = new HostEdits({
     addedFilesFolder,
     catalogStore,
-    editing: config.editing,
     onOutboxChanged: () => outbox.wake(),
+    readOnlyReason,
     readSigner: () => readNoteSigner(config.identityFile),
     views,
   });
