@@ -1297,9 +1297,10 @@ file was saved from counted of it, with how long ago, for a file that has
 - **It reads the file at once, not through the scheduler.** It is one read the user asks for, of
   the photo on screen, like opening its original. While the share is offline it fails at once,
   as an original does, and the panel says so; it is read again once the share is back.
-- **ExifTool keeps a process running for it,** so the panel doesn't wait for Perl to start. A photo
-  whose rating needs ExifTool gets a process of its own instead, so the panel never waits behind
-  the background reads of photos' details, which on a share can take seconds.
+- **ExifTool runs a process of its own for it,** apart from the two that read ratings. The
+  background reads of photos' details use those for the photos whose XMP neither exifr nor
+  `@prism/file-tags` reads, and on a share can keep both busy for seconds, which the panel would
+  otherwise wait behind.
 - **It reads the whole file** (no `-fast`), as some cameras keep data after the image in a JPEG.
   The viewer has just read the same file to show it.
 - **Videos are read with ExifTool too.** It only reads them; their ratings and keywords are still
@@ -1768,14 +1769,15 @@ power cut or a dropped share partway through could leave it cut short:
   Linux can't set a creation time, so there a swapped photo has a new one. Both leave room in a
   JPEG's XMP, so its next rating is in place. Writing the new file of a 10 MB JPEG took about 3 ms
   with `@prism/file-tags` (a Mac's SSD, before the flush, load average 4 to 5). ExifTool takes about
-  150 ms for even a small photo, most of it to start, as it runs anew for each: so few photos need
+  150 ms for even a small photo, most of it to start, as it runs anew for each new file: so few need
   it that a process kept running isn't worth it.
 
 ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the app's
 archive, and the main bundle leaves the package external so it finds them. A photo's rating is read
 with the rest of its details: by exifr for JPEG, PNG and TIFF. For the formats exifr reads no XMP
-from, such as HEIC, AVIF and WebP, `@prism/file-tags` reads it, and turns to ExifTool for
-a photo it refuses.
+from, such as HEIC, AVIF and WebP, `@prism/file-tags` reads it, and for a photo it
+refuses, one of two ExifTool processes that keep running, as the background reads go through every
+photo of a library.
 
 A video's rating and keywords are read and written by `@prism/file-tags`, a package of plain
 TypeScript that depends on nothing else in the repository, so it can be copied and reused as it

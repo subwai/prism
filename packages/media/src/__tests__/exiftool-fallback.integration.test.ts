@@ -1,6 +1,6 @@
 import { readExif } from '#exif';
 import { closeExifTool, exifToolProgram } from '#exiftool';
-import { writeNewPhotoWithRating } from '#ratings';
+import { readXmpOfPhoto, writeNewPhotoWithRating } from '#ratings';
 import { photo, ratingExifToolReads } from './photos-to-rate.ts';
 import {
   readPhotoTags,
@@ -101,6 +101,18 @@ function packetOf(attributes: string): Buffer {
     `<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description rdf:about='' ${attributes}/></rdf:RDF></x:xmpmeta>`,
   );
 }
+
+test('the details reader has ExifTool read a photo file-tags refuses to read', async () => {
+  const file = await photo('photo.jpeg');
+  const jpeg = await readFile(file);
+  const name = 'http://ns.adobe.com/xap/1.0/';
+  const packets = ["xmlns:xmp='http://ns.adobe.com/xap/1.0/' xmp:Rating='4'", ''].map(
+    (attributes) => xmpSegment(name, packetOf(attributes)),
+  );
+  await writeFile(file, Buffer.concat([jpeg.subarray(0, 2), ...packets, jpeg.subarray(2)]));
+  await expect(readPhotoTags(file)).rejects.toThrow(TagsError);
+  await expect(readXmpOfPhoto(file)).resolves.toMatchObject({ rating: 4 });
+});
 
 test('a depth map in a JPEG’s further XMP is kept', async () => {
   const { newFile, photo: file } = await refusedPhoto('jpeg');

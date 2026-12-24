@@ -1,10 +1,12 @@
-import { exifToolProgram } from '#exiftool';
+import { detailsExifTool, exifToolProgram } from '#exiftool';
 import { mediaKind } from '#kinds';
 import {
   type ByteRange,
   type PositionedFile,
-  readPhotoTagsWithFallback,
+  readPhotoTags,
+  readXmpSiteCounts,
   type SiteCounts,
+  TagsError,
   writeFileTags,
   writeFileTagsToOpenFile,
   writeNewPhotoWithFallback,
@@ -26,9 +28,49 @@ export interface XmpOfPhoto {
   siteCounts?: SiteCounts;
 }
 
-/** The rating and site counts the photo `file` keeps in XMP, read in one go. */
+/** The XMP packet as ExifTool gives binary data with `-b`: as text, or as `base64:` and Base64. */
+function packetText(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const base64 = 'base64:';
+  return value.startsWith(base64)
+    ? Buffer.from(value.slice(base64.length), 'base64').toString('utf8')
+    : value;
+}
+
+/**
+ * Reads the photo's XMP with ExifTool. The packet is read whole because whatever saved a file from
+ * a site keeps its counts there under a namespace of its own, which ExifTool names by whatever
+ * prefix the file uses.
+ */
+async function readXmpWithExifTool(file: string): Promise<XmpOfPhoto> {
+  // ExifTool's types name only the tags it knows of by name, which leave out the packet itself.
+  const tags: { Rating?: unknown; XMP?: unknown } = await detailsExifTool().readRaw(file, {
+    readArgs: ['-fast', '-b', '-XMP-xmp:Rating', '-XMP'],
+  });
+  const packet = packetText(tags.XMP);
+  return {
+    rating: ratingFrom(tags.Rating),
+    siteCounts: packet === undefined ? undefined : readXmpSiteCounts(packet),
+  };
+}
+
+/**
+ * The rating and site counts the photo `file` keeps in XMP, read in one go: by `@prism/file-tags`,
+ * or by ExifTool for a photo that refuses. The background reads go through every photo of a
+ * library, so this uses ExifTool processes that keep running, not `readPhotoTagsWithFallback`,
+ * which starts ExifTool again for each photo and has it read the whole file.
+ */
 export async function readXmpOfPhoto(file: string): Promise<XmpOfPhoto> {
-  return readPhotoTagsWithFallback(file, { exifTool: await exifToolProgram() });
+  try {
+    return await readPhotoTags(file);
+  } catch (error) {
+    if (!(error instanceof TagsError)) {
+      throw error;
+    }
+    return readXmpWithExifTool(file);
+  }
 }
 
 /**
