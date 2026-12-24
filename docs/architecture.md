@@ -1298,8 +1298,9 @@ file was saved from counted of it, with how long ago, for a file that has
   the photo on screen, like opening its original. While the share is offline it fails at once,
   as an original does, and the panel says so; it is read again once the share is back.
 - **ExifTool runs a process of its own for it,** apart from the two that read and write ratings.
-  The background reads of photos' details use those for HEIC and AVIF, and on a share can
-  keep both busy for seconds, which the panel would otherwise wait behind.
+  The background reads of photos' details use those for the photos whose XMP neither exifr nor
+  `@prism/file-tags` reads, and on a share can keep both busy for seconds, which the panel would
+  otherwise wait behind.
 - **It reads the whole file** (no `-fast`), as some cameras keep data after the image in a JPEG.
   The viewer has just read the same file to show it.
 - **Videos are read with ExifTool too.** It only reads them; their ratings and keywords are still

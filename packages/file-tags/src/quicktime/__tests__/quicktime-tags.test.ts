@@ -1,5 +1,5 @@
 import { readFileTags, TagsError, writeFileTags } from '#index';
-import { encodeBox, parseBoxes } from '#quicktime/iso-bmff';
+import { encodeBox, parseBoxes } from '#iso-bmff';
 import { readQuickTimeTags } from '#quicktime/quicktime-tags';
 import {
   CATEGORY,

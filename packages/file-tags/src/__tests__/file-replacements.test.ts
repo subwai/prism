@@ -1,4 +1,4 @@
-import { copyWithReplacements, type Replacement } from '#file-replacements';
+import { copyWithReplacements, movedPositionOf, type Replacement } from '#file-replacements';
 import { MemoryFile } from './files.ts';
 import { expect, test } from 'vitest';
 
@@ -45,4 +45,19 @@ test('changes that overlap or run past the end are refused', async () => {
 
 test('a file cut short while it is copied is refused', async () => {
   await expect(copyOf('abc', [], 5)).rejects.toThrow('became shorter');
+});
+
+test('a run of bytes moves by what is put in and taken out before it', () => {
+  const run = { length: 2, position: 4 };
+  expect(movedPositionOf(run, [])).toBe(4);
+  expect(movedPositionOf(run, [replacement(0, 1, 'abc'), replacement(4, 0, 'd')])).toBe(7);
+  expect(movedPositionOf(run, [replacement(1, 3, ''), replacement(6, 1, 'abc')])).toBe(1);
+  // Bytes replaced by as many others leave it where it is.
+  expect(movedPositionOf(run, [replacement(3, 2, 'ab')])).toBe(4);
+});
+
+test('a run of bytes that a longer or shorter replacement cuts into is refused', () => {
+  for (const change of [replacement(5, 0, 'a'), replacement(3, 2, 'a'), replacement(5, 3, '')]) {
+    expect(() => movedPositionOf({ length: 2, position: 4 }, [change])).toThrow('runs across');
+  }
 });

@@ -7,7 +7,7 @@ import {
   writeFileTags,
   writeFileTagsToOpenFile,
 } from '#index';
-import { parseBoxes } from '#quicktime/iso-bmff';
+import { parseBoxes } from '#iso-bmff';
 import { bytesOf, changedBytes, copyOfFixture, memoryFixture } from './files.ts';
 import { expect, test } from 'vitest';
 

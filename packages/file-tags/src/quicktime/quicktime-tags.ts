@@ -1,11 +1,4 @@
-import {
-  type Box,
-  encodeBox,
-  encodeFreeBox,
-  freeTypeAt,
-  parseBoxes,
-  readBoxes,
-} from '#quicktime/iso-bmff';
+import { type Box, encodeBox, encodeFreeBox, freeTypeAt, parseBoxes, readBoxes } from '#iso-bmff';
 import { encodeXtra, parseXtra, type XtraEntry } from '#quicktime/xtra-box';
 import { refuse, TagsError } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';

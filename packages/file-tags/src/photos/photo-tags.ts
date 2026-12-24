@@ -1,5 +1,6 @@
 import { copyWithReplacements } from '#file-replacements';
 import { gifFormat } from '#photos/gif';
+import { heifFormat } from '#photos/heif/heif';
 import type { NewPhotoMetadata, PhotoFormat } from '#photos/photo-format';
 import { pngFormat } from '#photos/png';
 import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
@@ -19,7 +20,10 @@ import path from 'node:path';
 
 /** The kinds of photo whose tags are read and written, by extension. */
 const PHOTO_FORMATS = new Map<string, PhotoFormat>([
+  ['.avif', heifFormat],
   ['.gif', gifFormat],
+  ['.heic', heifFormat],
+  ['.heif', heifFormat],
   ['.png', pngFormat],
   ['.tif', tiffFormat],
   ['.tiff', tiffFormat],

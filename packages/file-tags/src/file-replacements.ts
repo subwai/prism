@@ -31,6 +31,28 @@ function inFileOrder(replacements: Replacement[], size: number): Replacement[] {
   return ordered;
 }
 
+/**
+ * Where a run of bytes of the old file starts in the new one. It keeps its length and its bytes,
+ * unless a replacement as long as what it takes out changes some of them, so whatever points at the
+ * run can point at it there. Refuses a run that a longer or shorter replacement cuts into.
+ */
+export function movedPositionOf(
+  { length, position }: Omit<Replacement, 'bytes'>,
+  replacements: Replacement[],
+): number {
+  let moved = position;
+  for (const replacement of replacements) {
+    const added = replacement.bytes.length - replacement.length;
+    const replacedEnd = replacement.position + replacement.length;
+    if (replacedEnd <= position) {
+      moved += added;
+    } else if (added !== 0 && replacement.position < position + length) {
+      refuse('Something in the file runs across a part that has to change its length.');
+    }
+  }
+  return moved;
+}
+
 /** Copies the bytes from `start` to `end` of `source` to `target` at `at`. */
 async function copyRun({
   at,
