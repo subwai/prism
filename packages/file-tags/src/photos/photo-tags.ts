@@ -1,11 +1,15 @@
 import { readTagsWithExifTool, writeTagsWithExifTool } from '#photos/exiftool';
 import { readFormatTags, refuseOtherExtensions, writeFormatTags } from '#photos/format-tags';
-import { fillNewPhotoFile, type NewPhotoFiles } from '#photos/new-photo-file';
+import {
+  createNewPhotoFile,
+  type NewPhotoFiles,
+  type NewPhotoFileWriter,
+  refillNewPhotoFile,
+} from '#photos/new-photo-file';
 import { type FileTags, refuseInvalidChanges, type TagChanges, type TagOptions } from '#tags';
 import { TagsError } from '#tags-error';
 import { emptyPacket } from '#xmp-packet';
 import { withXmpTags } from '#xmp-tags';
-import { open, rm, stat } from 'node:fs/promises';
 
 // A photo's tags are in its XMP. Most kinds of photo have no room in them for a longer packet, so
 // a change makes a new photo beside the old one, which then takes its place. `replace-photo.ts`
@@ -65,40 +69,40 @@ export interface NewPhoto extends NewPhotoFiles, TagOptions {
 }
 
 /**
- * Fills `newFile`, which must be there, with `photo` with `changes` made to its tags, and reads
+ * Writes `photo` with `changes` made to its tags to the new file `writeNewFile` opens, and reads
  * its tags back. Everything but its metadata is copied byte for byte, unless ExifTool writes it.
  * Rejects with a `TagsError` for a photo that can't be changed safely.
  */
-export async function fillNewPhoto({ changes, exifTool, ...files }: NewPhoto): Promise<void> {
+async function writePhotoTo(
+  writeNewFile: NewPhotoFileWriter,
+  { changes, exifTool, ...files }: NewPhoto,
+): Promise<void> {
   // What no photo can take is refused here, as ExifTool couldn't write it either.
   refuseOtherExtensions(files.photo);
   refuseInvalidChanges(changes);
   // This refuses keywords that XMP can't hold.
   withXmpTags(emptyPacket(), changes);
   try {
-    await fillNewPhotoFile(files, (opened) => writeFormatTags(opened, changes));
+    await writeNewFile(files, (opened) => writeFormatTags(opened, changes));
   } catch (error) {
     await retryWithExifTool({ error, exifTool }, (program) =>
-      writeTagsWithExifTool(files, changes, program),
+      writeTagsWithExifTool({ changes, exifTool: program, files }, writeNewFile),
     );
   }
 }
 
 /**
- * Writes a new photo at `newFile`, which must not exist yet and can have any name, as
- * `fillNewPhoto` does. If that fails, nothing is left there. It doesn't flush the new file.
+ * Writes a new photo at `newFile`, which must not exist yet and can have any name. If that fails,
+ * nothing is left there. It doesn't flush the new file.
  */
-export async function writeNewPhoto(newPhoto: NewPhoto): Promise<void> {
-  const { newFile, photo } = newPhoto;
-  const { mode } = await stat(photo);
-  // `wx` fails if the file exists, so nothing is ever written over.
-  const created = await open(newFile, 'wx');
-  try {
-    // The photo's permissions, whatever the program's own defaults are.
-    await created.chmod(mode).finally(() => created.close());
-    await fillNewPhoto(newPhoto);
-  } catch (error) {
-    await rm(newFile, { force: true });
-    throw error;
-  }
+export function writeNewPhoto(newPhoto: NewPhoto): Promise<void> {
+  return writePhotoTo(createNewPhotoFile, newPhoto);
+}
+
+/**
+ * Writes the new photo over whatever `newFile`, which must be there, holds, and keeps what the
+ * system keeps about that file.
+ */
+export function refillNewPhoto(newPhoto: NewPhoto): Promise<void> {
+  return writePhotoTo(refillNewPhotoFile, newPhoto);
 }

@@ -1,5 +1,5 @@
 import { moveModifiedTimeForward } from '#photos/modified-time';
-import { fillNewPhoto } from '#photos/photo-tags';
+import { refillNewPhoto } from '#photos/photo-tags';
 import type { TagChanges, TagOptions } from '#tags';
 import { refuse } from '#tags-error';
 import { execFile } from 'node:child_process';
@@ -101,7 +101,7 @@ export async function replacePhotoWithTags(
   const newFile = newFileBeside(file);
   try {
     await copyWithAttributes(file, newFile);
-    await fillNewPhoto({ ...options, changes, newFile, photo: file });
+    await refillNewPhoto({ ...options, changes, newFile, photo: file });
     if (await areSamePhotos(file, newFile)) {
       return;
     }

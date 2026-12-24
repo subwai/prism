@@ -1,4 +1,4 @@
-import { fillNewPhotoFile, type NewPhotoFiles } from '#photos/new-photo-file';
+import type { NewPhotoFiles, NewPhotoFileWriter } from '#photos/new-photo-file';
 import { xmpTextOf } from '#photos/photo-format';
 import { type ProgramRun, runProgram } from '#run-program';
 import { checkWrittenTags, type FileTags, type TagChanges } from '#tags';
@@ -129,11 +129,13 @@ export async function readTagsWithExifTool(photo: string, exifTool: string): Pro
   }
 }
 
-/** Fills the new file with ExifTool: the photo with `changes` made to its tags, which it checks. */
+/**
+ * Has ExifTool write the photo with `changes` made to its tags to the new file `writeNewFile` opens,
+ * and checks its tags.
+ */
 export async function writeTagsWithExifTool(
-  files: NewPhotoFiles,
-  changes: TagChanges,
-  exifTool: string,
+  { changes, exifTool, files }: { changes: TagChanges; exifTool: string; files: NewPhotoFiles },
+  writeNewFile: NewPhotoFileWriter,
 ): Promise<void> {
   await withScratchFolder(async (folder) => {
     const written: ExifToolFiles = {
@@ -142,12 +144,10 @@ export async function writeTagsWithExifTool(
     };
     await writeFile(written.config, CONFIG);
     await writeFile(written.newTags, withXmpTags(emptyPacket(), changes));
-    await fillNewPhotoFile(files, async ({ source, target }) => {
-      await runExifTool(
-        { args: writeArguments(changes, written), input: source, output: target },
-        exifTool,
-      );
+    await writeNewFile(files, async ({ source, target }) => {
+      const args = writeArguments(changes, written);
+      await runExifTool({ args, input: source, output: target }, exifTool);
+      checkWrittenTags(await readTagsWithExifTool(files.newFile, exifTool), changes);
     });
   });
-  checkWrittenTags(await readTagsWithExifTool(files.newFile, exifTool), changes);
 }
