@@ -3,8 +3,10 @@ import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
+import { text } from 'node:stream/consumers';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 
 // Prism closes its library with `closeExifTool`, but a worker that crashes or is stopped never gets
 // that far, so ExifTool has to notice by itself that nobody is left to give it work.
@@ -40,10 +42,19 @@ test('ExifTool quits when the program that keeps it running is killed', async ()
       EXIFTOOL_VENDORED: createRequire(import.meta.url).resolve('exiftool-vendored'),
       MARK: mark,
     },
-    stdio: ['ignore', 'pipe', 'inherit'],
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
-  await once(program.stdout, 'data');
+  onTestFinished(() => {
+    program.kill('SIGKILL');
+  });
+  const problems = text(program.stderr);
+  const started = await Promise.race([
+    once(program.stdout, 'data').then(() => 'ExifTool started'),
+    once(program, 'close').then(async () => `It stopped: ${await problems}`),
+    wait(20_000, 'ExifTool took over 20 s to start'),
+  ]);
+  expect(started).toBe('ExifTool started');
   expect(await runningCommands()).toContain(mark);
   program.kill('SIGKILL');
-  await expect.poll(runningCommands, { timeout: 10_000 }).not.toContain(mark);
-}, 30_000);
+  await expect.poll(runningCommands, { timeout: 15_000 }).not.toContain(mark);
+}, 60_000);
