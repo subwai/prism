@@ -35,7 +35,7 @@ function answerMenusWith(app: ElectronApplication, label: string) {
   }, label);
 }
 
-/** Makes the host the library's primary from Library Hosts, and opens the library again. */
+/** Makes the host the library's primary from Library Hosts, while the library is open. */
 async function makeHostPrimary(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Library hosts' }).click();
   await page.getByRole('button', { name: 'Make Primary…' }).click();
@@ -43,8 +43,7 @@ async function makeHostPrimary(page: Page): Promise<void> {
   await confirm.getByRole('button', { exact: true, name: 'Make Primary' }).click();
   const status = page.getByRole('region', { name: 'Host status' });
   await status.getByText('Primary host').waitFor(SYNC_TIMEOUT);
-  // The library opened read-only, so it opens again to take edits.
-  await status.getByRole('button', { name: 'Open library' }).click();
+  await page.getByRole('button', { exact: true, name: 'Done' }).click();
 }
 
 /** A photo on this Mac, outside the library, to add through the host. */
@@ -82,7 +81,7 @@ describe('editing through a primary host', () => {
         await page.getByText('Read-only', { exact: true }).waitFor(SYNC_TIMEOUT);
 
         await makeHostPrimary(page);
-        // The library opens again, now editable: the sidebar's badge goes, and Add Photos shows.
+        // The open library turns editable: the sidebar's badge goes, and Add Photos shows.
         await page.getByRole('button', { name: 'Add Photos…' }).waitFor(SYNC_TIMEOUT);
         await expect(page.getByText('Read-only', { exact: true }).count()).resolves.toBe(0);
         await waitForThumbnailLoaded(page, 'landscape.jpg');
