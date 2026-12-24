@@ -24,7 +24,7 @@ function GalleryUnderTest() {
 }
 
 describe('host library chrome, read-only UX, and host activity', () => {
-  test('shows Read-only and Host badges, disables rating stars, and surfaces updateRequired banner', async () => {
+  test('shows one Read-only badge and a Host badge, disables rating stars, and surfaces updateRequired banner', async () => {
     const api = fakeAPI([photo]);
     const updateMessage = 'Update Prism to write to this newer catalog.';
     const { library, screen } = await renderInLibrary(
@@ -66,7 +66,14 @@ describe('host library chrome, read-only UX, and host activity', () => {
     );
 
     await expect.element(screen.getByText(updateMessage)).toBeVisible();
-    expect(screen.getByText('Read-only').all().length).toBeGreaterThanOrEqual(2);
+    // Once for the whole library, saying why when pointed at.
+    await expect.element(screen.getByText('Read-only', { exact: true })).toBeVisible();
+    await expect.element(screen.getByTitle(updateMessage)).toHaveTextContent('Read-only');
+    // Including subfolders doesn't change where the library is.
+    await screen.getByRole('button', { name: 'Include subfolders' }).click();
+    await expect
+      .element(screen.getByRole('button', { name: 'Include subfolders' }))
+      .toHaveAttribute('aria-pressed', 'true');
     await expect.element(screen.getByText('Host', { exact: true })).toBeVisible();
 
     // Star rating controls are disabled on read-only libraries.

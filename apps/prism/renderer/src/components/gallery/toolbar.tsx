@@ -5,7 +5,7 @@ import { PinFolderButton } from '#components/pinned-originals/pin-folder-button'
 import { TrashButton } from '#components/trash/trash-button';
 import type { ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
-import { isHostLibrary, isReadOnlyLibrary, readOnlyReason } from '#data/hosts/host-media-urls';
+import { isHostLibrary, isReadOnlyLibrary } from '#data/hosts/host-media-urls';
 import { SITE_COUNT_LABELS } from '#data/site-counts';
 import type { FolderTrail } from '#data/tree/trails';
 import type { GalleryView } from '#data/views/gallery-view';
@@ -13,7 +13,6 @@ import { useLibrary } from '#hooks/use-library';
 import { useViewParams } from '#hooks/use-view-params';
 import { useShortcut } from '#keyboard/shortcuts';
 import {
-  Badge,
   Breadcrumbs,
   IconButton,
   SegmentedControl,
@@ -108,11 +107,6 @@ export function Toolbar({
           }
         }}
       />
-      {readOnly && (
-        <span title={readOnlyReason(library.root)} className="shrink-0">
-          <Badge>Read-only</Badge>
-        </span>
-      )}
       <ToolbarGroup>
         <Select
           label="Sort by"

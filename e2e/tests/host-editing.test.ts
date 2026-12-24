@@ -79,10 +79,10 @@ describe('editing through a primary host', () => {
         await pickHostLibraryFolder(page, HOST_NAME, library.parentLabel, library.libraryName);
         const grid = page.getByRole('listbox', { name: 'Folder contents' });
         await grid.waitFor(SYNC_TIMEOUT);
-        await page.getByText('Read-only').first().waitFor(SYNC_TIMEOUT);
+        await page.getByText('Read-only', { exact: true }).waitFor(SYNC_TIMEOUT);
 
         await makeHostPrimary(page);
-        // The library opens again, now editable: the toolbar's badge goes, and Add Photos shows.
+        // The library opens again, now editable: the sidebar's badge goes, and Add Photos shows.
         await page.getByRole('button', { name: 'Add Photos…' }).waitFor(SYNC_TIMEOUT);
         await expect(page.getByText('Read-only', { exact: true }).count()).resolves.toBe(0);
         await waitForThumbnailLoaded(page, 'landscape.jpg');

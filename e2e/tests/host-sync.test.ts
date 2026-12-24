@@ -212,7 +212,7 @@ describe('Phase 1 host sync smoke test', () => {
 
         // Wait for the host library view to open and receive the host's synced catalog snapshot.
         await page.getByRole('listbox', { name: 'Folder contents' }).waitFor(SYNC_TIMEOUT);
-        await page.getByText('Read-only').first().waitFor(SYNC_TIMEOUT);
+        await page.getByText('Read-only', { exact: true }).waitFor(SYNC_TIMEOUT);
 
         const tree = page.getByRole('tree', { name: 'Folders' });
         await tree.getByRole('treeitem', { name: LIBRARY_NAME }).waitFor(SYNC_TIMEOUT);
