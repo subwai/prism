@@ -1297,8 +1297,8 @@ file was saved from counted of it, with how long ago, for a file that has
   as an original does, and the panel says so; it is read again once the share is back.
 - **ExifTool runs a process of its own for it,** apart from the two that read and write ratings.
   The background reads of photos' details use those for the photos whose XMP neither exifr nor
-  `@prism/file-tags` reads, such as WebP, and on a share can keep both busy for seconds, which the
-  panel would otherwise wait behind.
+  `@prism/file-tags` reads, and on a share can keep both busy for seconds, which the panel would
+  otherwise wait behind.
 - **It reads the whole file** (no `-fast`), as some cameras keep data after the image in a JPEG.
   The viewer has just read the same file to show it.
 - **Videos are read with ExifTool too.** It only reads them; their ratings and keywords are still
@@ -1795,7 +1795,7 @@ and the window says why.
   Xtra box's `WM/Category`.
 - **WebM:** the Matroska SimpleTags `RATING` and `RATING_SOURCE`, the mark of a site's rating,
   which rating takes out, in the Tag for the whole file. Keywords are read from the same Tag's
-  `KEYWORDS`, split at commas.
+  `KEYWORDS`: one each if there are several, and a list split at commas if there is one.
 
 A video's rating and keywords are its only details, read in the same background pass as photos';
 see [Reading photos' details](#reading-photos-details). The rating goes into `entries.rating`,

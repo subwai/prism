@@ -83,6 +83,20 @@ test.each(['clip.mp4', 'clip.webm'])(
   },
 );
 
+test.each(['clip.mp4', 'clip.webm'])(
+  'a keyword keeps its comma, alone or among others, and is not written again: %s',
+  async (name) => {
+    const media = await openMemory(name);
+    for (const keywords of [['Paris, France'], ['beach', 'Paris, France'], ['Paris, France']]) {
+      await media.write({ keywords });
+      expect((await media.read()).keywords).toEqual(keywords);
+      const tagged = media.snapshot();
+      await media.write({ keywords });
+      expect(media.snapshot()).toEqual(tagged);
+    }
+  },
+);
+
 test('a source without a rating is refused, and nothing written', async () => {
   const media = await openMemory('clip.mp4');
   const untouched = media.snapshot();
@@ -94,8 +108,8 @@ test('a source without a rating is refused, and nothing written', async () => {
 test('a keyword a WebM file can’t hold is refused, with the rating beside it, and nothing written', async () => {
   const media = await openMemory('clip.webm');
   const untouched = media.snapshot();
-  // One with a comma, one with a NUL, and one ending in half an emoji.
-  for (const keyword of ['Paris, France', 'sea\0side', 'sun \uD83C']) {
+  // One with a NUL, and one ending in half an emoji.
+  for (const keyword of ['sea\0side', 'sun \uD83C']) {
     await expect(media.write({ keywords: ['beach', keyword], rating: 3 })).rejects.toThrow(
       TagsError,
     );

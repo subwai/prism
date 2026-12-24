@@ -8,6 +8,7 @@ import {
   writeNewPhotoWithRating,
   writeVideoRating,
 } from '#ratings';
+import { validationOf } from './photo-validation.ts';
 import {
   canTagPhoto,
   TagsError,
@@ -94,7 +95,7 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
 const heic = process.platform === 'win32' ? [] : ['heic'];
 
 // The formats `@prism/file-tags` writes itself. ExifTool checks each one's work.
-test.each(['png', 'avif', ...heic])(
+test.each(['avif', 'gif', 'png', 'tiff', 'webp', ...heic])(
   'the tags file-tags writes into a %s photo are what ExifTool and Prism read',
   async (format) => {
     const file = await photo(`photo.${format}`);
@@ -117,13 +118,43 @@ test.each(['png', 'avif', ...heic])(
       LikeCount: 340,
       Rating: 4,
       Subject: ['beach', 'Tom & Ann', '海辺'],
-      Validate: 'OK',
+      // Nothing new: ExifTool warns of the JPEG compression sharp gives a TIFF, for one.
+      Validate: await validationOf(file),
     });
     const siteCounts = { countedMs: Date.parse('2026-12-05T14:03:00Z'), likeCount: 340 };
     await expect(readExif(newFile)).resolves.toMatchObject({ rating: 4, siteCounts });
     await expect(readXmpOfPhoto(newFile)).resolves.toMatchObject({ rating: 4 });
     const [before, after] = await Promise.all([file, newFile].map((each) => pixelsOf(each)));
     expect(after?.equals(before ?? Buffer.alloc(0))).toBe(true);
+  },
+);
+
+test.each(['gif', 'webp'] as const)(
+  'every frame of an animated %s is the same once it is rated',
+  async (format) => {
+    const file = path.join(await folder(), `animated.${format}`);
+    const frames = await Promise.all(
+      ['red', 'lime', 'blue'].map((background) =>
+        sharp({ create: { background, channels: 4, height: 8, width: 8 } })
+          .png()
+          .toBuffer(),
+      ),
+    );
+    await sharp(frames, { join: { animated: true } })
+      .toFormat(format, { delay: [100, 200, 300], loop: 3 })
+      .toFile(file);
+    const newFile = path.join(path.dirname(file), `rated.${format}`);
+    await writeNewPhotoWithTags({ changes: { rating: 3 }, newFile, photo: file });
+    await expect(ratingExifToolReads(newFile)).resolves.toBe(3);
+    const [before, after] = await Promise.all(
+      [file, newFile].map(async (each) => {
+        const image = sharp(each, { animated: true });
+        const { delay, loop, pages } = await image.metadata();
+        return { delay, loop, pages, pixels: await image.raw().toBuffer() };
+      }),
+    );
+    expect(before).toMatchObject({ delay: [100, 200, 300], loop: 3, pages: 3 });
+    expect(after).toEqual(before);
   },
 );
 
