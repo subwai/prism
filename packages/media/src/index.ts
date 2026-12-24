@@ -19,6 +19,7 @@ export {
   PRISM_UPLOADS,
   systemRendersVideo,
 } from '#kinds';
+export { generateFramePicture } from '#frame-picture';
 export { closeExifTool } from '#exiftool';
 export { readFileInfo } from '#file-info';
 export { rewritePhotoWithRating, writeVideoRating, writeVideoRatingToOpenFile } from '#ratings';

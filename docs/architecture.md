@@ -13,6 +13,7 @@
 - [Photo index](#photo-index)
 - [Ratings](#ratings)
 - [Moving to the Trash](#moving-to-the-trash)
+- [Showing photos on a Frame TV](#showing-photos-on-a-frame-tv)
 
 ## Processes and security
 
@@ -2725,3 +2726,33 @@ route.
 A modal `<dialog>` sits in the top layer and leaves the page outside it inert, so a pop-up opened
 in the body shows behind it. The design system's dialog provides its element as the layer pop-ups
 open in, and pop-ups inside it, such as the search field's list, open there.
+
+## Showing photos on a Frame TV
+
+Main can show a view's photos on a Samsung Frame TV, one at a time, while the TV is in art mode.
+`@prism/frame-tv` talks to the TV and knows nothing of Prism's libraries, so another program, such
+as Prism Host, could use it too. Its [README](../packages/frame-tv/README.md) describes the TV's
+connections, which Samsung doesn't document. Main's `frame-tv/` folder decides what to show and
+when.
+
+**A turn.** Each time the photo is due to change, main:
+
+1. asks whether the TV is in art mode, and does nothing more if it isn't, so a TV that is off or
+   playing something costs the share nothing;
+2. asks the library's worker for the view, picks a photo at random that isn't among the last 200
+   shown, and closes the view. Ordering a whole library takes about half a second on the views'
+   thread, but turns are at least five minutes apart, and nothing is kept between them;
+3. reads that one photo and makes a 3840 × 2160 JPEG of it;
+4. sends it to the TV, shows it, and deletes the one Prism sent before.
+
+**Decisions:**
+
+- **Prism changes the photos, not the TV.** The TV has a slideshow of its own, but owners report
+  that it now needs a subscription, and it would mean filling the TV's storage first.
+- **Only Prism's own pictures are deleted.** Main saves the IDs the TV gave the pictures Prism
+  sent. Different TVs give out the same IDs, so main forgets them when the TV's address or token
+  changes, rather than risk deleting someone's own art.
+- **It needs Prism open,** with the library the slideshow is of. It carries on after a restart, and
+  after a problem it tries again every five minutes.
+- **The TV's certificate isn't checked,** as every TV signs its own. The token the TV gives when
+  its owner allows Prism is saved with the slideshow, in Prism's own data folder.

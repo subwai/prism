@@ -40,6 +40,8 @@ make its next migration; after changing the packed store's schema, run
 - **Screen-sized previews:** A 2560 px long-edge WebP/JPEG (~200 KB) rendered for viewing photos
   away from home so stepping through photos stays fast on a home upload link without upscaling
   smaller images.
+- **Frame pictures:** A 3840 × 2160 sRGB JPEG for a TV that hangs as a picture frame. A photo close
+  to the TV's shape fills it, and any other is shown whole on a mat.
 
 ## Rules
 

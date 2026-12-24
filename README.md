@@ -34,6 +34,7 @@ nothing uploaded anywhere.
   Trash in one go, with a look at what's rated higher first, and Undo.
 - 🔍 **Look closer.** Pinch or ⌘-scroll to zoom, drag to pan, run a slideshow, show a photo
   full screen, or see everything its file says about it.
+- 🖼️ **On the wall.** Show a folder's photos on a Samsung Frame TV, a new one every so often.
 - ⌨️ **Made for the keyboard.** Every action has a shortcut, and you can change them all.
 - ♿ **Accessible.** Works with screen readers, and follows your system's accent colour,
   Increase Contrast and Reduce Transparency settings.
@@ -171,6 +172,28 @@ Where it goes is always said on the button, in the sheet and in the message afte
 
 Ratings come back with what you put back: photos and videos carry theirs in the file, and Prism
 keeps the ones it holds for folders at the paths they came from.
+
+## Showing photos on a Frame TV
+
+Prism can keep changing the picture on a Samsung Frame TV while the TV is in art mode:
+
+1. Open a folder, and filter it if you like, say to **≥ 4 stars**. **Include subfolders** shows
+   the photos inside its subfolders too.
+2. Choose **View › Show on Frame TV…** (⇧⌘S), then your TV. If it isn't listed, turn it on, or type the
+   IP address its network settings show. The computer and the TV must be on the same network.
+3. Choose how often the photo changes, then **Show photos**. The first time, the TV asks whether to
+   allow Prism: choose **Allow** with its remote.
+
+Photos come in random order. One close to the TV's shape fills the screen, and any other shows
+whole on a plain mat. Prism puts one photo on the TV at a time and removes it when the next is up,
+and it leaves the art you added yourself alone. The photos change while Prism is open with that
+folder's library, and carry on when you next open it. The same menu item shows how it's going and
+has **Stop**, which leaves the last photo up.
+
+> [!NOTE]
+> This is **experimental**. Samsung doesn't document how apps change a Frame's art, so Prism follows
+> what others have worked out, for Frames from 2021 on. So far it has only been tested with a
+> simulated TV, and an update to the TV can break it.
 
 ## Keyboard shortcuts
 

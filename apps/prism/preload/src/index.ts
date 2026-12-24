@@ -1,3 +1,4 @@
+import { frameTV } from '#frame-tv';
 import { handOver } from '#hand-over';
 import { hosts } from '#hosts';
 import { listenOnChannel } from '#ipc-listeners';
@@ -35,6 +36,7 @@ const api: MainProcessAPI = {
   },
   debug,
   development: process.argv.includes(DEVELOPMENT_ARGUMENT),
+  frameTV,
   fullScreen: {
     onChange: (listener) => listenOnChannel<boolean>(FULL_SCREEN_CHANNELS.changed, listener),
     set: (fullScreen) => ipcRenderer.invoke(FULL_SCREEN_CHANNELS.set, fullScreen),

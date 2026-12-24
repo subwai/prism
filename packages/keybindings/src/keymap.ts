@@ -39,6 +39,7 @@ export const COMMANDS = {
   seekBackward: 'Skip the video back 5 seconds',
   seekForward: 'Skip the video forward 5 seconds',
   selectAll: 'Select every row the plan to move to the Trash shows',
+  showOnTV: 'Show the photos of the current view on a Samsung Frame TV',
   slideshow: 'Start or stop the slideshow',
   toggleDepth:
     "Switch between the current folder's own photos and videos, and every one inside it, however deep",
