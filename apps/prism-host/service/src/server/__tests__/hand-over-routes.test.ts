@@ -4,7 +4,7 @@ import {
   requireEntryAndKey,
   requirePresent,
 } from '#__tests__/test-media';
-import { HOST_MANAGEMENT_PATHS, OpenPairingWindowResponseSchema, startPrismHost } from '#index';
+import { startPrismHost } from '#index';
 import {
   cleanupTempDirs,
   makeTrackedTempDir,
@@ -17,7 +17,9 @@ import {
   type HandOverPage,
   HandOverStateSchema,
   HOST_API_PATHS,
+  HOST_MANAGEMENT_PATHS,
   Http2SyncClient,
+  OpenPairingWindowResponseSchema,
   type PageToHandOver,
   SyncTransportError,
 } from '@prism/sync';

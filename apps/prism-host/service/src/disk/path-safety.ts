@@ -1,3 +1,4 @@
+import { isNotAllowed, isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import type { DiskSpace } from '@prism/sync';
 import { constants as fsConstants } from 'node:fs';
 import { access, realpath, stat, statfs } from 'node:fs/promises';
@@ -11,15 +12,6 @@ export interface BrowseHostFoldersOptions {
 export type ValidateLibraryRootResult =
   | { kind: 'ok'; path: string }
   | { kind: 'error'; message: string; status: number };
-
-/** Extracts a Node `errno` code string from an unknown thrown value, or returns `null`. */
-export function getFsErrorCode(error: unknown): string | null {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    const { code } = error as { code?: unknown };
-    return typeof code === 'string' ? code : null;
-  }
-  return null;
-}
 
 /**
  * Validates that a host-disk path is absolute and contains no NUL bytes or `.` / `..` traversal
@@ -106,11 +98,10 @@ export async function validateLibraryRootPath(
   try {
     info = await stat(normalizedPath);
   } catch (error) {
-    const code = getFsErrorCode(error);
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
+    if (isNotFoundOrNotAFolder(error)) {
       return { kind: 'error', message: 'Library folder does not exist on the host.', status: 404 };
     }
-    if (code === 'EACCES' || code === 'EPERM') {
+    if (isNotAllowed(error)) {
       return { kind: 'error', message: 'Permission denied reading library folder.', status: 403 };
     }
     return { kind: 'error', message: 'Could not inspect library folder.', status: 500 };

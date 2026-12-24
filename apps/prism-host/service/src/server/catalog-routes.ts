@@ -1,42 +1,22 @@
-import type { HostLibraryRuntime } from '#library/host-library';
 import { catchUpResultToWireResponse } from '#server/change-page-wire';
+import { requireLibraryRuntime } from '#server/route-guards';
 import type { HostRouteContext } from '#server/routes';
 import {
   buildSnapshotResponseHeaders,
   evaluateSnapshotDownloadRequest,
 } from '#snapshots/snapshot-headers';
 import {
+  API_VERSION_HEADERS,
   CatalogChangesRequestSchema,
   EntryNumbersRequestSchema,
   type EntryNumbersResponse,
-  HOST_API_VERSION,
-  PRISM_HEADERS,
   type SyncServerRequest,
   type SyncServerResponse,
 } from '@prism/sync';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 
-const API_VERSION_HEADERS = {
-  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
-};
 const SNAPSHOT_STREAM_HIGH_WATER_MARK = 64 * 1024;
-
-function sendJson(response: SyncServerResponse, status: number, body: unknown): void {
-  response.sendJson(status, body, API_VERSION_HEADERS);
-}
-
-function requireLibraryRuntime(
-  context: HostRouteContext,
-  response: SyncServerResponse,
-): HostLibraryRuntime | null {
-  const runtime = context.getLibraryRuntime();
-  if (!runtime) {
-    response.sendError(503, 'No photo library root is configured on this host yet.');
-    return null;
-  }
-  return runtime;
-}
 
 /** Handles `GET /api/v1/catalog/snapshot/meta`. */
 export async function handleSnapshotMetaRoute(
@@ -52,7 +32,7 @@ export async function handleSnapshotMetaRoute(
   if (!runtime) {
     return;
   }
-  sendJson(response, 200, await runtime.snapshots.ensureMetadata());
+  response.sendJson(200, await runtime.snapshots.ensureMetadata(), API_VERSION_HEADERS);
 }
 
 /** Handles `GET` / `HEAD /api/v1/catalog/snapshot` with resumable HTTP `Range` + `If-Match`. */
@@ -156,7 +136,7 @@ export async function handleCatalogChangesRoute(
     minRetainedChangeNumber: meta?.minRetainedChangeNumber,
     result,
   });
-  sendJson(response, 200, wire);
+  response.sendJson(200, wire, API_VERSION_HEADERS);
 }
 
 /** Handles `POST /api/v1/catalog/entry-numbers`; see `EntryNumbersRequestSchema`. */
@@ -181,5 +161,5 @@ export async function handleEntryNumbersRoute(
       files.push({ entry: found.entry, modifiedMs: found.modifiedMs, path, size: found.size });
     }
   }
-  sendJson(response, 200, { files } satisfies EntryNumbersResponse);
+  response.sendJson(200, { files } satisfies EntryNumbersResponse, API_VERSION_HEADERS);
 }

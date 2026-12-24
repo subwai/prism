@@ -1,6 +1,6 @@
 import type { HostLibraryRuntime } from '#library/host-library';
-import { isNotFoundOrNotAFolder } from '@prism/library';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import { lstat } from 'node:fs/promises';
 
 /**

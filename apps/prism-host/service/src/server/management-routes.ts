@@ -1,5 +1,4 @@
 import {
-  authorizeRequestDevice,
   changeHostPairedDeviceRole,
   listHostPairedDevices,
   renameHostPairedDevice,
@@ -14,38 +13,17 @@ import {
   UpdateDeviceRoleRequestSchema,
 } from '#server/api-schemas';
 import { configureHostLibraryRoot } from '#server/library-lifecycle';
+import { requireOwner } from '#server/route-guards';
 import type { HostRouteContext } from '#server/routes';
 import {
-  HOST_API_VERSION,
+  API_VERSION_HEADERS,
   HostFolderBrowseRequestSchema,
-  PRISM_HEADERS,
   type SyncServerRequest,
   type SyncServerResponse,
 } from '@prism/sync';
 
-const API_VERSION_HEADERS = {
-  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
-};
-
 const DEVICE_ACTION_PATTERN =
   /^\/api\/v1\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;
-
-function sendJson(response: SyncServerResponse, status: number, body: unknown): void {
-  response.sendJson(status, body, API_VERSION_HEADERS);
-}
-
-function requireOwner(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): boolean {
-  const authorization = authorizeRequestDevice(context.db, request.peerFingerprint, 'owner');
-  if (authorization.kind !== 'authorized') {
-    response.sendError(403, 'Owner permissions are required for this action.');
-    return false;
-  }
-  return true;
-}
 
 /** Handles `POST` and `DELETE` on `/api/v1/pairing/window` (owner-only). */
 export async function handlePairingWindowRoute(
@@ -65,12 +43,16 @@ export async function handlePairingWindowRoute(
     });
     context.logBuffer?.info('auth', `Opened ${opened.role} pairing window.`);
     context.onHostStateChanged();
-    sendJson(response, 201, {
-      code: opened.formattedCode,
-      expiresAtMs: opened.expiresAtMs,
-      maxAttempts: opened.maxAttempts,
-      role: opened.role,
-    });
+    response.sendJson(
+      201,
+      {
+        code: opened.formattedCode,
+        expiresAtMs: opened.expiresAtMs,
+        maxAttempts: opened.maxAttempts,
+        role: opened.role,
+      },
+      API_VERSION_HEADERS,
+    );
     return;
   }
   if (request.method === 'DELETE') {
@@ -79,7 +61,7 @@ export async function handlePairingWindowRoute(
       context.logBuffer?.info('auth', 'Closed active pairing window.');
       context.onHostStateChanged();
     }
-    sendJson(response, 200, { closed });
+    response.sendJson(200, { closed }, API_VERSION_HEADERS);
     return;
   }
   response.sendError(405, 'Method not allowed.');
@@ -98,7 +80,7 @@ export function handleDevicesListRoute(
     response.sendError(405, 'Method not allowed.');
     return;
   }
-  sendJson(response, 200, { devices: listHostPairedDevices(context.db) });
+  response.sendJson(200, { devices: listHostPairedDevices(context.db) }, API_VERSION_HEADERS);
 }
 
 /** Handles `/api/v1/devices/:deviceId/{name,role,revoke}` (owner-only); returns true if matched. */
@@ -134,7 +116,7 @@ export async function handleDeviceActionRoute(
     }
     context.logBuffer?.info('auth', `Renamed device "${outcome.device.name}".`);
     context.onHostStateChanged();
-    sendJson(response, 200, { device: outcome.device });
+    response.sendJson(200, { device: outcome.device }, API_VERSION_HEADERS);
     return true;
   }
 
@@ -154,7 +136,7 @@ export async function handleDeviceActionRoute(
       `Changed role of "${outcome.device.name}" to ${outcome.device.role}.`,
     );
     context.onHostStateChanged();
-    sendJson(response, 200, { device: outcome.device });
+    response.sendJson(200, { device: outcome.device }, API_VERSION_HEADERS);
     return true;
   }
 
@@ -170,7 +152,7 @@ export async function handleDeviceActionRoute(
     }
     context.logBuffer?.info('auth', `Revoked device "${outcome.device.name}".`);
     context.onHostStateChanged();
-    sendJson(response, 200, { device: outcome.device });
+    response.sendJson(200, { device: outcome.device }, API_VERSION_HEADERS);
     return true;
   }
 
@@ -199,7 +181,7 @@ export async function handleBrowseFoldersRoute(
     response.sendError(result.status, result.message);
     return;
   }
-  sendJson(response, 200, result.response);
+  response.sendJson(200, result.response, API_VERSION_HEADERS);
 }
 
 /** Handles `GET` and `PUT` on `/api/v1/library/root` (owner-only). */
@@ -213,10 +195,14 @@ export async function handleLibraryRootRoute(
   }
   if (request.method === 'GET') {
     const identity = context.getHostIdentity();
-    sendJson(response, 200, {
-      libraryId: identity.libraryId,
-      libraryRootPath: identity.libraryRootPath,
-    });
+    response.sendJson(
+      200,
+      {
+        libraryId: identity.libraryId,
+        libraryRootPath: identity.libraryRootPath,
+      },
+      API_VERSION_HEADERS,
+    );
     return;
   }
   if (request.method !== 'PUT') {
@@ -239,8 +225,12 @@ export async function handleLibraryRootRoute(
     response.sendError(result.status, result.message);
     return;
   }
-  sendJson(response, 200, {
-    libraryId: result.libraryId,
-    libraryRootPath: result.libraryRootPath,
-  });
+  response.sendJson(
+    200,
+    {
+      libraryId: result.libraryId,
+      libraryRootPath: result.libraryRootPath,
+    },
+    API_VERSION_HEADERS,
+  );
 }

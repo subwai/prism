@@ -11,8 +11,8 @@ import {
   moveMissingFiles,
   saveMissingFile,
 } from '#repositories/missing-files';
-import { isNameTaken } from '@prism/library';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import { isNameTaken } from '@prism/shared/fs-errors';
 import type { FileState, OperationChange, OperationTarget, SyncTransportClient } from '@prism/sync';
 import { mkdir } from 'node:fs/promises';
 

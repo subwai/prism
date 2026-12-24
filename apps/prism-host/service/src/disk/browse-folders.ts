@@ -1,12 +1,12 @@
 import { isDirectoryPath } from '#disk/is-directory-path';
 import {
   type BrowseHostFoldersOptions,
-  getFsErrorCode,
   isWithinAllowedRoots,
   validateHostDiskPath,
 } from '#disk/path-safety';
 import { listDrives, listPersonalFolders, type StartingPlace } from '#disk/starting-places';
 import { runAFewAtATime } from '@prism/shared';
+import { isNotAllowed, isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import type { HostDiskEntry, HostFolderBrowseResponse } from '@prism/sync';
 import { opendir, readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
@@ -172,11 +172,10 @@ export async function browseHostFolders(
   try {
     dirStat = await stat(normalizedPath);
   } catch (error) {
-    const code = getFsErrorCode(error);
-    if (code === 'ENOENT' || code === 'ENOTDIR') {
+    if (isNotFoundOrNotAFolder(error)) {
       return { kind: 'error', message: 'Folder does not exist on the host.', status: 404 };
     }
-    if (code === 'EACCES' || code === 'EPERM') {
+    if (isNotAllowed(error)) {
       return { kind: 'error', message: 'Permission denied reading folder.', status: 403 };
     }
     return { kind: 'error', message: 'Could not inspect folder on the host.', status: 500 };
@@ -190,8 +189,7 @@ export async function browseHostFolders(
   try {
     dirEntries = await readdir(normalizedPath, { withFileTypes: true });
   } catch (error) {
-    const code = getFsErrorCode(error);
-    if (code === 'EACCES' || code === 'EPERM') {
+    if (isNotAllowed(error)) {
       return { kind: 'error', message: 'Permission denied listing folder.', status: 403 };
     }
     return { kind: 'error', message: 'Could not list folder contents.', status: 500 };

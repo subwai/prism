@@ -1,4 +1,3 @@
-import { isOfflineError } from '#disk/fs-errors';
 import {
   createShareCheck,
   filesOwnFailures,
@@ -8,6 +7,7 @@ import {
   shareStateFrom,
 } from '#disk/share/share';
 import { folder } from '#library/__tests__/launches';
+import { isOfflineError } from '@prism/shared/fs-errors';
 import { mkdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test } from 'vitest';

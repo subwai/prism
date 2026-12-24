@@ -1,11 +1,10 @@
-import { PRISM_HEADERS } from '#protocol/headers';
+import { API_VERSION_HEADERS, PRISM_HEADERS } from '#protocol/headers';
 import {
   buildUploadPath,
   type UploadName,
   type UploadState,
   UploadStateSchema,
 } from '#protocol/uploads';
-import { HOST_API_VERSION } from '#protocol/versions';
 import { type SyncTransportClient, SyncTransportError } from '#transport/types';
 import { createReadStream } from 'node:fs';
 import { text } from 'node:stream/consumers';
@@ -14,8 +13,6 @@ import { parse } from 'valibot';
 // How a device uploads a file it added, in the steps `protocol/uploads.ts` describes: ask how
 // much of it the host holds, then send the rest a piece at a time, each piece from where the
 // host's copy ends. An upload cut off midway picks up from there on the next try.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /**
  * How much one request sends. Small enough that a request cut off loses little and the host

@@ -1,5 +1,5 @@
 import type { SignedNote } from '#notes/signed-note';
-import { PRISM_HEADERS } from '#protocol/headers';
+import { API_VERSION_HEADERS } from '#protocol/headers';
 import {
   MAX_NOTES_PER_REQUEST,
   MAX_NOTES_REQUEST_BYTES,
@@ -10,14 +10,11 @@ import {
   type NoteWait,
   SendNotesResponseSchema,
 } from '#protocol/notes';
-import { HOST_API_VERSION } from '#protocol/versions';
 import type { SyncTransportClient } from '#transport/types';
 
 // How a device hands its outbox to the primary host and learns what became of its notes, in the
 // steps `protocol/notes.ts` describes. The outbox itself lives with the device; these functions
 // only talk to the host and tell the outbox what it said.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /** Room left in a request for the envelope around its notes, in bytes. */
 const ENVELOPE_BYTES = 1024;

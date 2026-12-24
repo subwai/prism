@@ -28,16 +28,19 @@ export {
   type SnapshotMetadata,
 } from '#protocol/catalog';
 export {
+  API_VERSION_HEADERS,
   buildOriginalRangeHeaders,
   buildSnapshotDownloadHeaders,
   clampByteRange,
   formatByteRangeHeader,
   formatContentRangeHeader,
+  matchesIfNoneMatch,
   parseByteRangeHeader,
   parseContentRangeHeader,
   parseOriginalRangeHeaders,
   parseSnapshotResponseHeaders,
   PRISM_HEADERS,
+  readSingleHeader,
   type ByteRange,
   type ClampedByteRange,
   type ContentRange,
@@ -45,6 +48,7 @@ export {
   type OriginalRangeHeaderValues,
   type SnapshotDownloadHeaderOptions,
   type SnapshotResponseHeaderValues,
+  type SyncHeaders,
 } from '#protocol/headers';
 export {
   DiskSpaceSchema,
@@ -69,6 +73,18 @@ export {
   type PairingStartResponse,
 } from '#protocol/host';
 export {
+  deviceNamePath,
+  deviceRevokePath,
+  deviceRolePath,
+  DeviceResponseSchema,
+  HOST_MANAGEMENT_PATHS,
+  LibraryRootResponseSchema,
+  ListDevicesResponseSchema,
+  MirrorStatusSchema,
+  OpenPairingWindowResponseSchema,
+  type MirrorStatus,
+} from '#protocol/management';
+export {
   buildOriginalPath,
   buildPreviewPath,
   DEFAULT_PREVIEW_DIMENSION_PX,
@@ -92,9 +108,14 @@ export {
   type ThumbnailStreamPriority,
   type ThumbnailStreamRequest,
 } from '#protocol/media';
+export { hashSnapshotFile } from '#protocol/snapshot-hash';
 export {
   HOST_API_PATHS,
+  NonEmptyShortText,
+  NonNegativeInt,
+  parseJsonText,
   parseProtocolMessage,
+  PathText,
   ProtocolValidationError,
   safeParseProtocolMessage,
 } from '#protocol/primitives';

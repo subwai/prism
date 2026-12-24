@@ -6,7 +6,6 @@ import {
   toCatchUpPageResult,
 } from '#photos/host-worker/change-page-adapter';
 import { downloadSnapshot, fetchSnapshotMeta } from '#photos/host-worker/snapshot-download';
-import { API_VERSION_HEADERS } from '#photos/host-worker/sync-connection';
 import {
   applyCatchUpToFile,
   type ApplyCatchUpToFileResult,
@@ -18,6 +17,7 @@ import {
 } from '@prism/catalog';
 import { debug } from '@prism/shared';
 import {
+  API_VERSION_HEADERS,
   CatalogChangesResponseSchema,
   HOST_API_PATHS,
   type SyncTransportClient,

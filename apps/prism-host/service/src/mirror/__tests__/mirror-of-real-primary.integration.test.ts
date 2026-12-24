@@ -1,7 +1,6 @@
 import { requirePresent } from '#__tests__/test-media';
 import { sendControlHttp } from '#control/__tests__/helpers';
 import { HOST_CONTROL_PATHS } from '#control/types';
-import { HOST_MANAGEMENT_PATHS } from '#index';
 import {
   connectOwner,
   newMirrorCode,
@@ -17,6 +16,7 @@ import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations'
 import {
   EntryNumbersResponseSchema,
   HOST_API_PATHS,
+  HOST_MANAGEMENT_PATHS,
   NOTE_API_PATHS,
   type NoteEdit,
   OPERATION_API_PATHS,

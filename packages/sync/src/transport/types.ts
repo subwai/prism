@@ -1,9 +1,8 @@
+import type { SyncHeaders } from '#protocol/headers';
 import type { Readable } from 'node:stream';
 import type { GenericSchema } from 'valibot';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE' | 'HEAD';
-
-export type SyncHeaders = Readonly<Record<string, string | readonly string[] | undefined>>;
 
 export type SyncTransportErrorCode =
   | 'pin-mismatch'

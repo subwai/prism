@@ -1,7 +1,7 @@
 import { authorizeRequestDevice } from '#auth/devices';
 import type { HostRouteContext } from '#server/routes';
 import {
-  HOST_API_VERSION,
+  API_VERSION_HEADERS,
   isCheckableContentHash,
   parseUploadPath,
   PRISM_HEADERS,
@@ -14,8 +14,6 @@ import {
 // same path sends more of it, from the offset in `x-prism-upload-offset`; see
 // `@prism/sync`'s `protocol/uploads.ts`. Only a primary host takes uploads, and only from an
 // owner's or member's device.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /** Handles the upload routes; returns `false` for any other path. */
 export async function handleUploadRoute(

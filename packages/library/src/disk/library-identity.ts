@@ -1,7 +1,7 @@
-import { isNameTaken, isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import { moveWithoutReplacing, type VolumeIdentity, volumeIdentity } from '@prism/fs-native';
 import { LIBRARY_ID_FILE } from '@prism/media';
 import { errorMessage } from '@prism/shared';
+import { isNameTaken, isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import { randomUUID } from 'node:crypto';
 import { lstat, open, readFile, unlink } from 'node:fs/promises';
 import path from 'node:path';

@@ -1,5 +1,5 @@
-import { isNameTaken } from '#disk/fs-errors';
 import { makeParentFolders } from '#disk/trash/entry-moves';
+import { isNameTaken } from '@prism/shared/fs-errors';
 import path from 'node:path';
 
 /** `name` as one put back beside the entry that took its place: `photo (restored).jpg`, … */

@@ -1,9 +1,9 @@
 import type { ByteRateLimiter } from '#operations/byte-rate-limiter';
 import type { PhotoLibrary } from '@prism/library';
 import {
+  API_VERSION_HEADERS,
   type ByteSlice,
   type FileBytesRequest,
-  HOST_API_VERSION,
   PRISM_HEADERS,
   type SyncServerRequest,
   type SyncServerResponse,
@@ -87,7 +87,7 @@ export async function streamMirrorFileBytes(options: {
   );
 
   await response.sendStream(200, stream, {
-    [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
+    ...API_VERSION_HEADERS,
     [PRISM_HEADERS.fileModifiedMs]: String(fileStat.mtimeMs),
     [PRISM_HEADERS.fileSize]: String(fileStat.size),
     'cache-control': 'no-store',

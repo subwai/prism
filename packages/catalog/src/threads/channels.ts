@@ -38,13 +38,11 @@ export function threadHost(entry: string): Connect {
     worker.on('message', receive);
     return {
       close: async () => {
-        // eslint-disable-next-line unicorn/require-post-message-target-origin -- A worker thread has no targetOrigin.
         worker.postMessage({ close: true });
         await new Promise((resolve) => {
           worker.once('exit', resolve);
         });
       },
-      // eslint-disable-next-line unicorn/require-post-message-target-origin -- A worker thread has no targetOrigin.
       post: (message) => worker.postMessage(message),
     };
   };

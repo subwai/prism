@@ -1,14 +1,13 @@
 import { type HandOverPage, HandOverStateSchema } from '#protocol/hand-over';
-import { PRISM_HEADERS } from '#protocol/headers';
+import { API_VERSION_HEADERS } from '#protocol/headers';
 import { HOST_API_PATHS } from '#protocol/primitives';
-import { DETAILS_FORMAT_VERSION, HOST_API_VERSION } from '#protocol/versions';
+import { DETAILS_FORMAT_VERSION } from '#protocol/versions';
 import type { SyncTransportClient } from '#transport/types';
 
 // How a Mac hands its catalog of a library to the library's host, a page at a time, in the steps
 // `protocol/hand-over.ts` describes. The Mac's catalog and thumbnails live with the caller, which
 // reads each page; this only talks to the host.
 
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 /** A page of 250 files with thumbnails is about 4 MB, which a slow upload takes a while to send. */
 const PAGE_TIMEOUT_MS = 120_000;
 

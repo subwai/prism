@@ -7,20 +7,20 @@ Prism Host and the desktop app's main process and host worker.
 
 `src/` holds one folder per domain, plus `index.ts` as the package's entry point.
 
-| Folder        | What it is for                                                                       |
-| ------------- | ------------------------------------------------------------------------------------ |
-| `paths/`      | Cross-platform library-relative path normalization, collisions, and Windows checks.  |
-| `protocol/`   | Versioned Host API capabilities, schemas, headers, and compatibility checks.         |
-| `auth/`       | Self-signed certificates, pinned public keys, PAKE pairing, windows, revocations.    |
-| `transport/`  | Transport interfaces and the HTTP/2 mTLS client and server over `node:http2`.        |
-| `clock/`      | The hybrid logical clock that orders edits from different devices.                   |
-| `notes/`      | The versioned, signed edit-note format: schemas, signing, reading and plan hashes.   |
-| `merge/`      | The fixed merge rules: which edit wins, free names, Trash plans, note-to-file match. |
-| `client/`     | A device's side of pairing with a host, and of sending notes and uploads to it.      |
-| `operations/` | The operation log's versioned, hash-chained entry format, for mirrors to pull.       |
-| `blocks/`     | 4 MiB block-hash tables, their binary form, and the file patch format.               |
-| `primary/`    | Signed primary-number records: which host is the primary, and how to order them.     |
-| `mirroring/`  | The rules a mirror runs on pulled entries: their order, and the mass-change pause.   |
+| Folder        | What it is for                                                                         |
+| ------------- | -------------------------------------------------------------------------------------- |
+| `paths/`      | Cross-platform library-relative path normalization, collisions, and Windows checks.    |
+| `protocol/`   | The Host API's paths, schemas, headers and compatibility checks, for both ends to use. |
+| `auth/`       | Self-signed certificates, pinned public keys, PAKE pairing, windows, revocations.      |
+| `transport/`  | Transport interfaces and the HTTP/2 mTLS client and server over `node:http2`.          |
+| `clock/`      | The hybrid logical clock that orders edits from different devices.                     |
+| `notes/`      | The versioned, signed edit-note format: schemas, signing, reading and plan hashes.     |
+| `merge/`      | The fixed merge rules: which edit wins, free names, Trash plans, note-to-file match.   |
+| `client/`     | A device's side of pairing with a host, and of sending notes and uploads to it.        |
+| `operations/` | The operation log's versioned, hash-chained entry format, for mirrors to pull.         |
+| `blocks/`     | 4 MiB block-hash tables, their binary form, and the file patch format.                 |
+| `primary/`    | Signed primary-number records: which host is the primary, and how to order them.       |
+| `mirroring/`  | The rules a mirror runs on pulled entries: their order, and the mass-change pause.     |
 
 ## Concepts
 

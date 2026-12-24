@@ -1,5 +1,5 @@
-import { formatHostOrigin } from '#hosts/connection-pool';
 import type { HostStore } from '#hosts/store';
+import { formatHostOrigin } from '#photos/host-origins';
 import {
   errorMessage,
   type PairHostInput,

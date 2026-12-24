@@ -1,12 +1,8 @@
 import { startFakeHost } from '#hosts/__tests__/fake-host-server';
-import {
-  candidateOriginsOf,
-  formatHostOrigin,
-  HostConnectionPool,
-  type LiveHostEndpoint,
-} from '#hosts/connection-pool';
+import { HostConnectionPool } from '#hosts/connection-pool';
 import { HostManager } from '#hosts/manager';
 import { HostStore } from '#hosts/store';
+import type { LiveHostEndpoint } from '#photos/host-origins';
 import type { SavedHost } from '@prism/shared';
 import { HOST_API_PATHS, HostStatusSchema, SyncTransportError } from '@prism/sync';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -52,41 +48,6 @@ function makeSavedHost(overrides: Partial<SavedHost> = {}): SavedHost {
 }
 
 describe('Remote host origin formatting, priority fallback, IPv6, and learned public IP', () => {
-  test('formats IPv4, IPv6 literals, hostnames, and explicit ports into valid HTTPS origins', () => {
-    expect(formatHostOrigin('192.168.1.20', 8443)).toBe('https://192.168.1.20:8443');
-    expect(formatHostOrigin('203.0.113.10:9443', 8443)).toBe('https://203.0.113.10:9443');
-    expect(formatHostOrigin('home.asuscomm.com', 8443)).toBe('https://home.asuscomm.com:8443');
-    expect(formatHostOrigin('home.asuscomm.com:9443', 8443)).toBe('https://home.asuscomm.com:9443');
-    expect(formatHostOrigin('2001:db8::1', 8443)).toBe('https://[2001:db8::1]:8443');
-    expect(formatHostOrigin('[2001:db8::1]', 8443)).toBe('https://[2001:db8::1]:8443');
-    expect(formatHostOrigin('[2001:db8::1]:9443', 8443)).toBe('https://[2001:db8::1]:9443');
-  });
-
-  test('orders candidates as live mDNS -> saved local -> custom hostname -> learned public IP and deduplicates', () => {
-    const host = makeSavedHost({
-      addresses: {
-        custom: 'home.asuscomm.com:9443',
-        local: '192.168.1.20',
-        public: '2001:db8::42',
-      },
-      port: 8443,
-    });
-
-    expect(candidateOriginsOf(host, { address: '192.168.1.99', port: 8444 })).toEqual([
-      'https://192.168.1.99:8444',
-      'https://192.168.1.20:8443',
-      'https://home.asuscomm.com:9443',
-      'https://[2001:db8::42]:8443',
-    ]);
-
-    // Live mDNS matching saved local is deduplicated cleanly.
-    expect(candidateOriginsOf(host, { address: '192.168.1.20', port: 8443 })).toEqual([
-      'https://192.168.1.20:8443',
-      'https://home.asuscomm.com:9443',
-      'https://[2001:db8::42]:8443',
-    ]);
-  });
-
   test('falls back from dead local address to live mDNS, custom hostname, and IPv6 public address while enforcing pinned keys', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'prism-host-fallback-'));
     onTestFinished(() => rm(dir, { force: true, recursive: true }));

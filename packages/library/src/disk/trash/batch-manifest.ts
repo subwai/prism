@@ -1,6 +1,6 @@
-import { isNotFound } from '#disk/fs-errors';
 import { isIgnored } from '@prism/media';
 import { emptyFilter, type TrashedView } from '@prism/shared';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { requireLibraryPath } from '@prism/sync';
 import { open, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';

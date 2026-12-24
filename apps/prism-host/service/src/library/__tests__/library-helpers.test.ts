@@ -1,9 +1,8 @@
 import { HostEventBroadcaster } from '#library/event-broadcaster';
 import { parsePreviewQueryParams } from '#library/preview-cache';
-import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import { catchUpResultToWireResponse } from '#server/change-page-wire';
 import type { CatchUpPageResult } from '@prism/catalog';
-import { listedThumbnailKey } from '@prism/media';
+import { entryThumbnailKey, listedThumbnailKey } from '@prism/media';
 import {
   CatalogChangesResponseSchema,
   DEFAULT_PREVIEW_DIMENSION_PX,

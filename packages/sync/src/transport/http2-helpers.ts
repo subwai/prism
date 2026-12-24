@@ -1,12 +1,8 @@
 import { fingerprintCertificate } from '#auth';
 import { parseProtocolMessage } from '#protocol';
+import type { SyncHeaders } from '#protocol/headers';
 import { encodeNdjsonLine } from '#transport/framing';
-import {
-  type SyncEventSink,
-  type SyncHeaders,
-  type SyncServerResponse,
-  SyncTransportError,
-} from '#transport/types';
+import { type SyncEventSink, type SyncServerResponse, SyncTransportError } from '#transport/types';
 import {
   type ClientHttp2Stream,
   constants as http2Constants,

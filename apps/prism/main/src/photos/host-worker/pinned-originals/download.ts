@@ -1,6 +1,6 @@
 import type { WantedFile } from '#photos/host-worker/pinned-originals/folder-plan';
-import { API_VERSION_HEADERS } from '#photos/host-worker/sync-connection';
 import {
+  API_VERSION_HEADERS,
   buildOriginalPath,
   PRISM_HEADERS,
   type SyncTransportClient,

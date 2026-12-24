@@ -1,5 +1,5 @@
 import { followRenames, type Renames, withRename } from '#data/edits/renames';
-import type { PhotoEntry, Rating } from '@prism/shared';
+import { type PhotoEntry, type Rating, withRating } from '@prism/shared';
 
 /** A value an edit shows, and which edit of its entry it is, so only the latest settles it. */
 interface Edit<Value> {
@@ -45,12 +45,6 @@ export interface RenameFailure {
   name: string;
   /** Why it failed. */
   error: string;
-}
-
-/** `entry` rated `stars`, or unrated if `stars` is `null`. */
-function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry {
-  const { rating: _old, ...rest } = entry;
-  return stars === null ? rest : { ...rest, rating: stars };
 }
 
 function editsOf(pending: PendingEdits, entry: PhotoEntry) {

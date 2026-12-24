@@ -1,4 +1,4 @@
-import { isBusy } from '#disk/fs-errors';
+import { isBusy } from '@prism/shared/fs-errors';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 // Another writer can hold a file for a moment: a host writing under its narrow write lock for

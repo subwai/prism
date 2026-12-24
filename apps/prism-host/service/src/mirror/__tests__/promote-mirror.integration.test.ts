@@ -1,4 +1,3 @@
-import { HOST_MANAGEMENT_PATHS } from '#index';
 import {
   newMirrorCode,
   readMirrorStatusOf,
@@ -8,6 +7,7 @@ import {
 } from '#mirror/__tests__/real-hosts';
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { signOwnersPromotionRecord } from '#operations/__tests__/test-operations';
+import { HOST_MANAGEMENT_PATHS } from '@prism/sync';
 import { expect, test, vi } from 'vitest';
 
 // Two real hosts, as only those can go away and come back at the same address.

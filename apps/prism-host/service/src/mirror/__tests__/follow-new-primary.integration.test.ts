@@ -1,4 +1,4 @@
-import { HOST_MANAGEMENT_PATHS, type PrismHost } from '#index';
+import type { PrismHost } from '#index';
 import {
   newMirrorCode,
   readMirrorStatusOf,
@@ -10,6 +10,7 @@ import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote } from '#notes/__tests__/test-notes';
 import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations';
 import {
+  HOST_MANAGEMENT_PATHS,
   type Http2SyncClient,
   NOTE_API_PATHS,
   SendNotesResponseSchema,

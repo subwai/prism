@@ -8,10 +8,11 @@ import {
   writeBeforeFolders,
 } from '#__tests__/before-folders';
 import { catalogDatabase } from '#database/catalog-database';
-import { migrateIndex, NewerIndexError } from '#database/migrate';
+import { migrateIndex } from '#database/migrate';
 import { openIndexToWrite, prepareIndex } from '#database/photo-index/open';
 import { catalogEntriesAt } from '#repositories/entries/entries';
 import { scopeOrder } from '#repositories/entries/scope-orders';
+import { NewerDatabaseError } from '@prism/shared/sqlite';
 import { once } from 'node:events';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -66,7 +67,7 @@ test('an index a newer build migrated is left for that build', async () => {
   database.close();
   // Closed before the folder goes: Windows can't delete a file a connection still has open.
   const newer = new DatabaseSync(file);
-  expect(() => migrateIndex(newer)).toThrow(NewerIndexError);
+  expect(() => migrateIndex(newer)).toThrow(NewerDatabaseError);
   newer.close();
 
   const before = await stat(file);

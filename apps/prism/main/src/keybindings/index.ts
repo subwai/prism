@@ -1,6 +1,7 @@
 import { keybindingsTemplate, readKeybindings } from '@prism/keybindings';
 import DEFAULTS from '@prism/keybindings/default-keybindings.jsonc?raw';
 import { KEYBINDING_CHANNELS, type KeybindingsState } from '@prism/shared';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { app, BrowserWindow, ipcMain, shell } from 'electron';
 import { watch } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
@@ -25,7 +26,7 @@ async function readFileText(file: string) {
   try {
     return await readFile(file, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (isNotFound(error)) {
       return '';
     }
     throw error;

@@ -1,4 +1,4 @@
-import { HOST_MANAGEMENT_PATHS, LibraryRootResponseSchema, startPrismHost } from '#index';
+import { startPrismHost } from '#index';
 import {
   cleanupTempDirs,
   makeTrackedTempDir,
@@ -7,9 +7,11 @@ import {
 import {
   generateDeviceIdentity,
   HOST_API_PATHS,
+  HOST_MANAGEMENT_PATHS,
   HostFolderBrowseResponseSchema,
   HostStatusSchema,
   Http2SyncClient,
+  LibraryRootResponseSchema,
 } from '@prism/sync';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';

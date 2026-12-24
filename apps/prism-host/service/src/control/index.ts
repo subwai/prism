@@ -23,13 +23,13 @@ export {
   ApproveMassChangeRequestSchema,
   type MakeMirrorAtHostRequest,
   MakeMirrorAtHostRequestSchema,
-  type MirrorStatus,
   OpenPairingWindowRequestSchema,
   PrimaryAddressAtHostRequestSchema,
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
 } from '#server/api-schemas';
+export type { MirrorStatus } from '@prism/sync';
 export {
   type HostSettings,
   type KeepAwakeMode,

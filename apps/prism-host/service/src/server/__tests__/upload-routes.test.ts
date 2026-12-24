@@ -1,6 +1,6 @@
 import { pairAndConfigureLibrary, readAllBytes } from '#__tests__/test-media';
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
-import { HOST_MANAGEMENT_PATHS, OpenPairingWindowResponseSchema, startPrismHost } from '#index';
+import { startPrismHost } from '#index';
 import { expectSameBytes, hashOfBytes, makeBytes } from '#notes/uploads/__tests__/upload-temp';
 import { updateHostRole } from '#repositories/host-identity';
 import {
@@ -11,7 +11,9 @@ import {
 import {
   buildUploadPath,
   generateDeviceIdentity,
+  HOST_MANAGEMENT_PATHS,
   Http2SyncClient,
+  OpenPairingWindowResponseSchema,
   PRISM_HEADERS,
   type UploadName,
 } from '@prism/sync';

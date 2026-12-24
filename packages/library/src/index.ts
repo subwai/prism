@@ -12,7 +12,6 @@ export {
   type VolumeIdentity,
   writeLibraryIdFile,
 } from '#disk/library-identity';
-export { isBusy, isNameTaken, isNotFound, isNotFoundOrNotAFolder } from '#disk/fs-errors';
 export {
   type DirectoryReaderOption,
   type FolderReader,
@@ -21,6 +20,7 @@ export {
   readFolderNative,
   type ReadFolderOptions,
 } from '#disk/read-folder';
+export { flushFile } from '#disk/safe-write/flush-file';
 export { readFreeBytes } from '#disk/safe-write/free-space';
 export { MINIMUM_FREE_BYTES } from '#disk/safe-write/safe-writer';
 export { folderLocation } from '#disk/share/folder-location';

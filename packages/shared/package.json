@@ -15,7 +15,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./entry-files": "./src/entry-files.ts",
-    "./sqlite": "./src/sqlite/open-sqlite.ts"
+    "./fs-errors": "./src/fs-errors.ts",
+    "./sqlite": "./src/sqlite/index.ts"
   },
   "scripts": {
     "check": "tsc",

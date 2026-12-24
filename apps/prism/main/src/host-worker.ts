@@ -14,12 +14,11 @@ import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
 import type { HostMainMessage, WorkerMessage } from '#photos/messages';
 import { activityReports } from '#photos/worker/messages/activity-reports';
-import { answerWindowCall } from '#photos/worker/messages/window-calls';
+import { WindowPorts } from '#photos/worker/messages/window-ports';
 import { Catalog } from '@prism/catalog';
 import { thumbnailCache } from '@prism/media';
-import { debug, serve, type WorkerEvent, type WorkerRequest } from '@prism/shared';
+import { debug, serve, type WorkerRequest } from '@prism/shared';
 import type { HostCapabilities } from '@prism/sync';
-import type { MessagePortMain } from 'electron';
 import path from 'node:path';
 
 const port = process.parentPort;
@@ -33,7 +32,7 @@ if (!port) {
 interface ActiveHostWorker {
   activity: ReturnType<typeof activityReports>;
   backend: HostWorkerBackend;
-  connectWindow: (window: MessagePortMain) => void;
+  windows: WindowPorts;
   setPaused: (paused: boolean) => void;
 }
 
@@ -45,13 +44,12 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     catalogFile: config.catalogFile,
     connect: Catalog.threaded(catalogThreadEntry, { views: true }),
     onUpgrading: () => {
-      // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
       port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
     },
   });
 
   const views = new HostViews(catalogStore);
-  const windows = new Set<MessagePortMain>();
+  const windows = new WindowPorts(logViews);
   // Made once the sync client they use is; a catalog update can only come after that.
   let outboxSync: OutboxSync | null = null;
   let pinned: PinnedOriginals | null = null;
@@ -59,18 +57,8 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   // What the host said it supports when last reached; the outbox sync sends notes only to a primary.
   let hostCapabilities: HostCapabilities | null = null;
 
-  function broadcast(event: WorkerEvent): void {
-    for (const view of event.kind === 'update' ? event.update.views : []) {
-      logViews('%s at version %d: %d entries', view.viewId, view.version, view.count);
-    }
-    for (const window of windows) {
-      // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-      window.postMessage(event);
-    }
-  }
-
   views.onNewVersion((view) => {
-    broadcast({ kind: 'update', update: { changes: null, views: [view] } });
+    windows.send({ kind: 'update', update: { changes: null, views: [view] } });
   });
 
   async function handleCatalogUpdated(update: CatalogSyncUpdate): Promise<void> {
@@ -81,7 +69,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     thumbnails?.onCatalogUpdated();
     switch (update.kind) {
       case 'snapshot': {
-        broadcast({
+        windows.send({
           kind: 'update',
           update: {
             changes: { changed: [], everything: true },
@@ -91,7 +79,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
         break;
       }
       case 'catchUp': {
-        broadcast({
+        windows.send({
           kind: 'update',
           update: update.hasRemovedFolders
             ? {
@@ -118,7 +106,6 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     config,
     onCatalogUpdated: handleCatalogUpdated,
     onUpgrading: () => {
-      // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
       port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
     },
   });
@@ -146,7 +133,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     cache: thumbnailCache(config.cacheDirectory),
     catalogStore,
     getHost: () => hosts.current(),
-    sendThumbnail: (thumbnail) => broadcast({ kind: 'thumbnail', thumbnail }),
+    sendThumbnail: (thumbnail) => windows.send({ kind: 'thumbnail', thumbnail }),
   });
   thumbnails = thumbnailStreamer;
   hosts.onOtherHostChange(() => {
@@ -161,7 +148,6 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     outbox.connected();
     pinnedOriginals.hostOnline();
     // Main remembers the host's role, so the library opens with the right edit rights next time.
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
     port.postMessage({ hostRole: capabilities.hostRole, kind: 'hostRole' } satisfies WorkerMessage);
   });
 
@@ -174,7 +160,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     }),
     (now) => {
       logActivity('%o', now);
-      broadcast({ activity: now, kind: 'activity' });
+      windows.send({ activity: now, kind: 'activity' });
     },
   );
   syncClient.onActivityChange(activity.changed);
@@ -203,25 +189,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     views,
   });
 
-  async function respondToWindow(window: MessagePortMain, message: unknown): Promise<void> {
-    const response = await answerWindowCall(backend, message);
-    if (response) {
-      // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-      window.postMessage(response);
-    }
-  }
-
-  function connectWindow(window: MessagePortMain): void {
-    windows.add(window);
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-    window.postMessage({ activity: activity.last(), kind: 'activity' } satisfies WorkerEvent);
-    window.on('message', (event) => respondToWindow(window, event.data));
-    window.on('close', () => windows.delete(window));
-    window.start();
-  }
-
   const updateRequired = catalogStore.updateRequiredMessage ?? undefined;
-  // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
   port.postMessage({
     folder: {
       id: '.',
@@ -244,16 +212,15 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   return {
     activity,
     backend,
-    connectWindow,
     setPaused: (paused) => {
       syncClient.setPaused(paused);
       pinnedOriginals.setPaused(paused);
     },
+    windows,
   };
 }
 
 async function respond(backend: HostWorkerBackend, request: WorkerRequest): Promise<void> {
-  // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
   port.postMessage(await serve(backend, request));
 }
 
@@ -275,7 +242,8 @@ port.on('message', (event) => {
     case 'connect': {
       const [window] = event.ports;
       if (window && active) {
-        active.connectWindow(window);
+        const { activity, backend, windows } = active;
+        windows.connect(window, { activity: activity.last(), backend });
       }
       break;
     }

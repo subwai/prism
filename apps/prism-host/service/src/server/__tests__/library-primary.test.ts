@@ -1,5 +1,5 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
-import { HOST_MANAGEMENT_PATHS, OpenPairingWindowResponseSchema, startPrismHost } from '#index';
+import { startPrismHost } from '#index';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
 import { signOwnersFirstRecord } from '#operations/__tests__/test-operations';
@@ -12,10 +12,12 @@ import {
   generateDeviceIdentity,
   GonePathsResponseSchema,
   HOST_API_PATHS,
+  HOST_MANAGEMENT_PATHS,
   HostCapabilitiesSchema,
   Http2SyncClient,
   NOTE_API_PATHS,
   NOTE_FORMAT_VERSION,
+  OpenPairingWindowResponseSchema,
   OPERATION_API_PATHS,
   type OperationPageResponse,
   OperationPageResponseSchema,

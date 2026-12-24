@@ -1,4 +1,5 @@
 import { DEVICE_ROLES, HOST_ROLES, type SavedHost } from '@prism/shared';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { MacAddressSchema, normalizeMacAddress } from '@prism/sync';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
@@ -83,15 +84,6 @@ export const SavedHostsFileSchema = object({
   version: literal(SAVED_HOSTS_VERSION),
 });
 
-function isFileMissingError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'ENOENT'
-  );
-}
-
 /**
  * Friendly fallback name for this computer when pairing with a host, such as "MacBook.local", or
  * "MacBook.local (dev)" for a development build.
@@ -154,7 +146,7 @@ export async function readJsonFile(filePath: string): Promise<unknown> {
     const raw = await readFile(filePath, 'utf8');
     return JSON.parse(raw) as unknown;
   } catch (error) {
-    if (isFileMissingError(error)) {
+    if (isNotFound(error)) {
       return undefined;
     }
     throw new Error(`Could not read ${path.basename(filePath)}: ${String(error)}`, {

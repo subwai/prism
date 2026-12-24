@@ -1,10 +1,10 @@
-import { fetchHostStatus, HOST_MANAGEMENT_PATHS, type HostApiDeps } from '#hosts/host-api';
+import { fetchHostStatus, type HostApiDeps } from '#hosts/host-api';
 import { fetchMirrorStatus } from '#hosts/mirrors';
 import { fetchNewestRecord, requireSavedHost, sendPrimaryRecord } from '#hosts/primary-records';
 import { getRecordSigner } from '#hosts/record-signer';
 import { describeStatusFailure } from '#hosts/status-failure';
 import type { MirrorAndPrimary } from '@prism/shared';
-import { signPromotionRecord } from '@prism/sync';
+import { HOST_MANAGEMENT_PATHS, signPromotionRecord } from '@prism/sync';
 
 /**
  * Makes a mirror the library's primary because the old one is gone, whatever the mirror lacks,
