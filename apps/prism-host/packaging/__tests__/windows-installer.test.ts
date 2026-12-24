@@ -55,18 +55,20 @@ describe('the Windows installer', () => {
   });
 
   it.runIf(process.platform === 'win32')('bundles PowerShell scripts that parse', () => {
-    for (const script of ['show-setup-code.ps1', 'reset-ownership.ps1']) {
-      const file = path.join(import.meta.dirname, '../windows', script);
-      const errors = execFileSync(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-Command',
-          `$errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile('${file}', [ref]$null, [ref]$errors); $errors.Count`,
-        ],
-        { encoding: 'utf8' },
-      );
-      expect(errors.trim(), script).toBe('0');
-    }
+    const files = ['show-setup-code.ps1', 'reset-ownership.ps1'].map((script) =>
+      path.join(import.meta.dirname, '../windows', script),
+    );
+    // One PowerShell checks both, as each takes about 2 s to start on CI. It prints how many errors
+    // each script has, one a line.
+    const errorCounts = execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-Command',
+        `foreach ($file in ${files.map((file) => `'${file}'`).join(', ')}) { $errors = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errors); $errors.Count }`,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(errorCounts.trim().split(/\r?\n/u)).toEqual(files.map(() => '0'));
   });
 });
