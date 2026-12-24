@@ -17,18 +17,18 @@ requests targeting `main`. A planning job runs the standalone `turbo` binary's `
 without installing dependencies, skipping unaffected jobs and conditional system tools (libheif,
 NSIS) before runners spend time setting them up. Node unit checks and Chromium component tests run
 in parallel behind the required `checks` status gate. The end-to-end tests run in a job beside the
-rest, under Xvfb so they have a display. The Windows job builds and tests the native addons, file
-tags, catalog, shared and library packages, runs Prism Host's packaging tests, and compiles the
-Windows installer without LZMA compression to verify the script without installing it. A separate
-job checks the Dockerfile and Compose configuration and builds the host's x64 Docker image without
-pushing it, reusing BuildKit layers cached on `main`. These checks are separate from release
-builds.
+rest, under Xvfb so they have a display. The Windows job builds and tests the native addons,
+shared and library packages, runs Prism Host's packaging tests, and compiles the Windows
+installer without LZMA compression to verify the script without installing it. A separate job
+checks the Dockerfile and Compose configuration and builds the host's x64 Docker image without
+pushing it when Docker files, host staging, or dependency manifests change, reusing BuildKit
+layers cached on releases. These checks are separate from release builds.
 
 A lightweight Warm Cache workflow runs on pushes to `main` to keep GitHub Actions caches fresh
 between releases: prebuilt Turbo outputs (native addons compiled on Ubuntu 24.04 for glibc
 compatibility across Linux runners, Vite bundles, and route types), Cargo dependencies (restored
 on PRs only when a Rust addon's build is affected), a Linux SquashFS pnpm store image mounted
-through OverlayFS, the Windows pnpm store, and the x64 Docker BuildKit layer cache. Pull request
+through OverlayFS, and the Windows pnpm store. Pull request
 jobs restore those caches without writing per-PR copies.
 
 On a pull request, each job runs only the tasks its changes affect, with Turborepo's

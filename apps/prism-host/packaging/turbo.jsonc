@@ -12,11 +12,10 @@
       "dependsOn": ["@prism/host-service#build"],
       "cache": false,
     },
-    // The Docker image, which builds the host inside itself, so it needs nothing built first,
-    // only `transit` so changes to `@prism/host-service` and its dependencies mark it affected.
+    // The Docker image builds the host inside itself, so it needs nothing built first and relies
+    // on Docker BuildKit rather than Turbo for caching. PR CI decides when to run `host-docker`
+    // from Docker, staging, and dependency manifest diffs in `.github/actions/plan-checks/index.ts`.
     "docker:build": {
-      "dependsOn": ["transit"],
-      "inputs": ["$TURBO_ROOT$/package.json", "$TURBO_DEFAULT$", "!README.md", "!**/*.md"],
       "cache": false,
     },
     // The installers, into `out/release`. Each downloads the pinned programs it bundles.

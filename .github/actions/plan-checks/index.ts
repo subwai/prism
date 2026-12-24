@@ -12,14 +12,30 @@ interface AffectedQuery {
   };
 }
 
+// Packages with Windows-specific code or tests (native addons, NTFS library tests, and
+// `@prism/shared`'s Windows backslash path tests). Platform-agnostic suites like `@prism/catalog`
+// and `@prism/file-tags` stay on Linux so they don't slow down the Windows runner.
 const WINDOWS_TEST_TASKS = [
   '@prism/windows-imaging#test',
   '@prism/fs-native#test',
   '@prism/trash#test',
-  '@prism/file-tags#test',
   '@prism/library#test',
-  '@prism/catalog#test',
   '@prism/shared#test',
+];
+
+const WORKFLOW_PATHS = ['.github/workflows/checks.yml', '.github/actions'];
+
+// Docker builds only run on PRs when Docker files, host staging, or dependency manifests change.
+// Application and package code edits are already verified by `stage-host.test.ts` in `unit-checks`,
+// and the Release workflow builds amd64 and arm64 images before release.
+const HOST_DOCKER_PATHS = [
+  'apps/prism-host/packaging/docker/',
+  'apps/prism-host/packaging/stage-host.ts',
+  'apps/prism-host/packaging/package.json',
+  'apps/prism-host/service/package.json',
+  'package.json',
+  'pnpm-lock.yaml',
+  'pnpm-workspace.yaml',
 ];
 
 function pinnedTurboVersion(): string {
@@ -87,17 +103,10 @@ function writeOutputs(flags: Record<string, boolean>): void {
   fs.appendFileSync(outputPath, `${lines.join('\n')}\n`);
 }
 
-function workflowChanged(baseRef: string): boolean {
+function hasChangedPaths(baseRef: string, paths: readonly string[]): boolean {
   const diff = execFileSync(
     'git',
-    [
-      'diff',
-      '--name-only',
-      `origin/${baseRef}...HEAD`,
-      '--',
-      '.github/workflows/checks.yml',
-      '.github/actions',
-    ],
+    ['diff', '--name-only', `origin/${baseRef}...HEAD`, '--', ...paths],
     { encoding: 'utf8' },
   );
   return diff.trim().length > 0;
@@ -106,7 +115,9 @@ function workflowChanged(baseRef: string): boolean {
 async function main(): Promise<void> {
   const baseRef = process.env.GITHUB_BASE_REF;
   const runEverything =
-    process.env.GITHUB_EVENT_NAME !== 'pull_request' || !baseRef || workflowChanged(baseRef);
+    process.env.GITHUB_EVENT_NAME !== 'pull_request' ||
+    !baseRef ||
+    hasChangedPaths(baseRef, WORKFLOW_PATHS);
 
   if (runEverything) {
     writeOutputs({
@@ -155,7 +166,7 @@ async function main(): Promise<void> {
       '@prism/host-renderer#test',
     ]),
     e2e: affected.has('@prism/e2e#test:ci'),
-    'host-docker': affected.has('@prism/host-packaging#docker:build'),
+    'host-docker': hasChangedPaths(baseRef, HOST_DOCKER_PATHS),
     'linux-rust': linuxRust,
     'unit-libheif': affected.has('@prism/media#test'),
     windows,
