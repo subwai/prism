@@ -1,13 +1,15 @@
-import { type FakeFile, FakePrimary, targetOf } from '#mirror/__tests__/fake-primary';
+import { type FakeFile, FakePrimary, owner, targetOf } from '#mirror/__tests__/fake-primary';
 import {
   checkOnce,
   DAY_MS,
   makeMirrorOf,
   makeNewMirror,
   makeTestMirror,
+  MIRROR_KEY,
   readKeptFiles,
   readLibrary,
 } from '#mirror/__tests__/test-mirror';
+import { signOwnersPromotionRecord } from '#operations/__tests__/test-operations';
 import { findMirrorProgress } from '#repositories/mirror-progress';
 import { countMissingFiles } from '#repositories/missing-files';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
@@ -161,5 +163,39 @@ describe('changes that never reached the log', () => {
       '.prism-trash/beach.jpg',
       'lost+found/1',
     ]);
+  });
+
+  test('matches a promoted mirror that had not got as far, keeping what it had', async () => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+    const promoted = new FakePrimary();
+    promoted.peerFingerprint = MIRROR_KEY;
+    for (const host of [primary, promoted]) {
+      host.addFile('beach.jpg', BEACH);
+    }
+    const previous = primary.records.at(-1);
+    if (!previous) {
+      throw new Error('The primary has no record.');
+    }
+    promoted.records = [
+      ...primary.records,
+      signOwnersPromotionRecord({
+        continuesAfter: primary.logEnd,
+        hostKey: MIRROR_KEY,
+        owner,
+        previous,
+      }),
+    ];
+    promoted.epoch = 2;
+    primary.addFile('forest.jpg', FOREST);
+    await checkOnce(mirror, primary);
+
+    promoted.addFile('lake.jpg', LAKE);
+    expect(await checkOnce(mirror, promoted)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({
+      'beach.jpg': BEACH.content,
+      'lake.jpg': LAKE.content,
+    });
+    expect(await readKeptFiles(mirror)).toEqual({ 'forest.jpg': FOREST.content });
+    expect(findMirrorProgress(mirror.db).lastApplied).toMatchObject({ epoch: 2, sequence: 2 });
   });
 });

@@ -48,6 +48,11 @@ export const SYSTEM_NAMES = new Set([
   'lost+found',
 ]);
 
+export interface ClaimMirrorOptions {
+  /** Override for checking whether the disk rounds file timestamps (defaults to real disk probe). */
+  isOnRoundingDisk?: (file: string) => Promise<boolean>;
+}
+
 /**
  * Makes `folder`, if it isn't there, and takes it for this mirror. Returns why it can't, or `null`.
  * It leaves alone a folder that holds anything that isn't this mirror's.
@@ -55,6 +60,7 @@ export const SYSTEM_NAMES = new Set([
 export async function claimMirrorFolder(
   folder: string,
   identity: MirrorIdentity,
+  options?: ClaimMirrorOptions,
 ): Promise<string | null> {
   await mkdir(folder, { recursive: true });
   if (await isMirrorFolder(folder, identity)) {
@@ -64,7 +70,7 @@ export async function claimMirrorFolder(
   if (names.some((name) => !SYSTEM_NAMES.has(name))) {
     return `There is already a folder with files in it at ${folder}. Choose another place for the copy. If that folder is itself a copy of the library, choose it instead, and say that it is one.`;
   }
-  return markMirrorFolder(folder, identity);
+  return markMirrorFolder(folder, identity, options);
 }
 
 /**
@@ -74,6 +80,7 @@ export async function claimMirrorFolder(
 export async function claimExistingCopy(
   folder: string,
   identity: MirrorIdentity,
+  options?: ClaimMirrorOptions,
 ): Promise<string | null> {
   if (await isMirrorFolder(folder, identity)) {
     return null;
@@ -82,7 +89,7 @@ export async function claimExistingCopy(
   if (await isThere(markerFile(folder))) {
     return `The folder ${folder} belongs to another mirror. If it is only a copy of that mirror’s folder, delete the “${PRISM_MIRROR}” folder inside it, which may be hidden, and try again.`;
   }
-  return markMirrorFolder(folder, identity);
+  return markMirrorFolder(folder, identity, options);
 }
 
 /**
@@ -92,13 +99,15 @@ export async function claimExistingCopy(
 export async function markMirrorFolder(
   folder: string,
   identity: MirrorIdentity,
+  options?: ClaimMirrorOptions,
 ): Promise<string | null> {
   const marker = markerFile(folder);
   await mkdir(path.dirname(marker), { recursive: true });
   await writeFile(marker, JSON.stringify({ ...identity, version: MARKER_VERSION }), {
     flush: true,
   });
-  if (await isOnRoundingDisk(marker)) {
+  const checkRounding = options?.isOnRoundingDisk ?? isOnRoundingDisk;
+  if (await checkRounding(marker)) {
     await rm(marker);
     return `The disk that holds ${folder} rounds the times files were changed, which a mirror needs exact. Use a disk in its system’s own format, such as NTFS on Windows or APFS on a Mac.`;
   }

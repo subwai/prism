@@ -12,7 +12,7 @@ import {
   parseProtocolMessage,
   type SyncEventSink,
 } from '@prism/sync';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 function createMockEventSink(): {
   closeRemote: () => void;
@@ -115,62 +115,65 @@ describe('host library helpers', () => {
   });
 
   it('throttles catalog-changed pushes, coalesces detailsOnly, and cleans up disconnected sinks', async () => {
-    let clock = 10_000;
-    const broadcaster = new HostEventBroadcaster({
-      catalogChangeThrottleMs: 100,
-      heartbeatIntervalMs: 0,
-      nowMs: () => clock,
-    });
+    vi.useFakeTimers();
+    try {
+      let clock = 10_000;
+      const broadcaster = new HostEventBroadcaster({
+        catalogChangeThrottleMs: 100,
+        heartbeatIntervalMs: 0,
+        nowMs: () => clock,
+      });
 
-    const client = createMockEventSink();
-    const subPromise = broadcaster.subscribe(client.sink);
-    expect(broadcaster.connectedClients).toBe(1);
+      const client = createMockEventSink();
+      const subPromise = broadcaster.subscribe(client.sink);
+      expect(broadcaster.connectedClients).toBe(1);
 
-    // First notice fires immediately.
-    broadcaster.notifyCatalogChanged({
-      catalogEpoch: 'ep-1',
-      detailsOnly: true,
-      latestChangeNumber: 1,
-      libraryId: 'lib-1',
-    });
-    expect(client.events).toHaveLength(1);
-    expect(client.events[0]).toMatchObject({
-      detailsOnly: true,
-      kind: 'catalog-changed',
-      latestChangeNumber: 1,
-    });
+      // First notice fires immediately.
+      broadcaster.notifyCatalogChanged({
+        catalogEpoch: 'ep-1',
+        detailsOnly: true,
+        latestChangeNumber: 1,
+        libraryId: 'lib-1',
+      });
+      expect(client.events).toHaveLength(1);
+      expect(client.events[0]).toMatchObject({
+        detailsOnly: true,
+        kind: 'catalog-changed',
+        latestChangeNumber: 1,
+      });
 
-    // Two notices within the throttle window coalesce into one; structural (detailsOnly: false) wins.
-    clock += 10;
-    broadcaster.notifyCatalogChanged({
-      catalogEpoch: 'ep-1',
-      detailsOnly: true,
-      latestChangeNumber: 2,
-      libraryId: 'lib-1',
-    });
-    broadcaster.notifyCatalogChanged({
-      catalogEpoch: 'ep-1',
-      detailsOnly: false,
-      latestChangeNumber: 3,
-      libraryId: 'lib-1',
-    });
-    expect(client.events).toHaveLength(1);
+      // Two notices within the throttle window coalesce into one; structural (detailsOnly: false) wins.
+      clock += 10;
+      broadcaster.notifyCatalogChanged({
+        catalogEpoch: 'ep-1',
+        detailsOnly: true,
+        latestChangeNumber: 2,
+        libraryId: 'lib-1',
+      });
+      broadcaster.notifyCatalogChanged({
+        catalogEpoch: 'ep-1',
+        detailsOnly: false,
+        latestChangeNumber: 3,
+        libraryId: 'lib-1',
+      });
+      expect(client.events).toHaveLength(1);
 
-    clock += 150;
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 120);
-    });
-    expect(client.events).toHaveLength(2);
-    expect(client.events[1]).toMatchObject({
-      detailsOnly: false,
-      kind: 'catalog-changed',
-      latestChangeNumber: 3,
-    });
+      clock += 150;
+      vi.advanceTimersByTime(100);
+      expect(client.events).toHaveLength(2);
+      expect(client.events[1]).toMatchObject({
+        detailsOnly: false,
+        kind: 'catalog-changed',
+        latestChangeNumber: 3,
+      });
 
-    client.closeRemote();
-    await subPromise;
-    expect(broadcaster.connectedClients).toBe(0);
-    broadcaster.close();
+      client.closeRemote();
+      await subPromise;
+      expect(broadcaster.connectedClients).toBe(0);
+      broadcaster.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('maps CatchUpPageResult to schema-valid CatalogChangesResponse', () => {

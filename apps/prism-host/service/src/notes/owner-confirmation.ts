@@ -25,9 +25,11 @@ export type OwnerGate =
  */
 export function checkOwnerGate(options: {
   itemCount: number;
+  /** Maximum items moved or renamed before waiting for an owner (default `OWNER_CONFIRMATION_LIMIT`). */
+  limit?: number;
   ownerDecision: OwnerDecision;
 }): OwnerGate {
-  const { itemCount, ownerDecision } = options;
+  const { itemCount, limit = OWNER_CONFIRMATION_LIMIT, ownerDecision } = options;
   switch (ownerDecision) {
     case 'apply': {
       return { kind: 'go-ahead' };
@@ -36,9 +38,7 @@ export function checkOwnerGate(options: {
       return { kind: 'set-aside-by-owner' };
     }
     case null: {
-      return itemCount > OWNER_CONFIRMATION_LIMIT
-        ? { itemCount, kind: 'waiting-for-owner' }
-        : { kind: 'go-ahead' };
+      return itemCount > limit ? { itemCount, kind: 'waiting-for-owner' } : { kind: 'go-ahead' };
     }
     default: {
       return ownerDecision satisfies never;

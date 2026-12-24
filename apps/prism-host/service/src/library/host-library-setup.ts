@@ -71,6 +71,7 @@ export interface HostLibraryRuntimeOptions {
   /** Called when a background or on-demand catalog snapshot starts or finishes building. */
   onSnapshotBuildingChanged?: (building: boolean) => void;
   outsideQuietTimeMs?: number;
+  ownerConfirmationLimit?: number;
   snapshotIntervalMs?: number;
 }
 
@@ -214,6 +215,7 @@ export async function openHostLibraryResources(
             nowMs,
             onLibraryWritten: hooks.onLibraryWritten,
             outsideQuietTimeMs: options.outsideQuietTimeMs,
+            ownerConfirmationLimit: options.ownerConfirmationLimit,
             packedStore,
             tryOldPrimaryIntervalMs: options.mirrorCheckIntervalMs,
           })

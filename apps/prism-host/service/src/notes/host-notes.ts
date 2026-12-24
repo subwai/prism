@@ -29,6 +29,7 @@ export class HostNotes {
     nowMs: () => number;
     /** Hears that applied notes left changes waiting for the operation log. */
     onChangesToLog: () => void;
+    ownerConfirmationLimit?: number;
   }) {
     this.#db = options.db;
     this.#nowMs = options.nowMs;

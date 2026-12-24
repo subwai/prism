@@ -40,6 +40,8 @@ export interface MirrorPullerOptions {
   listOwners: () => readonly ExpectedSigner[];
   /** How often to look for new entries in the primary's log. */
   checkIntervalMs?: number;
+  /** Maximum files a comparison may delete or replace without owner confirmation; for tests. */
+  massChangeLimit?: number;
   /** Hears that this host took over as the primary, so the puller has to be closed. */
   onBecamePrimary: () => void;
   /** Hears when a check finds another problem than the one before, or `null` once it is gone. */
@@ -222,6 +224,7 @@ export class MirrorPuller {
     const problem = await compareWithPrimary(mirror, {
       approvedKind,
       client,
+      massChangeLimit: this.#options.massChangeLimit,
       mayHaveRoundedTimes: mayHaveRoundedTimes(mirror, this.#options.hostKey),
       signal,
     });

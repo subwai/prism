@@ -52,7 +52,7 @@ export const MEDIA = {
 export const TEST_HOST_KEY = `sha256:${'e'.repeat(64)}`;
 
 /** The primary host the test runtimes are opened as. Only a mirror uses its private key. */
-export const TEST_PRIMARY_IDENTITY: LoadedHostIdentity = {
+const TEST_PRIMARY_IDENTITY: LoadedHostIdentity = {
   certificatePem: '',
   hostId: 'test-host',
   libraryId: 'test-library',
@@ -89,6 +89,7 @@ export async function openPrimaryLibrary(
     hostDb?: HostDatabase;
     nowMs?: () => number;
     outsideQuietTimeMs?: number;
+    ownerConfirmationLimit?: number;
     root?: string;
   } = {},
 ) {
@@ -111,6 +112,7 @@ export async function openPrimaryLibrary(
     onBecamePrimary: () => null,
     onMirrorProblemChanged: () => null,
     outsideQuietTimeMs: options.outsideQuietTimeMs,
+    ownerConfirmationLimit: options.ownerConfirmationLimit,
     snapshotIntervalMs: 0,
   });
   let isClosed = false;

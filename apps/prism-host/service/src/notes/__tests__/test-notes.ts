@@ -29,13 +29,25 @@ export interface TestDevice {
   nextSequence: number;
 }
 
+/** Cache generated keypairs by deviceId at module scope so tests avoid repeated ECDSA keygen. */
+const cachedIdentities = new Map<string, DeviceIdentity>();
+
+function getOrCreateTestIdentity(deviceId: string): DeviceIdentity {
+  let identity = cachedIdentities.get(deviceId);
+  if (!identity) {
+    identity = generateDeviceIdentity({ commonName: deviceId });
+    cachedIdentities.set(deviceId, identity);
+  }
+  return identity;
+}
+
 /** Pairs a device with `role` with the host whose database is `db`. */
 export function pairDevice(
   db: HostDatabase,
   deviceId: string,
   role: DeviceRole = 'member',
 ): TestDevice {
-  const identity = generateDeviceIdentity({ commonName: deviceId });
+  const identity = getOrCreateTestIdentity(deviceId);
   insertPairedDevice(db, {
     deviceId,
     lastSeenAtMs: null,

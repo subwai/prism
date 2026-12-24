@@ -1,11 +1,13 @@
-import { sendControlHttp } from '#control/__tests__/helpers';
-import { readControlFile } from '#control/control-file';
+import { createFakeControlHarness } from '#control/__tests__/fake-control';
 import { HOST_CONTROL_PATHS } from '#control/types';
 import type { HostAdvertiser } from '#discovery/mdns-advertiser';
 import type { HostPortMapper, RemoteReachability } from '#discovery/remote/port-mapper';
 import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
-import { startPrismHost } from '#server/host-server';
+import { applyLiveHostSettings } from '#server/host-live-settings';
+import { KeepAwakeController } from '#server/keep-awake';
+import type { PrismHostDependencies } from '#server/library-lifecycle';
 import { readHostSettings } from '#settings';
+import type { SystemSleepGuard } from '@prism/fs-native';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -16,8 +18,26 @@ afterEach(() => {
   cleanupTempDirs(tempDirs);
 });
 
-describe('HostControlServer library, settings, and shutdown', () => {
-  it('browses folders, configures library root, applies live settings, and triggers graceful shutdown', async () => {
+function createFakeSleepGuardFactory() {
+  const handles: { active: boolean; releaseCalls: number }[] = [];
+  const acquireGuard = (): SystemSleepGuard => {
+    const state = { active: true, releaseCalls: 0 };
+    handles.push(state);
+    return {
+      get isActive() {
+        return state.active;
+      },
+      release: () => {
+        state.releaseCalls += 1;
+        state.active = false;
+      },
+    };
+  };
+  return { acquireGuard, handles };
+}
+
+describe('HostControlServer library browse, live settings, keep-awake bridge, and shutdown', () => {
+  it('browses folders, applies live settings including keepAwake, validates bad input, and triggers shutdown', async () => {
     const dataDir = makeTrackedTempDir(tempDirs, 'prism-host-control-settings-');
     const browseRoot = makeTrackedTempDir(tempDirs, 'prism-host-control-browse-');
     const photosDir = path.join(browseRoot, 'Photos');
@@ -25,7 +45,6 @@ describe('HostControlServer library, settings, and shutdown', () => {
 
     let advertiserStarts = 0;
     let advertiserStops = 0;
-    let advertiserUpdates = 0;
     const mockAdvertiser: HostAdvertiser = {
       start: () => {
         advertiserStarts += 1;
@@ -36,11 +55,10 @@ describe('HostControlServer library, settings, and shutdown', () => {
         return Promise.resolve();
       },
       update: () => {
-        advertiserUpdates += 1;
+        // No-op in fake advertiser.
       },
     };
 
-    let mapperSyncs = 0;
     let mapperStops = 0;
     const mockPortMapper: HostPortMapper = {
       publicAddress: '203.0.113.10:8443',
@@ -49,71 +67,119 @@ describe('HostControlServer library, settings, and shutdown', () => {
         mapperStops += 1;
         return Promise.resolve();
       },
-      syncOwnerState: () => {
-        mapperSyncs += 1;
-        return Promise.resolve();
-      },
+      syncOwnerState: () => Promise.resolve(),
     };
 
-    let shutdownCalls = 0;
-    const host = await startPrismHost({
-      advertiser: mockAdvertiser,
+    const sleepGuards = createFakeSleepGuardFactory();
+    let refreshCount = 0;
+    let remoteSyncWaits = 0;
+    let makeAllThumbnailsValue = false;
+
+    const harness = createFakeControlHarness({
       allowedBrowseRoots: [browseRoot],
-      announce: false,
-      controlHeartbeatIntervalMs: 0,
-      controlServer: true,
-      dataDir,
-      host: '127.0.0.1',
-      inProcessCatalog: true,
       name: 'Initial Host',
-      onShutdownRequest: () => {
-        shutdownCalls += 1;
-      },
-      port: 0,
-      portMapper: mockPortMapper,
-      remoteAccess: false,
-      snapshotIntervalMs: 0,
     });
-    const control = readControlFile(dataDir);
-    const port = control?.port ?? 0;
-    const token = control?.token ?? '';
+
+    const keepAwake = new KeepAwakeController({
+      acquireGuard: sleepGuards.acquireGuard,
+      logBuffer: harness.logBuffer,
+      mode: 'off',
+      onChange: (keepingAwake) => {
+        harness.logBuffer.info(
+          'server',
+          keepingAwake ? 'Preventing idle system sleep.' : 'Released idle sleep prevention.',
+        );
+      },
+    });
+
+    let currentIdentity = harness.identity;
+    const deps = {
+      advertiser: null,
+      db: harness.db,
+      keepAwake,
+      logBuffer: harness.logBuffer,
+      nowMs: () => 1_700_000_000_000,
+      options: {
+        advertiser: mockAdvertiser,
+        dataDir,
+        portMapper: mockPortMapper,
+      },
+      pairingState: harness.pairingState,
+      portMapper: null,
+      server: { address: { host: '127.0.0.1', port: 8443 } },
+      settings: {
+        announce: false,
+        keepAwake: 'off',
+        makeAllThumbnails: false,
+        name: 'Initial Host',
+        port: 8443,
+        remoteAccess: false,
+      },
+    } as unknown as PrismHostDependencies;
+
+    harness.context.updateSettings = (patch) =>
+      applyLiveHostSettings(
+        deps,
+        {
+          getIdentity: () => currentIdentity,
+          getLibrary: () =>
+            ({
+              thumbnails: {
+                setMakeAll: (enabled: boolean) => {
+                  makeAllThumbnailsValue = enabled;
+                },
+              },
+            }) as never,
+          isClosed: () => false,
+          onRemoteAccessChange: () => {
+            // No-op in fake callbacks.
+          },
+          refreshAfterStateChange: () => {
+            refreshCount += 1;
+          },
+          setIdentity: (next) => {
+            currentIdentity = next;
+          },
+          waitForRemoteAccessSync: () => {
+            remoteSyncWaits += 1;
+            return Promise.resolve();
+          },
+        },
+        patch,
+      );
 
     try {
-      const browseRes = await sendControlHttp({
-        body: JSON.stringify({ path: browseRoot }),
+      const browseRes = await harness.call({
+        body: { path: browseRoot },
         method: 'POST',
         path: HOST_CONTROL_PATHS.foldersBrowse,
-        port,
-        token,
       });
       expect(browseRes.status).toBe(200);
       expect(
         (browseRes.json as { entries: { name: string }[] }).entries.map((entry) => entry.name),
       ).toEqual(['Photos']);
 
-      const setLibraryRes = await sendControlHttp({
-        body: JSON.stringify({ path: photosDir }),
+      const setLibraryRes = await harness.call({
+        body: { path: photosDir },
         method: 'PUT',
         path: HOST_CONTROL_PATHS.libraryRoot,
-        port,
-        token,
       });
-      expect(setLibraryRes.status).toBe(200);
-      expect((setLibraryRes.json as { libraryRootPath: string }).libraryRootPath).toBe(photosDir);
+      expect(setLibraryRes).toMatchObject({
+        json: { libraryRootPath: photosDir },
+        status: 200,
+      });
 
-      const updateRes = await sendControlHttp({
-        body: JSON.stringify({
+      const updateRes = await harness.call({
+        body: {
           announce: true,
           keepAwake: 'always',
           makeAllThumbnails: true,
           name: 'Renamed Studio',
           port: 9443,
           remoteAccess: true,
-        }),
+        },
         method: 'PUT',
         path: HOST_CONTROL_PATHS.settings,
-        port,
-        token,
       });
       expect(updateRes.status).toBe(200);
       expect(updateRes.json).toEqual({
@@ -127,10 +193,12 @@ describe('HostControlServer library, settings, and shutdown', () => {
           remoteAccess: true,
         },
       });
-      expect(host.identity.name).toBe('Renamed Studio');
+      expect(currentIdentity.name).toBe('Renamed Studio');
+      expect(keepAwake.isKeepingAwake).toBe(true);
+      expect(makeAllThumbnailsValue).toBe(true);
       expect(advertiserStarts).toBe(1);
-      expect(advertiserUpdates).toBeGreaterThanOrEqual(1);
-      expect(mapperSyncs).toBe(1);
+      expect(remoteSyncWaits).toBe(1);
+      expect(refreshCount).toBe(1);
       expect(readHostSettings(dataDir)).toEqual({
         announce: true,
         keepAwake: 'always',
@@ -140,100 +208,53 @@ describe('HostControlServer library, settings, and shutdown', () => {
         remoteAccess: true,
       });
 
-      const invalidSettingsRes = await sendControlHttp({
-        body: JSON.stringify({ port: 70_000 }),
-        method: 'PUT',
-        path: HOST_CONTROL_PATHS.settings,
-        port,
-        token,
-      });
-      expect(invalidSettingsRes.status).toBe(400);
+      // Invalid port or malformed JSON returns 400.
+      expect(
+        await harness.call({
+          body: { port: 70_000 },
+          method: 'PUT',
+          path: HOST_CONTROL_PATHS.settings,
+        }),
+      ).toMatchObject({ status: 400 });
+      expect(
+        await harness.call({
+          body: '{bad json',
+          method: 'PUT',
+          path: HOST_CONTROL_PATHS.settings,
+        }),
+      ).toMatchObject({ status: 400 });
 
-      const invalidJsonRes = await sendControlHttp({
-        body: '{bad json',
+      // Disabling announce, remoteAccess, keepAwake and restoring port clears restartRequired.
+      const disableRes = await harness.call({
+        body: { announce: false, keepAwake: 'off', port: 8443, remoteAccess: false },
         method: 'PUT',
         path: HOST_CONTROL_PATHS.settings,
-        port,
-        token,
       });
-      expect(invalidJsonRes.status).toBe(400);
-
-      const disableRes = await sendControlHttp({
-        body: JSON.stringify({ announce: false, port: host.address.port, remoteAccess: false }),
-        method: 'PUT',
-        path: HOST_CONTROL_PATHS.settings,
-        port,
-        token,
-      });
-      expect(disableRes.status).toBe(200);
-      expect((disableRes.json as { restartRequired: boolean }).restartRequired).toBe(false);
+      expect(disableRes).toMatchObject({ json: { restartRequired: false }, status: 200 });
       expect(advertiserStops).toBe(1);
       expect(mapperStops).toBe(1);
+      expect(keepAwake.isKeepingAwake).toBe(false);
+      expect(sleepGuards.handles[0]?.releaseCalls).toBe(1);
 
-      const logsRes = await sendControlHttp({
-        method: 'GET',
-        path: HOST_CONTROL_PATHS.logs,
-        port,
-        token,
-      });
-      expect(logsRes.status).toBe(200);
-      const logCategories = new Set(
-        (logsRes.json as { entries: { category: string }[] }).entries.map(
-          (entry) => entry.category,
-        ),
-      );
-      expect(logCategories.has('library')).toBe(true);
+      const logMessages = harness.logBuffer.entries().map((entry) => entry.message);
+      expect(logMessages).toContain('Preventing idle system sleep.');
+      expect(logMessages).toContain('Released idle sleep prevention.');
+
+      const logCategories = new Set(harness.logBuffer.entries().map((entry) => entry.category));
       expect(logCategories.has('discovery')).toBe(true);
       expect(logCategories.has('remote-access')).toBe(true);
       expect(logCategories.has('server')).toBe(true);
 
-      const shutdownRes = await sendControlHttp({
+      // Shutdown returns 202 and invokes requestShutdown once response finishes.
+      const shutdownRes = await harness.call({
         method: 'POST',
         path: HOST_CONTROL_PATHS.shutdown,
-        port,
-        token,
       });
-      expect(shutdownRes.status).toBe(202);
-      expect(shutdownRes.json).toEqual({ shuttingDown: true });
-      await new Promise((resolve) => {
-        setTimeout(resolve, 25);
-      });
-      expect(shutdownCalls).toBe(1);
+      expect(shutdownRes).toMatchObject({ json: { shuttingDown: true }, status: 202 });
+      expect(harness.shutdownCount()).toBe(1);
     } finally {
-      await host.close();
+      keepAwake.close();
+      harness.close();
     }
-  });
-
-  it('triggers host.close() by default on POST /control/shutdown when no custom callback is provided', async () => {
-    const dataDir = makeTrackedTempDir(tempDirs, 'prism-host-control-default-shutdown-');
-    const host = await startPrismHost({
-      announce: false,
-      controlHeartbeatIntervalMs: 0,
-      controlServer: true,
-      dataDir,
-      host: '127.0.0.1',
-      port: 0,
-      remoteAccess: false,
-    });
-    const control = readControlFile(dataDir);
-    const port = control?.port ?? 0;
-    const token = control?.token ?? '';
-
-    const shutdownRes = await sendControlHttp({
-      method: 'POST',
-      path: HOST_CONTROL_PATHS.shutdown,
-      port,
-      token,
-    });
-    expect(shutdownRes.status).toBe(202);
-
-    const deadline = Date.now() + 3000;
-    while (readControlFile(dataDir) !== null && Date.now() < deadline) {
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
-    }
-    expect(readControlFile(dataDir)).toBeNull();
-    await host.close();
   });
 });

@@ -41,15 +41,18 @@ export async function compareWithPrimary(
     /** The problem an owner approved after the last comparison, or `null` if none. */
     approvedKind: MirrorProblem['kind'] | null;
     client: SyncTransportClient;
+    /** Maximum files deleted or replaced before requiring owner confirmation (default 500). */
+    massChangeLimit?: number;
     /** Whether someone copied the files here by hand, over a disk that may round their times. */
     mayHaveRoundedTimes: boolean;
     signal: AbortSignal;
   },
 ): Promise<MirrorProblem | null> {
   const throughSequence = findMirrorProgress(mirror.db).lastApplied?.sequence ?? 0;
+  const limit = options.massChangeLimit ?? MASS_CHANGE_FILE_LIMIT;
   // An owner who confirmed one kind hasn't seen how many files the other is about.
   const needsApproval = (kind: MassChangeKind, fileCount: number) =>
-    options.approvedKind !== kind && fileCount > MASS_CHANGE_FILE_LIMIT;
+    options.approvedKind !== kind && fileCount > limit;
   // Counted first, so that a mass delete is noticed before the first file goes.
   const leftovers = await countLeftoverFiles(mirror, options);
   if (leftovers.kind === 'unreadable-folder') {

@@ -1,13 +1,25 @@
-import { MEDIA, openPrimaryLibrary } from '#notes/__tests__/primary-library';
+import type { HostLibraryRuntime } from '#library/host-library';
+import { makeTempFolder } from '#notes/uploads/__tests__/upload-temp';
 import { findGonePaths } from '#operations/for-mirrors/gone-paths';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test, vi } from 'vitest';
+import { expect, test } from 'vitest';
 
 test('says what is neither in the catalog nor on the disk', async () => {
-  const { root, runtime } = await openPrimaryLibrary({ 'Trips/beach.jpg': MEDIA.photo });
+  const root = await makeTempFolder('prism-gone-paths-');
+  await mkdir(path.join(root, 'Trips'));
+  await writeFile(path.join(root, 'Trips/beach.jpg'), 'photo');
   await mkdir(path.join(root, '.prism-trash'));
-  await writeFile(path.join(root, '.prism-trash/old.jpg'), MEDIA.photo);
+  await writeFile(path.join(root, '.prism-trash/old.jpg'), 'photo');
+
+  const catalogPaths = new Set(['Trips', 'Trips/beach.jpg']);
+  let online = true;
+  const runtime = {
+    checkOnline: () => Promise.resolve(online),
+    isInCatalog: (entryPath: string) => catalogPaths.has(entryPath),
+    library: { root },
+  } as unknown as HostLibraryRuntime;
+
   const asked = [
     '.prism-trash/old.jpg',
     'Trips',
@@ -20,6 +32,6 @@ test('says what is neither in the catalog nor on the disk', async () => {
     'Trips/gone.jpg',
   ]);
 
-  vi.spyOn(runtime, 'checkOnline').mockResolvedValue(false);
+  online = false;
   expect(await findGonePaths(runtime, asked)).toBeNull();
 });

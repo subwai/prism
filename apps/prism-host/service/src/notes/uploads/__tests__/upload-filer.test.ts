@@ -1,7 +1,4 @@
 import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#database/open';
-import { HostEventBroadcaster } from '#library/event-broadcaster';
-import { HostLibraryRuntime } from '#library/host-library';
-import { TEST_PRIMARY_IDENTITY } from '#notes/__tests__/primary-library';
 import {
   expectSameBytes,
   hashOfBytes,
@@ -9,55 +6,73 @@ import {
   makeTempFolder,
   streamOf,
 } from '#notes/uploads/__tests__/upload-temp';
-import type { HostUploads } from '#notes/uploads/host-uploads';
+import { type FilingLibrary, UploadFiler } from '#notes/uploads/upload-filer';
+import { UploadStaging } from '#notes/uploads/upload-staging';
 import { findFileContents } from '#repositories/file-contents';
+import { fileOfEntry } from '@prism/shared/entry-files';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
 
 const SIZE = 200_000;
 
-/** A primary host's library at a temp root holding `files`, opened and read into its catalog. */
-async function openPrimaryLibrary(files: Record<string, Buffer>) {
+/** An in-memory `FilingLibrary` backed by a temp folder and `:memory:` host DB. */
+async function openTestUploads(initialFiles: Record<string, Buffer>) {
   const root = await makeTempFolder('prism-uploads-library-');
-  for (const [id, bytes] of Object.entries(files)) {
+  const entries: { entry: number; id: string; size: number }[] = [];
+  for (const [id, bytes] of Object.entries(initialFiles)) {
+    const filePath = fileOfEntry(root, id);
     // oxlint-disable-next-line no-await-in-loop -- a few files, set up in order
-    await mkdir(path.dirname(path.join(root, id)), { recursive: true });
+    await mkdir(path.dirname(filePath), { recursive: true });
     // oxlint-disable-next-line no-await-in-loop
-    await writeFile(path.join(root, id), bytes);
+    await writeFile(filePath, bytes);
+    entries.push({ entry: entries.length + 1, id, size: bytes.byteLength });
   }
   const hostDb = openHostDatabase(':memory:');
-  const events = new HostEventBroadcaster({ heartbeatIntervalMs: 0 });
-  const runtime = await HostLibraryRuntime.open({
-    dataDir: await makeTempFolder('prism-uploads-data-'),
-    events,
+  onTestFinished(() => closeHostDatabase(hostDb));
+
+  const library: FilingLibrary = {
+    addToCatalog: async (ids) => {
+      for (const id of ids) {
+        // oxlint-disable-next-line no-await-in-loop -- a few entries, in order
+        const { size } = await stat(fileOfEntry(root, id));
+        entries.push({ entry: entries.length + 1, id, size });
+      }
+      return { changeNumber: entries.length, epoch: 'test-epoch' };
+    },
+    checkOnline: () => Promise.resolve(true),
+    currentChange: () => Promise.resolve({ changeNumber: entries.length, epoch: 'test-epoch' }),
+    entryAt: (id) => entries.find((item) => item.id === id) ?? null,
+    async *filesOfSize(sizeBytes) {
+      yield* entries.filter((item) => item.size === sizeBytes);
+    },
+    root,
+  };
+
+  const staging = new UploadStaging({
+    folder: path.join(root, '.prism-uploads'),
+    minimumFreeBytes: 0,
+  });
+  const filer = new UploadFiler({ db: hostDb, filingsPerSecond: 1000, library, staging });
+  return {
+    entries,
+    filer,
+    findEntryByNumber: (entryNumber: number) =>
+      entries.find((item) => item.entry === entryNumber) ?? null,
     hostDb,
-    hostIdentity: TEST_PRIMARY_IDENTITY,
-    inProcessCatalog: true,
-    libraryId: 'test-library',
-    libraryRootPath: root,
-    onBecamePrimary: () => null,
-    onMirrorProblemChanged: () => null,
-    snapshotIntervalMs: 0,
-  });
-  onTestFinished(async () => {
-    await runtime.close();
-    events.close();
-    closeHostDatabase(hostDb);
-  });
-  await runtime.waitUntilReady();
-  const uploads = runtime.primary?.uploads as HostUploads;
-  return { hostDb, root, runtime, uploads };
+    root,
+    staging,
+  };
 }
 
 /** Stages `bytes` as a device would upload them, and returns the add that files them. */
 async function stageUpload(
-  uploads: HostUploads,
+  staging: UploadStaging,
   bytes: Buffer,
   place: { folderPath: string; fileName: string },
 ) {
   const upload = { contentHash: hashOfBytes(bytes), sizeBytes: bytes.byteLength };
-  expect(await uploads.staging.receive(upload, { body: streamOf(bytes), offset: 0 })).toEqual({
+  expect(await staging.receive(upload, { body: streamOf(bytes), offset: 0 })).toEqual({
     kind: 'verified',
   });
   return { ...upload, ...place };
@@ -80,38 +95,38 @@ function withOtherMiddle(bytes: Buffer): Buffer {
 
 describe('UploadFiler', () => {
   it('files an upload into a folder the library lacks, which the catalog then holds', async () => {
-    const { hostDb, root, runtime, uploads } = await openPrimaryLibrary({});
+    const { filer, findEntryByNumber, hostDb, root, staging } = await openTestUploads({});
     const bytes = makeBytes(SIZE, 1);
-    const add = await stageUpload(uploads, bytes, {
+    const add = await stageUpload(staging, bytes, {
       fileName: 'IMG_1.jpg',
       folderPath: 'Trips/2026',
     });
 
-    const result = await uploads.filer.file(add);
+    const result = await filer.file(add);
     expect(result).toMatchObject({ kind: 'filed', path: 'Trips/2026/IMG_1.jpg' });
     if (result.kind !== 'filed') {
       return;
     }
     expectSameBytes(await readFile(path.join(root, 'Trips', '2026', 'IMG_1.jpg')), bytes);
-    expect(runtime.findEntryByNumber(result.entry)?.id).toBe('Trips/2026/IMG_1.jpg');
+    expect(findEntryByNumber(result.entry)?.id).toBe('Trips/2026/IMG_1.jpg');
     // The filed hash is immediately cached in `file_contents` so the operation log doesn't re-read it.
     expect(await hasKeptHash(hostDb, root, 'Trips/2026/IMG_1.jpg')).toBe(true);
     expect(findFileContents(hostDb, 'Trips/2026/IMG_1.jpg')?.contentHash).toBe(add.contentHash);
     // The device drops its copy once its catalog reaches this change, which holds the file.
-    expect(result.change.epoch).toBe(runtime.catalogEpoch);
+    expect(result.change.epoch).toBe('test-epoch');
     expect(result.change.changeNumber).toBeGreaterThan(0);
-    expect(await readdir(uploads.staging.folder)).toEqual([]);
+    expect(await readdir(staging.folder)).toEqual([]);
   });
 
   it('files under a free name when the add’s own is taken', async () => {
-    const { root, uploads } = await openPrimaryLibrary({
+    const { filer, root, staging } = await openTestUploads({
       'Trips/IMG_1.jpg': makeBytes(1000, 9),
     });
-    const add = await stageUpload(uploads, makeBytes(SIZE, 2), {
+    const add = await stageUpload(staging, makeBytes(SIZE, 2), {
       fileName: 'IMG_1.jpg',
       folderPath: 'Trips',
     });
-    expect(await uploads.filer.file(add)).toMatchObject({
+    expect(await filer.file(add)).toMatchObject({
       kind: 'filed',
       path: 'Trips/IMG_1 (2).jpg',
     });
@@ -124,52 +139,51 @@ describe('UploadFiler', () => {
   it('tells files of the same size apart by their ends, then by their hash', async () => {
     const library = makeBytes(SIZE, 3);
     const sameEnds = withOtherMiddle(makeBytes(SIZE, 4));
-    const { hostDb, root, uploads } = await openPrimaryLibrary({
+    const { filer, hostDb, root, staging } = await openTestUploads({
       'other-ends.dat': library,
       'same-ends.dat': makeBytes(SIZE, 4),
     });
 
     // Same size, other ends: told apart by two short reads, so nothing is hashed.
-    const otherEnds = await stageUpload(uploads, makeBytes(SIZE, 5), {
+    const otherEnds = await stageUpload(staging, makeBytes(SIZE, 5), {
       fileName: 'a.dat',
       folderPath: '.',
     });
-    expect(await uploads.filer.file(otherEnds)).toMatchObject({ kind: 'filed', path: 'a.dat' });
+    expect(await filer.file(otherEnds)).toMatchObject({ kind: 'filed', path: 'a.dat' });
     expect(await hasKeptHash(hostDb, root, 'other-ends.dat')).toBe(false);
 
     // Same size and ends, another middle: told apart only by the library file's full hash.
-    const middle = await stageUpload(uploads, sameEnds, { fileName: 'b.dat', folderPath: '.' });
-    expect(await uploads.filer.file(middle)).toMatchObject({ kind: 'filed', path: 'b.dat' });
+    const middle = await stageUpload(staging, sameEnds, { fileName: 'b.dat', folderPath: '.' });
+    expect(await filer.file(middle)).toMatchObject({ kind: 'filed', path: 'b.dat' });
     expect(await hasKeptHash(hostDb, root, 'same-ends.dat')).toBe(true);
   });
 
   it('keeps one copy of a file the library already holds, and says where it is', async () => {
     const bytes = makeBytes(SIZE, 6);
-    const { root, uploads } = await openPrimaryLibrary({ '2019/Beach/IMG_0412.jpg': bytes });
-    const add = await stageUpload(uploads, bytes, { fileName: 'copy.jpg', folderPath: 'Inbox' });
+    const { filer, root, staging } = await openTestUploads({ '2019/Beach/IMG_0412.jpg': bytes });
+    const add = await stageUpload(staging, bytes, { fileName: 'copy.jpg', folderPath: 'Inbox' });
 
-    expect(await uploads.filer.file(add)).toMatchObject({
+    expect(await filer.file(add)).toMatchObject({
       kind: 'already-there',
       path: '2019/Beach/IMG_0412.jpg',
     });
     expect((await readdir(root)).toSorted()).toEqual(['.prism-uploads', '2019']);
-    expect(await readdir(uploads.staging.folder)).toEqual([]);
+    expect(await readdir(staging.folder)).toEqual([]);
   });
 
   it('keeps one copy when two devices add the same file to two folders', async () => {
-    const { uploads } = await openPrimaryLibrary({});
+    const { filer, staging } = await openTestUploads({});
     const bytes = makeBytes(SIZE, 7);
-    const first = await stageUpload(uploads, bytes, { fileName: 'IMG_9.jpg', folderPath: 'Mac' });
-    const filed = await uploads.filer.file(first);
-    const second = await stageUpload(uploads, bytes, { fileName: 'IMG_9.jpg', folderPath: 'iPad' });
-    const again = await uploads.filer.file(second);
+    const first = await stageUpload(staging, bytes, { fileName: 'IMG_9.jpg', folderPath: 'Mac' });
+    const filed = await filer.file(first);
+    const second = await stageUpload(staging, bytes, { fileName: 'IMG_9.jpg', folderPath: 'iPad' });
+    const again = await filer.file(second);
     expect(filed).toMatchObject({ kind: 'filed', path: 'Mac/IMG_9.jpg' });
-    // The same entry; the catalog may have moved on since, as it reads the file's details.
     expect(again).toEqual({ ...filed, change: expect.anything(), kind: 'already-there' });
   });
 
   it('says what it can’t file: an upload not staged, or a place inside a file', async () => {
-    const { uploads } = await openPrimaryLibrary({ 'notes.txt': Buffer.from('a file') });
+    const { filer, staging } = await openTestUploads({ 'notes.txt': Buffer.from('a file') });
     const bytes = makeBytes(SIZE, 8);
     const notStaged = {
       contentHash: hashOfBytes(bytes),
@@ -177,13 +191,13 @@ describe('UploadFiler', () => {
       folderPath: '.',
       sizeBytes: SIZE,
     };
-    expect(await uploads.filer.file(notStaged)).toEqual({ kind: 'not-uploaded' });
+    expect(await filer.file(notStaged)).toEqual({ kind: 'not-uploaded' });
 
-    const add = await stageUpload(uploads, bytes, {
+    const add = await stageUpload(staging, bytes, {
       fileName: 'IMG_2.jpg',
       folderPath: 'notes.txt/inside',
     });
-    expect(await uploads.filer.file(add)).toMatchObject({ kind: 'cannot-file-there' });
-    expect(await uploads.staging.verifiedFile(add)).not.toBeNull();
+    expect(await filer.file(add)).toMatchObject({ kind: 'cannot-file-there' });
+    expect(await staging.verifiedFile(add)).not.toBeNull();
   });
 });

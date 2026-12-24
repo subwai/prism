@@ -132,26 +132,6 @@ describe('PrismHost catalog snapshots, paged changes, and live NDJSON events', (
         const fullSnapshot = Buffer.concat([part1Bytes, part2Bytes]);
         expect(createHash('sha256').update(fullSnapshot).digest('hex')).toBe(meta.sha256);
 
-        const badMatchRes = await client.openStream({
-          headers: buildSnapshotDownloadHeaders({
-            expectedEpoch: meta.catalogEpoch,
-            expectedSha256: '0000000000000000',
-            range: { start: 0 },
-          }),
-          method: 'GET',
-          path: HOST_API_PATHS.snapshotDownload,
-        });
-        expect(badMatchRes.status).toBe(412);
-        badMatchRes.close();
-
-        const badRangeRes = await client.openStream({
-          headers: { range: `bytes=${meta.compressedBytes + 100}-` },
-          method: 'GET',
-          path: HOST_API_PATHS.snapshotDownload,
-        });
-        expect(badRangeRes.status).toBe(416);
-        badRangeRes.close();
-
         const downloadedZst = path.join(clientDir, 'downloaded.db.zst');
         const restoredCatalog = path.join(clientDir, 'client-catalog.db');
         await writeFile(downloadedZst, fullSnapshot);

@@ -1,9 +1,14 @@
-import { openHostDatabase } from '#database/open';
+import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#database/open';
 import { findFileContents } from '#repositories/file-contents';
 import { findLowestMirrorConfirmation } from '#repositories/mirror-confirmations';
 import { sumMassChangesSince } from '#repositories/mirror-mass-changes';
 import { findMirrorProgress } from '#repositories/mirror-progress';
 import { findNextMissingFile, hasMissingFiles, saveMissingFile } from '#repositories/missing-files';
+import {
+  findDeviceNote,
+  findLowestDeviceSequence,
+  listDevicesWithNotes,
+} from '#repositories/notes';
 import { findOperationLogHead } from '#repositories/operation-log-head';
 import {
   findOldestOperationSequence,
@@ -15,13 +20,30 @@ import {
   findNextReadyPendingOperation,
 } from '#repositories/pending-operations';
 import { findNewestPrimaryRecord, listPrimaryRecords } from '#repositories/primary-records';
-import { expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, test } from 'vitest';
 
-// The operation log's tables are read by their primary keys, so a log of millions of entries and a
-// table of every file's contents cost a lookup each, never a scan.
+// The host's notes and operation log tables are read by their indexes and primary keys, so large
+// queues and logs cost a lookup each, never a full scan.
+
+let db: HostDatabase;
+
+beforeAll(() => {
+  db = openHostDatabase(':memory:');
+  saveMissingFile(db, {
+    contentHash: null,
+    loggedSequence: 1,
+    modifiedTimeMs: 0,
+    path: 'Trips/a.jpg',
+    sizeBytes: 0,
+  });
+});
+
+afterAll(() => {
+  closeHostDatabase(db);
+});
 
 /** The query plans of `run`'s statements on `db`, by asking SQLite to explain each. */
-function plansOf(db: ReturnType<typeof openHostDatabase>, run: () => void): string[] {
+function plansOf(run: () => void): string[] {
   const plans: string[] = [];
   const prepare = db.$client.prepare.bind(db.$client);
   db.$client.prepare = (text: string) => {
@@ -41,9 +63,20 @@ function plansOf(db: ReturnType<typeof openHostDatabase>, run: () => void): stri
   return plans;
 }
 
+test('a device’s notes are found through notes_device_sequence', () => {
+  const plans = plansOf(() => {
+    findDeviceNote(db, { deviceId: 'laptop', sequence: 2 });
+    findLowestDeviceSequence(db, 'laptop');
+    listDevicesWithNotes(db);
+  });
+  expect(plans).toHaveLength(3);
+  for (const plan of plans) {
+    expect(plan).toMatch(/notes_device_sequence/u);
+  }
+});
+
 test('the log’s entries, head, waiting changes and records are read by their primary keys', () => {
-  const db = openHostDatabase(':memory:');
-  const plans = plansOf(db, () => {
+  const plans = plansOf(() => {
     listOperationTextsAfter(db, { afterSequence: 0, limit: 10 });
     listOperationSizesAfter(db, { afterSequence: 0, limit: 10 });
     findOldestOperationSequence(db);
@@ -70,16 +103,12 @@ test('the log’s entries, head, waiting changes and records are read by their p
 });
 
 test('mirrors’ confirmations look each mirror up by its device ID', () => {
-  const db = openHostDatabase(':memory:');
-  const [plan = ''] = plansOf(db, () => findLowestMirrorConfirmation(db));
+  const [plan = ''] = plansOf(() => findLowestMirrorConfirmation(db));
   expect(plan).toMatch(/SEARCH paired_devices USING INDEX sqlite_autoindex_paired_devices_1/u);
 });
 
 test('a mirror’s missing files are read by index, however many there are', () => {
-  const db = openHostDatabase(':memory:');
-  const file = { contentHash: null, modifiedTimeMs: 0, sizeBytes: 0 };
-  saveMissingFile(db, { ...file, loggedSequence: 1, path: 'Trips/a.jpg' });
-  const plans = plansOf(db, () => {
+  const plans = plansOf(() => {
     findNextMissingFile(db, null);
     findNextMissingFile(db, { loggedSequence: 2, path: 'Trips/a.jpg' });
     hasMissingFiles(db, 'Trips');

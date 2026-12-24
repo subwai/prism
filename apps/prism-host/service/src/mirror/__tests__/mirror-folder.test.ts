@@ -1,11 +1,8 @@
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
-import * as roundedTimes from '#mirror/files/rounded-times';
 import { claimExistingCopy, claimMirrorFolder, isMirrorFolder } from '#mirror/mirror-folder';
 import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test, vi } from 'vitest';
-
-vi.mock('#mirror/files/rounded-times', { spy: true });
+import { expect, test } from 'vitest';
 
 const identity = { libraryId: 'library-1', mirrorHostId: 'mirror-1' };
 
@@ -53,10 +50,10 @@ test('never takes another mirror’s folder for a copy', async () => {
 });
 
 test('takes no folder on a disk that rounds times', async () => {
-  vi.mocked(roundedTimes.isOnRoundingDisk).mockResolvedValue(true);
+  const roundingDisk = { isOnRoundingDisk: () => Promise.resolve(true) };
   const [copy, empty] = [await makeTestFolder(), await makeTestFolder()];
   await writeFile(path.join(copy, 'beach.jpg'), '');
-  expect(await claimExistingCopy(copy, identity)).toMatch(/rounds the times/u);
-  expect(await claimMirrorFolder(empty, identity)).toMatch(/rounds the times/u);
+  expect(await claimExistingCopy(copy, identity, roundingDisk)).toMatch(/rounds the times/u);
+  expect(await claimMirrorFolder(empty, identity, roundingDisk)).toMatch(/rounds the times/u);
   expect(await isMirrorFolder(copy, identity)).toBe(false);
 });

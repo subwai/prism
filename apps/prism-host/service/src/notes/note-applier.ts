@@ -40,8 +40,8 @@ export interface NoteApplierOptions {
   db: HostDatabase;
   library: NotesLibrary;
   nowMs: () => number;
-  /** Hears that applied notes left changes waiting for the operation log. */
   onChangesToLog: () => void;
+  ownerConfirmationLimit?: number;
 }
 
 /** How one note's turn went: it ended with a result, or the note is held, and why. */
@@ -53,6 +53,7 @@ export class NoteApplier {
   readonly #library: NotesLibrary;
   readonly #nowMs: () => number;
   readonly #onChangesToLog: () => void;
+  readonly #ownerConfirmationLimit?: number;
   readonly #run = new JoinableRun(() => this.#applyWhileWanted());
   readonly #held = new HeldNotes();
   readonly #recheckTimer: NodeJS.Timeout;
@@ -63,9 +64,10 @@ export class NoteApplier {
   #isPaused = false;
   #isClosed = false;
 
-  constructor({ db, library, nowMs, onChangesToLog }: NoteApplierOptions) {
+  constructor({ db, library, nowMs, onChangesToLog, ownerConfirmationLimit }: NoteApplierOptions) {
     this.#db = db;
     this.#onChangesToLog = onChangesToLog;
+    this.#ownerConfirmationLimit = ownerConfirmationLimit;
     this.#library = library;
     this.#nowMs = nowMs;
     this.#recheckTimer = setInterval(() => this.wake(), RECHECK_INTERVAL_MS);
@@ -182,6 +184,7 @@ export class NoteApplier {
       library: this.#library,
       note,
       nowMs: this.#nowMs(),
+      ownerConfirmationLimit: this.#ownerConfirmationLimit,
       stored,
     });
     switch (gate.kind) {

@@ -44,6 +44,8 @@ export interface HostPrimarySources {
   onLibraryWritten: () => void;
   /** Override for the outside-change quiet-time window (defaults to 10 s); for tests. */
   outsideQuietTimeMs?: number;
+  /** Override for the owner-confirmation item limit (defaults to 500); for tests. */
+  ownerConfirmationLimit?: number;
   /** How often to try the primary this host replaced; tests make it short. */
   tryOldPrimaryIntervalMs?: number;
 }
@@ -77,6 +79,7 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     }),
     nowMs,
     onChangesToLog: () => operations.wake(),
+    ownerConfirmationLimit: sources.ownerConfirmationLimit,
   });
   const outsideChanges = new OutsideChangeQueue({
     db,
