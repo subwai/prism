@@ -25,7 +25,6 @@ export async function makeNewMirror(options: Partial<Mirror> = {}): Promise<Mirr
     db: openHostDatabase(':memory:'),
     folder: await makeTestFolder(),
     identity: { libraryId: LIBRARY_ID, mirrorHostId: 'mirror-1' },
-    keptDays: 30,
     minimumFreeBytes: 0,
     nowMs: () => NOW_MS,
     ...options,

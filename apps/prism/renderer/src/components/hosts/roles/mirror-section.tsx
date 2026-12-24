@@ -1,16 +1,17 @@
+import { KeptFilesButton } from '#components/hosts/roles/kept-files-button';
 import { MirrorPrimaryAction } from '#components/hosts/roles/mirror-primary-action';
 import type { MirrorStatusResult } from '#data/hosts/host-requests';
 import { useSavedHosts } from '#data/hosts/host-stores';
 import { primaryOfLibraryOn } from '#data/hosts/mirror-choices';
 import { useHostChange } from '#data/hosts/use-host-change';
 import { Button } from '@prism/design-system';
-import { describeMirrorProgress, type SavedHost } from '@prism/shared';
+import { describeKeptDays, describeMirrorProgress, type SavedHost } from '@prism/shared';
 import { use } from 'react';
 
 /**
  * How a mirror's copy of the library is doing, and what stopped it if anything did. An owner can
- * let it go on with a change to very many files, which a mirror never makes by itself, and change
- * how it stands to the primary; see `MirrorPrimaryAction`.
+ * let it go on with a change to very many files, which a mirror never makes by itself, choose how
+ * long it keeps old files, and change how it stands to the primary; see `MirrorPrimaryAction`.
  */
 export function MirrorSection({
   host,
@@ -29,7 +30,7 @@ export function MirrorSection({
   if (result.kind === 'failed') {
     return <p className="text-label-secondary text-sm">{result.error}</p>;
   }
-  const { problem } = result.mirror;
+  const { keptDays, problem } = result.mirror;
   const progress = describeMirrorProgress(result.mirror);
   const throughSequence = problem?.approvableThroughSequence ?? null;
   const primary = primaryOfLibraryOn(hosts, hostId);
@@ -46,10 +47,7 @@ export function MirrorSection({
       {progress && <p className="text-label-secondary text-sm">{progress}</p>}
       {problem && <p className="text-sm">{problem.message}</p>}
       {isOwner && throughSequence !== null && (
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-label-secondary text-sm">
-            The mirror keeps the files it replaces or deletes for 30 days.
-          </span>
+        <div className="flex justify-end">
           <Button
             disabled={busy}
             onClick={() =>
@@ -60,6 +58,12 @@ export function MirrorSection({
           </Button>
         </div>
       )}
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-label-secondary text-sm">
+          The mirror keeps the files it replaces or deletes for {describeKeptDays(keptDays)}.
+        </p>
+        {isOwner && <KeptFilesButton keptDays={keptDays} mirror={host} onDone={onReload} />}
+      </div>
       {isOwner && primary && (
         <MirrorPrimaryAction
           busy={busy}

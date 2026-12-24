@@ -30,6 +30,7 @@ export const hosts: HostsAPI = {
   renameDevice: (input) => ipcRenderer.invoke(HOST_CHANNELS.renameDevice, input),
   revokeDevice: (input) => ipcRenderer.invoke(HOST_CHANNELS.revokeDevice, input),
   savedHosts: () => ipcRenderer.invoke(HOST_CHANNELS.savedHosts),
+  setKeptDays: (input) => ipcRenderer.invoke(HOST_CHANNELS.setKeptDays, input),
   setLibraryRoot: (input) => ipcRenderer.invoke(HOST_CHANNELS.setLibraryRoot, input),
   startDiscovery: () => ipcRenderer.invoke(HOST_CHANNELS.startDiscovery),
   stopDiscovery: () => ipcRenderer.invoke(HOST_CHANNELS.stopDiscovery),

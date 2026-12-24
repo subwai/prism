@@ -3,6 +3,8 @@ import {
   type ApproveMassChangeInput,
   type DecideEditInput,
   DEVICE_ROLES,
+  KEPT_DAYS_CHOICES,
+  type KeptDaysInput,
   type MakeMirrorInput,
   type MirrorAndPrimary,
   type OpenPairingWindowInput,
@@ -189,6 +191,11 @@ const ApproveMassChangeInputSchema: GenericSchema<unknown, ApproveMassChangeInpu
   'Invalid approval of a mirror’s change.',
 );
 
+const KeptDaysInputSchema: GenericSchema<unknown, KeptDaysInput> = object(
+  { hostId: HostIdSchema, keptDays: picklist(KEPT_DAYS_CHOICES) },
+  'Invalid number of days to keep files.',
+);
+
 const RevokePairedDeviceInputSchema: GenericSchema<unknown, RevokePairedDeviceInput> = object(
   {
     deviceId: DeviceIdSchema,
@@ -263,6 +270,10 @@ export function parseMirrorAndPrimary(value: unknown): MirrorAndPrimary {
 
 export function parseApproveMassChangeInput(value: unknown): ApproveMassChangeInput {
   return parseOrThrow(ApproveMassChangeInputSchema, value);
+}
+
+export function parseKeptDaysInput(value: unknown): KeptDaysInput {
+  return parseOrThrow(KeptDaysInputSchema, value);
 }
 
 export function parseRevokePairedDeviceInput(value: unknown): RevokePairedDeviceInput {

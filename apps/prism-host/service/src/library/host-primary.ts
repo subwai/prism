@@ -3,6 +3,7 @@ import type { CatalogLookupConnection, HostDatabase } from '#database/open';
 import type { HostDetailsPass } from '#library/details-pass';
 import { filingLibraryOf } from '#library/filing-library';
 import { notesLibraryOf } from '#library/notes-library';
+import { cleanUpFormerMirror } from '#mirror/files/clean-up-former-mirror';
 import { type HostFinder, tellOldPrimary } from '#mirror/take-over/tell-old-primary';
 import { HostNotes } from '#notes/host-notes';
 import { HostUploads } from '#notes/uploads/host-uploads';
@@ -21,6 +22,8 @@ export interface HostPrimary {
   operations: OperationLogger;
   /** Quiet-time buffer turning watcher-detected outside edits into pending operation-log entries. */
   outsideChanges: OutsideChangeQueue;
+  /** Deletes what this host kept while it was a mirror, as its time comes. */
+  formerMirrorCleanUp: ReturnType<typeof cleanUpFormerMirror>;
   /** Tells the primary this host replaced, while that hasn't heard yet; `null` otherwise. */
   tellingOldPrimary: ReturnType<typeof tellOldPrimary>;
 }
@@ -87,11 +90,20 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     hostFinder: sources.hostFinder,
     tryIntervalMs: sources.tryOldPrimaryIntervalMs,
   });
-  return { notes, operations, outsideChanges, tellingOldPrimary, uploads };
+  const formerMirrorCleanUp = cleanUpFormerMirror({ db, folder: library.root, nowMs });
+  return {
+    formerMirrorCleanUp,
+    notes,
+    operations,
+    outsideChanges,
+    tellingOldPrimary,
+    uploads,
+  };
 }
 
 /** Stops a primary's notes, flushes buffered outside changes, then stops its log and uploads. */
 export async function closeHostPrimary(primary: HostPrimary): Promise<void> {
+  await primary.formerMirrorCleanUp.close();
   await primary.tellingOldPrimary?.close();
   await primary.notes.close();
   primary.outsideChanges.close();

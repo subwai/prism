@@ -25,6 +25,17 @@ export const mirrorProgress = sqliteTable('mirror_progress', {
 });
 
 /**
+ * How long this host keeps the files it replaced or deleted as a mirror, in one row (id 1) once an
+ * owner has chosen. It stays when the mirror becomes the primary, which still has files to delete.
+ */
+export const keptFilesSetting = sqliteTable('kept_files_setting', {
+  /** Always 1, so the table holds one row at most. */
+  id: integer('id').primaryKey(),
+  /** How many days each file is kept. */
+  keptDays: integer('kept_days').notNull(),
+});
+
+/**
  * The primary this mirror copies, in one row (id 1). A mirror promoted because its primary was gone
  * keeps the row until it has told that host, should it come back.
  */

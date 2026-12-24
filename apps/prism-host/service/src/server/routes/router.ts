@@ -26,6 +26,7 @@ import {
 } from '#server/routes/media';
 import {
   handleFollowPrimaryRoute,
+  handleKeptDaysRoute,
   handleMassChangeApprovalRoute,
   handleMirrorRoute,
   handlePrimaryAddressRoute,
@@ -148,6 +149,7 @@ const EXACT_ROUTES: Readonly<
   [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirror]: handleMirrorRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirrorKeptDays]: handleKeptDaysRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirrorPrimary]: handleFollowPrimaryRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress]: handlePrimaryAddressRoute,
   [HOST_MANAGEMENT_PATHS.libraryPrimary]: handleMakePrimaryRoute,

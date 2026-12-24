@@ -27,6 +27,7 @@ const NEW_MIRROR: MirrorStatus = {
   caughtUpAtMs: null,
   firstMissingFiles: [],
   hasCompared: false,
+  keptDays: 30,
   missingFiles: 0,
   primaryKey: null,
   problem: null,
@@ -214,6 +215,13 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       return Promise.resolve();
     }),
     savedHosts: vi.fn<AppAPI['hosts']['savedHosts']>(() => Promise.resolve([...saved])),
+    setKeptDays: vi.fn<AppAPI['hosts']['setKeptDays']>(({ hostId, keptDays }) => {
+      const mirror = mirrors.get(hostId);
+      if (mirror) {
+        mirrors.set(hostId, { ...mirror, keptDays });
+      }
+      return Promise.resolve();
+    }),
     setLibraryRoot: vi.fn<AppAPI['hosts']['setLibraryRoot']>(({ hostId, path }) => {
       const name =
         path

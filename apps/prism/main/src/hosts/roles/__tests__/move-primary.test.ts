@@ -26,6 +26,7 @@ async function pairWithPrimaryAndMirror(mirrorRole?: DeviceRole) {
     caughtUpAtMs: 1_700_000_000_000,
     firstMissingFiles: [],
     hasCompared: true,
+    keptDays: 30,
     lastApplied: LAST_APPLIED,
     missingFiles: 0,
     primaryKey: primary.identity.fingerprint,

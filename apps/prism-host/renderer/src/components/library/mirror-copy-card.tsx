@@ -4,7 +4,7 @@ import { mirrorStatusQuery, queryErrorMessage } from '#owner-queries';
 import { useHostChange } from '#use-host-change';
 import { Button } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
-import { describeMirrorProgress } from '@prism/shared';
+import { DEFAULT_KEPT_DAYS, describeKeptDays, describeMirrorProgress } from '@prism/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Copy } from 'lucide-react';
 
@@ -35,7 +35,8 @@ export function MirrorCopyCard({ api }: { api: HostAppAPI }) {
       {throughSequence !== null && (
         <div className="flex items-center justify-between gap-3">
           <p className="text-label-secondary text-sm">
-            The mirror keeps the files it replaces or deletes for 30 days.
+            The mirror keeps the files it replaces or deletes for{' '}
+            {describeKeptDays(mirror?.keptDays ?? DEFAULT_KEPT_DAYS)}.
           </p>
           <Button
             disabled={busy}

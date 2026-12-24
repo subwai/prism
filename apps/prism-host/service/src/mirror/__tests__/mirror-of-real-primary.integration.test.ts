@@ -149,11 +149,23 @@ test(
       caughtUpAtMs: expect.any(Number),
       firstMissingFiles: [],
       hasCompared: true,
+      keptDays: 30,
       lastApplied: { hash: expect.any(String), sequence: 2 },
       missingFiles: 0,
       primaryKey: primary.host.identity.spkiFingerprint,
       problem: null,
     });
+
+    const keepFilesFor = (keptDays: number) =>
+      mirrorClient.requestJson({
+        body: { keptDays },
+        method: 'PUT',
+        path: HOST_MANAGEMENT_PATHS.libraryMirrorKeptDays,
+      });
+    // A mirror always keeps them for some time.
+    await expect(keepFilesFor(0)).rejects.toMatchObject({ status: 400 });
+    await keepFilesFor(90);
+    expect((await readStatus()).keptDays).toBe(90);
 
     // The primary comes back at another address.
     await primary.client.close();

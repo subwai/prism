@@ -1,3 +1,4 @@
+import { FINISHED_MIRROR } from '#__tests__/fake-mirror-status';
 import type { HostAppAPI, HostAppState, HostControlStatus, HostLogEntry } from '@prism/host-ipc';
 import { IDLE_ACTIVITY } from '@prism/shared';
 import type { PairedDevice } from '@prism/sync';
@@ -189,17 +190,7 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
     copyText: vi.fn(() => Promise.resolve()),
     decideNote: vi.fn(() => Promise.resolve()),
     getAccentColor: vi.fn(() => Promise.resolve(null)),
-    getMirrorStatus: vi.fn(() =>
-      Promise.resolve({
-        caughtUpAtMs: null,
-        firstMissingFiles: [],
-        hasCompared: true,
-        lastApplied: null,
-        missingFiles: 0,
-        primaryKey: null,
-        problem: null,
-      }),
-    ),
+    getMirrorStatus: vi.fn(() => Promise.resolve(FINISHED_MIRROR)),
     getNotesForOwner: vi.fn(() => Promise.resolve({ failedDevices: [], questions: [] })),
     getState: vi.fn(() => Promise.resolve(state)),
     makeMirror: vi.fn(() => {

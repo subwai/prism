@@ -1,5 +1,6 @@
 import '#style.css';
 import { createFakeHostApi } from '#__tests__/fake-host-api';
+import { FINISHED_MIRROR } from '#__tests__/fake-mirror-status';
 import { HostApp } from '#app';
 import { describe, expect, test, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -34,15 +35,7 @@ describe('the host’s role for its library', () => {
   test('shows how a mirror’s copy is doing, and lets a mass change it stopped at go on', async () => {
     const { api, updateStatus } = createFakeHostApi();
     updateStatus((current) => ({ ...current, role: 'mirror' }));
-    const mirror = {
-      caughtUpAtMs: null,
-      firstMissingFiles: [],
-      hasCompared: true,
-      lastApplied: null,
-      missingFiles: 1234,
-      primaryKey: null,
-      problem: null,
-    };
+    const mirror = { ...FINISHED_MIRROR, missingFiles: 1234 };
     vi.mocked(api.getMirrorStatus).mockResolvedValue({
       ...mirror,
       problem: {
@@ -108,17 +101,8 @@ describe('the host’s role for its library', () => {
   test('tells a mirror that can’t reach its primary the new address', async () => {
     const { api, updateStatus } = createFakeHostApi();
     updateStatus((current) => ({ ...current, role: 'mirror' }));
-    const mirror = {
-      caughtUpAtMs: null,
-      firstMissingFiles: [],
-      hasCompared: true,
-      lastApplied: null,
-      missingFiles: 0,
-      primaryKey: null,
-      problem: null,
-    };
     vi.mocked(api.getMirrorStatus).mockResolvedValue({
-      ...mirror,
+      ...FINISHED_MIRROR,
       problem: {
         approvableThroughSequence: null,
         isPrimaryUnreachable: true,
@@ -129,7 +113,7 @@ describe('the host’s role for its library', () => {
 
     const card = screen.getByRole('region', { name: 'Copy of the library' });
     await card.getByLabelText('Primary’s address').fill('photos.example.com:9443');
-    vi.mocked(api.getMirrorStatus).mockResolvedValue(mirror);
+    vi.mocked(api.getMirrorStatus).mockResolvedValue(FINISHED_MIRROR);
     await card.getByRole('button', { name: 'Update Address' }).click();
     expect(api.changePrimaryAddress).toHaveBeenCalledWith('https://photos.example.com:9443');
     await expect.element(card.getByLabelText('Primary’s address')).not.toBeInTheDocument();

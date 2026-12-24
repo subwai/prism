@@ -147,7 +147,7 @@ export class MirrorPuller {
       }
       saveCaughtUpTime(mirror.db, mirror.nowMs());
       // Only now: while the log is stopped, such as at a mass delete, the good copies stay.
-      await deleteExpiredKeptFiles(mirror);
+      await deleteExpiredKeptFiles(mirror, signal);
       const run = await copyMissingFiles(mirror, { client, place: this.#place, signal, untilMs });
       this.#place = run.kind === 'time-up' ? run.place : null;
       if (run.kind === 'finished' && takeOverIfNamed(mirror.db, this.#options.hostKey)) {

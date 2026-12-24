@@ -35,7 +35,8 @@ export function BecomeMirrorButton({
         from then on. Files that match stay as they are.
       </p>
       <p>
-        Files that {current} doesn’t have are taken out of the folder, and deleted after 30 days.
+        Files that {current} doesn’t have are taken out of the folder, kept for a while, and then
+        deleted. Library Hosts shows for how long once {old} is a mirror, and lets you change it.
         That includes what was in Prism’s Trash before {current} got its copy. If there are more
         than 500, the mirror stops and asks first.
       </p>

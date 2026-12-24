@@ -23,6 +23,8 @@ export const HOST_MANAGEMENT_PATHS = {
   libraryMirror: '/api/v1/library/mirror',
   /** Owner-only: lets a mirror apply a mass delete or rewrite it stopped at. */
   libraryMirrorApproval: '/api/v1/library/mirror/approval',
+  /** Owner-only: how long a mirror keeps the files it replaces or deletes. */
+  libraryMirrorKeptDays: '/api/v1/library/mirror/kept-days',
   /** Owner-only: has a mirror, or the old primary, follow the host that is the primary now. */
   libraryMirrorPrimary: '/api/v1/library/mirror/primary',
   /** Owner-only: gives a mirror the addresses its primary may answer at now. */
@@ -91,6 +93,8 @@ export const MirrorStatusSchema = object({
   firstMissingFiles: array(PathText),
   /** Whether the mirror knows which files it lacks; until then `missingFiles` isn't all of them. */
   hasCompared: boolean(),
+  /** How many days the mirror keeps a file it replaced or deleted. */
+  keptDays: PositiveInt,
   /** The last entry of the primary's log this mirror applied, or `null` before the first. */
   lastApplied: nullable(object({ hash: NonEmptyShortText, sequence: PositiveInt })),
   /** How many files are still to be copied from the primary. */
