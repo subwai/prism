@@ -2,6 +2,8 @@ import { type NewPhotoMetadata } from '#photos/photo-format';
 import { type FileTags, type TagChanges } from '#tags';
 /** Whether this package reads and writes the tags of `photo`, by its extension. */
 export declare function canTagPhoto(photo: string): boolean;
+/** Refuses a file whose name isn't a photo's, such as a camera's raw file, which may be a TIFF. */
+export declare function refuseOtherExtensions(photo: string): void;
 /**
  * The tags the photo keeps in its XMP. Keywords and ratings that other programs keep only in EXIF
  * or IPTC are not among them.

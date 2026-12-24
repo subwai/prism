@@ -1,3 +1,4 @@
+export { type ExifToolFallback, readPhotoTagsWithFallback, writeNewPhotoWithFallback, } from '#photos/exiftool-fallback';
 export { type ByteChange, type ByteRange, type PhotoRatingPlan, type PhotoRatingWrite, type PhotoToRate, planPhotoRating, writePhotoRating, } from '#photos/photo-rating';
 export { canTagPhoto, type NewPhoto, readPhotoTags, writeNewPhotoWithTags, } from '#photos/photo-tags';
 export { readXmpSiteCounts, type SiteCounts } from '#site-counts';

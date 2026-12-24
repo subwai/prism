@@ -1,8 +1,10 @@
+/** Prism's own namespace, for what a site counted of a file. */
+export declare const SITE_NAMESPACE = "https://github.com/subwai/prism/ns/site/1.0/";
 /** The namespaces of the properties this module reads and writes. */
 declare const NAMESPACES: {
     readonly dc: readonly ['http://purl.org/dc/elements/1.1/'];
     readonly microsoftPhoto: readonly ['http://ns.microsoft.com/photo/1.0', 'http://ns.microsoft.com/photo/1.0/'];
-    readonly prismSite: readonly ['https://github.com/subwai/prism/ns/site/1.0/'];
+    readonly prismSite: readonly ["https://github.com/subwai/prism/ns/site/1.0/"];
     readonly xmp: readonly ['http://ns.adobe.com/xap/1.0/'];
 };
 type Namespace = keyof typeof NAMESPACES;
