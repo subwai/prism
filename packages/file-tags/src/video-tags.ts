@@ -132,8 +132,8 @@ function matroskaRatingChanges({ rating, source }: TagChanges): MatroskaChanges 
     return {};
   }
   return {
-    [MATROSKA_RATING]: rating === null ? null : String(rating),
-    [MATROSKA_RATING_SOURCE]: rating !== null && source === 'site' ? 'site' : null,
+    [MATROSKA_RATING]: rating === null ? [] : [String(rating)],
+    [MATROSKA_RATING_SOURCE]: rating !== null && source === 'site' ? ['site'] : [],
   };
 }
 

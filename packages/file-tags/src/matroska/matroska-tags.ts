@@ -18,6 +18,7 @@ import {
 import { type Write, writesForNewPlace, writesForRemoval } from '#matroska/matroska-placement';
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
+import { isDeepStrictEqual } from 'node:util';
 
 // The tags of Matroska and WebM files. Tags holds Tag elements, each with Targets, which say what
 // it describes, and SimpleTags, each a name and a value. A Tag whose Targets name no track,
@@ -39,8 +40,8 @@ const WHOLE_FILE = 50;
  */
 export type MatroskaTags = Map<string, string[]>;
 
-/** The SimpleTags of the whole-file Tag, by name, to set to a value or to take out with `null`. */
-export type MatroskaChanges = Record<string, string | null>;
+/** The values to give the whole-file Tag's SimpleTags, by name: one SimpleTag each, `[]` for none. */
+export type MatroskaChanges = Record<string, string[]>;
 
 /** Whether the Tag with data `tag` describes the whole file. */
 function isWholeFileTag(tag: Buffer): boolean {
@@ -89,8 +90,8 @@ function encodeSimpleTag(name: string, value: string): Buffer {
 
 /** The SimpleTags `changes` sets. */
 function newSimpleTags(changes: MatroskaChanges): Buffer[] {
-  return Object.entries(changes).flatMap(([name, value]) =>
-    value === null ? [] : [encodeSimpleTag(name, value)],
+  return Object.entries(changes).flatMap(([name, values]) =>
+    values.map((value) => encodeSimpleTag(name, value)),
   );
 }
 
@@ -141,11 +142,6 @@ function editedTags(tags: Buffer, changes: MatroskaChanges): Buffer | null {
   return childrenWith(data, IDS.tag).length > 0 ? data : null;
 }
 
-/** Whether `values`, all of one SimpleTag's, are only `value`, or none for `null`. */
-function holdsOnly(values: string[], value: string | null): boolean {
-  return value === null ? values.length === 0 : values.length === 1 && values[0] === value;
-}
-
 /**
  * Of `changes`, those the whole-file Tag in Tags data `tags` doesn't already match, so an edit
  * that changes nothing writes nothing.
@@ -153,7 +149,9 @@ function holdsOnly(values: string[], value: string | null): boolean {
 function changesNeeded(tags: Buffer, changes: MatroskaChanges): MatroskaChanges {
   const current = wholeFileValues(tags);
   return Object.fromEntries(
-    Object.entries(changes).filter(([name, value]) => !holdsOnly(current.get(name) ?? [], value)),
+    Object.entries(changes).filter(
+      ([name, values]) => !isDeepStrictEqual(current.get(name) ?? [], values),
+    ),
   );
 }
 
