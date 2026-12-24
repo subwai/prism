@@ -1,4 +1,4 @@
-import type { HostEditing, HostWorkerConfig } from '#photos/host-config';
+import type { HostWorkerConfig } from '#photos/host-config';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { HostEdits } from '#photos/host-worker/host-edits';
 import { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
@@ -75,10 +75,11 @@ export function makeLoopbackConfig(params: {
     addresses: { custom: null, local: '127.0.0.1', public: null },
     cacheDirectory: params.cacheDirectory,
     catalogFile: params.catalogFile,
+    deviceRole: 'owner',
     displayName: 'Living Room NAS',
-    editing: { kind: 'allowed' },
     fingerprint: params.fingerprint,
     hostId: 'host-1',
+    hostRole: 'primary',
     identityFile: params.identityFile,
     libraryId: params.libraryId,
     libraryName: 'Family Photos',
@@ -196,18 +197,19 @@ export async function answerCatalogChanges(
   response.sendJson(200, pageToWireResponse(result.page, body.sinceChangeNumber));
 }
 
-/** The edits of a host library in a test; read-only unless `editing` says otherwise. */
+/** The edits of a host library in a test; read-only unless `readOnlyReason` says otherwise. */
 export function testHostEdits(options: {
   catalogStore: HostCatalogStore;
   views: HostViews;
-  editing?: HostEditing;
+  readOnlyReason?: string | null;
   addedFilesFolder?: string;
 }): HostEdits {
   return new HostEdits({
     addedFilesFolder: options.addedFilesFolder ?? path.join(tmpdir(), 'prism-unused-added'),
     catalogStore: options.catalogStore,
-    editing: options.editing ?? { kind: 'read-only', reason: 'This host is read-only.' },
     onOutboxChanged: () => null,
+    readOnlyReason: () =>
+      options.readOnlyReason === undefined ? 'This host is read-only.' : options.readOnlyReason,
     readSigner: () => Promise.reject(new Error('This test signs no notes.')),
     views: options.views,
   });

@@ -1,4 +1,5 @@
-import { runCatalogSyncPass } from '#photos/host-worker/catalog-sync';
+import type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
+import { CatalogSyncRunner } from '#photos/host-worker/catalog-sync-runner';
 import {
   type ClientTlsIdentity,
   connectToHostOrigins,
@@ -14,8 +15,14 @@ import {
   verifyHostCapabilities,
   waitWithBackoff,
 } from '#photos/host-worker/sync-connection';
-import { type Activity, debug, errorMessage, JoinableRun, Listeners } from '@prism/shared';
-import type { HostActivity, HostCapabilities, HostEvent, SyncTransportClient } from '@prism/sync';
+import { type Activity, debug, errorMessage, Listeners } from '@prism/shared';
+import type {
+  HostActivity,
+  HostCapabilities,
+  HostEvent,
+  HostRole,
+  SyncTransportClient,
+} from '@prism/sync';
 
 export type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
 export type { HostSyncClientOptions, HostSyncStatus } from '#photos/host-worker/sync-connection';
@@ -28,9 +35,9 @@ const DEFAULT_INITIAL_BACKOFF_MS = 1000;
 const DEFAULT_MAX_BACKOFF_MS = 30_000;
 
 /**
- * Owns `host-worker`'s dedicated HTTP/2 connection to Prism Host: capability/version negotiation,
- * catalog sync scheduling, live NDJSON push events, and gentle offline backoff with zero retry
- * storms.
+ * Owns `host-worker`'s dedicated HTTP/2 connection to Prism Host: version negotiation, asking for
+ * a catalog sync when there is something new, live NDJSON push events, the host's role, and gentle
+ * offline backoff with zero retry storms.
  */
 export class HostSyncClient {
   readonly #options: HostSyncClientOptions;
@@ -39,24 +46,32 @@ export class HostSyncClient {
   readonly #activityListeners = new Listeners();
   readonly #statusListeners = new Listeners<HostSyncStatus>();
   readonly #onlineListeners = new Listeners<HostCapabilities>();
-  readonly #syncRun: JoinableRun<void>;
+  readonly #requestTimeoutMs: number;
+  readonly #catalogSync: CatalogSyncRunner;
 
   #identityPromise: Promise<ClientTlsIdentity> | null = null;
   #client: SyncTransportClient | null = null;
+  #hostRole: HostRole | null = null;
   #hostActivity: HostActivity | null = null;
   #hostLibraryOffline = false;
   #status: HostSyncStatus = { kind: 'connecting' };
   #paused = false;
   #started = false;
-  #pendingSync = false;
-  #hintEpoch: string | null = null;
   #wakeResolve: (() => void) | null = null;
   #loopPromise: Promise<void> | null = null;
 
   constructor(options: HostSyncClientOptions) {
     this.#options = options;
     this.#connect = options.connect ?? defaultHostConnector;
-    this.#syncRun = new JoinableRun(() => this.#drainSync());
+    this.#requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.#catalogSync = new CatalogSyncRunner({
+      catalogStore: options.catalogStore,
+      getClient: this.getClient,
+      onCatalogUpdated: (update) => this.#catalogUpdated(update),
+      onUpgrading: options.onUpgrading,
+      requestTimeoutMs: this.#requestTimeoutMs,
+      signal: this.#controller.signal,
+    });
     if (options.catalogStore.updateRequiredMessage) {
       this.#status = { kind: 'readOnlyNewer', reason: options.catalogStore.updateRequiredMessage };
     }
@@ -78,6 +93,7 @@ export class HostSyncClient {
   onActivityChange = (listener: () => void): (() => void) => this.#activityListeners.add(listener);
   onStatusChange = (listener: (status: HostSyncStatus) => void): (() => void) =>
     this.#statusListeners.add(listener);
+  /** Calls `listener` on each connection, and when the host takes on another role meanwhile. */
   onOnline = (listener: (capabilities: HostCapabilities) => void): (() => void) =>
     this.#onlineListeners.add(listener);
 
@@ -105,16 +121,14 @@ export class HostSyncClient {
       return;
     }
     if (this.#client) {
-      this.#requestSync();
+      this.#catalogSync.request();
     } else {
       this.#wakeResolve?.();
     }
   }
 
   /** Waits until any currently queued or running sync pass completes (useful for tests). */
-  whenSyncIdle = async (): Promise<void> => {
-    await this.#syncRun.underWay;
-  };
+  whenSyncIdle = (): Promise<void> => this.#catalogSync.whenIdle();
 
   /** Stops the sync loop and closes the dedicated HTTP/2 connection cleanly. */
   async close(): Promise<void> {
@@ -136,12 +150,15 @@ export class HostSyncClient {
   }
 
   #markConnectedStatus(): void {
-    const { updateRequiredMessage } = this.#options.catalogStore;
-    this.#setStatus(
-      updateRequiredMessage
-        ? { kind: 'readOnlyNewer', reason: updateRequiredMessage }
-        : { kind: 'online' },
-    );
+    const reason = this.#options.catalogStore.updateRequiredMessage;
+    this.#setStatus(reason ? { kind: 'readOnlyNewer', reason } : { kind: 'online' });
+  }
+
+  async #catalogUpdated(update: CatalogSyncUpdate): Promise<void> {
+    if (this.#options.catalogStore.isReadOnlyNewer) {
+      this.#markConnectedStatus();
+    }
+    await this.#options.onCatalogUpdated(update);
   }
 
   #loadIdentity(): Promise<ClientTlsIdentity> {
@@ -156,7 +173,6 @@ export class HostSyncClient {
     const initialBackoffMs = this.#options.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
     const maxBackoffMs = this.#options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
     const connectTimeoutMs = this.#options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
-    const requestTimeoutMs = this.#options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
     let backoffMs = initialBackoffMs;
     while (!this.#controller.signal.aborted) {
       let client: SyncTransportClient | null = null;
@@ -168,25 +184,20 @@ export class HostSyncClient {
           connectTimeoutMs,
           signal: this.#controller.signal,
         });
-        const capabilities = await verifyHostCapabilities({
-          client,
-          config: this.#options.config,
-          requestTimeoutMs,
-          signal: this.#controller.signal,
-        });
+        const capabilities = await this.#readCapabilities(client);
         this.#client = client;
         backoffMs = initialBackoffMs;
         this.#markConnectedStatus();
-        this.#onlineListeners.tell(capabilities);
+        this.#tellOnline(capabilities);
         // Open the live event stream before the initial sync so pushes arriving during a snapshot
         // download are never missed and host activity streams immediately.
         const eventStream = await openHostEventStream({
           client,
-          requestTimeoutMs,
+          requestTimeoutMs: this.#requestTimeoutMs,
           signal: this.#controller.signal,
         });
-        if (!this.#options.catalogStore.isReadOnlyNewer && capabilities.libraryId !== null) {
-          this.#requestSync(capabilities.catalogEpoch);
+        if (capabilities.libraryId !== null) {
+          this.#catalogSync.request(capabilities.catalogEpoch);
         }
         for await (const event of eventStream) {
           this.#handleEvent(event);
@@ -212,9 +223,7 @@ export class HostSyncClient {
         await client?.close().catch(() => null);
         this.#activityListeners.tell();
       }
-      if (this.#controller.signal.aborted) {
-        break;
-      }
+      // Returns at once if closed meanwhile, which ends the loop.
       await waitWithBackoff({
         delayMs: backoffMs,
         registerWake: (wake) => {
@@ -230,7 +239,7 @@ export class HostSyncClient {
     switch (event.kind) {
       case 'catalog-changed': {
         if (event.libraryId === this.#options.config.libraryId && !this.#paused) {
-          this.#requestSync(event.catalogEpoch);
+          this.#catalogSync.request(event.catalogEpoch);
         }
         break;
       }
@@ -243,6 +252,7 @@ export class HostSyncClient {
         if (event.libraryId === this.#options.config.libraryId) {
           this.#hostLibraryOffline = !event.online;
           this.#activityListeners.tell();
+          this.#checkHostRole();
         }
         break;
       }
@@ -255,44 +265,35 @@ export class HostSyncClient {
     }
   }
 
-  #requestSync(hintEpoch?: string | null): void {
-    if (!this.#client || this.#options.catalogStore.isReadOnlyNewer) {
-      return;
-    }
-    this.#pendingSync = true;
-    this.#hintEpoch = hintEpoch ?? this.#hintEpoch;
-    this.#syncRun.run().catch((error: unknown) => {
-      if (!this.#controller.signal.aborted) {
-        log('background sync failed: %s', errorMessage(error));
-      }
-    });
-  }
-
-  async #drainSync(): Promise<void> {
-    while (this.#pendingSync && !this.#controller.signal.aborted && this.#client) {
-      this.#pendingSync = false;
-      const hintEpoch = this.#hintEpoch;
-      this.#hintEpoch = null;
-      await this.#executeSyncPass(this.#client, hintEpoch);
-    }
-  }
-
-  async #executeSyncPass(client: SyncTransportClient, hostEpoch: string | null): Promise<void> {
-    const result = await runCatalogSyncPass({
-      catalogStore: this.#options.catalogStore,
+  #readCapabilities(client: SyncTransportClient): Promise<HostCapabilities> {
+    return verifyHostCapabilities({
       client,
-      hostEpoch,
-      onUpgrading: this.#options.onUpgrading,
-      requestTimeoutMs: this.#options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS,
+      config: this.#options.config,
+      requestTimeoutMs: this.#requestTimeoutMs,
       signal: this.#controller.signal,
     });
-    if (result.kind === 'updated') {
-      if (result.readOnlyNewer) {
-        this.#markConnectedStatus();
-      }
-      // The host may have listed much more since it made its snapshot, so those changes are next.
-      this.#pendingSync ||= result.update.kind === 'snapshot';
-      await this.#options.onCatalogUpdated(result.update);
+  }
+
+  #tellOnline(capabilities: HostCapabilities): void {
+    this.#hostRole = capabilities.hostRole;
+    this.#onlineListeners.tell(capabilities);
+  }
+
+  /**
+   * Asks the host for its role again. A host that becomes the primary, or stops being it, opens its
+   * library again and then sends the library's status, while this connection stays open.
+   */
+  #checkHostRole(): void {
+    const client = this.#client;
+    if (!client) {
+      return;
     }
+    this.#readCapabilities(client)
+      .then((capabilities) => {
+        if (client === this.#client && capabilities.hostRole !== this.#hostRole) {
+          this.#tellOnline(capabilities);
+        }
+      })
+      .catch((error: unknown) => log('reading the host’s role failed: %s', errorMessage(error)));
   }
 }

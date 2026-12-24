@@ -62,10 +62,10 @@ async function hostLibrary() {
   const edits = new HostEdits({
     addedFilesFolder,
     catalogStore,
-    editing: { kind: 'allowed' },
     onOutboxChanged: () => {
       notesAdded += 1;
     },
+    readOnlyReason: () => null,
     readSigner: () => Promise.resolve(SIGNER),
     views,
   });

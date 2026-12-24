@@ -180,8 +180,9 @@ test(
     await edit(change, primaryClient);
     await expectSameFile('Trips/dusk.jpg');
 
-    // The owner moves the primary to the mirror, by what the mirror says it has.
-    await vi.waitFor(async () => {
+    // The owner moves the primary to the mirror, by what the mirror says it has. On a
+    // busy computer the old log can end an entry later, so its last number is read, not assumed.
+    const lastEntry = await vi.waitFor(async () => {
       const { lastApplied, missingFiles } = await readStatus();
       expect(missingFiles).toBe(0);
       const record = signOwnersHandoverRecord({
@@ -197,6 +198,7 @@ test(
           path: HOST_MANAGEMENT_PATHS.libraryPrimaryMove,
         }),
       ).resolves.toMatchObject({ body: { hostRole: 'read-only' } });
+      return lastApplied?.sequence ?? 0;
     }, WAIT);
     await vi.waitFor(() => {
       expect(mirrorHost.library?.primary).toBeTruthy();
@@ -218,13 +220,16 @@ test(
     });
     await vi.waitFor(async () => {
       const { body } = await mirrorClient.requestJson({
-        body: { afterSequence: 3 },
+        body: { afterSequence: lastEntry },
         method: 'POST',
         path: OPERATION_API_PATHS.operations,
         schema: OperationPageResponseSchema,
       });
       const [entryText = '{}'] = body.kind === 'entries' ? body.entries : [];
-      expect(JSON.parse(entryText)).toMatchObject({ primaryNumber: 2, sequence: 4 });
+      expect(JSON.parse(entryText)).toMatchObject({
+        primaryNumber: 2,
+        sequence: lastEntry + 1,
+      });
     }, WAIT);
     expect((await readFile(path.join(copy, 'Trips/dusk.jpg'))).equals(before)).toBe(false);
 

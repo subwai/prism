@@ -86,7 +86,10 @@ export interface PhotoRoot extends PhotoFolder {
   session: string;
   /** Where this library came from; omitted or `{ kind: 'folder' }` for local/SMB folders. */
   source?: LibrarySource;
-  /** Why edits are off in this session, such as a Prism Host that isn't the library's primary. */
+  /**
+   * Why the library took no edits when it was opened, until the worker's first `Activity` says how
+   * it is now.
+   */
   readOnlyReason?: string;
   /** Present when the local catalog copy was migrated by a newer Prism build and needs an update. */
   updateRequired?: string;

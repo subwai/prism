@@ -76,14 +76,14 @@ export function useShareOffline(): boolean {
 }
 
 /**
- * Whether the open folder is only a copy of a library that Prism Host keeps, as its worker last
- * reported, so it is read-only.
+ * Why the open library takes no edits now, as its worker last reported, or `null` if it takes them.
+ * Until the worker reports, it is `atOpening`, the reason the library opened with.
  */
-export function useIsLibraryCopy(): boolean {
+export function useReportedReadOnlyReason(atOpening: string | null): string | null {
   return useSyncExternalStore(
     subscribe,
-    () => latest?.activity.isLibraryCopy ?? false,
-    () => false,
+    () => (latest ? latest.activity.readOnlyReason : atOpening),
+    () => atOpening,
   );
 }
 

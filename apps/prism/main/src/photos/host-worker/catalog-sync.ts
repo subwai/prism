@@ -49,7 +49,7 @@ export type CatalogSyncUpdate =
 /** Outcome of one catalog synchronization pass against the host. */
 export type CatalogSyncPassOutcome =
   | { kind: 'upToDate' }
-  | { kind: 'updated'; readOnlyNewer: boolean; update: CatalogSyncUpdate };
+  | { kind: 'updated'; update: CatalogSyncUpdate };
 
 /** Parameters for running one snapshot or incremental catch-up sync pass. */
 export interface SyncCatalogPassOptions {
@@ -72,7 +72,7 @@ async function downloadAndRestore(
     timeoutMs: SNAPSHOT_TIMEOUT_MS,
   });
   try {
-    const restored = await catalogStore.replaceFile(({ beforeSwap }) =>
+    await catalogStore.replaceFile(({ beforeSwap }) =>
       restoreSnapshot({
         beforeSwap,
         expectedEpoch: downloaded.metadata.catalogEpoch,
@@ -81,11 +81,7 @@ async function downloadAndRestore(
         targetFile: catalogStore.catalogFile,
       }),
     );
-    return {
-      kind: 'updated',
-      readOnlyNewer: restored.kind === 'restoredReadOnlyNewer',
-      update: { kind: 'snapshot' },
-    };
+    return { kind: 'updated', update: { kind: 'snapshot' } };
   } finally {
     await downloaded.cleanup();
   }
@@ -198,7 +194,6 @@ export async function runCatalogSyncPass(
       }
       return {
         kind: 'updated',
-        readOnlyNewer: false,
         update: {
           folders: [...affected.folders],
           hasRemovedFolders: affected.hasRemovedFolders,

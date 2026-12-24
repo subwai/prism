@@ -3,7 +3,7 @@ import { PrismTrashRow } from '#components/folder-tree/prism-trash-row';
 import { PrismTrashView } from '#components/trash/prism-trash-view';
 import { fakeAPI, fakeTrashAPI, sendActivity } from '#data/__tests__/fixtures';
 import { prismTrashQuery } from '#data/trash/prism-trash';
-import { emptyFilter, IDLE_ACTIVITY, type PrismTrash } from '@prism/shared';
+import { emptyFilter, IDLE_ACTIVITY, LIBRARY_COPY_REASON, type PrismTrash } from '@prism/shared';
 import { expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
@@ -77,7 +77,7 @@ test('in a folder that is only a copy, nothing can be put back or deleted', asyn
   const putBack = page.getByRole('button', { name: 'Put Back' }).first();
   await expect.element(putBack).toBeEnabled();
 
-  sendActivity(api, { ...IDLE_ACTIVITY, isLibraryCopy: true });
+  sendActivity(api, { ...IDLE_ACTIVITY, readOnlyReason: LIBRARY_COPY_REASON });
 
   await expect.element(putBack).toBeDisabled();
   await expect

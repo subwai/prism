@@ -118,8 +118,8 @@ async function hostLibraryWithOutbox(options: {
   const edits = new HostEdits({
     addedFilesFolder,
     catalogStore,
-    editing: { kind: 'allowed' },
     onOutboxChanged: () => outbox.wake(),
+    readOnlyReason: () => null,
     readSigner: () =>
       Promise.resolve({
         deviceId: 'laptop',
