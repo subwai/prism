@@ -1,12 +1,13 @@
 import { MovePrimaryButton } from '#components/hosts/move-primary-button';
+import { PromoteMirrorButton } from '#components/hosts/promote-mirror-button';
 import { Button, Spinner } from '@prism/design-system';
 import type { MirrorStatus, SavedHost } from '@prism/shared';
 import type { ReactNode } from 'react';
 
 /**
  * What an owner can have a mirror do about its library's primary, if anything: follow it, when the
- * mirror still copies the host that was the primary before; find it at its new address; or take
- * over from it, once the mirror has every file.
+ * mirror still copies the host that was the primary before; find it at its new address, or replace
+ * it, when it can't be reached; or take over from it, once the mirror has every file.
  */
 export function MirrorPrimaryAction({
   busy,
@@ -44,17 +45,31 @@ export function MirrorPrimaryAction({
   }
   if (problem?.isPrimaryUnreachable) {
     return (
-      <ActionRow
-        explanation={`If the address of ${primary.displayName} has changed, this Mac can tell the mirror the new one.`}
-      >
-        <Button
-          disabled={busy}
-          onClick={() => onAct(() => globalThis.app.hosts.updatePrimaryAddress(pair))}
+      <>
+        <ActionRow
+          explanation={`If the address of ${primary.displayName} has changed, this Mac can tell the mirror the new one.`}
         >
-          {busy && <Spinner />}
-          Update Address
-        </Button>
-      </ActionRow>
+          <Button
+            disabled={busy}
+            onClick={() => onAct(() => globalThis.app.hosts.updatePrimaryAddress(pair))}
+          >
+            {busy && <Spinner />}
+            Update Address
+          </Button>
+        </ActionRow>
+        {isPrimarysOwner && (
+          <ActionRow
+            explanation={`If ${primary.displayName} is broken or lost, ${mirror.displayName} can become the primary in its place.`}
+          >
+            <PromoteMirrorButton
+              mirror={mirror}
+              primary={primary}
+              status={status}
+              onDone={onReload}
+            />
+          </ActionRow>
+        )}
+      </>
     );
   }
   const hasEveryFile = hasCompared && missingFiles === 0 && !problem;

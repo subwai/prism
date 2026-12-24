@@ -113,19 +113,38 @@ export function signFirstPrimaryRecord(options: {
   });
 }
 
-/**
- * Signs the record after `previous`, by which an owner moves the primary to the mirror with
- * `hostKey`. The log carries on unbroken, so the mirror must have every entry up to and including
- * `continuesAfter`, the old primary's last.
- */
-export function signHandoverRecord(options: {
+/** What the record that makes a mirror the primary is made from. */
+export interface NextPrimaryOptions {
   confirmedAtMs: number;
+  /** The last entry of the old primary's log that the mirror applied. */
   continuesAfter: PrimaryRecord['continuesAfter'];
+  /** The mirror's public-key fingerprint. */
   hostKey: string;
-  /** The library's newest record, from its primary. */
+  /** The library's newest record so far. */
   previous: SignedPrimaryRecord;
   signer: RecordSigner;
-}): SignedPrimaryRecord {
+}
+
+/**
+ * Signs the record by which an owner moves the primary to a mirror. The log carries on unbroken,
+ * so the mirror must have every entry, and `continuesAfter` must be the old primary's last.
+ */
+export function signHandoverRecord(options: NextPrimaryOptions): SignedPrimaryRecord {
+  return signNextRecord(options, 'handover');
+}
+
+/**
+ * Signs the record by which an owner makes a mirror the primary because the old one is gone. The
+ * log goes on from what the mirror has, in a new epoch, as the old primary may have logged more.
+ */
+export function signPromotionRecord(options: NextPrimaryOptions): SignedPrimaryRecord {
+  return signNextRecord(options, 'emergency-promotion');
+}
+
+function signNextRecord(
+  options: NextPrimaryOptions,
+  reason: 'emergency-promotion' | 'handover',
+): SignedPrimaryRecord {
   const { confirmedAtMs, continuesAfter, hostKey, previous, signer } = options;
   const known = parseProtocolMessage(PrimaryRecordSchema, parseJsonText(previous.recordText));
   return signPrimaryRecord({
@@ -135,10 +154,11 @@ export function signHandoverRecord(options: {
       confirmedAtMs,
       confirmedByDeviceId: signer.deviceId,
       continuesAfter,
+      epoch: reason === 'emergency-promotion' ? known.epoch + 1 : known.epoch,
       previousRecordHash: hashPrimaryRecord(previous.recordText),
       primaryHostKey: hostKey,
       primaryNumber: known.primaryNumber + 1,
-      reason: 'handover',
+      reason,
     },
   });
 }

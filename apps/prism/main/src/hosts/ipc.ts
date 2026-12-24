@@ -7,6 +7,7 @@ import {
   updateMirrorPrimaryAddress,
 } from '#hosts/mirrors';
 import { movePrimary } from '#hosts/move-primary';
+import { promoteMirror } from '#hosts/promote-mirror';
 import {
   parseApproveMassChangeInput,
   parseDecideEditInput,
@@ -129,6 +130,10 @@ export function createHostIpcHandlers(
     [HOST_CHANNELS.pair]: (event, input) => {
       checkSender(event);
       return manager.pair(parsePairHostInput(input));
+    },
+    [HOST_CHANNELS.promoteMirror]: (event, input) => {
+      checkSender(event);
+      return promoteMirror(manager.apiDeps(), parseMirrorAndPrimary(input));
     },
     [HOST_CHANNELS.removeSavedHost]: (event, hostId) => {
       checkSender(event);

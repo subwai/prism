@@ -8,7 +8,7 @@ import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
 import type { MirrorProblem } from '#mirror/mirror-problem';
 import { takeOverIfNamed } from '#mirror/take-over';
-import { findMirrorProgress } from '#repositories/mirror-progress';
+import { findMirrorProgress, saveCaughtUpTime } from '#repositories/mirror-progress';
 import type { MissingFilePlace } from '#repositories/missing-files';
 import { debug, errorMessage, RepeatingRun } from '@prism/shared';
 import {
@@ -145,6 +145,7 @@ export class MirrorPuller {
       if (problem) {
         return problem;
       }
+      saveCaughtUpTime(mirror.db, mirror.nowMs());
       // Only now: while the log is stopped, such as at a mass delete, the good copies stay.
       await deleteExpiredKeptFiles(mirror);
       const run = await copyMissingFiles(mirror, { client, place: this.#place, signal, untilMs });

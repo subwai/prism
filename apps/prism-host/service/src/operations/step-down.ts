@@ -1,12 +1,22 @@
-import { checkHandoverRecord } from '#auth/primary-records';
+import {
+  checkHandoverRecord,
+  keepReceivedPrimaryRecords,
+  readNewestPrimaryRecord,
+} from '#auth/primary-records';
 import { type HostDatabase, runHostTransaction } from '#database/open';
 import { updateHostRole } from '#repositories/host-identity';
 import { listDevicesWithNotes } from '#repositories/notes';
 import { findOperationLogHead } from '#repositories/operation-log-head';
+import { listActiveOwners } from '#repositories/paired-devices';
 import { findEarliestPendingReadyAt } from '#repositories/pending-operations';
 import { insertPrimaryRecord } from '#repositories/primary-records';
 import { listUnfinishedFilings } from '#repositories/unfinished-filings';
-import type { ExpectedSigner, PrimaryRecord, SignedPrimaryRecord } from '@prism/sync';
+import {
+  type ExpectedSigner,
+  fingerprintsEqual,
+  type PrimaryRecord,
+  type SignedPrimaryRecord,
+} from '@prism/sync';
 
 export type StepDownResult =
   | { kind: 'stepped-down' }
@@ -58,6 +68,27 @@ export function stepDown(
     updateHostRole(db, 'read-only');
   });
   return { kind: 'stepped-down' };
+}
+
+/**
+ * Keeps the owners' signed records another host sent, and stops this primary being one if they name
+ * another host: an owner promoted a mirror while this host was gone. What only this host has stays
+ * in its folder. Returns why a record was refused, or `null`.
+ */
+export function stepDownIfReplaced(
+  db: HostDatabase,
+  options: { hostKey: string; libraryId: string; received: readonly SignedPrimaryRecord[] },
+): string | null {
+  const { hostKey, libraryId, received } = options;
+  return runHostTransaction(db, () => {
+    const owners = listActiveOwners(db);
+    const refusal = keepReceivedPrimaryRecords(db, { libraryId, owners, received });
+    const newest = readNewestPrimaryRecord(db);
+    if (newest && !fingerprintsEqual(newest.primaryHostKey, hostKey)) {
+      updateHostRole(db, 'read-only');
+    }
+    return refusal;
+  });
 }
 
 /** Whether an edit or upload waits to be written into the library, or a change to be logged. */

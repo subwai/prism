@@ -13,19 +13,27 @@ export interface MirrorProgress {
   approvedThroughSequence: number;
   /** When the mirror last compared itself with all the primary holds, or `null` if it has to. */
   comparedAtMs: number | null;
+  /** When the mirror last had every entry of the primary's log, or `null` before the first time. */
+  caughtUpAtMs: number | null;
 }
 
 export function findMirrorProgress(db: HostDatabase): MirrorProgress {
   const row = db.select().from(mirrorProgress).where(eq(mirrorProgress.id, PROGRESS_ID)).get();
   if (!row) {
-    return { approvedThroughSequence: 0, comparedAtMs: null, lastApplied: null };
+    return {
+      approvedThroughSequence: 0,
+      caughtUpAtMs: null,
+      comparedAtMs: null,
+      lastApplied: null,
+    };
   }
-  const { approvedThroughSequence, comparedAtMs, lastEpoch, lastHash, lastSequence } = row;
+  const { lastEpoch, lastHash, lastSequence, ...rest } = row;
   const lastApplied =
     lastEpoch === null || lastHash === null || lastSequence === null
       ? null
       : { epoch: lastEpoch, hash: lastHash, sequence: lastSequence };
-  return { approvedThroughSequence, comparedAtMs, lastApplied };
+  const { approvedThroughSequence, caughtUpAtMs, comparedAtMs } = rest;
+  return { approvedThroughSequence, caughtUpAtMs, comparedAtMs, lastApplied };
 }
 
 export function saveLastAppliedEntry(db: HostDatabase, entry: AppliedLogPoint): void {
@@ -34,6 +42,10 @@ export function saveLastAppliedEntry(db: HostDatabase, entry: AppliedLogPoint): 
 
 export function saveApprovedThroughSequence(db: HostDatabase, sequence: number): void {
   saveColumns(db, { approvedThroughSequence: sequence });
+}
+
+export function saveCaughtUpTime(db: HostDatabase, caughtUpAtMs: number): void {
+  saveColumns(db, { caughtUpAtMs });
 }
 
 /** Records that the mirror has to compare itself with all the primary holds. */

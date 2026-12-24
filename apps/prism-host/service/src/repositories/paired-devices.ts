@@ -33,6 +33,13 @@ export function listPairedDevices(db: HostDatabase): PairedDeviceRecord[] {
     .all();
 }
 
+/** The library's owners: they pair with every host, so those paired here are the ones to trust. */
+export function listActiveOwners(db: HostDatabase): PairedDeviceRecord[] {
+  return listPairedDevices(db).filter(
+    ({ revokedAtMs, role }) => role === 'owner' && revokedAtMs === null,
+  );
+}
+
 /** Finds a paired device by its device ID, or returns `null`. */
 export function findPairedDeviceById(
   db: HostDatabase,

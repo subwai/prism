@@ -4,7 +4,7 @@ import { updateHostRole } from '#repositories/host-identity';
 import { deleteAllMassChanges } from '#repositories/mirror-mass-changes';
 import { deleteMirrorProgress, findMirrorProgress } from '#repositories/mirror-progress';
 import { deleteMirrorSource } from '#repositories/mirror-source';
-import { countMissingFiles } from '#repositories/missing-files';
+import { countMissingFiles, deleteAllMissingFiles } from '#repositories/missing-files';
 import { deleteOperationLogHead, saveOperationLogHead } from '#repositories/operation-log-head';
 import { deleteAllOperations } from '#repositories/operations';
 import { deleteAllPendingOperations } from '#repositories/pending-operations';
@@ -26,13 +26,22 @@ export function takeOverIfNamed(db: HostDatabase, hostKey: string): boolean {
     return false;
   }
   runHostTransaction(db, () => {
-    startLogAfter(db, lastApplied);
-    deleteAllMassChanges(db);
-    deleteMirrorProgress(db);
+    turnIntoPrimary(db, lastApplied);
     deleteMirrorSource(db);
-    updateHostRole(db, 'primary');
   });
   return true;
+}
+
+/**
+ * Gives this mirror the primary's role, with a log that carries on after `lastApplied`. Run it in
+ * the transaction that also settles what becomes of the old primary.
+ */
+export function turnIntoPrimary(db: HostDatabase, lastApplied: AppliedLogPoint | null): void {
+  startLogAfter(db, lastApplied);
+  deleteAllMassChanges(db);
+  deleteAllMissingFiles(db);
+  deleteMirrorProgress(db);
+  updateHostRole(db, 'primary');
 }
 
 /**

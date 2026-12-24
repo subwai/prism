@@ -10,6 +10,7 @@ import {
   signFirstPrimaryRecord,
   signHandoverRecord,
   signPrimaryRecord,
+  signPromotionRecord,
 } from '#primary';
 import { describe, expect, it } from 'vitest';
 
@@ -101,10 +102,13 @@ describe('signed primary-number records', () => {
     },
   );
 
-  it('signs the record that moves the primary to a mirror, after the newest one', () => {
+  it.each([
+    { reason: 'handover', sign: signHandoverRecord },
+    { reason: 'emergency-promotion', sign: signPromotionRecord },
+  ] as const)('signs the $reason that makes a mirror the primary', ({ reason, sign }) => {
     const first = checked(FIRST_RECORD);
-    const wanted = nextRecord(first, 'handover');
-    const signed = signHandoverRecord({
+    const wanted = nextRecord(first, reason);
+    const signed = sign({
       confirmedAtMs: wanted.confirmedAtMs,
       continuesAfter: wanted.continuesAfter,
       hostKey: HOST_B,

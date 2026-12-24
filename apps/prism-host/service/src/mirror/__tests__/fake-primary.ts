@@ -67,6 +67,8 @@ export class FakePrimary {
   readonly entryTexts: string[] = [];
   /** The status to answer a request for a path's bytes with, in place of the bytes. */
   readonly failingPaths = new Map<string, number>();
+  /** The epoch it logs in, which goes up when an owner promotes a mirror. */
+  epoch = 1;
   /** The oldest entry it says it still has. */
   oldestSequence = 1;
   /** How many entries its log had when a mirror began to list its files, or `null` for all. */
@@ -87,7 +89,7 @@ export class FakePrimary {
     const sequence = this.entryTexts.length + 1;
     const { entryText, hash } = encodeOperation({
       change,
-      epoch: 1,
+      epoch: this.epoch,
       formatVersion: OPERATION_FORMAT_VERSION,
       previousHash: this.#hashes.at(-1) ?? null,
       primaryNumber: 1,
@@ -173,7 +175,7 @@ export class FakePrimary {
     const hash = this.#hashes[sequence - 1];
     return {
       entries,
-      logEnd: hash === undefined ? null : { epoch: 1, hash, sequence },
+      logEnd: hash === undefined ? null : { epoch: this.epoch, hash, sequence },
       next: after + 2 < paths.length ? after + 2 : null,
     };
   }

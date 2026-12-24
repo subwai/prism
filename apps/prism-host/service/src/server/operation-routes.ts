@@ -5,16 +5,14 @@ import { readLibraryEntriesPage } from '#operations/library-entries-page';
 import { streamMirrorFileBytes } from '#operations/mirror-bytes-streamer';
 import { readOperationPage } from '#operations/operation-page';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
-import { findNewestPrimaryRecord, listPrimaryRecords } from '#repositories/primary-records';
+import { findNewestPrimaryRecord } from '#repositories/primary-records';
 import type { HostRouteContext } from '#server/routes';
 import {
   FileBytesRequestSchema,
   GonePathsRequestSchema,
   HOST_API_VERSION,
   LibraryEntriesRequestSchema,
-  MAX_PRIMARY_RECORDS,
   OperationPageRequestSchema,
-  type PrimaryRecordsResponse,
   PRISM_HEADERS,
   type SyncServerRequest,
   type SyncServerResponse,
@@ -27,13 +25,13 @@ import {
 
 const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
-/** The device sending `request`, on a host that has a log, or answers why not. */
+/** The device sending `request`, a `POST`, on a host that has a log, or answers why not. */
 function requireLog(
   context: HostRouteContext,
-  exchange: { method: string; request: SyncServerRequest; response: SyncServerResponse },
+  exchange: { request: SyncServerRequest; response: SyncServerResponse },
 ): PairedDeviceRecord | null {
-  const { method, request, response } = exchange;
-  if (request.method !== method) {
+  const { request, response } = exchange;
+  if (request.method !== 'POST') {
     response.sendError(405, 'Method not allowed.');
     return null;
   }
@@ -60,7 +58,7 @@ export async function handleOperationPageRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  const device = requireLog(context, { method: 'POST', request, response });
+  const device = requireLog(context, { request, response });
   if (!device) {
     return;
   }
@@ -73,21 +71,6 @@ export async function handleOperationPageRoute(
   response.sendJson(200, page, API_VERSION_HEADERS);
 }
 
-/** `GET /api/v1/operations/primary-records`: the library's signed primary records, oldest first. */
-export function handlePrimaryRecordsRoute(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): void {
-  if (!requireLog(context, { method: 'GET', request, response })) {
-    return;
-  }
-  const answer: PrimaryRecordsResponse = {
-    records: listPrimaryRecords(context.db, MAX_PRIMARY_RECORDS).map((stored) => stored.signed),
-  };
-  response.sendJson(200, answer, API_VERSION_HEADERS);
-}
-
 /**
  * `POST /api/v1/operations/bytes`: streams one or more byte slices of a library file for a mirror
  * in 8 MiB background scheduler chunks, throttled while live clients use the disks.
@@ -97,7 +80,7 @@ export async function handleOperationBytesRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (!requireLog(context, { method: 'POST', request, response })) {
+  if (!requireLog(context, { request, response })) {
     return;
   }
   const runtime = context.getLibraryRuntime();
@@ -124,7 +107,7 @@ export async function handleLibraryEntriesRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  const device = requireLog(context, { method: 'POST', request, response });
+  const device = requireLog(context, { request, response });
   if (!device) {
     return;
   }
@@ -152,7 +135,7 @@ export async function handleGonePathsRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (!requireLog(context, { method: 'POST', request, response })) {
+  if (!requireLog(context, { request, response })) {
     return;
   }
   const { paths } = await request.readJson(GonePathsRequestSchema);

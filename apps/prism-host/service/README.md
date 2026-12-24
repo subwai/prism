@@ -207,6 +207,11 @@ HTTP/2 + mTLS API.
   After the primary moved, `POST /api/v1/library/mirror/primary` has another mirror, or the old
   primary, follow the new one; only an owner's Prism can ask for that.
 
+- **Replacing a primary that is gone:** a mirror that can't reach its primary becomes the primary
+  when an owner sends it a signed record that says so (`POST /api/v1/library/primary`, as for a
+  library's first primary). It then keeps sending the owners' records to the old primary
+  (`POST /api/v1/operations/primary-records`), which stops writing once it is back and reads them.
+
 - **A mirror's folder:** a mirror replaces and deletes files in its copy of the library, so it only
   takes an empty folder on the host's own disks, never one that already holds photos, except the old
   primary's own library once an owner has confirmed it. It puts a `.prism-mirror` folder inside,

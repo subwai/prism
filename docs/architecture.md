@@ -2208,6 +2208,41 @@ host it copies, so Prism can tell which mirrors still copy another host than the
 Neither changes a file until the owners' signed records name the new primary. Once the old primary
 is a mirror with every file, the primary can move back to it the same way.
 
+**Replacing a primary that is gone.** When the primary is broken or lost, an owner can still make a
+mirror the primary from its settings in Library Hosts. What the mirror never got is then lost with
+the old primary, so the dialog says when the mirror last had every change, how many files it knows
+it lacks, and names a few. The owner types the old primary's name to confirm. Prism refuses while
+the old primary still answers this Mac, and the mirror refuses unless its own last check couldn't
+reach it, as the primary can be moved then with nothing lost.
+
+```mermaid
+sequenceDiagram
+  participant Owner as Owner's device
+  participant New as Mirror
+  participant Old as Old primary, gone
+  Owner->>New: How far are you?
+  New-->>Owner: Up to entry 1,204, lacking 3 files
+  Owner->>New: Signed record: you replace the primary, after entry 1,204
+  Note over New: Become the primary, and log from 1,205 in a new epoch
+  loop Every 30 seconds, until it hears
+    New->>Old: The owners' signed records
+  end
+  Note over Old: Back again: the records name another host,<br/>so stop writing
+```
+
+- The record is an `emergency-promotion`, which raises the log's epoch: the old primary may have
+  logged entries past 1,204 that the new one never saw, so the same numbers can mean other changes.
+- Nobody can tell the old primary while it is gone, so it still takes itself for the primary when it
+  is back. The new primary keeps trying the address it used to copy from, and the old one stops as
+  soon as it reads the records, which it believes because an owner signed them. Until then, at most
+  about 30 seconds if it is back at that address, it would take edits, which stay on it. If it comes
+  back at another address, it isn't told.
+- Its files stay as they are, for an owner to copy what's missing from. It can then become a mirror,
+  as after a move.
+- Another mirror that got further than the new primary holds entries the new log lacks. Once an
+  owner has it follow the new primary, it compares the two, so what only it has goes to its kept
+  files, and more than 500 of those wait for an owner.
+
 **Two steps.** Applying an entry makes its moves and deletes in the copy at once, but only notes a
 new or changed file in `missing_files`. Copying it comes after, so a 4 GB video never holds up the
 changes behind it. A missing file that the log moves or deletes moves or goes in the table too. That
@@ -2234,7 +2269,7 @@ files early.
 
 **When it stops.** A mirror stops at the first entry it can't apply safely, and says why: a mass
 change an owner has to confirm, a host that is no longer the primary, a log that is damaged or isn't
-the one it followed, a new primary that lacks entries it applied, or an entry from a newer version.
+the one it followed, or an entry from a newer version.
 The reason goes to the host's log, and an owner's device can ask for it with the number of files
 still missing, as can Prism Host's own window, which can also let a mass change go on. Nothing about
 the stop is stored. Each check meets the same entry again, and goes on once the cause is gone; only

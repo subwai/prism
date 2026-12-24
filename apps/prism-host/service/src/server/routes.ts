@@ -1,10 +1,8 @@
 import { authorizeRequestDevice, describeRequestDevice } from '#auth/devices';
 import type { LoadedHostIdentity } from '#auth/identity';
-import { finishHostPairing, startHostPairing } from '#auth/pairing';
-import { isPairingWindowOpen, type PairingState } from '#auth/pairing-window';
+import type { PairingState } from '#auth/pairing-window';
 import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostDatabase } from '#database/open';
-import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { HOST_MANAGEMENT_PATHS } from '#server/api-schemas';
@@ -43,11 +41,14 @@ import {
   handleLibraryEntriesRoute,
   handleOperationBytesRoute,
   handleOperationPageRoute,
-  handlePrimaryRecordsRoute,
 } from '#server/operation-routes';
-import { handleMakePrimaryRoute, handleMovePrimaryRoute } from '#server/primary-routes';
+import { handlePairingFinishRoute, handlePairingStartRoute } from '#server/pairing-routes';
 import {
-  buildHostCapabilities,
+  handleMakePrimaryRoute,
+  handleMovePrimaryRoute,
+  handlePrimaryRecordsRoute,
+} from '#server/primary-routes';
+import {
   handleActivityRoute,
   handleCapabilitiesRoute,
   handleEventsRoute,
@@ -59,16 +60,12 @@ import {
   HOST_API_VERSION,
   NOTE_API_PATHS,
   OPERATION_API_PATHS,
-  PairingFinishRequestSchema,
-  PairingStartRequestSchema,
   PRISM_HEADERS,
   ProtocolValidationError,
   type SyncServerRequest,
   type SyncServerResponse,
   SyncTransportError,
 } from '@prism/sync';
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /** Dependencies and live host state passed into the HTTP/2 route handlers. */
 export interface HostRouteContext {
@@ -133,71 +130,6 @@ function readRequestedApiVersion(request: SyncServerRequest): string | null {
   return null;
 }
 
-function sendJson(response: SyncServerResponse, status: number, body: unknown): void {
-  response.sendJson(status, body, API_VERSION_HEADERS);
-}
-
-async function handlePairingStart(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): Promise<void> {
-  const body = await request.readJson(PairingStartRequestSchema);
-  const wasOpen = isPairingWindowOpen(context.pairingState, context.nowMs());
-  const outcome = startHostPairing({
-    db: context.db,
-    hostIdentity: context.getHostIdentity(),
-    nowMs: context.nowMs(),
-    peerFingerprint: request.peerFingerprint,
-    request: body,
-    state: context.pairingState,
-  });
-  if (wasOpen && !isPairingWindowOpen(context.pairingState, context.nowMs())) {
-    context.onHostStateChanged();
-  }
-  if (outcome.kind !== 'ok') {
-    response.sendError(outcome.status, outcome.message);
-    return;
-  }
-  sendJson(response, 200, outcome.response);
-}
-
-async function handlePairingFinish(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): Promise<void> {
-  const body = await request.readJson(PairingFinishRequestSchema);
-  const identity = context.getHostIdentity();
-  const outcome = finishHostPairing({
-    capabilities: buildHostCapabilities(
-      identity,
-      context.prismVersion,
-      context.getLibraryRuntime(),
-    ),
-    db: context.db,
-    hostIdentity: identity,
-    lanMacAddress: context.getLanMacAddress
-      ? context.getLanMacAddress()
-      : collectLocalNetworkAddresses().lanMacAddress,
-    nowMs: context.nowMs(),
-    peerFingerprint: request.peerFingerprint,
-    request: body,
-    state: context.pairingState,
-  });
-  if (outcome.kind !== 'ok') {
-    if (!isPairingWindowOpen(context.pairingState, context.nowMs())) {
-      context.onHostStateChanged();
-    }
-    context.logBuffer?.warn('auth', `Pairing attempt failed: ${outcome.message}`);
-    response.sendError(outcome.status, outcome.message);
-    return;
-  }
-  context.logBuffer?.info('auth', `Paired ${outcome.device.role} device "${outcome.device.name}".`);
-  context.onHostStateChanged();
-  sendJson(response, 200, outcome.response);
-}
-
 const EXACT_ROUTES: Readonly<
   Record<
     string,
@@ -215,8 +147,8 @@ const EXACT_ROUTES: Readonly<
   [HOST_API_PATHS.foldersBrowse]: handleBrowseFoldersRoute,
   [HOST_API_PATHS.handOver]: handleHandOverRoute,
   [HOST_API_PATHS.handOverPages]: handleHandOverPagesRoute,
-  [HOST_API_PATHS.pairingFinish]: handlePairingFinish,
-  [HOST_API_PATHS.pairingStart]: handlePairingStart,
+  [HOST_API_PATHS.pairingFinish]: handlePairingFinishRoute,
+  [HOST_API_PATHS.pairingStart]: handlePairingStartRoute,
   [HOST_API_PATHS.snapshotDownload]: handleSnapshotDownloadRoute,
   [HOST_API_PATHS.snapshotMeta]: handleSnapshotMetaRoute,
   [HOST_API_PATHS.status]: handleStatusRoute,

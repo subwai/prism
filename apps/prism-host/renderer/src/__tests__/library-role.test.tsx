@@ -35,6 +35,8 @@ describe('the host’s role for its library', () => {
     const { api, updateStatus } = createFakeHostApi();
     updateStatus((current) => ({ ...current, role: 'mirror' }));
     const mirror = {
+      caughtUpAtMs: null,
+      firstMissingFiles: [],
       hasCompared: true,
       lastApplied: null,
       missingFiles: 1234,
@@ -107,6 +109,8 @@ describe('the host’s role for its library', () => {
     const { api, updateStatus } = createFakeHostApi();
     updateStatus((current) => ({ ...current, role: 'mirror' }));
     const mirror = {
+      caughtUpAtMs: null,
+      firstMissingFiles: [],
       hasCompared: true,
       lastApplied: null,
       missingFiles: 0,

@@ -14,6 +14,7 @@ import type {
 } from '@prism/shared';
 import { checkWindowsSegment, HOST_API_VERSION, HostRoleSchema, PRISM_HEADERS } from '@prism/sync';
 import {
+  array,
   boolean,
   type InferOutput,
   minValue,
@@ -42,6 +43,8 @@ const MirrorProblemSchema = object({
 const LogEntrySchema = object({ hash: string(), sequence: NonNegativeInt });
 /** How a mirror is doing, as its host says; the window shows all but `lastApplied`. */
 const MirrorStatusSchema = object({
+  caughtUpAtMs: nullable(NonNegativeInt),
+  firstMissingFiles: array(string()),
   hasCompared: boolean(),
   /** The last entry of the primary's log the mirror applied. */
   lastApplied: nullable(LogEntrySchema),

@@ -17,7 +17,10 @@ import path from 'node:path';
 import { onTestFinished } from 'vitest';
 
 /** Starts a real host that a mirror or a primary can be, and closes it with the test. */
-export async function startHost(dataDir: string, options: { controlServer?: boolean } = {}) {
+export async function startHost(
+  dataDir: string,
+  options: { controlServer?: boolean; port?: number } = {},
+) {
   const host = await startPrismHost({
     announce: false,
     dataDir,

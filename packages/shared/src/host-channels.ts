@@ -17,6 +17,7 @@ export const HOST_CHANNELS = {
   movePrimary: 'hosts:move-primary',
   openPairingWindow: 'hosts:open-pairing-window',
   pair: 'hosts:pair',
+  promoteMirror: 'hosts:promote-mirror',
   removeSavedHost: 'hosts:remove-saved-host',
   renameDevice: 'hosts:rename-device',
   revokeDevice: 'hosts:revoke-device',

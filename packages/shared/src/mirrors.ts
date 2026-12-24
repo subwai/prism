@@ -13,6 +13,10 @@ export interface MakeMirrorInput {
 
 /** How a mirror's copy is doing. */
 export interface MirrorStatus {
+  /** When the mirror last had every change the primary had made, or `null` before the first time. */
+  caughtUpAtMs: number | null;
+  /** The library paths of a few of the missing files. */
+  firstMissingFiles: readonly string[];
   /** Whether the mirror knows which files it lacks; until then `missingFiles` isn't all of them. */
   hasCompared: boolean;
   /** How many files are still to be copied from the primary. */

@@ -263,6 +263,8 @@ export interface HostsAPI {
   makeMirror: (input: MakeMirrorInput) => Promise<void>;
   /** Moves the primary to its mirror, and waits for that to take over (owner of both only). */
   movePrimary: (input: MirrorAndPrimary) => Promise<void>;
+  /** Makes a mirror the primary because the old one is gone, whatever it lacks (owner only). */
+  promoteMirror: (input: MirrorAndPrimary) => Promise<void>;
   /**
    * Has a mirror, or the library's old primary, follow the host the primary moved to (owner of both
    * only). The old primary becomes a mirror in the folder it has.

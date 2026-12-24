@@ -129,6 +129,8 @@ test(
     }, WAIT);
     const readStatus = () => readMirrorStatusOf(mirrorClient);
     expect(await readStatus()).toEqual({
+      caughtUpAtMs: expect.any(Number),
+      firstMissingFiles: [],
       hasCompared: true,
       lastApplied: { hash: expect.any(String), sequence: 2 },
       missingFiles: 0,

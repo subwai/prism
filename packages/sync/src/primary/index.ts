@@ -23,4 +23,5 @@ export {
   signFirstPrimaryRecord,
   signHandoverRecord,
   signPrimaryRecord,
+  signPromotionRecord,
 } from '#primary/signed-primary-record';

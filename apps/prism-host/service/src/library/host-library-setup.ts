@@ -54,7 +54,10 @@ export interface HostLibraryRuntimeOptions {
   inProcessCatalog?: boolean;
   libraryId: string;
   libraryRootPath: string;
-  /** How often a mirror looks for changes on its primary; tests make it short. */
+  /**
+   * How often a mirror looks for changes on its primary, and a promoted one for the primary it
+   * replaced; tests make it short.
+   */
   mirrorCheckIntervalMs?: number;
   nowMs?: () => number;
   /** Hears that a mirror took over as the primary, so the runtime has to be opened again. */
@@ -194,13 +197,14 @@ export async function openHostLibraryResources(
         ? await openHostPrimary({
             db: options.hostDb,
             detailsPass,
-            hostKey: options.hostIdentity.spkiFingerprint,
+            host: options.hostIdentity,
             library: openedLibrary,
             lookupDb,
             nowMs,
             onLibraryWritten: hooks.onLibraryWritten,
             outsideQuietTimeMs: options.outsideQuietTimeMs,
             packedStore,
+            tryOldPrimaryIntervalMs: options.mirrorCheckIntervalMs,
           })
         : null;
     const mirror =

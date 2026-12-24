@@ -36,7 +36,9 @@ import {
 // page says it was.
 //
 // An owner makes a host the library's first primary by sending `libraryPrimary` the first
-// primary record, signed on the owner's device.
+// primary record, signed on the owner's device. Sending a mirror the next record there makes it the
+// primary when the old one is gone. The mirror then sends its records to the old primary's
+// `primaryRecords`, so that one stops when it is back.
 
 /** The operation-log paths of the host API. */
 export const OPERATION_API_PATHS = {

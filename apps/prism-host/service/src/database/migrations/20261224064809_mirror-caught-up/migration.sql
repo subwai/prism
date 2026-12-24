@@ -1,0 +1,1 @@
+ALTER TABLE `mirror_progress` ADD `caught_up_at_ms` integer;

@@ -59,14 +59,54 @@ export function checkHandoverRecord(
   db: HostDatabase,
   options: { signedRecord: unknown; signer: ExpectedSigner; hostKey: string; libraryId: string },
 ): SentRecordCheck {
+  const sent = readNextRecord(db, options);
+  if (sent.kind === 'refused') {
+    return sent;
+  }
+  const { record } = sent;
+  if (record.reason !== 'handover') {
+    return { kind: 'refused', reason: 'Only a handover record moves the primary here.' };
+  }
+  const nextPrimary = findPairedDeviceByFingerprint(db, record.primaryHostKey);
+  const isAnotherHost = !fingerprintsEqual(record.primaryHostKey, options.hostKey);
+  if (!isAnotherHost || !nextPrimary || nextPrimary.revokedAtMs !== null) {
+    return { kind: 'refused', reason: 'The primary record doesn’t name a mirror of this host.' };
+  }
+  return sent;
+}
+
+/**
+ * Checks the record an owner's device sent to this mirror to make it the primary, as the old one is
+ * gone: signed, unchanged, by that very device, the next record of this library, and naming this
+ * host.
+ */
+export function checkPromotionRecord(
+  db: HostDatabase,
+  options: { signedRecord: unknown; signer: ExpectedSigner; hostKey: string; libraryId: string },
+): SentRecordCheck {
+  const sent = readNextRecord(db, options);
+  if (sent.kind === 'refused') {
+    return sent;
+  }
+  if (sent.record.reason !== 'emergency-promotion') {
+    return { kind: 'refused', reason: 'Only a promotion record makes a mirror the primary here.' };
+  }
+  if (!fingerprintsEqual(sent.record.primaryHostKey, options.hostKey)) {
+    return { kind: 'refused', reason: 'The primary record names another host.' };
+  }
+  return sent;
+}
+
+/** Reads a record an owner's device sent, which must also follow the newest one this host has. */
+function readNextRecord(
+  db: HostDatabase,
+  options: { signedRecord: unknown; signer: ExpectedSigner; libraryId: string },
+): SentRecordCheck {
   const sent = readSentRecord(options);
   if (sent.kind === 'refused') {
     return sent;
   }
   const { record, recordHash } = sent;
-  if (record.reason !== 'handover') {
-    return { kind: 'refused', reason: 'Only a handover record moves the primary here.' };
-  }
   const known = findNewestPrimaryRecord(db);
   const check = checkPrimaryRecord({
     known: known && { hash: known.recordHash, record: readKeptRecord(known) },
@@ -74,11 +114,6 @@ export function checkHandoverRecord(
   });
   if (check.kind !== 'newer') {
     return { kind: 'refused', reason: 'The primary record doesn’t follow the one this host has.' };
-  }
-  const nextPrimary = findPairedDeviceByFingerprint(db, record.primaryHostKey);
-  const isAnotherHost = !fingerprintsEqual(record.primaryHostKey, options.hostKey);
-  if (!isAnotherHost || !nextPrimary || nextPrimary.revokedAtMs !== null) {
-    return { kind: 'refused', reason: 'The primary record doesn’t name a mirror of this host.' };
   }
   return sent;
 }
@@ -136,7 +171,7 @@ export function readNewestPrimaryRecord(db: HostDatabase): PrimaryRecord | null 
 }
 
 /**
- * Checks the records a primary sent, oldest first, and keeps those this host lacks. Returns why
+ * Checks the records another host sent, oldest first, and keeps those this host lacks. Returns why
  * one was refused, having kept those before it, or `null` if every one is in order.
  */
 export function keepReceivedPrimaryRecords(
@@ -155,7 +190,7 @@ export function keepReceivedPrimaryRecords(
   for (const signed of options.received.slice(lastKnown + 1)) {
     const read = readSignedPrimaryRecord({ owners: options.owners, signedRecord: signed });
     if (read.kind === 'not-an-owner') {
-      return 'It was made the primary by an owner who isn’t paired with this mirror. Pair that owner’s Prism with this host too, as an owner.';
+      return 'It was made the primary by an owner who isn’t paired with this host. Pair that owner’s Prism with this host too, as an owner.';
     }
     if (read.kind !== 'valid') {
       return `The primary record isn’t valid (${read.kind}).`;

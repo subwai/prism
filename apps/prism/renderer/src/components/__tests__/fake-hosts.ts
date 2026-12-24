@@ -8,6 +8,7 @@ import type {
   HostStatusInfo,
   HostStatusResult,
   LocalDeviceInfo,
+  MirrorAndPrimary,
   MirrorStatus,
   PairedDeviceInfo,
   PairingWindowInfo,
@@ -19,6 +20,16 @@ const DEFAULT_LOCAL_DEVICE: LocalDeviceInfo = {
   deviceId: 'test-device',
   deviceName: 'Test Mac',
   fingerprint: 'sha256:0000000000000000000000000000000000000000000000000000000000000000',
+};
+
+/** How a mirror's copy is doing right after it was told which primary to copy. */
+const NEW_MIRROR: MirrorStatus = {
+  caughtUpAtMs: null,
+  firstMissingFiles: [],
+  hasCompared: false,
+  missingFiles: 0,
+  primaryKey: null,
+  problem: null,
 };
 
 /** Options for seeding a stateful `fakeHosts` fixture in component tests. */
@@ -77,6 +88,14 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     saved = saved.map((host) => (host.hostId === hostId ? { ...host, hostRole: role } : host));
   }
 
+  /** Has a mirror take the primary's role. */
+  function switchPrimary({ hostId, primaryHostId }: MirrorAndPrimary) {
+    setHostRole(primaryHostId, 'read-only');
+    setHostRole(hostId, 'primary');
+    emitSaved();
+    return Promise.resolve();
+  }
+
   function settleMirrorProblem({ hostId }: { hostId: string }) {
     const mirror = mirrors.get(hostId);
     if (mirror) {
@@ -121,7 +140,7 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       const primary = saved.find((host) => host.hostId === primaryHostId);
       const primaryKey = primary?.fingerprint ?? null;
       setHostRole(hostId, 'mirror');
-      mirrors.set(hostId, { hasCompared: false, missingFiles: 0, primaryKey, problem: null });
+      mirrors.set(hostId, { ...NEW_MIRROR, primaryKey });
       emitSaved();
       return Promise.resolve();
     }),
@@ -142,7 +161,7 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
         statuses.set(hostId, { ...status, libraryId: primary?.libraryId ?? null, role: 'mirror' });
       }
       const primaryKey = primary?.fingerprint ?? null;
-      mirrors.set(hostId, { hasCompared: false, missingFiles: 0, primaryKey, problem: null });
+      mirrors.set(hostId, { ...NEW_MIRROR, primaryKey });
       return Promise.resolve();
     }),
     makePrimary: vi.fn<AppAPI['hosts']['makePrimary']>((hostId) => {
@@ -159,12 +178,7 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
         ? Promise.resolve(mirror)
         : Promise.reject(new Error('This host isn’t a mirror.'));
     }),
-    movePrimary: vi.fn<AppAPI['hosts']['movePrimary']>(({ hostId, primaryHostId }) => {
-      setHostRole(primaryHostId, 'read-only');
-      setHostRole(hostId, 'primary');
-      emitSaved();
-      return Promise.resolve();
-    }),
+    movePrimary: vi.fn<AppAPI['hosts']['movePrimary']>(switchPrimary),
     onDiscoveredHostsChange: vi.fn<AppAPI['hosts']['onDiscoveredHostsChange']>((listener) => {
       discoveredListeners.add(listener);
       return () => {
@@ -193,6 +207,7 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     pair: vi.fn<AppAPI['hosts']['pair']>(() =>
       Promise.resolve({ error: 'No Prism Host in this test.', kind: 'failed' }),
     ),
+    promoteMirror: vi.fn<AppAPI['hosts']['promoteMirror']>(switchPrimary),
     removeSavedHost: vi.fn<AppAPI['hosts']['removeSavedHost']>((hostId) => {
       saved = saved.filter((host) => host.hostId !== hostId);
       emitSaved();

@@ -25,6 +25,7 @@ export const hosts: HostsAPI = {
     listenOnChannel<SavedHost[]>(HOST_CHANNELS.savedChanged, listener),
   openPairingWindow: (input) => ipcRenderer.invoke(HOST_CHANNELS.openPairingWindow, input),
   pair: (input) => ipcRenderer.invoke(HOST_CHANNELS.pair, input),
+  promoteMirror: (input) => ipcRenderer.invoke(HOST_CHANNELS.promoteMirror, input),
   removeSavedHost: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.removeSavedHost, hostId),
   renameDevice: (input) => ipcRenderer.invoke(HOST_CHANNELS.renameDevice, input),
   revokeDevice: (input) => ipcRenderer.invoke(HOST_CHANNELS.revokeDevice, input),
