@@ -2,8 +2,8 @@ import { isThere } from '#mirror/file-state';
 import type { Mirror } from '#mirror/mirror';
 import { keptFolder } from '#mirror/mirror-folder';
 import { moveEntry } from '#mirror/move-entry';
-import { isNotFound } from '@prism/library';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 

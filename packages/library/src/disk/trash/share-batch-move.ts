@@ -1,4 +1,3 @@
-import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import {
   itemsOf,
   libraryPathOf,
@@ -9,6 +8,7 @@ import {
 } from '#disk/trash/batch-manifest';
 import { claimFreeBatchFolder, dropEmptyBatch, libraryTrashOf } from '#disk/trash/prism-trash';
 import { moveWithoutReplacing } from '@prism/fs-native';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 

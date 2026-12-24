@@ -1,35 +1,20 @@
-import type { HostLibraryRuntime } from '#library/host-library';
 import { streamOriginalEntry } from '#library/original-streamer';
 import { parsePreviewQueryParams, previewCacheKeyFor } from '#library/preview-cache';
 import { createThumbnailStream } from '#library/thumbnails/thumbnail-streamer';
+import { requireLibraryRuntime } from '#server/route-guards';
 import type { HostRouteContext } from '#server/routes';
 import { mediaKind } from '@prism/media';
 import {
+  API_VERSION_HEADERS,
   HOST_API_PATHS,
-  HOST_API_VERSION,
-  PRISM_HEADERS,
-  type SyncHeaders,
+  matchesIfNoneMatch,
   type SyncServerRequest,
   type SyncServerResponse,
   ThumbnailStreamRequestSchema,
 } from '@prism/sync';
 import { Readable } from 'node:stream';
 
-const API_VERSION_HEADERS = {
-  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
-};
 const POSITIVE_INT_PATTERN = /^[1-9]\d*$/u;
-
-function readSingleHeader(headers: SyncHeaders, name: string): string | null {
-  const value = headers[name] ?? headers[name.toLowerCase()];
-  if (typeof value === 'string') {
-    return value.trim();
-  }
-  if (Array.isArray(value) && typeof value[0] === 'string') {
-    return value[0].trim();
-  }
-  return null;
-}
 
 function parseEntryNumberSuffix(pathname: string, prefix: string): number | null {
   if (!pathname.startsWith(prefix)) {
@@ -41,18 +26,6 @@ function parseEntryNumberSuffix(pathname: string, prefix: string): number | null
   }
   const parsed = Number(raw);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : -1;
-}
-
-function requireLibraryRuntime(
-  context: HostRouteContext,
-  response: SyncServerResponse,
-): HostLibraryRuntime | null {
-  const runtime = context.getLibraryRuntime();
-  if (!runtime) {
-    response.sendError(503, 'No photo library root is configured on this host yet.');
-    return null;
-  }
-  return runtime;
 }
 
 /** Handles `POST /api/v1/thumbnails/stream` with screen-order binary framing and cancellation. */
@@ -130,12 +103,7 @@ export async function handlePreviewRoute(
 
   const cacheKey = previewCacheKeyFor(entry, parsedParams.params);
   const expectedEtag = `"${cacheKey}"`;
-  const ifNoneMatch = readSingleHeader(request.headers, 'if-none-match');
-  if (
-    ifNoneMatch &&
-    (ifNoneMatch === '*' ||
-      ifNoneMatch.split(',').some((candidate) => candidate.trim() === expectedEtag))
-  ) {
+  if (matchesIfNoneMatch(request.headers, expectedEtag)) {
     await response.sendStream(304, Readable.from([]), {
       ...API_VERSION_HEADERS,
       'cache-control': 'private, max-age=31536000, immutable',

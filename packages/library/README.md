@@ -16,12 +16,11 @@ files carry no layer suffix.
 | `disk/`                                                         | Every call to the file system, as plain functions named for what they do on disk.                                           |
 | `disk/share/`                                                   | What only a network share does: whether it is online, and whether a folder is on one.                                       |
 | `disk/trash/`                                                   | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.                     |
-| `disk/safe-write/`                                              | The safe writer: every write into an original, its apply journal, and recovery after a crash.                               |
+| `disk/safe-write/`                                              | The safe writer: every write into an original, in place or as a new copy.                                                   |
 | `scheduler/`                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.                    |
 
 `src/index.ts` is the package's entry point. The catalog has no folder here: the library reaches it
-only through `@prism/catalog`'s client, so no catalog SQL lives in this package. The one database
-of its own is the apply journal, a small SQLite file the safe writer keeps in `disk/safe-write/`. Desktop views, window
+only through `@prism/catalog`'s client, so no SQL lives in this package. Desktop views, window
 screen-tracking, and Electron message ports live in `@prism/main`'s photo worker, not here.
 
 ## Concepts

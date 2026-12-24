@@ -1,5 +1,6 @@
 import type { StillImageReader } from '#thumbnails/generate-thumbnail';
 import { HEIF_CODECS_MISSING_MESSAGE } from '@prism/shared';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { convertToJpeg } from '@prism/windows-imaging';
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -69,7 +70,7 @@ function conversionError(error: unknown, detail: string): Error {
  * so it isn't mistaken for a broken photo.
  */
 function programError(program: ConversionProgram, error: unknown): Error {
-  if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+  if (isNotFound(error)) {
     return new Error(`HEIC photos need ${program.name}, which isn't installed.`, { cause: error });
   }
   return conversionError(error, String((error as { stderr?: unknown }).stderr ?? ''));

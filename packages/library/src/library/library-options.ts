@@ -47,7 +47,7 @@ export interface ResolvedLibraryOptions {
   now: () => number;
   share: Share;
   verifyIdentityBeforeRead: boolean;
-  /** Writes into the library's originals, recording each write in its journal first. */
+  /** Writes into the library's originals. */
   writer: SafeWriter;
 }
 

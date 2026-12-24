@@ -1,6 +1,6 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
-import { HOST_MANAGEMENT_PATHS, OpenPairingWindowResponseSchema, startPrismHost } from '#index';
+import { startPrismHost } from '#index';
 import { makeNote, type TestDevice } from '#notes/__tests__/test-notes';
 import { updateHostRole } from '#repositories/host-identity';
 import {
@@ -11,12 +11,14 @@ import {
 import {
   generateDeviceIdentity,
   HOST_API_PATHS,
+  HOST_MANAGEMENT_PATHS,
   HostCapabilitiesSchema,
   Http2SyncClient,
   NOTE_API_PATHS,
   NOTE_FORMAT_VERSION,
   NoteResultsResponseSchema,
   NotesForOwnerResponseSchema,
+  OpenPairingWindowResponseSchema,
   SendNotesResponseSchema,
 } from '@prism/sync';
 import { stat, writeFile } from 'node:fs/promises';

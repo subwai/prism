@@ -1,7 +1,7 @@
-import { isNameTaken } from '@prism/library';
 import { isIgnored } from '@prism/media';
 import { idsAbove, LIBRARY_FOLDER_ID, nameOf } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import { isNameTaken } from '@prism/shared/fs-errors';
 import { lstat, mkdir } from 'node:fs/promises';
 
 // A device can add photos to a folder it made itself, which the library doesn't have yet. The

@@ -22,7 +22,6 @@ export {
   type StreamRequestOptions,
   type SyncAuthorizer,
   type SyncEventSink,
-  type SyncHeaders,
   type SyncRequestHandler,
   type SyncServerRequest,
   type SyncServerResponse,

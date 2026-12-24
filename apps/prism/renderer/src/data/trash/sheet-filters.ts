@@ -5,7 +5,7 @@ import {
   type FilterChoice,
   FORMAT_LABELS,
   hasAtLeast,
-  isSiteCount,
+  offeredFilterValues,
   passesRatingFilter,
   type PhotoEntry,
   RATING_FILTERS,
@@ -129,14 +129,6 @@ const REASON_LABELS: Record<TrashReason, string> = {
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
-/** The order a field's values are offered in, where it isn't by name. */
-function offeredOrder(field: SheetField): readonly string[] | undefined {
-  if (field === 'rating') {
-    return RATING_FILTERS;
-  }
-  return isSiteCount(field) ? SITE_COUNT_MINIMUMS[field] : undefined;
-}
-
 /** The values `rows` have of `field`, and how many rows have each, in the order to offer them. */
 function choicesOf(rows: TrashRow[], field: SheetField): FilterChoice[] {
   const counts = new Map<string, number>();
@@ -146,7 +138,8 @@ function choicesOf(rows: TrashRow[], field: SheetField): FilterChoice[] {
     }
   }
   const choices = [...counts].map(([value, count]) => ({ count, value }));
-  const offered = offeredOrder(field);
+  // The order a field's values are offered in, where it isn't by name.
+  const offered = field === 'reason' || field === 'folder' ? undefined : offeredFilterValues(field);
   return offered
     ? offered.flatMap((value) => choices.filter((choice) => choice.value === value))
     : choices.toSorted((left, right) => collator.compare(left.value, right.value));

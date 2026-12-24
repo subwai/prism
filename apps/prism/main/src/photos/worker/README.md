@@ -19,8 +19,8 @@ keeping the windows' open views, and ordering work for what the window currently
 ## The rules
 
 - **No file-system or Electron UI code here.** Every call to the library's files goes through
-  `@prism/library`, and only the worker's entry file (`src/photos-worker.ts`) imports Electron's
-  `MessagePortMain` type.
+  `@prism/library`, and nothing here imports Electron: `messages/` describes the part of a window's
+  port it uses.
 - **Check what a window sends.** Every method exposed to the window checks its arguments with the
   shared checks in `photos/` or `@prism/library` before doing anything.
 - **Order on-screen work through the library's scheduler.** Thumbnails on show, thumbnails ahead

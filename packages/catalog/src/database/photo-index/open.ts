@@ -1,11 +1,7 @@
 import type { StandaloneCatalogFiles } from '#database/connections';
-import {
-  checkIndexMigrations,
-  migrateIndex,
-  type MigrationCheck,
-  NewerIndexError,
-} from '#database/migrate';
+import { checkIndexMigrations, migrateIndex, type MigrationCheck } from '#database/migrate';
 import { checkpointWal, openDatabase, switchToDeleteJournal } from '#database/open-database';
+import { NewerDatabaseError } from '@prism/shared/sqlite';
 import { mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
@@ -133,7 +129,7 @@ export function prepareHostCatalog(file: string, upgrading?: () => void): Prepar
     checkOpens(file, { onUpgrading: upgrading });
     return { files: { file, kind: 'standalone' }, kind: 'ready' };
   } catch (error) {
-    if (error instanceof NewerIndexError) {
+    if (error instanceof NewerDatabaseError) {
       // Confirm the file can be read without modifying it.
       openIndexToRead(file).close();
       return {

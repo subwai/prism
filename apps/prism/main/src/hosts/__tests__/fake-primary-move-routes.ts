@@ -1,6 +1,6 @@
 import type { FakeHost } from '#hosts/__tests__/fake-host-server';
-import { HOST_MANAGEMENT_PATHS } from '#hosts/host-api';
 import {
+  HOST_MANAGEMENT_PATHS,
   OPERATION_API_PATHS,
   type PrimaryRecordRequest,
   type SyncServerRequest,

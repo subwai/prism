@@ -1,8 +1,7 @@
-import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import type { ThumbnailMaker } from '#library/thumbnails/thumbnail-maker';
 import type { HostCatalogEntryRecord, MediaEntriesPage } from '#repositories/catalog-entries';
 import { LIMITS } from '@prism/library';
-import type { PackedThumbnailStore } from '@prism/media';
+import { entryThumbnailKey, type PackedThumbnailStore } from '@prism/media';
 import { debug, errorMessage, runAFewAtATime } from '@prism/shared';
 import { setImmediate } from 'node:timers/promises';
 

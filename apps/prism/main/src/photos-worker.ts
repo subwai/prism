@@ -4,7 +4,7 @@ import { WorkerBackend } from '#photos/worker/messages/backend';
 import { folderChangeReports } from '#photos/worker/messages/folder-change-reports';
 import { reportChanges } from '#photos/worker/messages/report-changes';
 import { readStillImage, receiveStillImage } from '#photos/worker/messages/still-images';
-import { answerWindowCall } from '#photos/worker/messages/window-calls';
+import { WindowPorts } from '#photos/worker/messages/window-ports';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { Catalog, prepareIndex, prepareRatings } from '@prism/catalog';
 import {
@@ -14,8 +14,7 @@ import {
   watchFolder,
 } from '@prism/library';
 import { thumbnailCache, thumbnailCarrierOf } from '@prism/media';
-import { debug, serve, type WorkerEvent, type WorkerRequest } from '@prism/shared';
-import type { MessagePortMain } from 'electron';
+import { debug, serve, type WorkerRequest } from '@prism/shared';
 import path from 'node:path';
 
 const CACHE_ARGUMENT = 3;
@@ -41,7 +40,6 @@ if (!port || !root || !cacheDirectory || !indexFile || !ratingsFile) {
 // window says.
 const index = prepareIndex(indexFile, {
   onUpgrading: () => {
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
     port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
   },
 });
@@ -53,10 +51,11 @@ const library = PhotoLibrary.open(root, {
   files: { index, ratings: prepareRatings(ratingsFile) },
 });
 const views = new LibraryViews(library);
+const windows = new WindowPorts(logViews);
 const backend = new WorkerBackend({
   cache,
   library,
-  sendEvent: (event) => broadcast(event),
+  sendEvent: (event) => windows.send(event),
   // Quick Look and the Windows shell render still images of videos and HEIF photos, but only the
   // main process can reach them.
   stillImage:
@@ -66,69 +65,28 @@ const backend = new WorkerBackend({
   views,
 });
 
-/** Window ports. They are sent every event, and may call only the window's methods. */
-const windows = new Set<MessagePortMain>();
-
-/** Sends every window an event it did not ask for; see `WorkerEvent`. */
-function broadcast(event: WorkerEvent) {
-  for (const view of event.kind === 'update' ? event.update.views : []) {
-    logViews(
-      '%s at version %d: %d entries%s',
-      view.viewId,
-      view.version,
-      view.count,
-      view.loading ? ', loading' : '',
-    );
-  }
-  for (const window of windows) {
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-    window.postMessage(event);
-  }
-}
 views.onNewVersion((view) =>
-  broadcast({ kind: 'update', update: { changes: null, views: [view] } }),
+  windows.send({ kind: 'update', update: { changes: null, views: [view] } }),
 );
 
 const activity = activityReports(
   () => library.activity.current(),
   (now) => {
     logActivity('%o', now);
-    broadcast({ activity: now, kind: 'activity' });
+    windows.send({ activity: now, kind: 'activity' });
   },
 );
 library.activity.onChange(activity.changed);
 
-const folderChanges = folderChangeReports(broadcast);
+const folderChanges = folderChangeReports((event) => windows.send(event));
 library.onFoldersChanged(folderChanges.report);
 library.onDetailsForgotten(() =>
-  // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
   port.postMessage({ kind: 'detailsForgotten' } satisfies WorkerMessage),
 );
 
 /** Answers the main process's `request`. */
 async function respond(request: WorkerRequest): Promise<void> {
-  // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
   port.postMessage(await serve(backend, request));
-}
-
-/** Answers what the window sent over `window`, if it is a call; see `answerWindowCall`. */
-async function respondToWindow(window: MessagePortMain, message: unknown): Promise<void> {
-  const response = await answerWindowCall(backend, message);
-  if (response) {
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-    window.postMessage(response);
-  }
-}
-
-/** The window's page calls this worker directly over `window`, without the main process. */
-function connect(window: MessagePortMain) {
-  windows.add(window);
-  // A window is only sent changes, so it is sent what is under way when it connects.
-  // eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
-  window.postMessage({ activity: activity.last(), kind: 'activity' } satisfies WorkerEvent);
-  window.on('message', (event) => respondToWindow(window, event.data));
-  window.on('close', () => windows.delete(window));
-  window.start();
 }
 
 port.on('message', (event) => {
@@ -145,7 +103,7 @@ port.on('message', (event) => {
     case 'connect': {
       const [window] = event.ports;
       if (window) {
-        connect(window);
+        windows.connect(window, { activity: activity.last(), backend });
       }
       break;
     }
@@ -160,7 +118,6 @@ port.on('message', (event) => {
   }
 });
 // The main process adds the session, which it names.
-// eslint-disable-next-line unicorn/require-post-message-target-origin -- Electron IPC has no targetOrigin.
 port.postMessage({
   folder: {
     id: '.',
@@ -171,7 +128,8 @@ port.postMessage({
 } satisfies WorkerMessage);
 library.share.watch(library.signal).catch(() => null);
 watchFolder({
-  report: (changes) => reportChanges({ backend, library, sendEvent: broadcast, views }, changes),
+  report: (changes) =>
+    reportChanges({ backend, library, sendEvent: (event) => windows.send(event), views }, changes),
   root: library.root,
   share: library.share,
   signal: library.signal,

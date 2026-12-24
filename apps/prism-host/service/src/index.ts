@@ -37,16 +37,7 @@ export {
 } from '#discovery/remote/port-mapper';
 export {
   ClosePairingWindowResponseSchema,
-  deviceNamePath,
-  DeviceResponseSchema,
-  deviceRevokePath,
-  deviceRolePath,
-  HOST_MANAGEMENT_PATHS,
-  LibraryRootResponseSchema,
-  ListDevicesResponseSchema,
-  MirrorStatusSchema,
   OpenPairingWindowRequestSchema,
-  OpenPairingWindowResponseSchema,
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,

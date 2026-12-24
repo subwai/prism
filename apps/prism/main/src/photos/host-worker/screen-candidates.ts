@@ -1,34 +1,13 @@
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { AHEAD_ROWS, nearestFirst } from '#photos/worker/on-screen/nearest-first';
 import type { LatestScreenContents } from '#photos/worker/on-screen/screen-contents';
-import type { NumberedCatalogEntry } from '@prism/catalog';
-import { listedThumbnailKey, mediaKind } from '@prism/media';
+import { mediaKind } from '@prism/media';
 import { MAX_THUMBNAIL_STREAM_ITEMS, type ThumbnailStreamPriority } from '@prism/sync';
 
 /** One media entry queued for thumbnail streaming, paired with its screen priority. */
 export interface PrioritizedThumbnailCandidate {
   entryId: string;
   priority: ThumbnailStreamPriority;
-}
-
-/** Computes the local 5 GB cache key for a host catalog entry, or `null` if incomplete/non-media. */
-export function keyForNumberedEntry(entry: NumberedCatalogEntry): string | null {
-  if (entry.size === null || entry.modifiedMs === null) {
-    return null;
-  }
-  const kind = mediaKind(entry.id);
-  if (!kind) {
-    return null;
-  }
-  return listedThumbnailKey(
-    {
-      file: entry.id,
-      inode: entry.inode ?? '0',
-      modifiedMs: entry.modifiedMs,
-      size: entry.size,
-    },
-    kind === 'video',
-  );
 }
 
 /**

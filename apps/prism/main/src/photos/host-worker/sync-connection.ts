@@ -1,15 +1,12 @@
-import {
-  buildClientCapabilities,
-  hostCandidateOrigins,
-  type HostWorkerConfig,
-} from '#photos/host-config';
+import { buildClientCapabilities, type HostWorkerConfig } from '#photos/host-config';
+import { hostOrigins } from '#photos/host-origins';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
 import { type Activity, IDLE_ACTIVITY } from '@prism/shared';
 import {
+  API_VERSION_HEADERS,
   checkVersionCompatibility,
   HOST_API_PATHS,
-  HOST_API_VERSION,
   type HostActivity,
   type HostCapabilities,
   HostCapabilitiesSchema,
@@ -17,15 +14,10 @@ import {
   HostEventSchema,
   Http2SyncClient,
   NOTE_FORMAT_VERSION,
-  PRISM_HEADERS,
   type SyncTransportClient,
   SyncTransportError,
 } from '@prism/sync';
 import { readFile } from 'node:fs/promises';
-
-export const API_VERSION_HEADERS = {
-  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
-};
 
 /** Client TLS certificate and private key loaded read-only from `device-identity.json`. */
 export interface ClientTlsIdentity {
@@ -126,7 +118,7 @@ export async function connectToHostOrigins(params: {
   signal: AbortSignal;
 }): Promise<SyncTransportClient> {
   const { clientIdentity, config, connect, connectTimeoutMs, signal } = params;
-  const origins = hostCandidateOrigins(config.addresses, config.port);
+  const origins = hostOrigins(config);
   if (origins.length === 0) {
     throw new Error(`No network address saved for host "${config.displayName}".`);
   }

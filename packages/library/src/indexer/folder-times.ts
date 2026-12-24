@@ -1,8 +1,8 @@
-import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import { readFolderTimes } from '#disk/read-folder';
 import type { CurrentPriority, Scheduler } from '#scheduler/scheduler';
 import type { FolderTimes } from '@prism/catalog';
 import { parentIdOf } from '@prism/shared';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 

@@ -1,8 +1,11 @@
 import { fileAsListed } from '#library/listed-photo-file';
-import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import type { AdoptedPhoto, HandOverAdoption, PhotoFile, UnreadPhoto } from '@prism/catalog';
 import type { PhotoLibrary } from '@prism/library';
-import { openPackedThumbnailStore, type PackedThumbnailStore } from '@prism/media';
+import {
+  entryThumbnailKey,
+  openPackedThumbnailStore,
+  type PackedThumbnailStore,
+} from '@prism/media';
 import { OneAfterAnother } from '@prism/shared';
 import type { HandOverPage } from '@prism/sync';
 import { rm } from 'node:fs/promises';

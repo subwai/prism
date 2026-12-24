@@ -1,12 +1,11 @@
 import {
-  hashFileSha256,
   loadPersistedSnapshot,
   newSnapshotFileName,
   writePersistedSnapshotMeta,
 } from '#snapshots/snapshot-files';
 import { buildSnapshotFromFile } from '@prism/catalog';
 import { debug, errorMessage } from '@prism/shared';
-import { SNAPSHOT_FORMAT_VERSION, type SnapshotMetadata } from '@prism/sync';
+import { hashSnapshotFile, SNAPSHOT_FORMAT_VERSION, type SnapshotMetadata } from '@prism/sync';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -198,7 +197,7 @@ export class SnapshotManager {
     let sha256: string;
     try {
       built = await buildSnapshotFromFile(this.#options.catalogFile, { outputFile });
-      sha256 = await hashFileSha256(outputFile);
+      sha256 = await hashSnapshotFile(outputFile);
     } catch (error) {
       await rm(outputFile, { force: true }).catch(() => null);
       throw error;

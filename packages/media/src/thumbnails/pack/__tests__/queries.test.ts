@@ -1,4 +1,4 @@
-import { NewerPackIndexError, openPackIndex, type PackIndex } from '#thumbnails/pack/open';
+import { openPackIndex, type PackIndex } from '#thumbnails/pack/open';
 import {
   activePack,
   createPack,
@@ -13,6 +13,7 @@ import {
   sealPack,
   setPackByteLength,
 } from '#thumbnails/pack/queries';
+import { NewerDatabaseError } from '@prism/shared/sqlite';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -112,7 +113,7 @@ test('triggers keep pack live_bytes and live_count accurate across inserts, upda
   expect(summedLive(db)).toEqual({ count: 1, liveBytes: 50 });
 });
 
-test('opening an index with unknown future migrations throws NewerPackIndexError without deleting it', async () => {
+test('opening an index with unknown future migrations throws NewerDatabaseError without deleting it', async () => {
   const folder = await mkdtemp(path.join(tmpdir(), 'pack-index-newer-'));
   onTestFinished(() => rm(folder, { force: true, recursive: true }));
   const file = path.join(folder, 'pack-index.db');
@@ -125,5 +126,5 @@ test('opening an index with unknown future migrations throws NewerPackIndexError
     .run();
   initial.$client.close();
 
-  expect(() => openPackIndex(file)).toThrow(NewerPackIndexError);
+  expect(() => openPackIndex(file)).toThrow(NewerDatabaseError);
 });

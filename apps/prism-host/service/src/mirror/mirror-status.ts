@@ -3,7 +3,7 @@ import { describeMirrorProblem, type MirrorProblem } from '#mirror/mirror-proble
 import { findMirrorProgress } from '#repositories/mirror-progress';
 import { findMirrorSource } from '#repositories/mirror-source';
 import { countMissingFiles, listFirstMissingPaths } from '#repositories/missing-files';
-import type { MirrorStatus } from '#server/api-schemas';
+import type { MirrorStatus } from '@prism/sync';
 
 /** How many missing files to name, so an owner can tell what kind they are. */
 const NAMED_MISSING_FILES = 5;

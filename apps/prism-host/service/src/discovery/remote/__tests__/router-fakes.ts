@@ -1,5 +1,4 @@
-/* oxlint-disable no-bitwise -- Building synthetic PCP/NAT-PMP response packets in tests uses bit flags. */
-import { ipv4ToMappedIpv6Bytes, parseIpv4Octets } from '#discovery/remote/ip-addresses';
+import { ipv4ToMappedIpv6Bytes } from '#discovery/remote/ip-addresses';
 import {
   NATPMP_OPCODE_EXTERNAL_ADDRESS,
   NATPMP_OPCODE_MAP_TCP,
@@ -8,6 +7,8 @@ import {
   PCP_PROTOCOL_TCP,
   PCP_VERSION,
 } from '#discovery/remote/pcp-wire';
+/* oxlint-disable no-bitwise -- Building synthetic PCP/NAT-PMP response packets in tests uses bit flags. */
+import { parseIpv4Octets } from '@prism/shared';
 import type { NetworkInterfaceInfo } from 'node:os';
 
 export const TEST_PCP_NONCE = Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);

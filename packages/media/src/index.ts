@@ -80,7 +80,6 @@ export {
   type ReadPhotoOnceResult,
 } from '#read-photo-once';
 export type { CompactionResult, CompactOptions } from '#thumbnails/pack/compact';
-export { NewerPackIndexError } from '#thumbnails/pack/open';
 export type { PackedThumbnailStats } from '#thumbnails/pack/queries';
 export {
   DEFAULT_PACK_TARGET_BYTES,
@@ -89,3 +88,4 @@ export {
 } from '#thumbnails/pack/open-store';
 export { PackedThumbnailStore } from '#thumbnails/pack/store';
 export { ffmpegStillReader, readVideoStill, type VideoStillOptions } from '#video-stills';
+export { entryThumbnailKey } from '#thumbnails/entry-thumbnail-key';

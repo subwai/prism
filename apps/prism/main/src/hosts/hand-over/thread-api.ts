@@ -85,14 +85,12 @@ export function startHandOverThread<API extends ThreadMethods<API>>(
     workerData: data,
   });
   const calls = new WorkerClient<API>((request) => {
-    // eslint-disable-next-line unicorn/require-post-message-target-origin -- A worker thread has no targetOrigin.
     worker.postMessage(request);
   });
   worker.on('message', (response: WorkerResponse) => calls.receive(response));
   return {
     calls,
     close: async () => {
-      // eslint-disable-next-line unicorn/require-post-message-target-origin -- A worker thread has no targetOrigin.
       worker.postMessage({ close: true });
       await new Promise((resolve) => {
         worker.once('exit', resolve);

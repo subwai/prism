@@ -1,6 +1,6 @@
-import { isNameTaken } from '#disk/fs-errors';
 import { NAME_TOO_LONG, refusalMessages } from '#disk/refusal-messages';
 import { moveWithoutReplacing } from '@prism/fs-native';
+import { isNameTaken } from '@prism/shared/fs-errors';
 import path from 'node:path';
 
 const FAILURE_MESSAGES: Partial<Record<string, string>> = {

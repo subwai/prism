@@ -1,24 +1,21 @@
-import {
-  ClosePairingWindowResponseSchema,
-  deviceNamePath,
-  DeviceResponseSchema,
-  deviceRevokePath,
-  deviceRolePath,
-  HOST_MANAGEMENT_PATHS,
-  ListDevicesResponseSchema,
-  OpenPairingWindowResponseSchema,
-  startPrismHost,
-} from '#index';
+import { ClosePairingWindowResponseSchema, startPrismHost } from '#index';
 import {
   cleanupTempDirs,
   makeTrackedTempDir,
   pairClientOverHttp2,
 } from '#server/__tests__/helpers';
 import {
+  deviceNamePath,
+  DeviceResponseSchema,
+  deviceRevokePath,
+  deviceRolePath,
   generateDeviceIdentity,
   HOST_API_PATHS,
+  HOST_MANAGEMENT_PATHS,
   HostStatusSchema,
   Http2SyncClient,
+  ListDevicesResponseSchema,
+  OpenPairingWindowResponseSchema,
 } from '@prism/sync';
 import { afterEach, describe, expect, it } from 'vitest';
 

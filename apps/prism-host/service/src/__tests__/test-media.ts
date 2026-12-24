@@ -1,11 +1,13 @@
-import { HOST_MANAGEMENT_PATHS, LibraryRootResponseSchema, type PrismHost } from '#index';
+import type { PrismHost } from '#index';
 import type { HostLibraryRuntime } from '#library/host-library';
-import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import { pairClientOverHttp2 } from '#server/__tests__/helpers';
+import { entryThumbnailKey } from '@prism/media';
 import {
   generateDeviceIdentity,
   HOST_API_PATHS,
+  HOST_MANAGEMENT_PATHS,
   Http2SyncClient,
+  LibraryRootResponseSchema,
   readBinaryFrames,
   type ThumbnailFrameHeader,
   ThumbnailFrameHeaderSchema,

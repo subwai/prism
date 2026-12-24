@@ -1,13 +1,13 @@
-import type { HOST_MANAGEMENT_PATHS, HostApiDeps } from '#hosts/host-api';
+import type { HostApiDeps } from '#hosts/host-api';
 import type { SavedHost } from '@prism/shared';
 import {
-  HOST_API_VERSION,
+  API_VERSION_HEADERS,
+  type HOST_MANAGEMENT_PATHS,
   type HostRole,
   HostRoleSchema,
   OPERATION_API_PATHS,
   type PrimaryRecordRequest,
   PrimaryRecordsResponseSchema,
-  PRISM_HEADERS,
   type SignedPrimaryRecord,
 } from '@prism/sync';
 import { object } from 'valibot';
@@ -15,7 +15,6 @@ import { object } from 'valibot';
 // What making, moving and replacing a library's primary share: each signs the library's next
 // primary record on this Mac, and sends it to the host it concerns.
 
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 const DEFAULT_TIMEOUT_MS = 10_000;
 /** The host opens its library again for its new role before it answers. */
 const NEW_ROLE_TIMEOUT_MS = 60_000;

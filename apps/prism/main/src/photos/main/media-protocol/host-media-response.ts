@@ -8,6 +8,7 @@ import {
   PREVIEW_FORMATS,
   type PreviewFormat,
   PRISM_HEADERS,
+  readSingleHeader,
   type StreamRequestOptions,
   type SyncHeaders,
   type SyncStreamResponse,
@@ -76,17 +77,6 @@ function clampPreviewDimension(raw: string | null): number {
   return Math.min(MAX_PREVIEW_DIMENSION_PX, Math.max(MIN_PREVIEW_DIMENSION_PX, parsed));
 }
 
-function readHeaderValue(headers: SyncHeaders, name: string): string | null {
-  const value = headers[name] ?? headers[name.toLowerCase()];
-  if (typeof value === 'string') {
-    return value;
-  }
-  if (Array.isArray(value) && typeof value[0] === 'string') {
-    return value[0];
-  }
-  return null;
-}
-
 /** Builds the versioned Host API path for an original or screen-sized preview request. */
 function buildHostMediaPath(entryNumber: number, mode: 'original' | 'preview', url: URL): string {
   const previewFlag = url.searchParams.get('preview');
@@ -137,7 +127,7 @@ function buildUpstreamRequestHeaders(request: Request, url: URL): Record<string,
 function copyResponseHeaders(upstreamHeaders: SyncHeaders, baseHeaders: Headers): Headers {
   const responseHeaders = new Headers(baseHeaders);
   for (const name of FORWARDED_RESPONSE_HEADERS) {
-    const value = readHeaderValue(upstreamHeaders, name);
+    const value = readSingleHeader(upstreamHeaders, name);
     if (value !== null) {
       responseHeaders.set(name, value);
     }

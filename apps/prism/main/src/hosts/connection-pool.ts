@@ -1,7 +1,6 @@
 import type { HostStore } from '#hosts/store';
-import type { SavedHost } from '@prism/shared';
+import { hostOrigins, type LiveHostEndpoint } from '#photos/host-origins';
 import { Http2SyncClient, SyncTransportError } from '@prism/sync';
-import { isIPv6 } from 'node:net';
 
 // Mutual TLS (mTLS) means both this Mac and Prism Host prove who they are with certificates during
 // the encrypted handshake, using saved public-key fingerprints instead of a certificate authority.
@@ -9,93 +8,6 @@ import { isIPv6 } from 'node:net';
 // do not wait for a fresh TLS handshake each time.
 
 const DEFAULT_CONNECT_TIMEOUT_MS = 5000;
-
-/** Live local-network endpoint currently announced by a Prism Host over mDNS. */
-export interface LiveHostEndpoint {
-  address: string;
-  port: number;
-}
-
-function parseValidPort(rawPort: string): number | null {
-  if (!/^[1-9]\d{0,4}$/u.test(rawPort)) {
-    return null;
-  }
-  const parsed = Number(rawPort);
-  return parsed >= 1 && parsed <= 65_535 ? parsed : null;
-}
-
-/**
- * Formats an IPv4 address, IPv6 literal (bare or bracketed), or hostname (with optional explicit
- * `:port`) into an `https://` origin, falling back to `defaultPort` when no port is embedded.
- */
-export function formatHostOrigin(address: string, defaultPort: number): string {
-  const trimmed = address.trim();
-
-  if (trimmed.startsWith('[')) {
-    const closeIndex = trimmed.indexOf(']');
-    if (closeIndex !== -1) {
-      const ipv6Host = trimmed.slice(0, closeIndex + 1);
-      const remainder = trimmed.slice(closeIndex + 1);
-      if (remainder.startsWith(':')) {
-        const explicitPort = parseValidPort(remainder.slice(1));
-        if (explicitPort !== null) {
-          return `https://${ipv6Host}:${explicitPort}`;
-        }
-      }
-      return `https://${ipv6Host}:${defaultPort}`;
-    }
-  }
-
-  if (isIPv6(trimmed)) {
-    return `https://[${trimmed}]:${defaultPort}`;
-  }
-
-  const colonIndex = trimmed.indexOf(':');
-  if (colonIndex !== -1 && !trimmed.includes(':', colonIndex + 1)) {
-    const explicitPort = parseValidPort(trimmed.slice(colonIndex + 1));
-    if (explicitPort !== null) {
-      return `https://${trimmed.slice(0, colonIndex)}:${explicitPort}`;
-    }
-  }
-
-  const host = trimmed.includes(':') ? `[${trimmed}]` : trimmed;
-  return `https://${host}:${defaultPort}`;
-}
-
-/**
- * Returns deduplicated candidate `https://` origins for a saved host in priority order:
- * 1. Live mDNS local address (when discovered on the home LAN)
- * 2. Saved local address
- * 3. Custom hostname (such as a router DDNS name)
- * 4. Learned public IP address (IPv4 or IPv6)
- */
-export function candidateOriginsOf(
-  host: SavedHost,
-  liveEndpoint: LiveHostEndpoint | null = null,
-): string[] {
-  const candidates: { address: string | null; port: number }[] = [
-    ...(liveEndpoint ? [{ address: liveEndpoint.address, port: liveEndpoint.port }] : []),
-    { address: host.addresses.local, port: host.port },
-    { address: host.addresses.custom, port: host.port },
-    { address: host.addresses.public, port: host.port },
-  ];
-  const seen = new Set<string>();
-  const origins: string[] = [];
-  for (const candidate of candidates) {
-    const normalized = candidate.address?.trim() ?? '';
-    if (normalized.length === 0) {
-      continue;
-    }
-    const origin = formatHostOrigin(normalized, candidate.port);
-    const dedupeKey = origin.toLowerCase();
-    if (seen.has(dedupeKey)) {
-      continue;
-    }
-    seen.add(dedupeKey);
-    origins.push(origin);
-  }
-  return origins;
-}
 
 /** Options for configuring `HostConnectionPool`. */
 export interface HostConnectionPoolOptions {
@@ -222,7 +134,7 @@ export class HostConnectionPool {
     if (!host) {
       throw new Error(`Unknown paired host: ${hostId}`);
     }
-    const origins = candidateOriginsOf(host, this.resolveLiveAddress?.(hostId) ?? null);
+    const origins = hostOrigins(host, this.resolveLiveAddress?.(hostId) ?? null);
     if (origins.length === 0) {
       throw new Error(`No network address saved for host "${host.displayName}".`);
     }

@@ -1,5 +1,5 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
-import { HOST_MANAGEMENT_PATHS, startPrismHost } from '#index';
+import { startPrismHost } from '#index';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
 import { signOwnersFirstRecord } from '#operations/__tests__/test-operations';
@@ -7,6 +7,7 @@ import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
 import {
   BlockHasher,
   type FilePatch,
+  HOST_MANAGEMENT_PATHS,
   type Http2SyncClient,
   NOTE_API_PATHS,
   OPERATION_API_PATHS,

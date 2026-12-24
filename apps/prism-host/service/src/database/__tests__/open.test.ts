@@ -1,5 +1,5 @@
-import { NewerHostDatabaseError } from '#database/migrate';
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
+import { NewerDatabaseError } from '@prism/shared/sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -94,6 +94,6 @@ describe('host database open and migrations', () => {
       .run('future-hash', Date.now(), '20990101000000_future_feature', new Date().toISOString());
     closeHostDatabase(db);
 
-    expect(() => openHostDatabase(dbFile)).toThrow(NewerHostDatabaseError);
+    expect(() => openHostDatabase(dbFile)).toThrow(NewerDatabaseError);
   });
 });

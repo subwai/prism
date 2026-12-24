@@ -1,4 +1,3 @@
-import { isNameTaken, isNotFound } from '#disk/fs-errors';
 import { deviceOf, moveOnDisk, requireEntryAt } from '#disk/trash/entry-moves';
 import type { PhotoLibrary } from '#library/library';
 import type { TrashDestination } from '#trash/destination';
@@ -12,6 +11,7 @@ import {
   type TrashPlan,
   type TrashProgress,
 } from '@prism/shared';
+import { isNameTaken, isNotFound } from '@prism/shared/fs-errors';
 import path from 'node:path';
 
 /** What a run moved, as Undo needs it: entries to the Trash, and entries out of folders. */

@@ -3,11 +3,9 @@ import {
   type SnapshotMetadata,
   SnapshotMetadataSchema,
 } from '@prism/sync';
-import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { pipeline } from 'node:stream/promises';
 
 const META_FILE_NAME = 'snapshot-meta.json';
 const SNAPSHOT_FILE_PREFIX = 'snapshot-';
@@ -23,13 +21,6 @@ export interface PersistedSnapshotRecord {
 /** Generates a unique filename for a newly built zstd snapshot. */
 export function newSnapshotFileName(): string {
   return `${SNAPSHOT_FILE_PREFIX}${randomUUID()}${SNAPSHOT_FILE_SUFFIX}`;
-}
-
-/** Streams a file through SHA-256 without buffering its bytes in memory. */
-export async function hashFileSha256(filePath: string): Promise<string> {
-  const hash = createHash('sha256');
-  await pipeline(createReadStream(filePath), hash);
-  return hash.digest('hex');
 }
 
 function isSafeSnapshotFileName(fileName: string): boolean {

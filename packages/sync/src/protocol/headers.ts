@@ -1,3 +1,5 @@
+import { HOST_API_VERSION } from '#protocol/versions';
+
 /** Custom HTTP headers shared between Prism Host and clients for resumable binary transfers. */
 export const PRISM_HEADERS = {
   apiVersion: 'x-prism-api-version',
@@ -12,6 +14,11 @@ export const PRISM_HEADERS = {
   /** Where an upload request's bytes start in the file; see `protocol/uploads.ts`. */
   uploadOffset: 'x-prism-upload-offset',
 } as const;
+
+/** The header that names the Host API version, which every request and response carries. */
+export const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
+
+export type SyncHeaders = Readonly<Record<string, string | readonly string[] | undefined>>;
 
 /** An inclusive byte range (`bytes=start-` or `bytes=start-end`). */
 export interface ByteRange {
@@ -81,18 +88,25 @@ function parseFiniteNumber(raw: string): number | null {
   return Number.isFinite(value) && value >= 0 ? value : null;
 }
 
-function readSingleHeader(
-  headers: Readonly<Record<string, string | readonly string[] | undefined>>,
-  name: string,
-): string | null {
+/** The value of the header `name`, without spaces around it, or its first if it was sent twice. */
+export function readSingleHeader(headers: SyncHeaders, name: string): string | null {
   const value = headers[name] ?? headers[name.toLowerCase()];
   if (typeof value === 'string') {
-    return value;
+    return value.trim();
   }
   if (Array.isArray(value) && typeof value[0] === 'string') {
-    return value[0];
+    return value[0].trim();
   }
   return null;
+}
+
+/** Whether an `If-None-Match` header says the client already has the version named `etag`. */
+export function matchesIfNoneMatch(headers: SyncHeaders, etag: string): boolean {
+  const header = readSingleHeader(headers, 'if-none-match');
+  return (
+    header !== null &&
+    (header === '*' || header.split(',').some((candidate) => candidate.trim() === etag))
+  );
 }
 
 /** Parses a single HTTP `Range` header (`bytes=start-` or `bytes=start-end`). */
@@ -188,7 +202,7 @@ export function buildSnapshotDownloadHeaders(
 
 /** Parses snapshot metadata headers returned by the host on a snapshot download response. */
 export function parseSnapshotResponseHeaders(
-  headers: Readonly<Record<string, string | readonly string[] | undefined>>,
+  headers: SyncHeaders,
 ): SnapshotResponseHeaderValues | null {
   const catalogEpoch = readSingleHeader(headers, PRISM_HEADERS.catalogEpoch);
   const changeNumberRaw = readSingleHeader(headers, PRISM_HEADERS.changeNumber);
@@ -237,9 +251,7 @@ export function buildOriginalRangeHeaders(
 }
 
 /** Parses range and expected-file-identity headers from an incoming original-file request. */
-export function parseOriginalRangeHeaders(
-  headers: Readonly<Record<string, string | readonly string[] | undefined>>,
-): OriginalRangeHeaderValues | null {
+export function parseOriginalRangeHeaders(headers: SyncHeaders): OriginalRangeHeaderValues | null {
   const rangeRaw = readSingleHeader(headers, 'range');
   const range = rangeRaw === null ? null : parseByteRangeHeader(rangeRaw);
   if (rangeRaw !== null && range === null) {

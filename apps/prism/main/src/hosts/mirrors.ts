@@ -1,57 +1,32 @@
-import { candidateOriginsOf } from '#hosts/connection-pool';
 import {
   closeHostPairingWindow,
   fetchHostStatus,
-  HOST_MANAGEMENT_PATHS,
   type HostApiDeps,
   openHostPairingWindow,
 } from '#hosts/host-api';
+import { hostOrigins } from '#photos/host-origins';
 import type {
   ApproveMassChangeInput,
   MakeMirrorInput,
   MirrorAndPrimary,
   SavedHost,
 } from '@prism/shared';
-import { checkWindowsSegment, HOST_API_VERSION, HostRoleSchema, PRISM_HEADERS } from '@prism/sync';
 import {
-  array,
-  boolean,
-  type InferOutput,
-  minValue,
-  nullable,
-  number,
-  object,
-  pipe,
-  safeInteger,
-  string,
-} from 'valibot';
+  API_VERSION_HEADERS,
+  checkWindowsSegment,
+  HOST_MANAGEMENT_PATHS,
+  HostRoleSchema,
+  type MirrorStatus,
+  MirrorStatusSchema,
+} from '@prism/sync';
+import { object } from 'valibot';
 
 // An owner's side of a mirror host: making a host one, and seeing how its copy is doing.
 
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 const DEFAULT_TIMEOUT_MS = 10_000;
 /** The mirror tries each of the primary's addresses, and may then have to pair and open the copy. */
 const REACH_PRIMARY_TIMEOUT_MS = 60_000;
 const FALLBACK_FOLDER_NAME = 'Photos';
-
-const NonNegativeInt = pipe(number(), safeInteger(), minValue(0));
-const MirrorProblemSchema = object({
-  approvableThroughSequence: nullable(NonNegativeInt),
-  isPrimaryUnreachable: boolean(),
-  message: string(),
-});
-const LogEntrySchema = object({ hash: string(), sequence: NonNegativeInt });
-/** How a mirror is doing, as its host says; the window shows all but `lastApplied`. */
-const MirrorStatusSchema = object({
-  caughtUpAtMs: nullable(NonNegativeInt),
-  firstMissingFiles: array(string()),
-  hasCompared: boolean(),
-  /** The last entry of the primary's log the mirror applied. */
-  lastApplied: nullable(LogEntrySchema),
-  missingFiles: NonNegativeInt,
-  primaryKey: nullable(string()),
-  problem: nullable(MirrorProblemSchema),
-});
 
 /** Makes a host a mirror of the primary's library, with its copy in a new folder. */
 export async function makeHostMirror(deps: HostApiDeps, input: MakeMirrorInput): Promise<void> {
@@ -93,7 +68,7 @@ async function askToCopyPrimary(
           ...request.body,
           code,
           primaryKey: primary.fingerprint,
-          primaryOrigins: candidateOriginsOf(primary),
+          primaryOrigins: hostOrigins(primary),
         },
         headers: API_VERSION_HEADERS,
         method: 'POST',
@@ -135,7 +110,7 @@ export async function updateMirrorPrimaryAddress(
   const primary = await findPrimary(deps, input.primaryHostId);
   await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
-      body: { primaryOrigins: candidateOriginsOf(primary) },
+      body: { primaryOrigins: hostOrigins(primary) },
       headers: API_VERSION_HEADERS,
       method: 'PUT',
       path: HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress,
@@ -152,10 +127,7 @@ function mirrorFolderName(libraryName: string | null): string {
 }
 
 /** How `hostId`, a mirror, is doing. */
-export async function fetchMirrorStatus(
-  deps: HostApiDeps,
-  hostId: string,
-): Promise<InferOutput<typeof MirrorStatusSchema>> {
+export async function fetchMirrorStatus(deps: HostApiDeps, hostId: string): Promise<MirrorStatus> {
   const { body } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
       headers: API_VERSION_HEADERS,

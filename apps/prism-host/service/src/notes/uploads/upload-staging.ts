@@ -1,7 +1,7 @@
-import { flushFile } from '#notes/uploads/flush-file';
 import { appendHashed, type HashedLength, hashFileStart } from '#notes/uploads/hashed-append';
-import { isNotFound, MINIMUM_FREE_BYTES, readFreeBytes } from '@prism/library';
+import { flushFile, MINIMUM_FREE_BYTES, readFreeBytes } from '@prism/library';
 import { OneAfterAnotherPerKey } from '@prism/shared';
+import { isNotFound } from '@prism/shared/fs-errors';
 import {
   BlockHasher,
   encodeBlockHashTable,

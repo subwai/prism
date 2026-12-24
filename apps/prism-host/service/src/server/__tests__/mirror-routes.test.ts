@@ -1,6 +1,7 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
-import { HOST_MANAGEMENT_PATHS, startPrismHost } from '#index';
+import { startPrismHost } from '#index';
 import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
+import { HOST_MANAGEMENT_PATHS } from '@prism/sync';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { afterEach, expect, it } from 'vitest';

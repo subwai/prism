@@ -1,7 +1,8 @@
 import type { FileState } from '#disk/safe-write/file-state';
+import { flushFile } from '#disk/safe-write/flush-file';
 import { copyFileMetadata, readFileId } from '@prism/fs-native';
 import { randomUUID } from 'node:crypto';
-import { open, stat, utimes } from 'node:fs/promises';
+import { stat, utimes } from 'node:fs/promises';
 import path from 'node:path';
 
 // The new copy of a file that a swap puts in its place: where it is written, and what it takes
@@ -16,17 +17,6 @@ const ONE_SECOND_MS = 1000;
  */
 export function newFilePathBeside(file: string): string {
   return path.join(path.dirname(file), `.prism-new-${randomUUID()}`);
-}
-
-/** Waits until the disk holds everything written to `file`. */
-async function flushToDisk(file: string) {
-  // Windows flushes only a file open for writing.
-  const handle = await open(file, 'r+');
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
 }
 
 /**
@@ -56,6 +46,6 @@ export async function finishNewCopy({
 }): Promise<string> {
   await copyFileMetadata(file, newFile);
   await moveModifiedTimeAfter(newFile, before);
-  await flushToDisk(newFile);
+  await flushFile(newFile);
   return readFileId(newFile);
 }

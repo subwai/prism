@@ -10,6 +10,7 @@ import {
   transaction,
 } from '#thumbnails/thumbnail-index/queries';
 import { markUsed, saveUses, type Use } from '#thumbnails/thumbnail-uses';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { randomUUID } from 'node:crypto';
 import { copyFile, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -26,11 +27,6 @@ const PRUNE_AFTER_BYTES = CACHE_BUDGET_BYTES / 100;
 // Pruning forgets and removes this many thumbnails at a time, so no write waits long for the index.
 const PRUNE_BATCH = 500;
 const STALE_TEMPORARY_MS = 60_000;
-
-/** Whether `error` says a file or folder does not exist. */
-function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
-}
 
 /**
  * A folder of cached thumbnails, shared by every library and process, and its index: each
@@ -115,7 +111,7 @@ export async function moveIntoSubfolder(
     return size;
   } catch (error) {
     // Moved meanwhile by another process, or removed.
-    if (isMissing(error)) {
+    if (isNotFound(error)) {
       return undefined;
     }
     throw error;
@@ -133,7 +129,7 @@ export async function hasThumbnail(cache: ThumbnailCache, key: string): Promise<
     markUsed(cache, key, size);
     return true;
   } catch (error) {
-    if (!isMissing(error)) {
+    if (!isNotFound(error)) {
       throw error;
     }
   }
@@ -280,7 +276,7 @@ export async function clearThumbnailCache(cache: ThumbnailCache): Promise<void> 
   const aside = clearedDirectory(cache);
   await rm(aside, { force: true, recursive: true });
   await rename(cache.directory, aside).catch((error: unknown) => {
-    if (!isMissing(error)) {
+    if (!isNotFound(error)) {
       throw error;
     }
   });

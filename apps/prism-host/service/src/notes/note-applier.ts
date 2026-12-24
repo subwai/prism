@@ -25,8 +25,8 @@ const log = debug('host:notes');
 //    while it moves or renames more than about 500 items and no owner has confirmed it; see
 //    `owner-confirmation.ts`. Hold it, too, while the library's folder can't be reached.
 // 3. Record that its write is starting, then apply it to the files and the catalog, by the merge
-//    rules; see `applying/`. Every write into an original goes through the safe writer, whose
-//    journal finishes or undoes one a crash cut off, before any note is applied at the next start.
+//    rules; see `applying/`. Every write into an original goes through the safe writer. A note
+//    a crash cut off is applied again at the next start, knowing it was interrupted.
 // 4. In one transaction, keep its result for its device, the clocks and file states the merge
 //    rules need later, and end its turn, which deletes the note.
 //

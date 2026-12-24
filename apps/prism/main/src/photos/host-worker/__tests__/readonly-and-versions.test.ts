@@ -1,4 +1,4 @@
-import { hostCandidateOrigins, parseHostWorkerConfig } from '#photos/host-config';
+import { parseHostWorkerConfig } from '#photos/host-config';
 import { startLoopbackHost } from '#photos/host-worker/__tests__/loopback-host';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import {
@@ -138,40 +138,7 @@ describe('host-worker version mismatch guidance and readOnlyNewer catalogs', () 
     expect((await stat(catalogFile)).ino).toBe(beforeInode);
   });
 
-  it('formats host:port, ipv4:port, bare/bracketed IPv6, deduplicates case-insensitively, and tracks removed folders', async () => {
-    expect(
-      hostCandidateOrigins(
-        {
-          custom: 'home.example.com:9443',
-          local: '2001:db8::1',
-          public: '203.0.113.10:9443',
-        },
-        8443,
-      ),
-    ).toEqual([
-      'https://[2001:db8::1]:8443',
-      'https://home.example.com:9443',
-      'https://203.0.113.10:9443',
-    ]);
-
-    expect(
-      hostCandidateOrigins(
-        {
-          custom: '[2001:db8::1]:9443',
-          local: '[2001:db8::1]',
-          public: '2001:DB8::1',
-        },
-        8443,
-      ),
-    ).toEqual(['https://[2001:db8::1]:8443', 'https://[2001:db8::1]:9443']);
-
-    expect(
-      hostCandidateOrigins(
-        { custom: 'Home.Example.Com:9443', local: 'home.example.com:9443', public: null },
-        8443,
-      ),
-    ).toEqual(['https://home.example.com:9443']);
-
+  it('refuses an incomplete launch config, and tracks removed folders', async () => {
     expect(() => parseHostWorkerConfig({ hostId: '' })).toThrow();
 
     const affected: AffectedTreeFolders = {

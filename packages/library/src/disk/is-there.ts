@@ -1,4 +1,4 @@
-import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import { lstat } from 'node:fs/promises';
 
 /**

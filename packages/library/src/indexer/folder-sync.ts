@@ -1,4 +1,3 @@
-import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import {
   type DirectoryReaderOption,
   type FolderReader,
@@ -13,6 +12,7 @@ import { type EntriesRead, writeChangedEntries } from '#indexer/write-changed-en
 import type { Catalog, CatalogEntry, CatalogWrite, FolderTimes } from '@prism/catalog';
 import { depthOf, errorMessage, Listeners, type ReadError } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 
 // Only a folder linked inside itself goes this deep; symbolic links are skipped already.
 const MAX_DEPTH = 1024;

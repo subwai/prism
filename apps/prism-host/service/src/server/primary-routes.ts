@@ -1,18 +1,17 @@
-import { authorizeRequestDevice } from '#auth/devices';
 import { checkFirstPrimaryRecord } from '#auth/primary-records';
 import { promoteMirror } from '#mirror/promote-mirror';
 import { stepDown, stepDownIfReplaced } from '#operations/step-down';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { listPrimaryRecords } from '#repositories/primary-records';
 import { becomePrimary, refusalToMakePrimary } from '#server/make-primary';
+import { requireOwner } from '#server/route-guards';
 import type { HostRouteContext } from '#server/routes';
 import {
-  HOST_API_VERSION,
+  API_VERSION_HEADERS,
   MAX_PRIMARY_RECORDS,
   PrimaryRecordRequestSchema,
   type PrimaryRecordsResponse,
   PrimaryRecordsResponseSchema,
-  PRISM_HEADERS,
   type SignedPrimaryRecord,
   type SyncServerRequest,
   type SyncServerResponse,
@@ -20,8 +19,6 @@ import {
 
 // Making a host the library's primary, the one host that writes into it, and moving that role to a
 // mirror, each with a primary record an owner's device signed. And passing those records on.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /**
  * Handles `POST /api/v1/library/primary` (owner-only): makes this host the library's primary,
@@ -203,14 +200,10 @@ function requireOwnerPost(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): PairedDeviceRecord | null {
-  const authorization = authorizeRequestDevice(context.db, request.peerFingerprint, 'owner');
-  if (authorization.kind !== 'authorized') {
-    response.sendError(403, 'Owner permissions are required for this action.');
-    return null;
-  }
-  if (request.method !== 'POST') {
+  const owner = requireOwner(context, request, response);
+  if (owner && request.method !== 'POST') {
     response.sendError(405, 'Method not allowed.');
     return null;
   }
-  return authorization.device;
+  return owner;
 }

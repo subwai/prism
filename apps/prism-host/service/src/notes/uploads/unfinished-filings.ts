@@ -7,9 +7,9 @@ import {
   type UnfinishedFiling,
 } from '#repositories/unfinished-filings';
 import { listDirectory } from '@prism/fs-native';
-import { isNotFoundOrNotAFolder } from '@prism/library';
 import { joinEntryId } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 
 // A filing moves an upload into its folder and then writes it into the catalog. If the host stops
 // between the two, the file is in the library but not in the catalog, which the duplicate check
