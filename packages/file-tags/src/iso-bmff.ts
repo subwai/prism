@@ -1,11 +1,11 @@
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
 
-// ISO-BMFF, the ISO base media file format, is how MP4, MOV and M4V files are laid out: a list of
-// boxes, each a header (its size and a four-letter type) and then its content, which for some
-// types is more boxes. A box's size counts its header too. A size of 1 means a 64-bit size
-// follows the type, and a size of 0 means the box runs to the end of the file. A `uuid` box has
-// a 16-byte type of its own after the header, which names what it holds.
+// ISO-BMFF, the ISO base media file format, is how MP4, MOV and M4V videos and HEIC, HEIF and AVIF
+// photos are laid out: a list of boxes, each a header (its size and a four-letter type) and then
+// its content, which for some types is more boxes. A box's size counts its header too. A size of 1
+// means a 64-bit size follows the type, and a size of 0 means the box runs to the end of the file.
+// A `uuid` box has a 16-byte type of its own after the header, which names what it holds.
 
 /** A box of an ISO-BMFF file, by where its parts are in the file. */
 export interface Box {
@@ -82,24 +82,37 @@ function isPadding(left: number) {
   return left < 8;
 }
 
+/** Where a list of boxes starts and ends in a file. */
+interface BoxList {
+  start: number;
+  end: number;
+}
+
+/**
+ * The boxes of `file` from `start` to `end`, one at a time, reading only their headers. Whoever
+ * looks for one box stops there, and the rest of the file is never read.
+ */
+export async function* walkBoxes(file: WindowedFile, { start, end }: BoxList): AsyncGenerator<Box> {
+  let position = start;
+  for (let count = 0; !isPadding(end - position); count += 1) {
+    if (count === MAX_BOXES) {
+      refuse('The file has more boxes than a photo or video would.');
+    }
+    const header = await file.read(position, Math.min(MAX_HEADER_BYTES, end - position));
+    const box = boxAt(header, position, end);
+    yield box;
+    position = box.end;
+  }
+}
+
 /**
  * The boxes of `file` from `start` to `end`, such as the whole file's top-level boxes or a box's
  * content, reading only their headers.
  */
-export async function readBoxes(
-  file: WindowedFile,
-  { start, end }: { start: number; end: number },
-): Promise<Box[]> {
+export async function readBoxes(file: WindowedFile, list: BoxList): Promise<Box[]> {
   const boxes: Box[] = [];
-  let position = start;
-  while (!isPadding(end - position)) {
-    const header = await file.read(position, Math.min(MAX_HEADER_BYTES, end - position));
-    const box = boxAt(header, position, end);
+  for await (const box of walkBoxes(file, list)) {
     boxes.push(box);
-    if (boxes.length > MAX_BOXES) {
-      refuse('The file has more boxes than a video would.');
-    }
-    position = box.end;
   }
   return boxes;
 }
@@ -124,22 +137,28 @@ export function parseBoxes(bytes: Buffer, base = 0): Box[] {
 }
 
 /**
- * A box of `type` holding `content`, after the 16-byte `userType` of a `uuid` box. Its header
+ * The header of a box of `type` whose content, after its header, takes `contentLength` bytes. It
  * gives a 64-bit size only when a 32-bit one can't hold it.
  */
-export function encodeBox(type: string, content: Buffer, userType?: string): Buffer {
-  const typeBytes = userType === undefined ? Buffer.alloc(0) : Buffer.from(userType, 'hex');
-  const shortSize = 8 + typeBytes.length + content.length;
+export function encodeBoxHeader(type: string, contentLength: number): Buffer {
+  const shortSize = 8 + contentLength;
   if (shortSize <= 0xff_ff_ff_ff) {
     const header = Buffer.alloc(8);
     header.writeUInt32BE(shortSize, 0);
     header.write(type, 4, 'latin1');
-    return Buffer.concat([header, typeBytes, content]);
+    return header;
   }
   const header = Buffer.alloc(16);
   header.writeUInt32BE(1, 0);
   header.write(type, 4, 'latin1');
   header.writeBigUInt64BE(BigInt(shortSize + 8), 8);
+  return header;
+}
+
+/** A box of `type` holding `content`, after the 16-byte `userType` of a `uuid` box. */
+export function encodeBox(type: string, content: Buffer, userType?: string): Buffer {
+  const typeBytes = userType === undefined ? Buffer.alloc(0) : Buffer.from(userType, 'hex');
+  const header = encodeBoxHeader(type, typeBytes.length + content.length);
   return Buffer.concat([header, typeBytes, content]);
 }
 

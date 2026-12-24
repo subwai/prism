@@ -1,5 +1,6 @@
 import { readExif } from '#exif';
 import { closeExifTool, ratingsExifTool } from '#exiftool';
+import { convertHeif } from '#heif';
 import {
   ratingFrom,
   readXmpOfPhoto,
@@ -31,11 +32,26 @@ async function folder() {
   return root;
 }
 
+// An HEVC photo, made with `sips` on macOS, as Sharp's build neither writes nor reads HEVC.
+const HEVC_PHOTO = path.join(import.meta.dirname, 'fixtures', 'hevc.heic');
+
 async function photo(name: string) {
   const file = path.join(await folder(), name);
+  if (name.endsWith('.heic')) {
+    await copyFile(HEVC_PHOTO, file);
+    return file;
+  }
   const image = sharp({ create: { background: 'red', channels: 3, height: 8, width: 8 } });
   await image.toFormat(path.extname(name).slice(1) as 'jpeg').toFile(file);
   return file;
+}
+
+/** The photo's pixels, by way of the system's decoder if Sharp can't read it. */
+async function pixelsOf(file: string): Promise<Buffer> {
+  const image = file.endsWith('.heic')
+    ? await convertHeif(file, new AbortController().signal)
+    : file;
+  return sharp(image).raw().toBuffer();
 }
 
 /** The rating ExifTool reads from the photo's XMP. */
@@ -74,8 +90,11 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
   },
 );
 
+// Windows' decoder of HEVC is an extra to install, so CI has it only on macOS and Linux.
+const heic = process.platform === 'win32' ? [] : ['heic'];
+
 // The formats `@prism/file-tags` writes itself. ExifTool checks each one's work.
-test.each(['png'])(
+test.each(['png', 'avif', ...heic])(
   'the tags file-tags writes into a %s photo are what ExifTool and Prism read',
   async (format) => {
     const file = await photo(`photo.${format}`);
@@ -103,9 +122,7 @@ test.each(['png'])(
     const siteCounts = { countedMs: Date.parse('2026-12-05T14:03:00Z'), likeCount: 340 };
     await expect(readExif(newFile)).resolves.toMatchObject({ rating: 4, siteCounts });
     await expect(readXmpOfPhoto(newFile)).resolves.toMatchObject({ rating: 4 });
-    const [before, after] = await Promise.all(
-      [file, newFile].map((each) => sharp(each).raw().toBuffer()),
-    );
+    const [before, after] = await Promise.all([file, newFile].map((each) => pixelsOf(each)));
     expect(after?.equals(before ?? Buffer.alloc(0))).toBe(true);
   },
 );
