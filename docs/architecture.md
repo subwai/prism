@@ -12,6 +12,7 @@
 - [Disk work](#disk-work)
 - [Photo index](#photo-index)
 - [Ratings](#ratings)
+- [Hidden folders](#hidden-folders)
 - [Moving to the Trash](#moving-to-the-trash)
 - [Showing photos on a Frame TV](#showing-photos-on-a-frame-tv)
 
@@ -2756,3 +2757,44 @@ when.
   after a problem it tries again every five minutes.
 - **The TV's certificate isn't checked,** as every TV signs its own. The token the TV gives when
   its owner allows Prism is saved with the slideshow, in Prism's own data folder.
+
+## Hidden folders
+
+Any subfolder of a library can be marked hidden inside Prism—from its right-click menu or **File ›
+Hide / Unhide Folder**—without moving or touching any files on disk. Hidden markings are local to
+this computer and work identically for local folders, SMB shares, and paired Prism Host libraries
+(including read-only ones).
+
+- **Storage.** The main process keeps each library's hidden folder IDs in `hidden-folders.json`
+  and the unlock settings in `hidden-lock-config.json` (mode `0600`, written atomically) inside
+  Prism's `userData` folder. Renaming a hidden folder or one of its ancestors inside Prism updates
+  the stored paths automatically; external renames outside Prism leave the old path behind, just
+  like local folder ratings.
+- **Locking and unlocking.** Lock state lives only in memory in the main process: Prism always
+  starts locked, and re-locks automatically when the computer sleeps or the screen locks
+  (`powerMonitor` `suspend` and `lock-screen`), as well as on manual **Lock** (`Cmd+Shift+H` /
+  `Ctrl+Shift+H`). Users choose one active unlock method in **View › Hidden Folders Settings…**:
+  - **System authentication** (`@prism/fs-native`): macOS `LocalAuthentication` (`LAContext` with
+    `LAPolicyDeviceOwnerAuthentication`, supporting Touch ID, Apple Watch, and the Mac's login
+    password) or Windows `UserConsentVerifier` (Windows Hello, PIN, or password).
+  - **Preset code:** salted `scrypt` hash verified with `timingSafeEqual` and an escalating
+    in-memory cooldown after five wrong attempts. Changing the active method or preset code
+    requires verifying with the current active method first.
+- **Enforcement across processes.** While locked, hidden folder IDs are never sent to the renderer.
+  Main pushes the locked exclusion list to every library worker (`photos-worker` and `host-worker`,
+  preserved across host catalog swaps) before handing its `MessagePort` to the window.
+  - **Catalog views, search, and facets:** `ViewOrders` resolves the hidden subtrees' entry numbers
+    once per generation through `folders_path`, `folders_key`, and `entries_parent`, filtering them
+    out in `applyFilters` without mutating the SQLite catalog. Facets and unread counts use
+    inclusion–exclusion subtraction over the disjoint top-level hidden subtrees so every query keeps
+    its existing `INDEXED BY` plan.
+  - **Tree listing and parent covers:** `CatalogReader` strips hidden folders from tree listings and
+    recomputes `hasEntries`, `hasSubfolders`, and `covers` only for the visible ancestors of hidden
+    folders so parent tiles never show a hidden subfolder's thumbnail or a false expand arrow.
+  - **Bulk Trash safety:** Locked hidden folders stay in the Trash planner as silent, immovable
+    sentinels (`lockedHidden`), so trashing every visible photo inside a parent folder never marks
+    the parent empty and never deletes or lists the hidden subfolder inside it.
+  - **Media and IPC gates:** Direct worker lookups, `media:` protocol requests, remembered
+    `currentFolder`/`openedFolders`, and `reportScreenContents` all block or strip locked hidden
+    paths. Locking also clears Electron's HTTP cache and the renderer's media cache and navigates
+    out of any hidden folder or preview.

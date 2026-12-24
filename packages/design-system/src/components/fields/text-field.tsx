@@ -4,6 +4,7 @@ import { type Ref, useId } from 'react';
 export function TextField({
   label,
   name,
+  type = 'text',
   defaultValue,
   value,
   onChange,
@@ -17,6 +18,7 @@ export function TextField({
 }: {
   label: string;
   name?: string;
+  type?: 'password' | 'text';
   defaultValue?: string;
   value?: string;
   onChange?: (value: string) => void;
@@ -41,7 +43,7 @@ export function TextField({
       <input
         id={inputId}
         ref={ref}
-        type="text"
+        type={type}
         name={name}
         defaultValue={defaultValue}
         value={value}

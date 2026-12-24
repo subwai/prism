@@ -1,11 +1,11 @@
-import { PLAN_CHANGED } from '#photos/plan-changed';
+import { HiddenGuard } from '#photos/hidden-guard';
 import {
   requireEntryId,
   requireFolderIds,
   requireScreenContents,
   requireStillImage,
-  requireString,
 } from '#photos/validate';
+import { type BackendTrash, createBackendTrash } from '#photos/worker/messages/backend-trash';
 import { NO_OUTBOX } from '#photos/worker/messages/no-outbox';
 import { NO_PINNED_ORIGINALS } from '#photos/worker/messages/no-pinned-originals';
 import {
@@ -14,7 +14,6 @@ import {
 } from '#photos/worker/on-screen/cached-thumbnails';
 import { WindowWork, type WindowWorkSources } from '#photos/worker/on-screen/window-work';
 import type { LibraryViews } from '#photos/worker/views/library-views';
-import { trashPlans } from '#photos/worker/views/view-trash-plans';
 import {
   ALWAYS_VISIBLE,
   editUnlessCopy,
@@ -22,8 +21,6 @@ import {
   type PhotoLibrary,
   rateEntry,
   renameEntry,
-  type TrashService,
-  trashService,
 } from '@prism/library';
 import {
   type Conversions,
@@ -40,21 +37,12 @@ import type {
   FolderState,
   PhotoBackend,
   PhotoEntry,
-  PrismTrash,
   Rating,
   ReadError,
   ScreenContents,
   SerializedTreeListing,
   ThumbnailResult,
   ThumbnailStillImage,
-  TrashChoices,
-  TrashCounts,
-  TrashDestination,
-  TrashFileList,
-  TrashLocation,
-  TrashPlan,
-  TrashRunSummary,
-  TrashUndoSummary,
   ViewFacets,
   ViewSpec,
   ViewState,
@@ -76,6 +64,8 @@ export interface WorkerBackendOptions {
   stillImage?: StillImageReader;
   /** Sends the window events it did not ask for, such as thumbnails and Trash progress. */
   sendEvent?: (event: WorkerEvent) => void;
+  /** Called when a directory rename succeeds so main keeps hidden-folder paths aligned. */
+  onFolderRenamed?: (from: string, to: string) => void;
   /** Full-size conversion cache and runner; overridden in unit tests to avoid real decoders. */
   conversions?: Conversions;
   /** Generates a cached thumbnail; overridden in unit tests to avoid real image decoding. */
@@ -91,21 +81,30 @@ export interface WorkerBackendOptions {
 export class WorkerBackend implements PhotoBackend {
   readonly #library: PhotoLibrary;
   readonly #views: LibraryViews;
-  readonly #trashPlans: ReturnType<typeof trashPlans>;
   readonly #cache: ThumbnailCache;
   readonly #work: WindowWork;
   readonly #conversions: Conversions;
-  readonly #trash: TrashService;
+  readonly #trash: BackendTrash;
+  readonly #hidden = new HiddenGuard();
+  readonly #onFolderRenamed: ((from: string, to: string) => void) | undefined;
 
   constructor(options: WorkerBackendOptions) {
     const { cache, library, sendEvent = () => null, stillImage, views } = options;
     this.#library = library;
     this.#views = views;
-    this.#trashPlans = trashPlans(library.catalog, views);
-    this.#trash = trashService(library, (progress) =>
-      sendEvent({ kind: 'trashProgress', progress }),
-    );
+    this.#trash = createBackendTrash(library, views, sendEvent);
+    this.viewTrashFiles = this.#trash.viewTrashFiles;
+    this.viewTrashPlan = this.#trash.viewTrashPlan;
+    this.getTrashLocation = this.#trash.getTrashLocation;
+    this.trashView = this.#trash.trashView;
+    this.undoTrash = this.#trash.undoTrash;
+    this.prismTrash = this.#trash.prismTrash;
+    this.prismTrashContents = this.#trash.prismTrashContents;
+    this.putBackTrashBatch = this.#trash.putBackTrashBatch;
+    this.deleteTrashBatch = this.#trash.deleteTrashBatch;
+    this.emptyPrismTrash = this.#trash.emptyPrismTrash;
     this.#cache = cache;
+    this.#onFolderRenamed = options.onFolderRenamed;
     this.#work = new WindowWork({
       cache: this.#cache,
       generateThumbnail: options.generateThumbnail,
@@ -123,23 +122,27 @@ export class WorkerBackend implements PhotoBackend {
   /** The key of the entry's thumbnail if it is cached; see `findCachedThumbnail`. */
   async cachedThumbnail(entryId: string): Promise<string | null> {
     requireEntryId(entryId);
-    return await findCachedThumbnail(this.#library, this.#cache, entryId);
+    return this.#hidden.isHidden(entryId)
+      ? null
+      : await findCachedThumbnail(this.#library, this.#cache, entryId);
   }
 
   /** Makes a video's thumbnail from a still image the window took; see `storeVideoStillImage`. */
   async storeThumbnail(stillImage: ThumbnailStillImage): Promise<ThumbnailResult> {
     requireStillImage(stillImage);
+    this.#hidden.assertVisible(stillImage.entryId);
     return await storeVideoStillImage(this.#library, this.#cache, stillImage);
   }
 
   /** A conversion of the HEIF or TIFF photo `entryId`, which the window cannot read itself. */
   async convertedOriginal(entryId: string): Promise<ConvertedPhoto> {
+    this.#hidden.assertVisible(entryId);
     return convertedPhoto(this.#conversions, await this.#library.openMediaFile(entryId));
   }
 
   reportScreenContents(contents: ScreenContents): Promise<void> {
     requireScreenContents(contents);
-    this.#work.updateScreen(contents);
+    this.#work.updateScreen(this.#hidden.filterScreenContents(contents));
     return Promise.resolve();
   }
 
@@ -147,10 +150,15 @@ export class WorkerBackend implements PhotoBackend {
     return this.#views.close(viewId);
   }
   getFolderState(directoryId: string): Promise<FolderState> {
+    if (this.#hidden.isHidden(directoryId)) {
+      return Promise.resolve({ error: null, missing: true, read: true });
+    }
     return this.#library.folderState(directoryId);
   }
   getEntry(entryId: string): Promise<PhotoEntry | null> {
-    return this.#library.listedEntry(entryId);
+    return this.#hidden.isHidden(entryId)
+      ? Promise.resolve(null)
+      : this.#library.listedEntry(entryId);
   }
   listSubfolders(parentIds: string[]): Promise<SerializedTreeListing> {
     requireFolderIds(parentIds);
@@ -167,61 +175,68 @@ export class WorkerBackend implements PhotoBackend {
     return this.#views.open(spec);
   }
   original(entryId: string): Promise<string> {
+    this.#hidden.assertVisible(entryId);
     return this.#library.original(entryId);
   }
   rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
+    this.#hidden.assertVisible(entryId);
     const carryThumbnail = thumbnailCarrierOf(this.#cache);
     return editUnlessCopy(this.#library.root, () =>
       rateEntry({ carryThumbnail, entryId, library: this.#library, stars: rating }),
     );
   }
   readFileInfo(entryId: string): Promise<FileInfoGroup[]> {
+    this.#hidden.assertVisible(entryId);
     return fileInfoOf(this.#library, entryId);
   }
 
-  /**
-   * Finds or makes again the thumbnails of entries on screen whose contents changed, after the
-   * window was sent word that they are stale; see `reportChanges`. The window cannot call it.
-   */
+  /** Finds or remakes thumbnails of entries on screen whose contents changed; window cannot call. */
   remakeStaleThumbnails(entryIds: string[]): void {
     this.#work.remakeStaleThumbnails(entryIds);
   }
-
   readEveryFolder(): Promise<void> {
     this.#library.readEveryFolder().catch(() => null);
     return Promise.resolve();
   }
-
   forgetDetails(): Promise<void> {
     return this.#library.forgetDetails();
   }
-
   refresh(): void {
     this.#library.forget();
     this.#views.reloadOpenViews();
     this.#work.startOver();
   }
-
-  rename(entryId: string, name: string): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
-    return editUnlessCopy(this.#library.root, () => renameEntry(this.#library, entryId, name));
+  async rename(
+    entryId: string,
+    name: string,
+  ): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
+    this.#hidden.assertVisible(entryId);
+    const result = await editUnlessCopy(this.#library.root, () =>
+      renameEntry(this.#library, entryId, name),
+    );
+    if (result.entry.kind === 'directory' && result.entry.id !== entryId) {
+      this.#onFolderRenamed?.(entryId, result.entry.id);
+    }
+    return result;
   }
-
   resolve(entryId: string): Promise<string> {
+    this.#hidden.assertVisible(entryId);
     return this.#library.resolve(entryId);
+  }
+  async setExcludedFolders(folders: string[]): Promise<void> {
+    requireFolderIds(folders);
+    await this.#library.catalog.call('setExcludedFolders', this.#hidden.setExcluded(folders));
   }
 
   viewErrors(viewId: string): Promise<ReadError[]> {
     return Promise.resolve(this.#views.errors(viewId));
   }
-
   viewFacets(viewId: string): Promise<ViewFacets> {
     return this.#views.facets(viewId);
   }
-
   viewIndexOf(viewId: string, version: number, entryId: string): Promise<number | null> {
     return this.#views.indexOf(viewId, version, entryId);
   }
-
   viewRows(
     viewId: string,
     version: number,
@@ -230,69 +245,19 @@ export class WorkerBackend implements PhotoBackend {
   ): Promise<PhotoEntry[] | null> {
     return this.#views.rows(viewId, version, start, count);
   }
-
-  viewTrashFiles(
-    viewId: string,
-    version: number,
-    choices: TrashChoices,
-  ): Promise<TrashFileList | null> {
-    return this.#trashPlans.files(viewId, version, choices);
-  }
-
-  viewTrashPlan(viewId: string, version: number, choices: TrashChoices): Promise<TrashPlan | null> {
-    return this.#trashPlans.plan(viewId, version, choices);
-  }
-
-  getTrashLocation(): Promise<TrashLocation> {
-    return this.#trash.getTrashLocation();
-  }
-
-  async trashView(
-    viewId: string,
-    version: number,
-    choices: TrashChoices,
-    destination: TrashDestination,
-  ): Promise<TrashRunSummary> {
-    requireString(destination);
-    return await editUnlessCopy(this.#library.root, async () => {
-      const plan = await this.#trashPlans.plan(viewId, version, choices);
-      if (!plan) {
-        throw new Error(PLAN_CHANGED);
-      }
-      const view = this.#views.specOf(viewId);
-      return this.#trash.trashPlan({ plan, to: destination, view });
-    });
-  }
-
-  undoTrash(runId: string): Promise<TrashUndoSummary> {
-    return editUnlessCopy(this.#library.root, () => this.#trash.undoTrash(runId));
-  }
-
-  prismTrash(): Promise<PrismTrash | null> {
-    return this.#trash.prismTrash();
-  }
-
-  prismTrashContents(batchId: string): Promise<TrashCounts> {
-    return this.#trash.prismTrashContents(batchId);
-  }
-
-  putBackTrashBatch(batchId: string): Promise<TrashUndoSummary> {
-    return editUnlessCopy(this.#library.root, () => this.#trash.putBackTrashBatch(batchId));
-  }
-
-  deleteTrashBatch(batchId: string): Promise<void> {
-    return editUnlessCopy(this.#library.root, () => this.#trash.deleteTrashBatch(batchId));
-  }
-
-  emptyPrismTrash(): Promise<void> {
-    return editUnlessCopy(this.#library.root, () => this.#trash.emptyPrismTrash());
-  }
-
+  readonly viewTrashFiles: BackendTrash['viewTrashFiles'];
+  readonly viewTrashPlan: BackendTrash['viewTrashPlan'];
+  readonly getTrashLocation: BackendTrash['getTrashLocation'];
+  readonly trashView: BackendTrash['trashView'];
+  readonly undoTrash: BackendTrash['undoTrash'];
+  readonly prismTrash: BackendTrash['prismTrash'];
+  readonly prismTrashContents: BackendTrash['prismTrashContents'];
+  readonly putBackTrashBatch: BackendTrash['putBackTrashBatch'];
+  readonly deleteTrashBatch: BackendTrash['deleteTrashBatch'];
+  readonly emptyPrismTrash: BackendTrash['emptyPrismTrash'];
   readonly setAsideEdits = NO_OUTBOX.setAsideEdits;
   readonly dismissSetAsideEdits = NO_OUTBOX.dismissSetAsideEdits;
-
   readonly setFolderPinned = NO_PINNED_ORIGINALS.setFolderPinned;
-
   async saveBeforeQuitting(): Promise<void> {
     await Promise.all([this.#trash.saveOpenBatches(), this.#library.storeTreeListingNow()]);
   }

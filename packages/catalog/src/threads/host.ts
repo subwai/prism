@@ -41,6 +41,13 @@ export type CatalogAPI = Omit<CatalogReaderAPI, 'changed'> &
   CatalogHandOverAPI &
   TrashScopePlannerAPI;
 
+/** Everything a host may answer, as one host answers both a reader's calls and a writer's. */
+export type HostAPI = CatalogReaderAPI &
+  CatalogWriterAPI &
+  CatalogOutboxAPI &
+  CatalogHandOverAPI &
+  TrashScopePlannerAPI;
+
 /** What the catalog tells its callers unasked: a view has a new version. */
 export type CatalogEvent = Extract<ReaderEvent, { kind: 'view' }>;
 
@@ -152,6 +159,10 @@ function hostAll(
       ? {
           facets: (spec) => Promise.resolve(orders.facets(spec)),
           make: (spec, generation) => Promise.resolve(orders.make(spec, generation)),
+          setExcludedFolders: (folders) => {
+            orders.setExcludedFolders(folders);
+            return Promise.resolve();
+          },
           unread: (spec) => Promise.resolve(orders.unread(spec)),
         }
       : null,
@@ -206,6 +217,7 @@ function hostReader(
   const reader = new CatalogReader(connections, root, library, emit, {
     facets: (spec) => orders.call('facets', spec),
     make: (spec, generation) => orders.call('make', spec, generation),
+    setExcludedFolders: (folders) => orders.call('setExcludedFolders', folders),
     unread: (spec) => orders.call('unread', spec),
   });
   return {

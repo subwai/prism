@@ -55,6 +55,8 @@ const windows = new WindowPorts(logViews);
 const backend = new WorkerBackend({
   cache,
   library,
+  onFolderRenamed: (from, to) =>
+    port.postMessage({ from, kind: 'folderRenamed', to } satisfies WorkerMessage),
   sendEvent: (event) => windows.send(event),
   // Quick Look and the Windows shell render still images of videos and HEIF photos, but only the
   // main process can reach them.

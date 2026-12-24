@@ -179,3 +179,17 @@ export function preventSystemSleep(reason) {
   }
   return sleepGuardFrom(result.guard);
 }
+
+export function canAuthenticateUser() {
+  if (!addon) {
+    return false;
+  }
+  return addon.canAuthenticateUser();
+}
+
+export async function authenticateUser(reason) {
+  if (!addon) {
+    return unbuilt();
+  }
+  return await addon.authenticateUser(reason);
+}

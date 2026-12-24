@@ -77,6 +77,37 @@ test('the library’s own folder has no Rename…, as it is renamed from its par
   expect(items.map(({ label }) => label)).not.toContain('Rename…');
 });
 
+test('offers Hide Folder or Unhide Folder on folders, even in read-only host libraries', () => {
+  const actions: string[] = [];
+  const hideItems = entryMenuItems(
+    {
+      canHide: true,
+      canRename: true,
+      entry: { kind: 'on-host' },
+      isHidden: false,
+      isReadOnly: true,
+    },
+    (action) => actions.push(action),
+  );
+  const hideItem = hideItems.find((item) => item.label === 'Hide Folder');
+  expect(hideItem).toBeDefined();
+  expect(hideItem?.enabled).not.toBe(false);
+  click(hideItem);
+
+  const unhideItems = entryMenuItems(
+    {
+      canHide: true,
+      canRename: true,
+      entry: { kind: 'on-host' },
+      isHidden: true,
+      isReadOnly: true,
+    },
+    (action) => actions.push(action),
+  );
+  click(unhideItems.find((item) => item.label === 'Unhide Folder'));
+  expect(actions).toEqual(['hide', 'unhide']);
+});
+
 describe('on-disk actions', () => {
   test('reveals the located file in the platform file manager', async () => {
     const items = entryMenuItems(

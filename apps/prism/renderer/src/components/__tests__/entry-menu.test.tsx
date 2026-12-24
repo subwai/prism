@@ -17,7 +17,7 @@ describe('right-click menu', () => {
     await option.click({ button: 'right' });
     await expect
       .poll(() => api.showEntryMenu.mock.calls)
-      .toEqual([['portrait.jpg', { isReadOnly: false, position: undefined }]]);
+      .toEqual([['portrait.jpg', { isReadOnly: false, kind: 'image', position: undefined }]]);
     await expect.element(option).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -28,7 +28,9 @@ describe('right-click menu', () => {
     await userEvent.keyboard('{Shift>}{F10}{/Shift}');
     await expect
       .poll(() => api.showEntryMenu.mock.calls)
-      .toEqual([['portrait.jpg', { isReadOnly: false, position: below(option.element()) }]]);
+      .toEqual([
+        ['portrait.jpg', { isReadOnly: false, kind: 'image', position: below(option.element()) }],
+      ]);
   });
 
   test('scrolls the selection back into view to open it below it', async () => {
@@ -66,6 +68,7 @@ describe('right-click menu', () => {
           '.',
           {
             isReadOnly: false,
+            kind: 'directory',
             position: { left: expect.any(Number), top: expect.any(Number) },
           },
         ],

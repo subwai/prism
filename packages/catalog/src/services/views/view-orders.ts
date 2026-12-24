@@ -1,4 +1,6 @@
 import { countUnread } from '#repositories/entries/details';
+import { largestEntryNumber } from '#repositories/entries/entries';
+import { excludedEntryNumbers } from '#repositories/entries/hidden-entries';
 import { type ScopeOrder, scopeOrder } from '#repositories/entries/scope-orders';
 import type { PendingAdd } from '#repositories/outbox/adds';
 import type { Scope } from '#repositories/queries/scope';
@@ -11,10 +13,19 @@ import {
   shownKinds,
 } from '#services/views/apply-filters';
 import type { ViewSources } from '#services/views/catalog-views';
+import { entrySetOf } from '#services/views/entry-set';
 import { facetsOf } from '#services/views/facets';
 import { overlayOrder } from '#services/views/overlay-order';
 import { siteCountOrder } from '#services/views/site-count-orders';
-import { isSiteCount, type SortOrder, type ViewFacets, type ViewSpec } from '@prism/shared';
+import {
+  isInsideFolder,
+  isPathHidden,
+  isSiteCount,
+  type SortOrder,
+  topLevelHiddenFolders,
+  type ViewFacets,
+  type ViewSpec,
+} from '@prism/shared';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
@@ -37,6 +48,8 @@ export interface ViewOrdersAPI {
   unread: (spec: ViewSpec) => number;
   /** What the view's scope holds of each value to filter by, whatever else filters it. */
   facets: (spec: ViewSpec) => ViewFacets['fields'];
+  /** Updates which folders are excluded from views, facets and unread counts while locked. */
+  setExcludedFolders: (folders: string[]) => void;
 }
 
 function scopeOf(spec: ViewSpec) {
@@ -71,31 +84,66 @@ export class ViewOrders implements ViewOrdersAPI {
   readonly #overlaid = new Map<string, OverlaidOrder>();
   /** What the outbox changes of the library, read at `#generation`. */
   #changes: ViewChanges | null = null;
+  /** Top-level hidden folder IDs currently excluded while locked. */
+  #excludedFolders: string[] = [];
+  #excludedSet = new Set<string>();
+  /** Entry-number bitmap for `#excludedFolders`, built at most once per generation. */
+  #excludedBitmap: Uint8Array | null | undefined = undefined;
   #generation = -1;
 
   constructor(private readonly sources: ViewSources) {}
+
+  setExcludedFolders(folders: string[]): void {
+    this.#excludedFolders = topLevelHiddenFolders(folders);
+    this.#excludedSet = new Set(this.#excludedFolders);
+    this.#excludedBitmap = undefined;
+  }
 
   make(spec: ViewSpec, generation: number): MadeOrder {
     if (generation !== this.#generation) {
       this.#orders.clear();
       this.#overlaid.clear();
       this.#changes = null;
+      this.#excludedBitmap = undefined;
       this.#generation = generation;
+    }
+    if (isPathHidden(this.#excludedSet, spec.directoryId)) {
+      return {
+        entries: copyToSharedMemory(new Int32Array(0)),
+        generation,
+        unsupported: 0,
+      };
     }
     const scope = scopeOf(spec);
     const { order, adds } = this.#overlaidOrderOf(scope, spec.sort);
     const changes = this.#changesNow();
+    const excluded = this.#excludedBitmapNow();
     const entries = applyFilters(order, {
-      adds: passingAdds(spec, adds),
+      adds: passingAdds(spec, adds, this.#excludedSet),
       descending: spec.descending,
+      excluded,
       sets: filterSets({ changes, scope, sources: this.sources, spec }),
       shown: shownKinds(spec),
     });
     return {
       entries: copyToSharedMemory(entries),
       generation,
-      unsupported: countUnsupported(order),
+      unsupported: countUnsupported(order, excluded),
     };
+  }
+
+  /** Entry bitmap of locked hidden folders, resolved once per generation when non-empty. */
+  #excludedBitmapNow(): Uint8Array | null {
+    if (this.#excludedFolders.length === 0) {
+      return null;
+    }
+    if (this.#excludedBitmap === undefined) {
+      const { db, library } = this.sources;
+      const numbers = excludedEntryNumbers(db, library, this.#excludedFolders);
+      this.#excludedBitmap =
+        numbers.length > 0 ? entrySetOf(numbers, largestEntryNumber(db)) : null;
+    }
+    return this.#excludedBitmap;
   }
 
   /** What the outbox changes of the library, read once a generation. */
@@ -139,11 +187,23 @@ export class ViewOrders implements ViewOrdersAPI {
 
   unread(spec: ViewSpec): number {
     const { db, library } = this.sources;
-    return countUnread(db, library, scopeOf(spec));
+    const scope = scopeOf(spec);
+    if (isPathHidden(this.#excludedSet, scope.directoryId)) {
+      return 0;
+    }
+    let total = countUnread(db, library, scope);
+    if (scope.recursive && this.#excludedFolders.length > 0) {
+      for (const directoryId of this.#excludedFolders) {
+        if (isInsideFolder(directoryId, scope.directoryId)) {
+          total -= countUnread(db, library, { directoryId, recursive: true });
+        }
+      }
+    }
+    return Math.max(0, total);
   }
 
   facets(spec: ViewSpec): ViewFacets['fields'] {
     const { db, library, stored } = this.sources;
-    return facetsOf(db, library, scopeOf(spec), stored);
+    return facetsOf(db, library, scopeOf(spec), stored, this.#excludedFolders);
   }
 }

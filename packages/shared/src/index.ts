@@ -10,14 +10,14 @@ export {
   RENDERER_ORIGIN_ARGUMENT,
   UPDATE_CHANNELS,
 } from '#constants';
-export { WORKER_PORT_HANDOFF } from '#api';
-export type {
-  AppAPI,
-  KeybindingsState,
-  MainProcessAPI,
-  PhotosMainAPI,
-  UpdateNotice,
-  WorkerPortHandoff,
+export {
+  type AppAPI,
+  type KeybindingsState,
+  type MainProcessAPI,
+  type PhotosMainAPI,
+  type UpdateNotice,
+  WORKER_PORT_HANDOFF,
+  type WorkerPortHandoff,
 } from '#api';
 export { debug, enableDebug } from '#debug';
 export { DAY_MS, HOUR_MS, MINUTE_MS } from '#durations';
@@ -41,32 +41,27 @@ export { errorMessage, mainProcessErrorMessage } from '#errors';
 export type { FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
 export { formatBytes } from '#format-bytes';
 export { parsePositiveInteger } from '#positive-integers';
-export { cachedThumbnailURL, isPreviewFormat, PREVIEW_FORMATS } from '#thumbnails';
-export type {
-  PreviewFormat,
-  ThumbnailStillImage,
-  ThumbnailUpdate,
-  ThumbnailResult,
+export {
+  cachedThumbnailURL,
+  isPreviewFormat,
+  PREVIEW_FORMATS,
+  type PreviewFormat,
+  type ThumbnailResult,
+  type ThumbnailStillImage,
+  type ThumbnailUpdate,
 } from '#thumbnails';
 export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
 export { findStaleEntryIds } from '#photos';
-export { FRAME_TV_CHANNELS, FRAME_TV_INTERVALS } from '#frame-tv';
-export type {
-  FrameTVAPI,
-  FrameTVInterval,
-  FrameTVPlace,
-  FrameTVStartInput,
-  FrameTVStartResult,
-  FrameTVStatus,
-} from '#frame-tv';
-export { HAND_OVER_CHANNELS } from '#hand-over';
-export type {
-  HandOverActivity,
-  HandOverAPI,
-  HandOverDirection,
-  HandOverProgress,
-  HandOverStart,
+export * from '#frame-tv';
+export {
+  HAND_OVER_CHANNELS,
+  type HandOverActivity,
+  type HandOverAPI,
+  type HandOverDirection,
+  type HandOverProgress,
+  type HandOverStart,
 } from '#hand-over';
+export * from '#hidden-folders';
 export {
   DEFAULT_HOST_PORT,
   formatAddressWithPort,
@@ -87,30 +82,32 @@ export type {
   HostStatusResult,
 } from '#host-status';
 export { DEVICE_ROLE_LABELS, DEVICE_ROLE_OPTIONS, HOST_ROLE_LABELS } from '#role-labels';
-export { DEVICE_ROLES, formatShortFingerprint, HOST_ROLES } from '#hosts';
-export type {
-  DeviceRole,
-  DiscoveredHost,
-  HostAddresses,
-  HostDiskFolderEntry,
-  HostFolderBrowseResult,
-  HostRole,
-  HostsAPI,
-  LibrarySource,
-  LocalDeviceInfo,
-  OpenPairingWindowInput,
-  PairedDeviceInfo,
-  PairHostInput,
-  PairHostResult,
-  PairingWindowInfo,
-  RenamePairedDeviceInput,
-  RevokePairedDeviceInput,
-  SavedHost,
-  SetHostLibraryRootInput,
-  SetHostLibraryRootResult,
-  UpdateHostAddressesInput,
-  UpdatePairedDeviceRoleInput,
-  WakeHostResult,
+export {
+  type DeviceRole,
+  DEVICE_ROLES,
+  type DiscoveredHost,
+  formatShortFingerprint,
+  type HostAddresses,
+  type HostDiskFolderEntry,
+  type HostFolderBrowseResult,
+  type HostRole,
+  HOST_ROLES,
+  type HostsAPI,
+  type LibrarySource,
+  type LocalDeviceInfo,
+  type OpenPairingWindowInput,
+  type PairedDeviceInfo,
+  type PairHostInput,
+  type PairHostResult,
+  type PairingWindowInfo,
+  type RenamePairedDeviceInput,
+  type RevokePairedDeviceInput,
+  type SavedHost,
+  type SetHostLibraryRootInput,
+  type SetHostLibraryRootResult,
+  type UpdateHostAddressesInput,
+  type UpdatePairedDeviceRoleInput,
+  type WakeHostResult,
 } from '#hosts';
 export { PHOTO_CHANNELS } from '#photo-channels';
 export { isEntryKind, isPhotoOrVideo } from '#entry-kinds';
@@ -123,16 +120,27 @@ export {
   packCover,
   packTile,
   readCoverSet,
+  type SerializedTreeListing,
+  type TreeFolder,
+  type TreeFolderCover,
+  type TreeFolderTile,
   treeListingFromText,
   treeListingToText,
 } from '#tree-listing';
-export type {
-  TreeFolder,
-  TreeFolderCover,
-  TreeFolderTile,
-  SerializedTreeListing,
-} from '#tree-listing';
-export { IDLE_ACTIVITY, JOB_KINDS, LIBRARY_COPY_REASON } from '#activity';
+export {
+  type Activity,
+  type DetailsProgress,
+  type FolderCheck,
+  type ForgetProgress,
+  IDLE_ACTIVITY,
+  JOB_KINDS,
+  type JobCounts,
+  type JobKind,
+  LIBRARY_COPY_REASON,
+  type OutboxActivity,
+  type OutboxWait,
+  type WalkProgress,
+} from '#activity';
 export { DelayedCall } from '#mechanisms/delayed-call';
 export { FollowedValue } from '#mechanisms/followed-value';
 export { JoinableQueue } from '#mechanisms/joinable-queue';
@@ -145,41 +153,29 @@ export { runAFewAtATime } from '#mechanisms/run-a-few-at-a-time';
 export { SpacedCall } from '#mechanisms/spaced-call';
 export { RisingCount } from '#mechanisms/rising-count';
 export { SteadyPace } from '#mechanisms/steady-pace';
-export type {
-  Activity,
-  ForgetProgress,
-  DetailsProgress,
-  FolderCheck,
-  JobCounts,
-  JobKind,
-  OutboxActivity,
-  OutboxWait,
-  WalkProgress,
-} from '#activity';
 export type { VisibleRows, ScreenContents } from '#screen-contents';
 export type { AddFilesResult, OutboxAPI, SetAsideEdit } from '#outbox';
-export { pinnedFolderHolding, withFolderPinned } from '#pinned-originals';
-export type {
-  PinnedCounts,
-  PinnedOriginalsActivity,
-  PinnedOriginalsAPI,
-  PinnedWait,
-} from '#pinned-originals';
-export type {
-  ApproveMassChangeInput,
-  KeptDays,
-  KeptDaysInput,
-  MakeMirrorInput,
-  MirrorProblemInfo,
-  MirrorStatus,
-  MirrorAndPrimary,
-} from '#mirrors';
 export {
+  pinnedFolderHolding,
+  type PinnedCounts,
+  type PinnedOriginalsActivity,
+  type PinnedOriginalsAPI,
+  type PinnedWait,
+  withFolderPinned,
+} from '#pinned-originals';
+export {
+  type ApproveMassChangeInput,
   DEFAULT_KEPT_DAYS,
   describeKeptDays,
   describeMirrorProgress,
   describeTakingOverCopy,
   KEPT_DAYS_CHOICES,
+  type KeptDays,
+  type KeptDaysInput,
+  type MakeMirrorInput,
+  type MirrorAndPrimary,
+  type MirrorProblemInfo,
+  type MirrorStatus,
 } from '#mirrors';
 export type {
   FolderChange,
@@ -223,32 +219,30 @@ export {
   emptyFilter,
   EXIF_FIELDS,
   FILTER_FIELDS,
+  type FilterChoice,
+  type FilterField,
   FORMAT_LABELS,
+  isTrashPlanView,
   MAX_FILTER_VALUES,
   MAX_SEARCH_LENGTH,
   MAX_VIEW_ROWS,
   needsDetails,
   needsExif,
-  readsDetails,
   offeredFilterValues,
-  isTrashPlanView,
+  type PhotoFilter,
+  readsDetails,
   SORT_ORDERS,
+  type SortOrder,
   VIEW_DEPTHS,
   VIEW_ENTRY_KINDS,
   VIEW_MODES,
-} from '#views';
-export type {
-  FilterChoice,
-  FilterField,
-  PhotoFilter,
-  SortOrder,
-  ViewDepth,
-  ViewFacets,
-  ViewEntryKinds,
-  ViewMode,
-  ViewPreferences,
-  ViewSpec,
-  ViewState,
+  type ViewDepth,
+  type ViewEntryKinds,
+  type ViewFacets,
+  type ViewMode,
+  type ViewPreferences,
+  type ViewSpec,
+  type ViewState,
 } from '#views';
 export { defaultTrashChoices } from '#trash';
 export type {
@@ -277,13 +271,13 @@ export type {
   TrashUndoSummary,
   TrashUndoResult,
 } from '#trash';
-export { WINDOW_METHODS } from '#worker';
-export type {
-  StillImageRequest,
-  StillImageResponse,
-  PhotoBackend,
-  PhotoWorkerAPI,
-  WorkerEvent,
+export {
+  type PhotoBackend,
+  type PhotoWorkerAPI,
+  type StillImageRequest,
+  type StillImageResponse,
+  WINDOW_METHODS,
+  type WorkerEvent,
 } from '#worker';
 export {
   serve,

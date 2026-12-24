@@ -1,19 +1,15 @@
-import { type CatalogDatabase, catalogDatabase } from '#database/catalog-database';
-import type { CatalogConnections } from '#database/connections';
 import { entryNumberOf } from '#repositories/entries/entries';
-import { entriesByNumber } from '#repositories/entries/photo-entries';
 import type { Scope } from '#repositories/queries/scope';
-import { type Overlay, overlayOf } from '#services/outbox/overlay';
-import { withPendingEdits } from '#services/outbox/pending-edits';
-import {
-  type StoredRatings,
-  storedRatingsOf,
-  withStoredRatings,
-} from '#services/ratings/stored-ratings';
 import { listViewTrashFiles, planViewTrash } from '#services/trash/view-trash';
-import { withSummaries } from '#services/tree/read-summaries';
-import { type ViewFile, viewFiles } from '#services/views/view-files';
+import { viewFiles } from '#services/views/view-files';
 import type { MadeOrder } from '#services/views/view-orders';
+import {
+  rowsOf,
+  type ViewFileRange,
+  type ViewOrder,
+  type ViewSources,
+  type ViewVersion,
+} from '#services/views/view-sources';
 import {
   type PhotoEntry,
   readsDetails,
@@ -23,41 +19,15 @@ import {
   type ViewSpec,
 } from '@prism/shared';
 
+export {
+  type ViewFileRange,
+  type ViewOrder,
+  type ViewSources,
+  viewSources,
+  type ViewVersion,
+} from '#services/views/view-sources';
+
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
-
-/**
- * A view's order as of one version, how many photos it holds still lack details, and how many
- * files its scope holds that no view shows. Version 0 is a view not made yet.
- */
-export interface ViewVersion {
-  version: number;
-  count: number;
-  unread: number;
-  unsupported: number;
-}
-
-/**
- * What the details queue needs of a view to pick the photos to read next. The reader keeps the
- * views and tells the writer, which keeps the queue, of each as it changes.
- */
-export interface ViewOrder {
-  viewId: string;
-  version: number;
-  /** In memory both threads share, so telling the writer of a view copies none of it. */
-  entries: Int32Array;
-  /** The rows the window last asked for, whose photos are read first. */
-  shown: number[];
-  usedAt: number;
-  /** Whether its sort, filters or search read photos' details, which are then read in its order. */
-  readsDetails: boolean;
-}
-
-/** Entries of a view from `start`, as `CatalogViews.files` reads them; `whole` if all of them. */
-export interface ViewFileRange {
-  files: ViewFile[];
-  start: number;
-  whole: boolean;
-}
 
 interface View extends MadeOrder {
   spec: ViewSpec;
@@ -70,46 +40,6 @@ interface View extends MadeOrder {
   usedAt: number;
   /** The version before, kept so rows asked for just as it changed still answer. */
   previous: { version: number; entries: Int32Array } | null;
-}
-
-/** The library the views are of. */
-export interface ViewSources {
-  db: CatalogDatabase;
-  library: number;
-  /** The ratings of entries that keep none in a file of their own. */
-  stored: StoredRatings;
-  /** This Mac's pending edits and adds, which views lay over the catalog. */
-  overlay: Overlay;
-}
-
-/** What views of the library numbered `library` at `root` read through `connections`. */
-export function viewSources(
-  connections: CatalogConnections,
-  root: string,
-  library: number,
-): ViewSources {
-  return {
-    db: catalogDatabase(connections.index),
-    library,
-    overlay: overlayOf(connections, library),
-    stored: storedRatingsOf(connections, root, library),
-  };
-}
-
-/**
- * The entries numbered `numbers`, in that order, as the window shows them: with their ratings,
- * as pending notes leave them, the pending adds among them, and folders' tiles.
- */
-function rowsOf({ db, library, overlay, stored }: ViewSources, numbers: number[]): PhotoEntry[] {
-  const catalog = entriesByNumber(
-    db,
-    numbers.filter((entry) => entry >= 0),
-  );
-  const adds = overlay.addsByNumber(numbers.filter((entry) => entry < 0));
-  const found = numbers.flatMap((entry) => catalog.get(entry) ?? adds.get(entry) ?? []);
-  const rated = withStoredRatings(stored, found);
-  const edited = withPendingEdits(overlay.editsAt(rated.map(({ id }) => id)), rated);
-  return withSummaries(db, library, edited);
 }
 
 function versionOf(view: View): ViewVersion {
@@ -127,9 +57,15 @@ function versionOf(view: View): ViewVersion {
  */
 export class CatalogViews {
   readonly #views = new Map<string, View>();
+  #excludedFolders: readonly string[] = [];
   #sequence = 0;
 
   constructor(private readonly sources: ViewSources) {}
+
+  /** Updates which folders are excluded from rows, covers, and Trash plans while locked. */
+  setExcludedFolders(folders: readonly string[]): void {
+    this.#excludedFolders = folders;
+  }
 
   /** The view's order as of `version`, which may be the one before its current one. */
   #itemsAt(viewId: string, version: number) {
@@ -242,13 +178,11 @@ export class CatalogViews {
     const shown = [...found.entries.subarray(start, start + count)];
     found.view.shown = shown;
     found.view.usedAt = performance.now();
-    return rowsOf(this.sources, shown);
+    return rowsOf(this.sources, shown, this.#excludedFolders);
   }
 
   /**
-   * The entries of the view as it is now, as the catalog last listed their files, with folders'
-   * covers, for the worker to make thumbnails ahead of the window's scroll: every one if it holds
-   * fewer than `limit` rows, or else only those from `start` up to `end`; `null` if it is closed.
+   * Entries of the view as last listed, with folders' covers, for ahead-of-scroll thumbnails.
    * Unlike `rows`, it says nothing of what the window shows.
    */
   files(viewId: string, start: number, end: number, limit: number): ViewFileRange | null {
@@ -260,7 +194,7 @@ export class CatalogViews {
     const from = whole ? 0 : Math.max(0, start);
     const numbers = whole ? view.entries : view.entries.subarray(from, Math.max(from, end));
     return {
-      files: viewFiles(this.sources.db, this.sources.library, [...numbers]),
+      files: viewFiles(this.sources.db, this.sources.library, [...numbers], this.#excludedFolders),
       start: from,
       whole,
     };
@@ -273,19 +207,29 @@ export class CatalogViews {
    */
   trashPlan(viewId: string, version: number, choices: TrashChoices): TrashPlan | null {
     const found = this.#itemsAt(viewId, version);
-    if (!found) {
-      return null;
-    }
-    return planViewTrash(this.sources, found.view.scope.directoryId, found.entries, choices);
+    return found
+      ? planViewTrash(
+          this.sources,
+          found.view.scope.directoryId,
+          found.entries,
+          choices,
+          this.#excludedFolders,
+        )
+      : null;
   }
 
   /** Every entry the plan `trashPlan` makes would move, one by one; `null` as it is. */
   trashFiles(viewId: string, version: number, choices: TrashChoices): TrashFileList | null {
     const found = this.#itemsAt(viewId, version);
-    if (!found) {
-      return null;
-    }
-    return listViewTrashFiles(this.sources, found.view.scope.directoryId, found.entries, choices);
+    return found
+      ? listViewTrashFiles(
+          this.sources,
+          found.view.scope.directoryId,
+          found.entries,
+          choices,
+          this.#excludedFolders,
+        )
+      : null;
   }
 
   /** The views whose order the catalog may have changed since it was made, at `generation`. */

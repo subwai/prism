@@ -1,3 +1,4 @@
+import { useHiddenActions } from '#components/hidden/hidden-provider';
 import { RenameDialog } from '#components/rename-dialog';
 import { useLibrary, usePendingEdits } from '#hooks/use-library';
 import { useReadOnlyReason } from '#hooks/use-read-only-reason';
@@ -48,6 +49,7 @@ export function useRenameEntry() {
 /** Provides `useEntryMenu`, and carries out what the menu leaves to the window: renaming. */
 export function EntryMenu({ children }: { children: ReactNode }) {
   const library = useLibrary();
+  const hidden = useHiddenActions();
   const isReadOnly = useReadOnlyReason() !== null;
   // Keyed per rename, so each one starts with a fresh form.
   const [renaming, setRenaming] = useState<{ entry: PhotoEntry; key: number } | null>(null);
@@ -60,10 +62,24 @@ export function EntryMenu({ children }: { children: ReactNode }) {
   };
   const open = (entry: PhotoEntry, position?: MenuPosition) => {
     library.api
-      .showEntryMenu(entry.id, { isReadOnly, position })
+      .showEntryMenu(entry.id, { isReadOnly, kind: entry.kind, position })
       .then((action) => {
-        if (action === 'rename') {
-          rename(entry);
+        switch (action) {
+          case 'rename': {
+            rename(entry);
+            break;
+          }
+          case 'hide': {
+            hidden.hideFolder(entry);
+            break;
+          }
+          case 'unhide': {
+            hidden.unhideFolder(entry);
+            break;
+          }
+          default: {
+            break;
+          }
         }
       })
       // A folder closed meanwhile has no menu to show.

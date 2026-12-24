@@ -6,8 +6,10 @@ import type { PlanEntry } from '#services/trash/plan-entry';
 import { planTrash } from '#services/trash/plan-trash';
 import type { ViewSources } from '#services/views/catalog-views';
 import {
+  isPathHidden,
   isRating,
   type SiteCountValues,
+  topLevelHiddenFolders,
   type TrashChoices,
   type TrashEntry,
   type TrashFileList,
@@ -59,12 +61,37 @@ function entriesOf(
   { db, library, overlay, stored }: ViewSources,
   folderId: string,
   matches: Int32Array,
+  excludedFolders: readonly string[] = [],
 ): PlanEntry[] {
+  const topHidden = topLevelHiddenFolders(excludedFolders);
+  const hiddenSet = new Set(topHidden);
+  if (isPathHidden(hiddenSet, folderId)) {
+    return [];
+  }
   const matching = new Set(matches);
   const kept = new Map(
     storedEntryRatings(db, library, stored).map(({ entry, rating }) => [entry, rating]),
   );
-  const entries = treeInside(db, library, folderId).map((row) => {
+  const entries = treeInside(db, library, folderId).flatMap((row): PlanEntry[] => {
+    // Keep top-level locked hidden folders as silent sentinels so their parent is never treated
+    // as empty, and drop everything nested inside them.
+    if (hiddenSet.has(row.id)) {
+      return [
+        {
+          id: row.id,
+          kind: 'directory',
+          lockedHidden: true,
+          matches: false,
+          modifiedMs: row.modifiedMs,
+          name: row.name,
+          parentId: row.parentId,
+          size: row.size,
+        },
+      ];
+    }
+    if (isPathHidden(hiddenSet, row.id)) {
+      return [];
+    }
     const entry: PlanEntry = {
       id: row.id,
       kind: row.kind,
@@ -82,7 +109,7 @@ function entriesOf(
     if (exif) {
       entry.exif = exif;
     }
-    return entry;
+    return [entry];
   });
   return planEntriesWithPendingEdits(overlay, folderId, entries);
 }
@@ -93,8 +120,9 @@ export function planViewTrash(
   folderId: string,
   matches: Int32Array,
   choices: TrashChoices,
+  excludedFolders: readonly string[] = [],
 ): TrashPlan {
-  return planTrash(folderId, entriesOf(sources, folderId, matches), choices);
+  return planTrash(folderId, entriesOf(sources, folderId, matches, excludedFolders), choices);
 }
 
 /** Every entry the plan `planViewTrash` makes would move, one by one. */
@@ -103,7 +131,8 @@ export function listViewTrashFiles(
   folderId: string,
   matches: Int32Array,
   choices: TrashChoices,
+  excludedFolders: readonly string[] = [],
 ): TrashFileList {
-  const entries = entriesOf(sources, folderId, matches);
+  const entries = entriesOf(sources, folderId, matches, excludedFolders);
   return listTrashFiles(folderId, entries, planTrash(folderId, entries, choices));
 }

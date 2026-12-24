@@ -43,6 +43,10 @@ export interface CatalogReaderAPI {
   listFoldersById: (folderIds: string[]) => SerializedTreeListing;
   /** Every folder of the library, as the text of a `SerializedTreeListing`, if kept ready-made. */
   storedTreeListing: () => string | null;
+  /** Filters a serialized whole-tree listing built on the writer for locked hidden folders. */
+  filterTreeListingText: (text: string) => string;
+  /** Sets which folders are excluded from window-facing reads while hidden folders are locked. */
+  setExcludedFolders: (folders: string[]) => Promise<void>;
   catalogEntriesAt: (ids: string[]) => CatalogEntry[];
   /** What the catalog knows of the entries at `ids`, including their numeric entry IDs. */
   numberedEntriesAt: (ids: string[]) => NumberedCatalogEntry[];
@@ -76,6 +80,7 @@ export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAP
   'closeView',
   'entryAt',
   'entryNumber',
+  'filterTreeListingText',
   'foldersWithMediaChangedSince',
   'fullReads',
   'isIndexed',
@@ -87,6 +92,7 @@ export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAP
   'readChangesSince',
   'recommendCatchUp',
   'refreshView',
+  'setExcludedFolders',
   'storedTreeListing',
   'subfolderIds',
   'tile',

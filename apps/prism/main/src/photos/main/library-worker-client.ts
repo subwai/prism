@@ -1,6 +1,6 @@
 import { waitForWorkerStart } from '#photos/main/worker-start';
 import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/messages';
-import { type debug, WorkerClient } from '@prism/shared';
+import { type debug, Listeners, WorkerClient } from '@prism/shared';
 import { MessageChannelMain, type MessagePortMain, type UtilityProcess } from 'electron';
 
 /** What starts a library worker's client. */
@@ -27,6 +27,7 @@ export class LibraryWorkerClient<
   private readonly child: UtilityProcess;
   private readonly client: WorkerClient<API>;
   private readonly closedMessage: string;
+  private readonly renamedListeners = new Listeners<{ from: string; to: string }>();
   private stopped = false;
 
   constructor({ child, closedMessage, log, upgrading }: LibraryWorkerOptions) {
@@ -75,6 +76,11 @@ export class LibraryWorkerClient<
     }
   }
 
+  /** Hears that a folder was renamed inside Prism so hidden-folder paths stay in sync. */
+  onFolderRenamed(listener: (rename: { from: string; to: string }) => void): () => void {
+    return this.renamedListeners.add(listener);
+  }
+
   /** Sends the worker `message`, unless it has stopped. */
   protected send(message: HostMainMessage): void {
     if (!this.stopped) {
@@ -84,6 +90,10 @@ export class LibraryWorkerClient<
 
   /** Handles what every library worker sends; a subclass handles its own kinds first. */
   protected receive(message: WorkerMessage): void {
+    if (message.kind === 'folderRenamed') {
+      this.renamedListeners.tell({ from: message.from, to: message.to });
+      return;
+    }
     // `waitForWorkerStart` handles the messages of starting up.
     if (message.kind === 'value' || message.kind === 'error') {
       this.client.receive(message);

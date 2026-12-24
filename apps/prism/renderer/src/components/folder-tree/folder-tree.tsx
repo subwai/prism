@@ -9,14 +9,17 @@ import { trailOf, type TreeRow } from '#components/folder-tree/tree-rows';
 import { useTreeCursor } from '#components/folder-tree/use-tree-cursor';
 import { type Slide, useTreeMotion } from '#components/folder-tree/use-tree-motion';
 import { useTreeRows } from '#components/folder-tree/use-tree-rows';
+import { useHiddenActions } from '#components/hidden/hidden-provider';
 import { LibraryHostsButton } from '#components/hosts/library-hosts-button';
 import type { ViewMode } from '#data/entries';
+import { useHiddenStatus } from '#data/hidden/hidden-store';
 import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useLayoutPreference } from '#data/preferences/layout-preferences';
 import type { FolderTrail } from '#data/tree/trails';
 import { useViewParams } from '#hooks/use-view-params';
 import { useCommands } from '#keyboard/commands';
 import { commandFor } from '#keyboard/keymap';
+import { useShortcut } from '#keyboard/shortcuts';
 import {
   IconButton,
   mergeRefs,
@@ -26,7 +29,7 @@ import {
 } from '@prism/design-system';
 import type { PhotoRoot } from '@prism/shared';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import { ChevronsDownUp, ChevronsUpDown } from 'lucide-react';
+import { ChevronsDownUp, ChevronsUpDown, Lock, LockOpen } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, useId, useMemo, useRef } from 'react';
 
 // A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
@@ -60,6 +63,9 @@ export function FolderTree({
   const { openPreview } = useViewParams();
   const showEntryMenuBelow = useEntryMenuBelow();
   const rename = useRenameEntry();
+  const hiddenStatus = useHiddenStatus();
+  const hiddenActions = useHiddenActions();
+  const shortcut = useShortcut();
   const tree = useTreeRows(root, trail);
   const { rows, indexOf, expanded, expandable } = tree;
   const virtualizer = useVirtualizer({
@@ -126,6 +132,12 @@ export function FolderTree({
         rename(row.entry);
       }
     },
+    toggleFolderHidden() {
+      const row = rows[active];
+      if (row && row.entry.id !== root.id) {
+        hiddenActions.toggleFolderHidden(row.entry);
+      }
+    },
   });
   const ref = useMemo(() => mergeRefs(container, commands), [commands]);
   function toggle(id: string) {
@@ -183,6 +195,15 @@ export function FolderTree({
         >
           {tree.anyExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
         </IconButton>
+        {(hiddenStatus.hasHiddenFolders || hiddenStatus.unlocked) && (
+          <IconButton
+            label={hiddenStatus.unlocked ? 'Lock hidden folders' : 'Unlock hidden folders'}
+            shortcut={shortcut('toggleHiddenFolders')}
+            onClick={() => hiddenActions.unlockOrLock()}
+          >
+            {hiddenStatus.unlocked ? <LockOpen /> : <Lock />}
+          </IconButton>
+        )}
         <LibraryHostsButton hostId={root.source?.kind === 'host' ? root.source.hostId : null} />
         <OpenFolderButton />
       </SidebarTitleBar>

@@ -2,8 +2,10 @@ import { useEntryMenu } from '#components/entry-menu';
 import type { TreeRow } from '#components/folder-tree/tree-rows';
 import type { Slide } from '#components/folder-tree/use-tree-motion';
 import { Thumbnail } from '#components/thumbnail';
+import { isDirectlyHidden, useHiddenStatus } from '#data/hidden/hidden-store';
 import { useShownEntry } from '#hooks/use-library';
 import { cn, SidebarDisclosure, SidebarRow } from '@prism/design-system';
+import { EyeOff } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
 export function FolderRow({
@@ -34,6 +36,8 @@ export function FolderRow({
   leaving?: boolean;
 }) {
   const showEntryMenu = useEntryMenu();
+  const hiddenStatus = useHiddenStatus();
+  const isHidden = isDirectlyHidden(hiddenStatus, row.entry.id);
   // A rename shows at once, before the folder's contents are read again.
   const { name } = useShownEntry(row.entry);
   return (
@@ -80,6 +84,13 @@ export function FolderRow({
       >
         <Thumbnail entry={row.entry} size="icon" />
         <span className="truncate">{name}</span>
+        {isHidden && (
+          <EyeOff
+            size={13}
+            className="text-label-tertiary ml-auto shrink-0"
+            aria-label="Hidden folder"
+          />
+        )}
       </div>
     </SidebarRow>
   );

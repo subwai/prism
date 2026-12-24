@@ -1,6 +1,7 @@
 import { indexAfterKey } from '#components/collection/selection-moves';
 import { GAP, useGridLayout } from '#components/collection/use-grid-layout';
 import { useEntryMenu, useEntryMenuBelow, useRenameEntry } from '#components/entry-menu';
+import { useHiddenActions } from '#components/hidden/hidden-provider';
 import { Thumbnail } from '#components/thumbnail';
 import { shownEntry } from '#data/edits/pending-edits';
 import { followRenames } from '#data/edits/renames';
@@ -61,6 +62,7 @@ export function Collection({
   const showEntryMenu = useEntryMenu();
   const showEntryMenuBelow = useEntryMenuBelow();
   const rename = useRenameEntry();
+  const hidden = useHiddenActions();
   const container = useRef<HTMLDivElement | null>(null);
   // Content that loads into an already open dialog misses its initial focus, so take it here.
   // So does a view that replaced the one with focus, as going to another folder from the
@@ -132,11 +134,9 @@ export function Collection({
       })
       .catch(() => null);
   }
-  // Commands act on the selection while focus is in this list.
   const commands = useCommands({
     ...rating.commands,
-    // Opens the selection's menu below it, as a right-click on it would, scrolling it into
-    // view first: scrolling leaves the selection where it was, possibly out of sight.
+    // Opens the selection's menu below it, scrolling it into view first.
     contextMenu() {
       const entry = selection();
       if (entry) {
@@ -148,6 +148,12 @@ export function Collection({
       const entry = selection();
       if (entry) {
         rename(entry);
+      }
+    },
+    toggleFolderHidden() {
+      const entry = selection();
+      if (entry?.kind === 'directory') {
+        hidden.toggleFolderHidden(entry);
       }
     },
   });

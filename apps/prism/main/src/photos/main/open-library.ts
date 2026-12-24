@@ -1,6 +1,7 @@
+import { hiddenFolders, sendHiddenStatusToWindow } from '#hidden/ipc';
 import { getHostLaunchInfo, rememberRoles } from '#hosts';
 import type { LastLibrary } from '#photos/main/remembered/last-library';
-import { openHostLibrary, openSession } from '#photos/main/sessions';
+import { openHostLibrary, openSession, sessionStorageKey } from '#photos/main/sessions';
 import { PHOTO_CHANNELS, type PhotoRoot } from '@prism/shared';
 import type { IpcMainInvokeEvent, WebContents } from 'electron';
 
@@ -16,9 +17,17 @@ function sendUpgrading(window: WebContents, upgrading: boolean) {
  * on, with the session's ID; the port arrives before the folder does.
  */
 async function openFolder(event: IpcMainInvokeEvent, owner: number, root: string) {
-  const { client, id } = openSession(owner, root, () => sendUpgrading(event.sender, true));
+  await hiddenFolders.ensureLoaded();
+  const session = openSession(owner, root, () => sendUpgrading(event.sender, true));
+  const { client, id } = session;
   const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));
+  // Apply locked hidden folders before handing the port to the window so launch never flashes them.
+  await client.call(
+    'setExcludedFolders',
+    hiddenFolders.excludedFoldersFor(sessionStorageKey(session)),
+  );
   event.sender.postMessage(PHOTO_CHANNELS.worker, id, [await client.connect()]);
+  sendHiddenStatusToWindow(owner).catch(() => null);
   return { ...folder, session: id } satisfies PhotoRoot;
 }
 
@@ -31,6 +40,7 @@ async function openFromHost(
   owner: number,
   { hostId, libraryId }: { hostId: string; libraryId: string },
 ) {
+  await hiddenFolders.ensureLoaded();
   const { host, identityFile, otherHosts, prismVersion } = await getHostLaunchInfo(hostId);
   const { client, session } = openHostLibrary(owner, {
     host,
@@ -44,7 +54,12 @@ async function openFromHost(
     upgrading: () => sendUpgrading(event.sender, true),
   });
   const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));
+  await client.call(
+    'setExcludedFolders',
+    hiddenFolders.excludedFoldersFor(sessionStorageKey(session)),
+  );
   event.sender.postMessage(PHOTO_CHANNELS.worker, session.id, [await client.connect()]);
+  sendHiddenStatusToWindow(owner).catch(() => null);
   return { ...folder, session: session.id } satisfies PhotoRoot;
 }
 

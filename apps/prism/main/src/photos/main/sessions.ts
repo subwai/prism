@@ -1,3 +1,4 @@
+import { hiddenFolders } from '#hidden/ipc';
 import type { HostWorkerConfig, OriginalPlace, PinnedCopy } from '#photos/host-config';
 import { hostCatalogFile, photoIndexFile, ratingsFile } from '#photos/main/catalog-files';
 import { PhotoBackendClient } from '#photos/main/client';
@@ -115,6 +116,9 @@ export function openSession(owner: number, root: string, upgrading: () => void):
   };
   session.client.pauseBackgroundWork(backgroundPaused);
   session.client.onDetailsForgotten(() => refreshOtherWindows(owner));
+  session.client.onFolderRenamed(({ from, to }) => {
+    hiddenFolders.renameFolder(sessionStorageKey(session), from, to).catch(() => null);
+  });
   sessions.set(owner, session);
   return session;
 }
@@ -166,6 +170,9 @@ export function openHostLibrary(
     libraryId,
     locateOriginal: (entryId) => client.locateOriginal(entryId),
     pinnedCopy: (entryId) => client.pinnedCopy(entryId),
+  });
+  client.onFolderRenamed(({ from, to }) => {
+    hiddenFolders.renameFolder(sessionStorageKey(session), from, to).catch(() => null);
   });
   return { client, session };
 }
@@ -241,6 +248,24 @@ export function saveLibrariesBeforeQuitting(): Promise<unknown> {
     }
   }
   return Promise.allSettled(saves);
+}
+
+/** Pushes the current locked hidden folders to matching open workers (or every open worker). */
+export async function syncHiddenFoldersToSessions(storageKey?: string): Promise<void> {
+  await hiddenFolders.ensureLoaded();
+  const updates: Promise<unknown>[] = [];
+  for (const session of sessions.values()) {
+    const key = sessionStorageKey(session);
+    if (storageKey !== undefined && key !== storageKey) {
+      continue;
+    }
+    if (session.client) {
+      updates.push(
+        session.client.call('setExcludedFolders', hiddenFolders.excludedFoldersFor(key)),
+      );
+    }
+  }
+  await Promise.allSettled(updates);
 }
 
 export function closeAllSessions(): void {

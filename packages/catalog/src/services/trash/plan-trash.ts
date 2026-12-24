@@ -231,6 +231,12 @@ function nonMatchingOutcome(planning: Planning, folder: PlanEntry, reason: Reaso
 }
 
 function folderOutcome(planning: Planning, folder: PlanEntry, context: Context): Outcome {
+  // A locked hidden folder stays untouched and invisible to the plan. Returning `keepInPlace()`
+  // leaves `leaves: null`, so its parent's `contents.whole` stays `false` and bulk Trash can
+  // never mark the parent empty or delete the hidden subfolder inside it.
+  if (folder.lockedHidden) {
+    return keepInPlace();
+  }
   const { region, reason } = context;
   if (!region) {
     if (folder.matches) {
