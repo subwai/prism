@@ -1,7 +1,9 @@
 import { copyWithReplacements } from '#file-replacements';
+import { gifFormat } from '#photos/gif';
 import type { NewPhotoMetadata, PhotoFormat } from '#photos/photo-format';
 import { pngFormat } from '#photos/png';
 import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
+import { webpFormat } from '#photos/webp/webp';
 import { checkWrittenTags, type FileTags, refuseInvalidChanges, type TagChanges } from '#tags';
 import { refuse } from '#tags-error';
 import { WindowedFile } from '#windowed-file';
@@ -15,7 +17,11 @@ import path from 'node:path';
 // caller knows what else goes with a file, such as Finder's tags, and who else is writing it.
 
 /** The kinds of photo whose tags are read and written, by extension. */
-const PHOTO_FORMATS = new Map<string, PhotoFormat>([['.png', pngFormat]]);
+const PHOTO_FORMATS = new Map<string, PhotoFormat>([
+  ['.gif', gifFormat],
+  ['.png', pngFormat],
+  ['.webp', webpFormat],
+]);
 
 /** Whether this package reads and writes the tags of `photo`, by its extension. */
 export function canTagPhoto(photo: string): boolean {
