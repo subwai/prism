@@ -2,6 +2,8 @@ import { GalleryStatus } from '#components/gallery/gallery-status';
 import { ScanProblems } from '#components/gallery/scan-problems';
 import { Toolbar } from '#components/gallery/toolbar';
 import { useGalleryNavigation } from '#components/gallery/use-gallery-navigation';
+import { useHiddenActions } from '#components/hidden/hidden-provider';
+import { HiddenUnlockedBanner } from '#components/hidden/hidden-unlocked-banner';
 import { Preview } from '#components/preview/preview';
 import { TrashSheet } from '#components/trash/sheet/trash-sheet';
 import { useShareOffline } from '#data/activity/activity-store';
@@ -84,6 +86,7 @@ export function GalleryFrame({
   children: ReactNode;
 }) {
   const library = useLibrary();
+  const hidden = useHiddenActions();
   const state = useViewState(data.view);
   const submit = useSubmit();
   const location = useLocation();
@@ -108,6 +111,11 @@ export function GalleryFrame({
     forward: navigation.forward,
     refresh,
     toggleDepth,
+    toggleFolderHidden() {
+      if (folder && folder.id !== library.root.id) {
+        hidden.toggleFolderHidden(folder);
+      }
+    },
     toggleView: () =>
       navigation.switchView(
         VIEW_MODES[(VIEW_MODES.indexOf(mode) + 1) % VIEW_MODES.length] ?? 'grid',
@@ -132,6 +140,7 @@ export function GalleryFrame({
         refreshes={refreshes}
         onRefresh={refresh}
       />
+      <HiddenUnlockedBanner />
       {library.root.updateRequired && (
         <Banner icon={<TriangleAlert size={14} aria-hidden />}>
           {library.root.updateRequired}

@@ -43,22 +43,40 @@ function itemsOnDisk(locate: () => Promise<string>): MenuItemConstructorOptions[
   ];
 }
 
+/** What the right-click menu of an entry holds. */
+export interface EntryMenuItemOptions {
+  canHide?: boolean;
+  canRename: boolean;
+  entry: MenuEntry;
+  isHidden?: boolean;
+  isReadOnly: boolean;
+}
+
 /**
  * What the right-click menu of an entry holds. The library's own folder is renamed by opening its
  * parent instead, so `canRename` is false for it and leaves Rename… out; a read-only library grays
- * it out.
+ * it out. Hiding is local to this computer so it stays enabled on read-only host libraries.
  */
 export function entryMenuItems(
-  { canRename, entry, isReadOnly }: { canRename: boolean; entry: MenuEntry; isReadOnly: boolean },
-  onRename: () => void,
+  { canHide = false, canRename, entry, isHidden = false, isReadOnly }: EntryMenuItemOptions,
+  onAction: (action: EntryMenuAction) => void,
 ): MenuItemConstructorOptions[] {
   const rename: MenuItemConstructorOptions[] = canRename
-    ? [{ click: onRename, enabled: !isReadOnly, label: 'Rename…' }]
+    ? [{ click: () => onAction('rename'), enabled: !isReadOnly, label: 'Rename…' }]
     : [];
+  const hide: MenuItemConstructorOptions[] = canHide
+    ? [
+        {
+          click: () => onAction(isHidden ? 'unhide' : 'hide'),
+          label: isHidden ? 'Unhide Folder' : 'Hide Folder',
+        },
+      ]
+    : [];
+  const top = [...rename, ...hide];
   const rest = entry.kind === 'on-disk' ? itemsOnDisk(entry.locate) : [];
   const separator: MenuItemConstructorOptions[] =
-    rename.length > 0 && rest.length > 0 ? [{ type: 'separator' }] : [];
-  return [...rename, ...separator, ...rest];
+    top.length > 0 && rest.length > 0 ? [{ type: 'separator' }] : [];
+  return [...top, ...separator, ...rest];
 }
 
 /**
@@ -69,11 +87,16 @@ export function entryMenuItems(
  */
 export function popUpEntryMenu(
   window: BrowserWindow,
-  options: EntryMenuOptions & { canRename: boolean; entry: MenuEntry },
+  options: EntryMenuOptions & {
+    canHide?: boolean;
+    canRename: boolean;
+    entry: MenuEntry;
+    isHidden?: boolean;
+  },
 ): Promise<EntryMenuAction | null> {
   const { position } = options;
   const chosen = Promise.withResolvers<EntryMenuAction | null>();
-  const items = entryMenuItems(options, () => chosen.resolve('rename'));
+  const items = entryMenuItems(options, (action) => chosen.resolve(action));
   if (items.length === 0) {
     return Promise.resolve(null);
   }

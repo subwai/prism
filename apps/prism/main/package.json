@@ -23,6 +23,7 @@
     "@prism/brand": "workspace:*",
     "@prism/catalog": "workspace:*",
     "@prism/frame-tv": "workspace:*",
+    "@prism/fs-native": "workspace:*",
     "@prism/keybindings": "workspace:*",
     "@prism/library": "workspace:*",
     "@prism/media": "workspace:*",

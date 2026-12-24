@@ -16,6 +16,7 @@ export interface ViewThread {
   make: (spec: ViewSpec, generation: number) => Promise<MadeOrder>;
   unread: (spec: ViewSpec) => Promise<number>;
   facets: (spec: ViewSpec) => Promise<ViewFacets['fields']>;
+  setExcludedFolders?: (folders: string[]) => Promise<void>;
 }
 
 /**

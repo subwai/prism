@@ -184,3 +184,27 @@ export interface SystemSleepGuard {
  * An empty or blank `reason` falls back to a default label (`"Prism Host"`).
  */
 export function preventSystemSleep(reason: string): SystemSleepGuard;
+
+/** Outcome of prompting the user to authenticate through the operating system. */
+export interface SystemAuthOutcome {
+  /** `true` when the operating system verified the user. */
+  authenticated: boolean;
+  /** `true` when the user dismissed or cancelled the prompt. */
+  cancelled: boolean;
+  /** Human-readable reason when authentication failed or is unavailable. */
+  error?: string;
+}
+
+/**
+ * Whether this computer can verify the signed-in user through the operating system:
+ * - macOS: Touch ID, Apple Watch, or the Mac's login password (`LocalAuthentication`).
+ * - Windows: Windows Hello, PIN, or account password (`UserConsentVerifier`).
+ * - Linux: `false`.
+ */
+export function canAuthenticateUser(): boolean;
+
+/**
+ * Prompts the signed-in user to authenticate through the operating system, displaying `reason`
+ * in the native prompt. Runs on libuv's thread pool so it never blocks JavaScript.
+ */
+export function authenticateUser(reason: string): Promise<SystemAuthOutcome>;

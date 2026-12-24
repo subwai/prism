@@ -19,7 +19,7 @@ test('a folder that is only a copy of a library has its editing grayed out while
   await photo.click({ button: 'right' });
   await expect
     .poll(() => api.showEntryMenu.mock.lastCall)
-    .toEqual(['portrait.jpg', { isReadOnly: true, position: undefined }]);
+    .toEqual(['portrait.jpg', { isReadOnly: true, kind: 'image', position: undefined }]);
 
   sendActivity(api, IDLE_ACTIVITY);
   await expect.element(rating.getByRole('button', { name: '1 star' })).toBeEnabled();

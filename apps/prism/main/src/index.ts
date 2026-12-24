@@ -1,6 +1,7 @@
 import { registerAppProtocol } from '#app-protocol';
 import { installDevTools } from '#devtools';
 import { registerFrameTVAPI } from '#frame-tv/ipc';
+import { hiddenFolders, registerHiddenAPI } from '#hidden/ipc';
 import { registerHandOverAPI, registerHostsAPI } from '#hosts';
 import { openDefaultKeybindings, openKeybindings, startKeybindings } from '#keybindings';
 import { createMenu } from '#menu';
@@ -19,7 +20,7 @@ import { registerFullScreenAPI } from '#window/full-screen';
 import { registerMenuButtonAPI } from '#window/menu-button';
 import { createKeymap, type Keymap } from '@prism/keybindings';
 import { APP_NAME } from '@prism/shared';
-import { app, BrowserWindow, Menu, protocol } from 'electron';
+import { app, BrowserWindow, Menu, powerMonitor, protocol } from 'electron';
 import path from 'node:path';
 
 const NO_WINDOWS = 0;
@@ -68,8 +69,15 @@ async function startApplication(): Promise<void> {
   registerFrameTVAPI();
   registerFullScreenAPI();
   registerHandOverAPI(registerHostsAPI());
+  registerHiddenAPI();
   registerMenuButtonAPI();
   registerPhotosAPI();
+  powerMonitor.on('suspend', () => {
+    hiddenFolders.lock().catch(() => null);
+  });
+  powerMonitor.on('lock-screen', () => {
+    hiddenFolders.lock().catch(() => null);
+  });
   keepCachesTidy();
   upkeepThumbnails();
   // Built again when the keybindings change, as an update is checked for and downloaded, and as
@@ -93,10 +101,16 @@ async function startApplication(): Promise<void> {
         },
         { check: checkForUpdates, install: installUpdate, state: updateState },
         { pause: pauseBackgroundWork, paused: isBackgroundWorkPaused() },
+        { unlocked: hiddenFolders.isUnlocked() },
       ),
     );
   }
   onBackgroundWorkPaused(() => setMenu());
+  hiddenFolders.onChange((event) => {
+    if (event.kind === 'lockChanged') {
+      setMenu();
+    }
+  });
   await startKeybindings((state) => {
     keymap = createKeymap(process.platform, state.defaults, state.user);
     setMenu();

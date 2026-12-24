@@ -1,8 +1,9 @@
+import { HiddenGuard } from '#photos/hidden-guard';
 import type { HostPhotoBackend, OriginalPlace, PinnedCopy } from '#photos/host-config';
 import { buildCatalogFileInfo } from '#photos/host-worker/catalog-file-info';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { HostEdits } from '#photos/host-worker/host-edits';
-import { HOST_REFUSALS } from '#photos/host-worker/host-refusals';
+import { HOST_REFUSALS, NO_HOST_PRISM_TRASH } from '#photos/host-worker/host-refusals';
 import type { LibraryHosts } from '#photos/host-worker/library-hosts';
 import type { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
 import type { HostSyncClient } from '#photos/host-worker/sync-client';
@@ -23,7 +24,6 @@ import type {
   FolderChange,
   FolderState,
   PhotoEntry,
-  PrismTrash,
   Rating,
   ReadError,
   ScreenContents,
@@ -32,13 +32,11 @@ import type {
   ThumbnailResult,
   ThumbnailStillImage,
   TrashChoices,
-  TrashCounts,
   TrashDestination,
   TrashFileList,
   TrashLocation,
   TrashPlan,
   TrashRunSummary,
-  TrashUndoSummary,
   ViewFacets,
   ViewSpec,
   ViewState,
@@ -50,6 +48,7 @@ export interface HostWorkerBackendOptions {
   hosts: Pick<LibraryHosts, 'close' | 'locate'>;
   /** The library's name, which the Trash confirmation names Prism's Trash by. */
   libraryName: string;
+  onFolderRenamed?: (from: string, to: string) => void;
   pinned: PinnedOriginals;
   syncClient: HostSyncClient;
   thumbnails: HostThumbnailStreamer;
@@ -69,9 +68,9 @@ export class HostWorkerBackend implements HostPhotoBackend {
   readonly #hosts: HostWorkerBackendOptions['hosts'];
   readonly #libraryName: string;
   readonly #pinned: PinnedOriginals;
+  readonly #hidden = new HiddenGuard();
+  readonly #onFolderRenamed: ((from: string, to: string) => void) | undefined;
   readonly #refusals = HOST_REFUSALS;
-  // The host's Trash can't be browsed from here yet, so the window offers none.
-  readonly #prismTrash: PrismTrash | null = null;
 
   constructor(options: HostWorkerBackendOptions) {
     this.#catalogStore = options.catalogStore;
@@ -81,6 +80,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
     this.#edits = options.edits;
     this.#hosts = options.hosts;
     this.#libraryName = options.libraryName;
+    this.#onFolderRenamed = options.onFolderRenamed;
     this.#pinned = options.pinned;
   }
 
@@ -88,18 +88,24 @@ export class HostWorkerBackend implements HostPhotoBackend {
   addFiles(folderId: string, sourcePaths: string[]): Promise<AddFilesResult> {
     requireEntryId(folderId);
     requireFilePaths(sourcePaths);
+    this.#hidden.assertVisible(folderId);
     return this.#edits.addFiles(folderId, sourcePaths);
   }
 
   async locateOriginal(entryId: string): Promise<OriginalPlace | null> {
     requireEntryId(entryId);
+    if (this.#hidden.isHidden(entryId)) {
+      return null;
+    }
     const entry = await this.#catalogStore.findEntry(entryId);
     return entry ? await this.#hosts.locate(entry) : null;
   }
 
   cachedThumbnail(entryId: string): Promise<string | null> {
     requireEntryId(entryId);
-    return this.#thumbnails.findCachedThumbnail(entryId);
+    return this.#hidden.isHidden(entryId)
+      ? Promise.resolve(null)
+      : this.#thumbnails.findCachedThumbnail(entryId);
   }
 
   storeThumbnail(_stillImage: ThumbnailStillImage): Promise<ThumbnailResult> {
@@ -109,32 +115,38 @@ export class HostWorkerBackend implements HostPhotoBackend {
   /** A conversion of the pinned copy of the HEIF or TIFF photo `entryId`, which main serves. */
   convertedOriginal(entryId: string): Promise<ConvertedPhoto> {
     requireEntryId(entryId);
+    this.#hidden.assertVisible(entryId);
     return this.#pinned.copies.convertedCopy(entryId);
   }
 
   pinnedCopy(entryId: string): Promise<PinnedCopy | null> {
     requireEntryId(entryId);
-    return this.#pinned.copies.copyOf(entryId);
+    return this.#hidden.isHidden(entryId)
+      ? Promise.resolve(null)
+      : this.#pinned.copies.copyOf(entryId);
   }
 
   setFolderPinned(folderId: string, isPinned: boolean): Promise<string[]> {
     requireEntryId(folderId);
     requireBoolean(isPinned);
+    this.#hidden.assertVisible(folderId);
     return this.#pinned.setFolderPinned(folderId, isPinned);
   }
 
   reportScreenContents(contents: ScreenContents): Promise<void> {
     requireScreenContents(contents);
-    this.#thumbnails.updateScreen(contents);
+    this.#thumbnails.updateScreen(this.#hidden.filterScreenContents(contents));
     return Promise.resolve();
   }
 
   closeView(viewId: string): Promise<void> {
     return this.#views.close(viewId);
   }
-
   async getFolderState(directoryId: string): Promise<FolderState> {
     requireEntryId(directoryId);
+    if (this.#hidden.isHidden(directoryId)) {
+      return { error: null, missing: true, read: true };
+    }
     return await this.#catalogStore.withCatalog(async (catalog) => {
       const read = await catalog.call('isIndexed', directoryId);
       if (directoryId === '.') {
@@ -144,81 +156,82 @@ export class HostWorkerBackend implements HostPhotoBackend {
       return { error: null, missing: entry?.kind !== 'directory', read };
     });
   }
-
   getEntry(entryId: string): Promise<PhotoEntry | null> {
     requireEntryId(entryId);
-    return this.#catalogStore.withCatalog((catalog) => catalog.call('entryAt', entryId));
+    return this.#hidden.isHidden(entryId)
+      ? Promise.resolve(null)
+      : this.#catalogStore.withCatalog((catalog) => catalog.call('entryAt', entryId));
   }
-
   listSubfolders(parentIds: string[]): Promise<SerializedTreeListing> {
     requireFolderIds(parentIds);
     return this.#catalogStore.withCatalog((catalog) => catalog.call('listSubfolders', parentIds));
   }
-
   listFoldersById(folderIds: string[]): Promise<SerializedTreeListing> {
     requireFolderIds(folderIds);
     return this.#catalogStore.withCatalog((catalog) => catalog.call('listFoldersById', folderIds));
   }
-
   listWholeTree(): Promise<string> {
     return this.#catalogStore.withCatalog((catalog) => catalog.listWholeTree());
   }
-
   openView(spec: ViewSpec): Promise<ViewState> {
     return this.#views.open(spec);
   }
-
   original(_entryId: string): Promise<string> {
     return Promise.reject(new Error(this.#refusals.original));
   }
-
   rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
+    this.#hidden.assertVisible(entryId);
     return this.#edits.rate(entryId, rating);
   }
-
   async readFileInfo(entryId: string): Promise<FileInfoGroup[]> {
     requireEntryId(entryId);
+    this.#hidden.assertVisible(entryId);
     const entry = await this.getEntry(entryId);
     if (!entry) {
       throw new Error('Entry not found in the host catalog.');
     }
     return buildCatalogFileInfo(entry);
   }
-
   readEveryFolder(): Promise<void> {
     this.#syncClient.refresh();
     return Promise.resolve();
   }
-
   forgetDetails(): Promise<void> {
     return Promise.reject(new Error(this.#refusals.details));
   }
-
   refresh(): void {
     this.#thumbnails.reset();
     this.#syncClient.refresh();
   }
-
-  rename(entryId: string, name: string): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
-    return this.#edits.rename(entryId, name);
+  async rename(
+    entryId: string,
+    name: string,
+  ): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
+    this.#hidden.assertVisible(entryId);
+    const result = await this.#edits.rename(entryId, name);
+    if (result.entry.kind === 'directory' && result.entry.id !== entryId) {
+      this.#onFolderRenamed?.(entryId, result.entry.id);
+    }
+    return result;
+  }
+  async setExcludedFolders(folders: string[]): Promise<void> {
+    requireFolderIds(folders);
+    const excluded = this.#hidden.setExcluded(folders);
+    await this.#catalogStore.setExcludedFolders(excluded);
   }
 
   resolve(_entryId: string): Promise<string> {
     return Promise.reject(new Error(this.#refusals.original));
   }
-
   viewErrors(viewId: string): Promise<ReadError[]> {
     return Promise.resolve(this.#views.errors(viewId));
   }
-
   viewFacets(viewId: string): Promise<ViewFacets> {
     return this.#views.facets(viewId);
   }
-
   viewIndexOf(viewId: string, version: number, entryId: string): Promise<number | null> {
     return this.#views.indexOf(viewId, version, entryId);
   }
-
   viewRows(
     viewId: string,
     version: number,
@@ -227,7 +240,6 @@ export class HostWorkerBackend implements HostPhotoBackend {
   ): Promise<PhotoEntry[] | null> {
     return this.#views.rows(viewId, version, start, count);
   }
-
   viewTrashFiles(
     viewId: string,
     version: number,
@@ -235,16 +247,13 @@ export class HostWorkerBackend implements HostPhotoBackend {
   ): Promise<TrashFileList | null> {
     return this.#views.trashFiles(viewId, version, choices);
   }
-
   viewTrashPlan(viewId: string, version: number, choices: TrashChoices): Promise<TrashPlan | null> {
     return this.#views.trashPlan(viewId, version, choices);
   }
-
   /** A host keeps Prism's Trash inside its library, so every run goes there. */
   getTrashLocation(): Promise<TrashLocation> {
     return Promise.resolve({ destination: 'prism', share: this.#libraryName });
   }
-
   trashView(
     viewId: string,
     version: number,
@@ -256,35 +265,15 @@ export class HostWorkerBackend implements HostPhotoBackend {
     }
     return this.#edits.trashView(viewId, version, choices);
   }
-
-  undoTrash(_runId: string): Promise<TrashUndoSummary> {
-    return Promise.reject(new Error(this.#refusals.trash));
-  }
-
-  prismTrash(): Promise<PrismTrash | null> {
-    return Promise.resolve(this.#prismTrash);
-  }
-
-  prismTrashContents(_batchId: string): Promise<TrashCounts> {
-    return Promise.reject(new Error(this.#refusals.trash));
-  }
-
-  putBackTrashBatch(_batchId: string): Promise<TrashUndoSummary> {
-    return Promise.reject(new Error(this.#refusals.trash));
-  }
-
-  deleteTrashBatch(_batchId: string): Promise<void> {
-    return Promise.reject(new Error(this.#refusals.deletes));
-  }
-
-  emptyPrismTrash(): Promise<void> {
-    return Promise.reject(new Error(this.#refusals.deletes));
-  }
-
+  readonly undoTrash = NO_HOST_PRISM_TRASH.undoTrash;
+  readonly prismTrash = NO_HOST_PRISM_TRASH.prismTrash;
+  readonly prismTrashContents = NO_HOST_PRISM_TRASH.prismTrashContents;
+  readonly putBackTrashBatch = NO_HOST_PRISM_TRASH.putBackTrashBatch;
+  readonly deleteTrashBatch = NO_HOST_PRISM_TRASH.deleteTrashBatch;
+  readonly emptyPrismTrash = NO_HOST_PRISM_TRASH.emptyPrismTrash;
   setAsideEdits(): Promise<SetAsideEdit[]> {
     return this.#edits.setAsideEdits();
   }
-
   dismissSetAsideEdits(opIds: string[]): Promise<void> {
     requireOpIds(opIds);
     return this.#edits.dismissSetAsideEdits(opIds);

@@ -4,6 +4,11 @@ import type { TrashEntry } from '@prism/shared';
 export interface PlanEntry extends TrashEntry {
   /** Whether the view's search and filters let it through. */
   matches: boolean;
+  /**
+   * True for a locked hidden folder, which is kept in place without listing it so its parent is
+   * never treated as empty and trashed along with it.
+   */
+  lockedHidden?: boolean;
 }
 
 /** `entry` as the window is shown it. */

@@ -96,6 +96,11 @@ export type PhotoBackend = PhotoWorkerAPI & {
   forgetDetails: () => Promise<void>;
   /** As the app quits, saves Trash runs' manifests under way and stores the tree's listing. */
   saveBeforeQuitting: () => Promise<void>;
+  /**
+   * Sets which folder IDs are excluded from window-facing reads while hidden folders are locked.
+   * Only the main process may call this; the window never sees or controls it directly.
+   */
+  setExcludedFolders: (folders: string[]) => Promise<void>;
 };
 
 /** The worker asks the main process for a still image of a video, which only it can render. */

@@ -2,7 +2,7 @@ import { sessionOf } from '#photos/main/sessions';
 import { resetThumbnailCache } from '#photos/main/thumbnail-directory';
 import type { UpdateState } from '#updater';
 import { type Command, keyFor, type Keymap, toAccelerator } from '@prism/keybindings';
-import { COMMAND_CHANNEL } from '@prism/shared';
+import { COMMAND_CHANNEL, HIDDEN_CHANNELS } from '@prism/shared';
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron';
 
 const SEPARATOR = { type: 'separator' } as const;
@@ -18,6 +18,7 @@ export function createMenu(
   keybindings: { openOwn: () => void; openDefaults: () => void },
   updates: { state: UpdateState; check: () => void; install: () => void },
   backgroundWork: { paused: boolean; pause: (paused: boolean) => void },
+  hidden?: { unlocked: boolean },
 ) {
   function shortcut(name: Command) {
     const chord = keyFor(keymap, name);
@@ -97,6 +98,7 @@ export function createMenu(
         SEPARATOR,
         // Renames what is selected where focus is, as its right-click menu would.
         command('Rename…', 'rename'),
+        { ...command('Hide / Unhide Folder', 'toggleFolderHidden'), id: 'toggle-folder-hidden' },
         {
           label: 'Rating',
           submenu: [
@@ -192,6 +194,23 @@ export function createMenu(
         { ...command('Switch View', 'toggleView'), id: 'toggle-view' },
         // Between the folder's own photos and videos and everything inside it.
         { ...command('Toggle Subfolders', 'toggleDepth'), id: 'toggle-depth' },
+        SEPARATOR,
+        {
+          ...command(
+            hidden?.unlocked ? 'Lock Hidden Folders' : 'Unlock Hidden Folders…',
+            'toggleHiddenFolders',
+          ),
+          id: 'toggle-hidden-folders',
+        },
+        {
+          click: (_item, window) => {
+            if (window instanceof BrowserWindow) {
+              window.webContents.send(HIDDEN_CHANNELS.openSettings);
+            }
+          },
+          id: 'hidden-folders-settings',
+          label: 'Hidden Folders Settings…',
+        },
         SEPARATOR,
         command('Slideshow', 'slideshow'),
         command('Show on Frame TV…', 'showOnTV'),

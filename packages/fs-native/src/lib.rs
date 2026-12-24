@@ -12,6 +12,7 @@ use napi::{Env, Result, Task};
 use napi_derive::napi;
 use std::path::PathBuf;
 
+mod auth;
 mod sleep;
 #[cfg(unix)]
 mod unix;

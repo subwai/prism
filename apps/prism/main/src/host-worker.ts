@@ -197,6 +197,8 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     edits,
     hosts,
     libraryName,
+    onFolderRenamed: (from, to) =>
+      port.postMessage({ from, kind: 'folderRenamed', to } satisfies WorkerMessage),
     pinned: pinnedOriginals,
     syncClient,
     thumbnails: thumbnailStreamer,

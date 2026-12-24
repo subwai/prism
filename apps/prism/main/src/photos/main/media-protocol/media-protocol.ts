@@ -1,3 +1,4 @@
+import { hiddenFolders } from '#hidden/ipc';
 import { openHostMediaStream } from '#hosts';
 import type { HostMediaStreamOpener } from '#photos/main/media-protocol/host-media-response';
 import { hostOriginalResponse } from '#photos/main/media-protocol/host-original-response';
@@ -6,7 +7,12 @@ import {
   localMediaResponse,
   type MediaContent,
 } from '#photos/main/media-protocol/local-media-response';
-import { type FolderSession, type Session, sessionWithId } from '#photos/main/sessions';
+import {
+  type FolderSession,
+  type Session,
+  sessionStorageKey,
+  sessionWithId,
+} from '#photos/main/sessions';
 import { mainThumbnailCache } from '#photos/main/thumbnail-directory';
 import { rendererOrigin } from '#renderer-url';
 import { markUsed, type ThumbnailCache, thumbnailFile } from '@prism/media';
@@ -26,6 +32,7 @@ export function originalURL(sessionId: string, entryId: string): string {
 /** Injectable dependencies for testing `handleMediaRequest` outside Electron. */
 export interface MediaRequestDeps {
   findSession?: (sessionId: string) => Session | undefined;
+  isEntryHidden?: (session: Session, entryId: string) => boolean;
   openHostStream?: HostMediaStreamOpener;
   origin?: () => string;
   thumbnailCache?: () => ThumbnailCache;
@@ -57,6 +64,11 @@ const MAX_KNOWN_THUMBNAILS = 50_000;
  * found longest ago is forgotten: a lookup uses `peek`, so it does not count as a use.
  */
 const knownThumbnails = new LRUCache<string, string>({ max: MAX_KNOWN_THUMBNAILS });
+
+/** Drops cached URL-to-thumbnail mappings when hidden folders are locked. */
+export function clearKnownThumbnails(): void {
+  knownThumbnails.clear();
+}
 
 /** The file of the thumbnail `key` if it is still cached. */
 async function serveListedThumbnail(
@@ -101,16 +113,20 @@ async function thumbnailContent(
   url: URL,
   findSession: (sessionId: string) => Session | undefined,
   getCache: () => ThumbnailCache,
+  isHidden: (session: Session, entryId: string) => boolean,
 ): Promise<MediaContent | null> {
   const key = /^\/(?<key>[a-f\d]{64})\.webp$/u.exec(url.pathname)?.groups?.key;
   if (key) {
     return serveCachedThumbnail(getCache(), key);
   }
+  const named = entryNamedBy(url, findSession);
+  if (named && isHidden(named.session, named.entryId)) {
+    return null;
+  }
   const known = knownThumbnails.peek(url.href);
   if (known) {
     return serveCachedThumbnail(getCache(), known);
   }
-  const named = entryNamedBy(url, findSession);
   if (!named) {
     return null;
   }
@@ -174,6 +190,10 @@ export async function handleMediaRequest(
     return new Response('', { status: METHOD_NOT_ALLOWED });
   }
   const findSession = deps.findSession ?? sessionWithId;
+  const isHidden =
+    deps.isEntryHidden ??
+    ((session: Session, entryId: string) =>
+      hiddenFolders.isEntryHidden(sessionStorageKey(session), entryId));
   const openStream = deps.openHostStream ?? openHostMediaStream;
   const getOrigin = deps.origin ?? rendererOrigin;
   const getCache = deps.thumbnailCache ?? mainThumbnailCache;
@@ -185,13 +205,13 @@ export async function handleMediaRequest(
   try {
     switch (url.host) {
       case 'thumbnail': {
-        const content = await thumbnailContent(url, findSession, getCache);
+        const content = await thumbnailContent(url, findSession, getCache, isHidden);
         return await localMediaResponse(content, request, headers);
       }
       case 'original':
       case 'preview': {
         const named = entryNamedBy(url, findSession);
-        if (!named) {
+        if (!named || isHidden(named.session, named.entryId)) {
           return new Response('', { status: NOT_FOUND });
         }
         return await originalOrPreviewResponse({

@@ -1,3 +1,4 @@
+import { HiddenBadge } from '#components/hidden/hidden-badge';
 import { useVisible } from '#components/use-visible';
 import { mayTileChange } from '#data/tree/folder-summary';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
@@ -156,12 +157,9 @@ function MadeThumbnail({
 /** What kind of entry a card is, beside its name in the caption and in place of a picture. */
 const KIND_ICONS = { directory: Folder, file: File, image: Image, video: Video };
 
-/** How large an icon in place of a picture is, on a card or on a sidebar icon. */
 function placeholderIconSize(compact: boolean) {
   return compact ? 16 : 40;
 }
-
-/** An icon for the entry's kind, in place of a picture the tile does not have. */
 function KindIcon({ kind, compact }: { kind: PhotoEntry['kind']; compact: boolean }) {
   const Icon = KIND_ICONS[kind];
   return <Icon size={placeholderIconSize(compact)} strokeWidth={1.25} />;
@@ -280,6 +278,7 @@ export function Thumbnail({
         />
       )}
       {!compact && <Caption entry={entry} named={named} />}
+      {!compact && folder && <HiddenBadge folderId={entry.id} />}
       {!compact && <Stars entry={entry} />}
     </div>
   );

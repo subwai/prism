@@ -2,10 +2,12 @@ import { fakeApp, saveKeybindings } from '#components/__tests__/fake-app';
 import { fakeFolder, PHOTOS } from '#components/__tests__/fake-folder';
 import { fakeFrameTV } from '#components/__tests__/fake-frame-tv';
 import { fakeHandOver } from '#components/__tests__/fake-hand-over';
+import { fakeHidden } from '#components/__tests__/fake-hidden';
 import { fakeHosts } from '#components/__tests__/fake-hosts';
 import { fakeOutbox } from '#components/__tests__/fake-outbox';
 import { fakePinnedOriginals } from '#components/__tests__/fake-pinned-originals';
 import { EntryMenu } from '#components/entry-menu';
+import { HiddenFoldersProvider } from '#components/hidden/hidden-provider';
 import { fakeAPI, fakeTrashAPI } from '#data/__tests__/fixtures';
 import { setViewerPreferences } from '#data/preferences/viewer-preferences';
 import { sessionAction } from '#data/session/actions';
@@ -74,6 +76,7 @@ export async function renderInLibrary(
     api = fakeAPI(),
     frameTV = fakeFrameTV(),
     handOver = fakeHandOver(),
+    hidden = fakeHidden(),
     hosts = fakeHosts(),
     outbox = fakeOutbox(),
     pinnedOriginals = fakePinnedOriginals(),
@@ -91,6 +94,7 @@ export async function renderInLibrary(
   globalThis.app = fakeApp({
     frameTV,
     handOver,
+    hidden,
     hosts,
     outbox,
     photos: api,
@@ -114,11 +118,13 @@ export async function renderInLibrary(
       Component: () => (
         <QueryClientProvider client={library.queries}>
           <LibraryContext value={library}>
-            <EntryMenu>
-              <div className="flex flex-col" style={{ height, width }}>
-                {ui}
-              </div>
-            </EntryMenu>
+            <HiddenFoldersProvider>
+              <EntryMenu>
+                <div className="flex flex-col" style={{ height, width }}>
+                  {ui}
+                </div>
+              </EntryMenu>
+            </HiddenFoldersProvider>
           </LibraryContext>
         </QueryClientProvider>
       ),
@@ -195,12 +201,14 @@ let started = false;
 /** Renders the app's routes over `api` (defaults to `PHOTOS`), returning screen, api and navigate. */
 export async function renderApp({
   api = fakeFolder(PHOTOS),
+  hidden = fakeHidden(),
   hosts = fakeHosts(),
   initialEntry,
   open = true,
   saved = {},
 }: {
   api?: ReturnType<typeof fakeFolder>;
+  hidden?: ReturnType<typeof fakeHidden>;
   hosts?: ReturnType<typeof fakeHosts>;
   initialEntry?: string;
   open?: boolean;
@@ -216,7 +224,7 @@ export async function renderApp({
       localStorage.setItem(key, JSON.stringify(value));
     }
   }
-  globalThis.app = fakeApp({ hosts, photos: api, trash: fakeTrashAPI() });
+  globalThis.app = fakeApp({ hidden, hosts, photos: api, trash: fakeTrashAPI() });
   // The root route loads the keymap, and starts the commands, as the app does.
   saveKeybindings([]);
   if (window.innerWidth !== WINDOW.width || window.innerHeight !== WINDOW.height) {
@@ -226,12 +234,11 @@ export async function renderApp({
     await openLibrary();
     onTestFinished(() => requireLibrary().close());
   }
-  const screen = await render(
-    <AppStub initialEntries={[initialEntry ?? (open ? '/library/grid' : '/')]} />,
-  );
   return {
     api,
     navigate: (delta: number) => history.navigate?.(delta),
-    screen,
+    screen: await render(
+      <AppStub initialEntries={[initialEntry ?? (open ? '/library/grid' : '/')]} />,
+    ),
   };
 }

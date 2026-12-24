@@ -15,7 +15,6 @@ import { entryAt } from '#repositories/entries/photo-entries';
 import { foldersWithMediaChangedSince } from '#repositories/entries/sync-entries';
 import { isIndexed } from '#repositories/indexed-folders';
 import { type FullReads, fullReads } from '#repositories/libraries';
-import { isWholeLibrary } from '#repositories/queries/scope';
 import { type ReadChangesOptions, readChangesSince } from '#services/catch-up/read-changes';
 import { recommendCatchUp, type RecommendCatchUpOptions } from '#services/catch-up/recommend';
 import type { CatchUpPageResult, CatchUpRecommendation } from '#services/catch-up/types';
@@ -27,6 +26,7 @@ import {
   storedRatingsOf,
   withStoredRatings,
 } from '#services/ratings/stored-ratings';
+import { filterTreeListing, filterTreeText } from '#services/tree/hidden-summaries';
 import { tileOf } from '#services/tree/read-summaries';
 import { listFoldersById, listSubfolders, storedTreeListing } from '#services/tree/tree-listing';
 import {
@@ -35,16 +35,19 @@ import {
   viewSources,
   type ViewVersion,
 } from '#services/views/catalog-views';
-import { ViewQueue, type ViewThread } from '#services/views/view-queue';
+import type { ViewQueue, ViewThread } from '#services/views/view-queue';
 import type { CatalogReaderAPI, ReaderEvent } from '#threads/reader-api';
-import type {
-  PhotoEntry,
-  SerializedTreeListing,
-  TrashChoices,
-  TrashFileList,
-  TrashPlan,
-  ViewFacets,
-  ViewSpec,
+import { createReaderQueue, sameFolderList } from '#threads/reader-queue';
+import {
+  isPathHidden,
+  type PhotoEntry,
+  type SerializedTreeListing,
+  topLevelHiddenFolders,
+  type TrashChoices,
+  type TrashFileList,
+  type TrashPlan,
+  type ViewFacets,
+  type ViewSpec,
 } from '@prism/shared';
 
 export { type CatalogReaderAPI, READER_METHODS, type ReaderEvent } from '#threads/reader-api';
@@ -67,6 +70,8 @@ export class CatalogReader implements CatalogReaderAPI {
   readonly #queue: ViewQueue | null;
   readonly #thread: ViewThread | null;
   #libraryUnread: number | undefined;
+  #excludedFolders: string[] = [];
+  #excludedSet = new Set<string>();
 
   constructor(
     connections: CatalogConnections,
@@ -83,27 +88,33 @@ export class CatalogReader implements CatalogReaderAPI {
     this.#views = new CatalogViews(viewSources(connections, root, library));
     this.#thread = thread;
     this.#queue = thread
-      ? new ViewQueue(
-          this.#views,
-          {
-            ...thread,
-            // The writer keeps the whole library's count, which counting again takes 30–650 ms.
-            unread: (spec) =>
-              isWholeLibrary(spec) && this.#libraryUnread !== undefined
-                ? Promise.resolve(this.#libraryUnread)
-                : thread.unread(spec),
-          },
-          (viewId, version) => {
-            this.#tellOrders();
-            this.#emit({ kind: 'view', view: { ...version, viewId } });
-          },
-          (busy) => this.#emit({ activity: 'rebuildingViews', busy, kind: 'busy' }),
-        )
+      ? createReaderQueue({
+          db: this.#db,
+          emit: this.#emit,
+          excludedFolders: () => this.#excludedFolders,
+          library: this.#library,
+          libraryUnread: () => this.#libraryUnread,
+          tellOrders: () => this.#tellOrders(),
+          thread,
+          views: this.#views,
+        })
       : null;
   }
 
   #tellOrders() {
     this.#emit({ kind: 'orders', orders: this.#views.byUse() });
+  }
+
+  async setExcludedFolders(folders: string[]): Promise<void> {
+    const next = topLevelHiddenFolders(folders);
+    if (sameFolderList(next, this.#excludedFolders)) {
+      return;
+    }
+    this.#excludedFolders = next;
+    this.#excludedSet = new Set(next);
+    this.#views.setExcludedFolders(next);
+    await this.#thread?.setExcludedFolders?.(next);
+    this.#queue?.changed(false);
   }
 
   catalogMeta(): CatalogMeta | null {
@@ -141,21 +152,35 @@ export class CatalogReader implements CatalogReaderAPI {
   }
 
   entryAt(entryId: string): PhotoEntry | null {
-    const found = entryAt(this.#db, this.#library, entryId);
+    const found = isPathHidden(this.#excludedSet, entryId)
+      ? null
+      : entryAt(this.#db, this.#library, entryId);
     const rated = found && (withStoredRatings(this.#stored, [found])[0] ?? null);
     return entryWithPendingEdits(this.#overlay, entryId, rated);
   }
 
   entryNumber(entryId: string): number | null {
-    return entryNumberOf(this.#db, this.#library, entryId) ?? null;
+    return isPathHidden(this.#excludedSet, entryId)
+      ? null
+      : (entryNumberOf(this.#db, this.#library, entryId) ?? null);
   }
 
   listSubfolders(parentIds: string[]): SerializedTreeListing {
-    return overlayTreeListing(this.#overlay, listSubfolders(this.#db, this.#library, parentIds));
+    const visible = parentIds.filter((id) => !isPathHidden(this.#excludedSet, id));
+    const listed = overlayTreeListing(
+      this.#overlay,
+      listSubfolders(this.#db, this.#library, visible),
+    );
+    return filterTreeListing(this.#db, this.#library, listed, this.#excludedFolders);
   }
 
   listFoldersById(folderIds: string[]): SerializedTreeListing {
-    return overlayTreeListing(this.#overlay, listFoldersById(this.#db, this.#library, folderIds));
+    const visible = folderIds.filter((id) => !isPathHidden(this.#excludedSet, id));
+    const listed = overlayTreeListing(
+      this.#overlay,
+      listFoldersById(this.#db, this.#library, visible),
+    );
+    return filterTreeListing(this.#db, this.#library, listed, this.#excludedFolders);
   }
 
   fullReads(): FullReads {
@@ -168,7 +193,18 @@ export class CatalogReader implements CatalogReaderAPI {
 
   storedTreeListing(): string | null {
     const text = storedTreeListing(this.#db, this.#library);
-    return text === null ? null : overlayTreeText(this.#overlay, text);
+    return text === null
+      ? null
+      : filterTreeText(
+          this.#db,
+          this.#library,
+          overlayTreeText(this.#overlay, text),
+          this.#excludedFolders,
+        );
+  }
+
+  filterTreeListingText(text: string): string {
+    return filterTreeText(this.#db, this.#library, text, this.#excludedFolders);
   }
 
   catalogEntriesAt(ids: string[]): CatalogEntry[] {
@@ -210,11 +246,16 @@ export class CatalogReader implements CatalogReaderAPI {
   }
 
   subfolderIds(directoryIds: string[]): string[] {
-    return directoryIds.flatMap((id) => subfoldersOf(this.#db, this.#library, id));
+    return directoryIds
+      .filter((id) => !isPathHidden(this.#excludedSet, id))
+      .flatMap((id) => subfoldersOf(this.#db, this.#library, id))
+      .filter((id) => !isPathHidden(this.#excludedSet, id));
   }
 
   tile(directoryId: string): StoredSummary | null {
-    return tileOf(this.#db, this.#library, directoryId);
+    return isPathHidden(this.#excludedSet, directoryId)
+      ? null
+      : tileOf(this.#db, this.#library, directoryId, this.#excludedFolders);
   }
 
   async viewFacets(viewId: string): Promise<ViewFacets | null> {

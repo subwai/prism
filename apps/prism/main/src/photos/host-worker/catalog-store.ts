@@ -51,6 +51,7 @@ export class HostCatalogStore {
 
   #catalog: Catalog;
   #generation = 1;
+  #excludedFolders: string[] = [];
   #isReadOnlyNewer = false;
   #unknownMigrations: readonly string[] = [];
   #unsubscribeView: (() => void) | null = null;
@@ -100,6 +101,12 @@ export class HostCatalogStore {
   /** Subscribes to catalog busy/activity changes (rebuilding views or tree listing). */
   onActivity(listener: () => void): () => void {
     return this.#activityListeners.add(listener);
+  }
+
+  /** Updates the excluded hidden folders on the active catalog and remembers them across swaps. */
+  async setExcludedFolders(folders: string[]): Promise<void> {
+    this.#excludedFolders = [...folders];
+    await this.withCatalog((catalog) => catalog.call('setExcludedFolders', this.#excludedFolders));
   }
 
   /** Current local catalog activity (`rebuildingViews`, `rebuildingTree`, `details`). */
@@ -176,15 +183,7 @@ export class HostCatalogStore {
     } finally {
       if (closedForSwap) {
         try {
-          if (!this.#closed) {
-            this.#generation += 1;
-            this.#catalog = this.#openCatalog(this.#onUpgrading);
-            this.#replacedListeners.tell({
-              catalog: this.#catalog,
-              generation: this.#generation,
-              isReadOnlyNewer: this.#isReadOnlyNewer,
-            });
-          }
+          await this.#reopenAfterSwap();
         } finally {
           this.#swapGate = null;
           gate.release?.();
@@ -234,6 +233,22 @@ export class HostCatalogStore {
     }
     return new Promise<void>((resolve) => {
       this.#drainResolvers.push(resolve);
+    });
+  }
+
+  async #reopenAfterSwap(): Promise<void> {
+    if (this.#closed) {
+      return;
+    }
+    this.#generation += 1;
+    this.#catalog = this.#openCatalog(this.#onUpgrading);
+    if (this.#excludedFolders.length > 0) {
+      await this.#catalog.call('setExcludedFolders', this.#excludedFolders);
+    }
+    this.#replacedListeners.tell({
+      catalog: this.#catalog,
+      generation: this.#generation,
+      isReadOnlyNewer: this.#isReadOnlyNewer,
     });
   }
 

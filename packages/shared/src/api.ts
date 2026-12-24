@@ -1,6 +1,7 @@
 import type { MenuPosition } from '#entry-menu';
 import type { FrameTVAPI } from '#frame-tv';
 import type { HandOverAPI } from '#hand-over';
+import type { HiddenFoldersAPI } from '#hidden-folders';
 import type { HostsAPI } from '#hosts';
 import type { OutboxAPI } from '#outbox';
 import type { PhotosAPI } from '#photos';
@@ -58,6 +59,8 @@ export interface AppAPI {
   hosts: HostsAPI;
   /** Showing photos on a TV that hangs as a picture frame. */
   frameTV: FrameTVAPI;
+  /** Hiding folders locally and locking/unlocking access in the main process. */
+  hidden: HiddenFoldersAPI;
   /** Handing this Mac's catalog of a library on a share to its Prism Host. */
   handOver: HandOverAPI;
   keybindings: {

@@ -1,6 +1,7 @@
 import { fakeFrameTV } from '#components/__tests__/fake-frame-tv';
 import { fakeFullScreen } from '#components/__tests__/fake-full-screen';
 import { fakeHandOver } from '#components/__tests__/fake-hand-over';
+import { fakeHidden } from '#components/__tests__/fake-hidden';
 import { fakeHosts } from '#components/__tests__/fake-hosts';
 import { fakeOutbox } from '#components/__tests__/fake-outbox';
 import { fakePinnedOriginals } from '#components/__tests__/fake-pinned-originals';
@@ -38,12 +39,16 @@ export function fakeApp({
   platform = 'darwin',
   frameTV = fakeFrameTV(),
   handOver = fakeHandOver(),
+  hidden = fakeHidden(),
   hosts = fakeHosts(),
   outbox = fakeOutbox(),
   pinnedOriginals = fakePinnedOriginals(),
 }: Pick<AppAPI, 'photos' | 'trash'> &
   Partial<
-    Pick<AppAPI, 'frameTV' | 'handOver' | 'hosts' | 'outbox' | 'pinnedOriginals' | 'platform'>
+    Pick<
+      AppAPI,
+      'frameTV' | 'handOver' | 'hidden' | 'hosts' | 'outbox' | 'pinnedOriginals' | 'platform'
+    >
   >): AppAPI {
   return {
     appearance: {
@@ -55,6 +60,7 @@ export function fakeApp({
     frameTV,
     fullScreen: fakeFullScreen(),
     handOver,
+    hidden,
     hosts,
     keybindings: {
       get: () => Promise.resolve(keybindings),

@@ -90,6 +90,26 @@ function keptInside(stored: StoredRatings): Map<string, Rating> {
   }
 }
 
+/** The stored folder ratings of `folderIds`, by folder ID. */
+export function storedRatingsAt(
+  stored: StoredRatings,
+  folderIds: readonly string[],
+): Map<string, Rating> {
+  if (folderIds.length === 0) {
+    return new Map();
+  }
+  return new Map<string, Rating>(
+    stored.kind === 'file'
+      ? ratingsAt(
+          stored.db,
+          folderIds.map((id) => pathOf(stored.root, id)),
+        ).map(({ path: file, rating }) => [idOf(stored.root, file), rating])
+      : folderRatingsAt(stored.db, stored.library, [...folderIds]).map(
+          ({ path: folderPath, rating }) => [folderPath, rating],
+        ),
+  );
+}
+
 /**
  * `entries` with the ratings kept of those that keep none in a file of their own, which are
  * folders.
@@ -99,17 +119,9 @@ export function withStoredRatings(stored: StoredRatings, entries: PhotoEntry[]):
   if (unrated.length === 0) {
     return entries;
   }
-  const kept = new Map<string, Rating>(
-    stored.kind === 'file'
-      ? ratingsAt(
-          stored.db,
-          unrated.map((entry) => pathOf(stored.root, entry.id)),
-        ).map(({ path: file, rating }) => [idOf(stored.root, file), rating])
-      : folderRatingsAt(
-          stored.db,
-          stored.library,
-          unrated.map((entry) => entry.id),
-        ).map(({ path: folderPath, rating }) => [folderPath, rating]),
+  const kept = storedRatingsAt(
+    stored,
+    unrated.map((entry) => entry.id),
   );
   return entries.map((entry) => {
     const rating = keepsRatingInFile(entry) ? undefined : kept.get(entry.id);

@@ -1,3 +1,4 @@
+import { hiddenFolders } from '#hidden/ipc';
 import { closeHosts, hostsWritten } from '#hosts';
 import { addPhotosFromDialog } from '#photos/main/add-photos';
 import { type MenuEntry, popUpEntryMenu } from '#photos/main/entry-menu';
@@ -125,12 +126,15 @@ export function registerPhotosAPI(): void {
     return openLibrary(event, owner, library).catch(() => null);
   });
   ipcMain.handle(PHOTO_CHANNELS.closeFolder, (event) => close(ownerOf(event)));
-  ipcMain.handle(PHOTO_CHANNELS.openedFolders, (event) => {
+  ipcMain.handle(PHOTO_CHANNELS.openedFolders, async (event) => {
     const session = sessionOf(ownerOf(event));
     if (!session) {
       throw new Error(NO_FOLDER);
     }
-    return openedFolders(sessionStorageKey(session));
+    await hiddenFolders.ensureLoaded();
+    const key = sessionStorageKey(session);
+    const saved = await openedFolders(key);
+    return saved.filter(([folderId]) => !hiddenFolders.isEntryHidden(key, folderId));
   });
   ipcMain.handle(
     PHOTO_CHANNELS.rememberOpenedFolders,
@@ -144,12 +148,15 @@ export function registerPhotosAPI(): void {
       }
     },
   );
-  ipcMain.handle(PHOTO_CHANNELS.currentFolder, (event) => {
+  ipcMain.handle(PHOTO_CHANNELS.currentFolder, async (event) => {
     const session = sessionOf(ownerOf(event));
     if (!session) {
       throw new Error(NO_FOLDER);
     }
-    return currentFolder(sessionStorageKey(session));
+    await hiddenFolders.ensureLoaded();
+    const key = sessionStorageKey(session);
+    const folder = await currentFolder(key);
+    return folder && hiddenFolders.isEntryHidden(key, folder) ? null : folder;
   });
   ipcMain.handle(
     PHOTO_CHANNELS.rememberCurrentFolder,
@@ -176,7 +183,7 @@ export function registerPhotosAPI(): void {
   });
   ipcMain.handle(
     PHOTO_CHANNELS.showEntryMenu,
-    (event, entryId: string, { isReadOnly, position }: EntryMenuOptions) => {
+    async (event, entryId: string, { isReadOnly, kind, position }: EntryMenuOptions) => {
       const session = sessionOf(ownerOf(event));
       if (!session) {
         throw new Error(NO_FOLDER);
@@ -185,12 +192,28 @@ export function registerPhotosAPI(): void {
       if (!window || typeof entryId !== 'string') {
         return null;
       }
+      await hiddenFolders.ensureLoaded();
+      const key = sessionStorageKey(session);
+      if (hiddenFolders.isEntryHidden(key, entryId)) {
+        return null;
+      }
       const canRename = entryId !== LIBRARY_FOLDER_ID;
+      const canHide = kind === 'directory' && entryId !== LIBRARY_FOLDER_ID;
+      const isHidden =
+        hiddenFolders.isUnlocked() && hiddenFolders.isFolderDirectlyHidden(key, entryId);
       const entry: MenuEntry =
         session.kind === 'folder'
           ? { kind: 'on-disk', locate: () => session.client.call('resolve', entryId) }
           : { kind: 'on-host' };
-      return popUpEntryMenu(window, { canRename, entry, isReadOnly, position });
+      return popUpEntryMenu(window, {
+        canHide,
+        canRename,
+        entry,
+        isHidden,
+        isReadOnly,
+        kind,
+        position,
+      });
     },
   );
   ipcMain.handle(PHOTO_CHANNELS.pauseBackgroundWork, (event, paused: unknown) => {
@@ -214,6 +237,10 @@ export function registerPhotosAPI(): void {
     if (!session) {
       throw new Error(NO_FOLDER);
     }
+    await hiddenFolders.ensureLoaded();
+    if (hiddenFolders.isEntryHidden(sessionStorageKey(session), entryId)) {
+      throw new Error('Entry not found.');
+    }
     switch (session.kind) {
       case 'folder': {
         await session.client.call('original', entryId);
@@ -231,7 +258,12 @@ export function registerPhotosAPI(): void {
   // same wait as remembered files and saved host state.
   waitBeforeQuitting(app, {
     pending: () =>
-      Promise.all([rememberedFilesWritten(), saveLibrariesBeforeQuitting(), hostsWritten()]),
+      Promise.all([
+        rememberedFilesWritten(),
+        hiddenFolders.written(),
+        saveLibrariesBeforeQuitting(),
+        hostsWritten(),
+      ]),
     stop: () => {
       closeAllSessions();
       closeHosts();

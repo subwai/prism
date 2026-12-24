@@ -114,6 +114,19 @@ guard is garbage-collected first.
 | macOS    | `IOPMAssertionCreateWithName` with `PreventUserIdleSystemSleep` (and `IOPMAssertionRelease`), which prevents idle system sleep while still allowing the display to sleep                                                                                              |
 | Linux    | Safe no-op guard (`isActive` is `false` and `release()` does nothing)                                                                                                                                                                                                 |
 
+### Verifying the signed-in user
+
+Unlocking hidden folders with the computer's password or biometrics needs the system's own
+authentication prompt, which Electron's `promptTouchID` only covers for Touch ID without a
+password fallback. `canAuthenticateUser` reports whether the system supports it, and
+`authenticateUser` prompts on libuv's thread pool so JavaScript never blocks.
+
+| Platform | Mechanism                                                                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| macOS    | `LocalAuthentication` (`LAContext` with `LAPolicyDeviceOwnerAuthentication`), covering Touch ID, Apple Watch, and the Mac's login password                               |
+| Windows  | WinRT `Windows.Security.Credentials.UI.UserConsentVerifier` (`CheckAvailabilityAsync` and `RequestVerificationAsync`), covering Windows Hello, PIN, and account password |
+| Linux    | Reports unavailable (`canAuthenticateUser()` returns `false`), so Prism uses a preset code instead                                                                       |
+
 ## Layout
 
 `src/` holds the Rust: one entry module with the calls Node sees, one shared module for common

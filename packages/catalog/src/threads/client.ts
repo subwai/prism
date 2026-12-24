@@ -10,11 +10,8 @@ import {
   openedLater,
   threadHost,
 } from '#threads/channels';
-import type { CatalogHandOverAPI } from '#threads/hand-over-writer';
-import type { CatalogAPI, CatalogEvent, HostEvent, HostMessage } from '#threads/host';
-import { type CatalogReaderAPI, READER_METHODS } from '#threads/reader';
-import type { TrashScopePlannerAPI } from '#threads/trash-scope-planner';
-import type { CatalogOutboxAPI, CatalogWriterAPI } from '#threads/writer-api';
+import type { CatalogAPI, CatalogEvent, HostAPI, HostEvent, HostMessage } from '#threads/host';
+import { READER_METHODS } from '#threads/reader';
 import { debug, DelayedCall, Listeners, RisingCount, WorkerClient } from '@prism/shared';
 
 // Writes wait this long, or for this many entries, to go to the catalog together: each
@@ -24,13 +21,6 @@ const FLUSH_ENTRIES = 4096;
 const CLOSED = 'The catalog is closed.';
 const calls = debug('catalog:calls');
 const events = debug('catalog:events');
-
-/** Everything a host may answer, as one host answers both a reader's calls and a writer's. */
-type HostAPI = CatalogReaderAPI &
-  CatalogWriterAPI &
-  CatalogOutboxAPI &
-  CatalogHandOverAPI &
-  TrashScopePlannerAPI;
 
 /** Options for opening a `Catalog` client and its background threads. */
 export interface CatalogOptions {
@@ -283,7 +273,10 @@ export class Catalog {
 
   /** Every folder of the library as `SerializedTreeListing` text, building on the writer if absent. */
   async listWholeTree(): Promise<string> {
-    return (await this.call('storedTreeListing')) ?? this.call('listWholeTree');
+    return (
+      (await this.call('storedTreeListing')) ??
+      this.call('filterTreeListingText', await this.call('listWholeTree'))
+    );
   }
 
   async close(): Promise<void> {

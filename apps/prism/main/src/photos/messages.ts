@@ -26,6 +26,7 @@ export type WorkerMessage =
   | { kind: 'upgrading' }
   | { kind: 'ready'; folder: OpenedRoot }
   | { kind: 'detailsForgotten' }
+  | { kind: 'folderRenamed'; from: string; to: string }
   | { kind: 'roles'; roles: EditingRoles }
   | StillImageRequest
   | WorkerResponse;

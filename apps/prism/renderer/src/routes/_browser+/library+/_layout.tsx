@@ -2,6 +2,7 @@ import { EntryMenu } from '#components/entry-menu';
 import { FolderMissing } from '#components/folder-missing';
 import { FolderTree } from '#components/folder-tree/folder-tree';
 import { ShowOnTV } from '#components/frame-tv/show-on-tv';
+import { HiddenFoldersProvider } from '#components/hidden/hidden-provider';
 import { QueryValue } from '#components/query-value';
 import { TrashToast } from '#components/trash/trash-toast';
 import { VIEW_MODES } from '#data/entries';
@@ -149,34 +150,36 @@ export default function Library({ loaderData: { library } }: Route.ComponentProp
   return (
     <QueryClientProvider client={library.queries}>
       <LibraryContext value={library}>
-        <EntryMenu>
-          {/* The loader read the root's state, which reads of the disk read again. */}
-          <QueryValue query={library.folderStateQuery(library.root.id)}>
-            {(state) =>
-              state?.missing ? (
-                <FolderMissing name={library.root.name} />
-              ) : (
-                <div className="flex min-h-0 flex-1">
-                  <FolderTree
-                    key={library.id}
-                    root={library.root}
-                    trail={trail}
-                    mode={mode}
-                    onNavigate={(next) =>
-                      navigate(
-                        folderURL(mode, next.at(-1)?.id ?? library.root.id, location.search),
-                        { viewTransition: true },
-                      )
-                    }
-                  />
-                  <Outlet />
-                </div>
-              )
-            }
-          </QueryValue>
-          <ShowOnTV folderName={trail.at(-1)?.name ?? library.root.name} spec={shownSpec} />
-          <TrashToast />
-        </EntryMenu>
+        <HiddenFoldersProvider>
+          <EntryMenu>
+            {/* The loader read the root's state, which reads of the disk read again. */}
+            <QueryValue query={library.folderStateQuery(library.root.id)}>
+              {(state) =>
+                state?.missing ? (
+                  <FolderMissing name={library.root.name} />
+                ) : (
+                  <div className="flex min-h-0 flex-1">
+                    <FolderTree
+                      key={library.id}
+                      root={library.root}
+                      trail={trail}
+                      mode={mode}
+                      onNavigate={(next) =>
+                        navigate(
+                          folderURL(mode, next.at(-1)?.id ?? library.root.id, location.search),
+                          { viewTransition: true },
+                        )
+                      }
+                    />
+                    <Outlet />
+                  </div>
+                )
+              }
+            </QueryValue>
+            <ShowOnTV folderName={trail.at(-1)?.name ?? library.root.name} spec={shownSpec} />
+            <TrashToast />
+          </EntryMenu>
+        </HiddenFoldersProvider>
       </LibraryContext>
     </QueryClientProvider>
   );

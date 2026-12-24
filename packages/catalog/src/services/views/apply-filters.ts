@@ -13,6 +13,7 @@ import { entrySetOf } from '#services/views/entry-set';
 import {
   FILTER_FIELDS,
   FORMAT_LABELS,
+  isPathHidden,
   passesRatingFilter,
   type PhotoEntry,
   type RatingFilter,
@@ -156,8 +157,13 @@ export function filterSets({ sources, scope, spec, changes }: FilterSources): Ui
 /**
  * The view numbers of the pending `adds` a view's search and filters let through. A new file has
  * no details yet, so a filter by any of them leaves adds out; a search matches their names.
+ * Adds inside locked hidden folders are left out too.
  */
-export function passingAdds({ filter, search }: ViewSpec, adds: PendingAdd[]): Set<number> {
+export function passingAdds(
+  { filter, search }: ViewSpec,
+  adds: PendingAdd[],
+  excludedFolders: ReadonlySet<string> = new Set(),
+): Set<number> {
   const filtered = FILTER_FIELDS.some((field) => field !== 'format' && filter[field].length > 0);
   if (filtered) {
     return new Set();
@@ -165,7 +171,10 @@ export function passingAdds({ filter, search }: ViewSpec, adds: PendingAdd[]): S
   const text = nameFold(search.trim());
   return new Set(
     adds
-      .filter(({ name }) => !text || nameFold(name).includes(text))
+      .filter(
+        ({ folderPath, name }) =>
+          !isPathHidden(excludedFolders, folderPath) && (!text || nameFold(name).includes(text)),
+      )
       .map(({ add }) => viewNumberOfAdd(add)),
   );
 }
@@ -186,20 +195,22 @@ interface Filters {
   shown: Uint8Array;
   /** The sets of entries every one of which an entry must be in; see `filterSets`. */
   sets: Uint8Array[];
+  /** Entry numbers belonging to locked hidden folders, excluded while locked. */
+  excluded?: Uint8Array | null;
   /** The view numbers of the pending adds it shows; see `passingAdds`. */
   adds: ReadonlySet<number>;
   descending: boolean;
 }
 
 /**
- * The entries of `order` a view shows: those of the kinds it shows, in every one of `sets`, and
- * the pending adds it lets through. Folders come first either way, and entries without what the
- * order sorts by last, so a descending view reverses the folders and the entries between on
- * their own.
+ * The entries of `order` a view shows: those of the kinds it shows, in every one of `sets`, not
+ * in `excluded`, and the pending adds it lets through. Folders come first either way, and entries
+ * without what the order sorts by last, so a descending view reverses the folders and the entries
+ * between on their own.
  */
 export function applyFilters(
   { entries, kinds, withoutValue }: ScopeOrder,
-  { shown, sets, adds, descending }: Filters,
+  { shown, sets, excluded, adds, descending }: Filters,
 ): Int32Array {
   const made = new Int32Array(entries.length);
   let count = 0;
@@ -212,6 +223,9 @@ export function applyFilters(
     const entry = entries[index] ?? 0;
     const kind = kinds[index] ?? KIND_CODES.file;
     // Adds have numbers below every entry's, which no set holds; see `viewNumberOfAdd`.
+    if (excluded && entry >= 0 && excluded[entry] === 1) {
+      continue;
+    }
     const passes = entry < 0 ? adds.has(entry) : inEvery(sets, entry);
     if (shown[kind] !== 1 || !passes) {
       continue;
@@ -234,13 +248,21 @@ export function applyFilters(
 }
 
 /** How many entries of a scope are files no view shows, as their formats are unsupported. */
-export function countUnsupported({ kinds }: ScopeOrder): number {
+export function countUnsupported(
+  { entries, kinds }: ScopeOrder,
+  excluded?: Uint8Array | null,
+): number {
   let count = 0;
   // A plain loop, as in `applyFilters`: a scope can hold millions of entries.
-  for (const kind of kinds) {
-    if (kind === KIND_CODES.file) {
-      count += 1;
+  for (let index = 0; index < kinds.length; index += 1) {
+    if (kinds[index] !== KIND_CODES.file) {
+      continue;
     }
+    const entry = entries[index] ?? 0;
+    if (excluded && entry >= 0 && excluded[entry] === 1) {
+      continue;
+    }
+    count += 1;
   }
   return count;
 }
