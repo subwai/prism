@@ -97,6 +97,31 @@ describe('following the log', () => {
     expect(primary.byteRequests).toHaveLength(1);
   });
 
+  test('changes a file in the Trash, and has the change once it is put back', async () => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+    primary.addFile('beach.jpg', BEACH);
+    await checkOnce(mirror, primary);
+    const trashPath = '.prism-trash/batch/beach.jpg';
+    const rated = { content: 'a photo of a beach, 4 stars', modifiedTimeMs: 1_700_000_200_000 };
+    primary.files.delete('beach.jpg');
+    primary.files.set(trashPath, rated);
+    primary.log({ fromPath: 'beach.jpg', kind: 'trash', target: targetOf(BEACH), trashPath });
+    primary.log({
+      after: stateOf(rated),
+      before: stateOf(BEACH),
+      kind: 'change-file',
+      patch: null,
+      path: trashPath,
+    });
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({ [trashPath]: rated.content });
+
+    // Put Back over a share reaches the log as a new file, as the primary's watcher finds it.
+    primary.addFile('beach.jpg', rated);
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toMatchObject({ 'beach.jpg': rated.content });
+  });
+
   test('renames a file when only the case of its name changes', async () => {
     const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
     primary.addFile('beach.jpg', BEACH);

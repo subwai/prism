@@ -9,7 +9,8 @@ type ChangeKeyword = Extract<NoteEdit, { kind: 'change-keyword' }>;
 
 /**
  * Adds a note's keyword to its video, or takes it out. Each keyword merges on its own, so its
- * clock is kept by the keyword, in lower case, as keywords match whatever their case.
+ * clock is kept by the keyword, in lower case, as keywords match whatever their case. As with a
+ * rating, what is kept of the edit stays at the video's own path even if it is in the Trash.
  */
 export async function applyKeyword(
   context: ApplyContext,
@@ -28,14 +29,15 @@ export async function applyKeyword(
   if (check.kind === 'stop') {
     return check.outcome;
   }
-  const changedRanges = await context.library.changeKeyword(path, {
+  const { currentPath } = check.found;
+  const changedRanges = await context.library.changeKeyword(currentPath, {
     action: edit.action,
     keyword: edit.keyword,
   });
-  const after = await context.library.look(path);
+  const after = await context.library.look(currentPath);
   return applied({
     editedValues: [{ path, value }],
-    fileChanges: writeOf({ after, before: check.found, changedRanges, path }),
+    fileChanges: writeOf({ after, before: check.found, changedRanges, path: currentPath }),
     writtenFile: after?.kind === 'file' ? { path, ...after } : null,
   });
 }

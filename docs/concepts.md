@@ -114,9 +114,9 @@ code itself.
   It becomes a small signed _note_, such as "rate `2019/Beach/IMG_0412.jpg` 4 stars", that records
   what the device saw (the file's path, size and modified time) and waits in the Mac's _outbox_
   until the primary host applies it. A note is applied only to a file that still matches what it
-  saw; otherwise it is set aside and shown. A bulk Trash run is one _scope note_ that lists the
-  files it planned, rather than thousands of notes. See `@prism/sync`'s
-  [README](../packages/sync/README.md) for the note format.
+  saw, in its place or in Prism's Trash; otherwise it is set aside and shown. A bulk Trash run is
+  one _scope note_ that lists the files it planned, rather than thousands of notes. See
+  `@prism/sync`'s [README](../packages/sync/README.md) for the note format.
 - **Overlay:** While notes and added files wait in the outbox, every read of the Mac's catalog
   copy lays them over it, so views, filters, search, the tree and Trash plans show the edit at once
   and after a restart. A note stops showing once it is _settled_: the primary has confirmed it and
@@ -160,8 +160,8 @@ code itself.
   later; when two devices read the same time, the device ID breaks the tie.
 - **Merge rules:** When notes from different devices touch the same thing, fixed rules decide, so
   nobody ever resolves a conflict by hand: the later edit wins, Trash wins over an edit while
-  keeping the edit for Put Back, and a name already taken gets " (2)". The rules are part of the
-  note format version, so two builds never merge differently.
+  keeping a rating or keyword for Put Back, and a name already taken gets " (2)". The rules are part
+  of the note format version, so two builds never merge differently.
 - **Operation log:** The primary host's ordered list of every change it made to its library's
   files: a file added, changed, moved, deleted, sent to the Trash or put back. A _mirror_ host
   pulls it one way and applies it in order to stay an exact copy. Each entry names the hash of

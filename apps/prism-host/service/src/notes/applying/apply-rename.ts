@@ -1,6 +1,6 @@
 import type { ApplyContext } from '#notes/applying/apply-context';
 import { checkFileEdit, checkFolderEdit } from '#notes/applying/edit-checks';
-import { applied, type EditOutcome } from '#notes/applying/edit-outcome';
+import { applied, type EditOutcome, setAside } from '#notes/applying/edit-outcome';
 import { targetOf } from '#notes/applying/file-changes';
 import type { PendingTarget } from '#operations/pending-change';
 import { joinEntryId, placeOf } from '@prism/shared';
@@ -24,6 +24,13 @@ export async function applyFileRename(
   const check = await checkFileEdit(context, { file: edit.file, note, value: 'name' });
   if (check.kind === 'stop') {
     return check.outcome;
+  }
+  if (check.found.isInTrash) {
+    // Put Back goes by the names the Trash recorded, so a new name there would be lost.
+    return setAside(
+      'cannot-apply',
+      `“${path}” is in Prism’s Trash. Put it back first, then rename it.`,
+    );
   }
   return renameToFreeName(context, { desiredName: edit.newName, path });
 }

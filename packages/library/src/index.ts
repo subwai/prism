@@ -21,12 +21,14 @@ export {
   readFolderNative,
   type ReadFolderOptions,
 } from '#disk/read-folder';
+export { writeRatingIntoFile } from '#disk/rating-file';
 export { flushFile } from '#disk/safe-write/flush-file';
 export { readFreeBytes } from '#disk/safe-write/free-space';
 export { MINIMUM_FREE_BYTES } from '#disk/safe-write/safe-writer';
 export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';
 export { ShareOfflineError } from '#disk/share/share-offline-error';
+export { batchFoldersIn, libraryTrashOf } from '#disk/trash/prism-trash';
 export { type PathChanges, watchFolder } from '#disk/watcher';
 export { editUnlessCopy } from '#edits/edit-unless-copy';
 export {

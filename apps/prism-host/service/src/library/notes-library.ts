@@ -1,13 +1,22 @@
 import type { CatalogLookupConnection } from '#database/open';
-import type { FoundEntry, NotesLibrary } from '#notes/applying/notes-library';
+import type { FoundEntry, NotesLibrary, TrashedFile } from '#notes/applying/notes-library';
 import type { HostUploads } from '#notes/uploads/host-uploads';
 import type { ChangedByteRange } from '#operations/pending-change';
 import { countCatalogEntriesInside, countCatalogFilesInside } from '#repositories/catalog-entries';
-import { type PhotoLibrary, rateEntryWithRanges, renameEntry, trashService } from '@prism/library';
+import {
+  batchFoldersIn,
+  libraryTrashOf,
+  type PhotoLibrary,
+  rateEntryWithRanges,
+  renameEntry,
+  trashService,
+  writeRatingIntoFile,
+} from '@prism/library';
 import {
   type ByteRange,
   changeVideoKeywordInOpenFile,
   type PackedThumbnailStore,
+  PRISM_TRASH,
 } from '@prism/media';
 import {
   emptyFilter,
@@ -59,13 +68,16 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       if (written.kind === 'busy') {
         throw new Error('Another app is writing it. Try again in a moment.');
       }
-      await library.describeChanges([{ id: path, parentId: parentIdOf(path) }]);
+      if (!isInPrismTrash(path)) {
+        await library.describeChanges([{ id: path, parentId: parentIdOf(path) }]);
+      }
       return toChangedByteRanges(written.value);
     },
     checkOnline,
     countFilesInside: (folderId) => countCatalogFilesInside(lookupDb, folderId),
     countInside: (folderId, limit) => countCatalogEntriesInside(lookupDb, { folderId, limit }),
     fileAdd: (add) => uploads.filer.file(add),
+    filesInTrash: (path) => findFilesInTrash(library.root, path),
     look: (path) => look(fileOfEntry(library.root, path)),
     namesIn: (folderPath) => readdir(fileOfEntry(library.root, folderPath)),
     onBackOnline: (listener) =>
@@ -77,6 +89,11 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
     planTrash: (scope) =>
       library.catalog.call('scopeTrashPlan', viewSpecOf(scope), trashChoicesOf(scope)),
     rate: async (path, rating) => {
+      if (isInPrismTrash(path)) {
+        const file = fileOfEntry(library.root, path);
+        const written = await writeRatingIntoFile({ file, stars: rating, writer: library.writer });
+        return toChangedByteRanges(written.changedRanges);
+      }
       const { changedRanges } = await rateEntryWithRanges({
         carryThumbnail: async ({ from, to }) => {
           const bytes = await packedStore.get(from);
@@ -119,6 +136,24 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       };
     },
   };
+}
+
+/** Whether `path` is in Prism's Trash, which the catalog leaves out, so an edit is only of the file. */
+function isInPrismTrash(path: string): boolean {
+  return path.startsWith(`${PRISM_TRASH}/`);
+}
+
+/** The files in the Trash that were at `path`: a batch keeps each at the path it had in the library. */
+async function findFilesInTrash(root: string, path: string): Promise<TrashedFile[]> {
+  const batches = await batchFoldersIn(libraryTrashOf(root).trash);
+  const looks = await Promise.all(
+    batches.map(async (batch) => {
+      const file = fileOfEntry(batch, path);
+      const found = await look(file);
+      return found?.kind === 'file' ? [{ ...found, trashPath: libraryPathOf(root, file) }] : [];
+    }),
+  );
+  return looks.flat();
 }
 
 /** Converts `@prism/file-tags` byte ranges (`position`) to operation-log ranges (`offset`). */

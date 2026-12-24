@@ -63,9 +63,10 @@ Prism Host and the desktop app's main process and host worker.
   dialog's choices) together with the exact entries it planned and a hash of their paths. The
   primary expands the scope again; if the list differs, the note is set aside rather than applied.
 - **Merge rules:** Later wins by HLC for ratings, each keyword, renames and folder ratings; Trash
-  wins over an edit but the edit is still written, so Put Back restores it; a name already taken
-  becomes "name (2)". The rules belong to the note format version, so two builds reading one
-  version always merge the same way.
+  wins over an edit, but a rating or keyword is still written into the file there, so Put Back
+  restores it, while a rename or folder rating is set aside; a name already taken becomes "name
+  (2)". The rules belong to the note format version, so two builds reading one version always merge
+  the same way.
 - **Sending notes and their results:** A device sends its notes to the primary in order, and the
   host answers note by note whether it kept each. Later the device asks for its results after the
   last one it has: each names what became of the note (applied, superseded by a later edit, filed,
