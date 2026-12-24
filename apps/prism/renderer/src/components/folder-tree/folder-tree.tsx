@@ -2,6 +2,7 @@ import { AppMenuButton } from '#components/app-menu-button';
 import { useEntryMenuBelow, useRenameEntry } from '#components/entry-menu';
 import { FolderRow } from '#components/folder-tree/folder-row';
 import { FolderTreeFooter } from '#components/folder-tree/folder-tree-footer';
+import { LibraryBadges } from '#components/folder-tree/library-badges';
 import { OpenFolderButton } from '#components/folder-tree/open-folder-button';
 import { PrismTrashRow } from '#components/folder-tree/prism-trash-row';
 import { trailOf, type TreeRow } from '#components/folder-tree/tree-rows';
@@ -10,14 +11,13 @@ import { type Slide, useTreeMotion } from '#components/folder-tree/use-tree-moti
 import { useTreeRows } from '#components/folder-tree/use-tree-rows';
 import { LibraryHostsButton } from '#components/hosts/library-hosts-button';
 import type { ViewMode } from '#data/entries';
-import { isHostLibrary, isReadOnlyLibrary } from '#data/hosts/host-media-urls';
+import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useLayoutPreference } from '#data/preferences/layout-preferences';
 import type { FolderTrail } from '#data/tree/trails';
 import { useViewParams } from '#hooks/use-view-params';
 import { useCommands } from '#keyboard/commands';
 import { commandFor } from '#keyboard/keymap';
 import {
-  Badge,
   IconButton,
   mergeRefs,
   Sidebar,
@@ -36,15 +36,6 @@ import { type CSSProperties, type KeyboardEvent, useId, useMemo, useRef } from '
 
 /** Each row is as tall as its cover, plus its padding and the gap to the next row. */
 const ROW_PADDING = 12;
-
-const LOCATION_LABELS = { local: 'Local', network: 'Network' } as const;
-
-function scopeBadgeLabel(depth: string, root: PhotoRoot): string {
-  if (depth === 'deep') {
-    return 'All photos';
-  }
-  return isHostLibrary(root) ? 'Host' : LOCATION_LABELS[root.location];
-}
 
 export function FolderTree({
   root,
@@ -66,7 +57,7 @@ export function FolderTree({
   const container = useRef<HTMLDivElement>(null);
   const treeId = useId();
   const current = trail.at(-1)?.id;
-  const { depth, openPreview } = useViewParams();
+  const { openPreview } = useViewParams();
   const showEntryMenuBelow = useEntryMenuBelow();
   const rename = useRenameEntry();
   const tree = useTreeRows(root, trail);
@@ -195,17 +186,7 @@ export function FolderTree({
         <LibraryHostsButton hostId={root.source?.kind === 'host' ? root.source.hostId : null} />
         <OpenFolderButton />
       </SidebarTitleBar>
-      <SidebarHeading
-        accessory={
-          // A deep view shows every photo inside the folder chosen here.
-          <span className="flex items-center gap-1">
-            {isReadOnlyLibrary(root) && <Badge>Read-only</Badge>}
-            <Badge>{scopeBadgeLabel(depth, root)}</Badge>
-          </span>
-        }
-      >
-        Folders
-      </SidebarHeading>
+      <SidebarHeading accessory={<LibraryBadges root={root} />}>Folders</SidebarHeading>
       <div
         ref={ref}
         className="min-h-0 flex-1 overflow-auto focus-visible:outline-none"
