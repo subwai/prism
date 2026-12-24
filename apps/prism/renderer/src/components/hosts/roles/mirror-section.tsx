@@ -1,11 +1,16 @@
 import { KeptFilesButton } from '#components/hosts/roles/kept-files-button';
 import { MirrorPrimaryAction } from '#components/hosts/roles/mirror-primary-action';
-import type { MirrorStatusResult } from '#data/hosts/host-requests';
+import type { HostAnswer } from '#data/hosts/host-requests';
 import { useSavedHosts } from '#data/hosts/host-stores';
 import { primaryOfLibraryOn } from '#data/hosts/mirror-choices';
 import { useHostChange } from '#data/hosts/use-host-change';
 import { Button } from '@prism/design-system';
-import { describeKeptDays, describeMirrorProgress, type SavedHost } from '@prism/shared';
+import {
+  describeKeptDays,
+  describeMirrorProgress,
+  type MirrorStatus,
+  type SavedHost,
+} from '@prism/shared';
 import { use } from 'react';
 
 /**
@@ -19,7 +24,7 @@ export function MirrorSection({
   onReload,
 }: {
   host: SavedHost;
-  mirrorPromise: Promise<MirrorStatusResult>;
+  mirrorPromise: Promise<HostAnswer<MirrorStatus>>;
   onReload: () => void;
 }) {
   const { hostId } = host;
@@ -30,8 +35,8 @@ export function MirrorSection({
   if (result.kind === 'failed') {
     return <p className="text-label-secondary text-sm">{result.error}</p>;
   }
-  const { keptDays, problem } = result.mirror;
-  const progress = describeMirrorProgress(result.mirror);
+  const { keptDays, problem } = result.value;
+  const progress = describeMirrorProgress(result.value);
   const throughSequence = problem?.approvableThroughSequence ?? null;
   const primary = primaryOfLibraryOn(hosts, hostId);
 
@@ -69,7 +74,7 @@ export function MirrorSection({
           busy={busy}
           mirror={host}
           primary={primary}
-          status={result.mirror}
+          status={result.value}
           onAct={act}
           onReload={onReload}
         />

@@ -7,10 +7,21 @@ import {
   type PairedDeviceInfo,
 } from '@prism/shared';
 
-/** Result of listing devices paired with a Prism Host. */
-export type PairedDevicesResult =
-  | { kind: 'loaded'; devices: PairedDeviceInfo[] }
+/** What a host answered, or why it couldn't. */
+export type HostAnswer<Value> =
+  | { kind: 'loaded'; value: Value }
   | { kind: 'failed'; error: string };
+
+/** Waits for what a host was asked, returning errors as data. */
+function readAnswer<Value>(request: Promise<Value>): Promise<HostAnswer<Value>> {
+  return request.then(
+    (value): HostAnswer<Value> => ({ kind: 'loaded', value }),
+    (error: unknown): HostAnswer<Value> => ({
+      error: formatHostActionError(error),
+      kind: 'failed',
+    }),
+  );
+}
 
 /**
  * Fetches live status for `hostId`. Main already turns a host's failures into results; this
@@ -23,15 +34,9 @@ export function loadHostStatus(hostId: string): Promise<HostStatusResult> {
   }));
 }
 
-/** Lists devices paired with `hostId`, returning errors as data. */
-export function loadPairedDevices(hostId: string): Promise<PairedDevicesResult> {
-  return globalThis.app.hosts.listDevices(hostId).then(
-    (devices): PairedDevicesResult => ({ devices, kind: 'loaded' }),
-    (error: unknown): PairedDevicesResult => ({
-      error: formatHostActionError(error),
-      kind: 'failed',
-    }),
-  );
+/** Lists devices paired with `hostId`. */
+export function loadPairedDevices(hostId: string): Promise<HostAnswer<PairedDeviceInfo[]>> {
+  return readAnswer(globalThis.app.hosts.listDevices(hostId));
 }
 
 /** Reads this computer's local device identity, returning `null` if unavailable. */
@@ -39,18 +44,7 @@ export function loadLocalDevice(): Promise<LocalDeviceInfo | null> {
   return globalThis.app.hosts.localDevice().catch(() => null);
 }
 
-/** Result of reading how a mirror's copy is doing. */
-export type MirrorStatusResult =
-  | { kind: 'loaded'; mirror: MirrorStatus }
-  | { kind: 'failed'; error: string };
-
-/** Reads how the mirror `hostId` is doing, returning errors as data. */
-export function loadMirrorStatus(hostId: string): Promise<MirrorStatusResult> {
-  return globalThis.app.hosts.mirrorStatus(hostId).then(
-    (mirror): MirrorStatusResult => ({ kind: 'loaded', mirror }),
-    (error: unknown): MirrorStatusResult => ({
-      error: formatHostActionError(error),
-      kind: 'failed',
-    }),
-  );
+/** Reads how the mirror `hostId` is doing. */
+export function loadMirrorStatus(hostId: string): Promise<HostAnswer<MirrorStatus>> {
+  return readAnswer(globalThis.app.hosts.mirrorStatus(hostId));
 }

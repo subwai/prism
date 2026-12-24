@@ -11,19 +11,21 @@ import { OwnerLibraryActions } from '#components/hosts/details/owner-library-act
 import { HostDevicesSection } from '#components/hosts/devices/host-devices-section';
 import { PairingWindowCard } from '#components/hosts/devices/pairing-window-card';
 import { MirrorSection } from '#components/hosts/roles/mirror-section';
-import { formatHostEndpoint, HOST_ROLE_LABELS } from '#data/hosts/host-formatting';
+import { formatHostEndpoint } from '#data/hosts/host-formatting';
 import {
+  type HostAnswer,
   loadHostStatus,
   loadMirrorStatus,
   loadPairedDevices,
-  type MirrorStatusResult,
-  type PairedDevicesResult,
 } from '#data/hosts/host-requests';
 import { Badge, Button, LoadingState, Spinner } from '@prism/design-system';
 import {
   DEVICE_ROLE_LABELS,
+  HOST_ROLE_LABELS,
   type HostStatusResult,
   type LocalDeviceInfo,
+  type MirrorStatus,
+  type PairedDeviceInfo,
   type SavedHost,
 } from '@prism/shared';
 import { FolderOpen, HardDrive, RefreshCw } from 'lucide-react';
@@ -82,8 +84,8 @@ function HostStatusDetails({
 }: {
   host: SavedHost;
   statusPromise: Promise<HostStatusResult>;
-  devicesPromise: Promise<PairedDevicesResult>;
-  mirrorPromise: Promise<MirrorStatusResult>;
+  devicesPromise: Promise<HostAnswer<PairedDeviceInfo[]>>;
+  mirrorPromise: Promise<HostAnswer<MirrorStatus>>;
   localDevicePromise: Promise<LocalDeviceInfo | null>;
   onPickFolder: () => void;
   onPairAgain: () => void;
