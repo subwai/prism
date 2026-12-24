@@ -31,12 +31,7 @@ import {
   handleMirrorRoute,
   handlePrimaryAddressRoute,
 } from '#server/routes/mirror';
-import {
-  handleNoteDecisionRoute,
-  handleNoteResultsRoute,
-  handleNotesForOwnerRoute,
-  handleSendNotesRoute,
-} from '#server/routes/note';
+import { handleNoteResultsRoute, handleSendNotesRoute } from '#server/routes/note';
 import {
   handleGonePathsRoute,
   handleLibraryEntriesRoute,
@@ -157,8 +152,6 @@ const EXACT_ROUTES: Readonly<
   [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
   [NOTE_API_PATHS.notes]: handleSendNotesRoute,
-  [NOTE_API_PATHS.notesDecision]: handleNoteDecisionRoute,
-  [NOTE_API_PATHS.notesForOwner]: handleNotesForOwnerRoute,
   [NOTE_API_PATHS.notesResults]: handleNoteResultsRoute,
   [OPERATION_API_PATHS.entries]: handleLibraryEntriesRoute,
   [OPERATION_API_PATHS.fileBytes]: handleOperationBytesRoute,

@@ -142,7 +142,7 @@ describe('mirror byte-serving route and exact patches', () => {
           path: NOTE_API_PATHS.notes,
           schema: SendNotesResponseSchema,
         });
-        await host.library?.primary?.notes.applier.whenIdle();
+        await host.library?.primary?.notes.whenIdle();
 
         const rawEntries = await waitForOperations(client, 2);
         const entries = rawEntries.map((text) => {

@@ -5,7 +5,7 @@ import { filingLibraryOf } from '#library/filing-library';
 import { notesLibraryOf } from '#library/notes-library';
 import { cleanUpFormerMirror } from '#mirror/files/clean-up-former-mirror';
 import { type HostFinder, tellOldPrimary } from '#mirror/take-over/tell-old-primary';
-import { HostNotes } from '#notes/host-notes';
+import { NoteApplier } from '#notes/note-applier';
 import { HostUploads } from '#notes/uploads/host-uploads';
 import { OperationLogger } from '#operations/operation-logger';
 import { OutsideChangeQueue } from '#operations/outside-changes/outside-change-queue';
@@ -17,7 +17,7 @@ export interface HostPrimary {
   /** The uploads waiting to be filed. */
   uploads: HostUploads;
   /** The devices' notes it applies. */
-  notes: HostNotes;
+  notes: NoteApplier;
   /** Its operation log, which mirrors pull. */
   operations: OperationLogger;
   /** Quiet-time buffer turning watcher-detected outside edits into pending operation-log entries. */
@@ -44,8 +44,6 @@ export interface HostPrimarySources {
   onLibraryWritten: () => void;
   /** Override for the outside-change quiet-time window (defaults to 10 s); for tests. */
   outsideQuietTimeMs?: number;
-  /** Override for the owner-confirmation item limit (defaults to 500); for tests. */
-  ownerConfirmationLimit?: number;
   /** How often to try the primary this host replaced; tests make it short. */
   tryOldPrimaryIntervalMs?: number;
 }
@@ -68,7 +66,7 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     library,
     nowMs,
   });
-  const notes = new HostNotes({
+  const notes = new NoteApplier({
     db,
     library: notesLibraryOf({
       library,
@@ -79,7 +77,6 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     }),
     nowMs,
     onChangesToLog: () => operations.wake(),
-    ownerConfirmationLimit: sources.ownerConfirmationLimit,
   });
   const outsideChanges = new OutsideChangeQueue({
     db,

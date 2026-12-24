@@ -4,7 +4,6 @@ import {
   openCatalogLookup,
 } from '#database/open';
 import {
-  countCatalogEntriesInside,
   countCatalogFilesInside,
   findCatalogEntryInFolder,
   findCatalogFilesOfSize,
@@ -99,16 +98,7 @@ test('finds files by size and entries by path through their named indexes', () =
   expect(inFolder).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);
 });
 
-test('counts what a folder holds through its named indexes, never the whole library', () => {
-  const [inside = ''] = plansOf(() =>
-    countCatalogEntriesInside(lookup, { folderId: 'Trips', limit: 501 }),
-  );
-  expect(inside).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
-  expect(inside).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);
-  expect(inside).not.toMatch(/SCAN e/u);
-});
-
-test('counts a folder’s files for a move or a Trash run through the same indexes', () => {
+test('counts a folder’s files for a move or a Trash run through named indexes', () => {
   const [files = ''] = plansOf(() => countCatalogFilesInside(lookup, 'Trips'));
   expect(files).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
   expect(files).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);

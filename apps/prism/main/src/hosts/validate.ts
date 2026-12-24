@@ -1,7 +1,6 @@
 import { normalizeNetworkAddress } from '#hosts/connection/validate-address';
 import {
   type ApproveMassChangeInput,
-  type DecideEditInput,
   DEVICE_ROLES,
   KEPT_DAYS_CHOICES,
   type KeptDaysInput,
@@ -30,7 +29,6 @@ import {
   optional,
   picklist,
   pipe,
-  regex,
   safeInteger,
   safeParse,
   string,
@@ -161,15 +159,6 @@ const UpdatePairedDeviceRoleInputSchema: GenericSchema<unknown, UpdatePairedDevi
     'Invalid device role request.',
   );
 
-const DecideEditInputSchema: GenericSchema<unknown, DecideEditInput> = object(
-  {
-    decision: picklist(['apply', 'set-aside']),
-    hostId: HostIdSchema,
-    opId: pipe(string(), regex(/^[0-9a-f]{32}$/u)),
-  },
-  'Invalid decision on a waiting edit.',
-);
-
 const MakeMirrorInputSchema: GenericSchema<unknown, MakeMirrorInput> = object(
   {
     hostId: HostIdSchema,
@@ -256,10 +245,6 @@ export function parseRenamePairedDeviceInput(value: unknown): RenamePairedDevice
 
 export function parseUpdatePairedDeviceRoleInput(value: unknown): UpdatePairedDeviceRoleInput {
   return parseOrThrow(UpdatePairedDeviceRoleInputSchema, value);
-}
-
-export function parseDecideEditInput(value: unknown): DecideEditInput {
-  return parseOrThrow(DecideEditInputSchema, value);
 }
 
 export function parseMakeMirrorInput(value: unknown): MakeMirrorInput {

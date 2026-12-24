@@ -14,12 +14,6 @@ function describeOutboxWait(wait: OutboxWait): string {
     case 'uploading': {
       return 'Uploading';
     }
-    case 'waiting-for-owner': {
-      return `An owner must confirm ${wait.itemCount.toLocaleString()} items`;
-    }
-    case 'clock-too-far-ahead': {
-      return 'This Mac’s clock was ahead; an owner can set it aside';
-    }
     case 'library-offline': {
       return 'Library offline on the host';
     }

@@ -77,16 +77,17 @@ export function makeNote(device: TestDevice, edit: NoteEdit, clock?: HybridTime)
   });
 }
 
-/** Sends `notes` from `device` to the host, as its notes route does. */
+/** Sends `notes` from `device` to the host, as its notes route does, arriving at `nowMs`. */
 export function sendNotes(
   db: HostDatabase,
   device: TestDevice,
   notes: ReturnType<typeof makeNote>[],
+  nowMs = Date.now(),
 ): NoteReceipt[] {
   return receiveNotes({
     db,
     device: { deviceId: device.deviceId, publicKeyFingerprint: device.identity.fingerprint },
-    nowMs: Date.now(),
+    nowMs,
     signedNotes: notes,
   });
 }

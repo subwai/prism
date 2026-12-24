@@ -6,8 +6,7 @@ import { type NoteReceipt, readSignedNote, type SignedNote } from '@prism/sync';
 // Takes in the notes a device sends: each is checked to be signed, unchanged, by the sending
 // device's own paired key, and in a format this host reads, then committed for its turn before
 // the device hears it was kept. Whether the device may edit at all is checked before this, by
-// its role. A note's clock is checked when its turn comes, so one too far ahead is kept, and an
-// owner can set it aside rather than it stopping the device's run for good.
+// its role.
 
 /** What `receiveNotes` takes: who sent the notes, the notes, and the time they arrived. */
 export interface ReceivedNotes {

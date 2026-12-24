@@ -1942,23 +1942,23 @@ again counts once, and a second note with a number already taken, as a copied de
 refused.
 
 **Applying.** The host applies each device's notes only in an unbroken run, one note at a time,
-with devices taking turns. Before a note is applied, it is held:
+with devices taking turns. However many items a note moves or renames, it waits for no one's word,
+as what it sends to the Trash stays in Prism's Trash and can be put back. A note is held only:
 
-- while its clock is more than a day ahead of the host's, until the host's clock catches up or an
-  owner sets it aside, so one bad clock doesn't stop the device's run for good. An owner can't
-  apply it early: it would beat every later edit of the same value until its time came;
-- while it moves or renames more than 500 items, counting a folder with everything inside it, until
-  an owner confirms it or sets it aside. Counting stops at 501 catalog rows, so a note about a
-  folder of a million photos costs a count of about 500;
 - while the library's folder can't be reached, or an add's upload hasn't arrived whole;
 - after a turn failed in a way the host didn't expect, such as a stored note that no longer reads.
-  Only that device is held, with the reason, which it and an owner see, and the other devices'
-  notes go on; the note is tried again at the next look.
+  Only that device is held, with the reason, which it shows, and the other devices' notes go on; the
+  note is tried again at the next look.
 
 A held note holds the device's later notes behind it, as notes apply in the order they were made.
 Then the merge rules apply ([Concepts](concepts.md#prism-host-and-sync)): a file that no longer
 matches what the note saw, by size and modified time, is set aside if it changed outside Prism,
 and merged by clock if another note changed it; the later of two edits of one value wins.
+
+An edit counts as made when its device's clock says, but never later than the host received it, so
+the edits of a device whose clock is ahead count as made when they arrived, in the order the device
+made them. A wrong clock then neither holds a device up nor beats every later edit until its time
+comes.
 
 A file that isn't at its path may have gone to Prism's Trash since the note was made, as when one Mac
 trashes photos that another, offline, rated. A batch keeps each file at the path it had in the
@@ -1977,10 +1977,9 @@ plan is made on the catalog's writer thread, never its reader, which serves clie
 the change feed. Measured on a copy of the installed app's catalog (1.89M entries) at a load average
 of about 4: a folder of 361 entries took 20 ms, and the whole library 15 s, during which 2,435 reads
 on the reader took at most 0.5 ms (69 s and 6 ms at a load average of 11.5). Writes wait meanwhile;
-on a host they are background work, and a Trash note that large has waited for an owner's
-confirmation first. A rename to a taken name takes the first free "name (2)". Keywords are written
-only into MP4, MOV and M4V videos for now; a keyword note for a photo is set aside, as no photo
-keyword writer exists yet.
+on a host they are background work. A rename to a taken name takes the first free "name (2)".
+Keywords are written only into MP4, MOV and M4V videos for now; a keyword note for a photo is set
+aside, as no photo keyword writer exists yet.
 
 Every write into an original goes through the safe writer ([Safe writes to originals](#safe-writes-to-originals)).
 A note's row is marked just before its write starts; a note found marked after a crash may have
@@ -2418,10 +2417,10 @@ outbox sync makes one exchange: it sends the notes this connection hasn't sent y
 stops at a refused one; it asks for the results after those the outbox holds and records them; and
 it uploads the added files the primary hasn't filed, oldest first, 8 MB a request, each from where
 the host's copy ends, so a cut-off upload resumes. It looks again after a second while the host is
-applying or waiting for an upload, and after 15 s while notes wait for something slower, such as
-an owner's confirmation of a run of more than 500 items. While the host can't be reached it waits
-for the worker's reconnect, with no timer of its own. These steps are `@prism/sync`'s client
-functions, which the host's tests run against a real primary.
+applying or waiting for an upload, and after 15 s while notes wait for something slower, such as the
+library's folder to be back. While the host can't be reached it waits for the worker's reconnect,
+with no timer of its own. These steps are `@prism/sync`'s client functions, which the host's tests
+run against a real primary.
 
 **Results.** A result confirms its note, which keeps showing until this Mac's catalog has caught
 up to the result's change point. A set-aside note is kept in the outbox's `set_aside_notes`, to
@@ -2430,19 +2429,15 @@ holds a filed add, its copy is deleted, and only ever from the added-files folde
 folder is pinned and the catalog lists the file where it was added, at the same size: then the copy
 is moved in among the [pinned originals](#pinned-originals) rather than downloaded again.
 
-**What waits** shows in the activity panel: edits and added photos still waiting, their bytes,
-edits set aside, and why the next edit waits (the host offline, applying, an upload, an owner, a
-clock too far ahead, the library offline, or a refusal). It is counted from the
-outbox, a handful of rows, never per entry of the library.
+**What waits** shows in the activity panel: edits and added photos still waiting, their bytes, edits
+set aside, and why the next edit waits (the host offline, applying, an upload, the library offline,
+or a refusal). It is counted from the outbox, a handful of rows, never per entry of the library.
 
-**In the window.** A host library's right-click menu offers only Rename…, and only while the
-library is editable, as its files are on another machine. The toolbar of an editable host library has an Add Photos button, which asks
-main to show its open dialog and hand the picked files to the worker; files that aren't photos or
-videos are left out and named. The activity panel offers the set-aside edits, read from the
-outbox through the worker, to read and dismiss. An owner's Library Hosts panel for a primary lists
-what waits there for an owner, from every device: runs of more than 500 items to apply or set
-aside, edits held for a clock too far ahead to set aside, and devices whose edits failed. Those go
-over main's connection to the host, as other owner actions do.
+**In the window.** A host library's right-click menu offers only Rename…, and only while the library
+is editable, as its files are on another machine. The toolbar of an editable host library has an Add
+Photos button, which asks main to show its open dialog and hand the picked files to the worker;
+files that aren't photos or videos are left out and named. The activity panel offers the set-aside
+edits, read from the outbox through the worker, to read and dismiss.
 
 ### Viewing from a mirror while a host is offline
 

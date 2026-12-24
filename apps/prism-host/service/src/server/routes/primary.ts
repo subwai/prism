@@ -109,7 +109,7 @@ export async function handleMovePrimaryRoute(
     response.sendError(409, 'This host isn’t the library’s primary.');
     return;
   }
-  if (primary.notes.applier.isPaused) {
+  if (primary.notes.isPaused) {
     response.sendError(409, 'This host is checking a new folder for the library. Try again later.');
     return;
   }

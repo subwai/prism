@@ -9,8 +9,8 @@ export interface StoredNote {
   deviceId: string;
   sequence: number;
   signedNote: SignedNote;
-  /** What an owner said of it, if it waits for an owner. */
-  ownerDecision: 'apply' | 'set-aside' | null;
+  /** When the host received it. */
+  receivedAtMs: number;
   /** Whether the host had started writing its change when it last stopped. */
   applyStarted: boolean;
 }
@@ -61,7 +61,7 @@ const storedColumns = {
   deviceId: notes.deviceId,
   noteJson: notes.noteJson,
   opId: notes.opId,
-  ownerDecision: notes.ownerDecision,
+  receivedAtMs: notes.receivedAtMs,
   sequence: notes.sequence,
   signature: notes.signature,
   signerKey: notes.signerKey,
@@ -73,7 +73,7 @@ interface StoredRow {
   deviceId: string;
   noteJson: string;
   opId: string;
-  ownerDecision: 'apply' | 'set-aside' | null;
+  receivedAtMs: number;
   sequence: number;
   signature: string;
   signerKey: string;
@@ -84,7 +84,7 @@ function storedNoteOf(row: StoredRow): StoredNote {
     applyStarted: row.applyStarted,
     deviceId: row.deviceId,
     opId: row.opId,
-    ownerDecision: row.ownerDecision,
+    receivedAtMs: row.receivedAtMs,
     sequence: row.sequence,
     signedNote: { noteJson: row.noteJson, signature: row.signature, signerKey: row.signerKey },
   };
@@ -100,12 +100,6 @@ export function findDeviceNote(
     .from(notes)
     .where(and(eq(notes.deviceId, place.deviceId), eq(notes.sequence, place.sequence)))
     .get();
-  return row ? storedNoteOf(row) : null;
-}
-
-/** The note with `opId`, if the host holds it, by the primary key. */
-export function findNote(db: HostDatabase, opId: string): StoredNote | null {
-  const row = db.select(storedColumns).from(notes).where(eq(notes.opId, opId)).get();
   return row ? storedNoteOf(row) : null;
 }
 
@@ -135,19 +129,6 @@ export function findLowestDeviceSequence(db: HostDatabase, deviceId: string): nu
 /** Records that the host is about to write the note's change into the library. */
 export function markApplyStarted(db: HostDatabase, opId: string): void {
   db.update(notes).set({ applyStarted: true }).where(eq(notes.opId, opId)).run();
-}
-
-/** Records an owner's word on a note that waits for one. Returns whether the note was there. */
-export function saveOwnerDecision(
-  db: HostDatabase,
-  decision: { opId: string; decision: 'apply' | 'set-aside' },
-): boolean {
-  const updated = db
-    .update(notes)
-    .set({ ownerDecision: decision.decision })
-    .where(eq(notes.opId, decision.opId))
-    .run();
-  return updated.changes > 0;
 }
 
 /** Deletes a note once its result is recorded. */

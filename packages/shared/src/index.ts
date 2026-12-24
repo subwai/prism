@@ -157,8 +157,6 @@ export {
   describeTakingOverCopy,
   KEPT_DAYS_CHOICES,
 } from '#mirrors';
-export type { DecideEditInput, EditForOwner, EditsForOwner, OwnerDecision } from '#owner-edits';
-export { describeEditKind, describeWaitForOwner } from '#owner-edits';
 export type {
   FolderChange,
   FolderChanges,

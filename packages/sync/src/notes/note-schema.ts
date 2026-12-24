@@ -31,8 +31,8 @@ export const NOTE_FORMAT_VERSION = 1;
 export const READABLE_NOTE_FORMATS: readonly number[] = [NOTE_FORMAT_VERSION];
 
 /**
- * The most entries one Trash note may plan. A run that size is already far past the ~500 items
- * that need an owner's confirmation; the cap keeps one note's size bounded (about 40 MB of JSON).
+ * The most entries one Trash note may plan, which keeps one note's size bounded (about 40 MB of
+ * JSON).
  */
 export const MAX_TRASH_PLAN_ENTRIES = 200_000;
 

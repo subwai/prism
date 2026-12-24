@@ -2,7 +2,6 @@ import { fakePairedDevices } from '#components/__tests__/fake-paired-devices';
 import type {
   AppAPI,
   DiscoveredHost,
-  EditsForOwner,
   HostFolderBrowseResult,
   HostRole,
   HostStatusInfo,
@@ -45,8 +44,6 @@ export interface FakeHostsOptions {
   folders?: Record<string, HostFolderBrowseResult>;
   /** How each mirror's copy is doing. */
   mirrors?: Record<string, MirrorStatus>;
-  /** What waits on each primary host for an owner. */
-  ownerEdits?: Record<string, EditsForOwner>;
 }
 
 /**
@@ -59,9 +56,7 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
   const statuses = new Map<string, HostStatusInfo>(Object.entries(options.statuses ?? {}));
   const statusFailures = new Map(Object.entries(options.statusFailures ?? {}));
   const folders = new Map<string, HostFolderBrowseResult>(Object.entries(options.folders ?? {}));
-  const ownerEdits = new Map<string, EditsForOwner>(Object.entries(options.ownerEdits ?? {}));
   const mirrors = new Map<string, MirrorStatus>(Object.entries(options.mirrors ?? {}));
-  const nothingForOwner: EditsForOwner = { edits: [], failedDevices: [] };
   const savedListeners = new Set<(hosts: SavedHost[]) => void>();
   const discoveredListeners = new Set<(hosts: DiscoveredHost[]) => void>();
   const localDevice = options.localDevice ?? DEFAULT_LOCAL_DEVICE;
@@ -123,19 +118,8 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       }
       return Promise.resolve();
     }),
-    decideEdit: vi.fn<AppAPI['hosts']['decideEdit']>(({ hostId, opId }) => {
-      const waiting = ownerEdits.get(hostId) ?? nothingForOwner;
-      ownerEdits.set(hostId, {
-        ...waiting,
-        edits: waiting.edits.filter((edit) => edit.opId !== opId),
-      });
-      return Promise.resolve();
-    }),
     discoveredHosts: vi.fn<AppAPI['hosts']['discoveredHosts']>(() =>
       Promise.resolve([...discovered]),
-    ),
-    editsForOwner: vi.fn<AppAPI['hosts']['editsForOwner']>((hostId) =>
-      Promise.resolve(ownerEdits.get(hostId) ?? nothingForOwner),
     ),
     followPrimary: vi.fn<AppAPI['hosts']['followPrimary']>(({ hostId, primaryHostId }) => {
       const primary = saved.find((host) => host.hostId === primaryHostId);

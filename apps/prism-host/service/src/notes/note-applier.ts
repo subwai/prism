@@ -5,15 +5,13 @@ import { type EditOutcome, setAside, waitFor } from '#notes/applying/edit-outcom
 import { keepEditRecords } from '#notes/applying/edit-records';
 import type { NotesLibrary } from '#notes/applying/notes-library';
 import { findNextNote, finishNoteTurn, waitOfNextNote } from '#notes/device-sequence';
-import { HeldNotes } from '#notes/held-notes';
-import { checkNoteGates } from '#notes/note-gates';
 import { readStoredNote } from '#notes/read-stored-note';
 import type { PendingChange } from '#operations/pending-change';
 import { addChangesToLog } from '#operations/waiting-changes';
 import { insertNoteResult } from '#repositories/note-results';
 import { listDevicesWithNotes, markApplyStarted, type StoredNote } from '#repositories/notes';
 import { debug, errorMessage, JoinableRun } from '@prism/shared';
-import type { FailedDevice, Note, NoteWait, OwnerQuestion } from '@prism/sync';
+import type { Note, NoteWait } from '@prism/sync';
 
 const log = debug('host:notes');
 
@@ -21,9 +19,7 @@ const log = debug('host:notes');
 // Each note's turn goes:
 //
 // 1. Take the device's next note in its unbroken run; see `device-sequence.ts`.
-// 2. Hold it while the host's writing is paused, while its clock is more than a day ahead, or
-//    while it moves or renames more than about 500 items and no owner has confirmed it; see
-//    `owner-confirmation.ts`. Hold it, too, while the library's folder can't be reached.
+// 2. Hold it while the library's folder can't be reached.
 // 3. Record that its write is starting, then apply it to the files and the catalog, by the merge
 //    rules; see `applying/`. Every write into an original goes through the safe writer. A note
 //    a crash cut off is applied again at the next start, knowing it was interrupted.
@@ -32,7 +28,7 @@ const log = debug('host:notes');
 //
 // Devices take turns, a note each, so one device's long run doesn't hold up another's.
 
-/** How often notes held for their clock or a missing upload are looked at again. */
+/** How often held notes are looked at again, such as one whose turn failed. */
 const RECHECK_INTERVAL_MS = 10 * 60 * 1000;
 
 /** What a `NoteApplier` works with. */
@@ -40,12 +36,12 @@ export interface NoteApplierOptions {
   db: HostDatabase;
   library: NotesLibrary;
   nowMs: () => number;
+  /** Hears that applied notes left changes waiting for the operation log. */
   onChangesToLog: () => void;
-  ownerConfirmationLimit?: number;
 }
 
 /** How one note's turn went: it ended with a result, or the note is held, and why. */
-type TurnEnd = { kind: 'ended' } | { kind: 'held'; wait: NoteWait; question: OwnerQuestion | null };
+type TurnEnd = { kind: 'ended' } | { kind: 'held'; wait: NoteWait };
 
 /** Applies the notes devices sent; see the top of this file. */
 export class NoteApplier {
@@ -53,9 +49,12 @@ export class NoteApplier {
   readonly #library: NotesLibrary;
   readonly #nowMs: () => number;
   readonly #onChangesToLog: () => void;
-  readonly #ownerConfirmationLimit?: number;
   readonly #run = new JoinableRun(() => this.#applyWhileWanted());
-  readonly #held = new HeldNotes();
+  /**
+   * Why each device's next note was held, by device ID, as its last turn found. Kept in memory:
+   * after a restart, the first look finds it anew.
+   */
+  readonly #waits = new Map<string, NoteWait>();
   readonly #recheckTimer: NodeJS.Timeout;
   /** Stop hearing of the changes that may let held notes be applied. */
   readonly #stopListening: (() => void)[];
@@ -64,10 +63,9 @@ export class NoteApplier {
   #isPaused = false;
   #isClosed = false;
 
-  constructor({ db, library, nowMs, onChangesToLog, ownerConfirmationLimit }: NoteApplierOptions) {
+  constructor({ db, library, nowMs, onChangesToLog }: NoteApplierOptions) {
     this.#db = db;
     this.#onChangesToLog = onChangesToLog;
-    this.#ownerConfirmationLimit = ownerConfirmationLimit;
     this.#library = library;
     this.#nowMs = nowMs;
     this.#recheckTimer = setInterval(() => this.wake(), RECHECK_INTERVAL_MS);
@@ -79,7 +77,7 @@ export class NoteApplier {
 
   /**
    * Looks for notes to apply: call it whenever one may have become ready, such as when notes
-   * arrive, an upload completes, the library comes back online or an owner answers.
+   * arrive, an upload completes or the library comes back online.
    */
   wake(): void {
     if (this.#isClosed) {
@@ -115,17 +113,7 @@ export class NoteApplier {
 
   /** Why the device's next note isn't applied yet, or that nothing of it waits. */
   waitOf(deviceId: string): NoteWait {
-    return this.#held.waitOf(deviceId) ?? waitOfNextNote(findNextNote(this.#db, deviceId));
-  }
-
-  /** The held notes an owner can answer: too many items, or a clock too far ahead. */
-  ownerQuestions(): OwnerQuestion[] {
-    return this.#held.questions();
-  }
-
-  /** The devices whose next note failed to apply, which an owner sees. */
-  failedDevices(): FailedDevice[] {
-    return this.#held.failedDevices();
+    return this.#waits.get(deviceId) ?? waitOfNextNote(findNextNote(this.#db, deviceId));
   }
 
   async close(): Promise<void> {
@@ -161,7 +149,7 @@ export class NoteApplier {
           failedTurn(deviceId, error),
         );
         if (turn.kind === 'held') {
-          this.#held.hold(deviceId, turn);
+          this.#waits.set(deviceId, turn.wait);
         }
         anyEnded ||= turn.kind === 'ended';
       }
@@ -170,40 +158,18 @@ export class NoteApplier {
 
   /** Takes the device's next note's turn. Async, so a failure anywhere in it rejects. */
   async #takeTurnOf(deviceId: string): Promise<TurnEnd> {
-    this.#held.release(deviceId);
+    this.#waits.delete(deviceId);
     const next = findNextNote(this.#db, deviceId);
     if (next.kind !== 'next') {
-      return { kind: 'held', question: null, wait: waitOfNextNote(next) };
+      return { kind: 'held', wait: waitOfNextNote(next) };
     }
     return await this.#takeTurn(next.note);
   }
 
   async #takeTurn(stored: StoredNote): Promise<TurnEnd> {
     const note = readStoredNote(stored);
-    const gate = checkNoteGates({
-      library: this.#library,
-      note,
-      nowMs: this.#nowMs(),
-      ownerConfirmationLimit: this.#ownerConfirmationLimit,
-      stored,
-    });
-    switch (gate.kind) {
-      case 'held': {
-        const question = gate.question && questionAbout(stored, note, gate.question);
-        return { kind: 'held', question, wait: gate.wait };
-      }
-      case 'ended': {
-        return this.#endOrHold(stored, note, gate.outcome);
-      }
-      case 'go-ahead': {
-        break;
-      }
-      default: {
-        return gate satisfies never;
-      }
-    }
     if (!(await this.#library.checkOnline())) {
-      return { kind: 'held', question: null, wait: { kind: 'library-offline' } };
+      return { kind: 'held', wait: { kind: 'library-offline' } };
     }
     if (!stored.applyStarted) {
       markApplyStarted(this.#db, stored.opId);
@@ -240,7 +206,7 @@ export class NoteApplier {
           runHostTransaction(this.#db, () => this.#addToLog(outcome.fileChanges));
           this.#onChangesToLog();
         }
-        return { kind: 'held', question: null, wait: outcome.wait };
+        return { kind: 'held', wait: outcome.wait };
       }
       case 'done': {
         const change = await this.#library.catalogChange();
@@ -280,20 +246,5 @@ export class NoteApplier {
  */
 function failedTurn(deviceId: string, error: unknown): TurnEnd {
   log('applying the next note of %s failed: %s', deviceId, errorMessage(error));
-  return { kind: 'held', question: null, wait: { detail: errorMessage(error), kind: 'failed' } };
-}
-
-/** The question an owner sees about a held note. */
-function questionAbout(
-  stored: StoredNote,
-  note: Note,
-  question: Pick<OwnerQuestion, 'decisions' | 'itemCount' | 'waiting'>,
-): OwnerQuestion {
-  return {
-    ...question,
-    deviceId: stored.deviceId,
-    noteKind: note.edit.kind,
-    opId: stored.opId,
-    sequence: stored.sequence,
-  };
+  return { kind: 'held', wait: { detail: errorMessage(error), kind: 'failed' } };
 }

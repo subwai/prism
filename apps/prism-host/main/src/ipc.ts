@@ -12,11 +12,7 @@ import {
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
 } from '@prism/host-service/control';
-import {
-  DeviceRoleSchema,
-  HostFolderBrowseRequestSchema,
-  NoteDecisionRequestSchema,
-} from '@prism/sync';
+import { DeviceRoleSchema, HostFolderBrowseRequestSchema } from '@prism/sync';
 import { app, clipboard, ipcMain, systemPreferences } from 'electron';
 import { boolean, maxLength, nonEmpty, object, optional, parse, pipe, string } from 'valibot';
 
@@ -139,13 +135,6 @@ export function registerIpcHandlers(options: {
       throughSequence: rawSequence,
     });
     return supervisor.runControlAction((client) => client.approveMassChange(throughSequence));
-  });
-  ipcMain.handle(HOST_APP_CHANNELS.getNotesForOwner, () =>
-    supervisor.runControlAction((client) => client.getNotesForOwner(), { refreshStatus: false }),
-  );
-  ipcMain.handle(HOST_APP_CHANNELS.decideNote, (_event, rawDecision: unknown) => {
-    const decision = parse(NoteDecisionRequestSchema, rawDecision);
-    return supervisor.runControlAction((client) => client.decideNote(decision));
   });
   ipcMain.handle(HOST_APP_CHANNELS.updateSettings, (_event, rawPatch: unknown) => {
     const patch = parse(PersistedHostSettingsSchema, rawPatch);

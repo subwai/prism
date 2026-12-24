@@ -184,8 +184,6 @@ export const HOST_CONTROL_PATHS = {
   libraryPrimary: '/control/library/primary',
   libraryRoot: '/control/library/root',
   logs: '/control/logs',
-  notesDecision: '/control/notes/decision',
-  notesForOwner: '/control/notes/owner',
   pairingWindow: '/control/pairing/window',
   resetOwnership: '/control/reset-ownership',
   settings: '/control/settings',

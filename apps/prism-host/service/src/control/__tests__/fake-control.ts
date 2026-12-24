@@ -142,7 +142,6 @@ export function createFakeControlHarness(
     events,
     getFreshStatus: () => Promise.resolve(getStatus()),
     getMirrorStatus: () => null,
-    getNotes: () => null,
     logBuffer,
     makeMirror: () =>
       Promise.resolve({ kind: 'error', message: 'Not implemented in fake.', status: 409 }),

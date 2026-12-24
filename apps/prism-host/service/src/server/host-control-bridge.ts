@@ -103,13 +103,13 @@ function deviceControls(
   };
 }
 
-/** What can be asked of the open library: its thumbnails, its waiting notes and its copying. */
+/** What can be asked of the open library: its thumbnails and its copying. */
 function libraryControls(
   deps: PrismHostDependencies,
   callbacks: HostControlCallbacks,
 ): Pick<
   ControlRouteContext,
-  'approveMassChange' | 'changePrimaryAddress' | 'clearThumbnails' | 'getMirrorStatus' | 'getNotes'
+  'approveMassChange' | 'changePrimaryAddress' | 'clearThumbnails' | 'getMirrorStatus'
 > {
   return {
     approveMassChange: (throughSequence) => {
@@ -139,11 +139,6 @@ function libraryControls(
       const mirror = callbacks.getLibrary()?.mirror;
       return mirror ? readMirrorStatus(deps.db, mirror.problem) : null;
     },
-    // A primary that just stepped down has its library open as a primary's for a moment longer.
-    getNotes: () =>
-      callbacks.getIdentity().role === 'primary'
-        ? (callbacks.getLibrary()?.primary?.notes ?? null)
-        : null,
   };
 }
 

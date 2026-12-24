@@ -1,7 +1,7 @@
 import type { HostLibraryRuntime } from '#library/host-library';
 import { makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
 import { makeNote, pairDevice } from '#notes/__tests__/test-notes';
-import { HostNotes } from '#notes/host-notes';
+import { NoteApplier } from '#notes/note-applier';
 import { updateHostRole } from '#repositories/host-identity';
 import { createFakeRouteHarness } from '#server/__tests__/fake-route';
 import { HOST_API_PATHS, NOTE_API_PATHS, NOTE_FORMAT_VERSION } from '@prism/sync';
@@ -13,7 +13,7 @@ describe('note routes', () => {
     const library = makeFakeNotesLibrary();
     library.seedFile('a.bin', 64, 1000);
 
-    let activeNotes: HostNotes | null = null;
+    let activeNotes: NoteApplier | null = null;
     const harness = createFakeRouteHarness({
       getLibraryRuntime: () =>
         activeNotes
@@ -26,7 +26,7 @@ describe('note routes', () => {
           : null,
       nowMs: () => nowMs,
     });
-    const notes = new HostNotes({
+    const notes = new NoteApplier({
       db: harness.db,
       library,
       nowMs: () => nowMs,
@@ -81,7 +81,7 @@ describe('note routes', () => {
         status: 200,
       });
 
-      // Viewers cannot send notes or read owner questions.
+      // Viewers cannot send notes.
       const viewerNote = makeNote(viewer, {
         folder: { fileIdHint: null, path: 'Trips' },
         kind: 'rate-folder',
@@ -92,13 +92,6 @@ describe('note routes', () => {
           body: { notes: [viewerNote] },
           method: 'POST',
           path: NOTE_API_PATHS.notes,
-          peerFingerprint: viewer.identity.fingerprint,
-        }),
-      ).toMatchObject({ status: 403 });
-      expect(
-        await harness.call({
-          method: 'GET',
-          path: NOTE_API_PATHS.notesForOwner,
           peerFingerprint: viewer.identity.fingerprint,
         }),
       ).toMatchObject({ status: 403 });
@@ -115,7 +108,7 @@ describe('note routes', () => {
         status: 200,
       });
 
-      await notes.applier.whenIdle();
+      await notes.whenIdle();
       expect(await library.look('b.bin')).toMatchObject({ kind: 'file', sizeBytes: 64 });
 
       const answer = await harness.call({
@@ -155,16 +148,6 @@ describe('note routes', () => {
         peerFingerprint: owner.identity.fingerprint,
       });
       expect(again).toMatchObject({ body: { results: [] }, status: 200 });
-
-      const forOwner = await harness.call({
-        method: 'GET',
-        path: NOTE_API_PATHS.notesForOwner,
-        peerFingerprint: owner.identity.fingerprint,
-      });
-      expect(forOwner).toMatchObject({
-        body: { failedDevices: [], questions: [] },
-        status: 200,
-      });
     } finally {
       await notes.close();
       harness.close();

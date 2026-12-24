@@ -52,12 +52,6 @@ function outboxWaitOf(wait: NoteWait): OutboxWait | null {
     case 'waiting-for-earlier': {
       return { kind: 'applying' };
     }
-    case 'waiting-for-owner': {
-      return { itemCount: wait.itemCount, kind: 'waiting-for-owner' };
-    }
-    case 'clock-too-far-ahead': {
-      return { kind: 'clock-too-far-ahead' };
-    }
     case 'waiting-for-upload': {
       return { kind: 'uploading' };
     }

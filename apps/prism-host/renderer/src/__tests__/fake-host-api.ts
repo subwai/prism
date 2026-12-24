@@ -188,10 +188,8 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
       return Promise.resolve({ closed: true });
     }),
     copyText: vi.fn(() => Promise.resolve()),
-    decideNote: vi.fn(() => Promise.resolve()),
     getAccentColor: vi.fn(() => Promise.resolve(null)),
     getMirrorStatus: vi.fn(() => Promise.resolve(FINISHED_MIRROR)),
-    getNotesForOwner: vi.fn(() => Promise.resolve({ failedDevices: [], questions: [] })),
     getState: vi.fn(() => Promise.resolve(state)),
     makeMirror: vi.fn(() => {
       updateStatus((current) => ({ ...current, role: 'mirror' }));

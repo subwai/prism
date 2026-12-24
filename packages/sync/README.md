@@ -49,10 +49,9 @@ Prism Host and the desktop app's main process and host worker.
   keeping each file's exact original bytes for disk operations.
 - **Hybrid logical clock (HLC):** Each edit is stamped with the wall clock in milliseconds plus a
   small counter. A device's next stamp is never earlier than its last, even when its wall clock
-  jumps back, and a device that sees a later stamp from another device moves its clock up to it.
-  Equal stamps from two devices are ordered by device ID, so every machine orders every pair of
-  edits the same way. A received stamp more than a day ahead of the local clock is refused and
-  reported, never thrown, so the app can show it.
+  jumps back. Equal stamps from two devices are ordered by device ID, so every machine orders every
+  pair of edits the same way. A primary counts a stamp later than the note's arrival as the time it
+  arrived.
 - **Notes:** One edit a device made (a rating, a keyword added or removed, a rename, a folder
   rating, a Trash run, or an added file), with a random 128-bit op ID, the device ID, a gap-free
   per-device sequence number, the HLC stamp, and what the device saw: the file's exact path, size,
@@ -118,9 +117,9 @@ Prism Host and the desktop app's main process and host worker.
 - **Mass-change pause:** A mirror stops before an entry that would take it past 500 files deleted
   for good, or 500 files rewritten outside Prism, within a day of the primary's log times, counted
   since an owner's last go-ahead. Moves, Trash, Put Back, adds and Prism's own edits never count,
-  since they lose nothing on a mirror. Emptying more than 500 items from the Trash, which an owner
-  already confirms on the primary, so pauses every mirror for a second go-ahead. A mirror's
-  comparison with the primary pauses at the same number, counting all the files it found.
+  since they lose nothing on a mirror. Emptying more than 500 items from the Trash on the primary so
+  pauses every mirror until an owner allows it. A mirror's comparison with the primary pauses at the
+  same number, counting all the files it found.
 - **HTTP/2 multiplexing and range requests:** _HTTP/2_ carries many thumbnail and API requests at
   once over one encrypted connection. _Range requests_ fetch a specific byte slice of a file so
   videos can scrub and large snapshot downloads can resume.

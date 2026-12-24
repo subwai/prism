@@ -7,7 +7,6 @@ import {
   HostStatusProblem,
   OnlineHostProperties,
 } from '#components/hosts/details/host-status-summary';
-import { OwnerEditsSection } from '#components/hosts/details/owner-edits-section';
 import { OwnerLibraryActions } from '#components/hosts/details/owner-library-actions';
 import { HostDevicesSection } from '#components/hosts/devices/host-devices-section';
 import { PairingWindowCard } from '#components/hosts/devices/pairing-window-card';
@@ -18,8 +17,6 @@ import {
   HOST_ROLE_LABELS,
 } from '#data/hosts/host-formatting';
 import {
-  type EditsForOwnerResult,
-  loadEditsForOwner,
   loadHostStatus,
   loadMirrorStatus,
   loadPairedDevices,
@@ -73,7 +70,6 @@ function HostStatusDetails({
   host,
   statusPromise,
   devicesPromise,
-  ownerEditsPromise,
   mirrorPromise,
   localDevicePromise,
   onPickFolder,
@@ -86,7 +82,6 @@ function HostStatusDetails({
   host: SavedHost;
   statusPromise: Promise<HostStatusResult>;
   devicesPromise: Promise<PairedDevicesResult>;
-  ownerEditsPromise: Promise<EditsForOwnerResult>;
   mirrorPromise: Promise<MirrorStatusResult>;
   localDevicePromise: Promise<LocalDeviceInfo | null>;
   onPickFolder: () => void;
@@ -164,17 +159,6 @@ function HostStatusDetails({
         />
       )}
 
-      {isOwner && onlineStatus?.role === 'primary' && (
-        <Suspense fallback={<LoadingState label="Loading what waits for an owner…" />}>
-          <OwnerEditsSection
-            hostId={host.hostId}
-            waitingPromise={ownerEditsPromise}
-            devicesPromise={devicesPromise}
-            onReload={onRefresh}
-          />
-        </Suspense>
-      )}
-
       {onlineStatus && (
         <Suspense fallback={<LoadingState label="Loading paired devices…" />}>
           <HostDevicesSection
@@ -191,16 +175,14 @@ function HostStatusDetails({
 }
 
 /**
- * Starts loading what the panel shows of `host`: its status and devices, how its copy is
- * doing if it is a mirror, and what waits on it for an owner. Each request turns its failure into
- * data, for Suspense to show; a host that isn't a mirror only fails that one request. So does a host
- * this Mac doesn't own, which it asks anyway: the status may say that this Mac is an owner now.
+ * Starts loading what the panel shows of `host`: its status and devices, and how its copy is
+ * doing if it is a mirror. Each request turns its failure into data, for Suspense to show; a host
+ * that isn't a mirror only fails that one request.
  */
 function loadHostDetails(host: SavedHost) {
   return {
     devices: loadPairedDevices(host.hostId),
     mirror: loadMirrorStatus(host.hostId),
-    ownerEdits: loadEditsForOwner(host.hostId),
     status: loadHostStatus(host.hostId),
   };
 }
@@ -244,7 +226,6 @@ export function HostDetailsPanel({
           host={host}
           statusPromise={requests.status}
           devicesPromise={requests.devices}
-          ownerEditsPromise={requests.ownerEdits}
           mirrorPromise={requests.mirror}
           localDevicePromise={localDevicePromise}
           onPickFolder={onPickFolder}
