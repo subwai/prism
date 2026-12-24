@@ -49,6 +49,8 @@ export interface FakeHost {
   hostRole: HostRole;
   identity: DeviceIdentity;
   libraryRoot: string | null;
+  /** What it was asked to follow as the library's new primary. */
+  followRequest: Record<string, unknown> | null;
   /** What it was asked to mirror; it refuses the location `/taken`. */
   mirrorRequest: Record<string, unknown> | null;
   /** What it answers when asked how its copy is doing. */
@@ -245,6 +247,7 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
     authorizedFingerprints: new Set(),
     devices: new Map(),
     finishCalls: 0,
+    followRequest: null,
     hostRole: 'read-only',
     identity,
     libraryRoot: null,

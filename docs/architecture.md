@@ -2191,6 +2191,23 @@ or either host, goes away in between: until the mirror is back, the library has 
 no edits. The old primary keeps its files and stays readable, but no longer changes. A file put into
 its folder by hand in the last seconds, before its watcher reports it, isn't carried over.
 
+**Following the new primary.** The other mirrors, and the old primary itself, follow the new primary
+once an owner says so in Library Hosts, since each has to pair with it: Prism passes on a code from
+the new primary's pairing window, as when it makes a mirror. A mirror's status names the key of the
+host it copies, so Prism can tell which mirrors still copy another host than the primary.
+
+- Another mirror carries on at the entry it was at. If the new primary's log starts later than that,
+  it compares the two instead.
+- The old primary becomes a mirror in the folder it has, after an owner types its name to confirm.
+  It is the only folder with files in it that a mirror ever takes. The host first checks that the
+  library's own disk is there, marks the folder, and drops its log, as only a primary gives one out;
+  a mirror that still lacked some of it compares instead. The old primary then compares like a new mirror, so files only it has go to the kept files, and more than 500 of
+  them wait for an owner. That covers what was in Prism's Trash before the new primary got its first
+  copy, since a first copy leaves the Trash out.
+
+Neither changes a file until the owners' signed records name the new primary. Once the old primary
+is a mirror with every file, the primary can move back to it the same way.
+
 **Two steps.** Applying an entry makes its moves and deletes in the copy at once, but only notes a
 new or changed file in `missing_files`. Copying it comes after, so a 4 GB video never holds up the
 changes behind it. A missing file that the log moves or deletes moves or goes in the table too. That
@@ -2216,13 +2233,15 @@ owner the good copies stay. Low disk space stops the copying, never the log, and
 files early.
 
 **When it stops.** A mirror stops at the first entry it can't apply safely, and says why: a mass
-change an owner has to confirm, a log that is damaged or isn't the one it followed, a new primary
-that lacks entries it applied, or an entry from a newer version. The reason goes to the host's
-log, and an owner's device can ask for it with the number of files still missing, as can Prism
-Host's own window, which can also let a mass change go on. Nothing about the stop is stored. Each check meets the same entry again, and goes on
-once the cause is gone; only an owner's go-ahead for a mass change is saved. A mirror takes only an
-empty folder on the host's own disks, and marks it as its own. Before it records anything it looks
-for that mark, since the empty folder an unplugged disk can leave would make every delete look done.
+change an owner has to confirm, a host that is no longer the primary, a log that is damaged or isn't
+the one it followed, a new primary that lacks entries it applied, or an entry from a newer version.
+The reason goes to the host's log, and an owner's device can ask for it with the number of files
+still missing, as can Prism Host's own window, which can also let a mass change go on. Nothing about
+the stop is stored. Each check meets the same entry again, and goes on once the cause is gone; only
+an owner's go-ahead for a mass change is saved. A mirror takes only an empty folder on the host's
+own disks, or the old primary's own library, and marks it as its own. Before it records anything it
+looks for that mark, since the empty folder an unplugged disk can leave would make every delete look
+done.
 
 **Costs at scale.** With 2 million files missing, `missing_files` is about 415 MB, and shrinks as
 they are copied. Finding the next file takes under 0.1 ms, and moving a folder of 200,000 missing

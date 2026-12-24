@@ -1,9 +1,16 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
-import { HOST_MANAGEMENT_PATHS, type PrismHost, startPrismHost } from '#index';
+import {
+  HOST_MANAGEMENT_PATHS,
+  MirrorStatusSchema,
+  OpenPairingWindowResponseSchema,
+  type PrismHost,
+  startPrismHost,
+} from '#index';
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import type { TestDevice } from '#notes/__tests__/test-notes';
 import { signOwnersFirstRecord } from '#operations/__tests__/test-operations';
+import { pairClientOverHttp2 } from '#server/__tests__/helpers';
 import { Http2SyncClient } from '@prism/sync';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -59,4 +66,41 @@ export async function connectOwner(host: PrismHost, { identity }: TestDevice) {
   });
   onTestFinished(() => client.close());
   return client;
+}
+
+/** Starts a second host, paired with the same owner's device, whose connection this gives too. */
+export async function startOwnersHost(
+  owner: TestDevice,
+  options: { controlServer?: boolean } = {},
+) {
+  const host = await startHost(await makeTestFolder(), options);
+  await pairClientOverHttp2({
+    clientIdentity: owner.identity,
+    code: host.initialSetupCode ?? '',
+    deviceId: owner.deviceId,
+    deviceName: 'Owner Mac',
+    origin: host.origin,
+  });
+  return { client: await connectOwner(host, owner), host };
+}
+
+/** A code from `client`'s host, for a mirror to pair with. */
+export async function newMirrorCode(client: Http2SyncClient): Promise<string> {
+  const { body } = await client.requestJson({
+    body: { role: 'viewer' },
+    method: 'POST',
+    path: HOST_MANAGEMENT_PATHS.pairingWindow,
+    schema: OpenPairingWindowResponseSchema,
+  });
+  return body.code;
+}
+
+/** How the mirror that `client` is connected to is doing. */
+export async function readMirrorStatusOf(client: Http2SyncClient) {
+  const { body } = await client.requestJson({
+    method: 'GET',
+    path: HOST_MANAGEMENT_PATHS.libraryMirror,
+    schema: MirrorStatusSchema,
+  });
+  return body;
 }

@@ -1,5 +1,6 @@
+import { folderLocation } from '@prism/library';
 import { PRISM_MIRROR } from '@prism/media';
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   type InferOutput,
@@ -13,7 +14,8 @@ import {
 
 // The folder that holds a mirror's copy of the library. A mirror replaces and deletes files in it,
 // so it may only be a folder that was empty when the mirror took it, never a library someone
-// already has. A file inside says which mirror the folder belongs to.
+// already has. The one exception is the old primary's own folder, once an owner has confirmed it. A
+// file inside says which mirror the folder belongs to.
 
 /** Which library a mirror copies, and which host the mirror is. */
 export type MirrorIdentity = Pick<InferOutput<typeof MarkerSchema>, 'libraryId' | 'mirrorHostId'>;
@@ -56,11 +58,21 @@ export async function claimMirrorFolder(
   if (names.some((name) => !SYSTEM_NAMES.has(name))) {
     return false;
   }
-  await mkdir(path.join(folder, PRISM_MIRROR));
+  await markMirrorFolder(folder, identity);
+  return true;
+}
+
+/** Makes `folder` this mirror's, whatever it holds; the mirror then replaces and deletes files in it. */
+export async function markMirrorFolder(folder: string, identity: MirrorIdentity): Promise<void> {
+  await mkdir(path.join(folder, PRISM_MIRROR), { recursive: true });
   await writeFile(markerFile(folder), JSON.stringify({ ...identity, version: MARKER_VERSION }), {
     flush: true,
   });
-  return true;
+}
+
+/** Whether `folder` is on a network share, whose files aren't this host's own to mirror into. */
+export async function isOnNetworkShare(folder: string): Promise<boolean> {
+  return (await folderLocation(await realpath(folder))) === 'network';
 }
 
 /**

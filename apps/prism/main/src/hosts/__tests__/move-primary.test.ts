@@ -25,6 +25,7 @@ async function pairWithPrimaryAndMirror(mirrorRole?: DeviceRole) {
     hasCompared: true,
     lastApplied: LAST_APPLIED,
     missingFiles: 0,
+    primaryKey: primary.identity.fingerprint,
     problem: null,
   };
   return { deps, manager, mirror, primary };

@@ -7,7 +7,7 @@ import {
   type SyncServerResponse,
 } from '@prism/sync';
 
-/** Answers what moving the primary asks of the primary and of its mirror, if `request` does. */
+/** Answers what moving the primary, and following it, ask of a host, if `request` does. */
 export async function handlePrimaryMoveRoute(
   host: FakeHost,
   request: SyncServerRequest,
@@ -27,6 +27,12 @@ export async function handlePrimaryMoveRoute(
       host.primaryRecords.push(record);
       host.hostRole = 'read-only';
       response.sendJson(200, { hostRole: 'read-only' });
+      return true;
+    }
+    case `POST ${HOST_MANAGEMENT_PATHS.libraryMirrorPrimary}`: {
+      host.followRequest = (await request.readJson()) as Record<string, unknown>;
+      host.hostRole = 'mirror';
+      response.sendJson(200, { hostRole: 'mirror' });
       return true;
     }
     case `PUT ${HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress}`: {

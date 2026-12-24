@@ -117,6 +117,14 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     editsForOwner: vi.fn<AppAPI['hosts']['editsForOwner']>((hostId) =>
       Promise.resolve(ownerEdits.get(hostId) ?? nothingForOwner),
     ),
+    followPrimary: vi.fn<AppAPI['hosts']['followPrimary']>(({ hostId, primaryHostId }) => {
+      const primary = saved.find((host) => host.hostId === primaryHostId);
+      const primaryKey = primary?.fingerprint ?? null;
+      setHostRole(hostId, 'mirror');
+      mirrors.set(hostId, { hasCompared: false, missingFiles: 0, primaryKey, problem: null });
+      emitSaved();
+      return Promise.resolve();
+    }),
     getStatus: vi.fn<AppAPI['hosts']['getStatus']>((hostId) => {
       const status = statuses.get(hostId);
       if (status) {
@@ -129,11 +137,12 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     localDevice: vi.fn<AppAPI['hosts']['localDevice']>(() => Promise.resolve(localDevice)),
     makeMirror: vi.fn<AppAPI['hosts']['makeMirror']>(({ hostId, primaryHostId }) => {
       const status = statuses.get(hostId);
+      const primary = saved.find((host) => host.hostId === primaryHostId);
       if (status) {
-        const libraryId = saved.find((host) => host.hostId === primaryHostId)?.libraryId ?? null;
-        statuses.set(hostId, { ...status, libraryId, role: 'mirror' });
+        statuses.set(hostId, { ...status, libraryId: primary?.libraryId ?? null, role: 'mirror' });
       }
-      mirrors.set(hostId, { hasCompared: false, missingFiles: 0, problem: null });
+      const primaryKey = primary?.fingerprint ?? null;
+      mirrors.set(hostId, { hasCompared: false, missingFiles: 0, primaryKey, problem: null });
       return Promise.resolve();
     }),
     makePrimary: vi.fn<AppAPI['hosts']['makePrimary']>((hostId) => {

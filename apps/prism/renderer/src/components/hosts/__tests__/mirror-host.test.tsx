@@ -28,6 +28,7 @@ const PRIMARY: SavedHost = {
 const SPARE: SavedHost = {
   ...PRIMARY,
   displayName: 'Attic NAS',
+  fingerprint: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   hostId: 'host-nas',
   hostRole: 'read-only',
   libraryId: null,
@@ -61,12 +62,15 @@ function statusOf(host: SavedHost, role: HostRole): HostStatusInfo {
   };
 }
 
-/** Shows Library Hosts on the Attic NAS, a mirror whose copy is as `mirror` says. */
-async function showMirror(mirror: MirrorStatus, role: SavedHost['role'] = 'owner') {
+/** Shows Library Hosts on the Attic NAS, a mirror of the Windows PC unless `mirror` says otherwise. */
+async function showMirror(
+  mirror: Omit<MirrorStatus, 'primaryKey'> & Partial<MirrorStatus>,
+  role: SavedHost['role'] = 'owner',
+) {
   const host: SavedHost = { ...SPARE, hostRole: 'mirror', libraryId: 'lib-main', role };
   const hosts = fakeHosts({
     devices: { 'host-nas': [], 'host-win': [] },
-    mirrors: { 'host-nas': mirror },
+    mirrors: { 'host-nas': { primaryKey: PRIMARY.fingerprint, ...mirror } },
     saved: [PRIMARY, host],
     statuses: { 'host-nas': statusOf(host, 'mirror'), 'host-win': statusOf(PRIMARY, 'primary') },
   });
@@ -215,6 +219,49 @@ describe('mirror hosts', () => {
     expect(screen.getByRole('button', { name: 'Make Primary…' }).query()).toBeNull();
   });
 
+  test('an owner makes the old primary a mirror, by typing its name', async () => {
+    const primary: SavedHost = { ...SPARE, hostRole: 'primary', libraryId: 'lib-main' };
+    const oldPrimary: SavedHost = { ...PRIMARY, hostRole: 'read-only' };
+    const hosts = fakeHosts({
+      devices: { 'host-win': [] },
+      saved: [oldPrimary, primary],
+      statuses: { 'host-win': statusOf(oldPrimary, 'read-only') },
+    });
+    const { screen } = await renderInLibrary(
+      <LibraryHostsDialog initialHostId="host-win" onClose={() => null} />,
+      { hosts },
+    );
+    await screen.getByRole('button', { name: 'Become Mirror…' }).click();
+    const dialog = screen.getByRole('dialog', {
+      name: 'Make “Windows PC” a mirror of “Attic NAS”?',
+    });
+    const confirm = dialog.getByRole('button', { name: 'Become Mirror' });
+    await expect.element(confirm).toBeDisabled();
+    await dialog.getByRole('textbox', { name: 'Type “Windows PC” to confirm' }).fill('Windows PC');
+    await confirm.click();
+    expect(hosts.followPrimary).toHaveBeenCalledWith({
+      hostId: 'host-win',
+      primaryHostId: 'host-nas',
+    });
+    await expect.element(screen.getByText('Mirror host')).toBeVisible();
+  });
+
+  test('an owner has a mirror of the old primary follow the new one', async () => {
+    const { copy, hosts } = await showMirror({
+      hasCompared: true,
+      missingFiles: 0,
+      primaryKey: 'sha256:of-the-old-primary',
+      problem: { ...massChange('No longer the primary.'), approvableThroughSequence: null },
+    });
+    await copy.getByRole('button', { name: 'Follow Windows PC' }).click();
+    expect(hosts.followPrimary).toHaveBeenCalledWith({
+      hostId: 'host-nas',
+      primaryHostId: 'host-win',
+    });
+    await expect.element(copy.getByText(/Finding out which files to copy/u)).toBeVisible();
+    expect(copy.getByRole('button', { name: 'Follow Windows PC' }).query()).toBeNull();
+  });
+
   test('only a mirror with every file, to an owner, offers to take over', async () => {
     const move = { name: 'Move Primary Here…' };
     const copying = await showMirror({ hasCompared: true, missingFiles: 3, problem: null });
@@ -222,7 +269,7 @@ describe('mirror hosts', () => {
     expect(copying.copy.getByRole('button', move).query()).toBeNull();
     await copying.screen.unmount();
 
-    const complete: MirrorStatus = { hasCompared: true, missingFiles: 0, problem: null };
+    const complete = { hasCompared: true, missingFiles: 0, problem: null };
     const member = await showMirror(complete, 'member');
     await expect.element(member.copy.getByText('Every file is copied.')).toBeVisible();
     expect(member.copy.getByRole('button', move).query()).toBeNull();

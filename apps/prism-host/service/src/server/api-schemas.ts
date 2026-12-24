@@ -44,6 +44,8 @@ export const HOST_MANAGEMENT_PATHS = {
   /** Owner-only: lets a mirror apply a mass delete or rewrite it stopped at. */
   libraryMirrorApproval: '/api/v1/library/mirror/approval',
   /** Owner-only: gives a mirror the addresses its primary may answer at now. */
+  /** Owner-only: has a mirror, or the old primary, follow the host the primary moved to. */
+  libraryMirrorPrimary: '/api/v1/library/mirror/primary',
   libraryMirrorPrimaryAddress: '/api/v1/library/mirror/primary-address',
   /** Owner-only: makes this host the library's primary, the one host that writes into it. */
   libraryPrimary: '/api/v1/library/primary',
@@ -139,6 +141,15 @@ export const MakeMirrorAtHostRequestSchema = object({
 });
 export type MakeMirrorAtHostRequest = InferOutput<typeof MakeMirrorAtHostRequestSchema>;
 
+export const FollowPrimaryRequestSchema = object({
+  /** The one-time code from the new primary's pairing window. */
+  code: NonEmptyShortText,
+  /** The new primary's public-key fingerprint, `sha256:<hex>`. */
+  primaryKey: NonEmptyShortText,
+  primaryOrigins: PrimaryOriginsSchema,
+});
+export type FollowPrimaryRequest = InferOutput<typeof FollowPrimaryRequestSchema>;
+
 export const PrimaryAddressAtHostRequestSchema = object({ primaryOrigin: OriginSchema });
 
 export const ApproveMassChangeRequestSchema = object({
@@ -165,6 +176,8 @@ export const MirrorStatusSchema = object({
   lastApplied: nullable(object({ hash: NonEmptyShortText, sequence: PositiveInt })),
   /** How many files are still to be copied from the primary. */
   missingFiles: NonNegativeInt,
+  /** The public-key fingerprint of the host it copies, which may not be the primary any more. */
+  primaryKey: nullable(NonEmptyShortText),
   /** What stopped the mirror, or `null` if nothing did. */
   problem: nullable(MirrorProblemSchema),
 });

@@ -4,9 +4,11 @@ import type { MirrorPuller } from '#mirror/mirror-puller';
 import { readMirrorStatus } from '#mirror/mirror-status';
 import {
   ApproveMassChangeRequestSchema,
+  FollowPrimaryRequestSchema,
   MakeMirrorRequestSchema,
   PrimaryAddressRequestSchema,
 } from '#server/api-schemas';
+import { followPrimary } from '#server/follow-primary';
 import { makeMirror } from '#server/make-mirror';
 import type { HostRouteContext } from '#server/routes';
 import {
@@ -123,6 +125,31 @@ export async function handlePrimaryAddressRoute(
     return;
   }
   response.sendJson(200, readMirrorStatus(context.db, puller.problem), API_VERSION_HEADERS);
+}
+
+/**
+ * `POST /api/v1/library/mirror/primary` (owner-only): has a mirror, or the library's old primary,
+ * follow the host that is the primary now, with a code from its pairing window. The old primary
+ * becomes a mirror in the folder it has, which an owner has to have confirmed.
+ */
+export async function handleFollowPrimaryRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  if (request.method !== 'POST') {
+    response.sendError(405, 'Method not allowed.');
+    return;
+  }
+  if (!requireOwner(context, request, response)) {
+    return;
+  }
+  const result = await followPrimary(context, await request.readJson(FollowPrimaryRequestSchema));
+  if (result.kind === 'error') {
+    response.sendError(result.status, result.message);
+    return;
+  }
+  response.sendJson(200, { hostRole: context.getHostIdentity().role }, API_VERSION_HEADERS);
 }
 
 function requireMirror(

@@ -1,5 +1,5 @@
 import { pairWithTwoHosts } from '#hosts/__tests__/pair-with-two-hosts';
-import { makeHostMirror, updateMirrorPrimaryAddress } from '#hosts/mirrors';
+import { followPrimary, makeHostMirror, updateMirrorPrimaryAddress } from '#hosts/mirrors';
 import { expect, test } from 'vitest';
 
 test('makes a host a mirror, with a code from the primary and every address it has', async () => {
@@ -64,4 +64,15 @@ test('calls the copy “Photos” when the library is a whole drive', async () =
     primaryHostId: 'primary',
   });
   expect(mirror.mirrorRequest).toMatchObject({ folderName: 'Photos' });
+});
+
+test('has the old primary follow the new one, with a code from the new one', async () => {
+  const { manager, mirror: oldPrimary, primary } = await pairWithTwoHosts('/srv/photos');
+  await followPrimary(manager.apiDeps(), { hostId: 'mirror', primaryHostId: 'primary' });
+
+  expect(oldPrimary.followRequest).toMatchObject({
+    code: primary.pairingWindow?.formattedCode,
+    primaryKey: primary.identity.fingerprint,
+  });
+  expect((await manager.store.getSavedHost('mirror'))?.hostRole).toBe('mirror');
 });

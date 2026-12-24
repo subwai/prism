@@ -11,6 +11,7 @@ export const hosts: HostsAPI = {
   decideEdit: (input) => ipcRenderer.invoke(HOST_CHANNELS.decideEdit, input),
   discoveredHosts: () => ipcRenderer.invoke(HOST_CHANNELS.discoveredHosts),
   editsForOwner: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.editsForOwner, hostId),
+  followPrimary: (input) => ipcRenderer.invoke(HOST_CHANNELS.followPrimary, input),
   getStatus: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.getStatus, hostId),
   listDevices: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.listDevices, hostId),
   localDevice: () => ipcRenderer.invoke(HOST_CHANNELS.localDevice),

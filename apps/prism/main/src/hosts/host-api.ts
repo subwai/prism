@@ -54,6 +54,7 @@ export const HOST_MANAGEMENT_PATHS = {
   devices: '/api/v1/devices',
   libraryMirror: '/api/v1/library/mirror',
   libraryMirrorApproval: '/api/v1/library/mirror/approval',
+  libraryMirrorPrimary: '/api/v1/library/mirror/primary',
   libraryMirrorPrimaryAddress: '/api/v1/library/mirror/primary-address',
   libraryPrimary: '/api/v1/library/primary',
   libraryPrimaryMove: '/api/v1/library/primary/move',

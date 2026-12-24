@@ -17,6 +17,8 @@ export interface MirrorStatus {
   hasCompared: boolean;
   /** How many files are still to be copied from the primary. */
   missingFiles: number;
+  /** The public-key fingerprint of the host it copies, which may not be the primary any more. */
+  primaryKey: string | null;
   /** What stopped the mirror, or `null` if nothing did. */
   problem: MirrorProblemInfo | null;
 }

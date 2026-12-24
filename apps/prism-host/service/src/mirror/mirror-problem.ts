@@ -41,7 +41,7 @@ export function describeMirrorProblem(problem: MirrorProblem): string {
       return 'The mirror’s disk is nearly full, so no more files are copied until it has room.';
     }
     case 'not-the-primary': {
-      return 'The host this mirror copies is no longer the library’s primary.';
+      return 'The host this mirror copies is no longer the library’s primary. An owner can have it follow the new one, in Library Hosts in Prism.';
     }
     case 'untrusted-primary': {
       return `The mirror stopped, as it can’t be sure which host is the primary. ${problem.reason}`;

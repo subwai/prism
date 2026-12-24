@@ -190,7 +190,13 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
     decideNote: vi.fn(() => Promise.resolve()),
     getAccentColor: vi.fn(() => Promise.resolve(null)),
     getMirrorStatus: vi.fn(() =>
-      Promise.resolve({ hasCompared: true, lastApplied: null, missingFiles: 0, problem: null }),
+      Promise.resolve({
+        hasCompared: true,
+        lastApplied: null,
+        missingFiles: 0,
+        primaryKey: null,
+        problem: null,
+      }),
     ),
     getNotesForOwner: vi.fn(() => Promise.resolve({ failedDevices: [], questions: [] })),
     getState: vi.fn(() => Promise.resolve(state)),
