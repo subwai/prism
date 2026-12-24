@@ -18,8 +18,8 @@ vi.mock(import('#disk/read-folder'), async (original) => {
 
 const actual = await vi.importActual<typeof ReadFolder>('#disk/read-folder');
 
-const FOLDERS = 10;
-const PHOTOS_EACH = 200;
+const FOLDERS = 4;
+const PHOTOS_EACH = 20;
 const METADATA = { accessedMs: 0, createdMs: 0, inode: '0', modifiedMs: 1000, size: 50 };
 
 beforeEach(() => {

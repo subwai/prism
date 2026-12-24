@@ -14,7 +14,10 @@ import {
 } from '#threads/__tests__/client-fixtures';
 import { inProcessHost } from '#threads/channels';
 import { Catalog } from '#threads/client';
+import { setImmediate } from 'node:timers/promises';
 import { expect, onTestFinished, test, vi } from 'vitest';
+
+const MEMORY = { index: ':memory:', ratings: ':memory:' } as const;
 
 test('the reader reads the index beside the writer, without writing to it', () => {
   const { index } = catalogFiles();
@@ -47,9 +50,8 @@ test('the window reads while the writer counts the photos whose details are read
   expect(await ids(catalog)).toEqual([]);
   expect(catalog.activity().details).toBeNull();
   release();
-  await vi.waitFor(() =>
-    expect(catalog.activity().details).toEqual({ photos: 0, read: 0, unreadable: 0 }),
-  );
+  await setImmediate();
+  expect(catalog.activity().details).toEqual({ photos: 0, read: 0, unreadable: 0 });
 });
 
 test('the window reads while another connection holds a write transaction open', async () => {
@@ -103,7 +105,11 @@ test('the writer builds the tree listing while the window reads, and the reader 
 });
 
 test('views advance to new versions as the writer commits, with pages of what it wrote', async () => {
-  const catalog = openCatalog();
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const catalog = openCatalog(MEMORY);
   const told: ViewVersion[] = [];
   catalog.onEvent(({ view }) => told.push(view));
   catalog.write({ entries: [entry('b.jpg')], kind: 'list' });
@@ -124,12 +130,13 @@ test('views advance to new versions as the writer commits, with pages of what it
 
   // A write the window made no read after still reaches it, as a new version told unasked.
   catalog.write({ ids: ['b.jpg'], kind: 'remove' });
-  await vi.waitFor(() => expect(told.at(-1)?.count).toBe(2), { interval: 50, timeout: 3000 });
+  await vi.advanceTimersByTimeAsync(750);
+  expect(told.at(-1)?.count).toBe(2);
   expect(told.at(-1)?.version).toBeGreaterThan(second?.version ?? 0);
 });
 
 test('an edit is seen by the next read, with no wait for queued writes', async () => {
-  const catalog = openCatalog();
+  const catalog = openCatalog(MEMORY);
   catalog.write({ entries: [entry('trips'), entry('clip.mov', { kind: 'video' })], kind: 'list' });
   await catalog.committed();
   const { version } = await catalog.call('openView', 'view', spec());
@@ -154,7 +161,7 @@ test('an edit is seen by the next read, with no wait for queued writes', async (
 });
 
 test('the details queue reads first the photos the window last asked for', async () => {
-  const catalog = openCatalog();
+  const catalog = openCatalog(MEMORY);
   const photos = Array.from({ length: 6 }, (_photo, index) => entry(`${index}.jpg`));
   catalog.write({ entries: photos, kind: 'list' });
   await catalog.committed();
@@ -167,7 +174,7 @@ test('the details queue reads first the photos the window last asked for', async
 });
 
 test('a catalog kept in memory shares one connection between its reader and writer', async () => {
-  const catalog = openCatalog({ index: ':memory:', ratings: ':memory:' });
+  const catalog = openCatalog(MEMORY);
   catalog.write({ entries: [entry('a')], kind: 'list' });
   await catalog.committed();
   expect(await ids(catalog)).toEqual(['a']);
@@ -232,14 +239,13 @@ test('the catalog says what it is busy with: entries to write, views it makes ag
   release();
   await written;
   await catalog.call('refreshView', 'view');
-  await vi.waitFor(() => expect(views).toContain(true));
-  await vi.waitFor(() =>
-    expect(catalog.activity()).toEqual({
-      details: { photos: 3, read: 0, unreadable: 0 },
-      forgettingDetails: null,
-      rebuildingTree: false,
-      rebuildingViews: false,
-      unsavedEntries: 0,
-    }),
-  );
+  await setImmediate();
+  expect(views).toContain(true);
+  expect(catalog.activity()).toEqual({
+    details: { photos: 3, read: 0, unreadable: 0 },
+    forgettingDetails: null,
+    rebuildingTree: false,
+    rebuildingViews: false,
+    unsavedEntries: 0,
+  });
 });

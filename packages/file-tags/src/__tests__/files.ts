@@ -1,3 +1,4 @@
+import type { OpenTagFile, PositionedFile } from '#index';
 import { execFile as execFileCallback } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -9,6 +10,67 @@ import { onTestFinished, test } from 'vitest';
 const require = createRequire(import.meta.url);
 
 const execFile = promisify(execFileCallback);
+
+/** An in-memory `PositionedFile` backed by a Buffer, avoiding disk fsync latency in unit tests. */
+export class MemoryFile implements PositionedFile {
+  #bytes: Buffer;
+  writes = 0;
+  syncs = 0;
+
+  constructor(initial: Buffer) {
+    this.#bytes = Buffer.from(initial);
+  }
+
+  get bytes(): Buffer {
+    return this.#bytes;
+  }
+
+  get size(): number {
+    return this.#bytes.length;
+  }
+
+  read(buffer: Buffer, offset: number, length: number, position: number) {
+    const available = Math.max(0, Math.min(length, this.#bytes.length - position));
+    this.#bytes.copy(buffer, offset, position, position + available);
+    return Promise.resolve({ bytesRead: available });
+  }
+
+  write(buffer: Buffer, offset: number, length: number, position: number) {
+    this.writes += 1;
+    const end = position + length;
+    if (end > this.#bytes.length) {
+      const grown = Buffer.alloc(end);
+      this.#bytes.copy(grown);
+      this.#bytes = grown;
+    }
+    buffer.copy(this.#bytes, position, offset, offset + length);
+    return Promise.resolve();
+  }
+
+  sync() {
+    this.syncs += 1;
+    return Promise.resolve();
+  }
+}
+
+const fixtureBytesCache = new Map<string, Promise<Buffer>>();
+
+/** Loads the bytes of fixture `name` once and returns a fresh in-memory copy for `writeFileTagsToOpenFile`. */
+export async function memoryFixture(name: string): Promise<{
+  file: MemoryFile;
+  openFile: () => OpenTagFile;
+}> {
+  let cached = fixtureBytesCache.get(name);
+  if (!cached) {
+    cached = readFile(path.join(import.meta.dirname, 'fixtures', name));
+    fixtureBytesCache.set(name, cached);
+  }
+  const file = new MemoryFile(await cached);
+  return {
+    file,
+    openFile: () => ({ file, name, size: file.size }),
+  };
+}
 
 /** Frames that stand in for a video's: what no write may change. */
 export const FRAMES = Buffer.from(Array.from({ length: 4096 }, (_unused, index) => index % 251));

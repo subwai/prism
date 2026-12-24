@@ -43,7 +43,7 @@ test('applies EXIF orientation and supports JPEG output and buffer encoding', as
   const dir = await tempDirectory();
   const rotated = path.join(dir, 'rotated.jpg');
   const buffer = await sharp({
-    create: { background: '#d9534f', channels: 3, height: 400, width: 600 },
+    create: { background: '#d9534f', channels: 3, height: 160, width: 240 },
   })
     .withMetadata({ orientation: 6 })
     .jpeg()
@@ -52,39 +52,39 @@ test('applies EXIF orientation and supports JPEG output and buffer encoding', as
 
   const jpegPreview = await generatePreview(rotated, {
     format: 'jpeg',
-    maxEdge: 500,
+    maxEdge: 200,
     quality: 80,
     signal: new AbortController().signal,
   });
 
-  // Orientation 6 rotates 600x400 by 90 degrees -> 400x600, then capped at 500 -> 333x500.
+  // Orientation 6 rotates 240x160 by 90 degrees -> 160x240, then capped at 200 -> 133x200.
   expect(jpegPreview.type).toBe('image/jpeg');
-  expect(jpegPreview.width).toBe(333);
-  expect(jpegPreview.height).toBe(500);
+  expect(jpegPreview.width).toBe(133);
+  expect(jpegPreview.height).toBe(200);
   expect(await sharp(jpegPreview.data).metadata()).toMatchObject({
     format: 'jpeg',
-    height: 500,
-    width: 333,
+    height: 200,
+    width: 133,
   });
 
   const fromBuffer = await generatePreviewFromBuffer(buffer, {
     format: 'jpeg',
-    maxEdge: 500,
+    maxEdge: 200,
     quality: 80,
   });
   expect(fromBuffer).toEqual(jpegPreview);
 });
 
 test('respects AbortSignal and decodeSlot, skips stillImage for JPEG, and falls back when Sharp cannot decode', async () => {
-  const landscape = require.resolve('@prism/test-media/landscape.jpg');
+  const photo = require.resolve('@prism/test-media/small.jpg');
   const aborted = new AbortController();
   aborted.abort();
-  await expect(generatePreview(landscape, { signal: aborted.signal })).rejects.toThrow(/abort/iu);
+  await expect(generatePreview(photo, { signal: aborted.signal })).rejects.toThrow(/abort/iu);
 
   // Normal JPEG decodes directly from the buffer without invoking stillImage.
   const unusedStillImage = vi.fn(() => Promise.reject(new Error('should not run for JPEG')));
   const directSteps: string[] = [];
-  const directPreview = await generatePreview(landscape, {
+  const directPreview = await generatePreview(photo, {
     decodeSlot: async (decode) => {
       directSteps.push('enter');
       const result = await decode();

@@ -102,10 +102,12 @@ function attributePattern(prefix: string, name: string) {
   return new RegExp(String.raw`\s${escapeForPattern(prefix)}:${name}\s*=\s*(["'])([^"']*)\1`, 'gu');
 }
 
-/** Finds `prefix:name` written as an element, with the whitespace before it. */
+/** Finds `prefix:name` written as an element, with any whitespace before it. */
 function elementPattern(prefix: string, name: string) {
   const tag = `${escapeForPattern(prefix)}:${name}`;
-  return new RegExp(String.raw`\s*<${tag}(?:\s[^>]*)?>([\s\S]*?)</${tag}>`, 'gu');
+  // `(?<!\s)` anchors `\s*` to the start of a whitespace run, avoiding O(n²) backtracking over
+  // the 2 KB padding at the end of an XMP packet when the element is absent.
+  return new RegExp(String.raw`(?<!\s)\s*<${tag}(?:\s[^>]*)?>([\s\S]*?)</${tag}>`, 'gu');
 }
 
 /** The value of `property` in `packet`, as written, or `undefined` if it has none. */
@@ -113,7 +115,9 @@ export function readValue(packet: string, { namespace, name }: Property): string
   for (const prefix of prefixesOf(packet, namespace)) {
     const found =
       attributePattern(prefix, name).exec(packet)?.[2] ??
-      elementPattern(prefix, name).exec(packet)?.[1];
+      (packet.includes(`<${prefix}:${name}`)
+        ? elementPattern(prefix, name).exec(packet)?.[1]
+        : undefined);
     if (found !== undefined) {
       return unescapeXml(found.trim());
     }
@@ -126,7 +130,9 @@ function withoutProperty(packet: string, { namespace, name }: Property): string 
   let edited = packet;
   for (const prefix of prefixesOf(packet, namespace)) {
     edited = edited.replaceAll(attributePattern(prefix, name), '');
-    edited = edited.replaceAll(elementPattern(prefix, name), '');
+    if (edited.includes(`<${prefix}:${name}`)) {
+      edited = edited.replaceAll(elementPattern(prefix, name), '');
+    }
   }
   return edited;
 }
@@ -145,11 +151,13 @@ function withProperty(packet: string, property: Property, value: string): string
         (_whole, quote: string) => ` ${prefix}:${name}=${quote}${value}${quote}`,
       );
     }
-    const element = elementPattern(prefix, name);
-    if (element.test(packet)) {
-      return packet.replace(elementPattern(prefix, name), (whole: string, old: string) =>
-        whole.replace(`>${old}<`, `>${value}<`),
-      );
+    if (packet.includes(`<${prefix}:${name}`)) {
+      const element = elementPattern(prefix, name);
+      if (element.test(packet)) {
+        return packet.replace(elementPattern(prefix, name), (whole: string, old: string) =>
+          whole.replace(`>${old}<`, `>${value}<`),
+        );
+      }
     }
   }
   return withNewAttribute(packet, property, value);

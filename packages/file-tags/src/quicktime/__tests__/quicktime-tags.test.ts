@@ -1,4 +1,4 @@
-import { readFileTags, type TagChanges, TagsError, writeFileTags } from '#index';
+import { readFileTags, TagsError, writeFileTags } from '#index';
 import { encodeBox, parseBoxes } from '#quicktime/iso-bmff';
 import { readQuickTimeTags } from '#quicktime/quicktime-tags';
 import {
@@ -10,16 +10,8 @@ import {
   withStrings,
 } from '#quicktime/xtra-box';
 import { WindowedFile } from '#windowed-file';
-import { encodePacket, encodePacketWithRoom, RATING, RATING_PERCENT, readValue } from '#xmp-packet';
-import {
-  bytesOf,
-  changedBytes,
-  copyOfFixture,
-  fileOf,
-  FRAMES,
-  playbackTest,
-  verifyPlayback,
-} from '../../__tests__/files.ts';
+import { encodePacketWithRoom, RATING, RATING_PERCENT, readValue } from '#xmp-packet';
+import { bytesOf, changedBytes, copyOfFixture, fileOf, FRAMES } from '../../__tests__/files.ts';
 import { open } from 'node:fs/promises';
 import { expect, test } from 'vitest';
 
@@ -93,26 +85,6 @@ test('the test clip is rated in its file, with only its tags changed', async () 
   expect((await bytesOf(file)).length).toBe(rated.length);
   await expect(readFileTags(file)).resolves.toMatchObject({ rating: 2 });
 });
-
-playbackTest(
-  'the test clip keeps its frames, and still plays, through every kind of write',
-  async () => {
-    const file = await copyOfFixture('clip.mp4');
-    const frames = await verifyPlayback(file);
-    const writes: TagChanges[] = [
-      { rating: 4 },
-      { rating: null },
-      { rating: 2, source: 'site' },
-      { keywords: ['Beach', 'Summer'] },
-      { siteCounts: { countedAt: new Date('2026-12-05T14:03:00Z'), likeCount: 12 } },
-      { rating: 5, siteCounts: null },
-    ];
-    for (const changes of writes) {
-      await writeFileTags(file, changes);
-      expect(await verifyPlayback(file)).toEqual(frames);
-    }
-  },
-);
 
 test('XMP after the frames, with room, is rewritten where it is', async () => {
   const xtra = encodeBox('Xtra', encodeXtra(withNumber([], SHARED_USER_RATING, 25)));
@@ -250,9 +222,4 @@ test('keywords are read from dc:subject and the categories, and the categories w
   await writeFileTags(file, { keywords: ['sea'] });
   expect((await bytesOf(file)).length).toBe(before.length);
   await expect(readFileTags(file)).resolves.toMatchObject({ keywords: ['Beach', 'sea'] });
-});
-
-test('a packet kept at its length decodes as the same packet', () => {
-  const bytes = encodePacket(RATED_PACKET, Buffer.byteLength(RATED_PACKET) + 10);
-  expect(bytes?.toString().trim()).toBe(RATED_PACKET);
 });

@@ -1,4 +1,5 @@
 import { JoinableQueue } from '#mechanisms/joinable-queue';
+import { setImmediate } from 'node:timers/promises';
 import { expect, test, vi } from 'vitest';
 
 /** A queue whose work for each key settles when the test says, picking keys by `order`. */
@@ -18,7 +19,8 @@ function queueOf(order: string[]) {
   });
   const finish = async (key: string) => {
     finishers.get(key)?.(`${key} done`);
-    await vi.waitFor(() => expect(queue.isAsked(key)).toBe(false));
+    await setImmediate();
+    expect(queue.isAsked(key)).toBe(false);
   };
   return { busy, finish, queue, started };
 }

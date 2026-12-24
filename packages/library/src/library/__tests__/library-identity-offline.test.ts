@@ -11,6 +11,21 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
 
+/** Resolves once `library.share.state` reaches `'offline'`. */
+function waitUntilOffline(library: PhotoLibrary): Promise<void> {
+  if (library.share.state === 'offline') {
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    const stop = library.share.onChange((state) => {
+      if (state === 'offline') {
+        stop();
+        resolve();
+      }
+    });
+  });
+}
+
 async function makePhotoFolder(prefix: string) {
   const parent = await folder(prefix);
   const root = path.join(parent, 'Library');
@@ -45,7 +60,7 @@ test('read-only volume identity check treats a replaced folder as offline and re
     settled = true;
   });
 
-  await expect.poll(() => library.share.state).toBe('offline');
+  await waitUntilOffline(library);
   expect(library.share.offlineReason).toContain('expected library root folder');
   expect(settled).toBe(false);
 
@@ -86,7 +101,7 @@ test('read-only volume identity check treats a missing root folder as offline in
     settled = true;
   });
 
-  await expect.poll(() => library.share.state).toBe('offline');
+  await waitUntilOffline(library);
   expect(settled).toBe(false);
   await expect(library.folderState('Trips')).resolves.toEqual({
     error: null,
@@ -124,7 +139,7 @@ test('file identity check treats a missing or mismatched ID file as offline, rem
   library.forget();
   const reading = library.readFolder('.');
 
-  await expect.poll(() => library.share.state).toBe('offline');
+  await waitUntilOffline(library);
   expect(library.share.offlineReason).toContain(LIBRARY_ID_FILE);
   await expect(readLibraryIdFile(root)).resolves.toBeNull();
   expect((await listedIn(library, '.')).map(({ id }) => id)).toEqual(['Trips', 'b.jpg']);

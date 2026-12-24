@@ -27,7 +27,14 @@ test('an item goes after every key that sorts before it or equal to it', () => {
 });
 
 test('a place in a long list reads only the keys a binary search visits', () => {
-  const { list, read } = listOf(Array.from({ length: 2_000_000 }, (_unused, index) => index * 2));
+  const read: number[] = [];
+  const list = {
+    keyAt: (index: number) => {
+      read.push(index);
+      return index * 2;
+    },
+    length: 2_000_000,
+  };
   expect(placeOf(list, 1_000_001, byNumber)).toBe(500_001);
   expect(read.length).toBeLessThanOrEqual(21);
 });

@@ -6,8 +6,6 @@ import { readCatalogMeta, rotateEpoch } from '#repositories/catalog-meta';
 import { hasStoredTreeListing } from '#repositories/tree-listings';
 import { applyCatchUpToFile } from '#services/catch-up/cow-swap';
 import { readChangesSince } from '#services/catch-up/read-changes';
-import { buildSnapshotFromFile } from '#services/snapshots/build-snapshot';
-import { restoreSnapshot } from '#services/snapshots/restore-snapshot';
 import { TREE_LISTING_FORMAT } from '#services/tree/tree-listing';
 import { Catalog } from '#threads/client';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -21,9 +19,18 @@ async function tempDir() {
   return directory;
 }
 
+/** Copies a standalone host catalog to `clientFile` without zstd compression overhead. */
+function seedClientFromHost(hostFile: string, clientFile: string) {
+  const db = openIndexToWrite(hostFile);
+  try {
+    db.exec(`VACUUM INTO '${clientFile.replaceAll("'", "''")}'`);
+  } finally {
+    db.close();
+  }
+}
+
 async function createHostAndClient(directory: string) {
   const hostFile = path.join(directory, 'host.db');
-  const snapshotFile = path.join(directory, 'initial.db.zst');
   const clientFile = path.join(directory, 'client.db');
 
   const hostPrepared = prepareHostCatalog(hostFile);
@@ -39,8 +46,7 @@ async function createHostAndClient(directory: string) {
   await host.committed();
   await host.call('rate', 'Trips', 3);
 
-  await buildSnapshotFromFile(hostFile, { outputFile: snapshotFile });
-  await restoreSnapshot({ snapshotFile, targetFile: clientFile });
+  seedClientFromHost(hostFile, clientFile);
   return { clientFile, host, hostFile };
 }
 
@@ -163,7 +169,6 @@ test('batched WAL fallback applies catch-up and re-created ratings survive older
 test('10% structural threshold recommends snapshot, while details-only changes do not trigger it', async () => {
   const directory = await tempDir();
   const hostFile = path.join(directory, 'host.db');
-  const snapshotFile = path.join(directory, 'snap.db.zst');
   const clientFile = path.join(directory, 'client.db');
 
   const hostPrepared = prepareHostCatalog(hostFile);
@@ -177,8 +182,7 @@ test('10% structural threshold recommends snapshot, while details-only changes d
   const photos = Array.from({ length: 200 }, (_unused, index) => entry(`p-${index}.jpg`));
   host.write({ entries: photos, kind: 'list' });
   await host.committed();
-  await buildSnapshotFromFile(hostFile, { outputFile: snapshotFile });
-  await restoreSnapshot({ snapshotFile, targetFile: clientFile });
+  seedClientFromHost(hostFile, clientFile);
   const baselineMeta = await host.call('catalogMeta');
 
   // Update details ONLY on 100 photos (50% of library) — must NOT trigger snapshot threshold.

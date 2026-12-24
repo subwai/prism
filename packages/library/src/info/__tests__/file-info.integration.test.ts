@@ -2,10 +2,13 @@ import { Share, type ShareState } from '#disk/share/share';
 import { fileInfoOf } from '#info/file-info';
 import { folder } from '#library/__tests__/launches';
 import { PhotoLibrary } from '#library/library';
+import { closeExifTool } from '@prism/media';
 import { copyFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { expect, onTestFinished, test } from 'vitest';
+import { afterAll, expect, onTestFinished, test } from 'vitest';
+
+afterAll(() => closeExifTool());
 
 const require = createRequire(import.meta.url);
 

@@ -35,19 +35,16 @@ function hashInChunks(file: Uint8Array, chunkSize: number) {
   return hasher.finish();
 }
 
-function tableOf(file: Uint8Array): BlockHashTable {
-  return hashInChunks(file, 1024 * 1024).table;
-}
-
 function sha256(bytes: Uint8Array): Buffer {
   return createHash('sha256').update(bytes).digest();
 }
 
 describe('BlockHasher', () => {
   const file = makeFile(2 * BLOCK_SIZE_BYTES + 1234);
+  const hashedOneChunk = hashInChunks(file, file.length);
 
   it('hashes each 4 MiB block, the last one short', () => {
-    const { table } = hashInChunks(file, 64 * 1024);
+    const { table } = hashedOneChunk;
     const expected = Buffer.concat([
       sha256(file.subarray(0, BLOCK_SIZE_BYTES)),
       sha256(file.subarray(BLOCK_SIZE_BYTES, 2 * BLOCK_SIZE_BYTES)),
@@ -58,15 +55,14 @@ describe('BlockHasher', () => {
   });
 
   it('gives the same table whatever size the chunks are', () => {
-    const fromSmallChunks = hashInChunks(file, 1000);
+    const fromSmallChunks = hashInChunks(file, 65_537);
     const fromOddChunks = hashInChunks(file, BLOCK_SIZE_BYTES + 7);
-    const fromOneChunk = hashInChunks(file, file.length);
-    expect(fromOddChunks.contentHash).toBe(fromSmallChunks.contentHash);
-    expect(fromOneChunk.contentHash).toBe(fromSmallChunks.contentHash);
+    expect(fromOddChunks.contentHash).toBe(hashedOneChunk.contentHash);
+    expect(fromSmallChunks.contentHash).toBe(hashedOneChunk.contentHash);
   });
 
   it('names the content hash by the SHA-256 of the block hashes', () => {
-    const { contentHash, table } = hashInChunks(file, 1024 * 1024);
+    const { contentHash, table } = hashedOneChunk;
     const expected = createHash('sha256').update(table.blockHashes).digest('hex');
     expect(contentHash).toBe(`sha256-4mib-blocks:${expected}`);
     expect(contentHashOfTable(table)).toBe(contentHash);
@@ -79,7 +75,7 @@ describe('BlockHasher', () => {
   });
 
   it('gives a file of exactly one block one hash', () => {
-    const { table } = hashInChunks(makeFile(BLOCK_SIZE_BYTES), 4096);
+    const { table } = hashInChunks(file.subarray(0, BLOCK_SIZE_BYTES), 64 * 1024);
     expect(table.blockHashes).toHaveLength(32);
   });
 
@@ -91,7 +87,14 @@ describe('BlockHasher', () => {
 });
 
 describe('block-hash table form', () => {
-  const table = tableOf(makeFile(3 * BLOCK_SIZE_BYTES - 5));
+  const table: BlockHashTable = {
+    blockHashes: Buffer.concat([
+      sha256(Buffer.from('block-0')),
+      sha256(Buffer.from('block-1')),
+      sha256(Buffer.from('block-2')),
+    ]),
+    fileSizeBytes: 3 * BLOCK_SIZE_BYTES - 5,
+  };
 
   it('reads back what it wrote', () => {
     const decoded = decodeBlockHashTable(encodeBlockHashTable(table));
@@ -134,22 +137,42 @@ describe('block-hash table form', () => {
 });
 
 describe('finding changed blocks', () => {
-  const before = makeFile(3 * BLOCK_SIZE_BYTES);
+  const hash0 = sha256(Buffer.from('b0'));
+  const hash1 = sha256(Buffer.from('b1'));
+  const hash2 = sha256(Buffer.from('b2'));
+  const beforeTable: BlockHashTable = {
+    blockHashes: Buffer.concat([hash0, hash1, hash2]),
+    fileSizeBytes: 3 * BLOCK_SIZE_BYTES,
+  };
 
   it('finds a block whose bytes changed', () => {
-    const after = Buffer.from(before);
-    after[BLOCK_SIZE_BYTES + 10] = 0xff;
-    expect(findChangedBlocks({ after: tableOf(after), before: tableOf(before) })).toEqual([1]);
+    const afterTable: BlockHashTable = {
+      blockHashes: Buffer.concat([hash0, sha256(Buffer.from('b1-edited')), hash2]),
+      fileSizeBytes: beforeTable.fileSizeBytes,
+    };
+    expect(findChangedBlocks({ after: afterTable, before: beforeTable })).toEqual([1]);
   });
 
   it('counts a grown last block and new blocks as changed', () => {
-    const after = Buffer.concat([before, Buffer.alloc(BLOCK_SIZE_BYTES + 1, 7)]);
-    expect(findChangedBlocks({ after: tableOf(after), before: tableOf(before) })).toEqual([3, 4]);
+    const afterTable: BlockHashTable = {
+      blockHashes: Buffer.concat([
+        hash0,
+        hash1,
+        hash2,
+        sha256(Buffer.from('b3')),
+        sha256(Buffer.from('b4')),
+      ]),
+      fileSizeBytes: 4 * BLOCK_SIZE_BYTES + 1,
+    };
+    expect(findChangedBlocks({ after: afterTable, before: beforeTable })).toEqual([3, 4]);
   });
 
   it('finds nothing when a file was only cut short at a block edge', () => {
-    const after = before.subarray(0, 2 * BLOCK_SIZE_BYTES);
-    expect(findChangedBlocks({ after: tableOf(after), before: tableOf(before) })).toEqual([]);
+    const afterTable: BlockHashTable = {
+      blockHashes: Buffer.concat([hash0, hash1]),
+      fileSizeBytes: 2 * BLOCK_SIZE_BYTES,
+    };
+    expect(findChangedBlocks({ after: afterTable, before: beforeTable })).toEqual([]);
   });
 });
 
@@ -157,10 +180,19 @@ describe('file patches', () => {
   const hash = `sha256:${'a'.repeat(64)}`;
 
   it('plans one range per changed block, hashed by that block', () => {
-    const before = makeFile(3 * BLOCK_SIZE_BYTES);
-    const after = Buffer.concat([before, Buffer.alloc(100, 1)]);
-    after[5] = 0xff;
-    const plan = planBlockPatch({ after: tableOf(after), before: tableOf(before) });
+    const hash0 = sha256(Buffer.from('p0'));
+    const hash1 = sha256(Buffer.from('p1'));
+    const hash2 = sha256(Buffer.from('p2'));
+    const tailHash = sha256(Buffer.alloc(100, 1));
+    const beforeTable: BlockHashTable = {
+      blockHashes: Buffer.concat([hash0, hash1, hash2]),
+      fileSizeBytes: 3 * BLOCK_SIZE_BYTES,
+    };
+    const afterTable: BlockHashTable = {
+      blockHashes: Buffer.concat([sha256(Buffer.from('p0-edited')), hash1, hash2, tailHash]),
+      fileSizeBytes: 3 * BLOCK_SIZE_BYTES + 100,
+    };
+    const plan = planBlockPatch({ after: afterTable, before: beforeTable });
     expect(plan.kind).toBe('patch');
     if (plan.kind !== 'patch') {
       return;
@@ -170,9 +202,7 @@ describe('file patches', () => {
       [0, BLOCK_SIZE_BYTES],
       [3 * BLOCK_SIZE_BYTES, 100],
     ]);
-    expect(patch.ranges[1]?.hash).toBe(
-      `sha256:${sha256(after.subarray(3 * BLOCK_SIZE_BYTES)).toString('hex')}`,
-    );
+    expect(patch.ranges[1]?.hash).toBe(`sha256:${tailHash.toString('hex')}`);
     expect(measurePatchBody(patch)).toBe(BLOCK_SIZE_BYTES + 100);
     expect(safeParse(FilePatchSchema, patch).success).toBe(true);
   });
