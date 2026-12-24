@@ -3,7 +3,7 @@ import { copyOfFixture, ffmpegTags, playbackTest, verifyPlayback } from '../../_
 import { expect } from 'vitest';
 
 playbackTest(
-  'the test clip keeps its frames, still plays, and shows players its rating and site counts',
+  'the test clip keeps its frames, still plays, and shows players its rating, keywords and site counts',
   async () => {
     const file = await copyOfFixture('clip.webm');
     const frames = await verifyPlayback(file);
@@ -26,15 +26,18 @@ playbackTest(
         { RATING: '5', RATING_SOURCE: 'site' },
       ],
       [{ siteCounts }, { RATING: '5', RATING_SOURCE: 'site', ...shownCounts }],
-      [{ rating: null }, shownCounts],
-      [{ siteCounts: null }, {}],
+      [
+        { keywords: ['beach', 'été', '海'], rating: null },
+        { KEYWORDS: 'beach,été,海', ...shownCounts },
+      ],
+      [{ keywords: [], siteCounts: null }, {}],
     ];
     for (const [changes, shown] of writes) {
       await writeFileTags(file, changes);
       const [afterFrames, probed] = await Promise.all([verifyPlayback(file), ffmpegTags(file)]);
       expect(afterFrames).toEqual(frames);
       const tags = Object.entries(probed);
-      const ours = tags.filter(([name]) => name.startsWith('RATING') || name.startsWith('SITE_'));
+      const ours = tags.filter(([name]) => /^(?:RATING|SITE_|KEYWORDS)/u.test(name));
       expect(Object.fromEntries(ours)).toEqual(shown);
     }
   },

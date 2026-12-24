@@ -23,9 +23,16 @@ export const ID = {
 export const CLUSTER = encodeElement(ID.cluster, FRAMES);
 export const INFO = encodeElement(ID.info, Buffer.alloc(10));
 
-/** A Tags element with one Tag of `targetType` holding `values`. */
-export function tagsOf(values: Record<string, string>, targetType = 50): Buffer {
-  const simpleTags = Object.entries(values).map(([name, value]) => {
+/**
+ * A Tags element with one Tag of `targetType` holding `values`: given as pairs, a name can be
+ * repeated.
+ */
+export function tagsOf(
+  values: Record<string, string> | [string, string][],
+  targetType = 50,
+): Buffer {
+  const entries = Array.isArray(values) ? values : Object.entries(values);
+  const simpleTags = entries.map(([name, value]) => {
     const nameElement = encodeElement(ID.tagName, Buffer.from(name));
     const valueElement = encodeElement(ID.tagString, Buffer.from(value));
     return encodeElement(ID.simpleTag, Buffer.concat([nameElement, valueElement]));

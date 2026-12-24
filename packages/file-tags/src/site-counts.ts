@@ -1,4 +1,4 @@
-import type { MatroskaChanges } from '#matroska/matroska-tags';
+import type { MatroskaChanges, MatroskaTags } from '#matroska/matroska-tags';
 import { refuse } from '#tags-error';
 import {
   type Property,
@@ -200,8 +200,8 @@ export function withXmpSiteCounts(packet: string, counts: SiteCounts | null): st
 }
 
 /** The site counts in a Matroska file's whole-file SimpleTags, if they have a valid date. */
-export function readMatroskaSiteCounts(values: Map<string, string>): SiteCounts | undefined {
-  return countsFrom((field) => values.get(PLACES[field].matroska), MATROSKA_DATE);
+export function readMatroskaSiteCounts(tags: MatroskaTags): SiteCounts | undefined {
+  return countsFrom((field) => tags.get(PLACES[field].matroska)?.[0], MATROSKA_DATE);
 }
 
 /** The changes to the whole-file SimpleTags that set `counts`, or with `null` take them out. */

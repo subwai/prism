@@ -86,9 +86,12 @@ test('a JPEG longer than its first bytes is read from them', async () => {
   expect(await readExif(file)).toEqual({ camera: 'Canon EOS R5' });
 });
 
-test('a video’s details are the rating and keywords it keeps in its file', async () => {
-  const file = path.join(await fixture(), 'clip.mp4');
-  await copyFile(createRequire(import.meta.url).resolve('@prism/test-media/clip.mp4'), file);
-  await writeFileTags(file, { keywords: ['Beach', 'beach', 'sea'], rating: 5 });
-  await expect(readExif(file)).resolves.toEqual({ rating: 5, tags: ['Beach', 'sea'] });
-});
+test.each(['clip.mp4', 'clip.webm'])(
+  'a video’s details are the rating and keywords it keeps in its file: %s',
+  async (name) => {
+    const file = path.join(await fixture(), name);
+    await copyFile(createRequire(import.meta.url).resolve(`@prism/test-media/${name}`), file);
+    await writeFileTags(file, { keywords: ['Beach', 'beach', 'sea'], rating: 5 });
+    await expect(readExif(file)).resolves.toEqual({ rating: 5, tags: ['Beach', 'sea'] });
+  },
+);
