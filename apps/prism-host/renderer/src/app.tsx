@@ -4,7 +4,8 @@ import { LogsTab } from '#tabs/logs-tab';
 import { PairingTab } from '#tabs/pairing-tab';
 import { SettingsTab } from '#tabs/settings-tab';
 import { StatusTab } from '#tabs/status-tab';
-import { Banner, Button, cn, PrismMark, Window } from '@prism/design-system';
+import { putOffHostUpdate, useHostUpdateNotice, useHostUpdateReady } from '#update-notice-store';
+import { Banner, Button, cn, PrismMark, Toast, Window } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -48,6 +49,8 @@ export function HostApp({ api = globalThis.hostApp }: HostAppProps) {
 
 function HostWindow({ api }: { api: HostAppAPI }) {
   const state = useHostState(api);
+  const updateNotice = useHostUpdateNotice(api);
+  const updateReady = useHostUpdateReady(api);
   const [activeTab, setActiveTab] = useState<TabId>('status');
   const [restarting, setRestarting] = useState(false);
 
@@ -142,6 +145,34 @@ function HostWindow({ api }: { api: HostAppAPI }) {
         {activeTab === 'settings' && <SettingsTab api={api} state={state} />}
         {activeTab === 'logs' && <LogsTab api={api} state={state} />}
       </main>
+
+      {updateNotice ? (
+        <Toast tone={updateNotice.warning ? 'warning' : 'info'}>{updateNotice.message}</Toast>
+      ) : (
+        updateReady && (
+          // Stays until the user restarts or puts it off, so the notice of a check takes its
+          // place for a moment rather than covering it.
+          <Toast tone="info">
+            <span className="flex items-center gap-3">
+              <span>An update is ready.</span>
+              <Button
+                onClick={() => {
+                  putOffHostUpdate(api);
+                }}
+              >
+                Later
+              </Button>
+              <Button
+                onClick={() => {
+                  api.updates.install().catch(() => null);
+                }}
+              >
+                Restart
+              </Button>
+            </span>
+          </Toast>
+        )
+      )}
     </Window>
   );
 }

@@ -1,4 +1,5 @@
 import { readPrismVersion } from './prism-version.ts';
+import { HOST_UPDATE_CHANNEL } from './update-metadata.ts';
 import { spawnSync } from 'node:child_process';
 import {
   cpSync,
@@ -37,10 +38,19 @@ export interface DesktopAppBuilderArgsOptions {
   outputDir: string;
   /** Target OS installer format (`'win'` or `'mac'`). */
   platform: DesktopAppPlatform;
+  /** When true on macOS, enforce signing with `CSC_LINK`; when false, build unsigned. */
+  signMac?: boolean;
 }
 
-/** Builds the CLI arguments passed to `electron-builder` to stage an unpacked desktop app bundle. */
+/** Builds the CLI arguments passed to `electron-builder` to stage the desktop app bundle. */
 export function desktopAppBuilderArgs(options: DesktopAppBuilderArgsOptions): string[] {
+  let macSignArgs: string[] = [];
+  if (options.platform === 'mac') {
+    macSignArgs = options.signMac
+      ? ['--config.forceCodeSigning=true']
+      : ['--config.mac.identity=null'];
+  }
+
   return [
     '--config',
     options.configPath,
@@ -48,9 +58,8 @@ export function desktopAppBuilderArgs(options: DesktopAppBuilderArgsOptions): st
     options.appDir,
     '--publish',
     'never',
-    ...(options.platform === 'win'
-      ? ['--win', '--x64', '--dir']
-      : ['--mac', '--universal', '--dir']),
+    ...(options.platform === 'win' ? ['--win', '--x64', '--dir'] : ['--mac', '--universal']),
+    ...macSignArgs,
     `--config.electronVersion=${options.electronVersion}`,
     `--config.directories.output=${options.outputDir}`,
     `--config.directories.buildResources=${options.buildResources}`,
@@ -117,15 +126,25 @@ function moveOrCopyDirectory(source: string, destination: string): void {
   }
 }
 
-/**
- * Stages the unpacked Prism Host desktop app for bundling inside the Windows
- * NSIS installer (`outputDir` receives `win-unpacked/*`) or macOS `.pkg` installer (`outputDir`
- * receives `Prism Host.app`).
- */
-export function stageDesktopApp(options: {
+/** Options for staging the Prism Host desktop app bundle (and macOS update artifacts). */
+export interface StageDesktopAppOptions {
+  /** Staged macOS host service folder bundled into `Prism Host.app/Contents/Resources/host`. */
+  hostDir?: string;
+  /** Destination for `win-unpacked/*` (Windows) or `Prism Host.app` (macOS). */
   outputDir: string;
+  /** Target OS platform (`'win'` or `'mac'`). */
   platform: DesktopAppPlatform;
-}): void {
+  /** Optional release folder receiving macOS `.zip`, `.zip.blockmap`, and `prism-host-mac.yml`. */
+  updateArtifactsDir?: string;
+}
+
+/**
+ * Stages the Prism Host desktop app for bundling inside the Windows NSIS installer (`outputDir`
+ * receives `win-unpacked/*`) or macOS `.pkg` installer (`outputDir` receives `Prism Host.app`,
+ * with `hostDir` bundled in `Contents/Resources/host/` and auto-update zip + YAML copied into
+ * `updateArtifactsDir`).
+ */
+export function stageDesktopApp(options: StageDesktopAppOptions): void {
   const mainEntry = path.join(BUILT_DESKTOP_APP, 'main', 'index.js');
   if (!existsSync(mainEntry)) {
     throw new Error(
@@ -148,12 +167,16 @@ export function stageDesktopApp(options: {
 
   cpSync(BUILT_DESKTOP_APP, appDir, { recursive: true });
   cpSync(path.join(REPO_ROOT, 'LICENSE'), path.join(appDir, 'LICENSE'));
+  if (options.hostDir) {
+    cpSync(options.hostDir, path.join(appDir, 'host'), { recursive: true, verbatimSymlinks: true });
+  }
   writeFileSync(
     path.join(appDir, 'package.json'),
     `${JSON.stringify(buildDesktopAppManifest(version), null, 2)}\n`,
     'utf8',
   );
 
+  const signMac = options.platform === 'mac' && Boolean(process.env.CSC_LINK?.trim());
   const cliPath = resolveElectronBuilderCli();
   const args = desktopAppBuilderArgs({
     appDir,
@@ -163,15 +186,18 @@ export function stageDesktopApp(options: {
     electronVersion: electronPkg.version,
     outputDir: builderOut,
     platform: options.platform,
+    signMac,
   });
+
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  if (!signMac) {
+    // Keep unsigned local builds from hanging on OS keychain / certificate discovery prompts.
+    env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
+  }
 
   const { error, status } = spawnSync(process.execPath, [cliPath, ...args], {
     cwd: appDir,
-    env: {
-      ...process.env,
-      // Keep Prism Host installers unsigned and avoid hangs waiting on OS keychains/cert stores.
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false',
-    },
+    env,
     stdio: 'inherit',
   });
   if (error) {
@@ -190,5 +216,24 @@ export function stageDesktopApp(options: {
       `Expected staged desktop app output at ${stagedSource}, but it was not created.`,
     );
   }
+
+  if (options.platform === 'mac' && options.updateArtifactsDir) {
+    mkdirSync(options.updateArtifactsDir, { recursive: true });
+    const zipName = `prism-host-${version}-mac-universal.zip`;
+    const requiredArtifacts = [zipName, `${HOST_UPDATE_CHANNEL}-mac.yml`];
+    for (const fileName of requiredArtifacts) {
+      const source = path.join(builderOut, fileName);
+      if (!existsSync(source)) {
+        throw new Error(`Expected macOS update artifact at ${source}, but it was not created.`);
+      }
+      cpSync(source, path.join(options.updateArtifactsDir, fileName));
+    }
+    const blockmapName = `${zipName}.blockmap`;
+    const blockmapSource = path.join(builderOut, blockmapName);
+    if (existsSync(blockmapSource)) {
+      cpSync(blockmapSource, path.join(options.updateArtifactsDir, blockmapName));
+    }
+  }
+
   moveOrCopyDirectory(stagedSource, options.outputDir);
 }

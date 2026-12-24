@@ -181,4 +181,33 @@ describe('HostApp', () => {
     expect(api.clearLogsView).toHaveBeenCalledOnce();
     await expect.element(screen.getByText('No log entries to show')).toBeVisible();
   });
+
+  test('shows the restart update popup, lets the user restart or dismiss, and surfaces check notices', async () => {
+    const { api, sendUpdateNotice, sendUpdateReady } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
+
+    sendUpdateReady();
+    const updateToast = screen.getByRole('status');
+    await expect.element(updateToast.getByText('An update is ready.')).toBeVisible();
+    await updateToast.getByRole('button', { name: 'Restart' }).click();
+    expect(api.updates.install).toHaveBeenCalledOnce();
+
+    // A check notice temporarily takes precedence over the ready toast.
+    sendUpdateNotice({ message: 'Couldn’t check for updates: offline', warning: true });
+    await expect
+      .element(screen.getByRole('alert'))
+      .toHaveTextContent('Couldn’t check for updates: offline');
+    await expect.element(screen.getByText('An update is ready.')).not.toBeInTheDocument();
+  });
+
+  test('hides the ready update popup when the user chooses Later', async () => {
+    const { api, sendUpdateReady } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
+
+    sendUpdateReady();
+    await expect.element(screen.getByText('An update is ready.')).toBeVisible();
+    await screen.getByRole('button', { name: 'Later' }).click();
+    expect(api.updates.defer).toHaveBeenCalledOnce();
+    await expect.element(screen.getByText('An update is ready.')).not.toBeInTheDocument();
+  });
 });

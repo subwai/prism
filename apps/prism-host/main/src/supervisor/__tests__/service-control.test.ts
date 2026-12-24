@@ -28,7 +28,27 @@ describe('resolveHostLaunchTarget', () => {
     expect(target).toEqual({ entryPath: expectedEntry, nodeExecutable: expectedNode });
   });
 
-  it('resolves macOS /Library/Application Support/Prism Host bundle and falls back to dev out/host-service', () => {
+  it('resolves macOS bundled Contents/Resources/host, legacy /Library/Application Support, and dev out/host-service', () => {
+    const bundledEntry = path.resolve(
+      '/Applications/Prism Host.app/Contents/Resources/host',
+      'app',
+      'index.js',
+    );
+    const bundledNode = path.resolve(
+      '/Applications/Prism Host.app/Contents/Resources/host',
+      'runtime',
+      'node',
+    );
+    expect(
+      resolveHostLaunchTarget({
+        env: {},
+        execPath: '/Applications/Prism Host.app/Contents/MacOS/Prism Host',
+        fileExists: (candidate) => candidate === bundledEntry || candidate === bundledNode,
+        moduleDir: '/Applications/Prism Host.app/Contents/Resources/app/main',
+        platform: 'darwin',
+      }),
+    ).toEqual({ entryPath: bundledEntry, nodeExecutable: bundledNode });
+
     const macEntry = path.resolve('/Library/Application Support/Prism Host', 'app', 'index.js');
     const macNode = path.resolve('/Library/Application Support/Prism Host', 'runtime', 'node');
 

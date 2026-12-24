@@ -1,10 +1,9 @@
 import { reopenWhereLeft } from '#window/saved-state';
-import { errorMessage, UPDATE_CHANNELS, type UpdateNotice } from '@prism/shared';
+import { errorMessage, UPDATE_CHANNELS, type UpdateNotice, type UpdateState } from '@prism/shared';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import electronUpdater from 'electron-updater';
 
-/** Where an update stands: none in hand, being looked for, downloading, or waiting to install. */
-export type UpdateState = 'idle' | 'checking' | 'downloading' | 'ready';
+export type { UpdateState } from '@prism/shared';
 
 function reportUpdateError(error: unknown): void {
   process.stderr.write(`Auto-update failed: ${String(error)}\n`);

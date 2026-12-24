@@ -4,7 +4,7 @@ import {
   type StatusMenuActionId,
 } from '#status-icon/status-menu';
 import iconPath from '@prism/brand/host-icon.png?asset';
-import type { HostAppState } from '@prism/host-ipc';
+import type { HostAppState, UpdateState } from '@prism/host-ipc';
 import { clipboard, Menu, type MenuItemConstructorOptions, nativeImage, Tray } from 'electron';
 
 const WINDOWS_ICON_PX = 16;
@@ -12,6 +12,8 @@ const MAC_ICON_PX = 18;
 
 /** Callbacks triggered by clicking the status icon or selecting an item in its native menu. */
 export interface StatusIconHandlers {
+  onCheckForUpdates: () => void;
+  onInstallUpdate: () => void;
   onOpenWindow: () => void;
   onQuit: () => void;
   onRestartHost: () => void;
@@ -24,6 +26,7 @@ export class StatusIcon {
   readonly #handlers: StatusIconHandlers;
   readonly #icon: Tray;
   #lastState: HostAppState;
+  #updateState: UpdateState = 'idle';
 
   constructor(initialState: HostAppState, handlers: StatusIconHandlers) {
     this.#handlers = handlers;
@@ -40,10 +43,20 @@ export class StatusIcon {
 
   update(state: HostAppState): void {
     this.#lastState = state;
-    this.#icon.setToolTip(formatStatusSummary(state.connection));
+    this.#renderMenu();
+  }
+
+  setUpdateState(updateState: UpdateState): void {
+    this.#updateState = updateState;
+    this.#renderMenu();
+  }
+
+  #renderMenu(): void {
+    this.#icon.setToolTip(formatStatusSummary(this.#lastState.connection));
     const entries = buildStatusMenu({
-      connection: state.connection,
-      startedByApp: state.startedByApp,
+      connection: this.#lastState.connection,
+      startedByApp: this.#lastState.startedByApp,
+      updateState: this.#updateState,
     });
     const template: MenuItemConstructorOptions[] = entries.map((entry) => this.#toMenuItem(entry));
     this.#icon.setContextMenu(Menu.buildFromTemplate(template));
@@ -59,6 +72,7 @@ export class StatusIcon {
       }
       case 'action': {
         return {
+          ...(process.platform === 'darwin' && entry.badge ? { badge: entry.badge } : {}),
           click: () => {
             this.#dispatchAction(entry.id);
           },
@@ -106,6 +120,14 @@ export class StatusIcon {
       }
       case 'stop-host': {
         this.#handlers.onStopHost();
+        break;
+      }
+      case 'check-for-updates': {
+        this.#handlers.onCheckForUpdates();
+        break;
+      }
+      case 'install-update': {
+        this.#handlers.onInstallUpdate();
         break;
       }
       case 'quit': {

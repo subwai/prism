@@ -1,3 +1,4 @@
+import { createFakeHostUpdates } from '#__tests__/fake-host-updates';
 import { FINISHED_MIRROR } from '#__tests__/fake-mirror-status';
 import type { HostAppAPI, HostAppState, HostControlStatus, HostLogEntry } from '@prism/host-ipc';
 import { IDLE_ACTIVITY } from '@prism/shared';
@@ -117,6 +118,7 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
   };
 
   const listeners = new Set<(next: HostAppState) => void>();
+  const { sendUpdateNotice, sendUpdateReady, updates } = createFakeHostUpdates();
   const emit = (next: HostAppState): void => {
     state = next;
     for (const listener of listeners) {
@@ -283,7 +285,8 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
       }));
       return Promise.resolve({ restartRequired, settings: nextSettings });
     }),
+    updates,
   };
 
-  return { api, emit, updateStatus };
+  return { api, emit, sendUpdateNotice, sendUpdateReady, updateStatus };
 }

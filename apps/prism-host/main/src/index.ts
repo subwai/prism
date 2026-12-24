@@ -1,10 +1,15 @@
 import { prismHostFolderName } from '#app-folder';
+import { setHostApplicationMenu } from '#app-menu';
 import { resolveHostDirectories } from '#data-dir';
+import { IdleAutoRestart } from '#idle-auto-restart';
 import { readStartOnLogin, registerIpcHandlers } from '#ipc';
 import { StatusIcon } from '#status-icon/status-icon';
 import { HostSupervisor } from '#supervisor/host-supervisor';
-import { createHostServiceController } from '#supervisor/service-control';
+import { syncMacLaunchAgentAfterUpdate } from '#supervisor/mac-service-sync';
+import { createHostServiceController, isWindowsProcessElevated } from '#supervisor/service-control';
+import { type HostAutoUpdater, startHostAutoUpdater } from '#updater';
 import { SettingsWindowController } from '#window';
+import type { UpdateState } from '@prism/host-ipc';
 import { errorMessage } from '@prism/shared';
 import { app } from 'electron';
 import path from 'node:path';
@@ -43,13 +48,26 @@ async function startApp(): Promise<void> {
     serviceController,
   });
 
-  let quitting = false;
+  let quitState: 'ready-to-quit' | 'running' | 'shutting-down' = 'running';
+  let installingUpdate = false;
+  let syncedLaunchAgentAfterUpdate = false;
+  let updater: HostAutoUpdater | null = null;
+
   const openWindow = (): void => {
-    if (!quitting) {
+    if (quitState === 'running') {
       windowController.openOrFocus();
     }
   };
+  const checkForUpdates = (): void => {
+    updater?.checkForUpdates().catch(() => null);
+  };
+  const installUpdate = (): void => {
+    updater?.requestInstall();
+  };
+
   const statusIcon = new StatusIcon(supervisor.getState(), {
+    onCheckForUpdates: checkForUpdates,
+    onInstallUpdate: installUpdate,
     onOpenWindow: openWindow,
     onQuit: () => {
       app.quit();
@@ -65,8 +83,57 @@ async function startApp(): Promise<void> {
     },
   });
 
-  const unsubscribeStatusIcon = supervisor.subscribe((state) => {
+  const idleAutoRestart = new IdleAutoRestart({
+    canAutoRestartUnattended: () =>
+      process.platform === 'win32' ? isWindowsProcessElevated() : true,
+    initialState: supervisor.getState(),
+    onTrigger: installUpdate,
+  });
+
+  const syncMenus = (updateState: UpdateState): void => {
+    statusIcon.setUpdateState(updateState);
+    setHostApplicationMenu({
+      onCheckForUpdates: checkForUpdates,
+      onInstallUpdate: installUpdate,
+      updateState,
+    });
+    idleAutoRestart.setUpdateState(updateState);
+  };
+  syncMenus('idle');
+
+  updater = startHostAutoUpdater({
+    onDefer: () => {
+      idleAutoRestart.defer();
+    },
+    onRequestInstall: () => {
+      installingUpdate = true;
+      app.quit();
+    },
+    onStateChange: syncMenus,
+    windowController,
+  });
+
+  const unsubscribeSupervisor = supervisor.subscribe((state) => {
     statusIcon.update(state);
+    idleAutoRestart.setHostState(state);
+    if (
+      !syncedLaunchAgentAfterUpdate &&
+      quitState === 'running' &&
+      state.connection.kind === 'connected' &&
+      !state.startedByApp
+    ) {
+      syncedLaunchAgentAfterUpdate = true;
+      syncMacLaunchAgentAfterUpdate({
+        appVersion: app.getVersion(),
+        isPackaged: app.isPackaged,
+        resourcesPath: process.resourcesPath,
+        restartService: () => supervisor.restart(),
+        runningHostVersion: state.connection.status.prismVersion,
+        startedByApp: state.startedByApp,
+      }).catch((error: unknown) => {
+        process.stderr.write(`Prism Host LaunchAgent refresh failed: ${errorMessage(error)}\n`);
+      });
+    }
   });
   const unregisterIpc = registerIpcHandlers({ supervisor, windowController });
 
@@ -74,14 +141,21 @@ async function startApp(): Promise<void> {
   app.on('activate', openWindow);
 
   app.on('before-quit', (event) => {
-    // Always wait for the host to stop, even if asked to quit again: `app.exit` below ends the app.
-    event.preventDefault();
-    if (quitting) {
+    if (quitState === 'ready-to-quit') {
       return;
     }
-    quitting = true;
-    unsubscribeStatusIcon();
+    // Wait for the host child (if managed by this app) to stop cleanly before letting Electron
+    // finish quitting; then hand off via `app.quit()` or `quitAndInstall()` so `electron-updater`
+    // can install a downloaded update on quit or restart.
+    event.preventDefault();
+    if (quitState === 'shutting-down') {
+      return;
+    }
+    quitState = 'shutting-down';
+    unsubscribeSupervisor();
     unregisterIpc();
+    idleAutoRestart.dispose();
+    updater?.dispose();
     statusIcon.showQuitting();
     windowController.close();
     supervisor
@@ -92,7 +166,12 @@ async function startApp(): Promise<void> {
       .finally(() => {
         // Last, so the other menu bar icons move over once, as the app goes.
         statusIcon.destroy();
-        app.exit(0);
+        quitState = 'ready-to-quit';
+        if (installingUpdate && updater) {
+          updater.runQuitAndInstall();
+        } else {
+          app.quit();
+        }
       });
   });
 

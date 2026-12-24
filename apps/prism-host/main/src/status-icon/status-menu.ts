@@ -1,9 +1,11 @@
-import type { HostConnectionState } from '@prism/host-ipc';
+import type { HostConnectionState, UpdateState } from '@prism/host-ipc';
 import type { HostControlStatus } from '@prism/host-service/control';
 
 /** Action identifiers emitted by the status icon's menu. */
 export type StatusMenuActionId =
+  | 'check-for-updates'
   | 'copy-setup-code'
+  | 'install-update'
   | 'open-window'
   | 'quit'
   | 'restart-host'
@@ -14,7 +16,13 @@ export type StatusMenuActionId =
 export type StatusMenuEntry =
   | { kind: 'status'; label: string }
   | { kind: 'separator' }
-  | { enabled: boolean; id: StatusMenuActionId; kind: 'action'; label: string };
+  | {
+      badge?: { count: number; type: 'updates' };
+      enabled: boolean;
+      id: StatusMenuActionId;
+      kind: 'action';
+      label: string;
+    };
 
 function formatInteger(value: number): string {
   return value.toLocaleString('en-US');
@@ -73,13 +81,37 @@ function formatConnectedSummary(status: HostControlStatus): string {
   return 'Prism Host — Ready';
 }
 
+function buildUpdateEntry(updateState: UpdateState): StatusMenuEntry {
+  if (updateState === 'ready') {
+    return {
+      badge: { count: 1, type: 'updates' },
+      enabled: true,
+      id: 'install-update',
+      kind: 'action',
+      label: 'Restart to Update',
+    };
+  }
+  return {
+    enabled: updateState === 'idle',
+    id: 'check-for-updates',
+    kind: 'action',
+    label: {
+      checking: 'Checking for Updates…',
+      downloading: 'Downloading Update…',
+      idle: 'Check for Updates',
+    }[updateState],
+  };
+}
+
 /** Builds the native status icon menu items for the current connection state and supervision mode. */
 export function buildStatusMenu(options: {
   connection: HostConnectionState;
   startedByApp: boolean;
+  updateState?: UpdateState;
   nowMs?: number;
 }): StatusMenuEntry[] {
   const { connection, startedByApp } = options;
+  const updateState = options.updateState ?? 'idle';
   const nowMs = options.nowMs ?? Date.now();
   const entries: StatusMenuEntry[] = [
     { kind: 'status', label: formatStatusSummary(connection) },
@@ -125,6 +157,8 @@ export function buildStatusMenu(options: {
   }
 
   entries.push(
+    { kind: 'separator' },
+    buildUpdateEntry(updateState),
     { kind: 'separator' },
     {
       enabled: true,

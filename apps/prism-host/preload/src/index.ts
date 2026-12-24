@@ -1,4 +1,9 @@
-import { HOST_APP_CHANNELS, type HostAppAPI, type HostAppState } from '@prism/host-ipc';
+import {
+  HOST_APP_CHANNELS,
+  type HostAppAPI,
+  type HostAppState,
+  type UpdateNotice,
+} from '@prism/host-ipc';
 import { contextBridge, ipcRenderer } from 'electron';
 
 function listenOnChannel<Payload>(
@@ -45,6 +50,44 @@ const api: HostAppAPI = {
   stopHost: () => ipcRenderer.invoke(HOST_APP_CHANNELS.stopHost),
   updateDeviceRole: (input) => ipcRenderer.invoke(HOST_APP_CHANNELS.updateDeviceRole, input),
   updateSettings: (patch) => ipcRenderer.invoke(HOST_APP_CHANNELS.updateSettings, patch),
+  updates: {
+    defer: () => ipcRenderer.invoke(HOST_APP_CHANNELS.deferUpdate),
+    install: () => ipcRenderer.invoke(HOST_APP_CHANNELS.installUpdate),
+    onNotice: (listener) => {
+      let stopped = false;
+      const stopListening = listenOnChannel<UpdateNotice>(HOST_APP_CHANNELS.updateNotice, listener);
+      ipcRenderer
+        .invoke(HOST_APP_CHANNELS.getUpdateNotice)
+        .then((notice: UpdateNotice | null) => {
+          if (notice && !stopped) {
+            listener(notice);
+          }
+        })
+        .catch(() => null);
+      return () => {
+        stopped = true;
+        stopListening();
+      };
+    },
+    onReady: (listener) => {
+      let stopped = false;
+      const stopListening = listenOnChannel(HOST_APP_CHANNELS.updateReady, () => {
+        listener();
+      });
+      ipcRenderer
+        .invoke(HOST_APP_CHANNELS.isUpdateReady)
+        .then((ready: boolean) => {
+          if (ready && !stopped) {
+            listener();
+          }
+        })
+        .catch(() => null);
+      return () => {
+        stopped = true;
+        stopListening();
+      };
+    },
+  },
 };
 
 contextBridge.exposeInMainWorld('hostApp', api);

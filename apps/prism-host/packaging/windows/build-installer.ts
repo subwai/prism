@@ -3,13 +3,31 @@ import { readPrismVersion } from '../prism-version.ts';
 import { runCommand } from '../run-command.ts';
 import { stageDesktopApp } from '../stage-desktop-app.ts';
 import { stageHost } from '../stage-host.ts';
-import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import {
+  buildAppUpdateConfigYaml,
+  HOST_UPDATE_CHANNEL,
+  writeWindowsUpdateMetadata,
+} from '../update-metadata.ts';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const WORK_FOLDER = path.join(REPO_ROOT, 'out', 'host-windows');
+const RELEASE_FOLDER = path.join(REPO_ROOT, 'out', 'release');
 // The scripts and settings in this folder that the installer puts beside the host.
 const INSTALLED_FILES = ['PrismHostService.xml', 'reset-ownership.ps1', 'show-setup-code.ps1'];
+
+/** Resolves `electron-builder`'s checksum-verified `elevate.exe` so `electron-updater` can elevate UAC. */
+function resolveElevateExe(): Promise<string> {
+  const rootRequire = createRequire(path.join(REPO_ROOT, 'package.json'));
+  const builderPkgPath = rootRequire.resolve('electron-builder/package.json');
+  const builderRequire = createRequire(builderPkgPath);
+  const windowsToolset = builderRequire('app-builder-lib/out/toolsets/windows.js') as {
+    getNsisElevatePath: (nsis?: string) => Promise<string>;
+  };
+  return windowsToolset.getNsisElevatePath('1.2.1');
+}
 
 /**
  * Turns a release such as `0.21.0` or `0.21.0-beta.1` into the four numbers Windows shows as a
@@ -64,7 +82,12 @@ async function buildWindowsInstaller({ fast }: { fast: boolean }): Promise<strin
   const payload = path.join(WORK_FOLDER, 'payload');
   rmSync(WORK_FOLDER, { force: true, recursive: true });
   stageHost(path.join(payload, 'app'));
-  stageDesktopApp({ outputDir: path.join(payload, 'desktop'), platform: 'win' });
+  const desktopDir = path.join(payload, 'desktop');
+  stageDesktopApp({ outputDir: desktopDir, platform: 'win' });
+  const desktopResources = path.join(desktopDir, 'resources');
+  mkdirSync(desktopResources, { recursive: true });
+  writeFileSync(path.join(desktopResources, 'app-update.yml'), buildAppUpdateConfigYaml(), 'utf8');
+  cpSync(await resolveElevateExe(), path.join(desktopResources, 'elevate.exe'));
 
   mkdirSync(path.join(payload, 'runtime'));
   cpSync(
@@ -85,8 +108,8 @@ async function buildWindowsInstaller({ fast }: { fast: boolean }): Promise<strin
   }
 
   const version = readPrismVersion();
-  const installer = path.join(REPO_ROOT, 'out', 'release', `prism-host-${version}-win-x64.exe`);
-  mkdirSync(path.dirname(installer), { recursive: true });
+  const installer = path.join(RELEASE_FOLDER, `prism-host-${version}-win-x64.exe`);
+  mkdirSync(RELEASE_FOLDER, { recursive: true });
   runCommand(
     'makensis',
     makensisArgs({
@@ -98,6 +121,11 @@ async function buildWindowsInstaller({ fast }: { fast: boolean }): Promise<strin
       version,
     }),
   );
+  writeWindowsUpdateMetadata({
+    installerPath: installer,
+    outputPath: path.join(RELEASE_FOLDER, `${HOST_UPDATE_CHANNEL}.yml`),
+    version,
+  });
   return installer;
 }
 

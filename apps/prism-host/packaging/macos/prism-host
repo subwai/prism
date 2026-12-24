@@ -5,7 +5,8 @@
 #   sudo prism-host uninstall   removes Prism Host, keeping its data; the library is untouched
 set -eu
 
-INSTALL_FOLDER="/Library/Application Support/Prism Host"
+INSTALL_FOLDER="/Applications/Prism Host.app/Contents/Resources/host"
+LEGACY_INSTALL_FOLDER="/Library/Application Support/Prism Host"
 LABEL=com.subwai.prism.host
 NODE="$INSTALL_FOLDER/runtime/node"
 # Written by the host while it waits for an owner.
@@ -61,7 +62,7 @@ uninstall() {
   pkill -x "Prism Host" 2>/dev/null || true
   launchctl bootout "gui/$(id -u "$SUDO_USER")/$LABEL" 2>/dev/null || true
   rm -f "$home/Library/LaunchAgents/$LABEL.plist" /usr/local/bin/prism-host
-  rm -rf "$INSTALL_FOLDER" "/Applications/Prism Host.app"
+  rm -rf "$LEGACY_INSTALL_FOLDER" "/Applications/Prism Host.app"
   pkgutil --forget "$LABEL" >/dev/null
   echo "Removed Prism Host. Its data stays in $home/Library/Application Support/Prism Host."
 }

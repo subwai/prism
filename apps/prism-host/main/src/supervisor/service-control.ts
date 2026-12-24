@@ -85,7 +85,10 @@ function defaultRunCommand(
   });
 }
 
-async function defaultIsWindowsElevated(runCommand: ServiceCommandRunner): Promise<boolean> {
+/** Returns true when the current Windows process holds an elevated Administrator token. */
+export async function isWindowsProcessElevated(
+  runCommand: ServiceCommandRunner = defaultRunCommand,
+): Promise<boolean> {
   // `net session` succeeds (exit 0) only in an elevated Administrator token on Windows.
   const result = await runCommand('net.exe', ['session']);
   return result.exitCode === 0;
@@ -248,7 +251,7 @@ export function createHostServiceController(
       return null;
     }
     case 'windows-service': {
-      const isElevated = options.isElevated ?? (() => defaultIsWindowsElevated(runCommand));
+      const isElevated = options.isElevated ?? (() => isWindowsProcessElevated(runCommand));
       return createWindowsServiceController({ isElevated, runCommand, service });
     }
     case 'macos-launch-agent': {

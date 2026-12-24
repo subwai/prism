@@ -8,7 +8,7 @@ import type {
   MakeMirrorAtHostRequest,
   PersistedHostSettings,
 } from '@prism/host-service/control';
-import type { DeviceRole, MirrorStatus } from '@prism/shared';
+import type { DeviceRole, MirrorStatus, UpdateNotice } from '@prism/shared';
 import type { HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
 
 export type {
@@ -21,6 +21,7 @@ export type {
   PersistedHostSettings,
   RemoteReachability,
 } from '@prism/host-service/control';
+export type { UpdateNotice, UpdateState } from '@prism/shared';
 
 /** Maximum structured log entries held in the desktop app's memory (matches host ring buffer). */
 export const MAX_LOG_ENTRIES = 500;
@@ -65,8 +66,12 @@ export const HOST_APP_CHANNELS = {
   clearThumbnails: 'host-app:clear-thumbnails',
   closePairingWindow: 'host-app:close-pairing-window',
   copyText: 'host-app:copy-text',
+  deferUpdate: 'host-app:defer-update',
   getMirrorStatus: 'host-app:get-mirror-status',
   getState: 'host-app:get-state',
+  getUpdateNotice: 'host-app:get-update-notice',
+  installUpdate: 'host-app:install-update',
+  isUpdateReady: 'host-app:is-update-ready',
   makeMirror: 'host-app:make-mirror',
   makePrimary: 'host-app:make-primary',
   openPairingWindow: 'host-app:open-pairing-window',
@@ -80,6 +85,8 @@ export const HOST_APP_CHANNELS = {
   stateChanged: 'host-app:state-changed',
   stopHost: 'host-app:stop-host',
   updateDeviceRole: 'host-app:update-device-role',
+  updateNotice: 'host-app:update-notice',
+  updateReady: 'host-app:update-ready',
   updateSettings: 'host-app:update-settings',
 } as const;
 
@@ -118,5 +125,15 @@ export interface HostAppAPI {
     deviceId: string;
     role: DeviceRole;
   }) => Promise<{ device: PairedDevice }>;
+  updates: {
+    /** Puts off installing a downloaded update (including automatic idle restart) for this launch. */
+    defer: () => Promise<void>;
+    /** Quits, installs the downloaded update and opens Prism Host again. */
+    install: () => Promise<void>;
+    /** Subscribes to what checks for updates find; replays a recent notice if one is active. */
+    onNotice: (listener: (notice: UpdateNotice) => void) => () => void;
+    /** Calls `listener` once an update has downloaded, at once if one already has. */
+    onReady: (listener: () => void) => () => void;
+  };
   updateSettings: (patch: PersistedHostSettings) => Promise<ControlSettingsUpdateResponse>;
 }

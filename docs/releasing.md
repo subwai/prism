@@ -78,15 +78,19 @@ workflow builds:
   each one names its exact version. The first push makes a private package, which has to be made
   public once in the package's settings;
 - the **Windows installer**, `prism-host-<version>-win-x64.exe`, built with NSIS on Windows,
-  bundling the plain-Node Windows service alongside the Electron desktop app;
+  bundling the plain-Node Windows service alongside the Electron desktop app, together with
+  `prism-host.yml` update metadata;
 - the **Mac installer**, `prism-host-<version>-mac-universal.pkg`, one package for both kinds of
-  Mac, built with `pkgbuild` and `productbuild` on a Mac, installing the launchd agent alongside
-  `/Applications/Prism Host.app`.
+  Mac, built with `pkgbuild` and `productbuild` on a Mac, installing `/Applications/Prism Host.app`
+  (which bundles the plain-Node host service inside `Contents/Resources/host/` so Squirrel.Mac
+  updates both atomically) alongside its launchd agent, together with
+  `prism-host-<version>-mac-universal.zip` and `prism-host-mac.yml` update metadata.
 
-Both installers are added to the draft, and the workflow publishes only once they and the app's
-update metadata are there. Like the app's test builds, they are unsigned, so Windows and macOS
-ask people to approve them once. Run by hand from another branch, the workflow builds them all
-and uploads or pushes nothing.
+Both installers and their update files are added to the draft, and the workflow publishes only
+once they and the app's update metadata are there. On macOS, `Prism Host.app` is signed with the
+same self-signed test certificate as Prism so Squirrel.Mac can verify updates; Windows installers
+remain unsigned unless Windows signing secrets are supplied. Run by hand from another branch, the
+workflow builds them all and uploads or pushes nothing.
 
 ## Release app setup
 
@@ -115,6 +119,20 @@ only. Development and `pnpm start` skip update checks.
 
 `electron-builder.yml` defines the app identity, installers, and update provider. Keep the app
 ID and signing identity consistent across versions.
+
+Prism Host's desktop app updates itself the same way, on its own `prism-host` channel
+(`prism-host.yml` on Windows and `prism-host-mac.yml` on macOS) so its metadata never collides
+with Prism's `latest*.yml` in the same GitHub release. Because Prism Host stays open in the menu
+bar or system tray, it checks on startup and every six hours while idle, offers **Check for
+Updates** and **Restart to Update** in the status icon menu (and the macOS app menu when its
+window is focused), and shows the same restart toast in its window. On macOS, restarting after
+an update also refreshes and restarts the user's launchd agent if it is still running the
+previous version; on Windows, **Restart to Update** runs the NSIS installer silently with UAC
+elevation (`elevate.exe`) and `--force-run` so both the service and tray app update and reopen.
+Once an update is ready, Prism Host also restarts automatically after one minute with no connected
+clients (and no active pairing window or snapshot build), unless the user chose **Later** for that
+launch; on Windows, unattended auto-restart runs only when the app is already elevated so it never
+exits into an unanswered UAC prompt.
 
 The repository is public, so installed apps read its releases without a token. Never embed the
 CI publishing token in the app.

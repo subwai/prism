@@ -92,4 +92,52 @@ describe('status icon tooltip and menu formatting', () => {
       ),
     ).toBe(true);
   });
+
+  it('shows the update menu item for idle, checking, downloading, and ready states', () => {
+    const base = {
+      connection: { kind: 'stopped' as const, message: 'Stopped', startedByApp: false },
+      startedByApp: false,
+    };
+
+    const idleItem = buildStatusMenu({ ...base, updateState: 'idle' }).find(
+      (item) => item.kind === 'action' && item.id === 'check-for-updates',
+    );
+    expect(idleItem).toEqual({
+      enabled: true,
+      id: 'check-for-updates',
+      kind: 'action',
+      label: 'Check for Updates',
+    });
+
+    const checkingItem = buildStatusMenu({ ...base, updateState: 'checking' }).find(
+      (item) => item.kind === 'action' && item.id === 'check-for-updates',
+    );
+    expect(checkingItem).toEqual({
+      enabled: false,
+      id: 'check-for-updates',
+      kind: 'action',
+      label: 'Checking for Updates…',
+    });
+
+    const downloadingItem = buildStatusMenu({ ...base, updateState: 'downloading' }).find(
+      (item) => item.kind === 'action' && item.id === 'check-for-updates',
+    );
+    expect(downloadingItem).toEqual({
+      enabled: false,
+      id: 'check-for-updates',
+      kind: 'action',
+      label: 'Downloading Update…',
+    });
+
+    const readyItem = buildStatusMenu({ ...base, updateState: 'ready' }).find(
+      (item) => item.kind === 'action' && item.id === 'install-update',
+    );
+    expect(readyItem).toEqual({
+      badge: { count: 1, type: 'updates' },
+      enabled: true,
+      id: 'install-update',
+      kind: 'action',
+      label: 'Restart to Update',
+    });
+  });
 });

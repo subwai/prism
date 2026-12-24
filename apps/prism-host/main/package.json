@@ -23,6 +23,7 @@
     "@prism/host-service": "workspace:*",
     "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*",
+    "electron-updater": "catalog:",
     "valibot": "catalog:"
   },
   "devDependencies": {

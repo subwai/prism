@@ -48,8 +48,9 @@ export interface ResolveHostLaunchTargetOptions {
 
 /**
  * Resolves the built `@prism/host-service` entry point and bundled Node binary:
- * supports packaged installs (`../app/index.js` + `../runtime/node(.exe)` and macOS
- * `/Library/Application Support/Prism Host`) alongside dev `out/host-service/index.js`.
+ * supports packaged installs (`../app/index.js` + `../runtime/node(.exe)` on Windows,
+ * `Prism Host.app/Contents/Resources/host/` and legacy `/Library/Application Support/Prism Host`
+ * on macOS) alongside dev `out/host-service/index.js`.
  */
 export function resolveHostLaunchTarget(
   options: ResolveHostLaunchTargetOptions = {},
@@ -86,7 +87,14 @@ export function resolveHostLaunchTarget(
   const candidates = [
     // Packaged Windows installer puts the desktop app in `$INSTDIR\desktop` beside `app\` and `runtime\`.
     path.resolve(execDir, '..', 'app', 'index.js'),
-    ...(platform === 'darwin' ? [path.resolve(MACOS_INSTALLED_HOST_ROOT, 'app', 'index.js')] : []),
+    ...(platform === 'darwin'
+      ? [
+          // Packaged macOS bundle keeps the host service inside `Contents/Resources/host/` so
+          // auto-updates replace both the app and the service atomically.
+          path.resolve(execDir, '..', 'Resources', 'host', 'app', 'index.js'),
+          path.resolve(MACOS_INSTALLED_HOST_ROOT, 'app', 'index.js'),
+        ]
+      : []),
     path.resolve(moduleDir, '../../host-service/index.js'),
     path.resolve(moduleDir, '../../../../../out/host-service/index.js'),
   ];

@@ -51,5 +51,7 @@ describe('the Windows installer', () => {
     expect(nsi).toContain(String.raw`CreateShortcut "$SMPROGRAMS\Prism Host\Prism Host.lnk"`);
     expect(nsi).toContain(`WriteRegStr HKLM "${runKey}" "${runValue}"`);
     expect(nsi).toContain(`DeleteRegValue HKLM "${runKey}" "${runValue}"`);
+    expect(nsi).toContain('!include "FileFunc.nsh"');
+    expect(nsi).toContain('--force-run');
   });
 });
