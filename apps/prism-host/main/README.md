@@ -5,6 +5,17 @@ single-instance lifecycle, control-directory discovery, OS service control, loop
 client, host supervisor, the status icon and its menu (in the Windows system tray or the macOS
 menu bar), the on-demand settings window, and IPC handlers, building into `out/host-desktop/main/`.
 
+## Organization
+
+| Folder         | What it is for                                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `control/`     | The client of the host's loopback control API: its requests, its errors and its stream of events.                         |
+| `supervisor/`  | Finding the host that runs, or starting one: attaching to it, controlling the OS service, and a process of the app's own. |
+| `status-icon/` | The icon in the tray or menu bar, and its menu.                                                                           |
+
+Loose files in `src/` are the entry point and the app-wide parts with one module each, such as the
+settings window, its IPC handlers and where the host's data is.
+
 ## Rules
 
 - **One folder for all of Prism Host:** the host's data and Electron's own files, such as

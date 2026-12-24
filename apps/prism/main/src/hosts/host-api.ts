@@ -1,4 +1,4 @@
-import type { HostConnectionPool } from '#hosts/connection-pool';
+import type { HostConnectionPool } from '#hosts/connection/connection-pool';
 import type { HostStore } from '#hosts/store';
 import type {
   HostFolderBrowseResult,

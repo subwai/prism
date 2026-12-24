@@ -1,9 +1,9 @@
 import { authorizeRequestDevice } from '#auth/devices';
 import type { HostLibraryRuntime } from '#library/host-library';
-import { findGonePaths } from '#operations/gone-paths';
-import { readLibraryEntriesPage } from '#operations/library-entries-page';
-import { streamMirrorFileBytes } from '#operations/mirror-bytes-streamer';
-import { readOperationPage } from '#operations/operation-page';
+import { findGonePaths } from '#operations/for-mirrors/gone-paths';
+import { readLibraryEntriesPage } from '#operations/for-mirrors/library-entries-page';
+import { streamMirrorFileBytes } from '#operations/for-mirrors/mirror-bytes-streamer';
+import { readOperationPage } from '#operations/for-mirrors/operation-page';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { findNewestPrimaryRecord } from '#repositories/primary-records';
 import type { HostRouteContext } from '#server/routes/router';

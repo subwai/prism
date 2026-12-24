@@ -1,9 +1,9 @@
-import { HostConfigurationCard } from '#components/host-configuration-card';
-import { LibraryFolderCard } from '#components/library-folder-card';
-import { LibraryRoleCard } from '#components/library-role-card';
-import { NetworkStatusCard } from '#components/network-status-card';
-import { ThumbnailsCard } from '#components/thumbnails-card';
-import { WakeOnLanCard } from '#components/wake-on-lan-card';
+import { LibraryFolderCard } from '#components/library/library-folder-card';
+import { LibraryRoleCard } from '#components/library/library-role-card';
+import { ThumbnailsCard } from '#components/library/thumbnails-card';
+import { HostConfigurationCard } from '#components/settings/host-configuration-card';
+import { NetworkStatusCard } from '#components/settings/network-status-card';
+import { WakeOnLanCard } from '#components/settings/wake-on-lan-card';
 import { useHostChange } from '#use-host-change';
 import { EmptyState } from '@prism/design-system';
 import type { HostAppAPI, HostAppState } from '@prism/host-ipc';

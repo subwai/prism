@@ -1,6 +1,6 @@
 import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-folder-dialog';
-import { HostDetailsPanel } from '#components/hosts/host-details-panel';
-import { PairHostDialog } from '#components/hosts/pair-host-dialog';
+import { HostDetailsPanel } from '#components/hosts/details/host-details-panel';
+import { PairHostDialog } from '#components/hosts/pairing/pair-host-dialog';
 import {
   DEVICE_ROLE_LABELS,
   type PairingTarget,

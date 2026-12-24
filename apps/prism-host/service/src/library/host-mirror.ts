@@ -1,8 +1,8 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import type { HostDatabase } from '#database/open';
-import { connectToSource } from '#mirror/connect-to-source';
 import type { MirrorProblem } from '#mirror/mirror-problem';
 import { MirrorPuller } from '#mirror/mirror-puller';
+import { connectToSource } from '#mirror/primary/connect-to-source';
 import { listActiveOwners } from '#repositories/paired-devices';
 import { MINIMUM_FREE_BYTES } from '@prism/library';
 

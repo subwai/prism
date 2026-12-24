@@ -7,7 +7,7 @@ import type {
   ControlSettingsUpdateResponse,
   HostControlStatus,
 } from '#control/types';
-import type { ChangePrimaryAddressResult } from '#mirror/change-primary-address';
+import type { ChangePrimaryAddressResult } from '#mirror/primary/change-primary-address';
 import type { HostNotes } from '#notes/host-notes';
 import type { MakeMirrorResult } from '#server/make-mirror';
 import type { MakePrimaryAtHostResult } from '#server/make-primary';

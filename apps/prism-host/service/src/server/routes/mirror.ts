@@ -1,6 +1,6 @@
-import { changePrimaryAddress } from '#mirror/change-primary-address';
 import type { MirrorPuller } from '#mirror/mirror-puller';
 import { readMirrorStatus } from '#mirror/mirror-status';
+import { changePrimaryAddress } from '#mirror/primary/change-primary-address';
 import { followPrimary } from '#server/follow-primary';
 import { makeMirror } from '#server/make-mirror';
 import {

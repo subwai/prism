@@ -1,9 +1,9 @@
 import { prismHostFolderName } from '#app-folder';
 import { resolveHostDirectories } from '#data-dir';
-import { HostSupervisor } from '#host-supervisor';
 import { readStartOnLogin, registerIpcHandlers } from '#ipc';
-import { createHostServiceController } from '#service-control';
-import { StatusIcon } from '#status-icon';
+import { StatusIcon } from '#status-icon/status-icon';
+import { HostSupervisor } from '#supervisor/host-supervisor';
+import { createHostServiceController } from '#supervisor/service-control';
 import { SettingsWindowController } from '#window';
 import { errorMessage } from '@prism/shared';
 import { app } from 'electron';

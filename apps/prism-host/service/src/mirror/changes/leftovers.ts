@@ -1,0 +1,137 @@
+import { removeFromLibrary } from '#mirror/files/kept-files';
+import type { Mirror } from '#mirror/mirror';
+import { isIgnored, PRISM_TRASH } from '@prism/media';
+import { debug, errorMessage, joinEntryId, LIBRARY_FOLDER_ID } from '@prism/shared';
+import { fileOfEntry } from '@prism/shared/entry-files';
+import {
+  GonePathsResponseSchema,
+  LibraryPathSchema,
+  MAX_PATHS_PER_GONE_CHECK,
+  OPERATION_API_PATHS,
+  type SyncTransportClient,
+} from '@prism/sync';
+import { readdir } from 'node:fs/promises';
+import { is } from 'valibot';
+
+// Files and folders the mirror holds and the primary no longer does, which the log didn't tell it
+// of: they were deleted while the primary was off, or in entries this mirror never got.
+
+const log = debug('host:mirror');
+
+interface Primary {
+  client: SyncTransportClient;
+  signal: AbortSignal;
+}
+
+/** A file or folder in the mirror's copy. */
+interface CopiedEntry {
+  isFolder: boolean;
+  path: string;
+}
+
+/** How many files the leftovers are, counting every file in a folder that is left over whole. */
+export async function countLeftoverFiles(mirror: Mirror, primary: Primary): Promise<number> {
+  let fileCount = 0;
+  for await (const leftovers of findLeftovers(mirror, primary)) {
+    for (const { isFolder, path } of leftovers) {
+      fileCount += isFolder ? await countFilesInside(mirror, path) : 1;
+    }
+  }
+  return fileCount;
+}
+
+/** Takes the leftovers out of the library; they are kept for a while like any deleted file. */
+export async function removeLeftovers(mirror: Mirror, primary: Primary): Promise<void> {
+  for await (const leftovers of findLeftovers(mirror, primary)) {
+    for (const { path } of leftovers) {
+      await removeFromLibrary(mirror, path);
+    }
+  }
+}
+
+/**
+ * Walks the mirror's copy and asks the primary which of it is gone there, a batch at a time. It
+ * doesn't look inside a folder that is gone.
+ */
+async function* findLeftovers(mirror: Mirror, primary: Primary): AsyncGenerator<CopiedEntry[]> {
+  const foldersToList = [LIBRARY_FOLDER_ID];
+  while (foldersToList.length > 0) {
+    const batch: CopiedEntry[] = [];
+    while (batch.length < MAX_PATHS_PER_GONE_CHECK) {
+      const folder = foldersToList.pop();
+      if (folder === undefined) {
+        break;
+      }
+      // oxlint-disable-next-line no-await-in-loop -- one folder at a time is easy on the disk
+      for (const entry of await listFolder(mirror, folder)) {
+        batch.push(entry);
+      }
+    }
+    // oxlint-disable-next-line no-await-in-loop -- what it answers says which folders come next
+    const gone = await askWhichAreGone(primary, batch);
+    for (const { isFolder, path } of batch) {
+      if (isFolder && !gone.has(path)) {
+        foldersToList.push(path);
+      }
+    }
+    yield batch.filter(({ path }) => gone.has(path));
+  }
+}
+
+async function askWhichAreGone(
+  { client, signal }: Primary,
+  entries: readonly CopiedEntry[],
+): Promise<Set<string>> {
+  const gone = new Set<string>();
+  for (let start = 0; start < entries.length; start += MAX_PATHS_PER_GONE_CHECK) {
+    const page = entries.slice(start, start + MAX_PATHS_PER_GONE_CHECK);
+    // oxlint-disable-next-line no-await-in-loop -- one page at a time is easy on the primary
+    const { body } = await client.requestJson({
+      body: { paths: page.map(({ path }) => path) },
+      method: 'POST',
+      path: OPERATION_API_PATHS.gonePaths,
+      schema: GonePathsResponseSchema,
+      signal,
+    });
+    for (const path of body.gone) {
+      gone.add(path);
+    }
+  }
+  return gone;
+}
+
+async function countFilesInside(mirror: Mirror, folder: string): Promise<number> {
+  let fileCount = 0;
+  const foldersToList = [folder];
+  for (let next = foldersToList.pop(); next !== undefined; next = foldersToList.pop()) {
+    // oxlint-disable-next-line no-await-in-loop -- one folder at a time keeps memory bounded
+    for (const { isFolder, path } of await listFolder(mirror, next)) {
+      if (isFolder) {
+        foldersToList.push(path);
+      } else {
+        fileCount += 1;
+      }
+    }
+  }
+  return fileCount;
+}
+
+/**
+ * The files and folders in a folder of the mirror's copy, without the names no library shows, such
+ * as the mirror's own folder. Prism's Trash is one of those too, but the mirror copies what the
+ * log moves there.
+ */
+async function listFolder(mirror: Mirror, folder: string): Promise<CopiedEntry[]> {
+  try {
+    const found = await readdir(fileOfEntry(mirror.folder, folder), { withFileTypes: true });
+    return found
+      .filter((entry) => entry.isFile() || entry.isDirectory())
+      .filter(({ name }) => name === PRISM_TRASH || !isIgnored(name))
+      .map((entry) => ({ isFolder: entry.isDirectory(), path: joinEntryId(folder, entry.name) }))
+      .filter(({ path }) => is(LibraryPathSchema, path));
+  } catch (error) {
+    // One folder that can't be read mustn't stop the mirror; what it holds stays.
+    log('couldn’t list %s: %s', folder, errorMessage(error));
+    return [];
+  }
+}

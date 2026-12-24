@@ -6,7 +6,7 @@ import {
   pairWithPrimary,
   type PairWithPrimaryOptions,
   refuse,
-} from '#mirror/pair-with-primary';
+} from '#mirror/primary/pair-with-primary';
 import { updateHostLibraryRoot, updateHostRole } from '#repositories/host-identity';
 import { saveMirrorSource } from '#repositories/mirror-source';
 import { readVolumeIdentity } from '@prism/library';

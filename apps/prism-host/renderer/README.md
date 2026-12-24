@@ -5,11 +5,11 @@ Compact React 19 settings and status UI for the Prism Host desktop app, built wi
 
 ## Organization
 
-| Folder        | What it is for                                                                                            |
-| ------------- | --------------------------------------------------------------------------------------------------------- |
-| `tabs/`       | Top-level settings window tabs (status, pairing, settings, logs).                                         |
-| `components/` | Reusable cards, dialogs, and rows inside the tabs, in a folder of their own when one takes several files. |
-| `__tests__/`  | Component tests, rendered in Chromium against a fake host bridge, and unit tests beside what they test.   |
+| Folder        | What it is for                                                                                                                              |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tabs/`       | Top-level settings window tabs (status, pairing, settings, logs).                                                                           |
+| `components/` | Cards, dialogs, and rows inside the tabs, in a folder per subject: `devices/`, `library/` and `settings/`. Loose files are used by several. |
+| `__tests__/`  | Component tests, rendered in Chromium against a fake host bridge, and unit tests beside what they test.                                     |
 
 ## Rules
 

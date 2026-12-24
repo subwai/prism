@@ -1,5 +1,5 @@
-import { MirrorCopyCard } from '#components/mirror-copy-card';
-import { OwnerEditsCard } from '#components/owner-edits-card';
+import { MirrorCopyCard } from '#components/library/mirror-copy-card';
+import { OwnerEditsCard } from '#components/library/owner-edits-card';
 import { StatusDetailsGrid } from '#components/status-details-grid';
 import { formatHostRole } from '#format';
 import { Badge, Button, EmptyState, Spinner } from '@prism/design-system';

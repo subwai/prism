@@ -1,5 +1,5 @@
 import { startFakeHost } from '#hosts/__tests__/fake-host-server';
-import { HostConnectionPool } from '#hosts/connection-pool';
+import { HostConnectionPool } from '#hosts/connection/connection-pool';
 import { HostManager } from '#hosts/manager';
 import { HostStore } from '#hosts/store';
 import type { LiveHostEndpoint } from '#photos/host-origins';

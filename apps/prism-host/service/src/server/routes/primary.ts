@@ -1,5 +1,5 @@
 import { checkFirstPrimaryRecord } from '#auth/primary-records';
-import { promoteMirror } from '#mirror/promote-mirror';
+import { promoteMirror } from '#mirror/take-over/promote-mirror';
 import { stepDown, stepDownIfReplaced } from '#operations/step-down';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { listPrimaryRecords } from '#repositories/primary-records';
