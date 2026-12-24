@@ -1,14 +1,44 @@
 # file-tags
 
 Reads and writes the rating, keywords and site counts that videos keep in their own files: MP4,
-MOV and M4V, and WebM and MKV. It also writes a JPEG photo's rating in place, in its XMP. It is plain TypeScript with no dependencies but Node's own modules, and runs in
-Node as it is, which strips the types.
+MOV and M4V, and WebM and MKV. It also writes a JPEG photo's rating in place, in its XMP. It is
+plain TypeScript with no dependencies but Node's own modules, and runs in Node as it is, which
+strips the types.
+
+## What it is for
+
+Every photo and video should carry its own rating, keywords and site counts, inside the file, so
+they stay with it wherever it is copied and any program can read them. The goal is to do that for
+every format Prism shows, with no sidecar file, a second file beside the photo that holds its
+tags. Still missing:
+
+- photos: keywords and site counts can't be written, and a rating only in a JPEG;
+- WebM and MKV: keywords can't be read or written.
+
+**Programs outside this repository use it too.** They write tags that Prism then reads, so some of
+what it exports, such as writing keywords and site counts, has no caller here. That code is in
+use: don't remove it as unused or to simplify, and don't change what a function takes or gives
+without need.
 
 **It stands on its own.** It depends on nothing else in the repository, including its
-`tsconfig.json` and `vitest.config.ts`, and uses Node's built-ins only, so that it can be copied
-and reused as it is. It is not published. It carries its own `.oxlintrc.json` and
-`.oxfmtrc.json`, Prism's rules less React's, so a copy lints and formats it alike. oxlint takes the nested config in place of the root's,
-and allows `options` only at the root, so Prism's `denyWarnings` comes from there.
+`tsconfig.json` and `vitest.config.ts`, and uses Node's built-ins only, so that other programs can
+use it as it is. It carries its own `.oxlintrc.json` and `.oxfmtrc.json`, Prism's rules less
+React's. oxlint takes the nested config in place of the root's, and allows `options` only at the
+root, so Prism's `denyWarnings` comes from there.
+
+## Installing it elsewhere
+
+It isn't on npm. Install it from this repository's `file-tags-package` branch:
+
+```sh
+pnpm add github:subwai/prism#file-tags-package
+```
+
+That branch holds only the package, compiled to JavaScript with its types, because Node doesn't
+strip types from files in `node_modules`. The File Tags Package workflow builds it with
+`build:installable` and adds a commit whenever the package changes on `main`. A program stays on
+the commit in its lockfile until it runs `pnpm update @prism/file-tags`, so the branch is never
+rewritten or deleted.
 
 ## API
 

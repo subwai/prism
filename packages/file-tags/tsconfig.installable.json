@@ -1,0 +1,15 @@
+{
+  // Compiles the package to plain JavaScript for programs that install it: Node strips types from
+  // its own project's files, but never from those in `node_modules`.
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.json",
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/__tests__"],
+  "compilerOptions": {
+    "allowImportingTsExtensions": false,
+    "declaration": true,
+    "noEmit": false,
+    "outDir": "out/installable/dist",
+    "rootDir": "src"
+  }
+}

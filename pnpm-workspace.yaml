@@ -6,6 +6,8 @@ packages:
   - packages/**
   - e2e
   - .github
+  # Built files, such as the copy of file-tags that other programs install.
+  - '!**/out/**'
 
 # macOS releases build both architectures from one host.
 supportedArchitectures:

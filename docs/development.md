@@ -318,12 +318,13 @@ Adapted from
 - Shared configs live in `@prism/typescript-configs`. Main and preload use `NodeNext`; the
   renderer uses `Preserve`/`Bundler`. Each workspace checks independently; the root config
   checks build tooling.
-- `@prism/file-tags` is the exception: it is meant to be copied and reused as it is, so it has
+- `@prism/file-tags` is the exception: programs outside this repository install it too, so it has
   its own `tsconfig.json` and `vitest.config.ts`, depends on no other workspace, and uses
   only TypeScript that Node runs by stripping the types (`erasableSyntaxOnly`), with `#*`
   pointing straight at `./src/*.ts`. Its test task's settings sit in the root `turbo.jsonc`,
-  for the same reason. Its playback tests check videos with ffmpeg from the `ffmpeg-static`
-  dev dependency. See its README.
+  for the same reason. The File Tags Package workflow compiles it to JavaScript on the
+  `file-tags-package` branch, which those programs install from. Its playback tests check videos
+  with ffmpeg from the `ffmpeg-static` dev dependency. See its README.
 - Package-local aliases use native `package.json` `imports`, with `#*` pointing to source. No
   TypeScript `paths` or Vite alias table is needed.
 - Shared packages export source through `exports` and are bundled into consumers, so there is

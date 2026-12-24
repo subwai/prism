@@ -155,6 +155,14 @@ why a component test can't show the behaviour.
 Every test goes through Vitest, with Playwright driving the browser or the app. Never check
 behaviour with a script run straight in Node.
 
+## The file-tags package
+
+`packages/file-tags` is there so that every photo and video can keep its rating, keywords and site
+counts in its own file, with no sidecar file. Programs outside this repository install it and write
+tags that Prism reads. Some of what it exports, such as writing keywords and site counts, therefore
+has no caller here: never remove it as unused or in a simplification. Keep the `file-tags-package`
+branch they install from, too, when cleaning up branches. See the package's `README.md`.
+
 ## Dependencies
 
 Packages are pinned through the pnpm catalog in `pnpm-workspace.yaml`. Respect

@@ -8,6 +8,7 @@
   },
   "exports": "./src/index.ts",
   "scripts": {
+    "build:installable": "tsc -p tsconfig.installable.json && node scripts/write-manifest.ts",
     "check": "tsc",
     "lint": "oxlint",
     "test": "vitest run",
