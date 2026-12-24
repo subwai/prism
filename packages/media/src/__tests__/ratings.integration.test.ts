@@ -75,7 +75,7 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
 );
 
 // The formats `@prism/file-tags` writes itself. ExifTool checks each one's work.
-test.each(['png'])(
+test.each(['gif', 'png', 'webp'])(
   'the tags file-tags writes into a %s photo are what ExifTool and Prism read',
   async (format) => {
     const file = await photo(`photo.${format}`);
@@ -107,6 +107,35 @@ test.each(['png'])(
       [file, newFile].map((each) => sharp(each).raw().toBuffer()),
     );
     expect(after?.equals(before ?? Buffer.alloc(0))).toBe(true);
+  },
+);
+
+test.each(['gif', 'webp'] as const)(
+  'every frame of an animated %s is the same once it is rated',
+  async (format) => {
+    const file = path.join(await folder(), `animated.${format}`);
+    const frames = await Promise.all(
+      ['red', 'lime', 'blue'].map((background) =>
+        sharp({ create: { background, channels: 4, height: 8, width: 8 } })
+          .png()
+          .toBuffer(),
+      ),
+    );
+    await sharp(frames, { join: { animated: true } })
+      .toFormat(format, { delay: [100, 200, 300], loop: 3 })
+      .toFile(file);
+    const newFile = path.join(path.dirname(file), `rated.${format}`);
+    await writeNewPhotoWithTags({ changes: { rating: 3 }, newFile, photo: file });
+    await expect(ratingExifToolReads(newFile)).resolves.toBe(3);
+    const [before, after] = await Promise.all(
+      [file, newFile].map(async (each) => {
+        const image = sharp(each, { animated: true });
+        const { delay, loop, pages } = await image.metadata();
+        return { delay, loop, pages, pixels: await image.raw().toBuffer() };
+      }),
+    );
+    expect(before).toMatchObject({ delay: [100, 200, 300], loop: 3, pages: 3 });
+    expect(after).toEqual(before);
   },
 );
 

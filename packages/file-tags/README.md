@@ -12,7 +12,7 @@ they stay with it wherever it is copied and any program can read them. The goal 
 every format Prism shows, with no sidecar file, a second file beside the photo that holds its
 tags. Still missing:
 
-- photos: JPEG takes only a rating, and GIF, WebP, HEIC, HEIF, AVIF and TIFF take nothing.
+- photos: JPEG takes only a rating, and HEIC, HEIF, AVIF and TIFF take nothing.
 
 **Programs outside this repository use it too.** They write tags that Prism then reads, so some of
 what it exports, such as writing keywords and site counts, has no caller here. That code is in
@@ -148,14 +148,20 @@ what else goes with the file, such as Finder's tags and its creation time, and w
 writing it. A photo it can't change safely is refused with a `TagsError`, which leaves nothing at
 `newFile`. It doesn't flush the new file to disk.
 
-| Photo | Where its XMP is kept                                                     | What is refused                                                                         |
-| ----- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| PNG   | An uncompressed `iTXt` chunk, `XML:com.adobe.xmp`, right after the header | EXIF, XMP or IPTC kept as text (`Raw profile type …`), and a wrong checksum on metadata |
+| Photo | Where its XMP is kept                                                                                                    | What is refused                                                                                                        |
+| ----- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| GIF   | An application extension, `XMP DataXMP`, right after the colour table, or after the block that makes an animation repeat | A GIF that ends before its trailer, a block of an unknown kind, and XMP without the trailer that lets readers skip it  |
+| PNG   | An uncompressed `iTXt` chunk, `XML:com.adobe.xmp`, right after the header                                                | EXIF, XMP or IPTC kept as text (`Raw profile type …`), and a wrong checksum on metadata                                |
+| WebP  | An `XMP ` chunk after the image and EXIF; a simple file is given the `VP8X` chunk that metadata needs                    | Chunks that don't fit the length in the header, and a colour profile, animation or transparency without a `VP8X` chunk |
 
 The tags are the same XMP properties as a video's, and `dc:subject` for keywords. A new rating or
 new keywords also take out the ones Windows keeps in EXIF (`Rating`, `RatingPercent` and
 `XPKeywords`), which some apps would show instead. `readPhotoTags` reads only XMP, so a rating or
 keywords another program keeps only in EXIF or IPTC are not among what it gives.
+
+A photo with two XMP packets is refused, whatever its kind. A GIF's blocks don't say how long they
+are, so finding out that one has no XMP takes reading it to its end, 64 KB at a time; one tagged
+here takes one read.
 
 How it keeps the photo safe:
 
