@@ -198,7 +198,12 @@ jobs:
         with:
           rust: ${{ needs.plan.outputs.windows-rust }}
           turbo-cache: 'true'
+      # The runner's own temporary folder is on its slow `C:` disk, where a test that makes a few
+      # catalogs could pass its 5 s limit. This one is on `D:`, beside the checkout.
       - name: Run Windows unit tests
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/file-tags -F @prism/library -F @prism/catalog -F @prism/shared $AFFECTED
         shell: bash
       - name: Run Prism Host packaging tests
