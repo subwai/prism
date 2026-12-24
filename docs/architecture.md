@@ -1958,17 +1958,29 @@ with devices taking turns. Before a note is applied, it is held:
 A held note holds the device's later notes behind it, as notes apply in the order they were made.
 Then the merge rules apply ([Concepts](concepts.md#prism-host-and-sync)): a file that no longer
 matches what the note saw, by size and modified time, is set aside if it changed outside Prism,
-and merged by clock if another note changed it; the later of two edits of one value wins. A Trash
-note's scope is planned again from the host's catalog, and the note is set aside if the plan now
-sends other entries, or if a planned file changed since. The host has no views' thread, so the
+and merged by clock if another note changed it; the later of two edits of one value wins.
+
+A file that isn't at its path may have gone to Prism's Trash since the note was made, as when one Mac
+trashes photos that another, offline, rated. A batch keeps each file at the path it had in the
+library, so the host looks at that one path in each batch: 6 ms for a Trash of 1,000 batches, on a
+Mac's SSD at a load average of 16, however many files they hold. The file must match what the note
+saw, as outside the Trash. A rating or keyword is then written into it where it lies, so Put Back
+brings it back with the edit, and is logged at its path in the Trash, where mirrors have it too. The
+edit's clock and the file's state are kept at the path it goes back to. The note is set aside if no
+file there matches or more than one does. A rename is also set aside, as Put Back goes by the names
+the Trash recorded, and so are edits of a folder that is gone: a note tells a folder only by its
+path, and a batch has a folder there too when only files inside it were trashed.
+
+A Trash note's scope is planned again from the host's catalog, and the note is set aside if the plan
+now sends other entries, or if a planned file changed since. The host has no views' thread, so the
 plan is made on the catalog's writer thread, never its reader, which serves clients' reads such as
-the change feed. Measured on a copy of the installed app's catalog (1.89M entries) at a load
-average of about 4: a folder of 361 entries took 20 ms, and the whole library 15 s, during which
-2,435 reads on the reader took at most 0.5 ms (69 s and 6 ms at a load average of 11.5). Writes
-wait meanwhile; on a host they are background work, and a Trash note that large has waited for an
-owner's confirmation first. A rename to a taken
-name takes the first free "name (2)". Keywords are written only into MP4, MOV and M4V videos for
-now; a keyword note for a photo is set aside, as no photo keyword writer exists yet.
+the change feed. Measured on a copy of the installed app's catalog (1.89M entries) at a load average
+of about 4: a folder of 361 entries took 20 ms, and the whole library 15 s, during which 2,435 reads
+on the reader took at most 0.5 ms (69 s and 6 ms at a load average of 11.5). Writes wait meanwhile;
+on a host they are background work, and a Trash note that large has waited for an owner's
+confirmation first. A rename to a taken name takes the first free "name (2)". Keywords are written
+only into MP4, MOV and M4V videos for now; a keyword note for a photo is set aside, as no photo
+keyword writer exists yet.
 
 Every write into an original goes through the safe writer ([Safe writes to originals](#safe-writes-to-originals)).
 A note's row is marked just before its write starts; a note found marked after a crash may have

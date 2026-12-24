@@ -13,6 +13,11 @@ export interface FileState {
 /** What is at a library path now: a file, with its state, or a folder. */
 export type FoundEntry = ({ kind: 'file' } & FileState) | { kind: 'folder' };
 
+/** A file in Prism's Trash, and its library path there. */
+export interface TrashedFile extends FileState {
+  trashPath: string;
+}
+
 /** What a Trash run did, and where it put each entry, by library paths. */
 export interface TrashRunResult {
   summary: TrashRunSummary;
@@ -30,6 +35,11 @@ export interface NotesLibrary {
   onBackOnline: (listener: () => void) => () => void;
   /** What is at `path` now, or `null` if nothing is. */
   look: (path: string) => Promise<FoundEntry | null>;
+  /**
+   * The files in Prism's Trash that were at `path`, one for each time a file there was trashed. It
+   * looks at one path in each batch, so it takes as long however many files the Trash holds.
+   */
+  filesInTrash: (path: string) => Promise<TrashedFile[]>;
   /** The names in the folder at `folderPath` now. */
   namesIn: (folderPath: string) => Promise<string[]>;
   /** How many entries the catalog holds inside the folder, at any depth, counted up to `limit`. */
@@ -38,10 +48,14 @@ export interface NotesLibrary {
   countFilesInside: (folderPath: string) => number;
   /**
    * Rates the file or folder at `path`, or with `null` takes its rating away. Returns the exact
-   * byte ranges written into the file, or `null` when rewritten whole (or for a folder).
+   * byte ranges written into the file, or `null` when rewritten whole (or for a folder). `path` may
+   * be a file's in Prism's Trash.
    */
   rate: (path: string, rating: Rating | null) => Promise<ChangedByteRange[] | null>;
-  /** Adds a keyword to the video at `path`, or takes one out. Returns the byte ranges written. */
+  /**
+   * Adds a keyword to the video at `path`, which may be in Prism's Trash, or takes one out. Returns
+   * the byte ranges written.
+   */
   changeKeyword: (path: string, change: KeywordChange) => Promise<ChangedByteRange[] | null>;
   /** Renames the file or folder at `path` to `newName`, a free name in the same folder. */
   rename: (path: string, newName: string) => Promise<void>;

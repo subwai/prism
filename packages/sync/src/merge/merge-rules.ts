@@ -7,7 +7,7 @@
  * - Two renames of one file or folder: the later wins.
  * - Two ratings of one folder: the later wins.
  * - A rename or add to a name already taken: the second becomes "name (2)".
- * - An edit and a Trash run: Trash wins, and the edit is kept for Put Back.
+ * - An edit and a Trash run: Trash wins, and a rating or keyword is kept for Put Back.
  * - A Trash run whose scope now covers other files than it planned: the note is set aside.
  *
  * "Later" is by the notes' hybrid clock times, with the device ID breaking ties (see `clock/`).

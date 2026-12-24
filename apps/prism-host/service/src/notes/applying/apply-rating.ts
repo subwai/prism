@@ -7,7 +7,10 @@ import type { Note, NoteEdit } from '@prism/sync';
 type RateFile = Extract<NoteEdit, { kind: 'rate-file' }>;
 type RateFolder = Extract<NoteEdit, { kind: 'rate-folder' }>;
 
-/** Writes a note's rating into its photo or video, in place where the file has room. */
+/**
+ * Writes a note's rating into its photo or video, in place where the file has room. What is kept of
+ * the edit stays at the file's own path even if it is in the Trash, for when it is put back.
+ */
 export async function applyFileRating(
   context: ApplyContext,
   note: Note,
@@ -18,11 +21,12 @@ export async function applyFileRating(
   if (check.kind === 'stop') {
     return check.outcome;
   }
-  const changedRanges = await context.library.rate(path, edit.rating);
-  const after = await context.library.look(path);
+  const { currentPath } = check.found;
+  const changedRanges = await context.library.rate(currentPath, edit.rating);
+  const after = await context.library.look(currentPath);
   return applied({
     editedValues: [{ path, value: 'rating' }],
-    fileChanges: writeOf({ after, before: check.found, changedRanges, path }),
+    fileChanges: writeOf({ after, before: check.found, changedRanges, path: currentPath }),
     writtenFile: after?.kind === 'file' ? { path, ...after } : null,
   });
 }
