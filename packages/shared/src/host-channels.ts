@@ -7,6 +7,7 @@ export const HOST_CHANNELS = {
   discoveredChanged: 'hosts:discovered-changed',
   discoveredHosts: 'hosts:discovered-hosts',
   editsForOwner: 'hosts:edits-for-owner',
+  followPrimary: 'hosts:follow-primary',
   getStatus: 'hosts:get-status',
   listDevices: 'hosts:list-devices',
   localDevice: 'hosts:local-device',

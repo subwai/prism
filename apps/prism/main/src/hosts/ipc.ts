@@ -2,6 +2,7 @@ import { HostManager } from '#hosts/manager';
 import {
   approveMassChange,
   fetchMirrorStatus,
+  followPrimary,
   makeHostMirror,
   updateMirrorPrimaryAddress,
 } from '#hosts/mirrors';
@@ -100,6 +101,10 @@ export function createHostIpcHandlers(
     [HOST_CHANNELS.editsForOwner]: (event, hostId) => {
       checkSender(event);
       return manager.editsForOwner(parseHostId(hostId));
+    },
+    [HOST_CHANNELS.followPrimary]: (event, input) => {
+      checkSender(event);
+      return followPrimary(manager.apiDeps(), parseMirrorAndPrimary(input));
     },
     [HOST_CHANNELS.makeMirror]: (event, input) => {
       checkSender(event);

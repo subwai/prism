@@ -46,34 +46,60 @@ const MirrorStatusSchema = object({
   /** The last entry of the primary's log the mirror applied. */
   lastApplied: nullable(LogEntrySchema),
   missingFiles: NonNegativeInt,
+  primaryKey: nullable(string()),
   problem: nullable(MirrorProblemSchema),
 });
 
-/**
- * Makes a host a mirror of the primary's library. The mirror has to pair with the primary, so this
- * opens a pairing window there and passes its code on: the owner never sees one.
- */
+/** Makes a host a mirror of the primary's library, with its copy in a new folder. */
 export async function makeHostMirror(deps: HostApiDeps, input: MakeMirrorInput): Promise<void> {
   const primary = await findPrimary(deps, input.primaryHostId);
+  await askToCopyPrimary(deps, {
+    body: { folderName: mirrorFolderName(primary.libraryName), location: input.location },
+    hostId: input.hostId,
+    path: HOST_MANAGEMENT_PATHS.libraryMirror,
+    primary,
+  });
+}
+
+/**
+ * Has a mirror follow the host that is its library's primary now. The old primary can follow it
+ * too, and becomes a mirror in the folder it has.
+ */
+export async function followPrimary(deps: HostApiDeps, input: MirrorAndPrimary): Promise<void> {
+  await askToCopyPrimary(deps, {
+    hostId: input.hostId,
+    path: HOST_MANAGEMENT_PATHS.libraryMirrorPrimary,
+    primary: await findPrimary(deps, input.primaryHostId),
+  });
+}
+
+/**
+ * Asks a host, over `path`, to pair with the primary and copy its library. This opens a pairing
+ * window on the primary and passes its code on: the owner never sees one.
+ */
+async function askToCopyPrimary(
+  deps: HostApiDeps,
+  request: { body?: object; hostId: string; path: string; primary: SavedHost },
+): Promise<void> {
+  const { hostId, primary } = request;
   const { code } = await openHostPairingWindow(deps, { hostId: primary.hostId, role: 'viewer' });
   try {
-    const { body } = await deps.pool.withClient(input.hostId, (client) =>
+    const { body } = await deps.pool.withClient(hostId, (client) =>
       client.requestJson({
         body: {
+          ...request.body,
           code,
-          folderName: mirrorFolderName(primary.libraryName),
-          location: input.location,
           primaryKey: primary.fingerprint,
           primaryOrigins: candidateOriginsOf(primary),
         },
         headers: API_VERSION_HEADERS,
         method: 'POST',
-        path: HOST_MANAGEMENT_PATHS.libraryMirror,
+        path: request.path,
         schema: object({ hostRole: HostRoleSchema }),
         timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
       }),
     );
-    await deps.store.updateHostMetadata(input.hostId, {
+    await deps.store.updateHostMetadata(hostId, {
       hostRole: body.hostRole,
       libraryId: primary.libraryId,
       libraryName: primary.libraryName,

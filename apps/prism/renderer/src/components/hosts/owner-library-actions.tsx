@@ -1,3 +1,4 @@
+import { BecomeMirrorButton } from '#components/hosts/become-mirror-button';
 import { HandOverButton } from '#components/hosts/hand-over-button';
 import { MakeMirrorRow } from '#components/hosts/make-mirror-row';
 import { MakePrimaryButton } from '#components/hosts/make-primary-button';
@@ -63,10 +64,15 @@ export function OwnerLibraryActions({
         </div>
       )}
       {status.role === 'read-only' && primary && (
-        <p className="border-separator text-label-secondary border-t pt-3 text-sm">
-          {primary.displayName} is this library’s primary, which takes the edits. This host only
-          shows the files in its own folder.
-        </p>
+        <div className="border-separator flex items-center justify-between gap-2 border-t pt-3">
+          <span className="text-label-secondary text-sm">
+            {primary.displayName} is this library’s primary, which takes the edits. This host only
+            shows the files in its own folder.
+          </span>
+          {primary.role === 'owner' && (
+            <BecomeMirrorButton oldPrimary={host} primary={primary} onDone={onRefresh} />
+          )}
+        </div>
       )}
       {status.role === 'read-only' && libraryId && !primary && (
         <div className="border-separator flex items-center justify-between gap-2 border-t pt-3">

@@ -204,12 +204,15 @@ HTTP/2 + mTLS API.
   `PUT /api/v1/library/mirror/primary-address` gives it the primary's new addresses. Someone at the
   host can do all of these with the control API (`/control/library/mirror` and the same paths below
   it). They give the primary's address without its key, which the pairing code then vouches for.
+  After the primary moved, `POST /api/v1/library/mirror/primary` has another mirror, or the old
+  primary, follow the new one; only an owner's Prism can ask for that.
 
 - **A mirror's folder:** a mirror replaces and deletes files in its copy of the library, so it only
-  takes an empty folder on the host's own disks, never one that already holds photos. It puts a
-  `.prism-mirror` folder inside, which every Prism connection ignores: `mirror.json` says which
-  mirror and library the copy belongs to, `incoming/` holds the file being downloaded, and `kept/`
-  the files it replaced or deleted, by the day. `docs/architecture.md` has the steps.
+  takes an empty folder on the host's own disks, never one that already holds photos, except the old
+  primary's own library once an owner has confirmed it. It puts a `.prism-mirror` folder inside,
+  which every Prism connection ignores: `mirror.json` says which mirror and library the copy belongs
+  to, `incoming/` holds the file being downloaded, and `kept/` the files it replaced or deleted, by
+  the day. `docs/architecture.md` has the steps.
 
 - **Packaged host:** every package runs the same staged folder with plain Node: the built
   `index.js` and its catalog thread, the packages the build leaves out (Sharp, ExifTool and the

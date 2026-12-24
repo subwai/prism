@@ -27,6 +27,7 @@ import {
   handleThumbnailStreamRoute,
 } from '#server/media-routes';
 import {
+  handleFollowPrimaryRoute,
   handleMassChangeApprovalRoute,
   handleMirrorRoute,
   handlePrimaryAddressRoute,
@@ -67,9 +68,7 @@ import {
   SyncTransportError,
 } from '@prism/sync';
 
-const API_VERSION_HEADERS = {
-  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
-};
+const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /** Dependencies and live host state passed into the HTTP/2 route handlers. */
 export interface HostRouteContext {
@@ -225,6 +224,7 @@ const EXACT_ROUTES: Readonly<
   [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirror]: handleMirrorRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirrorPrimary]: handleFollowPrimaryRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress]: handlePrimaryAddressRoute,
   [HOST_MANAGEMENT_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_MANAGEMENT_PATHS.libraryPrimaryMove]: handleMovePrimaryRoute,

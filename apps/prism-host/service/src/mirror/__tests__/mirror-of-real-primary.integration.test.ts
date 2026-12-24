@@ -1,13 +1,19 @@
 import { requirePresent } from '#__tests__/test-media';
 import { sendControlHttp } from '#control/__tests__/helpers';
 import { HOST_CONTROL_PATHS } from '#control/types';
-import { HOST_MANAGEMENT_PATHS, MirrorStatusSchema, OpenPairingWindowResponseSchema } from '#index';
-import { connectOwner, startHost, startPrimary } from '#mirror/__tests__/real-hosts';
+import { HOST_MANAGEMENT_PATHS } from '#index';
+import {
+  connectOwner,
+  newMirrorCode,
+  readMirrorStatusOf,
+  startHost,
+  startOwnersHost,
+  startPrimary,
+} from '#mirror/__tests__/real-hosts';
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote } from '#notes/__tests__/test-notes';
 import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations';
-import { pairClientOverHttp2 } from '#server/__tests__/helpers';
 import {
   NOTE_API_PATHS,
   type NoteEdit,
@@ -19,8 +25,8 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 
-// The one test of two real hosts, over real connections: that a host can be made a mirror, keeps up
-// with its primary, and can take over from it. The rest is tested with a fake primary.
+// Two real hosts, over real connections: that a host can be made a mirror, keeps up with its
+// primary, and can take over from it. The rest is tested with a fake primary.
 
 const WAIT = { interval: 20, timeout: 15_000 };
 
@@ -29,26 +35,10 @@ test(
   { timeout: 60_000 },
   async () => {
     const primary = await startPrimary();
-    const mirrorHost = await startHost(await makeTestFolder(), { controlServer: true });
-    const { identity } = primary.owner;
-    await pairClientOverHttp2({
-      clientIdentity: identity,
-      code: mirrorHost.initialSetupCode ?? '',
-      deviceId: 'owner-mac',
-      deviceName: 'Owner Mac',
-      origin: mirrorHost.origin,
+    const { client: mirrorClient, host: mirrorHost } = await startOwnersHost(primary.owner, {
+      controlServer: true,
     });
-    const mirrorClient = await connectOwner(mirrorHost, primary.owner);
-
-    const newCodeFromPrimary = async () => {
-      const { body } = await primary.client.requestJson({
-        body: { role: 'viewer' },
-        method: 'POST',
-        path: HOST_MANAGEMENT_PATHS.pairingWindow,
-        schema: OpenPairingWindowResponseSchema,
-      });
-      return body.code;
-    };
+    const newCodeFromPrimary = () => newMirrorCode(primary.client);
     /** Has the owner's device make the host a mirror with its copy in `location`. */
     const makeMirror = async (location: string) =>
       mirrorClient.requestJson({
@@ -137,18 +127,12 @@ test(
       );
       expect(entry).toEqual(expect.any(Number));
     }, WAIT);
-    const readStatus = async () => {
-      const { body } = await mirrorClient.requestJson({
-        method: 'GET',
-        path: HOST_MANAGEMENT_PATHS.libraryMirror,
-        schema: MirrorStatusSchema,
-      });
-      return body;
-    };
+    const readStatus = () => readMirrorStatusOf(mirrorClient);
     expect(await readStatus()).toEqual({
       hasCompared: true,
       lastApplied: { hash: expect.any(String), sequence: 2 },
       missingFiles: 0,
+      primaryKey: primary.host.identity.spkiFingerprint,
       problem: null,
     });
 

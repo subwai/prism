@@ -1,6 +1,7 @@
 import type { HostDatabase } from '#database/open';
 import { describeMirrorProblem, type MirrorProblem } from '#mirror/mirror-problem';
 import { findMirrorProgress } from '#repositories/mirror-progress';
+import { findMirrorSource } from '#repositories/mirror-source';
 import { countMissingFiles } from '#repositories/missing-files';
 import type { MirrorStatus } from '#server/api-schemas';
 
@@ -14,6 +15,7 @@ export function readMirrorStatus(db: HostDatabase, problem: MirrorProblem | null
     hasCompared: comparedAtMs !== null,
     lastApplied: lastApplied && { hash: lastApplied.hash, sequence: lastApplied.sequence },
     missingFiles: countMissingFiles(db),
+    primaryKey: findMirrorSource(db)?.hostKey ?? null,
     problem: problem && toProblemOnWire(problem),
   };
 }

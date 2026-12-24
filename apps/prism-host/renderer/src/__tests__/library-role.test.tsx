@@ -34,7 +34,13 @@ describe('the host’s role for its library', () => {
   test('shows how a mirror’s copy is doing, and lets a mass change it stopped at go on', async () => {
     const { api, updateStatus } = createFakeHostApi();
     updateStatus((current) => ({ ...current, role: 'mirror' }));
-    const mirror = { hasCompared: true, lastApplied: null, missingFiles: 1234, problem: null };
+    const mirror = {
+      hasCompared: true,
+      lastApplied: null,
+      missingFiles: 1234,
+      primaryKey: null,
+      problem: null,
+    };
     vi.mocked(api.getMirrorStatus).mockResolvedValue({
       ...mirror,
       problem: {
@@ -100,7 +106,13 @@ describe('the host’s role for its library', () => {
   test('tells a mirror that can’t reach its primary the new address', async () => {
     const { api, updateStatus } = createFakeHostApi();
     updateStatus((current) => ({ ...current, role: 'mirror' }));
-    const mirror = { hasCompared: true, lastApplied: null, missingFiles: 0, problem: null };
+    const mirror = {
+      hasCompared: true,
+      lastApplied: null,
+      missingFiles: 0,
+      primaryKey: null,
+      problem: null,
+    };
     vi.mocked(api.getMirrorStatus).mockResolvedValue({
       ...mirror,
       problem: {
