@@ -17,36 +17,22 @@ import {
   withNumber,
   withStrings,
 } from '#quicktime/xtra-box';
+import { matroskaSiteCountChanges, readMatroskaSiteCounts, withXmpSiteCounts } from '#site-counts';
+import { starsFrom } from '#stars';
 import {
-  areSameSiteCounts,
-  matroskaSiteCountChanges,
-  readMatroskaSiteCounts,
-  readXmpSiteCounts,
-  refuseInvalidSiteCounts,
-  type SiteCounts,
-  withXmpSiteCounts,
-} from '#site-counts';
-import { percentOf, type Stars, starsFrom } from '#stars';
-import { refuse, TagsError } from '#tags-error';
+  checkWrittenTags,
+  type FileTags,
+  hasAnyChange,
+  onceEach,
+  percentFor,
+  refuseInvalidChanges,
+  type TagChanges,
+} from '#tags';
+import { refuse } from '#tags-error';
 import { type PositionedFile, WindowedFile } from '#windowed-file';
-import { RATING, RATING_PERCENT, readSubjects, readValue, withValue } from '#xmp-packet';
+import { readXmpTags, withXmpRating } from '#xmp-tags';
 import { open } from 'node:fs/promises';
 import path from 'node:path';
-
-/** Who gave a rating: the person, or the site a file came from. */
-export type RatingSource = 'user' | 'site';
-
-/** The tags a video keeps in its own file. */
-export interface FileTags {
-  /** Its rating, if it has one. */
-  rating?: Stars;
-  /** Whether the rating was a site's rather than the person's. */
-  isRatedBySite: boolean;
-  /** Its keywords, once each whatever their case, in the order the file gives them. */
-  keywords: string[];
-  /** What the site it came from counted of it, if the file says when they were counted. */
-  siteCounts?: SiteCounts;
-}
 
 /** How a file's tags are laid out: as ISO-BMFF boxes, or as Matroska's EBML elements. */
 type Layout = 'quicktime' | 'matroska';
@@ -76,17 +62,6 @@ function layoutOf(file: string): Layout {
   return layout;
 }
 
-/** `values` once each whatever their case, keeping the first spelling, in order. */
-function onceEach(values: string[]): string[] {
-  const kept = new Map<string, string>();
-  for (const value of values.map((each) => each.trim()).filter((each) => each !== '')) {
-    if (!kept.has(value.toLocaleLowerCase())) {
-      kept.set(value.toLocaleLowerCase(), value);
-    }
-  }
-  return [...kept.values()];
-}
-
 /**
  * The tags of an MP4, MOV or M4V file: the rating from XMP's `xmp:Rating`, and the keywords from
  * XMP's `dc:subject` and the Xtra box's `WM/Category`. A site's rating is marked by
@@ -95,14 +70,8 @@ function onceEach(values: string[]): string[] {
  */
 async function readQuickTimeFileTags(file: WindowedFile): Promise<FileTags> {
   const { packet, xtra } = await readQuickTimeTags(file);
-  const rating = packet === null ? undefined : starsFrom(readValue(packet, RATING));
-  const siteCounts = packet === null ? undefined : readXmpSiteCounts(packet);
-  return {
-    isRatedBySite: packet !== null && readValue(packet, RATING_PERCENT) !== undefined,
-    keywords: onceEach([...(packet ? readSubjects(packet) : []), ...readStrings(xtra, CATEGORY)]),
-    ...(rating === undefined ? {} : { rating }),
-    ...(siteCounts === undefined ? {} : { siteCounts }),
-  };
+  const tags = readXmpTags(packet);
+  return { ...tags, keywords: onceEach([...tags.keywords, ...readStrings(xtra, CATEGORY)]) };
 }
 
 /**
@@ -135,30 +104,6 @@ export async function readFileTags(file: string): Promise<FileTags> {
   } finally {
     await handle.close();
   }
-}
-
-/** What `writeFileTags` changes. Omitted fields stay unchanged; `null` / `[]` removes them. */
-export type TagChanges = (
-  | { rating: Stars | null; source?: RatingSource }
-  | { rating?: undefined; source?: undefined }
-) & {
-  keywords?: string[];
-  siteCounts?: SiteCounts | null;
-};
-
-/** The Xtra box's `WM/SharedUserRating` for `rating`, or `undefined` to leave it as it is. */
-function percentFor(rating: Stars | null | undefined): number | null | undefined {
-  return rating === undefined || rating === null ? rating : percentOf(rating);
-}
-
-/** `packet` with `rating` set, and marked as a site's or not; `undefined` leaves it as it is. */
-function withXmpRating(packet: string, { rating, source }: TagChanges): string {
-  if (rating === undefined) {
-    return packet;
-  }
-  const percent = percentFor(rating);
-  const rated = withValue(packet, RATING, rating);
-  return withValue(rated, RATING_PERCENT, source === 'site' ? (percent ?? null) : null);
 }
 
 /** QuickTime edit: XMP `xmp:Rating` + `WM/SharedUserRating`, Xtra `WM/Category`, XMP site counts. */
@@ -204,14 +149,9 @@ function matroskaChanges(changes: TagChanges): MatroskaChanges {
 
 /** Refuses `changes` this package can't make to a file laid out as `layout`. */
 function refuseImpossible(layout: Layout, changes: TagChanges) {
-  if (changes.source !== undefined && changes.rating === undefined) {
-    refuse('A rating’s source was given without a rating.');
-  }
+  refuseInvalidChanges(changes);
   if (changes.keywords !== undefined && layout === 'matroska') {
     refuseInvalidMatroskaKeywords(changes.keywords);
-  }
-  if (changes.siteCounts !== undefined && changes.siteCounts !== null) {
-    refuseInvalidSiteCounts(changes.siteCounts);
   }
 }
 
@@ -228,30 +168,6 @@ export function readFileTagsFromOpenFile({ file, name, size }: OpenTagFile): Pro
   return layoutOf(name) === 'quicktime'
     ? readQuickTimeFileTags(opened)
     : readMatroskaFileTags(opened);
-}
-
-/** Checks that `written` holds what `changes` wrote. */
-function checkWrittenTags(
-  written: FileTags,
-  { rating, source, keywords, siteCounts }: TagChanges,
-): void {
-  const isRatingRight =
-    rating === undefined ||
-    (written.rating === (rating ?? undefined) &&
-      written.isRatedBySite === (rating !== null && source === 'site'));
-  const kept = new Set(written.keywords.map((keyword) => keyword.toLocaleLowerCase()));
-  const areKeywordsRight = onceEach(keywords ?? []).every((keyword) =>
-    kept.has(keyword.toLocaleLowerCase()),
-  );
-  const areSiteCountsRight =
-    siteCounts === undefined || areSameSiteCounts(written.siteCounts, siteCounts ?? undefined);
-  if (!isRatingRight || !areKeywordsRight || !areSiteCountsRight) {
-    throw new TagsError('The tags didn’t read back as they were written.');
-  }
-}
-
-function hasAnyChange({ keywords, rating, siteCounts }: TagChanges): boolean {
-  return rating !== undefined || keywords !== undefined || siteCounts !== undefined;
 }
 
 /**

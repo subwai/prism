@@ -1,7 +1,19 @@
 import { readExif } from '#exif';
 import { closeExifTool, ratingsExifTool } from '#exiftool';
-import { readXmpOfPhoto, rewritePhotoWithRating, writeVideoRating } from '#ratings';
-import { TagsError, writeFileTags, writePhotoRating } from '@prism/file-tags';
+import {
+  ratingFrom,
+  readXmpOfPhoto,
+  rewritePhotoWithRating,
+  writeNewPhotoWithRating,
+  writeVideoRating,
+} from '#ratings';
+import {
+  canTagPhoto,
+  TagsError,
+  writeFileTags,
+  writeNewPhotoWithTags,
+  writePhotoRating,
+} from '@prism/file-tags';
 import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -28,7 +40,8 @@ async function photo(name: string) {
 
 /** The rating ExifTool reads from the photo's XMP. */
 async function ratingExifToolReads(file: string) {
-  return (await readXmpOfPhoto(file)).rating;
+  const tags = await ratingsExifTool().readRaw(file, { readArgs: ['-XMP-xmp:Rating'] });
+  return ratingFrom(tags.Rating);
 }
 
 /** Both readers' ratings of the photo: its details' rating, and ExifTool's. */
@@ -60,6 +73,51 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
     await expect(ratingsRead(file)).resolves.toEqual({ details: undefined, exifTool: undefined });
   },
 );
+
+// The formats `@prism/file-tags` writes itself. ExifTool checks each one's work.
+test.each(['png'])(
+  'the tags file-tags writes into a %s photo are what ExifTool and Prism read',
+  async (format) => {
+    const file = await photo(`photo.${format}`);
+    expect(canTagPhoto(file)).toBe(true);
+    const newFile = path.join(path.dirname(file), `new.${format}`);
+    await writeNewPhotoWithTags({
+      changes: {
+        keywords: ['beach', 'Tom & Ann', '海辺'],
+        rating: 4,
+        siteCounts: { countedAt: new Date('2026-12-05T14:03:00Z'), likeCount: 340 },
+      },
+      newFile,
+      photo: file,
+    });
+    const read = await ratingsExifTool().readRaw(newFile, {
+      readArgs: ['-validate', '-warning', '-a', '-XMP:all'],
+    });
+    expect(read).toMatchObject({
+      CountedAt: '2026:12:05 14:03:00Z',
+      LikeCount: 340,
+      Rating: 4,
+      Subject: ['beach', 'Tom & Ann', '海辺'],
+      Validate: 'OK',
+    });
+    const siteCounts = { countedMs: Date.parse('2026-12-05T14:03:00Z'), likeCount: 340 };
+    await expect(readExif(newFile)).resolves.toMatchObject({ rating: 4, siteCounts });
+    await expect(readXmpOfPhoto(newFile)).resolves.toMatchObject({ rating: 4 });
+    const [before, after] = await Promise.all(
+      [file, newFile].map((each) => sharp(each).raw().toBuffer()),
+    );
+    expect(after?.equals(before ?? Buffer.alloc(0))).toBe(true);
+  },
+);
+
+test('a photo that isn’t what its name says is rated with ExifTool instead', async () => {
+  const jpeg = await photo('photo.jpeg');
+  const misnamed = path.join(path.dirname(jpeg), 'misnamed.png');
+  await copyFile(jpeg, misnamed);
+  const newFile = `${misnamed}-new`;
+  await writeNewPhotoWithRating({ newFile, photo: misnamed, rating: 2 });
+  await expect(ratingExifToolReads(newFile)).resolves.toBe(2);
+});
 
 test('a JPEG rated once is rated in place after, as both readers read it', async () => {
   const file = await photo('photo.jpeg');

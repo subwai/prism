@@ -1253,8 +1253,8 @@ date there are no counts. `@prism/file-tags` holds the format, and one reader fo
 - **Photos:** they are in XMP under their own namespace. exifr merges XMP's properties by name,
   whatever their namespace, so the packet is taken whole from exifr's XMP parser, and
   `readXmpSiteCounts` finds the namespace by its URI, whatever prefix the file gives it. Photos
-  whose XMP ExifTool reads, such as HEIC, AVIF and WebP, have ExifTool return the packet whole in
-  the call that reads their rating.
+  whose XMP exifr doesn't read, such as HEIC, AVIF and WebP, give them with their rating, in one
+  read by `@prism/file-tags` or ExifTool.
 
 So the counts come with the details read the app already makes of each file, at no extra read.
 They go into the details' JSON with when they were counted, for the window, and the likes, views
@@ -1757,20 +1757,23 @@ power cut or a dropped share partway through could leave it cut short:
   whole: the edit is lost, never the photo. Two writers rating one photo at once change the same
   byte, which leaves one of the two ratings. The write returns the bytes it changed, for mirrors'
   patches.
-- **Through a new file, otherwise.** Any other photo (PNG, TIFF, WebP, AVIF, GIF, HEIC), and a
-  JPEG with no XMP, no room left in it, XMP split over several segments, or a rating Windows wrote
-  in EXIF, is copied beside itself to a hidden name. [ExifTool](https://exiftool.org), through
-  `exiftool-vendored`, writes the rating into the copy, and removes the ratings Windows writes in
-  EXIF and XMP, so no app finds an old one; its rating is read back, and the safe writer swaps the
-  copy in. Before the swap the copy takes the photo's creation time and extended attributes, where
-  Finder keeps its tags, through `@prism/fs-native`, so only its file ID differs; Linux can't set a
-  creation time, so there a swapped photo has a new one. ExifTool leaves room in the XMP it
-  writes, so a JPEG's next rating is in place.
+- **Through a new file, otherwise.** Any other photo, and a JPEG with no XMP, no room left in it,
+  XMP split over several segments, or a rating Windows wrote in EXIF, gets a new file under a hidden
+  name beside it. `@prism/file-tags` writes it for the formats its README lists: a copy of the photo
+  byte for byte but for its metadata, with the rating in XMP and the ratings Windows writes in EXIF
+  and XMP taken out, so no app finds an old one. For any other format, and a photo laid out in a way
+  the package refuses, [ExifTool](https://exiftool.org), through `exiftool-vendored`, does the same
+  to a copy. Either way the rating is read back, and the safe writer swaps the new file in. Before
+  the swap it takes the photo's creation time and extended attributes, where Finder keeps its tags,
+  through `@prism/fs-native`, so only its file ID differs; Linux can't set a creation time, so there
+  a swapped photo has a new one. ExifTool leaves room in the XMP it writes, so a JPEG's next rating
+  is in place.
 
 ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the app's
 archive, and the main bundle leaves the package external so it finds them. A photo's rating is
-read with the rest of its details: by exifr for JPEG, PNG and TIFF, and by ExifTool for the
-formats exifr reads no XMP from, such as HEIC, AVIF and WebP.
+read with the rest of its details: by exifr for JPEG, PNG and TIFF. For the formats
+exifr reads no XMP from, such as HEIC, AVIF and WebP, `@prism/file-tags` reads it if it knows the
+format, and ExifTool if not.
 
 A video's rating and keywords are read and written by `@prism/file-tags`, a package of plain
 TypeScript that depends on nothing else in the repository, so it can be copied and reused as it

@@ -1,7 +1,7 @@
 import { APP1, type JpegSegment, readJpegSegments } from '#photos/jpeg-segments';
-import { readFirstDirectoryTags } from '#photos/tiff-ifd';
+import { EXIF_RATING, EXIF_RATING_PERCENT, readFirstDirectoryTags } from '#photos/tiff-ifd';
 import type { WindowedFile } from '#windowed-file';
-import { decodePacket } from '#xmp-packet';
+import { decodePacket } from '#xmp-encoding';
 
 // A JPEG keeps XMP and EXIF in APP1 segments, each told apart by a name at the start of its
 // content. An XMP packet too long for one segment's 64 KB goes on in "extended XMP" segments.
@@ -13,7 +13,7 @@ const EXTENDED_XMP_NAME = 'http://ns.adobe.com/xmp/extension/\0';
 /** What starts an APP1 segment that holds EXIF. */
 const EXIF_NAME = 'Exif\0\0';
 /** EXIF's `Rating` and `RatingPercent`, which Windows writes. */
-const EXIF_RATING_TAGS = [0x47_46, 0x47_49];
+const EXIF_RATING_TAGS = [EXIF_RATING, EXIF_RATING_PERCENT];
 
 /** Where a JPEG keeps its XMP packet, and the packet as it was read. */
 export interface PacketInFile {

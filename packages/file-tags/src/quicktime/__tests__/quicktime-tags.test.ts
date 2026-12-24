@@ -10,7 +10,8 @@ import {
   withStrings,
 } from '#quicktime/xtra-box';
 import { WindowedFile } from '#windowed-file';
-import { encodePacketWithRoom, RATING, RATING_PERCENT, readValue } from '#xmp-packet';
+import { encodePacketWithRoom } from '#xmp-encoding';
+import { RATING, RATING_PERCENT, readValue } from '#xmp-packet';
 import { bytesOf, changedBytes, copyOfFixture, fileOf, FRAMES } from '../../__tests__/files.ts';
 import { open } from 'node:fs/promises';
 import { expect, test } from 'vitest';
