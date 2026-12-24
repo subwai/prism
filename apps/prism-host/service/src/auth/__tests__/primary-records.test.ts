@@ -4,7 +4,7 @@ import {
   readNewestPrimaryRecord,
 } from '#auth/primary-records';
 import { openHostDatabase } from '#database/open';
-import { signHandoverRecord } from '#operations/__tests__/test-operations';
+import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations';
 import { generateDeviceIdentity, signFirstPrimaryRecord } from '@prism/sync';
 import { expect, it } from 'vitest';
 
@@ -33,7 +33,7 @@ it('trusts a primary made at its own host, and lets only an owner move the role 
       owners,
       received: [
         firstRecord,
-        signHandoverRecord({
+        signOwnersHandoverRecord({
           continuesAfter: null,
           hostKey: nextHost.fingerprint,
           owner: signer,

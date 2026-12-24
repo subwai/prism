@@ -6,7 +6,7 @@ import { connectOwner, startHost, startPrimary } from '#mirror/__tests__/real-ho
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote } from '#notes/__tests__/test-notes';
-import { signHandoverRecord } from '#operations/__tests__/test-operations';
+import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations';
 import { pairClientOverHttp2 } from '#server/__tests__/helpers';
 import {
   NOTE_API_PATHS,
@@ -181,7 +181,7 @@ test(
     await vi.waitFor(async () => {
       const { lastApplied, missingFiles } = await readStatus();
       expect(missingFiles).toBe(0);
-      const record = signHandoverRecord({
+      const record = signOwnersHandoverRecord({
         continuesAfter: lastApplied,
         hostKey: mirrorHost.identity.spkiFingerprint,
         owner: primary.owner,

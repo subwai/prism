@@ -77,6 +77,13 @@ export function signPrimaryRecord(options: {
   };
 }
 
+/** Who signs a record: an owner's device, or for a library's first record the host itself. */
+export interface RecordSigner {
+  /** The owner's device ID, or the host's own ID. */
+  deviceId: string;
+  identity: Pick<DeviceIdentity, 'privateKeyPem' | 'publicKeyDer'>;
+}
+
 /**
  * Signs a library's first primary record, which makes a host its primary. The signer is an
  * owner's device, or the host itself when someone at that host makes it the primary.
@@ -86,11 +93,7 @@ export function signFirstPrimaryRecord(options: {
   /** The host's public-key fingerprint. */
   hostKey: string;
   libraryId: string;
-  signer: {
-    /** The owner's device ID, or the host's own ID. */
-    deviceId: string;
-    identity: Pick<DeviceIdentity, 'privateKeyPem' | 'publicKeyDer'>;
-  };
+  signer: RecordSigner;
 }): SignedPrimaryRecord {
   const { confirmedAtMs, hostKey, libraryId, signer } = options;
   return signPrimaryRecord({
@@ -106,6 +109,36 @@ export function signFirstPrimaryRecord(options: {
       primaryHostKey: hostKey,
       primaryNumber: 1,
       reason: 'first-primary',
+    },
+  });
+}
+
+/**
+ * Signs the record after `previous`, by which an owner moves the primary to the mirror with
+ * `hostKey`. The log carries on unbroken, so the mirror must have every entry up to and including
+ * `continuesAfter`, the old primary's last.
+ */
+export function signHandoverRecord(options: {
+  confirmedAtMs: number;
+  continuesAfter: PrimaryRecord['continuesAfter'];
+  hostKey: string;
+  /** The library's newest record, from its primary. */
+  previous: SignedPrimaryRecord;
+  signer: RecordSigner;
+}): SignedPrimaryRecord {
+  const { confirmedAtMs, continuesAfter, hostKey, previous, signer } = options;
+  const known = parseProtocolMessage(PrimaryRecordSchema, parseJsonText(previous.recordText));
+  return signPrimaryRecord({
+    identity: signer.identity,
+    record: {
+      ...known,
+      confirmedAtMs,
+      confirmedByDeviceId: signer.deviceId,
+      continuesAfter,
+      previousRecordHash: hashPrimaryRecord(previous.recordText),
+      primaryHostKey: hostKey,
+      primaryNumber: known.primaryNumber + 1,
+      reason: 'handover',
     },
   });
 }

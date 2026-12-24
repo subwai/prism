@@ -1,4 +1,5 @@
 import { HOST_MANAGEMENT_PATHS, type HostApiDeps } from '#hosts/host-api';
+import { getRecordSigner } from '#hosts/record-signer';
 import {
   HOST_API_VERSION,
   HostRoleSchema,
@@ -22,19 +23,12 @@ export async function makeHostPrimary(deps: HostApiDeps, hostId: string): Promis
   if (!host?.libraryId) {
     throw new Error('Choose the library folder on this host first.');
   }
-  const identity = await deps.store.getOrCreateIdentity();
   const request: PrimaryRecordRequest = {
     record: signFirstPrimaryRecord({
       confirmedAtMs: Date.now(),
       hostKey: host.fingerprint,
       libraryId: host.libraryId,
-      signer: {
-        deviceId: identity.deviceId,
-        identity: {
-          privateKeyPem: identity.privateKeyPem,
-          publicKeyDer: Buffer.from(identity.publicKeyDerBase64, 'base64'),
-        },
-      },
+      signer: await getRecordSigner(deps.store),
     }),
   };
   const { body } = await deps.pool.withClient(hostId, (client) =>

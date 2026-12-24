@@ -1,27 +1,29 @@
+import { MovePrimaryButton } from '#components/hosts/move-primary-button';
 import { formatHostActionError } from '#data/hosts/host-formatting';
 import type { MirrorStatusResult } from '#data/hosts/host-requests';
 import { useSavedHosts } from '#data/hosts/host-stores';
-import { primaryOfMirror } from '#data/hosts/mirror-choices';
+import { primaryOfLibraryOn } from '#data/hosts/mirror-choices';
 import { Button, Spinner } from '@prism/design-system';
-import { describeMirrorProgress, errorMessage } from '@prism/shared';
+import { describeMirrorProgress, errorMessage, type SavedHost } from '@prism/shared';
 import { use, useState } from 'react';
 
 /**
  * How a mirror's copy of the library is doing, and what stopped it if anything did. An owner can
  * let it go on with a change to very many files, which a mirror never makes by itself, and tell it
- * where its primary is now when it can't reach it.
+ * where its primary is now when it can't reach it. Once it has every file, an owner of both hosts
+ * can move the primary to it.
  */
 export function MirrorSection({
-  hostId,
-  isOwner,
+  host,
   mirrorPromise,
   onReload,
 }: {
-  hostId: string;
-  isOwner: boolean;
+  host: SavedHost;
   mirrorPromise: Promise<MirrorStatusResult>;
   onReload: () => void;
 }) {
+  const { displayName, hostId } = host;
+  const isOwner = host.role === 'owner';
   const result = use(mirrorPromise);
   const { hosts } = useSavedHosts();
   const [error, setError] = useState<string | null>(null);
@@ -29,10 +31,11 @@ export function MirrorSection({
   if (result.kind === 'failed') {
     return <p className="text-label-secondary text-sm">{result.error}</p>;
   }
-  const { problem } = result.mirror;
+  const { hasCompared, missingFiles, problem } = result.mirror;
   const progress = describeMirrorProgress(result.mirror);
   const throughSequence = problem?.approvableThroughSequence ?? null;
-  const primary = problem?.isPrimaryUnreachable ? primaryOfMirror(hosts, hostId) : null;
+  const primary = primaryOfLibraryOn(hosts, hostId);
+  const hasEveryFile = hasCompared && missingFiles === 0 && !problem;
 
   async function act(action: () => Promise<void>) {
     setBusy(true);
@@ -67,7 +70,7 @@ export function MirrorSection({
           </Button>
         </div>
       )}
-      {isOwner && primary && (
+      {isOwner && primary && problem?.isPrimaryUnreachable && (
         <div className="flex items-center justify-between gap-4">
           <span className="text-label-secondary text-sm">
             If the address of {primary.displayName} has changed, this Mac can tell the mirror the
@@ -87,6 +90,14 @@ export function MirrorSection({
             {busy && <Spinner />}
             Update Address
           </Button>
+        </div>
+      )}
+      {isOwner && hasEveryFile && primary?.role === 'owner' && (
+        <div className="flex items-center justify-between gap-4">
+          <span className="text-label-secondary text-sm">
+            {displayName} can take over from {primary.displayName} as the host that takes edits.
+          </span>
+          <MovePrimaryButton mirror={host} primary={primary} onDone={onReload} />
         </div>
       )}
       {error && <p className="text-danger text-sm">{error}</p>}

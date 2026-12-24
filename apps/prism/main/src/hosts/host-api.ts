@@ -42,9 +42,7 @@ const MAX_PAIRED_DEVICES = 1024;
 const MAX_SHORT_TEXT = 512;
 const MAX_PATH_TEXT = 32_768;
 
-const API_VERSION_HEADERS = {
-  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
-};
+const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 const ShortTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_SHORT_TEXT));
 const PathTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_PATH_TEXT));
@@ -58,6 +56,7 @@ export const HOST_MANAGEMENT_PATHS = {
   libraryMirrorApproval: '/api/v1/library/mirror/approval',
   libraryMirrorPrimaryAddress: '/api/v1/library/mirror/primary-address',
   libraryPrimary: '/api/v1/library/primary',
+  libraryPrimaryMove: '/api/v1/library/primary/move',
   libraryRoot: '/api/v1/library/root',
   pairingWindow: '/api/v1/pairing/window',
 } as const;

@@ -4,6 +4,7 @@ import {
   type DecideEditInput,
   DEVICE_ROLES,
   type MakeMirrorInput,
+  type MirrorAndPrimary,
   type OpenPairingWindowInput,
   type PairHostInput,
   type RenamePairedDeviceInput,
@@ -11,7 +12,6 @@ import {
   type SetHostLibraryRootInput,
   type UpdateHostAddressesInput,
   type UpdatePairedDeviceRoleInput,
-  type UpdatePrimaryAddressInput,
 } from '@prism/shared';
 import {
   check,
@@ -176,9 +176,9 @@ const MakeMirrorInputSchema: GenericSchema<unknown, MakeMirrorInput> = object(
   'Invalid mirror request.',
 );
 
-const UpdatePrimaryAddressInputSchema: GenericSchema<unknown, UpdatePrimaryAddressInput> = object(
+const MirrorAndPrimarySchema: GenericSchema<unknown, MirrorAndPrimary> = object(
   { hostId: HostIdSchema, primaryHostId: HostIdSchema },
-  'Invalid request to update the primary’s address.',
+  'Invalid request about a mirror and its primary.',
 );
 
 const ApproveMassChangeInputSchema: GenericSchema<unknown, ApproveMassChangeInput> = object(
@@ -257,8 +257,8 @@ export function parseMakeMirrorInput(value: unknown): MakeMirrorInput {
   return parseOrThrow(MakeMirrorInputSchema, value);
 }
 
-export function parseUpdatePrimaryAddressInput(value: unknown): UpdatePrimaryAddressInput {
-  return parseOrThrow(UpdatePrimaryAddressInputSchema, value);
+export function parseMirrorAndPrimary(value: unknown): MirrorAndPrimary {
+  return parseOrThrow(MirrorAndPrimarySchema, value);
 }
 
 export function parseApproveMassChangeInput(value: unknown): ApproveMassChangeInput {

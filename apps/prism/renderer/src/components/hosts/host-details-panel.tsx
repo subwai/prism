@@ -178,12 +178,7 @@ function HostStatusDetails({
 
       {onlineStatus?.role === 'mirror' && (
         <Suspense fallback={<LoadingState label="Checking the copy…" />}>
-          <MirrorSection
-            hostId={host.hostId}
-            isOwner={isOwner}
-            mirrorPromise={mirrorPromise}
-            onReload={onRefresh}
-          />
+          <MirrorSection host={host} mirrorPromise={mirrorPromise} onReload={onRefresh} />
         </Suspense>
       )}
 

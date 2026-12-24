@@ -2,7 +2,7 @@ import { HandOverButton } from '#components/hosts/hand-over-button';
 import { MakeMirrorRow } from '#components/hosts/make-mirror-row';
 import { MakePrimaryButton } from '#components/hosts/make-primary-button';
 import { useSavedHosts } from '#data/hosts/host-stores';
-import { primariesToMirror } from '#data/hosts/mirror-choices';
+import { primariesToMirror, primaryOfLibraryOn } from '#data/hosts/mirror-choices';
 import { Button } from '@prism/design-system';
 import type { HostStatusInfo, SavedHost } from '@prism/shared';
 import { HardDrive } from 'lucide-react';
@@ -26,6 +26,7 @@ export function OwnerLibraryActions({
   onRefresh: () => void;
 }) {
   const { hosts } = useSavedHosts();
+  const primary = primaryOfLibraryOn(hosts, host.hostId);
   if (status.role === 'mirror') {
     // Its library is the primary's, in the folder it was given.
     return null;
@@ -61,7 +62,13 @@ export function OwnerLibraryActions({
           <HandOverButton hostId={host.hostId} direction="from-host" />
         </div>
       )}
-      {status.role === 'read-only' && libraryId && (
+      {status.role === 'read-only' && primary && (
+        <p className="border-separator text-label-secondary border-t pt-3 text-sm">
+          {primary.displayName} is this library’s primary, which takes the edits. This host only
+          shows the files in its own folder.
+        </p>
+      )}
+      {status.role === 'read-only' && libraryId && !primary && (
         <div className="border-separator flex items-center justify-between gap-2 border-t pt-3">
           <span className="text-label-secondary text-sm">
             This host shares the library for viewing. Make it the primary to edit through it.
@@ -70,8 +77,8 @@ export function OwnerLibraryActions({
         </div>
       )}
       {status.role === 'read-only' &&
-        primariesToMirror(hosts, host.hostId).map((primary) => (
-          <MakeMirrorRow key={primary.hostId} host={host} primary={primary} onDone={onRefresh} />
+        primariesToMirror(hosts, host.hostId).map((other) => (
+          <MakeMirrorRow key={other.hostId} host={host} primary={other} onDone={onRefresh} />
         ))}
     </>
   );

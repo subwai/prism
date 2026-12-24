@@ -1,8 +1,10 @@
+import { fakePairedDevices } from '#components/__tests__/fake-paired-devices';
 import type {
   AppAPI,
   DiscoveredHost,
   EditsForOwner,
   HostFolderBrowseResult,
+  HostRole,
   HostStatusInfo,
   HostStatusResult,
   LocalDeviceInfo,
@@ -35,10 +37,6 @@ export interface FakeHostsOptions {
   ownerEdits?: Record<string, EditsForOwner>;
 }
 
-function countOwners(devices: PairedDeviceInfo[]): number {
-  return devices.filter(({ revokedAtMs, role }) => role === 'owner' && revokedAtMs === null).length;
-}
-
 /**
  * Stateful fake `HostsAPI` for component tests: tracks saved and discovered hosts, notifies live
  * subscribers, and exposes spies on every IPC call.
@@ -48,9 +46,6 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
   let discovered = [...(options.discovered ?? [])];
   const statuses = new Map<string, HostStatusInfo>(Object.entries(options.statuses ?? {}));
   const statusFailures = new Map(Object.entries(options.statusFailures ?? {}));
-  const devices = new Map<string, PairedDeviceInfo[]>(
-    Object.entries(options.devices ?? {}).map(([hostId, list]) => [hostId, [...list]]),
-  );
   const folders = new Map<string, HostFolderBrowseResult>(Object.entries(options.folders ?? {}));
   const ownerEdits = new Map<string, EditsForOwner>(Object.entries(options.ownerEdits ?? {}));
   const mirrors = new Map<string, MirrorStatus>(Object.entries(options.mirrors ?? {}));
@@ -73,6 +68,15 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     }
   }
 
+  /** Gives a host another role, as it says itself and as this Mac remembers it. */
+  function setHostRole(hostId: string, role: HostRole) {
+    const status = statuses.get(hostId);
+    if (status) {
+      statuses.set(hostId, { ...status, role });
+    }
+    saved = saved.map((host) => (host.hostId === hostId ? { ...host, hostRole: role } : host));
+  }
+
   function settleMirrorProblem({ hostId }: { hostId: string }) {
     const mirror = mirrors.get(hostId);
     if (mirror) {
@@ -82,6 +86,7 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
   }
 
   const api = {
+    ...fakePairedDevices(options.devices),
     approveMassChange: vi.fn<AppAPI['hosts']['approveMassChange']>(settleMirrorProblem),
     browseFolders: vi.fn<AppAPI['hosts']['browseFolders']>((hostId, folderPath) => {
       const key = `${hostId}:${folderPath ?? ''}`;
@@ -121,13 +126,6 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
         statusFailures.get(hostId) ?? { error: 'Host is offline.', kind: 'unreachable' },
       );
     }),
-    listDevices: vi.fn<AppAPI['hosts']['listDevices']>((hostId) => {
-      const list = devices.get(hostId);
-      if (!list) {
-        return Promise.reject(new Error('Could not reach host.'));
-      }
-      return Promise.resolve([...list]);
-    }),
     localDevice: vi.fn<AppAPI['hosts']['localDevice']>(() => Promise.resolve(localDevice)),
     makeMirror: vi.fn<AppAPI['hosts']['makeMirror']>(({ hostId, primaryHostId }) => {
       const status = statuses.get(hostId);
@@ -151,6 +149,12 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
       return mirror
         ? Promise.resolve(mirror)
         : Promise.reject(new Error('This host isn’t a mirror.'));
+    }),
+    movePrimary: vi.fn<AppAPI['hosts']['movePrimary']>(({ hostId, primaryHostId }) => {
+      setHostRole(primaryHostId, 'read-only');
+      setHostRole(hostId, 'primary');
+      emitSaved();
+      return Promise.resolve();
     }),
     onDiscoveredHostsChange: vi.fn<AppAPI['hosts']['onDiscoveredHostsChange']>((listener) => {
       discoveredListeners.add(listener);
@@ -183,35 +187,6 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
     removeSavedHost: vi.fn<AppAPI['hosts']['removeSavedHost']>((hostId) => {
       saved = saved.filter((host) => host.hostId !== hostId);
       emitSaved();
-      return Promise.resolve();
-    }),
-    renameDevice: vi.fn<AppAPI['hosts']['renameDevice']>(({ deviceId, hostId, name }) => {
-      const list = devices.get(hostId) ?? [];
-      const existing = list.find((device) => device.deviceId === deviceId);
-      if (!existing) {
-        return Promise.reject(new Error('Device not found.'));
-      }
-      const updated = { ...existing, name };
-      devices.set(
-        hostId,
-        list.map((device) => (device.deviceId === deviceId ? updated : device)),
-      );
-      return Promise.resolve(updated);
-    }),
-    revokeDevice: vi.fn<AppAPI['hosts']['revokeDevice']>(({ deviceId, hostId }) => {
-      const list = devices.get(hostId) ?? [];
-      const target = list.find((device) => device.deviceId === deviceId);
-      if (!target) {
-        return Promise.reject(new Error('Device not found.'));
-      }
-      if (target.role === 'owner' && countOwners(list) <= 1) {
-        return Promise.reject(new Error('Cannot revoke the last owner device.'));
-      }
-      const revoked = { ...target, revokedAtMs: Date.now() };
-      devices.set(
-        hostId,
-        list.map((device) => (device.deviceId === deviceId ? revoked : device)),
-      );
       return Promise.resolve();
     }),
     savedHosts: vi.fn<AppAPI['hosts']['savedHosts']>(() => Promise.resolve([...saved])),
@@ -249,22 +224,6 @@ export function fakeHosts(options: FakeHostsOptions = {}) {
         return Promise.resolve(updated);
       },
     ),
-    updateDeviceRole: vi.fn<AppAPI['hosts']['updateDeviceRole']>(({ deviceId, hostId, role }) => {
-      const list = devices.get(hostId) ?? [];
-      const target = list.find((device) => device.deviceId === deviceId);
-      if (!target) {
-        return Promise.reject(new Error('Device not found.'));
-      }
-      if (target.role === 'owner' && role !== 'owner' && countOwners(list) <= 1) {
-        return Promise.reject(new Error('Cannot demote the last owner device.'));
-      }
-      const updated = { ...target, role };
-      devices.set(
-        hostId,
-        list.map((device) => (device.deviceId === deviceId ? updated : device)),
-      );
-      return Promise.resolve(updated);
-    }),
     updatePrimaryAddress: vi.fn<AppAPI['hosts']['updatePrimaryAddress']>(settleMirrorProblem),
     wake: vi.fn<AppAPI['hosts']['wake']>((hostId) => {
       const host = saved.find((candidate) => candidate.hostId === hostId);

@@ -65,10 +65,10 @@ function statusOf(host: SavedHost, role: HostRole): HostStatusInfo {
 async function showMirror(mirror: MirrorStatus, role: SavedHost['role'] = 'owner') {
   const host: SavedHost = { ...SPARE, hostRole: 'mirror', libraryId: 'lib-main', role };
   const hosts = fakeHosts({
-    devices: { 'host-nas': [] },
+    devices: { 'host-nas': [], 'host-win': [] },
     mirrors: { 'host-nas': mirror },
     saved: [PRIMARY, host],
-    statuses: { 'host-nas': statusOf(host, 'mirror') },
+    statuses: { 'host-nas': statusOf(host, 'mirror'), 'host-win': statusOf(PRIMARY, 'primary') },
   });
   const { screen } = await renderInLibrary(
     <LibraryHostsDialog initialHostId="host-nas" onClose={() => null} />,
@@ -183,5 +183,48 @@ describe('mirror hosts', () => {
       primaryHostId: 'host-win',
     });
     await expect.element(copy.getByText('Every file is copied.')).toBeVisible();
+  });
+
+  test('an owner moves the primary to a mirror that has every file, after confirming', async () => {
+    const { copy, hosts, screen } = await showMirror({
+      hasCompared: true,
+      missingFiles: 0,
+      problem: null,
+    });
+    await copy.getByRole('button', { name: 'Move Primary Here…' }).click();
+    const dialog = screen.getByRole('dialog', {
+      name: 'Move the library’s primary to “Attic NAS”?',
+    });
+    await expect.element(dialog.getByText(/Windows PC stops taking edits/u)).toBeVisible();
+    expect(hosts.movePrimary).not.toHaveBeenCalled();
+    hosts.movePrimary.mockRejectedValueOnce(new Error('The mirror lacks the newest changes.'));
+    const confirm = dialog.getByRole('button', { exact: true, name: 'Move Primary Here' });
+    await confirm.click();
+    await expect.element(dialog.getByText('The mirror lacks the newest changes.')).toBeVisible();
+
+    await confirm.click();
+    expect(hosts.movePrimary).toHaveBeenLastCalledWith({
+      hostId: 'host-nas',
+      primaryHostId: 'host-win',
+    });
+    await expect.element(screen.getByText('Primary host')).toBeVisible();
+
+    // The old primary says who took over, and doesn't offer to be made one again.
+    await screen.getByRole('button', { name: /Windows PC/u }).click();
+    await expect.element(screen.getByText(/Attic NAS is this library’s primary/u)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Make Primary…' }).query()).toBeNull();
+  });
+
+  test('only a mirror with every file, to an owner, offers to take over', async () => {
+    const move = { name: 'Move Primary Here…' };
+    const copying = await showMirror({ hasCompared: true, missingFiles: 3, problem: null });
+    await expect.element(copying.copy.getByText('3 files still to copy.')).toBeVisible();
+    expect(copying.copy.getByRole('button', move).query()).toBeNull();
+    await copying.screen.unmount();
+
+    const complete: MirrorStatus = { hasCompared: true, missingFiles: 0, problem: null };
+    const member = await showMirror(complete, 'member');
+    await expect.element(member.copy.getByText('Every file is copied.')).toBeVisible();
+    expect(member.copy.getByRole('button', move).query()).toBeNull();
   });
 });

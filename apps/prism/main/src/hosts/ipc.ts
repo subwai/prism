@@ -5,11 +5,13 @@ import {
   makeHostMirror,
   updateMirrorPrimaryAddress,
 } from '#hosts/mirrors';
+import { movePrimary } from '#hosts/move-primary';
 import {
   parseApproveMassChangeInput,
   parseDecideEditInput,
   parseHostId,
   parseMakeMirrorInput,
+  parseMirrorAndPrimary,
   parseNullableHostPath,
   parseOpenPairingWindowInput,
   parsePairHostInput,
@@ -18,7 +20,6 @@ import {
   parseSetHostLibraryRootInput,
   parseUpdateHostAddressesInput,
   parseUpdatePairedDeviceRoleInput,
-  parseUpdatePrimaryAddressInput,
 } from '#hosts/validate';
 import { isRendererURL } from '#renderer-url';
 import { HOST_CHANNELS, type HostRole, type SavedHost } from '@prism/shared';
@@ -112,6 +113,10 @@ export function createHostIpcHandlers(
       checkSender(event);
       return fetchMirrorStatus(manager.apiDeps(), parseHostId(hostId));
     },
+    [HOST_CHANNELS.movePrimary]: (event, input) => {
+      checkSender(event);
+      return movePrimary(manager.apiDeps(), parseMirrorAndPrimary(input));
+    },
     [HOST_CHANNELS.openPairingWindow]: (event, input) => {
       checkSender(event);
       return manager.openPairingWindow(parseOpenPairingWindowInput(input));
@@ -158,7 +163,7 @@ export function createHostIpcHandlers(
     },
     [HOST_CHANNELS.updatePrimaryAddress]: (event, input) => {
       checkSender(event);
-      return updateMirrorPrimaryAddress(manager.apiDeps(), parseUpdatePrimaryAddressInput(input));
+      return updateMirrorPrimaryAddress(manager.apiDeps(), parseMirrorAndPrimary(input));
     },
     [HOST_CHANNELS.wake]: (event, hostId) => {
       checkSender(event);
