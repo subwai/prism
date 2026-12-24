@@ -59,12 +59,6 @@ function trashEdit(paths: readonly string[]): NoteEdit {
 const EVERY_KIND_OF_EDIT: readonly NoteEdit[] = [
   { file: fileSeen('2019/Beach/IMG_0412.jpg'), kind: 'rate-file', rating: 4 },
   { file: fileSeen('2019/Beach/IMG_0412.jpg'), kind: 'rate-file', rating: null },
-  {
-    action: 'remove',
-    file: fileSeen('2019/Beach/IMG_0412.jpg'),
-    keyword: 'sunset',
-    kind: 'change-keyword',
-  },
   { file: fileSeen('2019/Beach/IMG_0412.jpg'), kind: 'rename-file', newName: 'Sunset.jpg' },
   {
     folder: { fileIdHint: null, path: '2019/Beach' },

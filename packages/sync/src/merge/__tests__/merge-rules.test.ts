@@ -97,32 +97,6 @@ describe('decideEdit', () => {
 
     expect(new Set(results.map((result) => result.rating))).toEqual(new Set([1]));
   });
-
-  it('merges keywords one by one, so another keyword is untouched', () => {
-    const keywordState = new Map<string, { lastApplied: ClockStamp; present: boolean }>();
-    const notes = [
-      { action: 'add', keyword: 'beach', stamp: stamp('desktop', NOON) },
-      { action: 'add', keyword: 'sunset', stamp: stamp('desktop', NOON + 1) },
-      { action: 'remove', keyword: 'beach', stamp: stamp('laptop', NOON + 5) },
-      // Late: made before the removal above, so it loses.
-      { action: 'add', keyword: 'beach', stamp: stamp('mac', NOON + 2) },
-    ] as const;
-
-    for (const note of notes) {
-      const current = keywordState.get(note.keyword);
-      const decision = decideEdit({
-        edit: note.stamp,
-        isInTrash: false,
-        lastApplied: current?.lastApplied ?? null,
-      });
-      if (decision.kind === 'apply') {
-        keywordState.set(note.keyword, { lastApplied: note.stamp, present: note.action === 'add' });
-      }
-    }
-
-    expect(keywordState.get('beach')?.present).toBe(false);
-    expect(keywordState.get('sunset')?.present).toBe(true);
-  });
 });
 
 describe('chooseFreeName', () => {

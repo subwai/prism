@@ -7,7 +7,7 @@ import { and, eq } from 'drizzle-orm';
 /** One edited value: which file or folder, and which of its values. */
 export interface EditedValue {
   path: string;
-  /** `rating`, `name`, or `keyword:` and the keyword in lower case. */
+  /** `rating` or `name`. */
   value: string;
 }
 

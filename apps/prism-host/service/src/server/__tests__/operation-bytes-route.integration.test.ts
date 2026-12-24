@@ -119,7 +119,7 @@ describe('mirror byte-serving route and exact patches', () => {
           nextSequence: 1,
         };
         const jpegBeforeRate = await readFile(path.join(libraryRoot, 'Trips/beach.jpg'));
-        const videoBeforeKeyword = await readFile(path.join(libraryRoot, 'Trips/clip.mp4'));
+        const videoBeforeRate = await readFile(path.join(libraryRoot, 'Trips/clip.mp4'));
 
         // `MEDIA.photo` carries XMP padding, so rating it writes in place with an exact patch.
         await client.requestJson({
@@ -131,10 +131,9 @@ describe('mirror byte-serving route and exact patches', () => {
                 rating: 5,
               }),
               makeNote(owner, {
-                action: 'add',
                 file: await identityOf(libraryRoot, 'Trips/clip.mp4'),
-                keyword: 'Ocean',
-                kind: 'change-keyword',
+                kind: 'rate-file',
+                rating: 4,
               }),
             ],
           },
@@ -153,19 +152,19 @@ describe('mirror byte-serving route and exact patches', () => {
           return parsed.entry;
         });
 
-        const [jpegInPlace, videoKeyword] = entries;
+        const [jpegInPlace, videoInPlace] = entries;
         expect(jpegInPlace?.change.kind).toBe('change-file');
-        expect(videoKeyword?.change.kind).toBe('change-file');
+        expect(videoInPlace?.change.kind).toBe('change-file');
         if (
           jpegInPlace?.change.kind !== 'change-file' ||
-          videoKeyword?.change.kind !== 'change-file'
+          videoInPlace?.change.kind !== 'change-file'
         ) {
           return;
         }
 
         // Both edits carry exact patches that are far smaller than their files.
         const jpegPatch = jpegInPlace.change.patch;
-        const videoPatch = videoKeyword.change.patch;
+        const videoPatch = videoInPlace.change.patch;
         expect(jpegPatch).not.toBeNull();
         expect(videoPatch).not.toBeNull();
         if (!jpegPatch || !videoPatch) {
@@ -194,7 +193,7 @@ describe('mirror byte-serving route and exact patches', () => {
         // Fetch the video patch bytes and apply them onto the pre-edit video copy.
         const videoStream = await client.openStream({
           body: JSON.stringify({
-            expectedSizeBytes: videoKeyword.change.after.sizeBytes,
+            expectedSizeBytes: videoInPlace.change.after.sizeBytes,
             path: 'Trips/clip.mp4',
             ranges: videoPatch.ranges.map(({ length, offset }) => ({ length, offset })),
           }),
@@ -204,12 +203,8 @@ describe('mirror byte-serving route and exact patches', () => {
         });
         expect(videoStream.status).toBe(200);
         const videoPatchBody = await readAll(videoStream.body);
-        const reconstructedVideo = applyPatchToBuffer(
-          videoBeforeKeyword,
-          videoPatch,
-          videoPatchBody,
-        );
-        expect(hashOf(reconstructedVideo)).toBe(videoKeyword.change.after.contentHash);
+        const reconstructedVideo = applyPatchToBuffer(videoBeforeRate, videoPatch, videoPatchBody);
+        expect(hashOf(reconstructedVideo)).toBe(videoInPlace.change.after.contentHash);
         const actualVideo = await readFile(path.join(libraryRoot, 'Trips/clip.mp4'));
         expect(reconstructedVideo.equals(actualVideo)).toBe(true);
 

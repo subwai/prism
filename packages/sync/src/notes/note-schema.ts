@@ -36,7 +36,6 @@ export const READABLE_NOTE_FORMATS: readonly number[] = [NOTE_FORMAT_VERSION];
  */
 export const MAX_TRASH_PLAN_ENTRIES = 200_000;
 
-const MAX_KEYWORD_LENGTH = 256;
 const MAX_SEARCH_TEXT = 1024;
 const MAX_FILTER_VALUES = 256;
 const MAX_TRASH_DECISIONS = 10_000;
@@ -95,14 +94,6 @@ const RateFileSchema = strictObject({
   kind: literal('rate-file'),
   /** The new rating, or `null` to clear it. */
   rating: RatingSchema,
-});
-
-/** Adds or removes one keyword. Each keyword merges on its own, so others are left untouched. */
-const ChangeKeywordSchema = strictObject({
-  action: picklist(['add', 'remove']),
-  file: FileIdentitySchema,
-  keyword: pipe(NonEmptyShortText, maxLength(MAX_KEYWORD_LENGTH)),
-  kind: literal('change-keyword'),
 });
 
 const RenameFileSchema = strictObject({
@@ -196,7 +187,6 @@ const AddFileSchema = strictObject({
 
 const AnyEditSchema = variant('kind', [
   RateFileSchema,
-  ChangeKeywordSchema,
   RenameFileSchema,
   RenameFolderSchema,
   RateFolderSchema,

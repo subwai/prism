@@ -12,7 +12,6 @@ export function setAsideEditsQuery() {
 /** What an edit does, in a word or two, by its note's kind. */
 const EDIT_NAMES: Record<string, string> = {
   'add-file': 'Added photo',
-  'change-keyword': 'Keyword',
   'rate-file': 'Rating',
   'rate-folder': 'Folder rating',
   'rename-file': 'Rename',

@@ -12,12 +12,7 @@ import {
   trashService,
   writeRatingIntoFile,
 } from '@prism/library';
-import {
-  type ByteRange,
-  changeVideoKeywordInOpenFile,
-  type PackedThumbnailStore,
-  PRISM_TRASH,
-} from '@prism/media';
+import { type ByteRange, type PackedThumbnailStore, PRISM_TRASH } from '@prism/media';
 import {
   emptyFilter,
   joinEntryId,
@@ -58,20 +53,6 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       }
       onCatalogChanged();
       return { changeNumber: meta.changeNumber, epoch: meta.epoch };
-    },
-    changeKeyword: async (path, change) => {
-      const file = fileOfEntry(library.root, path);
-      const written = await library.writer.withWriteLock(file, async (opened) => {
-        const result = await changeVideoKeywordInOpenFile({ ...opened, change, name: file });
-        return { changed: result.changed, value: result.changedRanges };
-      });
-      if (written.kind === 'busy') {
-        throw new Error('Another app is writing it. Try again in a moment.');
-      }
-      if (!isInPrismTrash(path)) {
-        await library.describeChanges([{ id: path, parentId: parentIdOf(path) }]);
-      }
-      return toChangedByteRanges(written.value);
     },
     checkOnline,
     countFilesInside: (folderId) => countCatalogFilesInside(lookupDb, folderId),

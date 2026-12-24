@@ -123,8 +123,8 @@ export const noteDevices = sqliteTable('note_devices', {
 });
 
 /**
- * The clock of the last note applied to each edited value: a file's rating, a folder's rating, one
- * keyword of a file, or a name. The merge rules compare a new note's clock with it, so a late note
+ * The clock of the last note applied to each edited value: a file's or folder's rating, or its
+ * name. The merge rules compare a new note's clock with it, so a late note
  * never undoes a later one. With `note_devices` and `edited_files` it is what is kept of notes
  * once they are applied, so it grows with what was ever edited, not with the edits.
  */
@@ -133,7 +133,7 @@ export const lastEdits = sqliteTable(
   {
     /** The library path of the file or folder edited, with `/` between names. */
     path: text('path').notNull(),
-    /** Which of its values: `rating`, `name`, or `keyword:` and the keyword in lower case. */
+    /** Which of its values: `rating` or `name`. */
     value: text('value').notNull(),
     clockWallTimeMs: integer('clock_wall_time_ms').notNull(),
     clockCounter: integer('clock_counter').notNull(),
