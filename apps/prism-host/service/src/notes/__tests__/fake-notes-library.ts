@@ -17,7 +17,6 @@ export function makeFakeNotesLibrary(): FakeNotesLibrary {
     changeKeyword: () => Promise.resolve([]),
     checkOnline: () => Promise.resolve(true),
     countFilesInside: () => 0,
-    countInside: () => 0,
     fileAdd: () => Promise.resolve({ kind: 'not-uploaded' }),
     filesInTrash: () => Promise.resolve([]),
     look: (entryPath) => {

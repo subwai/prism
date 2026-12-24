@@ -11,7 +11,6 @@ import { movePrimary } from '#hosts/roles/move-primary';
 import { promoteMirror } from '#hosts/roles/promote-mirror';
 import {
   parseApproveMassChangeInput,
-  parseDecideEditInput,
   parseHostId,
   parseKeptDaysInput,
   parseMakeMirrorInput,
@@ -96,14 +95,6 @@ export function createHostIpcHandlers(
     [HOST_CHANNELS.localDevice]: (event) => {
       checkSender(event);
       return manager.localDevice();
-    },
-    [HOST_CHANNELS.decideEdit]: (event, input) => {
-      checkSender(event);
-      return manager.decideEdit(parseDecideEditInput(input));
-    },
-    [HOST_CHANNELS.editsForOwner]: (event, hostId) => {
-      checkSender(event);
-      return manager.editsForOwner(parseHostId(hostId));
     },
     [HOST_CHANNELS.followPrimary]: (event, input) => {
       checkSender(event);

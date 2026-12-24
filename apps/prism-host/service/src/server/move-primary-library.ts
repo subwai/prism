@@ -26,7 +26,7 @@ export async function movePrimaryLibrary(options: {
   newRoot: LibraryRoot;
 }): Promise<string | null> {
   const { db, host, library, newRoot } = options;
-  const applier = library?.primary?.notes.applier;
+  const applier = library?.primary?.notes;
   if (!library || !applier) {
     return 'The library isn’t open on this host yet. Try again soon.';
   }

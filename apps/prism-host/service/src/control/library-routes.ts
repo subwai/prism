@@ -8,6 +8,7 @@ import {
 import type { ControlHostRoleResponse } from '#control/types';
 import { browseHostFolders } from '#disk/browse-folders';
 import {
+  ApproveMassChangeRequestSchema,
   MakeMirrorAtHostRequestSchema,
   PrimaryAddressAtHostRequestSchema,
   SetLibraryRootRequestSchema,
@@ -133,6 +134,30 @@ export async function handlePrimaryAddressRoute(
   const result = await context.changePrimaryAddress(body.value.primaryOrigin);
   if (result.kind === 'error') {
     sendControlError(res, result.status, result.message);
+    return;
+  }
+  sendControlJson(res, 200, {});
+}
+
+/**
+ * `POST /control/library/mirror/approval`: lets the mirror apply the mass change it stopped at.
+ * Someone at the host can answer for an owner, as they could also make themselves one.
+ */
+export async function handleMassChangeApprovalRoute(
+  context: ControlRouteContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (!requireMethod(req, res, 'POST')) {
+    return;
+  }
+  const body = await readControlJsonBody(req, ApproveMassChangeRequestSchema);
+  if (body.kind !== 'ok') {
+    sendControlError(res, body.status, body.message);
+    return;
+  }
+  if (!context.approveMassChange(body.value.throughSequence)) {
+    sendControlError(res, 409, 'This host isn’t a mirror.');
     return;
   }
   sendControlJson(res, 200, {});

@@ -1,4 +1,5 @@
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
+import { listNoteResultsAfter } from '#repositories/note-results';
 import { NewerDatabaseError } from '@prism/shared/sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,6 +7,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 const RECORD_MIGRATION = '20261216220714_primary-without-record';
+const OWNER_DECISION_MIGRATION = '20261224135022_drop-owner-decision';
 
 const tempDirs: string[] = [];
 
@@ -81,6 +83,27 @@ describe('host database open and migrations', () => {
   it('returns a primary with no primary record to read-only, and keeps one with a record', () => {
     expect(roleAfterRecordMigration({ hasRecord: false })).toBe('read-only');
     expect(roleAfterRecordMigration({ hasRecord: true })).toBe('primary');
+  });
+
+  it('keeps the result of an edit an owner had set aside, under a reason devices can read', () => {
+    const dbFile = path.join(makeTempDir(), HOST_DB_FILE_NAME);
+    const db = openHostDatabase(dbFile);
+    db.$client.exec(`
+      DELETE FROM __drizzle_migrations WHERE name = '${OWNER_DECISION_MIGRATION}';
+      ALTER TABLE notes ADD COLUMN owner_decision text;
+      INSERT INTO note_results (device_id, sequence, result_json)
+        VALUES ('laptop', 1, '{"outcome":{"kind":"set-aside","reason":"by-owner"}}');
+    `);
+    closeHostDatabase(db);
+
+    const migrated = openHostDatabase(dbFile);
+    try {
+      expect(
+        listNoteResultsAfter(migrated, { afterSequence: 0, deviceId: 'laptop', limit: 1 }),
+      ).toEqual([{ outcome: { kind: 'set-aside', reason: 'cannot-apply' } }]);
+    } finally {
+      closeHostDatabase(migrated);
+    }
   });
 
   it('refuses a database migrated by a newer Prism Host build', () => {

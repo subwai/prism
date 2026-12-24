@@ -6,7 +6,6 @@ import type {
   MirrorAndPrimary,
   MirrorStatus,
 } from '#mirrors';
-import type { DecideEditInput, EditsForOwner } from '#owner-edits';
 
 /** Roles a paired device may hold on a Prism Host. */
 export const DEVICE_ROLES = ['owner', 'member', 'viewer'] as const;
@@ -281,10 +280,6 @@ export interface HostsAPI {
   approveMassChange: (input: ApproveMassChangeInput) => Promise<void>;
   /** Has a mirror keep the files it replaces or deletes for so many days (owner only). */
   setKeptDays: (input: KeptDaysInput) => Promise<void>;
-  /** The edits waiting on a primary host for an owner (owner only). */
-  editsForOwner: (hostId: string) => Promise<EditsForOwner>;
-  /** Applies a waiting edit on a primary host, or sets it aside (owner only). */
-  decideEdit: (input: DecideEditInput) => Promise<void>;
   /** Sends a Wake-on-LAN Magic Packet to wake a sleeping LAN host using its saved MAC address. */
   wake: (hostId: string) => Promise<WakeHostResult>;
 }

@@ -87,7 +87,7 @@ async function answerUpload(
     }
     case 'verified': {
       // An add note may be waiting for this file.
-      primary.notes.applier.wake();
+      primary.notes.wake();
       response.sendJson(200, received, API_VERSION_HEADERS);
       return;
     }

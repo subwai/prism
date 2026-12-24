@@ -2,7 +2,7 @@ import type { LoadedHostIdentity } from '#auth/identity';
 import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#database/open';
 import { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HostLibraryRuntime } from '#library/host-library';
-import type { HostNotes } from '#notes/host-notes';
+import type { NoteApplier } from '#notes/note-applier';
 import { makeTempFolder } from '#notes/uploads/__tests__/upload-temp';
 import { readVolumeIdentity } from '@prism/library';
 import { readFileSync } from 'node:fs';
@@ -89,7 +89,6 @@ export async function openPrimaryLibrary(
     hostDb?: HostDatabase;
     nowMs?: () => number;
     outsideQuietTimeMs?: number;
-    ownerConfirmationLimit?: number;
     root?: string;
   } = {},
 ) {
@@ -112,7 +111,6 @@ export async function openPrimaryLibrary(
     onBecamePrimary: () => null,
     onMirrorProblemChanged: () => null,
     outsideQuietTimeMs: options.outsideQuietTimeMs,
-    ownerConfirmationLimit: options.ownerConfirmationLimit,
     snapshotIntervalMs: 0,
   });
   let isClosed = false;
@@ -131,13 +129,13 @@ export async function openPrimaryLibrary(
     }
   });
   await runtime.waitUntilReady();
-  const notes = runtime.primary?.notes as HostNotes;
-  await notes.applier.whenIdle();
+  const notes = runtime.primary?.notes as NoteApplier;
+  await notes.whenIdle();
   return { close, dataDir, hostDb, notes, root, runtime };
 }
 
 /** Applies every note that can be applied now. */
-export async function applyNotes(notes: HostNotes): Promise<void> {
-  notes.applier.wake();
-  await notes.applier.whenIdle();
+export async function applyNotes(notes: NoteApplier): Promise<void> {
+  notes.wake();
+  await notes.whenIdle();
 }

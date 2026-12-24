@@ -38,11 +38,6 @@ export function mirrorStatusQuery(api: HostAppAPI) {
   return queryOptions({ queryFn: () => api.getMirrorStatus(), queryKey: ['mirror-status'] });
 }
 
-/** The edits that wait on this primary for an owner, and devices whose edits failed. */
-export function notesForOwnerQuery(api: HostAppAPI) {
-  return queryOptions({ queryFn: () => api.getNotesForOwner(), queryKey: ['notes-for-owner'] });
-}
-
 /** Why a query failed, or `null` if it didn't. */
 export function queryErrorMessage(error: Error | null): string | null {
   return error && mainProcessErrorMessage(error);

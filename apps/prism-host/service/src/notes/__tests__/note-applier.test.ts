@@ -2,7 +2,7 @@ import { closeHostDatabase, openHostDatabase } from '#database/open';
 import { makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
 import { makeNote, pairDevice, resultsOf, sendNotes } from '#notes/__tests__/test-notes';
 import type { NotesLibrary } from '#notes/applying/notes-library';
-import { HostNotes } from '#notes/host-notes';
+import { NoteApplier } from '#notes/note-applier';
 import type { AddToFile, FilingResult } from '#notes/uploads/upload-filer';
 import { defaultTrashChoices, emptyFilter, type Rating } from '@prism/shared';
 import { hashTrashPlan } from '@prism/sync';
@@ -85,7 +85,7 @@ function openInMemoryApplier(
       return Promise.resolve();
     },
   };
-  const notes = new HostNotes({
+  const notes = new NoteApplier({
     db: hostDb,
     library,
     nowMs: () => NOW_MS,
@@ -115,8 +115,8 @@ function openInMemoryApplier(
 
   return {
     apply: async () => {
-      notes.applier.wake();
-      await notes.applier.whenIdle();
+      notes.wake();
+      await notes.whenIdle();
     },
     files,
     hostDb,
@@ -156,7 +156,7 @@ describe('the note applier', () => {
     ]);
 
     await apply();
-    expect(notes.applier.waitOf('phone')).toMatchObject({ kind: 'waiting-for-upload' });
+    expect(notes.waitOf('phone')).toMatchObject({ kind: 'waiting-for-upload' });
     expect(resultsOf(hostDb, phone)).toEqual([]);
 
     uploaded = true;
@@ -164,7 +164,7 @@ describe('the note applier', () => {
 
     const [result] = resultsOf(hostDb, phone);
     expect(result?.outcome).toMatchObject({ kind: 'filed', path: 'Trips/new.bin' });
-    expect(notes.applier.waitOf('phone')).toEqual({ kind: 'nothing-waiting' });
+    expect(notes.waitOf('phone')).toEqual({ kind: 'nothing-waiting' });
   });
 
   it('merges two devices’ ratings of one photo by clock, whatever order they arrive in', async () => {

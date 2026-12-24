@@ -24,15 +24,10 @@ import {
 //    the host catalog's change point that holds it, so the device drops the note once its copy of
 //    the catalog has caught up that far. Asking for the results after a sequence number also tells
 //    the host the device has those before it, so the host forgets them.
-//
-// An owner's device answers the notes that wait for an owner at `notesForOwner` and
-// `notesDecision`.
 
 /** The note paths of the host API. */
 export const NOTE_API_PATHS = {
   notes: '/api/v1/notes',
-  notesDecision: '/api/v1/notes/decision',
-  notesForOwner: '/api/v1/notes/owner',
   notesResults: '/api/v1/notes/results',
 } as const;
 
@@ -109,8 +104,6 @@ export const SET_ASIDE_REASONS = [
   'plan-changed',
   /** The host can't make this edit to this file, such as a keyword in a photo; see `detail`. */
   'cannot-apply',
-  /** An owner set it aside, such as a note whose clock was too far ahead. */
-  'by-owner',
 ] as const;
 export type SetAsideReason = (typeof SET_ASIDE_REASONS)[number];
 
@@ -174,21 +167,6 @@ export const NoteWaitSchema = variant('kind', [
     missingFrom: PositiveInt,
   }),
   strictObject({
-    itemCount: NonNegativeInt,
-    /** The note moves or renames more than about 500 items, so it waits for an owner. */
-    kind: literal('waiting-for-owner'),
-    opId: OpIdSchema,
-  }),
-  strictObject({
-    aheadByMs: NonNegativeInt,
-    /**
-     * The note's clock is more than a day ahead of the host's. It waits until the host's clock
-     * catches up, or an owner sets it aside.
-     */
-    kind: literal('clock-too-far-ahead'),
-    opId: OpIdSchema,
-  }),
-  strictObject({
     /** An add note whose file the host doesn't have whole yet: upload it. */
     kind: literal('waiting-for-upload'),
     opId: OpIdSchema,
@@ -202,7 +180,7 @@ export const NoteWaitSchema = variant('kind', [
     detail: string(),
     /**
      * Applying the device's next note failed in a way the host didn't expect, such as a note it
-     * can no longer read. The host tries again at its next look, and an owner sees it too.
+     * can no longer read. The host tries again at its next look.
      */
     kind: literal('failed'),
   }),
@@ -221,45 +199,3 @@ export const NoteResultsResponseSchema = strictObject({
   waiting: NoteWaitSchema,
 });
 export type NoteResultsResponse = InferOutput<typeof NoteResultsResponseSchema>;
-
-/** What an owner can say of a held note: apply it, or set it aside unapplied. */
-export const OWNER_DECISIONS = ['apply', 'set-aside'] as const;
-
-/** A note that waits for an owner's word. */
-export const OwnerQuestionSchema = strictObject({
-  /**
-   * What the owner can say of it. A note held for its clock can only be set aside: applied, it
-   * would beat every later edit of the same value until its time came.
-   */
-  decisions: array(picklist(OWNER_DECISIONS)),
-  deviceId: NonEmptyShortText,
-  /** How many items it moves or renames. */
-  itemCount: NonNegativeInt,
-  /** The note's kind, such as `trash` or `rename-folder`. */
-  noteKind: NonEmptyShortText,
-  opId: OpIdSchema,
-  sequence: PositiveInt,
-  /** Why it waits. */
-  waiting: picklist(['too-many-items', 'clock-too-far-ahead']),
-});
-export type OwnerQuestion = InferOutput<typeof OwnerQuestionSchema>;
-
-/** A device whose next note failed to apply; see the `failed` wait. */
-export const FailedDeviceSchema = strictObject({
-  detail: string(),
-  deviceId: NonEmptyShortText,
-});
-export type FailedDevice = InferOutput<typeof FailedDeviceSchema>;
-
-export const NotesForOwnerResponseSchema = strictObject({
-  failedDevices: array(FailedDeviceSchema),
-  questions: array(OwnerQuestionSchema),
-});
-export type NotesForOwnerResponse = InferOutput<typeof NotesForOwnerResponseSchema>;
-
-/** An owner's word on a waiting note: apply it, or set it aside unapplied. */
-export const NoteDecisionRequestSchema = strictObject({
-  decision: picklist(OWNER_DECISIONS),
-  opId: OpIdSchema,
-});
-export type NoteDecisionRequest = InferOutput<typeof NoteDecisionRequestSchema>;

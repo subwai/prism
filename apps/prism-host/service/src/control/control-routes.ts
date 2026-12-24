@@ -10,14 +10,10 @@ import {
   handleFoldersBrowseRoute,
   handleLibraryRootRoute,
   handleMakePrimaryRoute,
+  handleMassChangeApprovalRoute,
   handleMirrorRoute,
   handlePrimaryAddressRoute,
 } from '#control/library-routes';
-import {
-  handleMassChangeApprovalRoute,
-  handleNoteDecisionRoute,
-  handleNotesForOwnerRoute,
-} from '#control/owner-routes';
 import { ControlResetOwnershipRequestSchema, HOST_CONTROL_PATHS } from '#control/types';
 import {
   OpenPairingWindowRequestSchema,
@@ -221,8 +217,6 @@ const EXACT_CONTROL_ROUTES: Readonly<Record<string, ExactControlHandler>> = {
   [HOST_CONTROL_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_CONTROL_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_CONTROL_PATHS.logs]: handleLogsRoute,
-  [HOST_CONTROL_PATHS.notesDecision]: handleNoteDecisionRoute,
-  [HOST_CONTROL_PATHS.notesForOwner]: handleNotesForOwnerRoute,
   [HOST_CONTROL_PATHS.pairingWindow]: handlePairingWindowControlRoute,
   [HOST_CONTROL_PATHS.resetOwnership]: handleResetOwnershipRoute,
   [HOST_CONTROL_PATHS.settings]: handleSettingsRoute,

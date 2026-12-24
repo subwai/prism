@@ -2,7 +2,7 @@ import { closeHostDatabase, openHostDatabase } from '#database/open';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
 import { makeNote, pairDevice, resultsOf, sendNotes } from '#notes/__tests__/test-notes';
-import { HostNotes } from '#notes/host-notes';
+import { NoteApplier } from '#notes/note-applier';
 import { makeTempFolder } from '#notes/uploads/__tests__/upload-temp';
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import {
@@ -29,7 +29,7 @@ async function rootAt(folder: string): Promise<LibraryRoot> {
   return { libraryRootFileId: rootFileId, libraryRootPath: folder, libraryVolumeId: volumeId };
 }
 
-/** A lightweight primary library of one photo on disk, with real `HostNotes` and `:memory:` DB. */
+/** A lightweight primary library of one photo on disk, with a real `NoteApplier` and `:memory:` DB. */
 async function openLibraryToMove() {
   const root = await makeTempFolder('prism-move-library-');
   await mkdir(path.join(root, 'Trips'), { recursive: true });
@@ -54,7 +54,7 @@ async function openLibraryToMove() {
 
   const notesLib = makeFakeNotesLibrary();
   notesLib.seedFile('Trips/beach.jpg', beachStat.size, beachStat.mtimeMs);
-  const notes = new HostNotes({
+  const notes = new NoteApplier({
     db,
     library: notesLib,
     nowMs: () => NOW_MS,
@@ -138,8 +138,8 @@ async function openLibraryToMove() {
 
   return {
     apply: async () => {
-      notes.applier.wake();
-      await notes.applier.whenIdle();
+      notes.wake();
+      await notes.whenIdle();
     },
     countResults: () => resultsOf(db, laptop).length,
     folderNow: readIdentity,
@@ -188,5 +188,5 @@ test('takes the library’s own folder under another name, whatever is in it', a
 test('leaves the library alone when its folder is chosen again', async () => {
   const { move, notes, root } = await openLibraryToMove();
   expect(await move(root)).toBeNull();
-  expect(notes.applier.isPaused).toBe(false);
+  expect(notes.isPaused).toBe(false);
 });

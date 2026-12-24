@@ -51,7 +51,7 @@ describe('the outbox of a library on a host', () => {
       ...IDLE_ACTIVITY,
       outbox: {
         setAsideEdits: 1,
-        wait: { itemCount: 812, kind: 'waiting-for-owner' },
+        wait: { kind: 'library-offline' },
         waitingAddBytes: 12_500_000,
         waitingAdds: 3,
         waitingEdits: 2,
@@ -63,7 +63,7 @@ describe('the outbox of a library on a host', () => {
     const popover = document.querySelector<HTMLElement>(`[id="${popoverId}"]`);
     await vi.waitFor(() => {
       expect(popover?.textContent).toContain(
-        'Edits to send2 waiting · An owner must confirm 812 items',
+        'Edits to send2 waiting · Library offline on the host',
       );
     });
     expect(popover?.textContent).toContain('1 set aside by the host');

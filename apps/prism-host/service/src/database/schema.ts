@@ -102,9 +102,8 @@ export const notes = sqliteTable(
     noteJson: text('note_json').notNull(),
     signature: text('signature').notNull(),
     signerKey: text('signer_key').notNull(),
+    /** When the note arrived. Its edit never counts as made later than this. */
     receivedAtMs: integer('received_at_ms').notNull(),
-    /** What an owner said of a note that waits for one: `apply` or `set-aside`; `NULL` until then. */
-    ownerDecision: text('owner_decision').$type<'apply' | 'set-aside'>(),
     /**
      * Set, and committed, just before the host starts writing the note's change into the library,
      * so after a crash it knows the change may be in the library already.

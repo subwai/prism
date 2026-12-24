@@ -147,17 +147,10 @@ code itself.
   device's notes in the unbroken order the device numbered them, one at a time, by the merge rules,
   writing into originals only through the safe writer. Each note's result names the catalog change
   that holds it, so the device knows when to drop it from its outbox.
-- **Owner confirmation:** A note that moves or renames more than about 500 items at once, such as a
-  large Trash run or the rename of a big folder, waits until an owner confirms it in the app, so one
-  mistaken run can't reshape the library on its own. An owner can also set aside a note whose clock
-  is more than a day ahead.
-- **Read-only fallback (pause in writing):** If a primary host sees a photo that had sat unchanged
-  written whole again in place, as older Prism builds rate photos over the share, it stops writing
-  into its library until an owner turns writing back on, so its own writes can never meet such a
-  rewrite in the same file. A photo still being copied in doesn't count.
 - **Hybrid logical clock (HLC):** A timestamp made of the wall clock plus a small counter that
   never goes backwards, even when a device's clock is wrong. It decides which of two edits came
-  later; when two devices read the same time, the device ID breaks the tie.
+  later; when two devices read the same time, the device ID breaks the tie. An edit never counts as
+  made later than it reached the primary, so a device whose clock is ahead doesn't win for days.
 - **Merge rules:** When notes from different devices touch the same thing, fixed rules decide, so
   nobody ever resolves a conflict by hand: the later edit wins, Trash wins over an edit while
   keeping a rating or keyword for Put Back, and a name already taken gets " (2)". The rules are part

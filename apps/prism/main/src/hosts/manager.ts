@@ -13,15 +13,12 @@ import {
   setHostLibraryRoot,
   updateHostDeviceRole,
 } from '#hosts/host-api';
-import { decideHostEdit, fetchEditsForOwner } from '#hosts/owner-edits';
 import { pairAndSaveHost } from '#hosts/pairing';
 import { makeHostPrimary } from '#hosts/roles/make-primary';
 import { describeStatusFailure } from '#hosts/status-failure';
 import { HostStore } from '#hosts/store';
 import {
-  type DecideEditInput,
   type DiscoveredHost,
-  type EditsForOwner,
   type HostFolderBrowseResult,
   type HostStatusResult,
   Listeners,
@@ -264,12 +261,6 @@ export class HostManager {
 
   makePrimary(hostId: string): Promise<void> {
     return makeHostPrimary(this.apiDeps(), hostId);
-  }
-  editsForOwner(hostId: string): Promise<EditsForOwner> {
-    return fetchEditsForOwner(this.apiDeps(), hostId);
-  }
-  decideEdit(input: DecideEditInput): Promise<void> {
-    return decideHostEdit(this.apiDeps(), input);
   }
 
   /** Remembers the roles a host worker heard from `hostId`; an older host leaves out this Mac's. */

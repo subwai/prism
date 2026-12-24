@@ -42,8 +42,6 @@ export interface NotesLibrary {
   filesInTrash: (path: string) => Promise<TrashedFile[]>;
   /** The names in the folder at `folderPath` now. */
   namesIn: (folderPath: string) => Promise<string[]>;
-  /** How many entries the catalog holds inside the folder, at any depth, counted up to `limit`. */
-  countInside: (folderPath: string, limit: number) => number;
   /** How many files, not folders, the catalog holds inside the folder, at any depth. */
   countFilesInside: (folderPath: string) => number;
   /**

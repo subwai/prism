@@ -139,36 +139,4 @@ describe('the host’s role for its library', () => {
     expect(api.changePrimaryAddress).toHaveBeenCalledWith('https://photos.example.com:9443');
     await expect.element(card.getByLabelText('Primary’s address')).not.toBeInTheDocument();
   });
-
-  test('asks about edits that wait for an owner, and hides the card once none do', async () => {
-    const { api } = createFakeHostApi();
-    vi.mocked(api.getNotesForOwner).mockResolvedValue({
-      failedDevices: [{ detail: 'The disk is full.', deviceId: 'owner-1' }],
-      questions: [
-        {
-          decisions: ['apply', 'set-aside'],
-          deviceId: 'member-1',
-          itemCount: 1200,
-          noteKind: 'trash',
-          opId: 'op-1',
-          sequence: 7,
-          waiting: 'too-many-items',
-        },
-      ],
-    });
-    const screen = await render(<HostApp api={api} />);
-
-    const card = screen.getByRole('region', { name: 'Waiting for an owner' });
-    await expect.element(card.getByText('Move to Trash from Living Room Mac')).toBeVisible();
-    await expect.element(card.getByText(/moves or renames 1,200 items/u)).toBeVisible();
-    await expect.element(card.getByText('Edits from MacBook Pro failed')).toBeVisible();
-
-    vi.mocked(api.decideNote).mockRejectedValueOnce(new Error('The host holds no such edit.'));
-    await card.getByRole('button', { name: 'Set Aside' }).click();
-    await expect.element(card.getByRole('alert')).toHaveTextContent('The host holds no such edit.');
-    vi.mocked(api.getNotesForOwner).mockResolvedValue({ failedDevices: [], questions: [] });
-    await card.getByRole('button', { name: 'Apply' }).click();
-    expect(api.decideNote).toHaveBeenLastCalledWith({ decision: 'apply', opId: 'op-1' });
-    await expect.element(card).not.toBeInTheDocument();
-  });
 });

@@ -81,10 +81,6 @@ export type OutboxWait =
   | { kind: 'applying' }
   /** A file this Mac added is still being uploaded. */
   | { kind: 'uploading' }
-  /** An edit moves or renames `itemCount` items, more than about 500, so an owner must confirm it. */
-  | { kind: 'waiting-for-owner'; itemCount: number }
-  /** This Mac's clock was more than a day ahead when it made an edit; an owner can set it aside. */
-  | { kind: 'clock-too-far-ahead' }
   /** The library's folder can't be reached on the host. */
   | { kind: 'library-offline' }
   /** The host refused an edit, or failed to apply one, for the reason `detail` gives. */

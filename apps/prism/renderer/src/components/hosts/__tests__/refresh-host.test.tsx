@@ -90,14 +90,9 @@ test('a refresh keeps the details in place until the new ones have loaded', asyn
   expect(refreshButton.closest('[inert]')).toBeNull();
 });
 
-test('a Mac made an owner sees what waits for one, once the host says so', async () => {
+test('a Mac made an owner can pair devices, once the host says so', async () => {
   const member: SavedHost = { ...HOST, hostRole: 'primary', role: 'member' };
-  const hosts = fakeHosts({
-    ownerEdits: {
-      'host-win': { edits: [], failedDevices: [{ detail: 'Disk is full.', deviceId: 'laptop' }] },
-    },
-    saved: [member],
-  });
+  const hosts = fakeHosts({ saved: [member] });
   // Main saves the role it reads from the host's status, just before it answers.
   hosts.getStatus.mockImplementation(() => {
     hosts.pushSaved([{ ...member, role: 'owner' }]);
@@ -107,5 +102,5 @@ test('a Mac made an owner sees what waits for one, once the host says so', async
     hosts,
   });
 
-  await expect.element(screen.getByText(/Disk is full/u)).toBeVisible();
+  await expect.element(screen.getByRole('region', { name: 'Pair another device' })).toBeVisible();
 });

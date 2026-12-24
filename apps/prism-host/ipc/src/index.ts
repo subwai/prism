@@ -9,13 +9,7 @@ import type {
   MirrorStatus,
   PersistedHostSettings,
 } from '@prism/host-service/control';
-import type {
-  DeviceRole,
-  HostFolderBrowseResponse,
-  NoteDecisionRequest,
-  NotesForOwnerResponse,
-  PairedDevice,
-} from '@prism/sync';
+import type { DeviceRole, HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
 
 export type {
   HostControlStatus,
@@ -72,9 +66,7 @@ export const HOST_APP_CHANNELS = {
   clearThumbnails: 'host-app:clear-thumbnails',
   closePairingWindow: 'host-app:close-pairing-window',
   copyText: 'host-app:copy-text',
-  decideNote: 'host-app:decide-note',
   getMirrorStatus: 'host-app:get-mirror-status',
-  getNotesForOwner: 'host-app:get-notes-for-owner',
   getState: 'host-app:get-state',
   makeMirror: 'host-app:make-mirror',
   makePrimary: 'host-app:make-primary',
@@ -103,13 +95,9 @@ export interface HostAppAPI {
   clearThumbnails: () => Promise<{ cleared: true }>;
   closePairingWindow: () => Promise<{ closed: boolean }>;
   copyText: (text: string) => Promise<void>;
-  /** Applies an edit that waits on this primary for an owner, or sets it aside. */
-  decideNote: (decision: NoteDecisionRequest) => Promise<void>;
   getAccentColor: () => Promise<string | null>;
   /** How this mirror's copy of the library is doing. */
   getMirrorStatus: () => Promise<MirrorStatus>;
-  /** What waits on this primary for an owner. */
-  getNotesForOwner: () => Promise<NotesForOwnerResponse>;
   getState: () => Promise<HostAppState>;
   /** Makes this host a mirror of another host's library, with its own copy of the files. */
   makeMirror: (wanted: MakeMirrorAtHostRequest) => Promise<ControlHostRoleResponse>;

@@ -69,8 +69,8 @@ HTTP/2 + mTLS API.
   `control.json` while keeping `host.db` and `host-settings.json` strictly isolated in the private
   data directory. Local management tools authenticate with that token to read live status, stream
   NDJSON status and log events from a fixed-capacity 500-entry ring buffer, manage pairing windows
-  and devices, pick the library folder, make the host the library's primary or a mirror, answer
-  for an owner what a mirror or a primary waits for, update `host-settings.json` (which sits below environment
+  and devices, pick the library folder, make the host the library's primary or a mirror, allow
+  the mass change a mirror stopped at, update `host-settings.json` (which sits below environment
   variables and CLI flags in startup precedence), and request a graceful shutdown.
 - **Idle sleep prevention (`keepAwake`):** Prevents the host machine from going to idle sleep
   (while still allowing the display to turn off) via `@prism/fs-native`. In `active` mode (the
@@ -176,9 +176,7 @@ HTTP/2 + mTLS API.
 - **Notes on a primary:** A device's edits arrive as signed notes, which only a primary takes, and
   only from an owner's or member's device. Each is committed to `host.db` before the device hears
   it was kept, and applied in its device's unbroken run, one note at a time, through the safe
-  writer. A note waits while it moves or renames more than 500 items until an owner confirms it, or
-  while its clock is more than a day ahead. What is kept of applied notes is the merge rules' clocks
-  and file states, and each result until its device has it. The files a note changed go to the
+  writer. What is kept of applied notes is the merge rules' clocks and file states, and each result until its device has it. The files a note changed go to the
   operation log. `docs/architecture.md` has the steps, costs and limits.
 
 - **Operation log on a primary:** every change the primary makes to its files, a file added,

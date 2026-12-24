@@ -2,7 +2,7 @@ import type { CatalogLookupConnection } from '#database/open';
 import type { FoundEntry, NotesLibrary, TrashedFile } from '#notes/applying/notes-library';
 import type { HostUploads } from '#notes/uploads/host-uploads';
 import type { ChangedByteRange } from '#operations/pending-change';
-import { countCatalogEntriesInside, countCatalogFilesInside } from '#repositories/catalog-entries';
+import { countCatalogFilesInside } from '#repositories/catalog-entries';
 import {
   batchFoldersIn,
   libraryTrashOf,
@@ -75,7 +75,6 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
     },
     checkOnline,
     countFilesInside: (folderId) => countCatalogFilesInside(lookupDb, folderId),
-    countInside: (folderId, limit) => countCatalogEntriesInside(lookupDb, { folderId, limit }),
     fileAdd: (add) => uploads.filer.file(add),
     filesInTrash: (path) => findFilesInTrash(library.root, path),
     look: (path) => look(fileOfEntry(library.root, path)),

@@ -8,7 +8,6 @@ import type {
   HostControlStatus,
 } from '#control/types';
 import type { ChangePrimaryAddressResult } from '#mirror/primary/change-primary-address';
-import type { HostNotes } from '#notes/host-notes';
 import type { MakeMirrorResult } from '#server/make-mirror';
 import type { MakePrimaryAtHostResult } from '#server/make-primary';
 import type { MakeMirrorAtHostRequest } from '#server/routes/api-schemas';
@@ -35,8 +34,6 @@ export interface ControlRouteContext {
   getFreshStatus: () => Promise<HostControlStatus>;
   /** How this mirror's copy is doing, or `null` if the host isn't a mirror. */
   getMirrorStatus: () => MirrorStatus | null;
-  /** The devices' notes this primary applies, or `null` if the host isn't a primary. */
-  getNotes: () => HostNotes | null;
   logBuffer: HostLogBuffer;
   /** Makes this host a mirror of the primary at the address given. */
   makeMirror: (wanted: MakeMirrorAtHostRequest) => Promise<MakeMirrorResult>;
