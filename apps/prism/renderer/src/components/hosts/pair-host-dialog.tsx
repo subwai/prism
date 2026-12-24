@@ -1,10 +1,5 @@
 import { DiscoveredHostList, HostAddressFields } from '#components/hosts/pair-host-fields';
-import {
-  classifyPairingError,
-  DEFAULT_HOST_PORT,
-  type PairingTarget,
-  parseHostAddressInput,
-} from '#data/hosts/host-formatting';
+import { classifyPairingError, type PairingTarget } from '#data/hosts/host-formatting';
 import { loadLocalDevice } from '#data/hosts/host-requests';
 import { useDiscoveredHosts } from '#data/hosts/host-stores';
 import {
@@ -15,7 +10,13 @@ import {
   Spinner,
   TextField,
 } from '@prism/design-system';
-import { type DiscoveredHost, errorMessage, type SavedHost } from '@prism/shared';
+import {
+  DEFAULT_HOST_PORT,
+  type DiscoveredHost,
+  errorMessage,
+  parseHostAddressInput,
+  type SavedHost,
+} from '@prism/shared';
 import { type FormEvent, Suspense, use, useId, useMemo, useState } from 'react';
 
 function PairHostForm({

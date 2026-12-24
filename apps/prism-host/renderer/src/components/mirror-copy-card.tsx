@@ -1,4 +1,5 @@
 import { ErrorText } from '#components/error-text';
+import { PrimaryAddressForm } from '#components/primary-address-form';
 import { mirrorStatusQuery, queryErrorMessage } from '#owner-queries';
 import { useHostChange } from '#use-host-change';
 import { Button } from '@prism/design-system';
@@ -9,7 +10,8 @@ import { Copy } from 'lucide-react';
 
 /**
  * How this mirror's copy of the library is doing, and what stopped it if anything did, with a way
- * to let it go on with a change to very many files, which a mirror never makes by itself.
+ * to let it go on with a change to very many files, which a mirror never makes by itself, and to
+ * tell it where its primary is now when it can't reach it.
  */
 export function MirrorCopyCard({ api }: { api: HostAppAPI }) {
   const { data: mirror, error: loadError, refetch } = useQuery(mirrorStatusQuery(api));
@@ -48,6 +50,7 @@ export function MirrorCopyCard({ api }: { api: HostAppAPI }) {
           </Button>
         </div>
       )}
+      {problem?.isPrimaryUnreachable && <PrimaryAddressForm api={api} onChanged={refetch} />}
       {error && <ErrorText>{error}</ErrorText>}
     </section>
   );

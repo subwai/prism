@@ -5,7 +5,7 @@ export {
   controlDeviceRevokePath,
   controlDeviceRolePath,
   type ControlFileInfo,
-  type ControlMakePrimaryResponse,
+  type ControlHostRoleResponse,
   type ControlPairingWindow,
   ControlResetOwnershipRequestSchema,
   type ControlResetOwnershipResponse,
@@ -21,8 +21,11 @@ export {
 export type { RemoteReachability } from '#discovery/remote/reachability';
 export {
   ApproveMassChangeRequestSchema,
+  type MakeMirrorAtHostRequest,
+  MakeMirrorAtHostRequestSchema,
   type MirrorStatus,
   OpenPairingWindowRequestSchema,
+  PrimaryAddressAtHostRequestSchema,
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,

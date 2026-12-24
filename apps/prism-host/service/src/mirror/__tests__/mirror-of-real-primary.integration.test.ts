@@ -1,89 +1,35 @@
-import { pairAndConfigureLibrary } from '#__tests__/test-media';
-import {
-  HOST_MANAGEMENT_PATHS,
-  MirrorStatusSchema,
-  OpenPairingWindowResponseSchema,
-  type PrismHost,
-  startPrismHost,
-} from '#index';
+import { requirePresent } from '#__tests__/test-media';
+import { sendControlHttp } from '#control/__tests__/helpers';
+import { HOST_CONTROL_PATHS } from '#control/types';
+import { HOST_MANAGEMENT_PATHS, MirrorStatusSchema, OpenPairingWindowResponseSchema } from '#index';
+import { connectOwner, startHost, startPrimary } from '#mirror/__tests__/real-hosts';
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
-import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
-import { signHandoverRecord, signOwnersFirstRecord } from '#operations/__tests__/test-operations';
+import { identityOf, makeNote } from '#notes/__tests__/test-notes';
+import { signHandoverRecord } from '#operations/__tests__/test-operations';
 import { pairClientOverHttp2 } from '#server/__tests__/helpers';
 import {
-  Http2SyncClient,
   NOTE_API_PATHS,
   type NoteEdit,
   OPERATION_API_PATHS,
   OperationPageResponseSchema,
   SendNotesResponseSchema,
 } from '@prism/sync';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 // The one test of two real hosts, over real connections: that a host can be made a mirror, keeps up
 // with its primary, and can take over from it. The rest is tested with a fake primary.
 
 const WAIT = { interval: 20, timeout: 15_000 };
 
-async function startHost(dataDir: string) {
-  const host = await startPrismHost({
-    announce: false,
-    dataDir,
-    heartbeatIntervalMs: 0,
-    host: '127.0.0.1',
-    inProcessCatalog: true,
-    mirrorCheckIntervalMs: 50,
-    port: 0,
-    snapshotIntervalMs: 0,
-  });
-  onTestFinished(() => host.close());
-  return host;
-}
-
-/** A primary host of a new library that holds one photo, and its owner's connection to it. */
-async function startPrimary() {
-  const library = await makeTestFolder();
-  await mkdir(path.join(library, 'Trips'));
-  await writeFile(path.join(library, 'Trips/beach.jpg'), MEDIA.photo);
-  const dataDir = await makeTestFolder();
-  const host = await startHost(dataDir);
-  const { client, ownerIdentity } = await pairAndConfigureLibrary(host, library, 'owner-mac');
-  onTestFinished(() => client.close());
-  const owner: TestDevice = { deviceId: 'owner-mac', identity: ownerIdentity, nextSequence: 1 };
-  const record = signOwnersFirstRecord({
-    hostKey: host.identity.spkiFingerprint,
-    libraryId: host.library?.libraryId ?? '',
-    owner,
-  });
-  await client.requestJson({
-    body: { record },
-    method: 'POST',
-    path: HOST_MANAGEMENT_PATHS.libraryPrimary,
-  });
-  await host.library?.waitUntilReady();
-  return { client, dataDir, host, library, owner, record };
-}
-
-/** The connection of an owner already paired with `host`. */
-async function connectOwner(host: PrismHost, { identity }: TestDevice) {
-  const client = await Http2SyncClient.connect({
-    clientIdentity: identity,
-    mode: { expectedHostFingerprint: host.identity.spkiFingerprint, kind: 'pinned' },
-    origin: host.origin,
-  });
-  onTestFinished(() => client.close());
-  return client;
-}
-
 test(
   'makes a host a mirror, which keeps up with its primary and then takes over from it',
   { timeout: 60_000 },
   async () => {
     const primary = await startPrimary();
-    const mirrorHost = await startHost(await makeTestFolder());
+    const mirrorHost = await startHost(await makeTestFolder(), { controlServer: true });
     const { identity } = primary.owner;
     await pairClientOverHttp2({
       clientIdentity: identity,
@@ -94,17 +40,20 @@ test(
     });
     const mirrorClient = await connectOwner(mirrorHost, primary.owner);
 
-    /** Makes the host a mirror with its copy in `location`, with a new code from the primary. */
-    const makeMirror = async (location: string) => {
-      const { body: window } = await primary.client.requestJson({
+    const newCodeFromPrimary = async () => {
+      const { body } = await primary.client.requestJson({
         body: { role: 'viewer' },
         method: 'POST',
         path: HOST_MANAGEMENT_PATHS.pairingWindow,
         schema: OpenPairingWindowResponseSchema,
       });
-      return mirrorClient.requestJson({
+      return body.code;
+    };
+    /** Has the owner's device make the host a mirror with its copy in `location`. */
+    const makeMirror = async (location: string) =>
+      mirrorClient.requestJson({
         body: {
-          code: window.code,
+          code: await newCodeFromPrimary(),
           folderName: 'Photos',
           location,
           primaryKey: primary.host.identity.spkiFingerprint,
@@ -114,6 +63,16 @@ test(
         method: 'POST',
         path: HOST_MANAGEMENT_PATHS.libraryMirror,
       });
+    /** The same for someone at the host, who types in the primary's address and the code. */
+    const makeMirrorAtHost = (location: string, code: string) => {
+      const { port, token } = requirePresent(mirrorHost.controlServer, 'the control server');
+      return sendControlHttp({
+        body: JSON.stringify({ code, location, primaryOrigin: primary.host.origin }),
+        method: 'POST',
+        path: HOST_CONTROL_PATHS.libraryMirror,
+        port,
+        token,
+      });
     };
     // A folder with someone's files in it is never taken.
     const taken = await makeTestFolder();
@@ -121,7 +80,12 @@ test(
     await expect(makeMirror(taken)).rejects.toMatchObject({ status: 409 });
     const location = await makeTestFolder();
     const copy = path.join(location, 'Photos');
-    await expect(makeMirror(location)).resolves.toMatchObject({ body: { hostRole: 'mirror' } });
+    await newCodeFromPrimary();
+    expect(await makeMirrorAtHost(location, 'AAAA-AAAA')).toMatchObject({ status: 502 });
+    expect(await makeMirrorAtHost(location, await newCodeFromPrimary())).toMatchObject({
+      json: { hostRole: 'mirror' },
+      status: 200,
+    });
     await expect(makeMirror(await makeTestFolder())).rejects.toMatchObject({ status: 409 });
     await expect(
       mirrorClient.requestJson({

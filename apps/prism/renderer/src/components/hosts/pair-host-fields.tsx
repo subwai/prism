@@ -1,10 +1,6 @@
-import {
-  DEFAULT_HOST_PORT,
-  formatAddressWithPort,
-  type PairingTarget,
-} from '#data/hosts/host-formatting';
+import type { PairingTarget } from '#data/hosts/host-formatting';
 import { Badge, Button, TextField } from '@prism/design-system';
-import type { DiscoveredHost } from '@prism/shared';
+import { DEFAULT_HOST_PORT, type DiscoveredHost, formatAddressWithPort } from '@prism/shared';
 import { Server, Wifi } from 'lucide-react';
 
 /** Clickable list of unpaired Prism Hosts discovered on the local network via mDNS. */

@@ -63,6 +63,27 @@ test('makes the host the primary, once, for someone at the host with no device p
   expect(await makePrimary()).toMatchObject({ status: 409 });
 });
 
+test('refuses to make a mirror without a primary, or to change the address of none', async () => {
+  const { host, send } = await startHostWithControl();
+  const location = makeTrackedTempDir(tempDirs);
+  const makeMirror = (primaryOrigin: string, place: string) =>
+    send('POST', HOST_CONTROL_PATHS.libraryMirror, {
+      code: 'ABCD-EFGH',
+      location: place,
+      primaryOrigin,
+    });
+
+  // Only the folders the host may share can hold the copy.
+  expect(await makeMirror('https://127.0.0.1:1', location)).toMatchObject({ status: 403 });
+  expect(await makeMirror('http://127.0.0.1:1', location)).toMatchObject({ status: 400 });
+  expect(
+    await send('PUT', HOST_CONTROL_PATHS.libraryMirrorPrimaryAddress, {
+      primaryOrigin: 'https://127.0.0.1:1',
+    }),
+  ).toMatchObject({ status: 409 });
+  expect(host.identity.role).toBe('read-only');
+});
+
 test('lists the edits a primary holds for an owner, and records what is said of them', async () => {
   const { chooseLibrary, dataDir, host, makePrimary, send } = await startHostWithControl();
   const forOwner = () => send('GET', HOST_CONTROL_PATHS.notesForOwner);

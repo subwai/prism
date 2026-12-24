@@ -128,6 +128,19 @@ export const MakeMirrorRequestSchema = object({
   primaryOrigins: PrimaryOriginsSchema,
 });
 
+/** What someone at the host itself gives: the primary's address as typed, and no key. */
+export const MakeMirrorAtHostRequestSchema = object({
+  /** The one-time code from the primary's pairing window. */
+  code: NonEmptyShortText,
+  /** The folder on this host to make the copy's folder in. */
+  location: PathText,
+  /** `https://host:port`. */
+  primaryOrigin: OriginSchema,
+});
+export type MakeMirrorAtHostRequest = InferOutput<typeof MakeMirrorAtHostRequestSchema>;
+
+export const PrimaryAddressAtHostRequestSchema = object({ primaryOrigin: OriginSchema });
+
 export const ApproveMassChangeRequestSchema = object({
   /** The mirror status's `approvableThroughSequence`. */
   throughSequence: NonNegativeInt,

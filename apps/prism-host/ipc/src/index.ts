@@ -1,10 +1,11 @@
 import type {
-  ControlMakePrimaryResponse,
+  ControlHostRoleResponse,
   ControlPairingWindow,
   ControlResetOwnershipResponse,
   ControlSettingsUpdateResponse,
   HostControlStatus,
   HostLogEntry,
+  MakeMirrorAtHostRequest,
   MirrorStatus,
   PersistedHostSettings,
 } from '@prism/host-service/control';
@@ -22,6 +23,7 @@ export type {
   HostLogEntry,
   HostLogLevel,
   KeepAwakeMode,
+  MakeMirrorAtHostRequest,
   MirrorStatus,
   PersistedHostSettings,
   RemoteReachability,
@@ -65,6 +67,7 @@ export const HOST_APP_CHANNELS = {
   accentColorChanged: 'host-app:accent-color-changed',
   approveMassChange: 'host-app:approve-mass-change',
   browseFolders: 'host-app:browse-folders',
+  changePrimaryAddress: 'host-app:change-primary-address',
   clearLogsView: 'host-app:clear-logs-view',
   clearThumbnails: 'host-app:clear-thumbnails',
   closePairingWindow: 'host-app:close-pairing-window',
@@ -73,6 +76,7 @@ export const HOST_APP_CHANNELS = {
   getMirrorStatus: 'host-app:get-mirror-status',
   getNotesForOwner: 'host-app:get-notes-for-owner',
   getState: 'host-app:get-state',
+  makeMirror: 'host-app:make-mirror',
   makePrimary: 'host-app:make-primary',
   openPairingWindow: 'host-app:open-pairing-window',
   renameDevice: 'host-app:rename-device',
@@ -93,6 +97,8 @@ export interface HostAppAPI {
   /** Lets this mirror apply the mass change it stopped at, by its `approvableThroughSequence`. */
   approveMassChange: (throughSequence: number) => Promise<void>;
   browseFolders: (folderPath: string | null) => Promise<HostFolderBrowseResponse>;
+  /** Has this mirror follow its primary at another address, `https://host:port`. */
+  changePrimaryAddress: (primaryOrigin: string) => Promise<void>;
   clearLogsView: () => Promise<void>;
   clearThumbnails: () => Promise<{ cleared: true }>;
   closePairingWindow: () => Promise<{ closed: boolean }>;
@@ -105,8 +111,10 @@ export interface HostAppAPI {
   /** What waits on this primary for an owner. */
   getNotesForOwner: () => Promise<NotesForOwnerResponse>;
   getState: () => Promise<HostAppState>;
+  /** Makes this host a mirror of another host's library, with its own copy of the files. */
+  makeMirror: (wanted: MakeMirrorAtHostRequest) => Promise<ControlHostRoleResponse>;
   /** Makes this host its library's primary, while the library has none. */
-  makePrimary: () => Promise<ControlMakePrimaryResponse>;
+  makePrimary: () => Promise<ControlHostRoleResponse>;
   onAccentColorChange: (listener: (color: string | null) => void) => () => void;
   onStateChange: (listener: (state: HostAppState) => void) => () => void;
   openPairingWindow: (input: { role: DeviceRole; ttlMs?: number }) => Promise<ControlPairingWindow>;

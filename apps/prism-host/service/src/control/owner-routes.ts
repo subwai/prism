@@ -13,25 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 // devices' edits a primary holds. Someone at the host can answer for an owner, as they could also
 // make themselves one.
 
-const NOT_A_MIRROR = 'This host isn’t a mirror.';
 const NOT_THE_PRIMARY = 'Only the library’s primary host takes edits.';
-
-/** `GET /control/library/mirror`: how this mirror's copy is doing. */
-export function handleMirrorStatusRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): void {
-  if (!requireMethod(req, res, 'GET')) {
-    return;
-  }
-  const status = context.getMirrorStatus();
-  if (!status) {
-    sendControlError(res, 409, NOT_A_MIRROR);
-    return;
-  }
-  sendControlJson(res, 200, status);
-}
 
 /** `POST /control/library/mirror/approval`: lets the mirror apply the mass change it stopped at. */
 export async function handleMassChangeApprovalRoute(
@@ -48,7 +30,7 @@ export async function handleMassChangeApprovalRoute(
     return;
   }
   if (!context.approveMassChange(body.value.throughSequence)) {
-    sendControlError(res, 409, NOT_A_MIRROR);
+    sendControlError(res, 409, 'This host isn’t a mirror.');
     return;
   }
   sendControlJson(res, 200, {});

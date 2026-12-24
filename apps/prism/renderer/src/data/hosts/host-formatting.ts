@@ -1,17 +1,14 @@
-import type {
-  DeviceRole,
-  DiscoveredHost,
-  HostAddresses,
-  HostDiskSpace,
-  HostRole,
-  SavedHost,
+import {
+  type DeviceRole,
+  type DiscoveredHost,
+  formatAddressWithPort,
+  type HostAddresses,
+  type HostDiskSpace,
+  type HostRole,
+  type SavedHost,
+  splitInlinePort,
 } from '@prism/shared';
 
-/** Default TCP port Prism Host listens on when no port is specified. */
-export const DEFAULT_HOST_PORT = 8443;
-
-const MIN_PORT = 1;
-const MAX_PORT = 65_535;
 const BYTES_PER_UNIT = 1000;
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
 
@@ -35,99 +32,6 @@ export const HOST_ROLE_LABELS: Record<HostRole, string> = {
   primary: 'Primary host',
   'read-only': 'Read-only host',
 };
-
-/** Result of validating an address and port entered by the user. */
-export type ParsedHostAddress =
-  | { kind: 'valid'; address: string; port: number }
-  | { kind: 'invalid'; error: string };
-
-/**
- * Strips an accidental URL scheme or trailing path from a pasted host address and splits out an
- * inline `:port` when present (preserving unbracketed IPv6 literals).
- */
-function splitInlinePort(raw: string): { host: string; inlinePort: string | null } {
-  const withoutScheme = raw.replace(/^https?:\/\//iu, '').replace(/\/.*$/u, '');
-  if (withoutScheme.startsWith('[')) {
-    const closeBracket = withoutScheme.indexOf(']');
-    if (closeBracket === -1) {
-      return { host: withoutScheme, inlinePort: null };
-    }
-    const host = withoutScheme.slice(1, closeBracket);
-    const rest = withoutScheme.slice(closeBracket + 1);
-    if (rest.startsWith(':')) {
-      return { host, inlinePort: rest.slice(1) };
-    }
-    return { host, inlinePort: null };
-  }
-  const firstColon = withoutScheme.indexOf(':');
-  const lastColon = withoutScheme.lastIndexOf(':');
-  // Multiple colons without brackets mean a bare IPv6 address with no inline port.
-  if (firstColon !== -1 && firstColon === lastColon) {
-    return {
-      host: withoutScheme.slice(0, lastColon),
-      inlinePort: withoutScheme.slice(lastColon + 1),
-    };
-  }
-  return { host: withoutScheme, inlinePort: null };
-}
-
-/** Parses and validates a TCP port string, defaulting when `raw` is blank. */
-export function parseHostPort(
-  raw: string,
-  fallback: number = DEFAULT_HOST_PORT,
-): { kind: 'valid'; port: number } | { kind: 'invalid'; error: string } {
-  const trimmed = raw.trim();
-  if (trimmed === '') {
-    return { kind: 'valid', port: fallback };
-  }
-  if (!/^\d+$/u.test(trimmed)) {
-    return { error: `Port must be a number between ${MIN_PORT} and ${MAX_PORT}.`, kind: 'invalid' };
-  }
-  const port = Number(trimmed);
-  if (!Number.isSafeInteger(port) || port < MIN_PORT || port > MAX_PORT) {
-    return { error: `Port must be between ${MIN_PORT} and ${MAX_PORT}.`, kind: 'invalid' };
-  }
-  return { kind: 'valid', port };
-}
-
-/**
- * Validates a user-entered Prism Host address (hostname, IPv4, IPv6, or `host:port`) and port
- * field. An inline `:port` on the address wins when the separate port field is left blank or at
- * the default.
- */
-export function parseHostAddressInput(rawAddress: string, rawPort = ''): ParsedHostAddress {
-  const trimmed = rawAddress.trim();
-  if (!trimmed) {
-    return { error: 'Enter a hostname or IP address for Prism Host.', kind: 'invalid' };
-  }
-  if (/\s/u.test(trimmed)) {
-    return { error: 'Host addresses cannot contain spaces.', kind: 'invalid' };
-  }
-  const { host, inlinePort } = splitInlinePort(trimmed);
-  const cleanHost = host.trim();
-  if (!cleanHost) {
-    return { error: 'Enter a hostname or IP address for Prism Host.', kind: 'invalid' };
-  }
-  if (cleanHost.startsWith('[') || cleanHost.includes(']')) {
-    return { error: 'Check the brackets around the IPv6 address.', kind: 'invalid' };
-  }
-  const portText = rawPort.trim();
-  const effectivePortText =
-    inlinePort !== null && (portText === '' || portText === String(DEFAULT_HOST_PORT))
-      ? inlinePort
-      : portText;
-  const parsedPort = parseHostPort(effectivePortText);
-  if (parsedPort.kind === 'invalid') {
-    return parsedPort;
-  }
-  return { address: cleanHost, kind: 'valid', port: parsedPort.port };
-}
-
-/** Formats a hostname or IPv4/IPv6 address with its port for display. */
-export function formatAddressWithPort(address: string, port: number): string {
-  const host = address.includes(':') && !address.startsWith('[') ? `[${address}]` : address;
-  return `${host}:${port}`;
-}
 
 /** Formats the preferred endpoint saved for a host (local first, then custom, then public). */
 export function formatHostEndpoint(host: Pick<SavedHost, 'addresses' | 'port'>): string {

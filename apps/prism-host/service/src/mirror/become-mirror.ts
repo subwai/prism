@@ -22,9 +22,16 @@ export interface BecomeMirrorOptions {
   host: LoadedHostIdentity;
   /** The folder on this host to make the copy's folder in. */
   location: string;
-  /** The primary's public-key fingerprint, `sha256:<hex>`. */
-  primaryKey: string;
-  /** Where the primary may answer, `https://host:port`, in the order to try. */
+  /**
+   * The primary's public-key fingerprint, `sha256:<hex>`, or `null` when someone at this host
+   * typed in only its address and code. The code then vouches for the key, as it does when any
+   * device pairs: pairing fails unless both sides know the code and see the same key.
+   */
+  primaryKey: string | null;
+  /**
+   * Where the primary may answer, `https://host:port`, in the order to try. Without its key only
+   * the first is tried, as the code must not be used at the wrong host.
+   */
   primaryOrigins: readonly string[];
   prismVersion: string;
 }
@@ -42,15 +49,18 @@ export type BecomeMirrorResult = { kind: 'ok'; folder: string; primaryOrigin: st
  * makes a folder for its copy, and records both. The host then has to open its library again.
  */
 export async function becomeMirror(options: BecomeMirrorOptions): Promise<BecomeMirrorResult> {
-  const { db, host } = options;
+  const { db, host, primaryKey, primaryOrigins } = options;
   const location = await checkLocation(options);
   if (location.kind === 'error') {
     return location;
   }
   // Found before pairing, so that the one-time code is only ever used at the right address.
-  const primaryOrigin = await findAnsweringOrigin(options);
+  const primaryOrigin =
+    primaryKey === null
+      ? (primaryOrigins[0] ?? null)
+      : await findAnsweringOrigin({ host, primaryKey, primaryOrigins });
   if (primaryOrigin === null) {
-    return refuse(502, describeUnreachablePrimary(options.primaryOrigins));
+    return refuse(502, describeUnreachablePrimary(primaryOrigins));
   }
   let primary: PairedWithHost;
   try {

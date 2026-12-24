@@ -1,6 +1,6 @@
-import { hostAddressRows, parseHostPort } from '#data/hosts/host-formatting';
+import { hostAddressRows } from '#data/hosts/host-formatting';
 import { Button, Property, PropertyList, Spinner, TextField } from '@prism/design-system';
-import { errorMessage, type SavedHost } from '@prism/shared';
+import { errorMessage, parseHostPort, type SavedHost } from '@prism/shared';
 import { Globe, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 

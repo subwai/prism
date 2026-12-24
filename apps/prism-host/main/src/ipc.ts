@@ -4,8 +4,10 @@ import { HOST_APP_CHANNELS, type HostAppState } from '@prism/host-ipc';
 import {
   ApproveMassChangeRequestSchema,
   ControlResetOwnershipRequestSchema,
+  MakeMirrorAtHostRequestSchema,
   OpenPairingWindowRequestSchema,
   PersistedHostSettingsSchema,
+  PrimaryAddressAtHostRequestSchema,
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
@@ -119,6 +121,16 @@ export function registerIpcHandlers(options: {
   ipcMain.handle(HOST_APP_CHANNELS.makePrimary, () =>
     supervisor.runControlAction((client) => client.makePrimary()),
   );
+  ipcMain.handle(HOST_APP_CHANNELS.makeMirror, (_event, rawWanted: unknown) => {
+    const wanted = parse(MakeMirrorAtHostRequestSchema, rawWanted);
+    return supervisor.runControlAction((client) => client.makeMirror(wanted));
+  });
+  ipcMain.handle(HOST_APP_CHANNELS.changePrimaryAddress, (_event, rawOrigin: unknown) => {
+    const { primaryOrigin } = parse(PrimaryAddressAtHostRequestSchema, {
+      primaryOrigin: rawOrigin,
+    });
+    return supervisor.runControlAction((client) => client.changePrimaryAddress(primaryOrigin));
+  });
   ipcMain.handle(HOST_APP_CHANNELS.getMirrorStatus, () =>
     supervisor.runControlAction((client) => client.getMirrorStatus(), { refreshStatus: false }),
   );

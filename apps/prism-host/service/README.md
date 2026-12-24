@@ -68,7 +68,7 @@ HTTP/2 + mTLS API.
   `control.json` while keeping `host.db` and `host-settings.json` strictly isolated in the private
   data directory. Local management tools authenticate with that token to read live status, stream
   NDJSON status and log events from a fixed-capacity 500-entry ring buffer, manage pairing windows
-  and devices, pick the library folder, make the host the library's primary, answer
+  and devices, pick the library folder, make the host the library's primary or a mirror, answer
   for an owner what a mirror or a primary waits for, update `host-settings.json` (which sits below environment
   variables and CLI flags in startup precedence), and request a graceful shutdown.
 - **Idle sleep prevention (`keepAwake`):** Prevents the host machine from going to idle sleep
@@ -201,7 +201,9 @@ HTTP/2 + mTLS API.
   host pairs with the primary as a viewer, at the first address that answers, and keeps that
   address. `GET` on the same path says how many files are still missing and what stopped the mirror,
   if anything did, `POST /api/v1/library/mirror/approval` lets it apply a mass change, and
-  `PUT /api/v1/library/mirror/primary-address` gives it the primary's new addresses.
+  `PUT /api/v1/library/mirror/primary-address` gives it the primary's new addresses. Someone at the
+  host can do all of these with the control API (`/control/library/mirror` and the same paths below
+  it). They give the primary's address without its key, which the pairing code then vouches for.
 
 - **A mirror's folder:** a mirror replaces and deletes files in its copy of the library, so it only
   takes an empty folder on the host's own disks, never one that already holds photos. It puts a
