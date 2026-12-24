@@ -1,6 +1,5 @@
 import { listedIn } from '#photos/worker/__tests__/launches';
 import { WorkerBackend } from '#photos/worker/messages/backend';
-import type * as ReadTile from '#photos/worker/on-screen/read-tile';
 import { readTile } from '#photos/worker/on-screen/read-tile';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { ALWAYS_VISIBLE, LIMITS, PhotoLibrary } from '@prism/library';
@@ -10,18 +9,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
-
-vi.mock(import('#photos/worker/on-screen/read-tile'), async (original) => {
-  const actual = await original();
-  return { ...actual, readTile: vi.fn(actual.readTile) };
-});
-
-const actual = await vi.importActual<typeof ReadTile>('#photos/worker/on-screen/read-tile');
-
-beforeEach(() => {
-  vi.mocked(readTile).mockClear().mockImplementation(actual.readTile);
-});
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 async function openLibrary() {
   const root = await mkdtemp(path.join(tmpdir(), 'folder-tiles-'));
@@ -45,10 +33,15 @@ async function list(library: PhotoLibrary, directoryId: string) {
  * The tile the catalog keeps of the folder `id` once the worker read it, as it is on show, as a
  * contents of the folder holding it have it.
  */
-async function tileOf(library: PhotoLibrary, id: string) {
+async function tileOf(library: PhotoLibrary, id: string, maxCoverFolders?: number) {
   await list(library, parentIdOf(id));
   await readTile(
-    { catalog: library.catalog, indexer: library.indexer, priority: ALWAYS_VISIBLE },
+    {
+      catalog: library.catalog,
+      indexer: library.indexer,
+      maxCoverFolders,
+      priority: ALWAYS_VISIBLE,
+    },
     id,
   );
   const entries = await list(library, parentIdOf(id));
@@ -88,15 +81,17 @@ test('folders without photos of their own take covers from the first folder insi
 
 test('folders of folders find covers past a wide layer of folders without photos', async () => {
   const root = await openLibrary();
-  // A year of day folders: more folders a layer down than a cover search opens.
-  for (let month = 1; month <= 12; month += 1) {
-    for (let day = 1; day <= 25; day += 1) {
-      await mkdir(path.join(root, '2024', `${month}`, `${day}`), { recursive: true });
-    }
-  }
+  // More folders a layer down (4 × 4 = 16, 20 total) than `maxCoverFolders` (10) opens.
+  await Promise.all(
+    Array.from({ length: 4 }, (_unusedMonth, month) =>
+      Array.from({ length: 4 }, (_unusedDay, day) =>
+        mkdir(path.join(root, '2024', `${month + 1}`, `${day + 1}`), { recursive: true }),
+      ),
+    ).flat(),
+  );
   await writeFile(path.join(root, '2024', '1', '1', 'day.jpg'), '');
   const library = await open(root);
-  expect(coverIds(await tileOf(library, '2024'))).toEqual(['2024/1/1/day.jpg']);
+  expect(coverIds(await tileOf(library, '2024', 10))).toEqual(['2024/1/1/day.jpg']);
 });
 
 test('a tile read while its folder changed has what the folder holds once read again', async () => {
@@ -151,12 +146,13 @@ test("the worker reads each folder's tile once a session, and again after a refr
   const root = await openLibrary();
   await mkdir(path.join(root, 'a'));
   const library = await open(root);
+  const read = vi.fn<typeof readTile>().mockResolvedValue();
   const backend = new WorkerBackend({
     cache: thumbnailCache(path.join(root, 'cache')),
     library,
+    readTile: read,
     views: new LibraryViews(library),
   });
-  const read = vi.mocked(readTile).mockResolvedValue();
   await backend.reportScreenContents(onShow(['a', 'a']));
   await backend.reportScreenContents(onShow(['a']));
   await setImmediate();
@@ -174,16 +170,17 @@ test('a tile that leaves the screen before its turn is not read, until on show a
   await mkdir(path.join(root, 'a'));
   await mkdir(path.join(root, 'b'));
   const library = await open(root);
-  const backend = new WorkerBackend({
-    cache: thumbnailCache(path.join(root, 'cache')),
-    library,
-    views: new LibraryViews(library),
-  });
   const gates = new Map<string, PromiseWithResolvers<null>>();
-  const read = vi.mocked(readTile).mockImplementation(async (_sources, id) => {
+  const read = vi.fn<typeof readTile>(async (_sources, id) => {
     const gate = Promise.withResolvers<null>();
     gates.set(id, gate);
     await gate.promise;
+  });
+  const backend = new WorkerBackend({
+    cache: thumbnailCache(path.join(root, 'cache')),
+    library,
+    readTile: read,
+    views: new LibraryViews(library),
   });
   // Four tiles read at once; the fifth waits its turn, and leaves the screen meanwhile.
   const folders = ['a', 'b', 'c', 'd', 'e'];
@@ -203,12 +200,17 @@ test('a tile dropped before its turn is read once on show again, however soon', 
   const root = await openLibrary();
   await mkdir(path.join(root, 'a'));
   const library = await open(root);
+  const readDone = Promise.withResolvers<null>();
+  const read = vi.fn<typeof readTile>(() => {
+    readDone.resolve(null);
+    return Promise.resolve();
+  });
   const backend = new WorkerBackend({
     cache: thumbnailCache(path.join(root, 'cache')),
     library,
+    readTile: read,
     views: new LibraryViews(library),
   });
-  const read = vi.mocked(readTile).mockResolvedValue();
   // Every tile read taken, so the one of `a` waits its turn.
   const busy = Promise.withResolvers<null>();
   for (let index = 0; index < LIMITS.tile.visible; index += 1) {
@@ -227,5 +229,6 @@ test('a tile dropped before its turn is read once on show again, however soon', 
   await backend.reportScreenContents(onShow([]));
   await backend.reportScreenContents(onShow(['a']));
   busy.resolve(null);
-  await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+  await readDone.promise;
+  expect(read).toHaveBeenCalledOnce();
 });

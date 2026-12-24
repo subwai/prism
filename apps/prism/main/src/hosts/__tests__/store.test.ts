@@ -1,9 +1,14 @@
 import { HostStore } from '#hosts/store';
+import { defaultDeviceName } from '#hosts/store-files';
 import type { SavedHost } from '@prism/shared';
+import { generateDeviceIdentity } from '@prism/sync';
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, onTestFinished, test } from 'vitest';
+
+const TEST_IDENTITY = generateDeviceIdentity({ commonName: 'prism-store-test' });
+const reuseIdentity = () => TEST_IDENTITY;
 
 async function createTempDir(): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), 'prism-host-store-'));
@@ -31,7 +36,7 @@ function makeSavedHost(overrides: Partial<SavedHost> = {}): SavedHost {
 describe('HostStore', () => {
   test('generates, persists, and reloads the client TLS identity with private permissions', async () => {
     const dir = await createTempDir();
-    const store1 = new HostStore(dir);
+    const store1 = new HostStore(dir, { generateIdentity: reuseIdentity });
     const created = await store1.getOrCreateIdentity();
 
     expect(created.fingerprint).toMatch(/^sha256:[a-f\d]{64}$/u);
@@ -44,24 +49,21 @@ describe('HostStore', () => {
       expect(info.mode & 0o777).toBe(0o600);
     }
 
-    const store2 = new HostStore(dir);
+    const store2 = new HostStore(dir, { generateIdentity: reuseIdentity });
     const reloaded = await store2.getOrCreateIdentity();
     expect(reloaded).toEqual(created);
   });
 
-  test('names a development build "(dev)" so a host lists it apart from the installed app', async () => {
-    const installed = new HostStore(await createTempDir());
-    const development = new HostStore(await createTempDir(), { isDevelopmentBuild: true });
-
-    const installedName = (await installed.getLocalDeviceInfo()).deviceName;
-    const developmentName = (await development.getLocalDeviceInfo()).deviceName;
+  test('names a development build "(dev)" so a host lists it apart from the installed app', () => {
+    const installedName = defaultDeviceName({ isDevelopmentBuild: false });
+    const developmentName = defaultDeviceName({ isDevelopmentBuild: true });
 
     expect(developmentName).toBe(`${installedName} (dev)`);
   });
 
   test('rejects a tampered device identity whose certificate does not match its fingerprint', async () => {
     const dir = await createTempDir();
-    const store = new HostStore(dir);
+    const store = new HostStore(dir, { generateIdentity: reuseIdentity });
     const identity = await store.getOrCreateIdentity();
 
     await writeFile(
@@ -73,7 +75,7 @@ describe('HostStore', () => {
       'utf8',
     );
 
-    const freshStore = new HostStore(dir);
+    const freshStore = new HostStore(dir, { generateIdentity: reuseIdentity });
     await expect(freshStore.getOrCreateIdentity()).rejects.toThrow(
       /certificate does not match its fingerprint/iu,
     );
@@ -81,7 +83,7 @@ describe('HostStore', () => {
 
   test('persists, updates, and removes saved hosts atomically with serialized writes', async () => {
     const dir = await createTempDir();
-    const store = new HostStore(dir);
+    const store = new HostStore(dir, { generateIdentity: reuseIdentity });
     const updates: SavedHost[][] = [];
     store.onSavedHostsChange((hosts) => updates.push(hosts));
 
@@ -97,7 +99,7 @@ describe('HostStore', () => {
     const files = await readdir(dir);
     expect(files.filter((name) => name.endsWith('.tmp'))).toEqual([]);
 
-    const reloaded = new HostStore(dir);
+    const reloaded = new HostStore(dir, { generateIdentity: reuseIdentity });
     const saved = await reloaded.listSavedHosts();
     expect(saved).toHaveLength(2);
     expect(saved.find((host) => host.hostId === 'host-1')?.addresses).toEqual({
@@ -116,7 +118,7 @@ describe('HostStore', () => {
     const filePath = path.join(dir, 'saved-hosts.json');
     await writeFile(filePath, '{not-valid-json', 'utf8');
 
-    const store = new HostStore(dir);
+    const store = new HostStore(dir, { generateIdentity: reuseIdentity });
     await expect(store.listSavedHosts()).rejects.toThrow(/saved-hosts\.json/iu);
     await expect(readFile(filePath, 'utf8')).resolves.toBe('{not-valid-json');
   });
@@ -130,7 +132,7 @@ describe('HostStore', () => {
       'utf8',
     );
 
-    const store = new HostStore(dir);
+    const store = new HostStore(dir, { generateIdentity: reuseIdentity });
     const loaded = await store.getSavedHost('legacy-host');
     expect(loaded?.lanMacAddress).toBeUndefined();
 
@@ -142,7 +144,7 @@ describe('HostStore', () => {
     const kept = await store.updateHostMetadata('legacy-host', { lanMacAddress: null });
     expect(kept?.lanMacAddress).toBe('a8:a1:59:11:22:33');
 
-    const reloaded = new HostStore(dir);
+    const reloaded = new HostStore(dir, { generateIdentity: reuseIdentity });
     expect((await reloaded.getSavedHost('legacy-host'))?.lanMacAddress).toBe('a8:a1:59:11:22:33');
 
     // Invalid MACs are rejected on write.

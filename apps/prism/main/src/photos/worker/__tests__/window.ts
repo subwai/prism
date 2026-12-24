@@ -1,4 +1,4 @@
-import { WorkerBackend } from '#photos/worker/messages/backend';
+import { WorkerBackend, type WorkerBackendOptions } from '#photos/worker/messages/backend';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import type { PhotoLibrary } from '@prism/library';
 import { type StillImageReader, thumbnailCache } from '@prism/media';
@@ -13,11 +13,13 @@ export function openWindow(
   library: PhotoLibrary,
   cacheDirectory: string,
   stillImage?: StillImageReader,
+  overrides: Pick<WorkerBackendOptions, 'conversions' | 'generateThumbnail' | 'readTile'> = {},
 ) {
   const listeners = new Set<(entryId: string, result: ThumbnailResult) => void>();
   const views = new LibraryViews(library);
   const backend = new WorkerBackend({
     cache: thumbnailCache(cacheDirectory),
+    ...overrides,
     library,
     sendEvent: (event) => {
       if (event.kind === 'thumbnail') {

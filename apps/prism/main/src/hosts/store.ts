@@ -59,6 +59,7 @@ function normalizePatchAddress(value: string | null | undefined): string | null 
  */
 export class HostStore {
   private readonly directory: string;
+  private readonly generateIdentity: typeof generateDeviceIdentity;
   private readonly isDevelopmentBuild: boolean;
   private readonly writes = new OneAfterAnother();
   private readonly savedHostsListeners = new Listeners<SavedHost[]>();
@@ -69,29 +70,32 @@ export class HostStore {
    * `isDevelopmentBuild` marks the name this computer first pairs under with "(dev)": a
    * development build has a key of its own, so a host lists it apart from the installed app.
    */
-  constructor(directory: string, options: { isDevelopmentBuild?: boolean } = {}) {
+  constructor(
+    directory: string,
+    options: {
+      generateIdentity?: typeof generateDeviceIdentity;
+      isDevelopmentBuild?: boolean;
+    } = {},
+  ) {
     this.directory = directory;
+    this.generateIdentity = options.generateIdentity ?? generateDeviceIdentity;
     this.isDevelopmentBuild = options.isDevelopmentBuild ?? false;
   }
 
   private identityPath(): string {
     return path.join(this.directory, IDENTITY_FILE);
   }
-
   /** Path to this computer's client TLS identity file (for `host-worker` to read directly). */
   get identityFilePath(): string {
     return this.identityPath();
   }
-
   private savedHostsPath(): string {
     return path.join(this.directory, SAVED_HOSTS_FILE);
   }
-
   /** Subscribes to changes in the saved hosts list; returns the unsubscribe function. */
   onSavedHostsChange(listener: (hosts: SavedHost[]) => void): () => void {
     return this.savedHostsListeners.add(listener);
   }
-
   /** Waits until every queued write has finished on disk. */
   flush(): Promise<unknown> {
     return this.writes.done();
@@ -122,7 +126,7 @@ export class HostStore {
 
       const deviceId = randomUUID();
       const deviceName = defaultDeviceName({ isDevelopmentBuild: this.isDevelopmentBuild });
-      const generated = generateDeviceIdentity({ commonName: `prism-client-${deviceId}` });
+      const generated = this.generateIdentity({ commonName: `prism-client-${deviceId}` });
       const created: StoredDeviceIdentity = {
         certificatePem: generated.certificatePem,
         deviceId,

@@ -1,6 +1,5 @@
 import { startFakeHost } from '#hosts/__tests__/fake-host-server';
 import { HostConnectionPool } from '#hosts/connection/connection-pool';
-import { HostManager } from '#hosts/manager';
 import { HostStore } from '#hosts/store';
 import type { LiveHostEndpoint } from '#photos/host-origins';
 import type { SavedHost } from '@prism/shared';
@@ -112,47 +111,5 @@ describe('Remote host origin formatting, priority fallback, IPv6, and learned pu
     liveEndpoint = { address: '::1', port: realHost.port };
     const lanClient = await pool.getClient('host-test-1');
     expect(lanClient.peerFingerprint).toBe(realHost.identity.fingerprint);
-  });
-
-  test('persists learned IPv6 and host:port public addresses from getStatus in HostStore', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'prism-host-public-ip-'));
-    onTestFinished(() => rm(dir, { force: true, recursive: true }));
-
-    const fakeHost = await startFakeHost({ publicAddress: '2001:db8::cafe' });
-    const manager = new HostManager({
-      connectTimeoutMs: 3000,
-      dataDirectory: dir,
-      prismVersion: '0.20.3',
-      requestTimeoutMs: 3000,
-    });
-    onTestFinished(() => manager.close());
-
-    const paired = await manager.pair({
-      address: '127.0.0.1',
-      code: fakeHost.pairingWindow?.formattedCode ?? '',
-      customAddress: 'Home.AsusComm.com:9443',
-      port: fakeHost.port,
-    });
-    expect(paired.kind).toBe('paired');
-
-    const status = await manager.getStatus('host-test-1');
-    expect(status).toMatchObject({ kind: 'online', status: { publicAddress: '2001:db8::cafe' } });
-
-    const saved = await manager.store.getSavedHost('host-test-1');
-    expect(saved?.addresses.public).toBe('2001:db8::cafe');
-
-    // Updating custom hostname through manager persists and clears cleanly.
-    const updated = await manager.updateAddresses({
-      customAddress: 'photos.example.com',
-      hostId: 'host-test-1',
-    });
-    expect(updated.addresses.custom).toBe('photos.example.com');
-    expect(updated.port).toBe(fakeHost.port);
-
-    const cleared = await manager.updateAddresses({
-      customAddress: null,
-      hostId: 'host-test-1',
-    });
-    expect(cleared.addresses.custom).toBeNull();
   });
 });

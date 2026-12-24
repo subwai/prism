@@ -1,5 +1,5 @@
 import { buildStatusMenu, formatStatusSummary } from '#status-icon/status-menu';
-import { makeStatus } from '#supervisor/__tests__/host-supervisor.test';
+import { makeStatus } from '#supervisor/__tests__/status-fixture';
 import type { HostConnectionState } from '@prism/host-ipc';
 import { describe, expect, it } from 'vitest';
 

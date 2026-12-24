@@ -45,6 +45,8 @@ export interface AheadSources {
     key: string,
     priority: CurrentPriority,
   ) => Promise<ThumbnailResult>;
+  /** Maximum failed thumbnail keys remembered before forgetting the oldest (default `MAX_FAILED`). */
+  maxFailed?: number;
   signal: AbortSignal;
 }
 
@@ -75,7 +77,7 @@ export class ThumbnailsAhead {
    * Thumbnails that could not be made, such as of a video only the window can take a still image
    * of. A new plan does not try them again. The oldest are forgotten past `MAX_FAILED`.
    */
-  readonly #failed = new LRUCache<string, true>({ max: MAX_FAILED });
+  readonly #failed: LRUCache<string, true>;
   /**
    * The files of each small view on screen, read whole. They are read again only when the view
    * changes, not as the window scrolls. A large view's files near the scroll are read for each
@@ -83,7 +85,9 @@ export class ThumbnailsAhead {
    */
   readonly #files = new Map<string, ViewFileRange>();
 
-  constructor(private readonly sources: AheadSources) {}
+  constructor(private readonly sources: AheadSources) {
+    this.#failed = new LRUCache<string, true>({ max: sources.maxFailed ?? MAX_FAILED });
+  }
 
   /** Plans again, from what the window shows now. */
   plan(): void {

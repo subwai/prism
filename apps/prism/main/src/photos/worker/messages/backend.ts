@@ -11,7 +11,7 @@ import {
   findCachedThumbnail,
   storeVideoStillImage,
 } from '#photos/worker/on-screen/cached-thumbnails';
-import { WindowWork } from '#photos/worker/on-screen/window-work';
+import { WindowWork, type WindowWorkSources } from '#photos/worker/on-screen/window-work';
 import type { LibraryViews } from '#photos/worker/views/library-views';
 import { trashPlans } from '#photos/worker/views/view-trash-plans';
 import {
@@ -75,6 +75,12 @@ export interface WorkerBackendOptions {
   stillImage?: StillImageReader;
   /** Sends the window events it did not ask for, such as thumbnails and Trash progress. */
   sendEvent?: (event: WorkerEvent) => void;
+  /** Full-size conversion cache and runner; overridden in unit tests to avoid real decoders. */
+  conversions?: Conversions;
+  /** Generates a cached thumbnail; overridden in unit tests to avoid real image decoding. */
+  generateThumbnail?: WindowWorkSources['generateThumbnail'];
+  /** Reads a folder's tile into the catalog; overridden in unit tests to observe scheduling. */
+  readTile?: WindowWorkSources['readTile'];
 }
 
 /**
@@ -101,14 +107,16 @@ export class WorkerBackend implements PhotoBackend {
     this.#cache = cache;
     this.#work = new WindowWork({
       cache: this.#cache,
+      generateThumbnail: options.generateThumbnail,
       library,
+      readTile: options.readTile,
       sendThumbnail: (thumbnail) => sendEvent({ kind: 'thumbnail', thumbnail }),
       stillImage,
       views,
     });
-    this.#conversions = conversions((key, work) =>
-      library.scheduler.run('conversion', key, ALWAYS_VISIBLE, work),
-    );
+    this.#conversions =
+      options.conversions ??
+      conversions((key, work) => library.scheduler.run('conversion', key, ALWAYS_VISIBLE, work));
   }
 
   /** The key of the entry's thumbnail if it is cached; see `findCachedThumbnail`. */
@@ -137,44 +145,35 @@ export class WorkerBackend implements PhotoBackend {
   closeView(viewId: string): Promise<void> {
     return this.#views.close(viewId);
   }
-
   getFolderState(directoryId: string): Promise<FolderState> {
     return this.#library.folderState(directoryId);
   }
-
   getEntry(entryId: string): Promise<PhotoEntry | null> {
     return this.#library.listedEntry(entryId);
   }
-
   listSubfolders(parentIds: string[]): Promise<SerializedTreeListing> {
     requireFolderIds(parentIds);
     return this.#library.listSubfolders(parentIds);
   }
-
   listFoldersById(folderIds: string[]): Promise<SerializedTreeListing> {
     requireFolderIds(folderIds);
     return this.#library.listFoldersById(folderIds);
   }
-
   listWholeTree(): Promise<string> {
     return this.#library.listWholeTree();
   }
-
   openView(spec: ViewSpec): Promise<ViewState> {
     return this.#views.open(spec);
   }
-
   original(entryId: string): Promise<string> {
     return this.#library.original(entryId);
   }
-
   rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
     const carryThumbnail = thumbnailCarrierOf(this.#cache);
     return editUnlessCopy(this.#library.root, () =>
       rateEntry({ carryThumbnail, entryId, library: this.#library, stars: rating }),
     );
   }
-
   readFileInfo(entryId: string): Promise<FileInfoGroup[]> {
     return fileInfoOf(this.#library, entryId);
   }

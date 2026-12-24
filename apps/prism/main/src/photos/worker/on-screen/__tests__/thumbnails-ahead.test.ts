@@ -7,6 +7,7 @@ import type { ThumbnailResult } from '@prism/shared';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setImmediate } from 'node:timers/promises';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 function photo(id: string, inode: string | null): CatalogEntry {
@@ -21,8 +22,13 @@ function folder(id: string, cover: CatalogEntry): ViewFile {
 /** Thumbnails ahead of `files`, the one view the window shows, none of them cached. */
 async function ahead(
   files: ViewFile[],
-  makes = () => Promise.resolve<ThumbnailResult>({ status: 'ready', url: '' }),
+  options: {
+    makes?: () => Promise<ThumbnailResult>;
+    maxFailed?: number;
+  } = {},
 ) {
+  const makes =
+    options.makes ?? (() => Promise.resolve<ThumbnailResult>({ status: 'ready', url: '' }));
   const root = await mkdtemp(path.join(tmpdir(), 'thumbnails-ahead-'));
   const controller = new AbortController();
   onTestFinished(async () => {
@@ -31,18 +37,42 @@ async function ahead(
   });
   const screen = new LatestScreenContents();
   const made: { id: string; priority: CurrentPriority }[] = [];
+  const waiters = new Set<() => void>();
+  const notify = () => {
+    for (const waiter of waiters) {
+      waiter();
+    }
+  };
+  const until = (predicate: () => boolean): Promise<void> => {
+    if (predicate()) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      const check = () => {
+        if (predicate()) {
+          waiters.delete(check);
+          resolve();
+        }
+      };
+      waiters.add(check);
+    });
+  };
   // As the catalog answers: all of a view under the limit, or else the rows asked for.
   const viewFiles = vi.fn((_viewId: string, start: number, end: number, limit: number) => {
     const whole = files.length < limit;
     const from = whole ? 0 : Math.max(0, start);
     const read = whole ? files : files.slice(from, Math.max(from, end));
+    queueMicrotask(notify);
     return Promise.resolve({ files: read, start: from, whole });
   });
   const thumbnails = new ThumbnailsAhead({
     makeThumbnail: (id, _key, priority) => {
       made.push({ id, priority });
-      return makes();
+      const result = makes();
+      result.finally(() => queueMicrotask(notify)).catch(() => null);
+      return result;
     },
+    maxFailed: options.maxFailed,
     root,
     screen,
     signal: controller.signal,
@@ -57,7 +87,7 @@ async function ahead(
     });
     thumbnails.plan();
   };
-  return { made, show, thumbnails, viewFiles };
+  return { made, show, thumbnails, until, viewFiles };
 }
 
 test("a small view has every thumbnail made, folders' covers too, nearest to the rows on screen first", async () => {
@@ -69,9 +99,9 @@ test("a small view has every thumbnail made, folders' covers too, nearest to the
   // Listed before the catalog kept inodes, and a folder whose tile is not worked out: made once
   // on screen.
   files.push(photo('unlisted.jpg', null), { ...folder('New', photo('', null)), cover: undefined });
-  const { made, show } = await ahead(files);
+  const { made, show, until } = await ahead(files);
   show(3, 4);
-  await vi.waitFor(() => expect(made).toHaveLength(6));
+  await until(() => made.length === 6);
   expect(made.map(({ id }) => id)).toEqual([
     'c.jpg',
     'd.jpg',
@@ -89,10 +119,10 @@ test('a large view has only the covers of the folders near its scroll made, read
       ? folder(`folder ${index}`, photo(`folder ${index}/cover.jpg`, `c${index}`))
       : photo(`${index}.jpg`, String(index)),
   );
-  const { made, show, viewFiles } = await ahead(files);
+  const { made, show, until, viewFiles } = await ahead(files);
   show(1000, 1010);
   // Rows 500 up to 1510, of which every tenth is a folder.
-  await vi.waitFor(() => expect(made).toHaveLength(101));
+  await until(() => made.length === 101);
   // Only the rows within half the limit of those on screen are read, never the whole view.
   expect(viewFiles).toHaveBeenLastCalledWith('view', 500, 1510, AHEAD_ROWS);
   expect(made.slice(0, 3).map(({ id }) => id)).toEqual([
@@ -102,69 +132,65 @@ test('a large view has only the covers of the folders near its scroll made, read
   ]);
   expect(made.every(({ id }) => id.endsWith('/cover.jpg'))).toBe(true);
   show(1500, 1510);
-  await vi.waitFor(() =>
-    expect(viewFiles).toHaveBeenLastCalledWith('view', 1000, 2010, AHEAD_ROWS),
-  );
+  await until(() => viewFiles.mock.calls.length === 2);
+  expect(viewFiles).toHaveBeenLastCalledWith('view', 1000, 2010, AHEAD_ROWS);
 });
 
 test('a new plan drops the last one’s thumbnails, and leaves those that cannot be made', async () => {
   const files = ['a.mp4', 'b.mp4', 'c.mp4'].map((id, index) => photo(id, String(index)));
   // Videos only the window can take a still image of.
-  const { made, show } = await ahead(files, () => Promise.reject(new Error('Frame needed.')));
+  const { made, show, until } = await ahead(files, {
+    makes: () => Promise.reject(new Error('Frame needed.')),
+  });
   show(0, 1);
-  await vi.waitFor(() => expect(made).toHaveLength(3));
+  await until(() => made.length === 3);
   const [first] = made;
   show(2, 3);
   expect(first?.priority()).toBeNull();
-  await new Promise((resolve) => {
-    setTimeout(resolve, 50);
-  });
+  await setImmediate();
   expect(made).toHaveLength(3);
 });
 
 test("a view's files are read once as it scrolls, and again once it changes", async () => {
   const files = ['a.jpg', 'b.jpg'].map((id, index) => photo(id, String(index)));
-  const { made, show, thumbnails, viewFiles } = await ahead(files);
+  const { made, show, thumbnails, until, viewFiles } = await ahead(files);
   show(0, 1);
-  await vi.waitFor(() => expect(made).toHaveLength(2));
+  await until(() => made.length === 2);
   show(1, 2);
-  await vi.waitFor(() => expect(made).toHaveLength(4));
+  await until(() => made.length === 4);
   expect(viewFiles).toHaveBeenCalledOnce();
   thumbnails.viewChanged('view');
-  await vi.waitFor(() => expect(viewFiles).toHaveBeenCalledTimes(2));
+  await until(() => viewFiles.mock.calls.length === 2);
+  expect(viewFiles).toHaveBeenCalledTimes(2);
 });
 
-test('only the latest ten thousand thumbnails that could not be made are skipped by a new plan', async () => {
-  // Views just small enough to have all their thumbnails made ahead, of videos only the window
-  // can take a still image of. Each view's files are new ones, so their thumbnails are too.
-  const rows = AHEAD_ROWS - 1;
-  const viewOf = (view: number) =>
-    Array.from({ length: rows }, (_row, index) =>
-      photo(`view${view}-${index}.mp4`, String(view * AHEAD_ROWS + index)),
-    );
-  const files = viewOf(0);
-  const { made, show, thumbnails } = await ahead(files, () =>
-    Promise.reject(new Error('Frame needed.')),
-  );
-  const madeOf = (view: number) => made.filter(({ id }) => id.startsWith(`view${view}-`)).length;
-  show(0, 1);
-  await vi.waitFor(() => expect(madeOf(0)).toBe(rows));
-  for (let view = 1; view <= 10; view += 1) {
-    files.splice(0, files.length, ...viewOf(view));
-    thumbnails.viewChanged('view');
-    await vi.waitFor(() => expect(madeOf(view)).toBe(rows), { timeout: 10_000 });
-  }
-  // 11 views of 999 failed, past the 10,000 kept: the latest view's are skipped, and the first
-  // view's, forgotten, are tried again.
-  const showAgain = (view: number) => {
-    files.splice(0, files.length, ...viewOf(view));
-    thumbnails.viewChanged('view');
-  };
-  showAgain(10);
-  await new Promise((resolve) => {
-    setTimeout(resolve, 50);
+test('only the latest failed thumbnails up to the cap are skipped by a new plan', async () => {
+  const firstBatch = [photo('a.mp4', '1'), photo('b.mp4', '2')];
+  const secondBatch = [photo('c.mp4', '3'), photo('d.mp4', '4')];
+  const files = [...firstBatch];
+  const { made, show, thumbnails, until } = await ahead(files, {
+    makes: () => Promise.reject(new Error('Frame needed.')),
+    maxFailed: 3,
   });
-  expect(madeOf(10)).toBe(rows);
-  showAgain(0);
-  await vi.waitFor(() => expect(madeOf(0)).toBe(2 * rows), { timeout: 10_000 });
-}, 60_000);
+  const countOf = (id: string) => made.filter((entry) => entry.id === id).length;
+
+  show(0, 1);
+  await until(() => made.length === 2);
+
+  // Failing 2 more fills past `maxFailed: 3`, evicting the oldest (`a.mp4`) while keeping `b`, `c`, `d`.
+  files.splice(0, files.length, ...secondBatch);
+  thumbnails.viewChanged('view');
+  await until(() => made.length === 4);
+
+  // Latest batch is still remembered as failed, so replanning skips it.
+  thumbnails.viewChanged('view');
+  await setImmediate();
+  expect(made).toHaveLength(4);
+
+  // Returning to the first batch retries the evicted `a.mp4` while still skipping `b.mp4`.
+  files.splice(0, files.length, ...firstBatch);
+  thumbnails.viewChanged('view');
+  await until(() => countOf('a.mp4') === 2);
+  await setImmediate();
+  expect(countOf('b.mp4')).toBe(1);
+});

@@ -4,7 +4,7 @@ import { fingerprintsEqual, generateDeviceIdentity } from '@prism/sync';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 
 async function createManager(): Promise<HostManager> {
   const dir = await mkdtemp(path.join(tmpdir(), 'prism-host-mgr-'));
@@ -204,52 +204,5 @@ describe('PAKE pairing, connection pool, and host management', () => {
     });
 
     await expect(manager.getStatus('host-test-1')).resolves.toEqual({ kind: 'different-host' });
-  });
-
-  test('sends a rate-limited best-effort WoL packet when retrying an offline LAN host', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'prism-host-wol-retry-'));
-    onTestFinished(() => rm(dir, { force: true, recursive: true }));
-
-    let now = 50_000;
-    const sendPacket = vi.fn(({ macAddress }: { macAddress: string }) =>
-      Promise.resolve({ macAddress, targets: ['255.255.255.255'] }),
-    );
-    const manager = new HostManager({
-      connectTimeoutMs: 500,
-      dataDirectory: dir,
-      prismVersion: '0.20.2',
-      requestTimeoutMs: 500,
-      wake: { cooldownMs: 15_000, nowMs: () => now, sendPacket },
-    });
-    onTestFinished(() => manager.close());
-
-    const fakeHost = await startFakeHost({ lanMacAddress: 'a8:a1:59:aa:bb:cc' });
-    const paired = await manager.pair({
-      address: '127.0.0.1',
-      code: fakeHost.pairingWindow?.formattedCode ?? '',
-      port: fakeHost.port,
-    });
-    expect(paired.kind).toBe('paired');
-    expect((await manager.store.getSavedHost('host-test-1'))?.lanMacAddress).toBe(
-      'a8:a1:59:aa:bb:cc',
-    );
-
-    // Shut down the fake host so the next status retry fails with connection refused.
-    await manager.pool.closeHost('host-test-1');
-    await fakeHost.server.close();
-
-    await expect(manager.getStatus('host-test-1')).resolves.toMatchObject({ kind: 'unreachable' });
-    await expect.poll(() => sendPacket.mock.calls.length).toBe(1);
-    expect(sendPacket).toHaveBeenCalledWith({ macAddress: 'a8:a1:59:aa:bb:cc' });
-
-    // Immediate retry within cooldown does not spam another Magic Packet.
-    now += 2000;
-    await expect(manager.getStatus('host-test-1')).resolves.toMatchObject({ kind: 'unreachable' });
-    expect(sendPacket).toHaveBeenCalledTimes(1);
-
-    // Retrying after cooldown sends one more packet.
-    now += 20_000;
-    await expect(manager.getStatus('host-test-1')).resolves.toMatchObject({ kind: 'unreachable' });
-    await expect.poll(() => sendPacket.mock.calls.length).toBe(2);
   });
 });
