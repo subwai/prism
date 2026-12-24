@@ -68,8 +68,8 @@ Everything is exported from `src/index.ts`.
   goes with a rating, so `TagChanges` doesn't allow one on its own, and a call that gives one
   anyway, from JavaScript or through a cast, is refused.
 - `keywords` replaces the keywords, or takes them out with `[]`. Each is kept once whatever its
-  case. A WebM or MKV file can't hold a keyword with a comma, a NUL character or half of a
-  surrogate pair, such as an emoji cut in two: one is refused, along with the rest of the call.
+  case. A WebM or MKV file can't hold a keyword with a NUL character or half of a surrogate pair,
+  such as an emoji cut in two: one is refused, along with the rest of the call.
 - `siteCounts` is what the site a file came from counted of it:
   `{ likeCount?, dislikeCount?, viewCount?, approvalPercent?, countedAt }`. It replaces the whole
   set, so a count left out is taken out of the file, and `null` takes them all out. Ratings and
@@ -115,13 +115,16 @@ person's rating takes `RATING_SOURCE` out. The site counts are SimpleTags of the
 `SITE_LIKE_COUNT`, `SITE_DISLIKE_COUNT`, `SITE_VIEW_COUNT` and `SITE_APPROVAL_PERCENT`, written as
 in XMP, and `SITE_COUNTED_AT` in Matroska's date form, UTC `2026-12-05 14:03:00`.
 
-The keywords are in the same `Tag`, in one SimpleTag, `KEYWORDS`, separated by commas:
-`beach,sea`. Matroska's tagging specification allows that list, but recommends a SimpleTag for
-each keyword. The list is written because other programs lose keywords kept apart: of several
-SimpleTags with one name, ffmpeg keeps only the last, so copying a video with it would drop the
-others, and ExifTool shows only the first unless asked for duplicates. Both forms are read, and
-`keywords` replaces all of them. The list can't say that a comma belongs to a keyword, so "Paris,
-France" would be read as two, here and in other programs; that is why such a keyword is refused.
+The keywords are in the same `Tag`, each in a SimpleTag of its own named `KEYWORDS`, as
+Matroska's tagging specification recommends, so a keyword can hold a comma. The specification also
+allows one `KEYWORDS` with all of them, separated by commas, as other programs write. So several
+`KEYWORDS` are read as one keyword each, and a single one as a list, split at its commas. A lone
+keyword with a comma, such as "Paris, France", is written twice, or it would be read as a list of
+two; it is read back once. `keywords` replaces every `KEYWORDS` there is, in either form.
+
+Some programs show only one of several SimpleTags with the same name: ffmpeg the last, so a copy
+it makes of the video keeps only that keyword, and ExifTool the first, unless asked for duplicates
+with `-a`.
 
 ## How a write keeps the video safe
 

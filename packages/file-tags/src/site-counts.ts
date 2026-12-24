@@ -207,5 +207,10 @@ export function readMatroskaSiteCounts(tags: MatroskaTags): SiteCounts | undefin
 /** The changes to the whole-file SimpleTags that set `counts`, or with `null` take them out. */
 export function matroskaSiteCountChanges(counts: SiteCounts | null): MatroskaChanges {
   const texts = textsOf(counts, writeMatroskaDate);
-  return Object.fromEntries(FIELDS.map((field) => [PLACES[field].matroska, texts[field]]));
+  return Object.fromEntries(
+    FIELDS.map((field) => {
+      const text = texts[field];
+      return [PLACES[field].matroska, text === null ? [] : [text]];
+    }),
+  );
 }
