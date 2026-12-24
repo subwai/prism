@@ -19,7 +19,7 @@ describe('staging the Prism Host desktop app', () => {
     });
   });
 
-  it('builds electron-builder dir arguments for Windows x64 and macOS universal', () => {
+  it('builds electron-builder arguments for Windows x64 and signed/unsigned macOS universal', () => {
     const winWithDist = desktopAppBuilderArgs({
       appDir: '/work/app',
       buildResources: '/repo/packages/brand/icons',
@@ -35,7 +35,7 @@ describe('staging the Prism Host desktop app', () => {
     expect(winWithDist).toContain('--config.electronVersion=45.7.0');
     expect(winWithDist).toContain('--config.electronDist=/repo/node_modules/electron/dist');
 
-    const macUniversal = desktopAppBuilderArgs({
+    const macUnsigned = desktopAppBuilderArgs({
       appDir: '/work/app',
       buildResources: '/repo/packages/brand/icons',
       configPath: '/repo/apps/prism-host/packaging/electron-builder.yml',
@@ -43,11 +43,27 @@ describe('staging the Prism Host desktop app', () => {
       electronVersion: '45.7.0',
       outputDir: '/work/dist',
       platform: 'mac',
+      signMac: false,
     });
-    expect(macUniversal).toContain('--mac');
-    expect(macUniversal).toContain('--universal');
-    expect(macUniversal).toContain('--dir');
-    expect(macUniversal.some((arg) => arg.startsWith('--config.electronDist='))).toBe(false);
+    expect(macUnsigned).toContain('--mac');
+    expect(macUnsigned).toContain('--universal');
+    expect(macUnsigned).not.toContain('--dir');
+    expect(macUnsigned).toContain('--config.mac.identity=null');
+    expect(macUnsigned).not.toContain('--config.forceCodeSigning=true');
+    expect(macUnsigned.some((arg) => arg.startsWith('--config.electronDist='))).toBe(false);
+
+    const macSigned = desktopAppBuilderArgs({
+      appDir: '/work/app',
+      buildResources: '/repo/packages/brand/icons',
+      configPath: '/repo/apps/prism-host/packaging/electron-builder.yml',
+      electronDist: null,
+      electronVersion: '45.7.0',
+      outputDir: '/work/dist',
+      platform: 'mac',
+      signMac: true,
+    });
+    expect(macSigned).toContain('--config.forceCodeSigning=true');
+    expect(macSigned).not.toContain('--config.mac.identity=null');
   });
 
   it('reuses local node_modules/electron/dist only for matching single-arch Windows builds', () => {

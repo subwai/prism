@@ -15,6 +15,7 @@ Unicode true
 !endif
 RequestExecutionLevel admin
 
+!include "FileFunc.nsh"
 !include "MUI2.nsh"
 !include "x64.nsh"
 
@@ -68,6 +69,17 @@ FunctionEnd
 
 Function LaunchDesktopApp
   Exec '"${DESKTOP_APP_EXE}"'
+FunctionEnd
+
+Function .onInstSuccess
+  ; Silent updates triggered by "Restart to Update" pass --force-run so the tray app reopens.
+  IfSilent 0 done
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "--force-run" $1
+  IfErrors done
+  Exec '"${DESKTOP_APP_EXE}"'
+  done:
 FunctionEnd
 
 Function un.onInit

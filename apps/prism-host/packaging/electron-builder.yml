@@ -1,5 +1,7 @@
 appId: com.subwai.prism.host
 productName: Prism Host
+artifactName: prism-host-${version}-${os}-${arch}.${ext}
+electronUpdaterCompatibility: '>=6.8.9'
 npmRebuild: false
 files:
   - main/**
@@ -9,15 +11,26 @@ files:
 # The GPL asks for the license to travel with every copy of the app.
 extraResources:
   - LICENSE
+publish:
+  provider: github
+  owner: subwai
+  repo: prism
+  channel: prism-host
+  releaseType: draft
 mac:
   # Drawn with the margin and corners of Apple's template, which host-icon.png's circle lacks.
   icon: host-icon-mac.png
-  # Prism Host installers are unsigned, matching Prism's test builds.
+  # Self-signed test builds cannot be notarized or use Apple team-based library validation.
   notarize: false
   hardenedRuntime: false
-  identity: null
+  # Keep the plain-Node host service inside the app bundle so Squirrel.Mac updates both together.
+  extraResources:
+    - from: host
+      to: host
+  # Sharp and native addons ship separate arm64/x64 .node files side-by-side in host/app/node_modules.
+  x64ArchFiles: Contents/Resources/host/**
   target:
-    - target: dir
+    - target: zip
       arch:
         - universal
 win:

@@ -3,11 +3,15 @@
 # agent for the user who is signed in, and puts the `prism-host` command on the path.
 set -eu
 
-INSTALL_FOLDER="/Library/Application Support/Prism Host"
+INSTALL_FOLDER="/Applications/Prism Host.app/Contents/Resources/host"
+LEGACY_INSTALL_FOLDER="/Library/Application Support/Prism Host"
 LABEL=com.subwai.prism.host
 
 mkdir -p /usr/local/bin
 ln -sf "$INSTALL_FOLDER/bin/prism-host" /usr/local/bin/prism-host
+# Earlier installers placed the host service under /Library/Application Support/Prism Host;
+# clean it up now that the service lives inside Prism Host.app for atomic auto-updates.
+rm -rf "$LEGACY_INSTALL_FOLDER"
 
 user=$(stat -f %Su /dev/console)
 if [ "$user" = root ] || [ "$user" = loginwindow ]; then

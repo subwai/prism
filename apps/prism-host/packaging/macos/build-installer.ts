@@ -8,46 +8,46 @@ import path from 'node:path';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const WORK_FOLDER = path.join(REPO_ROOT, 'out', 'host-mac');
-// Where the package installs Prism Host, which the agent's plist and `prism-host` name too.
-const INSTALL_FOLDER = 'Library/Application Support/Prism Host';
+const RELEASE_FOLDER = path.join(REPO_ROOT, 'out', 'release');
 // The package's ID, which is also the launchd agent's label.
 const PACKAGE_ID = 'com.subwai.prism.host';
 
 /**
- * Builds the Prism Host installer for Macs into `out/release`, and returns its path. One package
- * serves both kinds of Mac: Node.js and ffmpeg are joined into universal programs with `lipo`,
- * as Prism's native addons already are. Runs on a Mac.
+ * Builds the Prism Host installer (`.pkg`) and macOS auto-update artifacts (`.zip`, `.blockmap`,
+ * `prism-host-mac.yml`) into `out/release`, and returns the `.pkg` path. Both the desktop app and
+ * the plain-Node host service live inside `/Applications/Prism Host.app` so Squirrel.Mac updates
+ * them atomically together. Runs on a Mac.
  */
 async function buildMacInstaller(): Promise<string> {
   rmSync(WORK_FOLDER, { force: true, recursive: true });
-  const installFolder = path.join(WORK_FOLDER, 'root', INSTALL_FOLDER);
-  stageHost(path.join(installFolder, 'app'));
-  stageDesktopApp({
-    outputDir: path.join(WORK_FOLDER, 'root', 'Applications', 'Prism Host.app'),
-    platform: 'mac',
-  });
-  mkdirSync(path.join(installFolder, 'runtime'));
+  const hostFolder = path.join(WORK_FOLDER, 'host');
+  stageHost(path.join(hostFolder, 'app'));
+  mkdirSync(path.join(hostFolder, 'runtime'));
   joinIntoUniversalProgram(
     [await extractNode('arm64'), await extractNode('x64')],
-    path.join(installFolder, 'runtime', 'node'),
+    path.join(hostFolder, 'runtime', 'node'),
   );
   joinIntoUniversalProgram(
     [
       await downloadPinnedFile(MAC_DOWNLOADS.arm64.ffmpeg),
       await downloadPinnedFile(MAC_DOWNLOADS.x64.ffmpeg),
     ],
-    path.join(installFolder, 'runtime', 'ffmpeg'),
+    path.join(hostFolder, 'runtime', 'ffmpeg'),
   );
   cpSync(
     path.join(import.meta.dirname, `${PACKAGE_ID}.plist`),
-    path.join(installFolder, `${PACKAGE_ID}.plist`),
+    path.join(hostFolder, `${PACKAGE_ID}.plist`),
   );
-  mkdirSync(path.join(installFolder, 'bin'));
-  cpSync(
-    path.join(import.meta.dirname, 'prism-host'),
-    path.join(installFolder, 'bin', 'prism-host'),
-  );
-  chmodSync(path.join(installFolder, 'bin', 'prism-host'), 0o755);
+  mkdirSync(path.join(hostFolder, 'bin'));
+  cpSync(path.join(import.meta.dirname, 'prism-host'), path.join(hostFolder, 'bin', 'prism-host'));
+  chmodSync(path.join(hostFolder, 'bin', 'prism-host'), 0o755);
+
+  stageDesktopApp({
+    hostDir: hostFolder,
+    outputDir: path.join(WORK_FOLDER, 'root', 'Applications', 'Prism Host.app'),
+    platform: 'mac',
+    updateArtifactsDir: RELEASE_FOLDER,
+  });
 
   const version = readPrismVersion();
   runCommand('pkgbuild', [
@@ -67,12 +67,7 @@ async function buildMacInstaller(): Promise<string> {
   const resources = path.join(WORK_FOLDER, 'resources');
   cpSync(path.join(import.meta.dirname, 'resources'), resources, { recursive: true });
   cpSync(path.join(REPO_ROOT, 'LICENSE'), path.join(resources, 'LICENSE'));
-  const installer = path.join(
-    REPO_ROOT,
-    'out',
-    'release',
-    `prism-host-${version}-mac-universal.pkg`,
-  );
+  const installer = path.join(RELEASE_FOLDER, `prism-host-${version}-mac-universal.pkg`);
   mkdirSync(path.dirname(installer), { recursive: true });
   runCommand('productbuild', [
     '--distribution',

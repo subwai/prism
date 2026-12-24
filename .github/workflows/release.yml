@@ -260,10 +260,21 @@ jobs:
       # The Mac's native addons are built for both kinds of Mac, as the app's are.
       - if: matrix.platform == 'mac'
         run: rustup target add x86_64-apple-darwin
+      - name: Configure macOS test signing
+        if: matrix.platform == 'mac'
+        timeout-minutes: 3
+        uses: ./.github/actions/sign-macos
+        with:
+          certificate: ${{ secrets.CSC_LINK }}
+          password: ${{ secrets.CSC_KEY_PASSWORD }}
+          public-certificate: ${{ secrets.MAC_SELF_SIGNED_CERT }}
       - name: Install NSIS
         if: matrix.platform == 'windows'
         uses: ./.github/actions/install-nsis
-      - run: pnpm turbo dist:${{ matrix.platform }} -F @prism/host-packaging
+      - env:
+          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
+        run: pnpm turbo dist:${{ matrix.platform }} -F @prism/host-packaging
       - if: needs.draft.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -289,7 +300,10 @@ jobs:
         run: |
           assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           for file in latest.yml latest-mac.yml latest-linux.yml \
-            "prism-host-$VERSION-mac-universal.pkg" "prism-host-$VERSION-win-x64.exe"; do
+            prism-host.yml prism-host-mac.yml \
+            "prism-host-$VERSION-mac-universal.pkg" \
+            "prism-host-$VERSION-mac-universal.zip" \
+            "prism-host-$VERSION-win-x64.exe"; do
             grep -qx "$file" <<< "$assets" || { echo "::error::$TAG is missing $file"; exit 1; }
           done
       - name: Publish complete release

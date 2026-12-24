@@ -19,6 +19,9 @@ export interface KeybindingsState {
   error: string | null;
 }
 
+/** Where an app update stands: none in hand, being looked for, downloading, or waiting to install. */
+export type UpdateState = 'idle' | 'checking' | 'downloading' | 'ready';
+
 /** The result of an update check the user started. The window shows it briefly. */
 export interface UpdateNotice {
   message: string;

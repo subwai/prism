@@ -2,8 +2,9 @@
 
 Electron main process for the Prism Host desktop app on Windows and macOS. It owns the
 single-instance lifecycle, control-directory discovery, OS service control, loopback control
-client, host supervisor, the status icon and its menu (in the Windows system tray or the macOS
-menu bar), the on-demand settings window, and IPC handlers, building into `out/host-desktop/main/`.
+client, host supervisor, automatic updates, the status icon and its menu (in the Windows system
+tray or the macOS menu bar), the macOS application menu, the on-demand settings window, and IPC
+handlers, building into `out/host-desktop/main/`.
 
 ## Organization
 

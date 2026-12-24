@@ -23,13 +23,13 @@
   <array>
     <string>/bin/sh</string>
     <string>-c</string>
-    <string>exec "/Library/Application Support/Prism Host/runtime/node" "/Library/Application Support/Prism Host/app/index.js" &gt;&gt; "$HOME/Library/Logs/Prism Host.log" 2&gt;&amp;1</string>
+    <string>exec "/Applications/Prism Host.app/Contents/Resources/host/runtime/node" "/Applications/Prism Host.app/Contents/Resources/host/app/index.js" &gt;&gt; "$HOME/Library/Logs/Prism Host.log" 2&gt;&amp;1</string>
   </array>
   <!-- The bundled ffmpeg, which makes video stills, is found on the path, beside the system's sips. -->
   <key>EnvironmentVariables</key>
   <dict>
     <key>PATH</key>
-    <string>/Library/Application Support/Prism Host/runtime:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <string>/Applications/Prism Host.app/Contents/Resources/host/runtime:/usr/bin:/bin:/usr/sbin:/sbin</string>
   </dict>
   <key>RunAtLoad</key>
   <true/>

@@ -16,6 +16,7 @@ export {
   type MainProcessAPI,
   type PhotosMainAPI,
   type UpdateNotice,
+  type UpdateState,
   WORKER_PORT_HANDOFF,
   type WorkerPortHandoff,
 } from '#api';
