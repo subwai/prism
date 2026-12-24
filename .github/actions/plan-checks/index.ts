@@ -12,15 +12,17 @@ interface AffectedQuery {
   };
 }
 
-// Packages with Windows-specific code or tests (native addons, NTFS library tests, and
-// `@prism/shared`'s Windows backslash path tests). Platform-agnostic suites like `@prism/catalog`
-// and `@prism/file-tags` stay on Linux so they don't slow down the Windows runner.
+// Packages with Windows-specific code or tests: native addons, NTFS library tests,
+// `@prism/shared`'s Windows backslash path tests, and `@prism/file-tags`, which replaces photos and
+// runs ExifTool, a program of its own there; its tests take about 3 s. Platform-agnostic suites
+// like `@prism/catalog` stay on Linux so they don't slow down the Windows runner.
 const WINDOWS_TEST_TASKS = [
   '@prism/windows-imaging#test',
   '@prism/fs-native#test',
   '@prism/trash#test',
   '@prism/library#test',
   '@prism/shared#test',
+  '@prism/file-tags#test',
 ];
 
 const WORKFLOW_PATHS = ['.github/workflows/checks.yml', '.github/actions'];
