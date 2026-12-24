@@ -65,26 +65,30 @@ export function normalizePatchSpans(options: {
 }
 
 /**
- * Returns the sorted 4 MiB block indexes whose hashes in a `BlockHashTable` may differ after
+ * Returns the sorted block indexes whose hashes in a `BlockHashTable` may differ after
  * writing `spans` and changing size from `sizeBeforeBytes` to `sizeAfterBytes`.
  */
 export function affectedBlockIndexes(options: {
+  blockSizeBytes?: number;
   sizeAfterBytes: number;
   sizeBeforeBytes: number;
   spans: readonly ChangedByteRange[];
 }): number[] {
-  const { sizeAfterBytes, sizeBeforeBytes, spans } = options;
-  const totalAfter = countBlocks(sizeAfterBytes);
+  const { blockSizeBytes = BLOCK_SIZE_BYTES, sizeAfterBytes, sizeBeforeBytes, spans } = options;
+  const totalAfter =
+    blockSizeBytes === BLOCK_SIZE_BYTES
+      ? countBlocks(sizeAfterBytes)
+      : Math.ceil(sizeAfterBytes / blockSizeBytes);
   const indexes = new Set<number>();
   for (const span of spans) {
-    const first = Math.floor(span.offset / BLOCK_SIZE_BYTES);
-    const last = Math.floor((span.offset + span.length - 1) / BLOCK_SIZE_BYTES);
+    const first = Math.floor(span.offset / blockSizeBytes);
+    const last = Math.floor((span.offset + span.length - 1) / blockSizeBytes);
     for (let index = first; index <= last && index < totalAfter; index += 1) {
       indexes.add(index);
     }
   }
   // If the file shrank inside a block, the new final block is shorter so its hash changed.
-  if (sizeAfterBytes < sizeBeforeBytes && sizeAfterBytes % BLOCK_SIZE_BYTES !== 0) {
+  if (sizeAfterBytes < sizeBeforeBytes && sizeAfterBytes % blockSizeBytes !== 0) {
     indexes.add(totalAfter - 1);
   }
   return [...indexes].toSorted((left, right) => left - right);

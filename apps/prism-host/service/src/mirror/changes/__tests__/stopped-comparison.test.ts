@@ -36,8 +36,12 @@ test.skipIf(process.platform === 'win32')(
 );
 
 describe('a comparison that would lose many files', () => {
-  const FILE_COUNT = MASS_CHANGE_FILE_LIMIT + 1;
+  const TEST_MASS_CHANGE_LIMIT = 2;
+  const FILE_COUNT = TEST_MASS_CHANGE_LIMIT + 1;
   const names = Array.from({ length: FILE_COUNT }, (_file, index) => `Old/${index}.jpg`);
+  const makePuller = (
+    ...args: [Parameters<typeof makeTestPuller>[0], Parameters<typeof makeTestPuller>[1]]
+  ) => makeTestPuller(args[0], args[1], () => null, { massChangeLimit: TEST_MASS_CHANGE_LIMIT });
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
@@ -57,7 +61,7 @@ describe('a comparison that would lose many files', () => {
 
   test('waits for an owner before deleting them', async () => {
     const { mirror, primary } = await mirrorWithManyFiles();
-    const puller = makeTestPuller(mirror, primary);
+    const puller = makePuller(mirror, primary);
     await puller.underWay;
     expect(puller.problem).toEqual({
       fileCount: FILE_COUNT,
@@ -83,7 +87,7 @@ describe('a comparison that would lose many files', () => {
       primary.files.set(name, FOREST);
     }
     primary.byteRequests.length = 0;
-    const puller = makeTestPuller(mirror, primary);
+    const puller = makePuller(mirror, primary);
     await puller.underWay;
     expect(puller.problem).toMatchObject({ fileCount: FILE_COUNT, kind: 'mass-delete' });
 
@@ -97,9 +101,9 @@ describe('a comparison that would lose many files', () => {
 
   test('isn’t confirmed by a go-ahead for a mass delete in the log', async () => {
     const { mirror, primary } = await mirrorWithManyFiles();
-    const puller = makeTestPuller(mirror, primary);
+    const puller = makePuller(mirror, primary);
     await puller.underWay;
-    const target = { fileCount: FILE_COUNT, kind: 'folder' } as const;
+    const target = { fileCount: MASS_CHANGE_FILE_LIMIT + 1, kind: 'folder' } as const;
     primary.log({ kind: 'delete', path: 'Trips', target });
     vi.advanceTimersToNextTimer();
     await puller.underWay;
@@ -118,7 +122,7 @@ describe('a comparison that would lose many files', () => {
       primary.files.set(name, FOREST);
     }
     primary.byteRequests.length = 0;
-    const puller = makeTestPuller(mirror, primary);
+    const puller = makePuller(mirror, primary);
     await puller.underWay;
     expect(puller.problem).toMatchObject({ fileCount: FILE_COUNT, kind: 'mass-rewrite' });
     expect(primary.byteRequests).toEqual([]);

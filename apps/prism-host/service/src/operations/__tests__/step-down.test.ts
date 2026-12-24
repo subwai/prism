@@ -1,5 +1,9 @@
 import { loadOrCreateHostIdentity } from '#auth/identity';
-import { readNewestPrimaryRecord } from '#auth/primary-records';
+import {
+  findLogWriter,
+  keepReceivedPrimaryRecords,
+  readNewestPrimaryRecord,
+} from '#auth/primary-records';
 import { type HostDatabase, openHostDatabase } from '#database/open';
 import { TEST_HOST_KEY } from '#notes/__tests__/primary-library';
 import { makeNote, pairDevice, sendNotes } from '#notes/__tests__/test-notes';
@@ -14,6 +18,7 @@ import { updateHostRole } from '#repositories/host-identity';
 import { findOperationLogHead } from '#repositories/operation-log-head';
 import { revokePairedDevice } from '#repositories/paired-devices';
 import { insertUnfinishedFiling } from '#repositories/unfinished-filings';
+import { generateDeviceIdentity, signFirstPrimaryRecord } from '@prism/sync';
 import { describe, expect, test } from 'vitest';
 
 /** A primary with one logged change and a paired mirror, and a way for its owner to move the role. */
@@ -115,4 +120,44 @@ describe('stays the primary', () => {
     expect(stepDownFor()).toMatchObject({ kind: 'bad-record' });
     expect(roleOf(db)).toBe('primary');
   });
+});
+
+test('persists received primary records only when signed by a paired owner and tracks log writers', () => {
+  const db = openHostDatabase(':memory:');
+  const primaryHost = generateDeviceIdentity({ commonName: 'Primary' });
+  const nextHost = generateDeviceIdentity({ commonName: 'Next' });
+  const owner = {
+    deviceId: 'owner-mac',
+    identity: generateDeviceIdentity({ commonName: 'Owner Mac' }),
+  };
+  const firstRecord = signFirstPrimaryRecord({
+    confirmedAtMs: 1_765_000_000_000,
+    hostKey: primaryHost.fingerprint,
+    libraryId: 'library-1',
+    signer: { deviceId: 'primary-host', identity: primaryHost },
+  });
+  const owners = [{ deviceId: owner.deviceId, publicKeyFingerprint: owner.identity.fingerprint }];
+  const receive = (signer: typeof owner) =>
+    keepReceivedPrimaryRecords(db, {
+      libraryId: 'library-1',
+      owners,
+      received: [
+        firstRecord,
+        signOwnersHandoverRecord({
+          continuesAfter: null,
+          hostKey: nextHost.fingerprint,
+          owner: signer,
+          previous: firstRecord,
+        }),
+      ],
+    });
+
+  // The primary itself can't name the next one.
+  expect(receive({ deviceId: 'primary-host', identity: primaryHost })).toContain(
+    'an owner who isn’t paired with this host',
+  );
+  expect(findLogWriter(db, primaryHost.fingerprint)).toEqual({ epoch: 1, primaryNumber: 1 });
+
+  expect(receive(owner)).toBeNull();
+  expect(readNewestPrimaryRecord(db)?.primaryHostKey).toBe(nextHost.fingerprint);
 });

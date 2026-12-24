@@ -1,142 +1,158 @@
-import { readControlFile } from '#control/control-file';
-import { HOST_CONTROL_PATHS, type HostControlEvent } from '#control/types';
-import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
-import { startPrismHost } from '#server/host-server';
-import { request as httpRequest } from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { makeFakeControlStatus } from '#control/__tests__/fake-control';
+import { ControlEventBroadcaster } from '#control/control-events';
+import { HostLogBuffer } from '#control/log-buffer';
+import type { HostControlEvent } from '#control/types';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { describe, expect, it, vi } from 'vitest';
 
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  cleanupTempDirs(tempDirs);
-});
-
-interface OpenEventStream {
-  close: () => void;
-  closed: Promise<boolean>;
-  events: HostControlEvent[];
-  waitFor: (predicate: (events: readonly HostControlEvent[]) => boolean) => Promise<void>;
+function createListenerBag() {
+  const listeners = new Map<string, (() => void)[]>();
+  return {
+    emit: (event: string) => {
+      for (const listener of listeners.get(event) ?? []) {
+        listener();
+      }
+      listeners.delete(event);
+    },
+    once: (event: string, listener: () => void) => {
+      const existing = listeners.get(event) ?? [];
+      existing.push(listener);
+      listeners.set(event, existing);
+    },
+  };
 }
 
-function connectControlEvents(port: number, token: string): Promise<OpenEventStream> {
-  return new Promise((resolve, reject) => {
-    const events: HostControlEvent[] = [];
-    const waiters: (() => void)[] = [];
-    let buffer = '';
-    const { promise: closed, resolve: resolveClosed } = Promise.withResolvers<boolean>();
-
-    const notifyWaiters = (): void => {
-      for (const wake of waiters.splice(0)) {
-        wake();
-      }
-    };
-
-    const req = httpRequest(
-      {
-        headers: { authorization: `Bearer ${token}` },
-        host: '127.0.0.1',
-        method: 'GET',
-        path: HOST_CONTROL_PATHS.events,
-        port,
-      },
-      (res) => {
-        if (res.statusCode !== 200) {
-          reject(new Error(`Unexpected control events status ${res.statusCode}`));
-          return;
+function createFakeEventClient() {
+  const reqBag = createListenerBag();
+  const resBag = createListenerBag();
+  const req = { once: reqBag.once } as unknown as IncomingMessage;
+  const events: HostControlEvent[] = [];
+  let statusCode = 0;
+  let ended = false;
+  const mockRes = {
+    destroyed: false,
+    end: () => {
+      ended = true;
+      resBag.emit('close');
+      return mockRes;
+    },
+    flushHeaders: () => {
+      // No-op in fake response.
+    },
+    once: resBag.once,
+    statusCode: 0,
+    get writableEnded() {
+      return ended;
+    },
+    write: (chunk: string) => {
+      for (const line of chunk.split('\n')) {
+        if (line.trim().length > 0) {
+          events.push(JSON.parse(line) as HostControlEvent);
         }
-        res.setEncoding('utf8');
-        res.on('data', (chunk: string) => {
-          buffer += chunk;
-          const lines = buffer.split('\n');
-          buffer = lines.pop() ?? '';
-          for (const line of lines) {
-            const trimmed = line.trim();
-            if (trimmed.length > 0) {
-              events.push(JSON.parse(trimmed) as HostControlEvent);
-            }
-          }
-          notifyWaiters();
-        });
-        res.on('end', () => {
-          resolveClosed(true);
-        });
-        res.on('close', () => {
-          resolveClosed(true);
-        });
+      }
+      return true;
+    },
+    writeHead: (code: number) => {
+      statusCode = code;
+      mockRes.statusCode = code;
+      return mockRes;
+    },
+  };
 
-        resolve({
-          close: () => {
-            req.destroy();
-          },
-          closed,
-          events,
-          waitFor: async (predicate) => {
-            const deadline = Date.now() + 3000;
-            while (!predicate(events)) {
-              if (Date.now() > deadline) {
-                throw new Error(
-                  `Timed out waiting for control event; received: ${JSON.stringify(events.map((item) => item.kind))}`,
-                );
-              }
-              await new Promise<void>((wake) => {
-                const timer = setTimeout(wake, 25);
-                waiters.push(() => {
-                  clearTimeout(timer);
-                  wake();
-                });
-              });
-            }
-          },
-        });
-      },
-    );
-    req.on('error', () => {
-      resolveClosed(true);
-    });
-    req.end();
-  });
+  return {
+    disconnect: () => reqBag.emit('close'),
+    events,
+    isEnded: () => ended,
+    req,
+    res: mockRes as unknown as ServerResponse,
+    statusCode: () => statusCode,
+  };
 }
 
-describe('GET /control/events NDJSON stream', () => {
-  it('streams initial status, live status/log updates, heartbeats, and closes cleanly on host shutdown', async () => {
-    const dataDir = makeTrackedTempDir(tempDirs, 'prism-host-control-events-');
-    const host = await startPrismHost({
-      announce: false,
-      controlHeartbeatIntervalMs: 40,
-      controlServer: true,
-      dataDir,
-      host: '127.0.0.1',
-      name: 'Stream Host',
-      port: 0,
-      remoteAccess: false,
-    });
-    const control = readControlFile(dataDir);
-    const port = control?.port ?? 0;
-    const token = control?.token ?? '';
-
-    const stream = await connectControlEvents(port, token);
+describe('ControlEventBroadcaster NDJSON stream', () => {
+  it('streams initial status, live logs, throttled & immediate status updates, heartbeats, and closes cleanly', () => {
+    vi.useFakeTimers();
     try {
-      await stream.waitFor((items) => items.some((item) => item.kind === 'status'));
-      const firstStatus = stream.events.find((item) => item.kind === 'status');
-      expect(firstStatus?.kind).toBe('status');
-      if (firstStatus?.kind === 'status') {
-        expect(firstStatus.status.name).toBe('Stream Host');
-      }
+      let nowMs = 10_000;
+      let hostName = 'Stream Host';
+      const logBuffer = new HostLogBuffer({ nowMs: () => nowMs });
+      const broadcaster = new ControlEventBroadcaster({
+        getStatus: () => makeFakeControlStatus({ name: hostName }),
+        heartbeatIntervalMs: 40,
+        logBuffer,
+        nowMs: () => nowMs,
+        statusThrottleMs: 100,
+      });
 
-      host.logBuffer.info('server', 'custom live log line');
-      await stream.waitFor((items) =>
-        items.some((item) => item.kind === 'log' && item.entry.message === 'custom live log line'),
-      );
+      const client = createFakeEventClient();
+      broadcaster.attach(client.req, client.res, makeFakeControlStatus({ name: hostName }));
+      expect(client.statusCode()).toBe(200);
+      expect(broadcaster.clientCount).toBe(1);
+      expect(client.events).toEqual([
+        { kind: 'status', status: expect.objectContaining({ name: 'Stream Host' }) },
+      ]);
 
-      host.resetOwnership();
-      await stream.waitFor((items) => items.filter((item) => item.kind === 'status').length >= 2);
+      // Live log entries stream immediately.
+      logBuffer.info('server', 'custom live log line');
+      expect(client.events.at(-1)).toMatchObject({
+        entry: { category: 'server', message: 'custom live log line' },
+        kind: 'log',
+      });
 
-      await stream.waitFor((items) => items.some((item) => item.kind === 'heartbeat'));
+      // Immediate status change pushes at once.
+      hostName = 'Renamed Host';
+      broadcaster.notifyStatusChanged({ immediate: true });
+      expect(client.events.at(-1)).toMatchObject({
+        kind: 'status',
+        status: { name: 'Renamed Host' },
+      });
+
+      // Non-immediate updates within throttle window coalesce into one after statusThrottleMs.
+      nowMs += 20;
+      hostName = 'Coalesced 1';
+      broadcaster.notifyStatusChanged();
+      hostName = 'Coalesced 2';
+      broadcaster.notifyStatusChanged();
+      expect(client.events.filter((event) => event.kind === 'status')).toHaveLength(2);
+
+      nowMs += 80;
+      vi.advanceTimersByTime(80);
+      expect(client.events.filter((event) => event.kind === 'status')).toHaveLength(3);
+      expect(client.events.findLast((event) => event.kind === 'status')).toMatchObject({
+        status: { name: 'Coalesced 2' },
+      });
+
+      // Heartbeat ticks on interval.
+      expect(client.events.some((event) => event.kind === 'heartbeat')).toBe(true);
+
+      // Closing ends every attached client cleanly.
+      broadcaster.close();
+      expect(client.isEnded()).toBe(true);
+      expect(broadcaster.clientCount).toBe(0);
     } finally {
-      await host.close();
-      stream.close();
+      vi.useRealTimers();
     }
+  });
 
-    await stream.closed;
+  it('cleans up disconnected clients and rejects attaches after close', () => {
+    const logBuffer = new HostLogBuffer();
+    const broadcaster = new ControlEventBroadcaster({
+      getStatus: () => makeFakeControlStatus(),
+      heartbeatIntervalMs: 0,
+      logBuffer,
+    });
+
+    const client = createFakeEventClient();
+    broadcaster.attach(client.req, client.res, makeFakeControlStatus());
+    expect(broadcaster.clientCount).toBe(1);
+
+    client.disconnect();
+    expect(broadcaster.clientCount).toBe(0);
+
+    broadcaster.close();
+    const lateClient = createFakeEventClient();
+    broadcaster.attach(lateClient.req, lateClient.res, makeFakeControlStatus());
+    expect(lateClient.res.statusCode).toBe(503);
+    expect(lateClient.isEnded()).toBe(true);
   });
 });

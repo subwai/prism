@@ -1,21 +1,10 @@
-import { sendControlHttp } from '#control/__tests__/helpers';
-import { readControlFile } from '#control/control-file';
 import { HostLogBuffer } from '#control/log-buffer';
-import { HOST_CONTROL_PATHS, type HostControlStatus } from '#control/types';
-import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
-import { startPrismHost } from '#server/host-server';
 import { isHostActivityBusy, KeepAwakeController } from '#server/keep-awake';
 import { idleHostActivity } from '#server/routes/status';
 import type { SystemSleepGuard } from '@prism/fs-native';
 import { IDLE_ACTIVITY, type JobKind } from '@prism/shared';
 import type { HostActivity } from '@prism/sync';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  cleanupTempDirs(tempDirs);
-});
+import { describe, expect, it, vi } from 'vitest';
 
 function createFakeGuards(initiallyActive = true) {
   const handles: { guard: SystemSleepGuard; reason: string; releaseCalls: number }[] = [];
@@ -236,60 +225,5 @@ describe('KeepAwakeController', () => {
     expect(acquireGuard).toHaveBeenCalledTimes(2);
     expect(fake.handles[0]?.releaseCalls).toBe(1);
     expect(onChange).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('PrismHost keep-awake control integration', () => {
-  it('updates GET /control/status live when toggling PUT /control/settings and releases on close', async () => {
-    const dataDir = makeTrackedTempDir(tempDirs, 'prism-host-keep-awake-');
-    const { acquireGuard, handles } = createFakeGuards();
-    const host = await startPrismHost({
-      acquireSleepGuard: acquireGuard,
-      announce: false,
-      controlHeartbeatIntervalMs: 0,
-      controlServer: true,
-      dataDir,
-      host: '127.0.0.1',
-      port: 0,
-      remoteAccess: false,
-    });
-    const { port = 0, token = '' } = readControlFile(dataDir) ?? {};
-    const request = (method: string, path: string, body?: string) =>
-      sendControlHttp({ body, method, path, port, token });
-    const readKeepingAwake = async (): Promise<boolean> => {
-      const res = await request('GET', HOST_CONTROL_PATHS.status);
-      expect(res.status).toBe(200);
-      return (res.json as HostControlStatus).isKeepingAwake;
-    };
-    const setMode = (keepAwake: 'off' | 'active' | 'always') =>
-      request('PUT', HOST_CONTROL_PATHS.settings, JSON.stringify({ keepAwake }));
-
-    try {
-      expect(host.isKeepingAwake).toBe(false);
-      expect(await readKeepingAwake()).toBe(false);
-
-      expect((await setMode('always')).status).toBe(200);
-      expect(host.isKeepingAwake).toBe(true);
-      expect(await readKeepingAwake()).toBe(true);
-
-      expect((await setMode('off')).status).toBe(200);
-      expect(host.isKeepingAwake).toBe(false);
-      expect(await readKeepingAwake()).toBe(false);
-      expect(handles[0]?.releaseCalls).toBe(1);
-
-      const logs = host.logBuffer.entries().map((entry) => entry.message);
-      expect(logs).toContain('Preventing idle system sleep.');
-      expect(logs).toContain('Released idle sleep prevention.');
-
-      expect((await setMode('always')).status).toBe(200);
-      expect(host.isKeepingAwake).toBe(true);
-    } finally {
-      await host.close();
-    }
-
-    expect(host.isKeepingAwake).toBe(false);
-    expect(handles.every((handle) => !handle.guard.isActive && handle.releaseCalls === 1)).toBe(
-      true,
-    );
   });
 });

@@ -35,12 +35,14 @@ export type HostFinder = Pick<MdnsHostBrowser, 'list' | 'start' | 'stop'>;
  * Returns how to stop trying, or `null` if there is no old primary left to tell.
  */
 export function tellOldPrimary(options: {
+  /** Optional custom transport connector (for tests); defaults to pinned HTTP/2 mTLS. */
+  connectPrimary?: (source: MirrorSource) => Promise<SyncTransportClient>;
   db: HostDatabase;
   host: LoadedHostIdentity;
   hostFinder?: HostFinder;
   tryIntervalMs?: number;
 }): { close: () => Promise<void> } | null {
-  const { db, host, tryIntervalMs = TRY_INTERVAL_MS } = options;
+  const { connectPrimary, db, host, tryIntervalMs = TRY_INTERVAL_MS } = options;
   // Only a promoted mirror still has it: one the primary was moved to forgets it.
   const oldPrimary = findMirrorSource(db);
   if (!oldPrimary) {
@@ -55,8 +57,12 @@ export function tellOldPrimary(options: {
       if (!isStillToTell()) {
         return;
       }
-      const origin = await findOldPrimary(oldPrimary, host, hostFinder);
-      const client = await connectToPrimary({ ...oldPrimary, origin }, host);
+      const client = connectPrimary
+        ? await connectFirstAnswering(oldPrimary, hostFinder, connectPrimary)
+        : await connectToPrimary(
+            { ...oldPrimary, origin: await findOldPrimary(oldPrimary, host, hostFinder) },
+            host,
+          );
       await sendPrimaryRecords(db, client, signal);
       if (isStillToTell()) {
         deleteMirrorSource(db);
@@ -79,6 +85,31 @@ export function tellOldPrimary(options: {
   };
 }
 
+function candidateOriginsOf(oldPrimary: MirrorSource, hostFinder: HostFinder): string[] {
+  const announcedOrigins = hostFinder
+    .list()
+    .filter(({ fingerprint }) => fingerprint === oldPrimary.hostKey)
+    .map(({ address, port }) => `https://${formatAddressWithPort(address, port)}`);
+  return [...new Set([oldPrimary.origin, ...announcedOrigins])];
+}
+
+async function connectFirstAnswering(
+  oldPrimary: MirrorSource,
+  hostFinder: HostFinder,
+  connectPrimary: (source: MirrorSource) => Promise<SyncTransportClient>,
+): Promise<SyncTransportClient> {
+  const primaryOrigins = candidateOriginsOf(oldPrimary, hostFinder);
+  for (const origin of primaryOrigins) {
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- tries each candidate origin in order
+      return await connectPrimary({ hostKey: oldPrimary.hostKey, origin });
+    } catch {
+      // Nothing answers there, or another host does.
+    }
+  }
+  throw new Error(describeUnreachablePrimary(primaryOrigins));
+}
+
 /**
  * Where the old primary answers now, with its own key. Anyone on the network can announce that key,
  * so an address found that way is only used once the host there has proved it holds the key.
@@ -88,11 +119,7 @@ async function findOldPrimary(
   host: LoadedHostIdentity,
   hostFinder: HostFinder,
 ): Promise<string> {
-  const announcedOrigins = hostFinder
-    .list()
-    .filter(({ fingerprint }) => fingerprint === oldPrimary.hostKey)
-    .map(({ address, port }) => `https://${formatAddressWithPort(address, port)}`);
-  const primaryOrigins = [...new Set([oldPrimary.origin, ...announcedOrigins])];
+  const primaryOrigins = candidateOriginsOf(oldPrimary, hostFinder);
   const origin = await findAnsweringOrigin({
     host,
     primaryKey: oldPrimary.hostKey,

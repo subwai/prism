@@ -1,18 +1,6 @@
-import { startPrismHost } from '#index';
-import {
-  cleanupTempDirs,
-  makeTrackedTempDir,
-  pairClientOverHttp2,
-} from '#server/__tests__/helpers';
-import {
-  generateDeviceIdentity,
-  HOST_API_PATHS,
-  HOST_MANAGEMENT_PATHS,
-  HostFolderBrowseResponseSchema,
-  HostStatusSchema,
-  Http2SyncClient,
-  LibraryRootResponseSchema,
-} from '@prism/sync';
+import { createFakeRouteHarness } from '#server/__tests__/fake-route';
+import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
+import { HOST_API_PATHS, HOST_MANAGEMENT_PATHS } from '@prism/sync';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -23,99 +11,70 @@ afterEach(() => {
   cleanupTempDirs(tempDirs);
 });
 
-describe('PrismHost folder browser and library root endpoints', () => {
-  it('browses host folders safely and persists the owner-selected library root', async () => {
-    const dataDir = makeTrackedTempDir(tempDirs);
+describe('host folder browser and library root routes', () => {
+  it('requires an owner, browses allowed roots, and persists the selected library root', async () => {
     const browseRoot = makeTrackedTempDir(tempDirs, 'prism-host-library-root-');
     const libraryFolder = path.join(browseRoot, 'Family Photos');
     mkdirSync(path.join(libraryFolder, '2026'), { recursive: true });
 
-    const host = await startPrismHost({
-      allowedBrowseRoots: [browseRoot],
-      announce: false,
-      dataDir,
-      host: '127.0.0.1',
-      port: 0,
-    });
-
+    const harness = createFakeRouteHarness({ allowedBrowseRoots: [browseRoot] });
     try {
-      const ownerIdentity = generateDeviceIdentity({ commonName: 'Owner' });
-      await pairClientOverHttp2({
-        clientIdentity: ownerIdentity,
-        code: host.initialSetupCode ?? '',
-        deviceId: 'owner-1',
-        deviceName: 'Owner Mac',
-        origin: host.origin,
-      });
+      const ownerFp = harness.pairDevice({ deviceId: 'owner-1', role: 'owner' });
+      const viewerFp = harness.pairDevice({ deviceId: 'viewer-1', role: 'viewer' });
 
-      const ownerClient = await Http2SyncClient.connect({
-        clientIdentity: ownerIdentity,
-        mode: { expectedHostFingerprint: host.identity.spkiFingerprint, kind: 'pinned' },
-        origin: host.origin,
-      });
-
-      try {
-        const roots = await ownerClient.requestJson({
+      expect(
+        await harness.call({
           body: { path: null },
           method: 'POST',
           path: HOST_API_PATHS.foldersBrowse,
-          schema: HostFolderBrowseResponseSchema,
-        });
-        expect(roots.body.entries).toHaveLength(1);
+          peerFingerprint: viewerFp,
+        }),
+      ).toMatchObject({ status: 403 });
 
-        const browsed = await ownerClient.requestJson({
-          body: { path: browseRoot },
+      const browsed = await harness.call({
+        body: { path: browseRoot },
+        method: 'POST',
+        path: HOST_API_PATHS.foldersBrowse,
+        peerFingerprint: ownerFp,
+      });
+      expect(browsed).toMatchObject({
+        body: { entries: [{ hasSubfolders: true, name: 'Family Photos' }] },
+        status: 200,
+      });
+
+      expect(
+        await harness.call({
+          body: { path: `${browseRoot}/../etc` },
           method: 'POST',
           path: HOST_API_PATHS.foldersBrowse,
-          schema: HostFolderBrowseResponseSchema,
-        });
-        expect(browsed.body.entries[0]?.name).toBe('Family Photos');
-        expect(browsed.body.entries[0]?.hasSubfolders).toBe(true);
+          peerFingerprint: ownerFp,
+        }),
+      ).toMatchObject({ status: 400 });
 
-        // Traversal and NUL bytes are rejected with 400.
-        await expect(
-          ownerClient.requestJson({
-            body: { path: `${browseRoot}/../etc` },
-            method: 'POST',
-            path: HOST_API_PATHS.foldersBrowse,
-          }),
-        ).rejects.toMatchObject({ status: 400 });
-        await expect(
-          ownerClient.requestJson({
-            body: { path: `${browseRoot}\0bad` },
-            method: 'POST',
-            path: HOST_API_PATHS.foldersBrowse,
-          }),
-        ).rejects.toMatchObject({ status: 400 });
+      const setRoot = await harness.call({
+        body: { path: libraryFolder },
+        method: 'PUT',
+        path: HOST_MANAGEMENT_PATHS.libraryRoot,
+        peerFingerprint: ownerFp,
+      });
+      expect(setRoot).toMatchObject({
+        body: {
+          libraryId: expect.any(String),
+          libraryRootPath: path.resolve(libraryFolder),
+        },
+        status: 200,
+      });
+      expect(harness.libraryConfiguredCount()).toBe(1);
+      expect(harness.stateChangedCount()).toBe(1);
 
-        const setRoot = await ownerClient.requestJson({
-          body: { path: libraryFolder },
-          method: 'PUT',
-          path: HOST_MANAGEMENT_PATHS.libraryRoot,
-          schema: LibraryRootResponseSchema,
-        });
-        expect(setRoot.body.libraryRootPath).toBe(path.resolve(libraryFolder));
-        expect(setRoot.body.libraryId).not.toBeNull();
-
-        const readRoot = await ownerClient.requestJson({
-          method: 'GET',
-          path: HOST_MANAGEMENT_PATHS.libraryRoot,
-          schema: LibraryRootResponseSchema,
-        });
-        expect(readRoot.body).toEqual(setRoot.body);
-
-        const statusAfterRoot = await ownerClient.requestJson({
-          method: 'GET',
-          path: HOST_API_PATHS.status,
-          schema: HostStatusSchema,
-        });
-        expect(statusAfterRoot.body.libraryOnline).toBe(true);
-        expect(statusAfterRoot.body.libraryId).toBe(setRoot.body.libraryId);
-      } finally {
-        await ownerClient.close();
-      }
+      const readRoot = await harness.call({
+        method: 'GET',
+        path: HOST_MANAGEMENT_PATHS.libraryRoot,
+        peerFingerprint: ownerFp,
+      });
+      expect(readRoot).toMatchObject({ body: setRoot.body, status: 200 });
     } finally {
-      await host.close();
+      harness.close();
     }
   });
 });

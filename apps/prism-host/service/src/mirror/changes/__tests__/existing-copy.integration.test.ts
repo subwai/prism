@@ -35,7 +35,9 @@ async function mirrorOfCopy(files: Record<string, FakeFile>) {
     await setModifiedTime(path.join(folder, name), modifiedTimeMs);
   }
   const identity = { libraryId: LIBRARY_ID, mirrorHostId: 'mirror-1' };
-  expect(await claimExistingCopy(folder, identity)).toBeNull();
+  expect(
+    await claimExistingCopy(folder, identity, { isOnRoundingDisk: () => Promise.resolve(false) }),
+  ).toBeNull();
   const clock = { nowMs: NOW_MS };
   return { clock, mirror: await makeNewMirror({ folder, identity, nowMs: () => clock.nowMs }) };
 }

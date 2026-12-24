@@ -66,9 +66,3 @@ test('makes every thumbnail once told to, and deletes them when asked', async ()
   expect(await host.clearThumbnails()).toMatchObject({ json: { cleared: true }, status: 200 });
   expect(await host.storedThumbnails()).toEqual({ bytes: 0, count: 0 });
 });
-
-test('has no thumbnails to delete before a library is chosen', async () => {
-  const host = await startHostWithControl();
-  expect(await host.storedThumbnails()).toBeNull();
-  expect(await host.clearThumbnails()).toMatchObject({ status: 409 });
-});

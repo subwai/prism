@@ -1,285 +1,298 @@
+import { runPakePairing } from '#auth/__tests__/run-pake-pairing';
 import {
   authorizeRequestDevice,
   changeHostPairedDeviceRole,
+  describeRequestDevice,
   resetHostOwnership,
   revokeHostPairedDevice,
 } from '#auth/devices';
 import { loadOrCreateHostIdentity } from '#auth/identity';
-import { finishHostPairing, startHostPairing } from '#auth/pairing';
+import { startHostPairing } from '#auth/pairing';
 import {
   createPairingState,
   isPairingWindowOpen,
   openHostPairingWindow,
 } from '#auth/pairing-window';
 import { closeHostDatabase, openHostDatabase } from '#database/open';
-import { buildHostCapabilities } from '#server/routes/status';
-import { finishClientPake, generateDeviceIdentity, startClientPake } from '@prism/sync';
-import { describe, expect, it } from 'vitest';
+import { insertPairedDevice, listPairedDevices } from '#repositories/paired-devices';
+import {
+  type DeviceIdentity,
+  type DeviceRole,
+  finishClientPake,
+  generateDeviceIdentity,
+  startClientPake,
+} from '@prism/sync';
+import { describe, expect, it, onTestFinished } from 'vitest';
 
-function pairDeviceDirectly(options: {
-  code: string;
-  db: ReturnType<typeof openHostDatabase>;
-  deviceId: string;
-  deviceName: string;
-  hostIdentity: ReturnType<typeof loadOrCreateHostIdentity>;
-  nowMs?: number;
-  state: ReturnType<typeof createPairingState>;
-}) {
-  const clientIdentity = generateDeviceIdentity({ commonName: options.deviceName });
-  const clientStart = startClientPake({
-    clientFingerprint: clientIdentity.fingerprint,
-    code: options.code,
-    hostFingerprint: options.hostIdentity.spkiFingerprint,
-  });
+const ownerOne = generateDeviceIdentity({ commonName: 'Owner 1' });
+const ownerTwo = generateDeviceIdentity({ commonName: 'Owner 2' });
+const otherDevice = generateDeviceIdentity({ commonName: 'Other' });
+const tabletOld = generateDeviceIdentity({ commonName: 'Tablet Old' });
+const tabletNew = generateDeviceIdentity({ commonName: 'Tablet New' });
 
-  const startOutcome = startHostPairing({
-    db: options.db,
-    hostIdentity: options.hostIdentity,
-    nowMs: options.nowMs,
-    peerFingerprint: clientIdentity.fingerprint,
-    request: {
-      clientPakeMessageBase64: Buffer.from(clientStart.message).toString('base64'),
-      clientPublicKeyDerBase64: Buffer.from(clientIdentity.publicKeyDer).toString('base64'),
-      deviceId: options.deviceId,
-      deviceName: options.deviceName,
-    },
-    state: options.state,
-  });
-  expect(startOutcome.kind).toBe('ok');
-  if (startOutcome.kind !== 'ok') {
-    throw new Error(startOutcome.message);
-  }
-
-  const clientVerified = finishClientPake({
-    hostConfirmMac: Buffer.from(startOutcome.response.hostConfirmMacBase64, 'base64'),
-    hostMessage: Buffer.from(startOutcome.response.hostPakeMessageBase64, 'base64'),
-    state: clientStart.state,
-  });
-  expect(clientVerified.kind).toBe('verified');
-  if (clientVerified.kind !== 'verified') {
-    throw new Error(clientVerified.reason);
-  }
-
-  const finishOutcome = finishHostPairing({
-    capabilities: buildHostCapabilities(options.hostIdentity, '0.20.3'),
-    db: options.db,
-    hostIdentity: options.hostIdentity,
-    nowMs: options.nowMs,
-    peerFingerprint: clientIdentity.fingerprint,
-    request: {
-      clientConfirmMacBase64: Buffer.from(clientVerified.clientConfirmMac).toString('base64'),
-      sessionId: startOutcome.response.sessionId,
-    },
-    state: options.state,
-  });
-
-  return { clientIdentity, finishOutcome };
+function openAuthDb(name = 'Studio Host') {
+  const db = openHostDatabase(':memory:');
+  onTestFinished(() => closeHostDatabase(db));
+  const hostIdentity = loadOrCreateHostIdentity(db, { name });
+  const state = createPairingState();
+  const pair = (
+    clientIdentity: DeviceIdentity,
+    deviceId: string,
+    nowMs: number,
+    options: { code?: string; deviceName?: string; role?: DeviceRole } = {},
+  ) => {
+    const code =
+      options.code ??
+      openHostPairingWindow(state, { nowMs, role: options.role ?? 'owner' }).formattedCode;
+    return runPakePairing({
+      clientIdentity,
+      code,
+      db,
+      deviceId,
+      deviceName: options.deviceName ?? deviceId,
+      hostIdentity,
+      nowMs,
+      state,
+    });
+  };
+  return { db, hostIdentity, pair, state };
 }
 
 describe('host auth, pairing window, and device governance', () => {
   it('persists host identity across loads and consumes single-use pairing windows', () => {
-    const db = openHostDatabase(':memory:');
-    try {
-      const first = loadOrCreateHostIdentity(db, { name: 'Studio Host' });
-      const second = loadOrCreateHostIdentity(db, { name: 'Ignored Rename' });
-      expect(second.hostId).toBe(first.hostId);
-      expect(second.spkiFingerprint).toBe(first.spkiFingerprint);
-      expect(second.name).toBe('Studio Host');
+    const { db, hostIdentity: first, pair, state } = openAuthDb('Studio Host');
+    expect(loadOrCreateHostIdentity(db, { name: 'Ignored Rename' })).toMatchObject({
+      hostId: first.hostId,
+      name: 'Studio Host',
+      spkiFingerprint: first.spkiFingerprint,
+    });
 
-      const state = createPairingState();
-      const window = openHostPairingWindow(state, { nowMs: 10_000, role: 'owner' });
-      expect(isPairingWindowOpen(state, 10_000)).toBe(true);
-
-      const { clientIdentity, finishOutcome } = pairDeviceDirectly({
+    const window = openHostPairingWindow(state, { nowMs: 10_000, role: 'owner' });
+    expect(isPairingWindowOpen(state, 10_000)).toBe(true);
+    expect(
+      pair(ownerOne, 'owner-1', 10_500, {
         code: window.formattedCode,
-        db,
-        deviceId: 'owner-1',
         deviceName: 'Owner MacBook',
-        hostIdentity: first,
-        nowMs: 10_500,
-        state,
-      });
-      expect(finishOutcome.kind).toBe('ok');
-      expect(isPairingWindowOpen(state, 10_500)).toBe(false);
+      }),
+    ).toMatchObject({ kind: 'finished', outcome: { kind: 'ok' } });
+    expect(isPairingWindowOpen(state, 10_500)).toBe(false);
 
-      // A second device attempting to reuse the consumed setup code is rejected immediately.
-      const secondDevice = generateDeviceIdentity({ commonName: 'Second Mac' });
-      const retryStart = startHostPairing({
+    // Reusing the consumed setup code is rejected immediately.
+    expect(
+      startHostPairing({
         db,
         hostIdentity: first,
         nowMs: 10_600,
-        peerFingerprint: secondDevice.fingerprint,
+        peerFingerprint: otherDevice.fingerprint,
         request: {
           clientPakeMessageBase64: Buffer.alloc(32, 7).toString('base64'),
-          clientPublicKeyDerBase64: Buffer.from(secondDevice.publicKeyDer).toString('base64'),
+          clientPublicKeyDerBase64: Buffer.from(otherDevice.publicKeyDer).toString('base64'),
           deviceId: 'owner-2',
           deviceName: 'Second Mac',
         },
         state,
-      });
-      expect(retryStart).toEqual({
-        kind: 'error',
-        message: 'This pairing code has already been used.',
-        status: 403,
-      });
-
-      const auth = authorizeRequestDevice(db, clientIdentity.fingerprint, 'owner');
-      expect(auth.kind).toBe('authorized');
-    } finally {
-      closeHostDatabase(db);
-    }
+      }),
+    ).toEqual({
+      kind: 'error',
+      message: 'This pairing code has already been used.',
+      status: 403,
+    });
+    expect(authorizeRequestDevice(db, ownerOne.fingerprint, 'owner').kind).toBe('authorized');
   });
 
   it('rejects mismatched TLS cert / public key payloads and locks out after max attempts', () => {
-    const db = openHostDatabase(':memory:');
-    try {
-      const hostIdentity = loadOrCreateHostIdentity(db, { name: 'Lockout Host' });
-      const state = createPairingState();
-      const window = openHostPairingWindow(state, {
-        maxAttempts: 3,
-        nowMs: 1000,
-        role: 'owner',
+    const { db, hostIdentity, state } = openAuthDb('Lockout Host');
+    const window = openHostPairingWindow(state, { maxAttempts: 3, nowMs: 1000, role: 'owner' });
+    const startWith = (code: string, deviceId: string, nowMs: number) => {
+      const clientStart = startClientPake({
+        clientFingerprint: ownerOne.fingerprint,
+        code,
+        hostFingerprint: hostIdentity.spkiFingerprint,
       });
+      const response = startHostPairing({
+        db,
+        hostIdentity,
+        nowMs,
+        peerFingerprint: ownerOne.fingerprint,
+        request: {
+          clientPakeMessageBase64: Buffer.from(clientStart.message).toString('base64'),
+          clientPublicKeyDerBase64: Buffer.from(ownerOne.publicKeyDer).toString('base64'),
+          deviceId,
+          deviceName: deviceId,
+        },
+        state,
+      });
+      return { clientStart, response };
+    };
 
-      const realClient = generateDeviceIdentity({ commonName: 'Real' });
-      const otherClient = generateDeviceIdentity({ commonName: 'Other' });
-
-      // Submitting another key's SPKI DER under `realClient`'s TLS certificate is rejected.
-      const mismatch = startHostPairing({
+    expect(
+      startHostPairing({
         db,
         hostIdentity,
         nowMs: 1000,
-        peerFingerprint: realClient.fingerprint,
+        peerFingerprint: ownerOne.fingerprint,
         request: {
           clientPakeMessageBase64: Buffer.alloc(32, 3).toString('base64'),
-          clientPublicKeyDerBase64: Buffer.from(otherClient.publicKeyDer).toString('base64'),
+          clientPublicKeyDerBase64: Buffer.from(otherDevice.publicKeyDer).toString('base64'),
           deviceId: 'spoof',
           deviceName: 'Spoof',
         },
         state,
-      });
-      expect(mismatch.kind).toBe('error');
-      if (mismatch.kind === 'error') {
-        expect(mismatch.status).toBe(400);
-      }
+      }),
+    ).toMatchObject({ kind: 'error', status: 400 });
 
-      // Three wrong-code starts consume the window's attempt budget; a fourth attempt locks it.
-      for (let attempt = 0; attempt < 3; attempt += 1) {
-        const wrongStart = startClientPake({
-          clientFingerprint: realClient.fingerprint,
-          code: 'ZZZZ-ZZZZ',
-          hostFingerprint: hostIdentity.spkiFingerprint,
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { clientStart, response } = startWith(
+        'ZZZZ-ZZZZ',
+        `attempt-${attempt}`,
+        1100 + attempt,
+      );
+      expect(response.kind).toBe('ok');
+      if (response.kind === 'ok') {
+        const check = finishClientPake({
+          hostConfirmMac: Buffer.from(response.response.hostConfirmMacBase64, 'base64'),
+          hostMessage: Buffer.from(response.response.hostPakeMessageBase64, 'base64'),
+          state: clientStart.state,
         });
-        const response = startHostPairing({
-          db,
-          hostIdentity,
-          nowMs: 1100 + attempt,
-          peerFingerprint: realClient.fingerprint,
-          request: {
-            clientPakeMessageBase64: Buffer.from(wrongStart.message).toString('base64'),
-            clientPublicKeyDerBase64: Buffer.from(realClient.publicKeyDer).toString('base64'),
-            deviceId: `attempt-${attempt}`,
-            deviceName: 'Guesser',
-          },
-          state,
-        });
-        expect(response.kind).toBe('ok');
-        if (response.kind === 'ok') {
-          const clientCheck = finishClientPake({
-            hostConfirmMac: Buffer.from(response.response.hostConfirmMacBase64, 'base64'),
-            hostMessage: Buffer.from(response.response.hostPakeMessageBase64, 'base64'),
-            state: wrongStart.state,
-          });
-          expect(clientCheck.kind).toBe('failed');
-        }
+        expect(check.kind).toBe('failed');
       }
-
-      // Even with the right code, the 4th attempt is blocked with 429 and the window is locked.
-      const legitStart = startClientPake({
-        clientFingerprint: realClient.fingerprint,
-        code: window.formattedCode,
-        hostFingerprint: hostIdentity.spkiFingerprint,
-      });
-      const lockedOut = startHostPairing({
-        db,
-        hostIdentity,
-        nowMs: 1200,
-        peerFingerprint: realClient.fingerprint,
-        request: {
-          clientPakeMessageBase64: Buffer.from(legitStart.message).toString('base64'),
-          clientPublicKeyDerBase64: Buffer.from(realClient.publicKeyDer).toString('base64'),
-          deviceId: 'late-legit',
-          deviceName: 'Legit',
-        },
-        state,
-      });
-      expect(lockedOut.kind).toBe('error');
-      if (lockedOut.kind === 'error') {
-        expect(lockedOut.status).toBe(429);
-      }
-      expect(isPairingWindowOpen(state, 1200)).toBe(false);
-    } finally {
-      closeHostDatabase(db);
     }
+
+    expect(startWith(window.formattedCode, 'late-legit', 1200).response).toMatchObject({
+      kind: 'error',
+      status: 429,
+    });
+    expect(isPairingWindowOpen(state, 1200)).toBe(false);
   });
 
   it('protects the last active owner from network demotion/revocation while allowing local reset', () => {
-    const db = openHostDatabase(':memory:');
-    try {
-      const hostIdentity = loadOrCreateHostIdentity(db, { name: 'Gov Host' });
-      const state = createPairingState();
-      const firstWindow = openHostPairingWindow(state, { nowMs: 1000, role: 'owner' });
-      const owner1 = pairDeviceDirectly({
-        code: firstWindow.formattedCode,
-        db,
-        deviceId: 'owner-1',
-        deviceName: 'Owner 1',
-        hostIdentity,
-        nowMs: 1000,
-        state,
-      });
+    const { db, pair, state } = openAuthDb('Gov Host');
+    pair(ownerOne, 'owner-1', 1000);
+    expect(
+      revokeHostPairedDevice(db, { actorRole: 'owner', deviceId: 'owner-1', nowMs: 2000 }),
+    ).toMatchObject({ kind: 'error', status: 409 });
+    expect(
+      changeHostPairedDeviceRole(db, { actorRole: 'owner', deviceId: 'owner-1', role: 'member' }),
+    ).toMatchObject({ kind: 'error', status: 409 });
 
-      // Sole owner cannot revoke or demote itself over the network.
-      expect(
-        revokeHostPairedDevice(db, { actorRole: 'owner', deviceId: 'owner-1', nowMs: 2000 }),
-      ).toMatchObject({ kind: 'error', status: 409 });
-      expect(
-        changeHostPairedDeviceRole(db, {
-          actorRole: 'owner',
-          deviceId: 'owner-1',
-          role: 'member',
-        }),
-      ).toMatchObject({ kind: 'error', status: 409 });
+    pair(ownerTwo, 'owner-2', 2600);
+    expect(
+      revokeHostPairedDevice(db, { actorRole: 'owner', deviceId: 'owner-1', nowMs: 3000 }).kind,
+    ).toBe('ok');
+    expect(authorizeRequestDevice(db, ownerOne.fingerprint, 'viewer')).toEqual({
+      kind: 'denied',
+      reason: 'revoked',
+    });
 
-      // Adding a second owner allows revoking the first over the network.
-      const secondWindow = openHostPairingWindow(state, { nowMs: 2500, role: 'owner' });
-      pairDeviceDirectly({
-        code: secondWindow.formattedCode,
-        db,
-        deviceId: 'owner-2',
-        deviceName: 'Owner 2',
-        hostIdentity,
-        nowMs: 2600,
-        state,
-      });
-      const revoked = revokeHostPairedDevice(db, {
-        actorRole: 'owner',
-        deviceId: 'owner-1',
-        nowMs: 3000,
-      });
-      expect(revoked.kind).toBe('ok');
-      expect(authorizeRequestDevice(db, owner1.clientIdentity.fingerprint, 'viewer')).toEqual({
-        kind: 'denied',
-        reason: 'revoked',
-      });
+    const reset = resetHostOwnership(db, state, { nowMs: 4000 });
+    expect(reset).toMatchObject({ revokedOwnerCount: 1, window: { role: 'owner' } });
+    expect(isPairingWindowOpen(state, 4000)).toBe(true);
+  });
 
-      // Local ownership reset revokes remaining owners and opens a fresh setup window.
-      const reset = resetHostOwnership(db, state, { nowMs: 4000 });
-      expect(reset.revokedOwnerCount).toBe(1);
-      expect(reset.window.role).toBe('owner');
-      expect(isPairingWindowOpen(state, 4000)).toBe(true);
-    } finally {
-      closeHostDatabase(db);
-    }
+  it('names a refused device and its short key in describeRequestDevice', () => {
+    const { db } = openAuthDb();
+    const fingerprint = `sha256:${'12'.repeat(32)}`;
+    insertPairedDevice(db, {
+      deviceId: 'laptop-1',
+      lastSeenAtMs: null,
+      name: 'MacBook Pro',
+      pairedAtMs: 1000,
+      publicKeyFingerprint: fingerprint,
+      revokedAtMs: null,
+      role: 'owner',
+    });
+    expect(describeRequestDevice(db, fingerprint)).toBe(
+      'device "MacBook Pro" (key 12121212…12121212)',
+    );
+    expect(describeRequestDevice(db, `sha256:${'ab'.repeat(32)}`)).toBe(
+      'device with key abababab…abababab',
+    );
+  });
+});
+
+describe('pairing active, conflicting, and revoked devices', () => {
+  it('lets an active device pair again with its own key while keeping its existing role', () => {
+    const { db, pair } = openAuthDb();
+    pair(ownerOne, 'laptop-1', 1000, { deviceName: 'MacBook Pro' });
+    expect(
+      pair(ownerOne, 'laptop-1', 2000, { deviceName: 'MacBook Pro (dev)', role: 'viewer' }),
+    ).toMatchObject({ kind: 'finished', outcome: { kind: 'ok', response: { role: 'owner' } } });
+    expect(listPairedDevices(db)).toEqual([
+      {
+        deviceId: 'laptop-1',
+        lastSeenAtMs: 2000,
+        name: 'MacBook Pro (dev)',
+        pairedAtMs: 2000,
+        publicKeyFingerprint: ownerOne.fingerprint,
+        revokedAtMs: null,
+        role: 'owner',
+      },
+    ]);
+  });
+
+  it('refuses a different key claiming an active device ID, or an active key under a new ID', () => {
+    const { db, pair, state } = openAuthDb();
+    pair(ownerOne, 'laptop-1', 1000);
+    const code = openHostPairingWindow(state, { nowMs: 2000, role: 'member' }).formattedCode;
+    expect(pair(otherDevice, 'laptop-1', 2000, { code })).toMatchObject({
+      kind: 'start-error',
+      outcome: { kind: 'error', status: 409 },
+    });
+    expect(pair(ownerOne, 'laptop-2', 2000, { code })).toMatchObject({
+      kind: 'start-error',
+      outcome: { kind: 'error', status: 409 },
+    });
+    expect(authorizeRequestDevice(db, otherDevice.fingerprint, 'viewer')).toEqual({
+      kind: 'denied',
+      reason: 'unknown',
+    });
+  });
+
+  it('allows the same device to re-pair after resetHostOwnership', () => {
+    const { db, pair, state } = openAuthDb();
+    pair(ownerOne, 'laptop-1', 1000);
+    const reset = resetHostOwnership(db, state, { nowMs: 3000 });
+    expect(reset.revokedOwnerCount).toBe(1);
+    expect(authorizeRequestDevice(db, ownerOne.fingerprint, 'viewer')).toEqual({
+      kind: 'denied',
+      reason: 'revoked',
+    });
+    expect(
+      pair(ownerOne, 'laptop-1', 3100, {
+        code: reset.window.formattedCode,
+        deviceName: 'MacBook Pro (Re-paired)',
+      }),
+    ).toMatchObject({ kind: 'finished', outcome: { kind: 'ok' } });
+    expect(authorizeRequestDevice(db, ownerOne.fingerprint, 'owner')).toMatchObject({
+      device: {
+        deviceId: 'laptop-1',
+        name: 'MacBook Pro (Re-paired)',
+        revokedAtMs: null,
+        role: 'owner',
+      },
+      kind: 'authorized',
+    });
+    expect(listPairedDevices(db)).toHaveLength(1);
+  });
+
+  it('allows re-pairing an individually revoked device even if its certificate rotated', () => {
+    const { db, pair } = openAuthDb();
+    pair(ownerOne, 'owner-1', 1000);
+    pair(tabletOld, 'tablet-1', 1500, { role: 'member' });
+    expect(
+      revokeHostPairedDevice(db, { actorRole: 'owner', deviceId: 'tablet-1', nowMs: 2000 }).kind,
+    ).toBe('ok');
+    expect(pair(tabletNew, 'tablet-1', 2500, { role: 'viewer' })).toMatchObject({
+      kind: 'finished',
+      outcome: { kind: 'ok' },
+    });
+    expect(authorizeRequestDevice(db, tabletOld.fingerprint, 'viewer')).toEqual({
+      kind: 'denied',
+      reason: 'unknown',
+    });
+    expect(authorizeRequestDevice(db, tabletNew.fingerprint, 'viewer')).toMatchObject({
+      device: { deviceId: 'tablet-1', revokedAtMs: null, role: 'viewer' },
+      kind: 'authorized',
+    });
   });
 });

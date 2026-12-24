@@ -1,5 +1,6 @@
 import { browseHostFolders } from '#disk/browse-folders';
 import { validateHostDiskPath, validateLibraryRootPath } from '#disk/path-safety';
+import { listPersonalFolders } from '#disk/starting-places';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -131,5 +132,16 @@ describe('host disk folder browser and path validation', () => {
       kind: 'error',
       status: 404,
     });
+  });
+
+  it('starts from a person’s home and Pictures, but not a system service’s home', async () => {
+    const home = path.join(makeTempDir('prism-host-places-'), 'Users', 'alice');
+    const pictures = path.join(home, 'Pictures');
+    mkdirSync(pictures, { recursive: true });
+    expect(await listPersonalFolders(home)).toEqual([
+      { name: 'alice', path: home },
+      { name: 'Pictures', path: pictures },
+    ]);
+    expect(await listPersonalFolders(makeTempDir('prism-host-places-'))).toEqual([]);
   });
 });

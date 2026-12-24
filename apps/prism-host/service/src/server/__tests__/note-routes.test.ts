@@ -1,224 +1,173 @@
-import { pairAndConfigureLibrary } from '#__tests__/test-media';
-import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
-import { startPrismHost } from '#index';
-import { makeNote, type TestDevice } from '#notes/__tests__/test-notes';
+import type { HostLibraryRuntime } from '#library/host-library';
+import { makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
+import { makeNote, pairDevice } from '#notes/__tests__/test-notes';
+import { HostNotes } from '#notes/host-notes';
 import { updateHostRole } from '#repositories/host-identity';
-import {
-  cleanupTempDirs,
-  makeTrackedTempDir,
-  pairClientOverHttp2,
-} from '#server/__tests__/helpers';
-import {
-  generateDeviceIdentity,
-  HOST_API_PATHS,
-  HOST_MANAGEMENT_PATHS,
-  HostCapabilitiesSchema,
-  Http2SyncClient,
-  NOTE_API_PATHS,
-  NOTE_FORMAT_VERSION,
-  NoteResultsResponseSchema,
-  NotesForOwnerResponseSchema,
-  OpenPairingWindowResponseSchema,
-  SendNotesResponseSchema,
-} from '@prism/sync';
-import { stat, writeFile } from 'node:fs/promises';
-import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  cleanupTempDirs(tempDirs);
-});
-
-const HOST_OPTIONS = {
-  announce: false,
-  heartbeatIntervalMs: 0,
-  host: '127.0.0.1',
-  inProcessCatalog: true,
-  port: 0,
-  snapshotIntervalMs: 0,
-} as const;
-
-/** Makes the host at `dataDir`, which must be stopped, the library's primary. */
-function makePrimary(dataDir: string): void {
-  const db = openHostDatabase(path.join(dataDir, HOST_DB_FILE_NAME));
-  try {
-    updateHostRole(db, 'primary');
-  } finally {
-    closeHostDatabase(db);
-  }
-}
+import { createFakeRouteHarness } from '#server/__tests__/fake-route';
+import { HOST_API_PATHS, NOTE_API_PATHS, NOTE_FORMAT_VERSION } from '@prism/sync';
+import { describe, expect, it } from 'vitest';
 
 describe('note routes', () => {
-  it(
-    'take notes only on a primary and not from a viewer, and answer with results',
-    { timeout: 30_000 },
-    async () => {
-      const dataDir = makeTrackedTempDir(tempDirs, 'prism-host-notes-data-');
-      const libraryRoot = makeTrackedTempDir(tempDirs, 'prism-host-notes-photos-');
-      await writeFile(path.join(libraryRoot, 'a.bin'), Buffer.alloc(64, 1));
+  it('take notes only on a primary and not from a viewer, and answer with results', async () => {
+    const nowMs = 1_700_000_000_000;
+    const library = makeFakeNotesLibrary();
+    library.seedFile('a.bin', 64, 1000);
 
-      const readOnlyHost = await startPrismHost({ ...HOST_OPTIONS, dataDir });
-      const { client: first, ownerIdentity } = await pairAndConfigureLibrary(
-        readOnlyHost,
-        libraryRoot,
-        'owner-mac',
-      );
-      const owner: TestDevice = { deviceId: 'owner-mac', identity: ownerIdentity, nextSequence: 1 };
-      const stats = await stat(path.join(libraryRoot, 'a.bin'));
-      const rename = makeNote(owner, {
-        file: {
-          afterOwnNote: null,
-          contentFingerprint: null,
-          fileIdHint: null,
-          modifiedTimeMs: stats.mtimeMs,
-          path: 'a.bin',
-          sizeBytes: stats.size,
+    let activeNotes: HostNotes | null = null;
+    const harness = createFakeRouteHarness({
+      getLibraryRuntime: () =>
+        activeNotes
+          ? ({
+              catalogEpoch: 'epoch-1',
+              migrations: [],
+              primary: { notes: activeNotes },
+              readCatalogMeta: () => Promise.resolve(null),
+            } as unknown as HostLibraryRuntime)
+          : null,
+      nowMs: () => nowMs,
+    });
+    const notes = new HostNotes({
+      db: harness.db,
+      library,
+      nowMs: () => nowMs,
+      onChangesToLog: () => {
+        // No-op in direct route unit test.
+      },
+    });
+
+    try {
+      const owner = pairDevice(harness.db, 'owner-mac', 'owner');
+      const viewer = pairDevice(harness.db, 'guest-ipad', 'viewer');
+
+      const rename = makeNote(
+        owner,
+        {
+          file: {
+            afterOwnNote: null,
+            contentFingerprint: null,
+            fileIdHint: null,
+            modifiedTimeMs: 1000,
+            path: 'a.bin',
+            sizeBytes: 64,
+          },
+          kind: 'rename-file',
+          newName: 'b.bin',
         },
-        kind: 'rename-file',
-        newName: 'b.bin',
-      });
-      try {
-        // A read-only host writes nothing into its library, so it takes no notes.
-        await expect(
-          first.requestJson({
-            body: { notes: [rename] },
-            method: 'POST',
-            path: NOTE_API_PATHS.notes,
-          }),
-        ).rejects.toMatchObject({ status: 409 });
-      } finally {
-        await first.close();
-        await readOnlyHost.close();
-      }
+        { counter: 0, wallTimeMs: nowMs },
+      );
 
-      makePrimary(dataDir);
-      const host = await startPrismHost({ ...HOST_OPTIONS, dataDir });
-      const pinned = {
-        expectedHostFingerprint: host.identity.spkiFingerprint,
-        kind: 'pinned',
-      } as const;
-      const client = await Http2SyncClient.connect({
-        clientIdentity: ownerIdentity,
-        mode: pinned,
-        origin: host.origin,
-      });
-      try {
-        await host.library?.waitUntilReady();
-        // A primary names the note formats it reads, so clients know they may send it notes.
-        const { body: capabilities } = await client.requestJson({
-          method: 'GET',
-          path: HOST_API_PATHS.capabilities,
-          schema: HostCapabilitiesSchema,
-        });
-        expect(capabilities).toMatchObject({
-          hostRole: 'primary',
-          noteFormats: [NOTE_FORMAT_VERSION],
-        });
-        const viewerIdentity = generateDeviceIdentity({ commonName: 'Guest iPad' });
-        const window = await client.requestJson({
-          body: { role: 'viewer' },
-          method: 'POST',
-          path: HOST_MANAGEMENT_PATHS.pairingWindow,
-          schema: OpenPairingWindowResponseSchema,
-        });
-        await pairClientOverHttp2({
-          clientIdentity: viewerIdentity,
-          code: window.body.code,
-          deviceId: 'guest-ipad',
-          deviceName: 'Guest iPad',
-          origin: host.origin,
-        });
-        const viewer = await Http2SyncClient.connect({
-          clientIdentity: viewerIdentity,
-          mode: pinned,
-          origin: host.origin,
-        });
-        try {
-          const viewerDevice: TestDevice = {
-            deviceId: 'guest-ipad',
-            identity: viewerIdentity,
-            nextSequence: 1,
-          };
-          const viewerNote = makeNote(viewerDevice, {
-            folder: { fileIdHint: null, path: 'Trips' },
-            kind: 'rate-folder',
-            rating: 1,
-          });
-          await expect(
-            viewer.requestJson({
-              body: { notes: [viewerNote] },
-              method: 'POST',
-              path: NOTE_API_PATHS.notes,
-            }),
-          ).rejects.toMatchObject({ status: 403 });
-          await expect(
-            viewer.requestJson({ method: 'GET', path: NOTE_API_PATHS.notesForOwner }),
-          ).rejects.toMatchObject({ status: 403 });
-        } finally {
-          await viewer.close();
-        }
-
-        const sent = await client.requestJson({
+      // A read-only host writes nothing into its library, so it takes no notes.
+      expect(
+        await harness.call({
           body: { notes: [rename] },
           method: 'POST',
           path: NOTE_API_PATHS.notes,
-          schema: SendNotesResponseSchema,
-        });
-        expect(sent.body.receipts).toEqual([
-          { kind: 'kept', opId: expect.any(String), sequence: 1 },
-        ]);
+          peerFingerprint: owner.identity.fingerprint,
+        }),
+      ).toMatchObject({ status: 409 });
 
-        await host.library?.primary?.notes.applier.whenIdle();
-        const answer = await client.requestJson({
-          body: { afterSequence: 0 },
+      // Promote to primary and verify capabilities advertise note formats.
+      updateHostRole(harness.db, 'primary');
+      harness.context.refreshHostIdentity();
+      activeNotes = notes;
+
+      const capabilities = await harness.call({
+        method: 'GET',
+        path: HOST_API_PATHS.capabilities,
+        peerFingerprint: owner.identity.fingerprint,
+      });
+      expect(capabilities).toMatchObject({
+        body: { hostRole: 'primary', noteFormats: [NOTE_FORMAT_VERSION] },
+        status: 200,
+      });
+
+      // Viewers cannot send notes or read owner questions.
+      const viewerNote = makeNote(viewer, {
+        folder: { fileIdHint: null, path: 'Trips' },
+        kind: 'rate-folder',
+        rating: 1,
+      });
+      expect(
+        await harness.call({
+          body: { notes: [viewerNote] },
           method: 'POST',
-          path: NOTE_API_PATHS.notesResults,
-          schema: NoteResultsResponseSchema,
-        });
-        expect(answer.body).toEqual({
+          path: NOTE_API_PATHS.notes,
+          peerFingerprint: viewer.identity.fingerprint,
+        }),
+      ).toMatchObject({ status: 403 });
+      expect(
+        await harness.call({
+          method: 'GET',
+          path: NOTE_API_PATHS.notesForOwner,
+          peerFingerprint: viewer.identity.fingerprint,
+        }),
+      ).toMatchObject({ status: 403 });
+
+      // Owner sends note, applier applies it, and results acknowledge cleanly.
+      const sent = await harness.call({
+        body: { notes: [rename] },
+        method: 'POST',
+        path: NOTE_API_PATHS.notes,
+        peerFingerprint: owner.identity.fingerprint,
+      });
+      expect(sent).toMatchObject({
+        body: { receipts: [{ kind: 'kept', opId: expect.any(String), sequence: 1 }] },
+        status: 200,
+      });
+
+      await notes.applier.whenIdle();
+      expect(await library.look('b.bin')).toMatchObject({ kind: 'file', sizeBytes: 64 });
+
+      const answer = await harness.call({
+        body: { afterSequence: 0 },
+        method: 'POST',
+        path: NOTE_API_PATHS.notesResults,
+        peerFingerprint: owner.identity.fingerprint,
+      });
+      expect(answer).toMatchObject({
+        body: {
           results: [
             {
-              change: { changeNumber: expect.any(Number), epoch: host.library?.catalogEpoch },
+              change: { changeNumber: 1, epoch: 'epoch-1' },
               opId: expect.any(String),
               outcome: { kind: 'applied' },
               sequence: 1,
             },
           ],
           waiting: { kind: 'nothing-waiting' },
-        });
-        expect((await stat(path.join(libraryRoot, 'b.bin'))).size).toBe(64);
+        },
+        status: 200,
+      });
 
-        // Asking for the results after 1 says the device has the first, which the host forgets.
-        const later = await client.requestJson({
-          body: { afterSequence: 1 },
-          method: 'POST',
-          path: NOTE_API_PATHS.notesResults,
-          schema: NoteResultsResponseSchema,
-        });
-        expect(later.body.results).toEqual([]);
-        const again = await client.requestJson({
-          body: { afterSequence: 0 },
-          method: 'POST',
-          path: NOTE_API_PATHS.notesResults,
-          schema: NoteResultsResponseSchema,
-        });
-        expect(again.body.results).toEqual([]);
+      // Asking for results after 1 forgets sequence 1.
+      const later = await harness.call({
+        body: { afterSequence: 1 },
+        method: 'POST',
+        path: NOTE_API_PATHS.notesResults,
+        peerFingerprint: owner.identity.fingerprint,
+      });
+      expect(later).toMatchObject({ body: { results: [] }, status: 200 });
 
-        const forOwner = await client.requestJson({
-          method: 'GET',
-          path: NOTE_API_PATHS.notesForOwner,
-          schema: NotesForOwnerResponseSchema,
-        });
-        expect(forOwner.body).toEqual({
-          failedDevices: [],
-          questions: [],
-        });
-      } finally {
-        await client.close();
-        await host.close();
-      }
-    },
-  );
+      const again = await harness.call({
+        body: { afterSequence: 0 },
+        method: 'POST',
+        path: NOTE_API_PATHS.notesResults,
+        peerFingerprint: owner.identity.fingerprint,
+      });
+      expect(again).toMatchObject({ body: { results: [] }, status: 200 });
+
+      const forOwner = await harness.call({
+        method: 'GET',
+        path: NOTE_API_PATHS.notesForOwner,
+        peerFingerprint: owner.identity.fingerprint,
+      });
+      expect(forOwner).toMatchObject({
+        body: { failedDevices: [], questions: [] },
+        status: 200,
+      });
+    } finally {
+      await notes.close();
+      harness.close();
+    }
+  });
 });

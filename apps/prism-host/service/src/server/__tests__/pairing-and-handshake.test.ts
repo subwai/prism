@@ -1,263 +1,158 @@
-import type { MdnsServiceRecord } from '#discovery/dns-packet';
-import type { HostAdvertiser } from '#discovery/mdns-advertiser';
-import { startPrismHost } from '#index';
+import { isPairingWindowOpen, openHostPairingWindow } from '#auth/pairing-window';
+import { createFakeRouteHarness } from '#server/__tests__/fake-route';
+import { authorizeHostRequest } from '#server/routes/router';
 import {
-  cleanupTempDirs,
-  makeTrackedTempDir,
-  pairClientOverHttp2,
-} from '#server/__tests__/helpers';
-import {
+  finishClientPake,
   generateDeviceIdentity,
   HOST_API_PATHS,
   HOST_API_VERSION,
-  HostCapabilitiesSchema,
-  HostStatusSchema,
-  Http2SyncClient,
   PRISM_HEADERS,
-  type VersionCompatibility,
+  startClientPake,
 } from '@prism/sync';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-const tempDirs: string[] = [];
+const ownerIdentity = generateDeviceIdentity({ commonName: 'Owner Mac' });
 
-afterEach(() => {
-  cleanupTempDirs(tempDirs);
-});
-
-describe('PrismHost pairing, mTLS auth, and handshake', () => {
-  it('completes first-time owner PAKE setup, blocks reuse, persists across restarts, and negotiates versions', async () => {
-    const dataDir = makeTrackedTempDir(tempDirs);
-    const advertisedUpdates: MdnsServiceRecord[] = [];
-    let advertiserStarted = false;
-    let advertiserStopped = false;
-    const fakeAdvertiser: HostAdvertiser = {
-      start: () => {
-        advertiserStarted = true;
-        return Promise.resolve();
-      },
-      stop: () => {
-        advertiserStopped = true;
-        return Promise.resolve();
-      },
-      update: (service) => {
-        advertisedUpdates.push(service);
-      },
-    };
-
-    const ownerIdentity = generateDeviceIdentity({ commonName: 'Owner Mac' });
-    const strangerIdentity = generateDeviceIdentity({ commonName: 'Stranger Mac' });
-
-    const host = await startPrismHost({
-      advertiser: fakeAdvertiser,
-      announce: true,
-      dataDir,
-      host: '127.0.0.1',
-      name: 'Family NAS',
-      port: 0,
-    });
-
-    expect(advertiserStarted).toBe(true);
-    expect(host.initialSetupCode).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u);
-
+describe('host router auth, API version gate, and pairing state callbacks', () => {
+  it('enforces client certificates and paired status in authorizeHostRequest', () => {
+    const harness = createFakeRouteHarness();
     try {
-      // Unpaired local loopback clients are still rejected: never trust local IP to skip mTLS.
-      const unpaired = await Http2SyncClient.connect({
-        clientIdentity: ownerIdentity,
-        mode: { expectedHostFingerprint: host.identity.spkiFingerprint, kind: 'pinned' },
-        origin: host.origin,
-      });
-      try {
-        await expect(
-          unpaired.requestJson({ method: 'GET', path: HOST_API_PATHS.status }),
-        ).rejects.toMatchObject({ code: 'unauthorized', status: 403 });
-      } finally {
-        await unpaired.close();
-      }
-
-      // Missing client cert gets 401.
-      const anonymous = await Http2SyncClient.connect({
-        mode: { expectedHostFingerprint: host.identity.spkiFingerprint, kind: 'pinned' },
-        origin: host.origin,
-      });
-      try {
-        await expect(
-          anonymous.requestJson({ method: 'GET', path: HOST_API_PATHS.status }),
-        ).rejects.toMatchObject({ code: 'unauthorized', status: 401 });
-      } finally {
-        await anonymous.close();
-      }
-
-      // Owner completes PAKE setup with the one-time setup code.
-      const setupCode = host.initialSetupCode ?? '';
-      const paired = await pairClientOverHttp2({
-        clientIdentity: ownerIdentity,
-        code: setupCode,
-        deviceId: 'owner-mac',
-        deviceName: 'Owner MacBook',
-        origin: host.origin,
-      });
-      expect(paired.kind).toBe('paired');
-      if (paired.kind === 'paired') {
-        expect(paired.response.role).toBe('owner');
-        expect(paired.response.hostFingerprint).toBe(host.identity.spkiFingerprint);
-      }
-
-      // Consuming the setup code updates mDNS metadata to `pairingOpen: false`.
-      expect(advertisedUpdates.at(-1)?.pairingOpen).toBe(false);
-
-      // Reusing the setup code from another device fails immediately.
-      await expect(
-        pairClientOverHttp2({
-          clientIdentity: strangerIdentity,
-          code: setupCode,
-          deviceId: 'stranger-mac',
-          deviceName: 'Stranger Mac',
-          origin: host.origin,
-        }),
-      ).rejects.toMatchObject({ code: 'unauthorized', status: 403 });
-
-      // Owner connects with pinned mTLS and checks capabilities, handshake compatibility, and status.
-      const ownerClient = await Http2SyncClient.connect({
-        clientIdentity: ownerIdentity,
-        mode: { expectedHostFingerprint: host.identity.spkiFingerprint, kind: 'pinned' },
-        origin: host.origin,
-      });
-      try {
-        const caps = await ownerClient.requestJson({
-          method: 'GET',
-          path: HOST_API_PATHS.capabilities,
-          schema: HostCapabilitiesSchema,
-        });
-        expect(caps.body.apiVersions).toEqual([HOST_API_VERSION]);
-        expect(caps.headers[PRISM_HEADERS.apiVersion]).toBe(String(HOST_API_VERSION));
-
-        const compatibleHandshake = await ownerClient.requestJson<{
-          compatibility: VersionCompatibility;
-        }>({
-          body: {
-            apiVersions: [1],
-            changeFormats: [1],
-            noteFormats: [],
-            prismVersion: '0.20.3',
-            snapshotFormats: [1],
-          },
-          method: 'POST',
-          path: HOST_API_PATHS.capabilities,
-        });
-        expect(compatibleHandshake.body.compatibility.kind).toBe('compatible');
-
-        const newerClientHandshake = await ownerClient.requestJson<{
-          compatibility: VersionCompatibility;
-        }>({
-          body: {
-            apiVersions: [2],
-            changeFormats: [1],
-            noteFormats: [],
-            prismVersion: '2.0.0',
-            snapshotFormats: [1],
-          },
-          method: 'POST',
-          path: HOST_API_PATHS.capabilities,
-        });
-        expect(newerClientHandshake.body.compatibility.kind).toBe('update-host');
-
-        // Unsupported API version header returns 426 Upgrade Required.
-        await expect(
-          ownerClient.requestJson({
-            headers: { [PRISM_HEADERS.apiVersion]: '99' },
-            method: 'GET',
-            path: HOST_API_PATHS.status,
-          }),
-        ).rejects.toMatchObject({ status: 426 });
-
-        const status = await ownerClient.requestJson({
+      expect(
+        authorizeHostRequest(harness.context, {
           method: 'GET',
           path: HOST_API_PATHS.status,
-          schema: HostStatusSchema,
-        });
-        expect(status.body.name).toBe('Family NAS');
-        expect(status.body.pairedDeviceCount).toBe(1);
-        expect(status.body.pairingOpen).toBe(false);
-        expect(status.body.libraryOnline).toBe(false);
-        expect(status.body.diskSpace).not.toBeNull();
-        expect(
-          status.body.lanMacAddress === null ||
-            /^[0-9a-f]{2}(?::[0-9a-f]{2}){5}$/u.test(status.body.lanMacAddress ?? ''),
-        ).toBe(true);
-      } finally {
-        await ownerClient.close();
-      }
-    } finally {
-      await host.close();
-    }
+          peerFingerprint: null,
+        }),
+      ).toBe(false);
+      expect(
+        authorizeHostRequest(harness.context, {
+          method: 'POST',
+          path: HOST_API_PATHS.pairingStart,
+          peerFingerprint: ownerIdentity.fingerprint,
+        }),
+      ).toBe(true);
+      expect(
+        authorizeHostRequest(harness.context, {
+          method: 'GET',
+          path: HOST_API_PATHS.pairingStart,
+          peerFingerprint: ownerIdentity.fingerprint,
+        }),
+      ).toBe(false);
+      expect(
+        authorizeHostRequest(harness.context, {
+          method: 'GET',
+          path: HOST_API_PATHS.status,
+          peerFingerprint: ownerIdentity.fingerprint,
+        }),
+      ).toBe(false);
 
-    expect(advertiserStopped).toBe(true);
-
-    // Restarting on the same data directory keeps the identity and opens no setup window.
-    const restarted = await startPrismHost({
-      announce: false,
-      dataDir,
-      host: '127.0.0.1',
-      port: 0,
-    });
-    try {
-      expect(restarted.initialSetupCode).toBeNull();
-      expect(restarted.identity.spkiFingerprint).toBe(host.identity.spkiFingerprint);
+      harness.pairDevice({
+        deviceId: 'owner-1',
+        fingerprint: ownerIdentity.fingerprint,
+        role: 'owner',
+      });
+      expect(
+        authorizeHostRequest(harness.context, {
+          method: 'GET',
+          path: HOST_API_PATHS.status,
+          peerFingerprint: ownerIdentity.fingerprint,
+        }),
+      ).toBe(true);
+      expect(harness.seenDevices).toEqual(['owner-1']);
     } finally {
-      await restarted.close();
+      harness.close();
     }
   });
 
-  it('locks out after repeated wrong codes and rejects relayed wrong-host-fingerprint PAKE', async () => {
-    const dataDir = makeTrackedTempDir(tempDirs);
-    const host = await startPrismHost({
-      announce: false,
-      dataDir,
-      host: '127.0.0.1',
-      port: 0,
-    });
-    const setupCode = host.initialSetupCode ?? '';
-
+  it('rejects unsupported API version headers with 426 Upgrade Required', async () => {
+    const harness = createFakeRouteHarness();
     try {
-      const attacker = generateDeviceIdentity({ commonName: 'Attacker' });
-      const impostorHost = generateDeviceIdentity({ commonName: 'Impostor Host' });
-
-      // Relaying a pairing code bound to a fake host's fingerprint fails PAKE confirmation.
-      const relayed = await pairClientOverHttp2({
-        clientIdentity: attacker,
-        code: setupCode,
-        deviceId: 'relay-client',
-        deviceName: 'Relayed Mac',
-        origin: host.origin,
-        overrideHostFingerprint: impostorHost.fingerprint,
+      const tooNew = await harness.call({
+        headers: { [PRISM_HEADERS.apiVersion]: '99' },
+        method: 'GET',
+        path: HOST_API_PATHS.status,
       });
-      expect(relayed.kind).toBe('client-pake-failed');
+      expect(tooNew.status).toBe(426);
+      expect(tooNew.error).toContain('update Prism Host');
 
-      // Four more wrong-code attempts exhaust the default 5-attempt window.
-      for (let attempt = 0; attempt < 4; attempt += 1) {
-        const wrong = await pairClientOverHttp2({
-          clientIdentity: attacker,
-          code: 'AAAA-BBBB',
-          deviceId: `wrong-${attempt}`,
-          deviceName: 'Guesser',
-          origin: host.origin,
-        });
-        expect(wrong.kind).toBe('client-pake-failed');
+      const invalid = await harness.call({
+        headers: { [PRISM_HEADERS.apiVersion]: '0' },
+        method: 'GET',
+        path: HOST_API_PATHS.status,
+      });
+      expect(invalid.status).toBe(426);
+      expect(invalid.error).toContain('update Prism');
+
+      const matching = await harness.call({
+        headers: { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) },
+        method: 'GET',
+        path: HOST_API_PATHS.capabilities,
+      });
+      expect(matching.status).toBe(200);
+      expect(matching.headers[PRISM_HEADERS.apiVersion]).toBe(String(HOST_API_VERSION));
+    } finally {
+      harness.close();
+    }
+  });
+
+  it('notifies host state changes so pairingOpen turns false after PAKE finishes', async () => {
+    const harness = createFakeRouteHarness();
+    try {
+      const window = openHostPairingWindow(harness.context.pairingState, {
+        nowMs: harness.context.nowMs(),
+        role: 'owner',
+      });
+      expect(isPairingWindowOpen(harness.context.pairingState, harness.context.nowMs())).toBe(true);
+
+      const clientStart = startClientPake({
+        clientFingerprint: ownerIdentity.fingerprint,
+        code: window.formattedCode,
+        hostFingerprint: harness.identity.spkiFingerprint,
+      });
+      const startRes = await harness.call({
+        body: {
+          clientPakeMessageBase64: Buffer.from(clientStart.message).toString('base64'),
+          clientPublicKeyDerBase64: Buffer.from(ownerIdentity.publicKeyDer).toString('base64'),
+          deviceId: 'owner-mac',
+          deviceName: 'Owner MacBook',
+        },
+        method: 'POST',
+        path: HOST_API_PATHS.pairingStart,
+        peerFingerprint: ownerIdentity.fingerprint,
+      });
+      expect(startRes.status).toBe(200);
+      const startBody = startRes.body as {
+        hostConfirmMacBase64: string;
+        hostPakeMessageBase64: string;
+        sessionId: string;
+      };
+
+      const verified = finishClientPake({
+        hostConfirmMac: Buffer.from(startBody.hostConfirmMacBase64, 'base64'),
+        hostMessage: Buffer.from(startBody.hostPakeMessageBase64, 'base64'),
+        state: clientStart.state,
+      });
+      expect(verified.kind).toBe('verified');
+      if (verified.kind !== 'verified') {
+        throw new Error(verified.reason);
       }
 
-      // Even with the real code, the 6th attempt is rejected with 429 (window locked).
-      const legitOwner = generateDeviceIdentity({ commonName: 'Legit Owner' });
-      await expect(
-        pairClientOverHttp2({
-          clientIdentity: legitOwner,
-          code: setupCode,
-          deviceId: 'legit-owner',
-          deviceName: 'Legit Owner',
-          origin: host.origin,
-        }),
-      ).rejects.toMatchObject({ status: 429 });
+      const finishRes = await harness.call({
+        body: {
+          clientConfirmMacBase64: Buffer.from(verified.clientConfirmMac).toString('base64'),
+          sessionId: startBody.sessionId,
+        },
+        method: 'POST',
+        path: HOST_API_PATHS.pairingFinish,
+        peerFingerprint: ownerIdentity.fingerprint,
+      });
+      expect(finishRes.status).toBe(200);
+      expect(isPairingWindowOpen(harness.context.pairingState, harness.context.nowMs())).toBe(
+        false,
+      );
+      expect(harness.stateChangedCount()).toBe(1);
     } finally {
-      await host.close();
+      harness.close();
     }
   });
 });

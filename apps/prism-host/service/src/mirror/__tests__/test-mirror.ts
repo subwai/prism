@@ -30,7 +30,9 @@ export async function makeNewMirror(options: Partial<Mirror> = {}): Promise<Mirr
     nowMs: () => NOW_MS,
     ...options,
   };
-  await claimMirrorFolder(mirror.folder, mirror.identity);
+  await claimMirrorFolder(mirror.folder, mirror.identity, {
+    isOnRoundingDisk: () => Promise.resolve(false),
+  });
   return mirror;
 }
 
@@ -66,12 +68,14 @@ export function makeTestPuller(
   mirror: Mirror,
   primary: Pick<FakePrimary, 'connect'>,
   onBecamePrimary: () => void = () => null,
+  options: { massChangeLimit?: number } = {},
 ): MirrorPuller {
   return new MirrorPuller({
     checkIntervalMs: 60 * 60 * 1000,
     connectPrimary: () => Promise.resolve(primary.connect()),
     hostKey: MIRROR_KEY,
     listOwners: () => OWNERS,
+    massChangeLimit: options.massChangeLimit,
     mirror,
     onBecamePrimary,
   });

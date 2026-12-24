@@ -1,4 +1,5 @@
 import { closeHostDatabase, openHostDatabase } from '#database/open';
+import { findEditedFile, moveEditedFiles, saveEditedFile } from '#repositories/edited-files';
 import {
   insertHostIdentity,
   readHostIdentity,
@@ -129,6 +130,18 @@ describe('host repositories', () => {
 
       expect(revokeAllActiveOwners(db, 8000)).toBe(1);
       expect(countActiveOwners(db)).toBe(0);
+    } finally {
+      closeHostDatabase(db);
+    }
+  });
+
+  it('moves edited-file paths in a folder whose name has an emoji', () => {
+    const db = openHostDatabase(':memory:');
+    try {
+      const write = { modifiedTimeMs: 1, opId: 'note-1', sizeBytes: 2 };
+      saveEditedFile(db, 'Party 🎉/cake.jpg', write);
+      moveEditedFiles(db, { from: 'Party 🎉', to: 'Birthday' });
+      expect(findEditedFile(db, 'Birthday/cake.jpg')).toEqual(write);
     } finally {
       closeHostDatabase(db);
     }

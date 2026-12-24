@@ -29,6 +29,7 @@ export interface GatedNote {
   note: Note;
   library: NotesLibrary;
   nowMs: number;
+  ownerConfirmationLimit?: number;
 }
 
 /**
@@ -52,6 +53,7 @@ export function checkNoteGates(gated: GatedNote): GateCheck {
   }
   const gate = checkOwnerGate({
     itemCount: countItemsMoved(library, note.edit),
+    limit: gated.ownerConfirmationLimit,
     ownerDecision: stored.ownerDecision,
   });
   switch (gate.kind) {

@@ -1,12 +1,11 @@
 import { revokeAllOwners } from '#auth/devices';
-import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
-import { startPrismHost } from '#index';
-import {
-  cleanupTempDirs,
-  makeTrackedTempDir,
-  pairClientOverHttp2,
-} from '#server/__tests__/helpers';
-import { generateDeviceIdentity } from '@prism/sync';
+import { loadOrCreateHostIdentity } from '#auth/identity';
+import { createPairingState } from '#auth/pairing-window';
+import { removeSetupCodeFile, updateSetupCodeFile } from '#auth/setup-code-file';
+import { closeHostDatabase, openHostDatabase } from '#database/open';
+import { insertPairedDevice } from '#repositories/paired-devices';
+import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
+import { openInitialSetupWindowIfNeeded } from '#server/host-server-helpers';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -17,69 +16,52 @@ afterEach(() => {
   cleanupTempDirs(tempDirs);
 });
 
-function startHost(dataDir: string) {
-  return startPrismHost({ announce: false, dataDir, host: '127.0.0.1', port: 0 });
-}
-
 function readSetupCodeFile(dataDir: string): { code: string; hostName: string } | null {
   const file = path.join(dataDir, 'setup-code.json');
   return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
 }
 
 describe('the setup-code file the installers show', () => {
-  it('holds the setup code only while the host waits for an owner', async () => {
+  it('holds the setup code only while the host waits for an owner and removes it on stop', () => {
     const dataDir = makeTrackedTempDir(tempDirs);
-    const host = await startHost(dataDir);
+    const db = openHostDatabase(':memory:');
     try {
-      expect(readSetupCodeFile(dataDir)).toMatchObject({
-        code: host.initialSetupCode,
-        hostName: host.identity.name,
-      });
+      const identity = loadOrCreateHostIdentity(db, { name: 'Studio Host' });
+      const pairingState = createPairingState();
+      let nowMs = 1_700_000_000_000;
+      const host = { db, nowMs: () => nowMs, options: { dataDir }, pairingState };
 
-      const paired = await pairClientOverHttp2({
-        clientIdentity: generateDeviceIdentity({ commonName: 'Owner' }),
-        code: host.initialSetupCode ?? '',
+      const code = openInitialSetupWindowIfNeeded(db, pairingState, { dataDir }, () => nowMs);
+      expect(code).not.toBeNull();
+      updateSetupCodeFile(host, identity);
+      expect(readSetupCodeFile(dataDir)).toMatchObject({ code, hostName: 'Studio Host' });
+
+      // Once an owner pairs, the setup-code file is removed.
+      insertPairedDevice(db, {
         deviceId: 'owner-1',
-        deviceName: 'Owner Mac',
-        origin: host.origin,
+        lastSeenAtMs: null,
+        name: 'Owner Mac',
+        pairedAtMs: nowMs,
+        publicKeyFingerprint: `sha256:${'1'.repeat(64)}`,
+        revokedAtMs: null,
+        role: 'owner',
       });
-      expect(paired.kind).toBe('paired');
+      updateSetupCodeFile(host, identity);
+      expect(readSetupCodeFile(dataDir)).toBeNull();
+
+      // Revoking all owners and opening a fresh setup window writes a new code.
+      expect(revokeAllOwners(db)).toBe(1);
+      nowMs += 1000;
+      const nextCode = openInitialSetupWindowIfNeeded(db, pairingState, { dataDir }, () => nowMs);
+      expect(nextCode).not.toBeNull();
+      updateSetupCodeFile(host, identity);
+      expect(readSetupCodeFile(dataDir)?.code).toBe(nextCode);
+
+      // Stopping removes the file.
+      removeSetupCodeFile(dataDir);
       expect(readSetupCodeFile(dataDir)).toBeNull();
     } finally {
-      await host.close();
-    }
-  });
-
-  it('is removed when the host stops', async () => {
-    const dataDir = makeTrackedTempDir(tempDirs);
-    const host = await startHost(dataDir);
-    await host.close();
-    expect(readSetupCodeFile(dataDir)).toBeNull();
-  });
-
-  it('comes back with a new code after every owner is revoked and the host starts again', async () => {
-    const dataDir = makeTrackedTempDir(tempDirs);
-    const first = await startHost(dataDir);
-    await pairClientOverHttp2({
-      clientIdentity: generateDeviceIdentity({ commonName: 'Owner' }),
-      code: first.initialSetupCode ?? '',
-      deviceId: 'owner-1',
-      deviceName: 'Owner Mac',
-      origin: first.origin,
-    });
-    await first.close();
-
-    // What `--reset-ownership` does, with the host stopped.
-    const db = openHostDatabase(path.join(dataDir, HOST_DB_FILE_NAME));
-    expect(revokeAllOwners(db)).toBe(1);
-    closeHostDatabase(db);
-
-    const second = await startHost(dataDir);
-    try {
-      expect(second.initialSetupCode).not.toBeNull();
-      expect(readSetupCodeFile(dataDir)?.code).toBe(second.initialSetupCode);
-    } finally {
-      await second.close();
+      closeHostDatabase(db);
     }
   });
 });

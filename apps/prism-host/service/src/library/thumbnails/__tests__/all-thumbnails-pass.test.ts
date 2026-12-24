@@ -66,7 +66,7 @@ test('makes nothing while it is off, and every missing thumbnail once it is on',
   expect(made).toEqual([]);
 
   pass.setEnabled(true);
-  await vi.waitFor(() => expect(makingChanges).toEqual([true, false]));
+  await vi.waitFor(() => expect(makingChanges).toEqual([true, false]), { interval: 1 });
   expect(made).toEqual(['a.jpg', 'c.jpg', 'd.jpg']);
 });
 
@@ -75,17 +75,19 @@ test('looks only at what changed once woken, and at everything after starting ov
   detailsRead();
   addPhotos('a.jpg', 'broken.jpg');
   pass.setEnabled(true);
-  await vi.waitFor(() => expect(make).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(make).toHaveBeenCalledTimes(2), { interval: 1 });
 
   addPhotos('b.jpg');
   pass.wake();
-  await vi.waitFor(() => expect(made).toEqual(['a.jpg', 'b.jpg']));
+  await vi.waitFor(() => expect(made).toEqual(['a.jpg', 'b.jpg']), { interval: 1 });
   // The broken one isn't tried again each time something changes.
   expect(make).toHaveBeenCalledTimes(3);
 
   stored.clear();
   pass.startOver();
-  await vi.waitFor(() => expect(made).toEqual(['a.jpg', 'b.jpg', 'a.jpg', 'b.jpg']));
+  await vi.waitFor(() => expect(made).toEqual(['a.jpg', 'b.jpg', 'a.jpg', 'b.jpg']), {
+    interval: 1,
+  });
 });
 
 test('waits until photos’ details are read', async () => {
@@ -96,7 +98,7 @@ test('waits until photos’ details are read', async () => {
   expect(made).toEqual([]);
 
   detailsRead();
-  await vi.waitFor(() => expect(made).toEqual(['a.jpg']));
+  await vi.waitFor(() => expect(made).toEqual(['a.jpg']), { interval: 1 });
 });
 
 test('starts no more once it is turned off', async () => {
@@ -111,7 +113,7 @@ test('starts no more once it is turned off', async () => {
     return Promise.resolve(new Uint8Array());
   });
   pass.setEnabled(true);
-  await vi.waitFor(() => expect(pass.isMaking).toBe(false));
-  await vi.waitFor(() => expect(priorities).toEqual(['background', null]));
+  await vi.waitFor(() => expect(pass.isMaking).toBe(false), { interval: 1 });
+  await vi.waitFor(() => expect(priorities).toEqual(['background', null]), { interval: 1 });
   expect(make).toHaveBeenCalledOnce();
 });

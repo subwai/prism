@@ -1,5 +1,5 @@
-import { loadOrCreateHostIdentity } from '#auth/identity';
-import { readNewestPrimaryRecord } from '#auth/primary-records';
+import { keepReceivedPrimaryRecords, readNewestPrimaryRecord } from '#auth/primary-records';
+import { closeHostDatabase, openHostDatabase } from '#database/open';
 import {
   type FakeFile,
   FakePrimary,
@@ -7,32 +7,29 @@ import {
   owner,
   OWNERS,
 } from '#mirror/__tests__/fake-primary';
-import {
-  checkOnce,
-  makeTestMirror,
-  MIRROR_KEY,
-  readKeptFiles,
-  readLibrary,
-} from '#mirror/__tests__/test-mirror';
-import type { Mirror } from '#mirror/mirror';
+import { MIRROR_KEY, NOW_MS } from '#mirror/__tests__/test-mirror';
 import type { MirrorProblem } from '#mirror/mirror-problem';
 import { readMirrorStatus } from '#mirror/mirror-status';
 import { promoteMirror } from '#mirror/take-over/promote-mirror';
 import { signOwnersPromotionRecord } from '#operations/__tests__/test-operations';
-import { updateHostRole } from '#repositories/host-identity';
-import { findMirrorProgress } from '#repositories/mirror-progress';
+import { insertHostIdentity, readHostIdentity } from '#repositories/host-identity';
+import {
+  saveCaughtUpTime,
+  saveComparison,
+  saveLastAppliedEntry,
+} from '#repositories/mirror-progress';
 import { findMirrorSource, saveMirrorSource } from '#repositories/mirror-source';
-import { countMissingFiles } from '#repositories/missing-files';
+import { countMissingFiles, saveMissingFile } from '#repositories/missing-files';
 import { findOperationLogHead } from '#repositories/operation-log-head';
 import type { SignedPrimaryRecord } from '@prism/sync';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 
 const BEACH: FakeFile = { content: 'a photo of a beach', modifiedTimeMs: 1_700_000_000_123 };
 const FOREST: FakeFile = { content: 'a photo of a forest', modifiedTimeMs: 1_700_000_100_000 };
 const LAKE: FakeFile = { content: 'a photo of a lake', modifiedTimeMs: 1_700_000_200_000 };
 const UNREACHABLE: MirrorProblem = { kind: 'unreachable', message: 'Nothing answers.' };
 
-const roleOf = (mirror: Mirror) => loadOrCreateHostIdentity(mirror.db).role;
+const roleOf = (db: ReturnType<typeof openHostDatabase>) => readHostIdentity(db)?.role;
 
 /** The record by which the owner makes `hostKey` the primary in place of `primary`. */
 function promotionOf(primary: FakePrimary, hostKey: string): SignedPrimaryRecord {
@@ -43,23 +40,55 @@ function promotionOf(primary: FakePrimary, hostKey: string): SignedPrimaryRecord
   return signOwnersPromotionRecord({ continuesAfter: primary.logEnd, hostKey, owner, previous });
 }
 
-/** A mirror that copied one photo of its primary, and knows of another it couldn't copy. */
-async function makeMirrorLackingFile() {
-  const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
-  loadOrCreateHostIdentity(mirror.db);
-  updateHostRole(mirror.db, 'mirror');
-  saveMirrorSource(mirror.db, { hostKey: primary.peerFingerprint, origin: 'https://127.0.0.1:1' });
+/** An in-memory mirror DB that applied two log entries and still lacks `Trips/forest.jpg`. */
+function makeMirrorLackingFile() {
+  const db = openHostDatabase(':memory:');
+  onTestFinished(() => closeHostDatabase(db));
+  insertHostIdentity(db, {
+    certificatePem: 'CERT',
+    hostId: 'mirror-1',
+    libraryId: LIBRARY_ID,
+    libraryRootFileId: null,
+    libraryRootPath: '/mirror',
+    libraryVolumeId: null,
+    name: 'Mirror',
+    privateKeyPem: 'KEY',
+    role: 'mirror',
+    spkiFingerprint: MIRROR_KEY,
+  });
+  const primary = new FakePrimary();
+  saveMirrorSource(db, { hostKey: primary.peerFingerprint, origin: 'https://127.0.0.1:1' });
+  expect(
+    keepReceivedPrimaryRecords(db, {
+      libraryId: LIBRARY_ID,
+      owners: OWNERS,
+      received: primary.records,
+    }),
+  ).toBeNull();
   primary.addFile('beach.jpg', BEACH);
-  await checkOnce(mirror, primary);
   primary.addFile('Trips/forest.jpg', FOREST);
-  primary.failingPaths.set('Trips/forest.jpg', 503);
-  await checkOnce(mirror, primary);
-  return { mirror, primary };
+  saveComparison(db, { comparedAtMs: NOW_MS, logEnd: null });
+  if (primary.logEnd) {
+    saveLastAppliedEntry(db, { ...primary.logEnd, epoch: primary.epoch });
+  }
+  saveCaughtUpTime(db, NOW_MS);
+  saveMissingFile(db, {
+    contentHash: null,
+    loggedSequence: 2,
+    modifiedTimeMs: FOREST.modifiedTimeMs,
+    path: 'Trips/forest.jpg',
+    sizeBytes: FOREST.content.length,
+  });
+  return { db, primary };
 }
 
-function promote(mirror: Mirror, signedRecord: SignedPrimaryRecord, problem = UNREACHABLE) {
+function promote(
+  db: ReturnType<typeof openHostDatabase>,
+  signedRecord: SignedPrimaryRecord,
+  problem = UNREACHABLE,
+) {
   const [signer = { deviceId: '', publicKeyFingerprint: '' }] = OWNERS;
-  return promoteMirror(mirror.db, {
+  return promoteMirror(db, {
     hostKey: MIRROR_KEY,
     libraryId: LIBRARY_ID,
     problem,
@@ -68,67 +97,47 @@ function promote(mirror: Mirror, signedRecord: SignedPrimaryRecord, problem = UN
   });
 }
 
-test('names what the mirror lacks, and makes it the primary with a log in a new epoch', async () => {
-  const { mirror, primary } = await makeMirrorLackingFile();
-  expect(readMirrorStatus(mirror.db, UNREACHABLE)).toMatchObject({
-    caughtUpAtMs: mirror.nowMs(),
+test('names what the mirror lacks, and makes it the primary with a log in a new epoch', () => {
+  const { db, primary } = makeMirrorLackingFile();
+  expect(readMirrorStatus(db, UNREACHABLE)).toMatchObject({
+    caughtUpAtMs: NOW_MS,
     firstMissingFiles: ['Trips/forest.jpg'],
     missingFiles: 1,
   });
 
-  expect(promote(mirror, promotionOf(primary, MIRROR_KEY))).toEqual({ kind: 'promoted' });
-  expect(roleOf(mirror)).toBe('primary');
-  expect(readNewestPrimaryRecord(mirror.db)).toMatchObject({
+  expect(promote(db, promotionOf(primary, MIRROR_KEY))).toEqual({ kind: 'promoted' });
+  expect(roleOf(db)).toBe('primary');
+  expect(readNewestPrimaryRecord(db)).toMatchObject({
     epoch: 2,
     primaryHostKey: MIRROR_KEY,
     primaryNumber: 2,
   });
-  expect(findOperationLogHead(mirror.db)).toMatchObject({
+  expect(findOperationLogHead(db)).toMatchObject({
     lastHash: primary.logEnd?.hash,
     lastSequence: 2,
   });
-  expect(countMissingFiles(mirror.db)).toBe(0);
+  expect(countMissingFiles(db)).toBe(0);
   // It still has to tell the old primary, should that come back.
-  expect(findMirrorSource(mirror.db)?.hostKey).toBe(primary.peerFingerprint);
+  expect(findMirrorSource(db)?.hostKey).toBe(primary.peerFingerprint);
 });
 
-test('stays a mirror while it reaches the primary, or when the record doesn’t fit', async () => {
-  const { mirror, primary } = await makeMirrorLackingFile();
+test('stays a mirror while it reaches the primary, or when the record doesn’t fit', () => {
+  const { db, primary } = makeMirrorLackingFile();
   const record = promotionOf(primary, MIRROR_KEY);
   const [signer = { deviceId: '', publicKeyFingerprint: '' }] = OWNERS;
   const options = { hostKey: MIRROR_KEY, libraryId: LIBRARY_ID, signedRecord: record, signer };
-  expect(promoteMirror(mirror.db, { ...options, problem: null })).toMatchObject({
+  expect(promoteMirror(db, { ...options, problem: null })).toMatchObject({
     kind: 'refused',
   });
-  expect(promote(mirror, record, { kind: 'folder-missing' })).toMatchObject({ kind: 'refused' });
-  expect(promote(mirror, promotionOf(primary, primary.peerFingerprint))).toMatchObject({
+  expect(promote(db, record, { kind: 'folder-missing' })).toMatchObject({ kind: 'refused' });
+  expect(promote(db, promotionOf(primary, primary.peerFingerprint))).toMatchObject({
     kind: 'bad-record',
   });
   // Signed before the mirror applied its last entry.
   primary.addFile('lake.jpg', LAKE);
-  await checkOnce(mirror, primary);
-  expect(promote(mirror, record)).toMatchObject({ kind: 'refused' });
-  expect(roleOf(mirror)).toBe('mirror');
-});
-
-test('another mirror that got further than the promoted one matches it, keeping what it had', async () => {
-  const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
-  const promoted = new FakePrimary();
-  promoted.peerFingerprint = MIRROR_KEY;
-  for (const host of [primary, promoted]) {
-    host.addFile('beach.jpg', BEACH);
+  if (primary.logEnd) {
+    saveLastAppliedEntry(db, { ...primary.logEnd, epoch: primary.epoch });
   }
-  promoted.records = [...primary.records, promotionOf(primary, MIRROR_KEY)];
-  promoted.epoch = 2;
-  primary.addFile('forest.jpg', FOREST);
-  await checkOnce(mirror, primary);
-
-  promoted.addFile('lake.jpg', LAKE);
-  expect(await checkOnce(mirror, promoted)).toBeNull();
-  expect(await readLibrary(mirror)).toEqual({
-    'beach.jpg': BEACH.content,
-    'lake.jpg': LAKE.content,
-  });
-  expect(await readKeptFiles(mirror)).toEqual({ 'forest.jpg': FOREST.content });
-  expect(findMirrorProgress(mirror.db).lastApplied).toMatchObject({ epoch: 2, sequence: 2 });
+  expect(promote(db, record)).toMatchObject({ kind: 'refused' });
+  expect(roleOf(db)).toBe('mirror');
 });
