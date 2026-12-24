@@ -1,14 +1,12 @@
+import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import {
   buildMdnsAnnouncementPacket,
-  MDNS_MULTICAST_ADDRESS,
-  MDNS_PORT,
+  isQueryAboutHost,
   type MdnsServiceRecord,
-  shouldRespondToMdnsQuery,
-} from '#discovery/dns-packet';
-import { parseMdnsQueryQuestions } from '#discovery/dns-wire';
-import { collectLocalNetworkAddresses } from '#discovery/local-network';
+} from '#discovery/mdns-announcement';
 import { debug, errorMessage } from '@prism/shared';
-import { createSocket, type Socket } from 'node:dgram';
+import { createMdnsSocket, decodeDnsQuery, MDNS_PORT, MdnsMulticast } from '@prism/sync';
+import type { Socket } from 'node:dgram';
 
 const log = debug('host:discovery');
 
@@ -42,8 +40,7 @@ export class MdnsAdvertiser implements HostAdvertiser {
   private readonly createUdpSocket: () => Socket;
   private readonly listIpv4Interfaces: () => readonly string[];
   private readonly nowMs: () => number;
-  private readonly joinedInterfaces = new Set<string>();
-  private socket: Socket | null = null;
+  private multicast: MdnsMulticast | null = null;
   private repeatTimer: ReturnType<typeof setTimeout> | null = null;
   private sendChain: Promise<void> = Promise.resolve();
   private lastQueryResponseAtMs: number | null = null;
@@ -53,8 +50,7 @@ export class MdnsAdvertiser implements HostAdvertiser {
 
   constructor(initialService: MdnsServiceRecord, options: MdnsAdvertiserOptions = {}) {
     this.service = initialService;
-    this.createUdpSocket =
-      options.createSocket ?? (() => createSocket({ reuseAddr: true, type: 'udp4' }));
+    this.createUdpSocket = options.createSocket ?? createMdnsSocket;
     this.listIpv4Interfaces =
       options.listIpv4Interfaces ?? (() => collectLocalNetworkAddresses().ipv4Addresses);
     this.nowMs = options.nowMs ?? Date.now;
@@ -66,12 +62,12 @@ export class MdnsAdvertiser implements HostAdvertiser {
     }
 
     const socket = this.createUdpSocket();
+    const multicast = new MdnsMulticast(socket, this.listIpv4Interfaces);
     socket.on('error', (error) => {
       log('mDNS socket error: %s', errorMessage(error));
     });
     socket.on('message', (message) => {
-      const questions = parseMdnsQueryQuestions(message);
-      if (questions.length > 0 && shouldRespondToMdnsQuery(questions, this.service)) {
+      if (isQueryAboutHost(decodeDnsQuery(message), this.service)) {
         this.handleIncomingQuery();
       }
     });
@@ -88,7 +84,7 @@ export class MdnsAdvertiser implements HostAdvertiser {
         });
       });
 
-      this.joinActiveInterfaces(socket);
+      multicast.joinActiveInterfaces();
       socket.setMulticastTTL(255);
       socket.setMulticastLoopback(true);
       socket.unref();
@@ -99,7 +95,7 @@ export class MdnsAdvertiser implements HostAdvertiser {
       return;
     }
 
-    this.socket = socket;
+    this.multicast = multicast;
     this.running = true;
     this.lastQueryResponseAtMs = null;
     this.queryResponseInFlight = false;
@@ -119,21 +115,20 @@ export class MdnsAdvertiser implements HostAdvertiser {
       clearTimeout(this.repeatTimer);
       this.repeatTimer = null;
     }
-    const { socket } = this;
-    this.socket = null;
+    const { multicast } = this;
+    this.multicast = null;
     this.running = false;
     this.coalescedQueryResponse = false;
     this.queryResponseInFlight = false;
     this.lastQueryResponseAtMs = null;
-    this.joinedInterfaces.clear();
-    if (!socket) {
+    if (!multicast) {
       return;
     }
 
     await this.sendChain.catch(() => null);
-    await this.sendOnAllInterfaces(socket, true).catch(() => null);
+    await this.sendAnnouncement(multicast, true).catch(() => null);
     await new Promise<void>((resolve) => {
-      socket.close(() => {
+      multicast.socket.close(() => {
         resolve();
       });
     });
@@ -144,7 +139,7 @@ export class MdnsAdvertiser implements HostAdvertiser {
    * coalesces concurrent queries into a single flag so a chatty router cannot grow `sendChain`.
    */
   private handleIncomingQuery(): void {
-    if (!this.running || !this.socket) {
+    if (!this.running || !this.multicast) {
       return;
     }
     const now = this.nowMs();
@@ -162,25 +157,25 @@ export class MdnsAdvertiser implements HostAdvertiser {
   }
 
   private dispatchQueryResponse(now: number): void {
-    const { socket } = this;
-    if (!this.running || !socket) {
+    const { multicast } = this;
+    if (!this.running || !multicast) {
       return;
     }
     this.lastQueryResponseAtMs = now;
     this.queryResponseInFlight = true;
     this.sendChain = this.sendChain
       .then(async () => {
-        if (this.socket !== socket || !this.running) {
+        if (this.multicast !== multicast || !this.running) {
           return;
         }
-        await this.sendOnAllInterfaces(socket, false);
+        await this.sendAnnouncement(multicast, false);
       })
       .catch((error: unknown) => {
         log('failed to send mDNS packet: %s', errorMessage(error));
       })
       .finally(() => {
         this.queryResponseInFlight = false;
-        if (!this.coalescedQueryResponse || !this.running || this.socket !== socket) {
+        if (!this.coalescedQueryResponse || !this.running || this.multicast !== multicast) {
           return;
         }
         this.coalescedQueryResponse = false;
@@ -209,16 +204,16 @@ export class MdnsAdvertiser implements HostAdvertiser {
   }
 
   private enqueueAnnouncement(goodbye: boolean): void {
-    const { socket } = this;
-    if (!socket) {
+    const { multicast } = this;
+    if (!multicast) {
       return;
     }
     this.sendChain = this.sendChain
       .then(async () => {
-        if (this.socket !== socket) {
+        if (this.multicast !== multicast) {
           return;
         }
-        await this.sendOnAllInterfaces(socket, goodbye);
+        await this.sendAnnouncement(multicast, goodbye);
       })
       .catch((error: unknown) => {
         log('failed to send mDNS packet: %s', errorMessage(error));
@@ -226,70 +221,16 @@ export class MdnsAdvertiser implements HostAdvertiser {
   }
 
   /**
-   * Joins `224.0.0.251` on every active IPv4 interface so Windows/Linux hosts with virtual
-   * adapters still hear mDNS queries on their real Ethernet/Wi-Fi LAN adapter.
+   * Announces the host on every interface, each time with only that interface's own IPv4 address,
+   * so a device on the home network never gets a virtual adapter's address it can't reach.
    */
-  private joinActiveInterfaces(socket: Socket): string[] {
-    const interfaces = [...new Set(this.listIpv4Interfaces())];
-    const active = new Set(interfaces);
-    for (const previous of this.joinedInterfaces) {
-      if (!active.has(previous)) {
-        this.joinedInterfaces.delete(previous);
-      }
-    }
-    for (const address of interfaces) {
-      if (this.joinedInterfaces.has(address)) {
-        continue;
-      }
-      try {
-        socket.addMembership(MDNS_MULTICAST_ADDRESS, address);
-        this.joinedInterfaces.add(address);
-      } catch (error) {
-        log('mDNS membership skipped on %s: %s', address, errorMessage(error));
-      }
-    }
-    if (this.joinedInterfaces.size === 0) {
-      socket.addMembership(MDNS_MULTICAST_ADDRESS);
-    }
-    return interfaces;
-  }
-
-  /**
-   * Sends an announcement sequentially on each active IPv4 interface, advertising only that
-   * interface's own IPv4 address so peers on a LAN never receive a virtual adapter's unreachable
-   * address.
-   */
-  private async sendOnAllInterfaces(socket: Socket, goodbye: boolean): Promise<void> {
-    const interfaces = this.joinActiveInterfaces(socket);
-    if (interfaces.length === 0) {
-      const packet = buildMdnsAnnouncementPacket(this.service, { goodbye });
-      await sendDatagram(socket, packet);
-      return;
-    }
-    for (const address of interfaces) {
-      try {
-        socket.setMulticastInterface(address);
-      } catch (error) {
-        log('mDNS multicast interface %s unavailable: %s', address, errorMessage(error));
-        continue;
-      }
-      const packet = buildMdnsAnnouncementPacket(
-        { ...this.service, ipv4Addresses: [address], ipv6Addresses: [] },
-        { goodbye },
-      );
-      // oxlint-disable-next-line no-await-in-loop -- `setMulticastInterface` is per-socket state
-      await sendDatagram(socket, packet);
-    }
-  }
-}
-
-function sendDatagram(socket: Socket, packet: Buffer): Promise<void> {
-  return new Promise<void>((resolve) => {
-    socket.send(packet, MDNS_PORT, MDNS_MULTICAST_ADDRESS, (error) => {
-      if (error) {
-        log('failed to send mDNS packet: %s', errorMessage(error));
-      }
-      resolve();
+  private sendAnnouncement(multicast: MdnsMulticast, goodbye: boolean): Promise<void> {
+    return multicast.sendOnEveryInterface((address) => {
+      const service =
+        address === null
+          ? this.service
+          : { ...this.service, ipv4Addresses: [address], ipv6Addresses: [] };
+      return buildMdnsAnnouncementPacket(service, { goodbye });
     });
-  });
+  }
 }

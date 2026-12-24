@@ -12,7 +12,7 @@ Prism Host and the desktop app's main process and host worker.
 | `paths/`      | Cross-platform library-relative path normalization, collisions, and Windows checks.    |
 | `protocol/`   | The Host API's paths, schemas, headers and compatibility checks, for both ends to use. |
 | `auth/`       | Self-signed certificates, pinned public keys, PAKE pairing, windows, revocations.      |
-| `discovery/`  | Finding the hosts that announce themselves on the local network, over mDNS.            |
+| `discovery/`  | mDNS on the local network: finding hosts, and the packets and sockets announcing uses. |
 | `transport/`  | Transport interfaces and the HTTP/2 mTLS client and server over `node:http2`.          |
 | `clock/`      | The hybrid logical clock that orders edits from different devices.                     |
 | `notes/`      | The versioned, signed edit-note format: schemas, signing, reading and plan hashes.     |

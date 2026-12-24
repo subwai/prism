@@ -1,5 +1,5 @@
 /* oxlint-disable no-bitwise -- IPv4 subnet masks and IPv6 prefix checks use bit masks. */
-import { parseIpv4Octets } from '@prism/shared';
+import { parseIpv4Octets, parseIpv6Bytes } from '@prism/shared';
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os';
 
 /** Reachability category of an IPv4 address reported by a router or interface. */
@@ -39,69 +39,6 @@ export function classifyIpv4Address(address: string): Ipv4AddressKind {
     return 'cgnat';
   }
   return isPrivateOrSpecialIpv4(octets) ? 'private' : 'public';
-}
-
-function parseIpv6GroupList(tokens: readonly string[]): number[] | null {
-  const values: number[] = [];
-  for (const token of tokens) {
-    if (!/^[0-9a-fA-F]{1,4}$/u.test(token)) {
-      return null;
-    }
-    values.push(Number.parseInt(token, 16));
-  }
-  return values;
-}
-
-/**
- * Parses a bare IPv6 literal (including `::` compression and embedded IPv4 tails like
- * `::ffff:192.0.2.1`) into 16 bytes, or returns `null` if invalid.
- */
-export function parseIpv6Bytes(rawAddress: string): Uint8Array | null {
-  const trimmed = rawAddress.trim();
-  if (trimmed.length === 0 || trimmed.includes('%')) {
-    return null;
-  }
-  const halves = trimmed.split('::');
-  if (halves.length > 2) {
-    return null;
-  }
-
-  const leftRaw = halves[0] ? halves[0].split(':') : [];
-  const rightRaw = halves[1] ? halves[1].split(':') : [];
-  let embeddedGroups: number[] = [];
-  const tailList = halves.length === 2 ? rightRaw : leftRaw;
-  const lastToken = tailList.at(-1);
-  if (lastToken?.includes('.')) {
-    const octets = parseIpv4Octets(lastToken);
-    if (!octets) {
-      return null;
-    }
-    tailList.pop();
-    embeddedGroups = [(octets[0] << 8) | octets[1], (octets[2] << 8) | octets[3]];
-  }
-
-  const leftValues = parseIpv6GroupList(leftRaw);
-  const rightValues = parseIpv6GroupList(rightRaw);
-  if (!leftValues || !rightValues) {
-    return null;
-  }
-  if (halves.length === 2) {
-    rightValues.push(...embeddedGroups);
-  } else {
-    leftValues.push(...embeddedGroups);
-  }
-
-  const missingGroups = 8 - (leftValues.length + rightValues.length);
-  if (halves.length === 1 ? missingGroups !== 0 : missingGroups < 1) {
-    return null;
-  }
-  const groups = [...leftValues, ...Array.from({ length: missingGroups }, () => 0), ...rightValues];
-  const bytes = new Uint8Array(16);
-  const view = new DataView(bytes.buffer);
-  for (const [index, value] of groups.entries()) {
-    view.setUint16(index * 2, value);
-  }
-  return bytes;
 }
 
 function joinHexGroups(slice: number[]): string {

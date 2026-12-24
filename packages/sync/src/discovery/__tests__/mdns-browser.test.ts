@@ -1,8 +1,6 @@
 import {
-  decodeDnsPacket,
   type DnsRecord,
   encodeDnsResponse,
-  encodePtrQuery,
   PRISM_MDNS_SERVICE_TYPE,
 } from '#discovery/dns-sd-codec';
 import { MdnsHostBrowser } from '#discovery/mdns-browser';
@@ -41,46 +39,6 @@ function hostAnnouncementPacket(options: {
   }
   return encodeDnsResponse(records);
 }
-
-describe('dns-sd-codec', () => {
-  test('encodes PTR queries for _prism._tcp.local and round-trips DNS-SD response records', () => {
-    expect(PRISM_MDNS_SERVICE_TYPE).toBe('_prism._tcp.local');
-    const query = encodePtrQuery();
-    const decodedQuery = decodeDnsPacket(query);
-    expect(decodedQuery).toEqual({ isResponse: false, records: [] });
-
-    const packet = hostAnnouncementPacket({
-      address: '192.168.1.50',
-      displayName: 'Living Room NAS',
-      hostId: 'host-abc',
-      instanceName: 'living-room',
-      port: 8443,
-      targetHost: 'nas.local',
-    });
-    const decoded = decodeDnsPacket(packet);
-    expect(decoded?.isResponse).toBe(true);
-    expect(decoded?.records).toHaveLength(4);
-    expect(decoded?.records[1]).toEqual({
-      kind: 'srv',
-      name: `living-room.${PRISM_MDNS_SERVICE_TYPE}`,
-      port: 8443,
-      target: 'nas.local',
-      ttl: 120,
-    });
-  });
-
-  test('returns null for truncated or looping compression pointer packets', () => {
-    expect(decodeDnsPacket(Buffer.from([0, 1, 2]))).toBeNull();
-
-    // Header claiming 1 answer with a self-referential compression pointer at byte 12.
-    const cyclic = Buffer.alloc(16);
-    cyclic.writeUInt16BE(0x84_00, 2);
-    cyclic.writeUInt16BE(1, 6);
-    cyclic[12] = 0xc0;
-    cyclic[13] = 12;
-    expect(decodeDnsPacket(cyclic)).toBeNull();
-  });
-});
 
 describe('MdnsHostBrowser', () => {
   test('prefers the A record matching the UDP sender address when a host advertises multiple IPs', () => {

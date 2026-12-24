@@ -12,9 +12,9 @@ import {
   ipv4ToMappedIpv6Bytes,
   isGlobalUnicastIpv6,
   isLocalRouterUrl,
-  parseIpv6Bytes,
   selectLocalIpv4Address,
 } from '#discovery/remote/ip-addresses';
+import { parseIpv6Bytes } from '@prism/shared';
 import type { NetworkInterfaceInfo } from 'node:os';
 import { describe, expect, it } from 'vitest';
 

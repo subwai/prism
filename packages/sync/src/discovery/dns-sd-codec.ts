@@ -6,18 +6,26 @@
 // SRV gives the port and `.local` hostname, TXT carries short `key=value` metadata, and A/AAAA
 // give the IPv4/IPv6 addresses.
 
+import { encodeDomainName, encodeText, readDomainName } from '#discovery/dns-names';
+import { parseIpv4Octets, parseIpv6Bytes } from '@prism/shared';
+
 /** DNS-SD service type Prism Host advertises on the local network. */
 export const PRISM_MDNS_SERVICE_TYPE = '_prism._tcp.local';
 
 const DNS_HEADER_BYTES = 12;
-const MAX_POINTER_JUMPS = 16;
+const MAX_TXT_ENTRY_BYTES = 255;
 const DNS_CLASS_IN = 1;
+/** Asks receivers to forget the older records of the same name and kind (RFC 6762 §10.2). */
+const DNS_CLASS_CACHE_FLUSH = 0x80_00;
 const DNS_TYPE_A = 1;
 const DNS_TYPE_PTR = 12;
 const DNS_TYPE_TXT = 16;
 const DNS_TYPE_AAAA = 28;
 const DNS_TYPE_SRV = 33;
-const DNS_FLAG_RESPONSE = 0x84_00;
+/** Marks a packet as a response, not a query. */
+const DNS_FLAG_RESPONSE = 0x80_00;
+/** Marks a response as coming from the device the records are about, as mDNS requires. */
+const DNS_FLAG_AUTHORITATIVE = 0x04_00;
 
 /** Decoded DNS-SD resource record from an mDNS response packet. */
 export type DnsRecord =
@@ -26,80 +34,6 @@ export type DnsRecord =
   | { entries: Record<string, string>; kind: 'txt'; name: string; ttl: number }
   | { address: string; kind: 'a'; name: string; ttl: number }
   | { address: string; kind: 'aaaa'; name: string; ttl: number };
-
-/** Decoded mDNS packet containing its response flag and recognized resource records. */
-export interface DecodedDnsPacket {
-  isResponse: boolean;
-  records: DnsRecord[];
-}
-
-function encodeDomainName(domain: string): Buffer {
-  const trimmed = domain.replace(/\.+$/u, '');
-  if (trimmed.length === 0) {
-    return Buffer.from([0]);
-  }
-  const labels = trimmed.split('.');
-  const chunks: Buffer[] = [];
-  for (const label of labels) {
-    const bytes = Buffer.from(label, 'utf8');
-    if (bytes.length === 0 || bytes.length > 63) {
-      throw new Error(`Invalid DNS label length in "${domain}".`);
-    }
-    chunks.push(Buffer.from([bytes.length]), bytes);
-  }
-  chunks.push(Buffer.from([0]));
-  return Buffer.concat(chunks);
-}
-
-/** Reads a DNS domain name starting at `offset`, following RFC 1035 compression pointers safely. */
-function readDomainName(
-  buffer: Buffer,
-  offset: number,
-): { name: string; nextOffset: number } | null {
-  const labels: string[] = [];
-  let cursor = offset;
-  let nextOffset = -1;
-  let jumps = 0;
-
-  while (cursor < buffer.length) {
-    const length = buffer[cursor] ?? 0;
-    if (length === 0) {
-      if (nextOffset === -1) {
-        nextOffset = cursor + 1;
-      }
-      return { name: labels.join('.'), nextOffset };
-    }
-    if ((length & 0xc0) === 0xc0) {
-      if (cursor + 1 >= buffer.length) {
-        return null;
-      }
-      jumps += 1;
-      if (jumps > MAX_POINTER_JUMPS) {
-        return null;
-      }
-      const pointer = ((length & 0x3f) << 8) | (buffer[cursor + 1] ?? 0);
-      if (pointer >= buffer.length) {
-        return null;
-      }
-      if (nextOffset === -1) {
-        nextOffset = cursor + 2;
-      }
-      cursor = pointer;
-      continue;
-    }
-    if ((length & 0xc0) !== 0) {
-      return null;
-    }
-    const labelStart = cursor + 1;
-    const labelEnd = labelStart + length;
-    if (labelEnd > buffer.length) {
-      return null;
-    }
-    labels.push(buffer.subarray(labelStart, labelEnd).toString('utf8'));
-    cursor = labelEnd;
-  }
-  return null;
-}
 
 function decodeTxtEntries(rdata: Buffer): Record<string, string> {
   const entries: Record<string, string> = {};
@@ -184,7 +118,15 @@ export function encodePtrQuery(serviceType: string = PRISM_MDNS_SERVICE_TYPE): B
   return Buffer.concat([header, encodeDomainName(serviceType), tail]);
 }
 
-function encodeRecordPayload(record: DnsRecord): { rdata: Buffer; type: number } {
+function encodeTxtEntries(entries: Record<string, string>): Buffer {
+  const encoded = Object.entries(entries).map(([key, value]) =>
+    encodeText(`${key}=${value}`, MAX_TXT_ENTRY_BYTES),
+  );
+  return encoded.length > 0 ? Buffer.concat(encoded) : Buffer.from([0]);
+}
+
+/** Encodes what a record says, or returns `null` when its address isn't a valid one. */
+function encodeRecordPayload(record: DnsRecord): { rdata: Uint8Array; type: number } | null {
   switch (record.kind) {
     case 'ptr': {
       return { rdata: encodeDomainName(record.target), type: DNS_TYPE_PTR };
@@ -198,101 +140,109 @@ function encodeRecordPayload(record: DnsRecord): { rdata: Buffer; type: number }
       };
     }
     case 'txt': {
-      const chunks: Buffer[] = [];
-      for (const [key, value] of Object.entries(record.entries)) {
-        const entryBytes = Buffer.from(`${key}=${value}`, 'utf8');
-        if (entryBytes.length <= 255) {
-          chunks.push(Buffer.from([entryBytes.length]), entryBytes);
-        }
-      }
-      return {
-        rdata: chunks.length > 0 ? Buffer.concat(chunks) : Buffer.from([0]),
-        type: DNS_TYPE_TXT,
-      };
+      return { rdata: encodeTxtEntries(record.entries), type: DNS_TYPE_TXT };
     }
     case 'a': {
-      const octets = record.address.split('.').map(Number);
-      if (octets.length !== 4 || octets.some((octet) => Number.isNaN(octet))) {
-        throw new Error(`Invalid IPv4 address: ${record.address}`);
-      }
-      return { rdata: Buffer.from(octets), type: DNS_TYPE_A };
+      const octets = parseIpv4Octets(record.address);
+      return octets && { rdata: Buffer.from(octets), type: DNS_TYPE_A };
     }
     case 'aaaa': {
-      const parts = record.address.split(':');
-      if (parts.length !== 8) {
-        throw new Error(`Expected full 8-group IPv6 address: ${record.address}`);
-      }
-      const rdata = Buffer.alloc(16);
-      for (let index = 0; index < 8; index += 1) {
-        rdata.writeUInt16BE(Number.parseInt(parts[index] ?? '0', 16), index * 2);
-      }
-      return { rdata, type: DNS_TYPE_AAAA };
+      // The system may add the network interface to an address, as in `fe80::1%en0`.
+      const rdata = parseIpv6Bytes(record.address.replace(/%.*$/u, ''));
+      return rdata && { rdata, type: DNS_TYPE_AAAA };
     }
     // No default
   }
 }
 
-function encodeRecord(record: DnsRecord): Buffer {
-  const { rdata, type } = encodeRecordPayload(record);
-  const fixed = Buffer.alloc(10);
-  fixed.writeUInt16BE(type, 0);
-  fixed.writeUInt16BE(DNS_CLASS_IN, 2);
-  fixed.writeUInt32BE(record.ttl, 4);
-  fixed.writeUInt16BE(rdata.length, 8);
-  return Buffer.concat([encodeDomainName(record.name), fixed, rdata]);
-}
-
-/** Encodes a DNS-SD response packet carrying `records`. */
-export function encodeDnsResponse(records: readonly DnsRecord[]): Buffer {
-  const header = Buffer.alloc(DNS_HEADER_BYTES);
-  header.writeUInt16BE(DNS_FLAG_RESPONSE, 2);
-  // Set ANCOUNT to the number of answer records.
-  header.writeUInt16BE(records.length, 6);
-  return Buffer.concat([header, ...records.map((record) => encodeRecord(record))]);
-}
-
-/** Decodes an mDNS packet into recognized DNS-SD records, or `null` if malformed. */
-export function decodeDnsPacket(buffer: Buffer): DecodedDnsPacket | null {
-  if (buffer.length < DNS_HEADER_BYTES) {
+function encodeRecord(record: DnsRecord): Buffer | null {
+  const payload = encodeRecordPayload(record);
+  if (!payload) {
     return null;
   }
-  const isResponse = (buffer.readUInt16BE(2) & 0x80_00) !== 0;
-  const qdCount = buffer.readUInt16BE(4);
-  const recordCount = buffer.readUInt16BE(6) + buffer.readUInt16BE(8) + buffer.readUInt16BE(10);
+  // Every host answers with its own PTR record of the same name, so one must not flush the others.
+  const recordClass = record.kind === 'ptr' ? DNS_CLASS_IN : DNS_CLASS_IN | DNS_CLASS_CACHE_FLUSH;
+  const fixed = Buffer.alloc(10);
+  fixed.writeUInt16BE(payload.type, 0);
+  fixed.writeUInt16BE(recordClass, 2);
+  fixed.writeUInt32BE(record.ttl, 4);
+  fixed.writeUInt16BE(payload.rdata.length, 8);
+  return Buffer.concat([encodeDomainName(record.name), fixed, payload.rdata]);
+}
 
+/** Encodes a response packet with `records`, leaving out any whose address isn't a valid one. */
+export function encodeDnsResponse(records: readonly DnsRecord[]): Buffer {
+  const answers = records.map((record) => encodeRecord(record)).filter((answer) => answer !== null);
+  const header = Buffer.alloc(DNS_HEADER_BYTES);
+  header.writeUInt16BE(DNS_FLAG_RESPONSE | DNS_FLAG_AUTHORITATIVE, 2);
+  // Set ANCOUNT to the number of answer records.
+  header.writeUInt16BE(answers.length, 6);
+  return Buffer.concat([header, ...answers]);
+}
+
+function isResponse(packet: Buffer): boolean {
+  return (packet.readUInt16BE(2) & DNS_FLAG_RESPONSE) !== 0;
+}
+
+/** Reads the names a packet asks about, and where its records start. */
+function readQuestions(packet: Buffer): { names: string[]; nextOffset: number } | null {
+  const questionCount = packet.readUInt16BE(4);
+  const names: string[] = [];
   let cursor = DNS_HEADER_BYTES;
-  for (let index = 0; index < qdCount; index += 1) {
-    const question = readDomainName(buffer, cursor);
-    if (!question || question.nextOffset + 4 > buffer.length) {
+  for (let index = 0; index < questionCount; index += 1) {
+    const question = readDomainName(packet, cursor);
+    if (!question || question.nextOffset + 4 > packet.length) {
       return null;
     }
+    names.push(question.name);
     cursor = question.nextOffset + 4;
   }
+  return { names, nextOffset: cursor };
+}
 
+/** Returns the names a query packet asks about: none for a response or a malformed packet. */
+export function decodeDnsQuery(packet: Buffer): string[] {
+  if (packet.length < DNS_HEADER_BYTES || isResponse(packet)) {
+    return [];
+  }
+  return readQuestions(packet)?.names ?? [];
+}
+
+/** Returns the records of a response packet that Prism reads, or `null` for any other packet. */
+export function decodeDnsResponse(packet: Buffer): DnsRecord[] | null {
+  if (packet.length < DNS_HEADER_BYTES || !isResponse(packet)) {
+    return null;
+  }
+  const questions = readQuestions(packet);
+  if (!questions) {
+    return null;
+  }
+  const recordCount = packet.readUInt16BE(6) + packet.readUInt16BE(8) + packet.readUInt16BE(10);
   const records: DnsRecord[] = [];
+  let cursor = questions.nextOffset;
   for (let index = 0; index < recordCount; index += 1) {
-    const parsedName = readDomainName(buffer, cursor);
-    if (!parsedName || parsedName.nextOffset + 10 > buffer.length) {
+    const parsedName = readDomainName(packet, cursor);
+    if (!parsedName || parsedName.nextOffset + 10 > packet.length) {
       return null;
     }
     const offset = parsedName.nextOffset;
-    const rdataLength = buffer.readUInt16BE(offset + 8);
+    const rdataLength = packet.readUInt16BE(offset + 8);
     const rdataStart = offset + 10;
     const rdataEnd = rdataStart + rdataLength;
-    if (rdataEnd > buffer.length) {
+    if (rdataEnd > packet.length) {
       return null;
     }
-    const record = decodeRecord(buffer, {
+    const record = decodeRecord(packet, {
       name: parsedName.name,
       rdataLength,
       rdataStart,
-      ttl: buffer.readUInt32BE(offset + 4),
-      type: buffer.readUInt16BE(offset),
+      ttl: packet.readUInt32BE(offset + 4),
+      type: packet.readUInt16BE(offset),
     });
     if (record) {
       records.push(record);
     }
     cursor = rdataEnd;
   }
-  return { isResponse, records };
+  return records;
 }
