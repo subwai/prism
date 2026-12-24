@@ -1,6 +1,7 @@
 import { endTest, startRecording, startTest } from './evidence.ts';
 import { checkPolicyViolations, watchPolicyViolations } from './policy-violations.ts';
 import { startTraceView } from './trace.ts';
+import type { AppAPI } from '@prism/shared';
 import { mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +24,7 @@ type Originals = typeof globalThis & {
 
 /** What the app keeps in its profile as it is used, which the next test must not find. */
 const PROFILE_ENTRY =
-  /^(?:last-folder\.json|opened-folders\.json|current-folders\.json|window-state\.json|photo-thumbnails-v\d+|photo-index-v\d+\.db(?:-wal|-shm)?)$/u;
+  /^(?:last-folder\.json|opened-folders\.json|current-folders\.json|view-preferences\.json|window-state\.json|photo-thumbnails-v\d+(?:\.db(?:-wal|-shm)?)?|photo-index(?:-v\d+)?\.db(?:-wal|-shm)?|ratings\.db(?:-wal|-shm)?)$/u;
 
 /**
  * Throws unless `app` keeps its data in the test profile `userData`. A development build would
@@ -81,18 +82,26 @@ async function removeProfileEntries(userData: string) {
   );
 }
 
-/** Gives `page` no emulated media, no local storage and a fresh start with no history. */
-async function resetPage(app: ElectronApplication, page: Page) {
+/** Leaves the active library and unmounts the page so nothing writes to the profile while it is cleared. */
+async function leaveActiveLibrary(page: Page) {
+  // Sizes set with the sliders and panes' edges, which the next page would open with.
+  await page.evaluate(() => localStorage.clear());
+  // Closing the folder stops its library worker before its SQLite and thumbnail files are removed.
+  await page
+    .evaluate(() => (globalThis as unknown as { app?: AppAPI }).app?.photos.closeFolder())
+    .catch(() => null);
+  await page.goto('about:blank');
+}
+
+/** Gives `page` no emulated media and a fresh start at `home` with no history. */
+async function resetPage(app: ElectronApplication, page: Page, home: string) {
   await page.emulateMedia({
     colorScheme: null,
     contrast: null,
     forcedColors: null,
     reducedMotion: null,
   });
-  // Sizes set with the sliders and panes' edges, which the next page would open with.
-  await page.evaluate(() => localStorage.clear());
-  // Leaving the page closes the folder it had open, as reloading it would.
-  await page.goto(new URL('/', page.url()).href, { waitUntil: 'domcontentloaded' });
+  await page.goto(home, { waitUntil: 'domcontentloaded' });
   await app.evaluate(({ BrowserWindow }) => {
     BrowserWindow.getAllWindows()[0]?.webContents.navigationHistory.clear();
   });
@@ -162,9 +171,11 @@ async function launch(onCleanup: OnCleanup, profile?: string) {
  * emulated media. A viewport set with `setViewportSize` stays, as Playwright cannot unset it.
  */
 async function reset(app: ElectronApplication, page: Page) {
+  const home = new URL('/', page.url()).href;
   const userData = await restoreOriginals(app);
+  await leaveActiveLibrary(page);
   await removeProfileEntries(userData);
-  await resetPage(app, page);
+  await resetPage(app, page, home);
 }
 
 /** Has the folder dialog, which is native, answer with `folder` instead. */

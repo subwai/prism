@@ -1,28 +1,14 @@
-import { openFolder, openPhoto, test } from '#support/fixtures';
+import { openPhoto, test } from '#support/fixtures';
 import { fullScreenElement } from '#support/full-screen';
 import { clickMenuItem } from '#support/menus';
-import type { Page } from 'playwright-core';
 import { describe, expect, inject } from 'vitest';
 
 /** Long enough for the window's own transition in and out of full screen. */
 const TRANSITION = { timeout: 5000 };
 
-/** How far page `index` of the reader sits below the reader's top, to the nearest pixel. */
-function pageOffsetFromTop(page: Page, index: number) {
-  return page
-    .getByRole('region', { name: 'Pages' })
-    .evaluate(
-      (reader, at) =>
-        Math.round(
-          (reader.querySelector(`[data-index="${at}"]`)?.getBoundingClientRect().top ??
-            Number.NaN) - reader.getBoundingClientRect().top,
-        ),
-      index,
-    );
-}
-
 // Going full screen shows even a hidden window, and takes over the screen, so only a headed run
-// covers it.
+// covers it. Double-clicking, Escape, idle pointer hiding and reader full screen are covered by
+// the renderer's component tests; this covers the native View menu item and window transition.
 describe.skipIf(!inject('headed'))('full screen', () => {
   test('Full Screen in the View menu fills the screen with the photo, and choosing it again comes back', async ({
     app,
@@ -47,80 +33,5 @@ describe.skipIf(!inject('headed'))('full screen', () => {
       .getByRole('region', { name: 'Image preview' })
       .getByRole('img', { name: 'portrait.jpg' })
       .waitFor({ state: 'visible' });
-  });
-
-  test('the toolbar button goes full screen, and Escape leaves the preview open', async ({
-    page,
-  }) => {
-    await openPhoto(page);
-    await page.getByRole('button', { name: 'Full screen' }).click();
-    await expect.poll(() => fullScreenElement(page), TRANSITION).toBe('Image preview');
-    await page.keyboard.press('Escape');
-    await expect.poll(() => fullScreenElement(page), TRANSITION).toBe(null);
-    await expect(page.getByRole('dialog').isVisible()).resolves.toBe(true);
-    // Focus comes back with it, so the arrow keys still browse.
-    await page.keyboard.press('ArrowRight');
-    await page
-      .getByRole('region', { name: 'Image preview' })
-      .getByRole('img', { name: 'portrait.jpg' })
-      .waitFor({ state: 'visible' });
-  });
-
-  test('double-clicking the photo goes full screen, and again comes back', async ({ page }) => {
-    await openPhoto(page);
-    const photo = page.getByRole('region', { name: 'Image preview' }).getByRole('img', {
-      name: 'landscape.jpg',
-    });
-    // The zoom library turns off pointer events on the photo, so a double-click lands on its
-    // frame, as the mouse's does, rather than waiting for the photo to take it.
-    await photo.dblclick({ force: true });
-    await expect.poll(() => fullScreenElement(page), TRANSITION).toBe('Image preview');
-    await photo.dblclick({ force: true });
-    await expect.poll(() => fullScreenElement(page), TRANSITION).toBe(null);
-  });
-
-  test('in full screen, the controls and pointer hide while the pointer rests', async ({
-    page,
-  }) => {
-    await openPhoto(page);
-    const viewer = page.getByRole('region', { name: 'Image preview' });
-    const controls = page.getByRole('group', { name: 'Photo controls' });
-    // The toolbar fades itself, so its blur stays on as it fades.
-    const opacity = () => controls.evaluate((element) => getComputedStyle(element).opacity);
-    const idle = () => viewer.evaluate((element) => element.dataset.idle ?? null);
-    await page.getByRole('button', { name: 'Full screen' }).click();
-    await expect.poll(() => fullScreenElement(page), TRANSITION).toBe('Image preview');
-    await page.mouse.move(200, 200);
-    await expect.poll(opacity).toBe('1');
-    await expect.poll(idle, { timeout: 4000 }).toBe('');
-    await expect.poll(opacity).toBe('0');
-    await expect
-      .poll(() => viewer.evaluate((element) => getComputedStyle(element).cursor))
-      .toBe('none');
-    await page.mouse.move(240, 220);
-    await expect.poll(idle).toBe(null);
-    await expect.poll(opacity).toBe('1');
-    // Resting on a toolbar keeps it, and the pointer, showing.
-    await controls.hover();
-    await new Promise((resolve) => {
-      setTimeout(resolve, 3000);
-    });
-    await expect(idle()).resolves.toBe(null);
-    await page.keyboard.press('Escape');
-    await expect.poll(() => fullScreenElement(page), TRANSITION).toBe(null);
-  });
-
-  test('double-clicking a reader page goes full screen, where the arrow keys still work', async ({
-    page,
-  }) => {
-    await openFolder(page);
-    await page.getByRole('button', { name: 'Reader view' }).click();
-    const reader = page.getByRole('region', { name: 'Pages' });
-    await reader.getByRole('img', { name: 'landscape.jpg' }).dblclick();
-    await expect.poll(() => fullScreenElement(page), TRANSITION).toBe('Reader');
-    await page.keyboard.press('ArrowRight');
-    await expect.poll(() => pageOffsetFromTop(page, 1)).toBe(0);
-    await page.keyboard.press('Escape');
-    await expect.poll(() => fullScreenElement(page), TRANSITION).toBe(null);
   });
 });

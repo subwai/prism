@@ -13,11 +13,10 @@ a test here, say in its pull request why a component test can't show the behavio
 
 ## Layout
 
-| Where                    | What it holds                                                                                                                                                    |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tests/`                 | The tests, a file per feature.                                                                                                                                   |
-| `tests/__screenshots__/` | The design system's screenshots, one set per platform.                                                                                                           |
-| `support/`               | What the tests share: the fixtures that launch, reset and relaunch the app, the folder of test photos made once per run, and helpers for one kind of check each. |
+| Where      | What it holds                                                                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tests/`   | The tests, a file per feature.                                                                                                                                   |
+| `support/` | What the tests share: the fixtures that launch, reset and relaunch the app, the folder of test photos made once per run, and helpers for one kind of check each. |
 
 A failed test keeps what shows how it failed in `test-results/`: a Playwright trace of each app,
 the window as it ended, and the app's logs.
