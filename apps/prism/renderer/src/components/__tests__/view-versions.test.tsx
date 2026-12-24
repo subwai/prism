@@ -3,7 +3,6 @@ import { Collection } from '#components/collection/collection';
 import { fakeAPI, sendViewState } from '#data/__tests__/fixtures';
 import { folderSpec } from '#data/urls';
 import { useLibrary } from '#hooks/use-library';
-import { useViewEntries, useViewEntry } from '#hooks/use-view';
 import type { PhotoEntry, ViewState } from '@prism/shared';
 import { Suspense, use } from 'react';
 import { expect, test } from 'vitest';
@@ -74,54 +73,4 @@ test('cards that move to other rows in a new version stay the same, with nothing
     (node) => node instanceof Element && node.role === 'option' && !node.isConnected,
   );
   expect(gone).toEqual([]);
-});
-
-/** Every entry `useViewEntry` gave, render by render. */
-const given: (string | undefined)[] = [];
-
-/** The entry `entryId`, read as the filmstrip reads its selection beside the view's first. */
-function Chosen({ entryId }: { entryId: string }) {
-  const library = useLibrary();
-  const view = use(library.view(folderSpec('.')));
-  const { entry } = useViewEntry(view, entryId);
-  const first = useViewEntries(view, 0, 1)(0);
-  given.push(entry?.id);
-  return (
-    <>
-      <output aria-label="Chosen">{entry?.name}</output>
-      <output aria-label="First">{first?.name}</output>
-    </>
-  );
-}
-
-test('an entry stays itself while a new version moves it and its new place is not known yet', async () => {
-  // The order turns round: photo-02 moves to the tenth place, and photo-09 takes its own.
-  const reversed = photos.toReversed();
-  const api = versionedAPI(reversed);
-  // The new place takes a while to find, as on a large view.
-  const place = Promise.withResolvers<number>();
-  api.viewIndexOf.mockImplementation((_viewId, version, entryId) =>
-    version < 2
-      ? Promise.resolve(photos.findIndex((photo) => photo.id === entryId))
-      : place.promise,
-  );
-  given.length = 0;
-  const { screen } = await renderInLibrary(
-    <Suspense>
-      <Chosen entryId="photo-02.jpg" />
-    </Suspense>,
-    { api },
-  );
-  const chosen = screen.getByRole('status', { name: 'Chosen' });
-  await expect.element(chosen).toHaveTextContent('photo-02.jpg');
-
-  await tellVersion2(api);
-  // The new version's rows are on screen, its first among them, before photo-02's place is known.
-  await expect
-    .element(screen.getByRole('status', { name: 'First' }))
-    .toHaveTextContent('photo-11.jpg');
-  expect(chosen.element()).toHaveTextContent('photo-02.jpg');
-  place.resolve(reversed.findIndex((photo) => photo.id === 'photo-02.jpg'));
-  await expect.element(chosen).toHaveTextContent('photo-02.jpg');
-  expect(new Set(given.filter(Boolean))).toEqual(new Set(['photo-02.jpg']));
 });

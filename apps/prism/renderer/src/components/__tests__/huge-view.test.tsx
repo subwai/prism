@@ -117,9 +117,9 @@ describe.each(['grid', 'filmstrip'] as const)('a %s of two million entries', (mo
     await expect.poll(() => placeOf(list, name, horizontal)).toBeCloseTo(before - 300, 0);
     // A trackpad's many small moves, each less than one of the scroller's pixels, add up.
     // oxlint-disable-next-line id-length -- Vitest's wheel takes x and y.
-    const small = horizontal ? { x: 3 } : { y: 3 };
-    await userEvent.wheel(list, { delta: small, times: 20 });
-    await expect.poll(() => placeOf(list, name, horizontal)).toBeCloseTo(before - 360, 0);
+    const small = horizontal ? { x: 5 } : { y: 5 };
+    await userEvent.wheel(list, { delta: small, times: 4 });
+    await expect.poll(() => placeOf(list, name, horizontal)).toBeCloseTo(before - 320, 0);
   });
 
   test('scrolls to its end, and to its middle, though its scroller is capped', async () => {

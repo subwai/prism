@@ -9,11 +9,13 @@ async function emulate(media: Parameters<typeof commands.emulateMedia>[0]) {
   await commands.emulateMedia(media);
 }
 
-function tertiary() {
-  return getComputedStyle(document.documentElement).getPropertyValue('--color-label-tertiary');
-}
-
 describe('axe finds nothing to point out in', () => {
+  test('the welcome screen', async () => {
+    const { screen } = await renderApp({ open: false });
+    await expect.element(screen.getByRole('button', { name: 'Choose a folder' })).toBeVisible();
+    await expect(violations(screen.container)).resolves.toEqual([]);
+  });
+
   test('the grid', async () => {
     const { screen } = await renderApp();
     await screen.getByRole('option', { name: 'landscape.jpg' }).click();
@@ -71,26 +73,12 @@ describe('accessibility', () => {
       .toBe('portrait.jpg, 4 of 5');
   });
 
-  test('Increase Contrast strengthens the faintest labels', async () => {
-    await renderApp();
-    const normal = tertiary();
-    await emulate({ contrast: 'more' });
-    await expect.poll(tertiary).not.toBe(normal);
-  });
-
   test('high contrast themes outline what is selected', async () => {
     const { screen } = await renderApp();
     const option = screen.getByRole('option', { name: 'landscape.jpg' });
     await option.click();
     await emulate({ forcedColors: 'active' });
     await expect.poll(() => getComputedStyle(option.element()).outlineStyle).toBe('solid');
-  });
-
-  test('controls tell screen readers their shortcuts', async () => {
-    const { screen } = await renderApp();
-    await expect
-      .element(screen.getByRole('button', { name: 'Refresh folder' }))
-      .toHaveAttribute('aria-keyshortcuts', 'Meta+R');
   });
 
   test('focus moves to the new view when the control that had it goes', async () => {

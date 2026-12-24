@@ -3,7 +3,7 @@ import { useHostChange } from '#data/hosts/use-host-change';
 import { Button, Dialog, DialogFooter, DialogTitle, Spinner } from '@prism/design-system';
 import { describeTakingOverCopy, type SavedHost } from '@prism/shared';
 import { Copy } from 'lucide-react';
-import { useId, useState } from 'react';
+import { startTransition, useId, useState } from 'react';
 
 /**
  * An owner's offer to make `host` a mirror of `primary`'s library. The owner picks where the copy
@@ -47,8 +47,10 @@ export function MakeMirrorRow({
   }
 
   function pickFolder() {
-    setIsExistingCopy(false);
-    setPicking(true);
+    startTransition(() => {
+      setIsExistingCopy(false);
+      setPicking(true);
+    });
   }
 
   return (

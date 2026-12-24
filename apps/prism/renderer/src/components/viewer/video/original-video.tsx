@@ -39,8 +39,10 @@ export function OriginalVideo({
   const cached = useCachedThumbnail(entry);
   // The still image it starts on, so nothing jumps as it plays; the thumbnail, from further in,
   // only when that could not be read: one made this session, or else the cached one, if any.
+  // Gated on `url` because `MediaCache` stores the opening still image as `url` resolves, so
+  // React Compiler must recompute `poster` when `url` arrives.
   const poster =
-    library.peekOpeningStillImage(entry.id) ??
+    (url ? library.peekOpeningStillImage(entry.id) : undefined) ??
     (thumbnail?.status === 'ready' ? thumbnail.url : cached);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   // The video's width over its height, once its metadata has loaded.

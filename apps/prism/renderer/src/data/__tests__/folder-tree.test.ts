@@ -68,7 +68,7 @@ test('folders the worker found changed are read again, and a refresh reads them 
   const { api, library } = fixture([trips, beach]);
   await library.tree.readOnce();
   sendUpdate(api, { changes: null, folders: ['Trips', 'Trips'], views: [] });
-  await expect.poll(() => api.listSubfolders).toHaveBeenLastCalledWith(['Trips']);
+  await expect.poll(() => api.listSubfolders, { interval: 1 }).toHaveBeenLastCalledWith(['Trips']);
   await library.refresh();
   // Every folder, rather than some.
   expect(api.listWholeTree).toHaveBeenCalledTimes(2);
@@ -89,7 +89,7 @@ test('folders whose tiles changed are read again in place', async () => {
   );
   sendUpdate(api, { changes: null, tiles: ['Trips/Beach'], views: [] });
   await expect
-    .poll(() => subfoldersIn(library.tree.getSnapshot(), 'Trips'))
+    .poll(() => subfoldersIn(library.tree.getSnapshot(), 'Trips'), { interval: 1 })
     .toEqual([
       {
         ...beach,
@@ -125,11 +125,13 @@ test('tiles read while the subfolders they belong to were read land on those sub
     views: [],
   });
   await expect
-    .poll(() => subfoldersIn(library.tree.getSnapshot(), '.').map((folder) => folder.id))
+    .poll(() => subfoldersIn(library.tree.getSnapshot(), '.').map((folder) => folder.id), {
+      interval: 1,
+    })
     .toEqual(['Trips']);
   tiles.resolve(read);
   await expect
-    .poll(() => subfoldersIn(library.tree.getSnapshot(), '.')[0]?.summary)
+    .poll(() => subfoldersIn(library.tree.getSnapshot(), '.')[0]?.summary, { interval: 1 })
     .toMatchObject({ covers: [], hasEntries: true, hasSubfolders: false, read: true });
 });
 
@@ -172,12 +174,14 @@ test('folders read again while the whole tree is read at launch keep the whole t
   api.listSubfolders.mockReturnValueOnce(subfolders.promise);
   const reading = library.tree.readOnce();
   sendUpdate(api, { changes: null, folders: ['Trips'], views: [] });
-  await expect.poll(() => api.listSubfolders).toHaveBeenCalledWith(['Trips']);
+  await expect.poll(() => api.listSubfolders, { interval: 1 }).toHaveBeenCalledWith(['Trips']);
   wholeTree.resolve(fullText);
   await reading;
   subfolders.resolve(treeListingOf([['Trips/Beach', 'Trips', 'Beach', null]]));
   await expect
-    .poll(() => subfoldersIn(library.tree.getSnapshot(), 'Trips').map((folder) => folder.id))
+    .poll(() => subfoldersIn(library.tree.getSnapshot(), 'Trips').map((folder) => folder.id), {
+      interval: 1,
+    })
     .toEqual(['Trips/Beach']);
   expect(subfoldersIn(library.tree.getSnapshot(), '.').map((folder) => folder.id)).toEqual([
     'Trips',

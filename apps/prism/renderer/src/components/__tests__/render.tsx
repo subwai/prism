@@ -35,21 +35,38 @@ import {
 } from 'react-router';
 import { onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { page } from 'vitest/browser';
+import { commands, page } from 'vitest/browser';
 // Declares the commands the component suite adds, such as `commands.mouse`.
 import '@prism/vitest-config/browser';
 import '#style.css';
 
+// Keeps view transitions running so `viewTransition.finished` still fires without blocking
+// Playwright clicks with the `<html>` overlay for 180-240 ms per navigation.
+if (typeof document !== 'undefined' && !document.querySelector('[data-test-fast-motion]')) {
+  const style = document.createElement('style');
+  style.dataset.testFastMotion = '';
+  style.textContent =
+    '::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:1ms!important;animation-delay:0ms!important}';
+  document.head.append(style);
+}
+
 /**
- * For the rest of the test, timeouts run in real time as before, but can also be moved on with
- * `vi.advanceTimersByTimeAsync`, so a test skips a delay such as the slideshow's rather than
- * waiting it out. Only timeouts: animation frames, media and Vitest's own retries keep real time.
+ * Lets timeouts run in real time while also allowing `vi.advanceTimersByTimeAsync` to skip delays.
  */
 export function skippableTimers() {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
   onTestFinished(() => {
     vi.useRealTimers();
   });
+}
+
+/** Emulates `prefers-reduced-motion: reduce` for the rest of the test. */
+export async function emulateReducedMotion() {
+  const emulate = commands.emulateMedia as (media: {
+    reducedMotion: 'reduce' | null;
+  }) => Promise<void>;
+  onTestFinished(() => emulate({ reducedMotion: null }));
+  await emulate({ reducedMotion: 'reduce' });
 }
 
 /** Unsubscribes from what the fake app never sends. */
@@ -59,14 +76,10 @@ function unsubscribe() {
 
 const defaults = readKeybindings(defaultKeybindings).rules;
 let keybindings: KeybindingsState = { defaults, error: null, user: [] };
-// The keymap follows the first fake app it loads with for the page's session, so every fake
-// app shares these.
+// Shared across fake apps because the keymap follows the first app it loads with.
 const keybindingListeners = new Set<(state: KeybindingsState) => void>();
 
-/**
- * Tells the window `keybindings.json` changed, as the main process does when it is saved: to
- * `user`'s rules, or with `error` if it no longer parses, keeping the rules it last read.
- */
+/** Tells the window `keybindings.json` changed, as the main process does when it is saved. */
 export function saveKeybindings(user: unknown, error: string | null = null) {
   keybindings = { defaults, error, user: error === null ? user : keybindings.user };
   for (const listener of keybindingListeners) {
@@ -118,13 +131,7 @@ function fakeApp({
   };
 }
 
-/**
- * Renders `ui` as the library route does, `width` by `height` pixels, in a library of the photos
- * `api` lists, on a disk of `location`, with the keys working as they do in the app on `platform`.
- * A `loader` runs on every navigation, as the app's routes do, so changes to the URL can be made to
- * wait on it, and what it returns is the route's `useLoaderData`. Returns the library with the
- * screen.
- */
+/** Renders `ui` in a library session (`width × height`) with the app's keybindings and actions. */
 export async function renderInLibrary(
   ui: ReactNode,
   {
@@ -194,10 +201,7 @@ export async function renderInLibrary(
 
 type StubRoute = Parameters<typeof createRoutesStub>[0][number];
 
-/**
- * A route as the app's route module defines it. The functions are the router's own, though
- * typed with the arguments React Router generates for the module rather than the stub's.
- */
+/** Wraps a React Router route module as a `createRoutesStub` route definition. */
 function fromModule(
   module: {
     default: ComponentType<never>;
@@ -220,13 +224,9 @@ function fromModule(
   } as StubRoute;
 }
 
-/** The window's size when the app first opens it. */
 const WINDOW = { height: 780, width: 1180 };
-
-/** How the test goes back and forward, as the router of the app last rendered does. */
 const history: { navigate?: NavigateFunction } = {};
 
-/** The root route's component, with its router's `navigate` kept for the test. */
 function App() {
   const navigate = useNavigate();
   useEffect(() => {
@@ -254,23 +254,19 @@ const AppStub = createRoutesStub([
 /** Whether this file has rendered the app yet, so read what the window keeps in local storage. */
 let started = false;
 
-/**
- * Renders the app's own routes over `api`, by default the end-to-end tests' folder of photos,
- * in a page the size of the app's window, with the keys working as they do in the app. Unless
- * `open` is false, the folder is open and the grid showing; otherwise the welcome screen shows,
- * but only for a file's first test, as the folder stays open for the page's session.
- *
- * The window keeps its preferences in local storage, which every file's page shares, so a
- * file's first render starts from `saved` alone, as a launch with them saved does: each is the
- * JSON a store keeps under its key. Later renders keep the sizes the file's tests set, but open
- * photos fitted and videos unmuted at full volume. Returns the screen, the API to check what was
- * asked of it, and `navigate` to go back and forward.
- */
+/** Renders the app's routes over `api` (defaults to `PHOTOS`), returning screen, api and navigate. */
 export async function renderApp({
   api = fakeFolder(PHOTOS),
   hosts = fakeHosts(),
+  initialEntry,
   open = true,
-  saved = {} as Record<string, object>,
+  saved = {},
+}: {
+  api?: ReturnType<typeof fakeFolder>;
+  hosts?: ReturnType<typeof fakeHosts>;
+  initialEntry?: string;
+  open?: boolean;
+  saved?: Record<string, object>;
 } = {}) {
   if (started) {
     // Kept for as long as the window is open, which for a test is its whole file.
@@ -285,12 +281,16 @@ export async function renderApp({
   globalThis.app = fakeApp({ hosts, photos: api, trash: fakeTrashAPI() });
   // The root route loads the keymap, and starts the commands, as the app does.
   saveKeybindings([]);
-  await page.viewport(WINDOW.width, WINDOW.height);
+  if (window.innerWidth !== WINDOW.width || window.innerHeight !== WINDOW.height) {
+    await page.viewport(WINDOW.width, WINDOW.height);
+  }
   if (open) {
     await openLibrary();
     onTestFinished(() => requireLibrary().close());
   }
-  const screen = await render(<AppStub initialEntries={[open ? '/library/grid' : '/']} />);
+  const screen = await render(
+    <AppStub initialEntries={[initialEntry ?? (open ? '/library/grid' : '/')]} />,
+  );
   return {
     api,
     navigate: (delta: number) => history.navigate?.(delta),

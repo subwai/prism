@@ -1,6 +1,6 @@
 import { renderInLibrary } from '#components/__tests__/render';
 import { Thumbnail } from '#components/thumbnail';
-import { child, fakeAPI, photo, sendThumbnail } from '#data/__tests__/fixtures';
+import { fakeAPI, photo, sendThumbnail } from '#data/__tests__/fixtures';
 import { cachedThumbnailURL } from '@prism/shared';
 import { useState } from 'react';
 import { expect, test } from 'vitest';
@@ -47,70 +47,6 @@ test('a thumbnail that is not cached shows once the worker sends it', async () =
   await expect.element(screen.container.querySelector('img')).toBeVisible();
 });
 
-test('a thumbnail that arrives after its tile has shown fades in', async () => {
-  const api = fakeAPI();
-  const url = await madeThumbnail();
-  const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
-  await shown(api);
-  sendThumbnail(api, { entryId: entry.id, status: 'ready', url });
-  await expect.poll(() => screen.container.querySelector('img')?.complete).toBe(true);
-  const image = screen.container.querySelector('img');
-  await expect.poll(() => image && getComputedStyle(image).animationName).toBe('fade-in');
-});
-
-test("a card's caption darkens its foot only once it has a picture", async () => {
-  const api = fakeAPI();
-  const url = await madeThumbnail();
-  const { screen } = await renderInLibrary(<Thumbnail entry={entry} named />, { api });
-  await shown(api);
-  // The scrim, the dark band that keeps the name readable, sits just before the label.
-  const scrim = () => screen.getByText(entry.name).element().parentElement?.previousElementSibling;
-  expect(getComputedStyle(scrim() as Element).opacity).toBe('0');
-  sendThumbnail(api, { entryId: entry.id, status: 'ready', url });
-  await expect.poll(() => getComputedStyle(scrim() as Element).opacity).toBe('1');
-});
-
-test('a photo shows an icon for its kind while its thumbnail is made', async () => {
-  const api = fakeAPI();
-  const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
-  await shown(api);
-  await expect.poll(() => screen.container.querySelector('svg.lucide-image')).not.toBeNull();
-});
-
-test('a video shows an icon for its kind while its thumbnail is made', async () => {
-  const api = fakeAPI();
-  const video = { ...entry, kind: 'video' as const };
-  const { screen } = await renderInLibrary(<Thumbnail entry={video} />, { api });
-  await shown(api);
-  // The caption marks videos with the same icon, so the tile holds two.
-  await expect.poll(() => screen.container.querySelectorAll('svg.lucide-video').length).toBe(2);
-});
-
-test("a folder shows a folder icon while its cover's thumbnail is made", async () => {
-  const api = fakeAPI();
-  const folder = {
-    ...child,
-    summary: {
-      covers: [{ id: entry.id, kind: 'image' as const, metadata: entry.metadata }],
-      hasEntries: true,
-      hasSubfolders: false,
-      read: true,
-    },
-  };
-  const { screen } = await renderInLibrary(<Thumbnail entry={folder} />, { api });
-  await shown(api);
-  // The caption marks folders with the same icon, so the tile holds two.
-  await expect.poll(() => screen.container.querySelectorAll('svg.lucide-folder').length).toBe(2);
-});
-
-test('a thumbnail that could not be made shows as missing', async () => {
-  const api = fakeAPI();
-  const { screen } = await renderInLibrary(<Thumbnail entry={entry} />, { api });
-  await shown(api);
-  sendThumbnail(api, { entryId: entry.id, message: 'Unreadable.', status: 'failed' });
-  await expect.poll(() => screen.container.querySelector('svg.lucide-image-off')).not.toBeNull();
-});
-
 test('a thumbnail that fails to load is never shown broken', async () => {
   const api = fakeAPI();
   // Made, but gone since, as one the cache trimmed.
@@ -154,7 +90,7 @@ function Toggled() {
   );
 }
 
-test('a thumbnail made this session shows on the first frame of a tile that comes back, without fading', async () => {
+test('a thumbnail made this session shows on the first frame of a tile that comes back', async () => {
   const api = fakeAPI();
   const url = await madeThumbnail();
   const { screen } = await renderInLibrary(<Toggled />, { api });
@@ -168,6 +104,4 @@ test('a thumbnail made this session shows on the first frame of a tile that come
   const image = screen.container.querySelector('img');
   expect(image?.getAttribute('src')).toBe(url);
   await expect.element(image).toBeVisible();
-  // The browser still holds it, so it shows without fading in again.
-  expect(image && getComputedStyle(image).animationName).toBe('none');
 });

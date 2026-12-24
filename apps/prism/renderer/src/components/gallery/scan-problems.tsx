@@ -4,7 +4,7 @@ import type { ReadError, ViewState } from '@prism/shared';
 import { type QueryKey, useQueryClient, type UseSuspenseQueryOptions } from '@tanstack/react-query';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { FileWarning } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { startTransition, useRef, useState } from 'react';
 
 // A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
 // stays light.
@@ -82,7 +82,11 @@ export function ScanProblems<Key extends QueryKey>({
       <Banner
         action={
           <>
-            {!scan.error && <Button onClick={() => setShowsDetails(true)}>Show details</Button>}
+            {!scan.error && (
+              <Button onClick={() => startTransition(() => setShowsDetails(true))}>
+                Show details
+              </Button>
+            )}
             <Button onClick={onRetry}>Try again</Button>
           </>
         }

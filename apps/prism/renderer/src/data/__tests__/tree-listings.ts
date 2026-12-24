@@ -39,13 +39,18 @@ export function treeListingOf(
  * of 43,000 folders: 44,000 folders, by year, event and day, with names and IDs as long as its, and
  * nearly every one with three or four covers of its own, 145,000 in all, 20 MB of text.
  */
-export function largeTreeListingText(): string {
+export function largeTreeListingText(
+  counts: readonly [number, number, number] = [30, 40, 36],
+): string {
   const folders: Parameters<typeof treeListingOf>[0] = [];
   const covers: TreeFolderCover[][] = [];
   const levels = [
-    { count: 30, name: (at: number) => `Photos ${2000 + at}` },
-    { count: 40, name: (at: number) => `${at} Event` },
-    { count: 36, name: (at: number) => `2019-05-${String(at).padStart(2, '0')} Holiday trip` },
+    { count: counts[0], name: (at: number) => `Photos ${2000 + at}` },
+    { count: counts[1], name: (at: number) => `${at} Event` },
+    {
+      count: counts[2],
+      name: (at: number) => `2019-05-${String(at).padStart(2, '0')} Holiday trip`,
+    },
   ];
   let parents = ['.'];
   for (const [depth, level] of levels.entries()) {

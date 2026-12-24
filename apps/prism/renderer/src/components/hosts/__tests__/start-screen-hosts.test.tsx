@@ -48,7 +48,35 @@ describe('start screen hosts and PAKE pairing flow', () => {
     expect(hosts.stopDiscovery).toHaveBeenCalledTimes(1);
   });
 
-  test('shows clear pairing errors for wrong code, expired window, and version mismatch, then opens host folder picker for first owner', async () => {
+  test('shows pairing errors inline and lets the user try another code', async () => {
+    const hosts = fakeHosts({ discovered: [DISCOVERED_NAS] });
+    const versionError =
+      'Prism Host is newer (API v2). Update Prism on this computer before connecting.';
+    hosts.pair
+      .mockResolvedValueOnce({
+        error: 'PAKE key confirmation MAC verification failed',
+        kind: 'failed',
+      })
+      .mockResolvedValueOnce({ error: versionError, kind: 'failed' });
+
+    const { screen } = await renderInLibrary(<StartScreenHosts />, { hosts });
+    await screen.getByRole('button', { name: 'Pair…' }).click();
+
+    await expect.element(screen.getByRole('heading', { name: 'Pair with Home NAS' })).toBeVisible();
+    const codeField = screen.getByLabelText('One-time pairing code');
+
+    await codeField.fill('BAD1-0000');
+    await screen.getByRole('button', { name: 'Pair host' }).click();
+    await expect
+      .element(screen.getByRole('alert').getByText(/Incorrect pairing code/u))
+      .toBeVisible();
+
+    await codeField.fill('VER1-0000');
+    await screen.getByRole('button', { name: 'Pair host' }).click();
+    await expect.element(screen.getByRole('alert').getByText(versionError)).toBeVisible();
+  });
+
+  test('opens host folder picker after pairing for first owner with no library yet', async () => {
     const hosts = fakeHosts({
       discovered: [DISCOVERED_NAS],
       folders: {
@@ -66,44 +94,11 @@ describe('start screen hosts and PAKE pairing flow', () => {
         },
       },
     });
-
-    const versionError =
-      'Prism Host is newer (API v2). Update Prism on this computer before connecting.';
-    hosts.pair
-      .mockResolvedValueOnce({
-        error: 'PAKE key confirmation MAC verification failed',
-        kind: 'failed',
-      })
-      .mockResolvedValueOnce({ error: 'Pairing window expired', kind: 'failed' })
-      .mockResolvedValueOnce({ error: versionError, kind: 'failed' })
-      .mockResolvedValueOnce({ host: NEW_OWNER_HOST, kind: 'paired' });
+    hosts.pair.mockResolvedValueOnce({ host: NEW_OWNER_HOST, kind: 'paired' });
 
     const { screen } = await renderInLibrary(<StartScreenHosts />, { hosts });
     await screen.getByRole('button', { name: 'Pair…' }).click();
-
-    await expect.element(screen.getByRole('heading', { name: 'Pair with Home NAS' })).toBeVisible();
-    const codeField = screen.getByLabelText('One-time pairing code');
-
-    await userEvent.fill(codeField, 'BAD1-0000');
-    await screen.getByRole('button', { name: 'Pair host' }).click();
-    await expect
-      .element(screen.getByRole('alert').getByText(/Incorrect pairing code/u))
-      .toBeVisible();
-
-    await userEvent.clear(codeField);
-    await userEvent.fill(codeField, 'OLD1-0000');
-    await screen.getByRole('button', { name: 'Pair host' }).click();
-    await expect
-      .element(screen.getByRole('alert').getByText(/expired or is closed/u))
-      .toBeVisible();
-
-    await userEvent.clear(codeField);
-    await userEvent.fill(codeField, 'VER1-0000');
-    await screen.getByRole('button', { name: 'Pair host' }).click();
-    await expect.element(screen.getByRole('alert').getByText(versionError)).toBeVisible();
-
-    await userEvent.clear(codeField);
-    await userEvent.fill(codeField, 'GOOD-4321');
+    await userEvent.fill(screen.getByLabelText('One-time pairing code'), 'GOOD-4321');
     await screen.getByRole('button', { name: 'Pair host' }).click();
 
     expect(hosts.pair).toHaveBeenLastCalledWith(

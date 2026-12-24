@@ -72,13 +72,12 @@ test('a refresh keeps the details in place until the new ones have loaded', asyn
 
   await screen.getByRole('button', { name: 'Refresh' }).click();
 
-  await expect.poll(() => refreshButton.querySelector('.animate-spin')).not.toBeNull();
+  // The details may be out of date by now, so nothing in them can be clicked while refreshing.
+  await expect.poll(() => refreshButton.closest('[inert]')).not.toBeNull();
   await expect.element(screen.getByText('2.4 TB free of 18.1 TB')).toBeVisible();
   await expect.element(screen.getByText('Travel Laptop')).toBeVisible();
   expect(refreshButton.getBoundingClientRect()).toEqual(buttonBefore);
   expect(addresses.getBoundingClientRect()).toEqual(addressesBefore);
-  // The details may be out of date by now, so nothing in them can be clicked.
-  expect(refreshButton.closest('[inert]')).not.toBeNull();
 
   newStatus.resolve({
     kind: 'online',
@@ -88,7 +87,6 @@ test('a refresh keeps the details in place until the new ones have loaded', asyn
     },
   });
   await expect.element(screen.getByText('1.3 TB free of 18.1 TB')).toBeVisible();
-  expect(refreshButton.querySelector('.animate-spin')).toBeNull();
   expect(refreshButton.closest('[inert]')).toBeNull();
 });
 

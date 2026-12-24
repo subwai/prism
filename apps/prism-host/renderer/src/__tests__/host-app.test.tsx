@@ -22,14 +22,13 @@ describe('HostApp', () => {
     await expect.element(screen.getByText('Prism Host Stopped')).toBeVisible();
   });
 
-  test('manages pairing window, device rename/revoke errors, and Reset Ownership confirmation dialog', async () => {
+  test('opens, copies, and closes a pairing window', async () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);
 
     await screen.getByRole('tab', { name: 'Devices' }).click();
     await expect.element(screen.getByText('MacBook Pro')).toBeVisible();
 
-    // Open a pairing window and copy the code.
     await screen.getByRole('button', { name: 'Open Pairing Window' }).click();
     expect(api.openPairingWindow).toHaveBeenCalledWith({ role: 'member' });
     await expect.element(screen.getByTestId('pairing-code')).toHaveTextContent('ABCD-EFGH');
@@ -39,18 +38,24 @@ describe('HostApp', () => {
 
     await screen.getByRole('button', { name: 'Close Window' }).click();
     expect(api.closePairingWindow).toHaveBeenCalledOnce();
+  });
+
+  test('renames devices, blocks revoking the last owner, and resets ownership after confirming', async () => {
+    const { api } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
+
+    await screen.getByRole('tab', { name: 'Devices' }).click();
+    await expect.element(screen.getByText('MacBook Pro')).toBeVisible();
 
     // Revoking the last active owner surfaces the API error cleanly.
-    const revokeButtons = screen.getByRole('button', { name: 'Revoke' });
-    await revokeButtons.first().click();
+    await screen.getByRole('button', { name: 'Revoke' }).first().click();
     await expect
       .element(screen.getByRole('alert'))
       .toHaveTextContent('Cannot revoke the last active owner.');
 
     // Inline rename of a paired device.
     await screen.getByRole('button', { name: 'Rename' }).first().click();
-    const nameInput = screen.getByLabelText('Device name');
-    await nameInput.fill('Desk MacBook');
+    await screen.getByLabelText('Device name').fill('Desk MacBook');
     await screen.getByRole('button', { name: 'Save' }).click();
     expect(api.renameDevice).toHaveBeenCalledWith({ deviceId: 'owner-1', name: 'Desk MacBook' });
     await expect.element(screen.getByText('Desk MacBook')).toBeVisible();
@@ -61,12 +66,11 @@ describe('HostApp', () => {
     await screen.getByRole('button', { name: 'Reset Ownership' }).click();
     expect(api.resetOwnership).toHaveBeenCalledOnce();
     await expect.element(screen.getByTestId('pairing-code')).toHaveTextContent('WXYZ-1234');
-    // Revoked owner disappears from the Paired Devices list while the member remains.
     await expect.element(screen.getByText('Paired Devices (1)')).toBeVisible();
     await expect.element(screen.getByText('Desk MacBook')).not.toBeInTheDocument();
   });
 
-  test('saves settings, shows restart banner on port change, and picks library folder via dialog', async () => {
+  test('saves settings and shows restart banner on port change', async () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);
 
@@ -78,7 +82,6 @@ describe('HostApp', () => {
     await expect.element(wakeCard.getByText(/Wake on Magic Packet/u)).toBeVisible();
     await expect.element(wakeCard.getByText(/Wake for network access/u)).toBeVisible();
 
-    // Edit host name & port -> triggers global restart banner.
     await screen.getByLabelText('Host Name').fill('Darkroom Host');
     await screen.getByLabelText('Port').fill('9443');
     await screen.getByRole('button', { name: 'Save' }).click();
@@ -87,11 +90,15 @@ describe('HostApp', () => {
       .element(screen.getByText('Port settings changed. Restart Prism Host to apply the new port.'))
       .toBeVisible();
 
-    // Toggle Start on Login.
     await screen.getByLabelText(/Start on login/u).click();
     expect(api.setStartOnLogin).toHaveBeenCalledWith(true);
+  });
 
-    // Open folder picker dialog, navigate into Archive, and select it.
+  test('picks a new library folder via dialog', async () => {
+    const { api } = createFakeHostApi();
+    const screen = await render(<HostApp api={api} />);
+
+    await screen.getByRole('tab', { name: 'Settings' }).click();
     await screen.getByRole('button', { name: 'Choose Folder…' }).click();
     await expect.element(screen.getByRole('dialog')).toBeVisible();
     await screen.getByRole('option', { name: 'Archive' }).click();
