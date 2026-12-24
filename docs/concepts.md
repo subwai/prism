@@ -153,8 +153,8 @@ code itself.
   made later than it reached the primary, so a device whose clock is ahead doesn't win for days.
 - **Merge rules:** When notes from different devices touch the same thing, fixed rules decide, so
   nobody ever resolves a conflict by hand: the later edit wins, Trash wins over an edit while
-  keeping a rating for Put Back, and a name already taken gets " (2)". The rules are part
-  of the note format version, so two builds never merge differently.
+  keeping a rating for Put Back, and a name already taken gets " (2)". The rules are part of the
+  note format version, so two builds never merge differently.
 - **Operation log:** The primary host's ordered list of every change it made to its library's
   files: a file added, changed, moved, deleted, sent to the Trash or put back. A _mirror_ host
   pulls it one way and applies it in order to stay an exact copy. Each entry names the hash of

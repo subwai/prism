@@ -1960,16 +1960,16 @@ the edits of a device whose clock is ahead count as made when they arrived, in t
 made them. A wrong clock then neither holds a device up nor beats every later edit until its time
 comes.
 
-A file that isn't at its path may have gone to Prism's Trash since the note was made, as when one Mac
-trashes photos that another, offline, rated. A batch keeps each file at the path it had in the
+A file that isn't at its path may have gone to Prism's Trash since the note was made, as when one
+Mac trashes photos that another, offline, rated. A batch keeps each file at the path it had in the
 library, so the host looks at that one path in each batch: 6 ms for a Trash of 1,000 batches, on a
 Mac's SSD at a load average of 16, however many files they hold. The file must match what the note
-saw, as outside the Trash. A rating is then written into it where it lies, so Put Back
-brings it back with the edit, and is logged at its path in the Trash, where mirrors have it too. The
-edit's clock and the file's state are kept at the path it goes back to. The note is set aside if no
-file there matches or more than one does. A rename is also set aside, as Put Back goes by the names
-the Trash recorded, and so are edits of a folder that is gone: a note tells a folder only by its
-path, and a batch has a folder there too when only files inside it were trashed.
+saw, as outside the Trash. A rating is then written into it where it lies, so Put Back brings it
+back with the edit, and is logged at its path in the Trash, where mirrors have it too. The edit's
+clock and the file's state are kept at the path it goes back to. The note is set aside if no file
+there matches or more than one does. A rename is also set aside, as Put Back goes by the names the
+Trash recorded, and so are edits of a folder that is gone: a note tells a folder only by its path,
+and a batch has a folder there too when only files inside it were trashed.
 
 A Trash note's scope is planned again from the host's catalog, and the note is set aside if the plan
 now sends other entries, or if a planned file changed since. The host has no views' thread, so the
@@ -2035,18 +2035,18 @@ one at a time, in the background:
 2. In one transaction, append the entry after the log's head, move the kept hashes along with a
    move or Trash, and delete the waiting change.
 
-A file is hashed while it streams, in 1 MiB reads, and a file over 16 MiB keeps its table of
-4 MiB block hashes too, so a mirror can later ask for only the blocks that differ. When Prism
-writes exact byte ranges (in-place photo ratings, or video ratings), the applier
-records those ranges on the pending change: the logger builds a `FilePatch` from them, and for a
-file over 16 MiB whose block table is already kept, re-hashes only the touched 4 MiB blocks rather
-than reading the whole file. When a large file (>16 MiB) changes without exact ranges and both
-versions keep block tables, the logger diffs their 4 MiB tables to build a block patch. Its size
-and modified time are checked before and after the read. A file that has moved on since the change
-was recorded is left out of the log: a later entry covers what it became, and a mirror copies a
-file whole when it can't match its hash. Each file's hash and block table are kept in
-`file_contents` by path, with the size and modified time they were read at, so a file is read
-whole once while it stays the same, not once per change.
+A file is hashed while it streams, in 1 MiB reads, and a file over 16 MiB keeps its table of 4 MiB
+block hashes too, so a mirror can later ask for only the blocks that differ. When Prism writes exact
+byte ranges (in-place photo ratings and video ratings), the applier records those ranges on the
+pending change: the logger builds a `FilePatch` from them, and for a file over 16 MiB whose block
+table is already kept, re-hashes only the touched 4 MiB blocks rather than reading the whole file.
+When a large file (>16 MiB) changes without exact ranges and both versions keep block tables, the
+logger diffs their 4 MiB tables to build a block patch. Its size and modified time are checked
+before and after the read. A file that has moved on since the change was recorded is left out of the
+log: a later entry covers what it became, and a mirror copies a file whole when it can't match its
+hash. Each file's hash and block table are kept in `file_contents` by path, with the size and
+modified time they were read at, so a file is read whole once while it stays the same, not once per
+change.
 
 Each whole-file read is a `hash` job of the library's scheduler, at background priority and one
 at a time. It waits while thumbnails, conversions or details a device wants now are waiting or

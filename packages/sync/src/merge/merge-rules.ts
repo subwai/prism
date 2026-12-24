@@ -28,7 +28,8 @@ export type EditDecision =
   | { kind: 'superseded'; laterEdit: ClockStamp };
 
 /**
- * Decides an edit of one value: a file's or folder's rating, or its name. The later edit wins; an edit to something in the Trash is kept.
+ * Decides an edit of one value: a file's or folder's rating, or its name. The later edit wins; an
+ * edit to something in the Trash is kept.
  */
 export function decideEdit(options: {
   /** The note's time and device. A note itself can be passed. */

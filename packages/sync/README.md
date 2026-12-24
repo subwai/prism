@@ -52,21 +52,20 @@ Prism Host and the desktop app's main process and host worker.
   jumps back. Equal stamps from two devices are ordered by device ID, so every machine orders every
   pair of edits the same way. A primary counts a stamp later than the note's arrival as the time it
   arrived.
-- **Notes:** One edit a device made (a rating, a rename, a folder
-  rating, a Trash run, or an added file), with a random 128-bit op ID, the device ID, a gap-free
-  per-device sequence number, the HLC stamp, and what the device saw: the file's exact path, size,
-  modified time, content fingerprint and file ID as a hint. A note travels as its exact JSON text
-  plus a signature by the device's paired key, so the signature covers the very bytes signed. A
-  reader checks the format version before anything else and stops at one it doesn't know. There is
-  no note for deleting for good or emptying the Trash.
+- **Notes:** One edit a device made (a rating, a rename, a folder rating, a Trash run, or an added
+  file), with a random 128-bit op ID, the device ID, a gap-free per-device sequence number, the HLC
+  stamp, and what the device saw: the file's exact path, size, modified time, content fingerprint
+  and file ID as a hint. A note travels as its exact JSON text plus a signature by the device's
+  paired key, so the signature covers the very bytes signed. A reader checks the format version
+  before anything else and stops at one it doesn't know. There is no note for deleting for good or
+  emptying the Trash.
 - **Scope notes:** A Trash note names its scope (folder, depth, search, filters and the Trash
   dialog's choices) together with the exact entries it planned and a hash of their paths. The
   primary expands the scope again; if the list differs, the note is set aside rather than applied.
-- **Merge rules:** Later wins by HLC for ratings, renames and folder ratings; Trash
-  wins over an edit, but a rating is still written into the file there, so Put Back
-  restores it, while a rename or folder rating is set aside; a name already taken becomes "name
-  (2)". The rules belong to the note format version, so two builds reading one version always merge
-  the same way.
+- **Merge rules:** Later wins by HLC for ratings, renames and folder ratings; Trash wins over an
+  edit, but a rating is still written into the file there, so Put Back restores it, while a rename
+  or folder rating is set aside; a name already taken becomes "name (2)". The rules belong to the
+  note format version, so two builds reading one version always merge the same way.
 - **Sending notes and their results:** A device sends its notes to the primary in order, and the
   host answers note by note whether it kept each. Later the device asks for its results after the
   last one it has: each names what became of the note (applied, superseded by a later edit, filed,
