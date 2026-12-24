@@ -12,7 +12,7 @@ const STEP_MS = 10_000;
 describe('reopening the app', () => {
   test.override('app', freshApp);
 
-  test('shows the same folder, view, sort and open folders, in a window of the same size and place', async ({
+  test('shows the same folder, view, sort and recently opened folders, in a window of the same size and place', async ({
     app,
     page,
     photos,
@@ -28,15 +28,6 @@ describe('reopening the app', () => {
     );
     await answerFolderDialog(app, folder);
     await page.getByRole('button', { name: 'Choose a folder' }).click();
-    // A folder opened by hand in the tree, which the main process keeps for the folder. The
-    // arrow keys move the tree's cursor, and leave the folder shown as it is.
-    const tree = page.getByRole('tree', { name: 'Folders' });
-    // Its arrow shows once the worker has read it, in the background, for its row.
-    await tree.getByRole('treeitem', { expanded: false, name: 'Album' }).waitFor();
-    await tree.focus();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowRight');
-    await tree.getByRole('treeitem', { name: 'Kids' }).waitFor();
     // Into a folder the tree has not opened by hand.
     const contents = page.getByRole('listbox', { name: 'Folder contents' });
     await contents.getByRole('option', { name: 'Trips' }).dblclick();
@@ -51,6 +42,15 @@ describe('reopening the app', () => {
     await app.evaluate(({ BrowserWindow }, set) => {
       BrowserWindow.getAllWindows()[0]?.setBounds(set);
     }, bounds);
+    // Expand a folder in the tree right before quitting: the window saves opened folders after a
+    // short delay, so quitting at once exercises flushing them as the app closes.
+    const tree = page.getByRole('tree', { name: 'Folders' });
+    await tree.getByRole('treeitem', { expanded: false, name: 'Album' }).waitFor();
+    await tree.focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    await tree.getByRole('treeitem', { name: 'Kids' }).waitFor();
 
     const again = await relaunch(app, folder, onTestFinished);
     again.page.setDefaultTimeout(STEP_MS);
@@ -66,26 +66,6 @@ describe('reopening the app', () => {
     await expect(
       again.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getBounds()),
     ).resolves.toEqual(bounds);
-  });
-
-  // Only the real app shows this: the window remembers the tree's folders a moment after they
-  // change, so quitting at once sends them as it goes, and the main process keeps them.
-  test('remembers a folder opened just before quitting', async ({ app, page }) => {
-    page.setDefaultTimeout(STEP_MS);
-    const folder = await mkdtemp(path.join(os.tmpdir(), 'e2e-relaunch-'));
-    onTestFinished(() => rm(folder, { force: true, recursive: true }));
-    await mkdir(path.join(folder, 'Album', 'Kids'), { recursive: true });
-    await answerFolderDialog(app, folder);
-    await page.getByRole('button', { name: 'Choose a folder' }).click();
-    const tree = page.getByRole('tree', { name: 'Folders' });
-    await tree.getByRole('treeitem', { expanded: false, name: 'Album' }).waitFor();
-    await tree.focus();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowRight');
-    await tree.getByRole('treeitem', { name: 'Kids' }).waitFor();
-
-    const again = await relaunch(app, folder, onTestFinished);
-    await again.page.getByRole('treeitem', { name: 'Kids' }).waitFor({ timeout: STEP_MS });
   });
 
   // Only the real app shows this: the main process reopens the folder without looking for it,

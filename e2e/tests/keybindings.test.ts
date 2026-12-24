@@ -1,13 +1,8 @@
 import { freshApp, openPhoto, test } from '#support/fixtures';
-import { clickMenuItem } from '#support/menus';
-import { existsSync } from 'node:fs';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ElectronApplication } from 'playwright-core';
 import { describe, expect } from 'vitest';
-
-// The main process writes files after a round trip, which a busy machine slows down.
-const WRITTEN = { timeout: 5000 };
 
 /** Where the app reads `keybindings.json`, in this test's own profile. */
 async function keybindingsFile(app: ElectronApplication) {
@@ -22,21 +17,11 @@ function menuAccelerator(app: ElectronApplication, id: string) {
   );
 }
 
-/** Clicks a menu item that opens a file, which the app answers as if an editor had opened it. */
-async function clickFileMenuItem(app: ElectronApplication, id: string) {
-  // The app sets its menu just before it opens the window.
-  await app.firstWindow();
-  await app.evaluate(({ shell }) => {
-    // Opening would start an editor; this answers as if it had.
-    shell.openPath = () => Promise.resolve('');
-  });
-  await clickMenuItem(app, id);
-}
-
-// What the window makes of the rules it reads, including those it cannot use, is covered by the
-// renderer's component tests; these cover the file, and the menus' shortcuts.
+// Creating the template and read-only defaults file is covered by the main process's unit tests,
+// and what the window makes of the rules it reads is covered by the renderer's component tests.
+// This covers the live file watch updating both the native menu's shortcut and the window's keys.
 describe('keybindings.json', () => {
-  // Each test writes the rules the app keeps reading, so each launches the app afresh.
+  // The test writes the rules the app keeps reading, so it launches the app afresh.
   test.override('app', freshApp);
 
   test('rules take effect as the file is saved, in keys and in the menu', async ({ app, page }) => {
@@ -55,25 +40,5 @@ describe('keybindings.json', () => {
       .getByRole('region', { name: 'Image preview' })
       .getByRole('img', { name: 'portrait.jpg' })
       .waitFor({ state: 'visible' });
-  });
-
-  test('Keyboard Shortcuts… creates the file, with notes on writing rules', async ({ app }) => {
-    const file = await keybindingsFile(app);
-    expect(existsSync(file)).toBe(false);
-    await clickFileMenuItem(app, 'keyboard-shortcuts');
-    // The file exists a moment before what is written into it.
-    await expect
-      .poll(() => readFile(file, 'utf8').catch(() => ''), WRITTEN)
-      .toContain('//   seekForward ');
-  });
-
-  test('Default Keyboard Shortcuts opens a read-only copy of the defaults', async ({ app }) => {
-    const file = path.join(path.dirname(await keybindingsFile(app)), 'default-keybindings.jsonc');
-    await clickFileMenuItem(app, 'default-keyboard-shortcuts');
-    await expect
-      .poll(() => readFile(file, 'utf8').catch(() => ''), WRITTEN)
-      .toContain('{ "key": "space", "command": "preview", "when": "!textInputFocus" }');
-    // Readable by all, writable by nobody.
-    expect(((await stat(file)).mode % 0o1000).toString(8)).toBe('444');
   });
 });
