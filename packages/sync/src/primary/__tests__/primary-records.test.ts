@@ -140,12 +140,7 @@ describe('signed primary-number records', () => {
     const recordText = JSON.stringify({ ...FIRST_RECORD, formatVersion: 2, quorum: 3 });
     const signedRecord = {
       recordText,
-      signature: signText({
-        context: 'prism-primary-record\n',
-        privateKeyPem: owner.privateKeyPem,
-        text: recordText,
-      }),
-      signerKey: Buffer.from(owner.publicKeyDer).toString('base64'),
+      ...signText({ context: 'prism-primary-record\n', identity: owner, text: recordText }),
     };
     expect(readSignedPrimaryRecord({ owners, signedRecord })).toEqual({
       formatVersion: 2,

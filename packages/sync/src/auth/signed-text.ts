@@ -2,6 +2,7 @@
 // both travel as their exact text plus a signature, so the signature covers the very bytes signed;
 // re-encoding an object could order or space it differently and break the signature.
 
+import type { DeviceIdentity } from '#auth/x509';
 import {
   createHash,
   createPrivateKey,
@@ -11,22 +12,33 @@ import {
   verify,
 } from 'node:crypto';
 
+/** What travels beside a signed text. */
+interface TextSignature {
+  /** The signature, in base64. */
+  signature: string;
+  /** The signer's public key (DER SubjectPublicKeyInfo, base64). */
+  signerKey: string;
+}
+
 /**
- * Signs `text` with a private key. `context` is put in front of the text first, so a signature
- * made for one kind of record can never pass as another kind's, or as a TLS handshake's.
+ * Signs `text` with a device's private key. `context` is put in front of the text first, so a
+ * signature made for one kind of record can never pass as another kind's, or as a TLS handshake's.
  */
 export function signText(options: {
   context: string;
-  privateKeyPem: string;
+  identity: Pick<DeviceIdentity, 'privateKeyPem' | 'publicKeyDer'>;
   text: string;
-}): string {
-  const privateKey = createPrivateKey(options.privateKeyPem);
+}): TextSignature {
+  const privateKey = createPrivateKey(options.identity.privateKeyPem);
   const signature = sign(
     digestFor(privateKey),
     signedBytes(options.context, options.text),
     privateKey,
   );
-  return signature.toString('base64');
+  return {
+    signature: signature.toString('base64'),
+    signerKey: Buffer.from(options.identity.publicKeyDer).toString('base64'),
+  };
 }
 
 /** Whether `signature` (base64) is the given public key's signature over `context` + `text`. */

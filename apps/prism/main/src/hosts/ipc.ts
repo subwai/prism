@@ -59,124 +59,73 @@ type HostInvokeChannel = Exclude<
 
 export type HostIpcHandler = (event: SenderCheckEvent, ...args: unknown[]) => unknown;
 
+/** Answers a window's call, given its arguments, which it checks before it does anything. */
+type HostCall = (...args: unknown[]) => unknown;
+
+/** What each call of a window does with `manager`. */
+function hostCalls(manager: HostManager): Record<HostInvokeChannel, HostCall> {
+  return {
+    [HOST_CHANNELS.approveMassChange]: (input) =>
+      approveMassChange(manager.apiDeps(), parseApproveMassChangeInput(input)),
+    [HOST_CHANNELS.browseFolders]: (hostId, folderPath) =>
+      manager.browseFolders(parseHostId(hostId), parseNullableHostPath(folderPath)),
+    [HOST_CHANNELS.closePairingWindow]: (hostId) => manager.closePairingWindow(parseHostId(hostId)),
+    [HOST_CHANNELS.discoveredHosts]: () => manager.discoveredHosts(),
+    [HOST_CHANNELS.getStatus]: (hostId) => manager.getStatus(parseHostId(hostId)),
+    [HOST_CHANNELS.listDevices]: (hostId) => manager.listDevices(parseHostId(hostId)),
+    [HOST_CHANNELS.localDevice]: () => manager.localDevice(),
+    [HOST_CHANNELS.followPrimary]: (input) =>
+      followPrimary(manager.apiDeps(), parseMirrorAndPrimary(input)),
+    [HOST_CHANNELS.makeMirror]: (input) =>
+      makeHostMirror(manager.apiDeps(), parseMakeMirrorInput(input)),
+    [HOST_CHANNELS.makePrimary]: (hostId) => manager.makePrimary(parseHostId(hostId)),
+    [HOST_CHANNELS.mirrorStatus]: (hostId) =>
+      fetchMirrorStatus(manager.apiDeps(), parseHostId(hostId)),
+    [HOST_CHANNELS.movePrimary]: (input) =>
+      movePrimary(manager.apiDeps(), parseMirrorAndPrimary(input)),
+    [HOST_CHANNELS.openPairingWindow]: (input) =>
+      manager.openPairingWindow(parseOpenPairingWindowInput(input)),
+    [HOST_CHANNELS.pair]: (input) => manager.pair(parsePairHostInput(input)),
+    [HOST_CHANNELS.promoteMirror]: (input) =>
+      promoteMirror(manager.apiDeps(), parseMirrorAndPrimary(input)),
+    [HOST_CHANNELS.removeSavedHost]: (hostId) => manager.removeSavedHost(parseHostId(hostId)),
+    [HOST_CHANNELS.renameDevice]: (input) =>
+      manager.renameDevice(parseRenamePairedDeviceInput(input)),
+    [HOST_CHANNELS.revokeDevice]: (input) =>
+      manager.revokeDevice(parseRevokePairedDeviceInput(input)),
+    [HOST_CHANNELS.savedHosts]: () => manager.savedHosts(),
+    [HOST_CHANNELS.setKeptDays]: (input) =>
+      setMirrorKeptDays(manager.apiDeps(), parseKeptDaysInput(input)),
+    [HOST_CHANNELS.setLibraryRoot]: (input) =>
+      manager.setLibraryRoot(parseSetHostLibraryRootInput(input)),
+    [HOST_CHANNELS.startDiscovery]: () => manager.startDiscovery(),
+    [HOST_CHANNELS.stopDiscovery]: () => manager.stopDiscovery(),
+    [HOST_CHANNELS.updateAddresses]: (input) =>
+      manager.updateAddresses(parseUpdateHostAddressesInput(input)),
+    [HOST_CHANNELS.updateDeviceRole]: (input) =>
+      manager.updateDeviceRole(parseUpdatePairedDeviceRoleInput(input)),
+    [HOST_CHANNELS.updatePrimaryAddress]: (input) =>
+      updateMirrorPrimaryAddress(manager.apiDeps(), parseMirrorAndPrimary(input)),
+    [HOST_CHANNELS.wake]: (hostId) => manager.wakeHost(parseHostId(hostId)),
+  };
+}
+
 /**
- * Builds the validated IPC handlers for `HostManager`, checking the sender origin and every
- * argument with Valibot before forwarding to `manager`.
+ * Builds the IPC handlers for `HostManager`. Each checks that the call came from the app's own
+ * window before anything else.
  */
 export function createHostIpcHandlers(
   manager: HostManager,
   checkSender: (event: SenderCheckEvent) => void = requireRendererSender,
 ): Record<HostInvokeChannel, HostIpcHandler> {
-  return {
-    [HOST_CHANNELS.approveMassChange]: (event, input) => {
+  const handlers = Object.entries(hostCalls(manager)).map(([channel, call]) => {
+    const handler: HostIpcHandler = (event, ...args) => {
       checkSender(event);
-      return approveMassChange(manager.apiDeps(), parseApproveMassChangeInput(input));
-    },
-    [HOST_CHANNELS.browseFolders]: (event, hostId, folderPath) => {
-      checkSender(event);
-      return manager.browseFolders(parseHostId(hostId), parseNullableHostPath(folderPath));
-    },
-    [HOST_CHANNELS.closePairingWindow]: (event, hostId) => {
-      checkSender(event);
-      return manager.closePairingWindow(parseHostId(hostId));
-    },
-    [HOST_CHANNELS.discoveredHosts]: (event) => {
-      checkSender(event);
-      return manager.discoveredHosts();
-    },
-    [HOST_CHANNELS.getStatus]: (event, hostId) => {
-      checkSender(event);
-      return manager.getStatus(parseHostId(hostId));
-    },
-    [HOST_CHANNELS.listDevices]: (event, hostId) => {
-      checkSender(event);
-      return manager.listDevices(parseHostId(hostId));
-    },
-    [HOST_CHANNELS.localDevice]: (event) => {
-      checkSender(event);
-      return manager.localDevice();
-    },
-    [HOST_CHANNELS.followPrimary]: (event, input) => {
-      checkSender(event);
-      return followPrimary(manager.apiDeps(), parseMirrorAndPrimary(input));
-    },
-    [HOST_CHANNELS.makeMirror]: (event, input) => {
-      checkSender(event);
-      return makeHostMirror(manager.apiDeps(), parseMakeMirrorInput(input));
-    },
-    [HOST_CHANNELS.makePrimary]: (event, hostId) => {
-      checkSender(event);
-      return manager.makePrimary(parseHostId(hostId));
-    },
-    [HOST_CHANNELS.mirrorStatus]: (event, hostId) => {
-      checkSender(event);
-      return fetchMirrorStatus(manager.apiDeps(), parseHostId(hostId));
-    },
-    [HOST_CHANNELS.movePrimary]: (event, input) => {
-      checkSender(event);
-      return movePrimary(manager.apiDeps(), parseMirrorAndPrimary(input));
-    },
-    [HOST_CHANNELS.openPairingWindow]: (event, input) => {
-      checkSender(event);
-      return manager.openPairingWindow(parseOpenPairingWindowInput(input));
-    },
-    [HOST_CHANNELS.pair]: (event, input) => {
-      checkSender(event);
-      return manager.pair(parsePairHostInput(input));
-    },
-    [HOST_CHANNELS.promoteMirror]: (event, input) => {
-      checkSender(event);
-      return promoteMirror(manager.apiDeps(), parseMirrorAndPrimary(input));
-    },
-    [HOST_CHANNELS.removeSavedHost]: (event, hostId) => {
-      checkSender(event);
-      return manager.removeSavedHost(parseHostId(hostId));
-    },
-    [HOST_CHANNELS.renameDevice]: (event, input) => {
-      checkSender(event);
-      return manager.renameDevice(parseRenamePairedDeviceInput(input));
-    },
-    [HOST_CHANNELS.revokeDevice]: (event, input) => {
-      checkSender(event);
-      return manager.revokeDevice(parseRevokePairedDeviceInput(input));
-    },
-    [HOST_CHANNELS.savedHosts]: (event) => {
-      checkSender(event);
-      return manager.savedHosts();
-    },
-    [HOST_CHANNELS.setKeptDays]: (event, input) => {
-      checkSender(event);
-      return setMirrorKeptDays(manager.apiDeps(), parseKeptDaysInput(input));
-    },
-    [HOST_CHANNELS.setLibraryRoot]: (event, input) => {
-      checkSender(event);
-      return manager.setLibraryRoot(parseSetHostLibraryRootInput(input));
-    },
-    [HOST_CHANNELS.startDiscovery]: (event) => {
-      checkSender(event);
-      manager.startDiscovery();
-    },
-    [HOST_CHANNELS.stopDiscovery]: (event) => {
-      checkSender(event);
-      manager.stopDiscovery();
-    },
-    [HOST_CHANNELS.updateAddresses]: (event, input) => {
-      checkSender(event);
-      return manager.updateAddresses(parseUpdateHostAddressesInput(input));
-    },
-    [HOST_CHANNELS.updateDeviceRole]: (event, input) => {
-      checkSender(event);
-      return manager.updateDeviceRole(parseUpdatePairedDeviceRoleInput(input));
-    },
-    [HOST_CHANNELS.updatePrimaryAddress]: (event, input) => {
-      checkSender(event);
-      return updateMirrorPrimaryAddress(manager.apiDeps(), parseMirrorAndPrimary(input));
-    },
-    [HOST_CHANNELS.wake]: (event, hostId) => {
-      checkSender(event);
-      return manager.wakeHost(parseHostId(hostId));
-    },
-  };
+      return call(...args);
+    };
+    return [channel, handler] as const;
+  });
+  return Object.fromEntries(handlers) as Record<HostInvokeChannel, HostIpcHandler>;
 }
 
 let activeManager: HostManager | null = null;
