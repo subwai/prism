@@ -1,13 +1,16 @@
 import { ForgetHostSection, HostAddressesForm } from '#components/hosts/host-addresses-form';
 import { HostDevicesSection } from '#components/hosts/host-devices-section';
-import { HostStatusHeading, HostStatusProblem } from '#components/hosts/host-status-summary';
+import {
+  HostStatusHeading,
+  HostStatusProblem,
+  OnlineHostProperties,
+} from '#components/hosts/host-status-summary';
 import { MirrorSection } from '#components/hosts/mirror-section';
 import { OwnerEditsSection } from '#components/hosts/owner-edits-section';
 import { OwnerLibraryActions } from '#components/hosts/owner-library-actions';
 import { PairingWindowCard } from '#components/hosts/pairing-window-card';
 import {
   DEVICE_ROLE_LABELS,
-  formatDiskSpace,
   formatHostEndpoint,
   HOST_ROLE_LABELS,
 } from '#data/hosts/host-formatting';
@@ -20,16 +23,10 @@ import {
   type MirrorStatusResult,
   type PairedDevicesResult,
 } from '#data/hosts/host-requests';
-import { Badge, Button, LoadingState, Property, PropertyList, Spinner } from '@prism/design-system';
-import {
-  formatShortFingerprint,
-  type HostStatusInfo,
-  type HostStatusResult,
-  type LocalDeviceInfo,
-  type SavedHost,
-} from '@prism/shared';
+import { Badge, Button, LoadingState, Spinner } from '@prism/design-system';
+import type { HostStatusResult, LocalDeviceInfo, SavedHost } from '@prism/shared';
 import { FolderOpen, HardDrive, RefreshCw } from 'lucide-react';
-import { Suspense, use, useState } from 'react';
+import { Suspense, use, useState, useTransition } from 'react';
 
 function HostStatusAction({
   host,
@@ -69,38 +66,6 @@ function HostStatusAction({
   return null;
 }
 
-function OnlineHostProperties({
-  host,
-  libraryId,
-  status,
-}: {
-  host: SavedHost;
-  libraryId: string | null;
-  status: HostStatusInfo;
-}) {
-  const libraryText = libraryId
-    ? `${host.libraryName ?? libraryId} (${status.libraryOnline ? 'online' : 'offline on host'})`
-    : 'Not chosen yet';
-  const lanMacAddress = status.lanMacAddress ?? host.lanMacAddress ?? null;
-  return (
-    <PropertyList>
-      <Property name="Library">{libraryText}</Property>
-      <Property name="Disk space">
-        {status.diskSpace ? formatDiskSpace(status.diskSpace) : 'Unavailable'}
-      </Property>
-      <Property name="Public address">
-        {status.publicAddress ?? host.addresses.public ?? 'Not learned yet'}
-      </Property>
-      {lanMacAddress && <Property name="LAN MAC">{lanMacAddress}</Property>}
-      <Property name="Paired devices">{status.pairedDeviceCount.toLocaleString()}</Property>
-      <Property name="Host version">{status.capabilities.prismVersion}</Property>
-      <Property name="Pinned key">
-        <span title={host.fingerprint}>{formatShortFingerprint(host.fingerprint)}</span>
-      </Property>
-    </PropertyList>
-  );
-}
-
 function HostStatusDetails({
   host,
   statusPromise,
@@ -110,6 +75,7 @@ function HostStatusDetails({
   localDevicePromise,
   onPickFolder,
   onPairAgain,
+  isRefreshing,
   onRefresh,
   onOpenLibrary,
   openingLibrary,
@@ -122,6 +88,8 @@ function HostStatusDetails({
   localDevicePromise: Promise<LocalDeviceInfo | null>;
   onPickFolder: () => void;
   onPairAgain: () => void;
+  /** Whether newer details are on their way, while these still show. */
+  isRefreshing: boolean;
   onRefresh: () => void;
   onOpenLibrary: (hostId: string, libraryId: string) => void;
   openingLibrary: boolean;
@@ -132,7 +100,9 @@ function HostStatusDetails({
   const libraryId = onlineStatus?.libraryId ?? host.libraryId;
 
   return (
-    <div className="flex flex-col gap-5">
+    // Nothing here can be clicked during a refresh: it may follow an edit, such as revoking a
+    // device, and until it ends the controls still show the host as it was before that edit.
+    <div className="flex flex-col gap-5" inert={isRefreshing}>
       <section
         aria-label="Host status"
         className="border-separator bg-fill/40 rounded-card flex flex-col gap-3 border p-4"
@@ -145,7 +115,7 @@ function HostStatusDetails({
           </div>
           <div className="flex items-center gap-1.5">
             <Button onClick={onRefresh}>
-              <RefreshCw />
+              {isRefreshing ? <Spinner /> : <RefreshCw />}
               Refresh
             </Button>
             <HostStatusAction
@@ -255,9 +225,12 @@ export function HostDetailsPanel({
   openingLibrary: boolean;
 }) {
   const [requests, setRequests] = useState(() => loadHostDetails(host));
+  const [isRefreshing, startRefresh] = useTransition();
 
+  // As a transition, a refresh keeps the current details on screen until the new ones have loaded.
+  // Otherwise the loading message would replace them, and everything below would jump.
   function refresh() {
-    setRequests(loadHostDetails(host));
+    startRefresh(() => setRequests(loadHostDetails(host)));
   }
 
   return (
@@ -277,6 +250,7 @@ export function HostDetailsPanel({
           localDevicePromise={localDevicePromise}
           onPickFolder={onPickFolder}
           onPairAgain={onPairAgain}
+          isRefreshing={isRefreshing}
           onRefresh={refresh}
           onOpenLibrary={onOpenLibrary}
           openingLibrary={openingLibrary}
