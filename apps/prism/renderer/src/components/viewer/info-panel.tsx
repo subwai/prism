@@ -1,4 +1,5 @@
-import { useMinuteClock, useShareOffline } from '#data/activity/activity-store';
+import { useShareOffline } from '#data/activity/activity-store';
+import { useMinuteClock } from '#data/clocks';
 import { fileInfoAsText, filterFileInfo, summaryOf } from '#data/file-info';
 import { siteCountFields } from '#data/site-counts';
 import { useLibrary } from '#hooks/use-library';

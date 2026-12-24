@@ -1,4 +1,4 @@
-import { useMinuteClock } from '#data/activity/activity-store';
+import { useMinuteClock } from '#data/clocks';
 import { DEVICE_ROLE_LABELS, DEVICE_ROLE_OPTIONS } from '#data/hosts/host-formatting';
 import { timeAgo } from '#data/time-ago';
 import { Badge, Button, Select, Spinner, TextField } from '@prism/design-system';

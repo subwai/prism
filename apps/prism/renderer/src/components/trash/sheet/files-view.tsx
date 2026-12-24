@@ -1,6 +1,7 @@
 import { Thumbnail } from '#components/thumbnail';
 import { FilteredValues } from '#components/trash/sheet/filtered-values';
 import type { PlanState } from '#components/trash/sheet/plan-state';
+import { SectionedList } from '#components/trash/sheet/sectioned-list';
 import { SheetFooter } from '#components/trash/sheet/sheet-footer';
 import { formatSize } from '#data/entries';
 import { photoEntryOf } from '#data/trash/plan';
@@ -8,16 +9,9 @@ import type { GalleryView } from '#data/views/gallery-view';
 import { LoadingState } from '@prism/design-system';
 import type { PhotoFilter, TrashFile, TrashFileList } from '@prism/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useVirtualizer } from '@tanstack/react-virtual';
-import { type ReactNode, useRef } from 'react';
-
-// A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
-// stays light.
-// Overscan is the rows past the edges of the screen that stay mounted, so a scroll finds them
-// ready.
+import type { ReactNode } from 'react';
 
 const ROW_HEIGHT = 44;
-const HEADING_HEIGHT = 34;
 
 /** A line of the list: a section's heading, or an entry in it. */
 type FileLine = { kind: 'heading'; label: string } | { kind: 'file'; file: TrashFile };
@@ -65,17 +59,7 @@ function FileRow({ file, filter }: { file: TrashFile; filter: PhotoFilter }) {
 }
 
 function FilesList({ files, filter }: { files: TrashFileList; filter: PhotoFilter }) {
-  // TanStack Virtual's virtualizer changes in place, so React Compiler would keep showing
-  // the lines it first rendered.
-  'use no memo';
   const lines = linesOf(files);
-  const container = useRef<HTMLDivElement>(null);
-  const virtualizer = useVirtualizer({
-    count: lines.length,
-    estimateSize: (index) => (lines[index]?.kind === 'heading' ? HEADING_HEIGHT : ROW_HEIGHT),
-    getScrollElement: () => container.current,
-    overscan: 10,
-  });
   if (lines.length === 0) {
     return (
       <p className="text-label-secondary flex-1 px-5 py-4 text-sm">
@@ -84,31 +68,21 @@ function FilesList({ files, filter }: { files: TrashFileList; filter: PhotoFilte
     );
   }
   return (
-    <div ref={container} className="min-h-0 flex-1 overflow-y-auto [--folder-cover:--spacing(8)]">
-      <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map((item) => {
-          const line = lines[item.index];
-          if (!line) {
-            return null;
-          }
-          return (
-            <div
-              key={item.key}
-              className="absolute inset-x-0 top-0"
-              style={{ height: item.size, transform: `translateY(${item.start}px)` }}
-            >
-              {line.kind === 'heading' ? (
-                <h3 className="bg-surface border-separator flex h-full items-center border-b px-5 text-sm font-semibold">
-                  {line.label}
-                </h3>
-              ) : (
-                <FileRow file={line.file} filter={filter} />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <SectionedList
+      lines={lines}
+      rowHeight={ROW_HEIGHT}
+      isHeading={(line) => line.kind === 'heading'}
+      keyOf={(_line, index) => index}
+      renderLine={(line) =>
+        line.kind === 'heading' ? (
+          <h3 className="bg-surface border-separator flex h-full items-center border-b px-5 text-sm font-semibold">
+            {line.label}
+          </h3>
+        ) : (
+          <FileRow file={line.file} filter={filter} />
+        )
+      }
+    />
   );
 }
 

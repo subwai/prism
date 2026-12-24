@@ -39,20 +39,20 @@ test('a check notice shows for 5 seconds and then clears', () => {
   vi.useFakeTimers();
   const { api, sendNotice } = fakeUpdatesAPI();
   const store = createUpdateNoticeStore(() => api);
-  const unsubscribe = store.subscribeNotice(() => null);
+  const unsubscribe = store.notice.subscribe(() => null);
 
   const notice: UpdateNotice = {
     message: 'You’re up to date: Prism 1.4.0 is the newest version.',
     warning: false,
   };
   sendNotice(notice);
-  expect(store.getNotice()).toEqual(notice);
+  expect(store.notice.current).toEqual(notice);
 
   vi.advanceTimersByTime(UPDATE_NOTICE_SHOWN_FOR_MS - 1);
-  expect(store.getNotice()).toEqual(notice);
+  expect(store.notice.current).toEqual(notice);
 
   vi.advanceTimersByTime(1);
-  expect(store.getNotice()).toBeNull();
+  expect(store.notice.current).toBeNull();
   unsubscribe();
 });
 
@@ -60,24 +60,24 @@ test('a downloaded update stays ready across time and gives way only while a che
   vi.useFakeTimers();
   const { api, sendNotice, sendReady } = fakeUpdatesAPI();
   const store = createUpdateNoticeStore(() => api);
-  const stopNotice = store.subscribeNotice(() => null);
-  const stopReady = store.subscribeReady(() => null);
+  const stopNotice = store.notice.subscribe(() => null);
+  const stopReady = store.ready.subscribe(() => null);
 
   sendReady();
-  expect(store.getReady()).toBe(true);
+  expect(store.ready.current).toBe(true);
   vi.advanceTimersByTime(60_000);
-  expect(store.getReady()).toBe(true);
+  expect(store.ready.current).toBe(true);
 
   sendNotice({ message: 'Couldn’t check for updates: offline', warning: true });
-  expect(store.getNotice()).toEqual({
+  expect(store.notice.current).toEqual({
     message: 'Couldn’t check for updates: offline',
     warning: true,
   });
-  expect(store.getReady()).toBe(true);
+  expect(store.ready.current).toBe(true);
 
   vi.advanceTimersByTime(UPDATE_NOTICE_SHOWN_FOR_MS);
-  expect(store.getNotice()).toBeNull();
-  expect(store.getReady()).toBe(true);
+  expect(store.notice.current).toBeNull();
+  expect(store.ready.current).toBe(true);
 
   stopNotice();
   stopReady();
@@ -86,13 +86,13 @@ test('a downloaded update stays ready across time and gives way only while a che
 test('putting off an update hides it for the rest of the launch even if notified again', () => {
   const { api, sendReady } = fakeUpdatesAPI();
   const store = createUpdateNoticeStore(() => api);
-  const stop = store.subscribeReady(() => null);
+  const stop = store.ready.subscribe(() => null);
 
   sendReady();
-  expect(store.getReady()).toBe(true);
+  expect(store.ready.current).toBe(true);
   store.putOffUpdate();
-  expect(store.getReady()).toBe(false);
+  expect(store.ready.current).toBe(false);
   sendReady();
-  expect(store.getReady()).toBe(false);
+  expect(store.ready.current).toBe(false);
   stop();
 });

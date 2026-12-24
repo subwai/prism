@@ -1,8 +1,7 @@
 import { ErrorText } from '#components/error-text';
 import { HostIdentityForm } from '#components/settings/host-identity-form';
 import { ToggleRow } from '#components/toggle-row';
-import type { HostChange } from '#use-host-change';
-import { Select, type SelectOption } from '@prism/design-system';
+import { type PendingAction, Select, type SelectOption } from '@prism/design-system';
 import type {
   HostAppAPI,
   HostAppState,
@@ -28,7 +27,7 @@ export function HostConfigurationCard({
   settings,
 }: {
   api: HostAppAPI;
-  change: HostChange;
+  change: PendingAction;
   /** What was last saved, or `null`. */
   notice: string | null;
   onNotice: (notice: string | null) => void;

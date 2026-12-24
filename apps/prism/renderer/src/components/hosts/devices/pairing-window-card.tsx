@@ -1,11 +1,11 @@
 import { ErrorNotice } from '#components/hosts/error-notice';
+import { useSecondClock } from '#data/clocks';
 import {
   DEVICE_ROLE_DESCRIPTIONS,
   DEVICE_ROLE_LABELS,
   DEVICE_ROLE_OPTIONS,
   formatPairingCountdown,
 } from '#data/hosts/host-formatting';
-import { useSecondClock } from '#data/hosts/host-stores';
 import { useHostChange } from '#data/hosts/use-host-change';
 import { Badge, Button, Select, Spinner } from '@prism/design-system';
 import type { DeviceRole, PairingWindowInfo } from '@prism/shared';

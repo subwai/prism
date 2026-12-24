@@ -51,3 +51,4 @@ export { TitleBar, TitleBarStart, Window } from '#components/window/window';
 export { setAccentColor } from '#accent';
 export { cn, tv } from '#cn';
 export { mergeRefs } from '#merge-refs';
+export { type PendingAction, usePendingAction } from '#use-pending-action';
