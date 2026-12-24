@@ -1,0 +1,135 @@
+import { encodeElement, encodeId, encodeSize, encodeUnsigned, fillSpace, parseElements, readUnsigned, VOID_ID, voidHeader, } from '#matroska/ebml';
+import { childrenWith, MATROSKA_IDS as IDS, readData, refuseChecksums, spaceOf, } from '#matroska/matroska-layout';
+import { refuse } from '#tags-error';
+/** A Seek entry pointing at Tags, at `position` in the Segment's data. */
+function tagsSeek(position) {
+    const id = encodeElement(IDS.seekId, encodeId(IDS.tags));
+    const at = encodeElement(IDS.seekPosition, encodeUnsigned(position));
+    return encodeElement(IDS.seek, Buffer.concat([id, at]));
+}
+/** Whether the Seek entry with data `seek` points at Tags. */
+function pointsAtTags(seek) {
+    const [id] = childrenWith(seek, IDS.seekId);
+    return id !== undefined && readUnsigned(id) === IDS.tags;
+}
+/**
+ * The SeekHead's data, its entries kept but Tags', which points at `tagsPosition` in the Segment,
+ * or is taken out with `null`.
+ */
+function editedSeekHead(seekHead, tagsPosition) {
+    refuseChecksums(seekHead);
+    const seeks = parseElements(seekHead)
+        .filter((child) => child.id !== IDS.seek || !pointsAtTags(seekHead.subarray(child.dataStart, child.end)))
+        .map((child) => seekHead.subarray(child.start, child.end));
+    return Buffer.concat(tagsPosition === null ? seeks : [...seeks, tagsSeek(tagsPosition)]);
+}
+/**
+ * A Segment position larger than any file holds. A SeekHead sized to point at it can point at
+ * Tags anywhere in the Segment, including at its end once the file grows.
+ */
+const FARTHEST_POSITION = Number.MAX_SAFE_INTEGER;
+/**
+ * The writes that put a new Tags with data `tags` right after the SeekHead, in the Void that
+ * follows it, with the SeekHead pointing at it, or `null` if they don't fit there.
+ */
+async function writesAfterSeekHead(file, layout, tags) {
+    const { seekHead, segment } = layout;
+    if (!seekHead) {
+        return null;
+    }
+    // The SeekHead keeps room to point at the end of the Segment. Without it, Tags filling all
+    // the room here would leave a later, larger Tags nowhere to go: it can only be appended at the
+    // end if the SeekHead can grow to point there.
+    const seekData = await readData(file, seekHead);
+    const seekHeadLength = encodeElement(IDS.seekHead, editedSeekHead(seekData, FARTHEST_POSITION)).length;
+    const space = await spaceOf(file, layout, seekHead);
+    const tagsStart = space.start + seekHeadLength;
+    const newSeekHead = fillSpace(IDS.seekHead, editedSeekHead(seekData, tagsStart - segment.dataStart), seekHeadLength);
+    const newTags = fillSpace(IDS.tags, tags, space.end - tagsStart);
+    if (!newSeekHead || !newTags) {
+        return null;
+    }
+    // Tags goes in first, inside what is still Void data, past a Void header of at most 9 bytes,
+    // and the SeekHead after it. The space can be several Voids in a row, left by earlier edits,
+    // so one Void is first written over all of them: then nothing Tags is written over is read.
+    // A Tags that would start in that header goes in together with the SeekHead.
+    if (tagsStart >= seekHead.end + 9) {
+        return [
+            { bytes: voidHeader(space.end - seekHead.end), position: seekHead.end },
+            { bytes: newTags, position: tagsStart },
+            { bytes: newSeekHead, position: space.start },
+        ];
+    }
+    // The SeekHead's leftover room is a Void of which `newSeekHead` holds only the header, so its
+    // data is filled in here, to put Tags where the SeekHead says.
+    const seekHeadRoom = Buffer.alloc(tagsStart - space.start);
+    newSeekHead.copy(seekHeadRoom);
+    return [{ bytes: Buffer.concat([seekHeadRoom, newTags]), position: space.start }];
+}
+/**
+ * The writes that put a new Tags with data `tags` at the end of the Segment, which must end the
+ * file, with the Segment's size and the SeekHead updated, or `null` if they can't be. A Segment
+ * of unknown size, as a recording leaves, is left alone: what follows its last Cluster may be
+ * read as part of that Cluster.
+ */
+async function writesAtEnd(file, layout, tags) {
+    const { seekHead, segment } = layout;
+    if (!seekHead || segment.hasUnknownSize || segment.end !== file.size) {
+        return null;
+    }
+    const element = encodeElement(IDS.tags, tags);
+    const newSize = segment.end + element.length - segment.dataStart;
+    const size = encodeSize(newSize, segment.sizeLength);
+    const space = await spaceOf(file, layout, seekHead);
+    const seekData = editedSeekHead(await readData(file, seekHead), segment.end - segment.dataStart);
+    const newSeekHead = fillSpace(IDS.seekHead, seekData, space.end - space.start);
+    if (!size || !newSeekHead) {
+        return null;
+    }
+    return [
+        { bytes: element, position: segment.end },
+        { bytes: size, position: segment.sizeStart },
+        { bytes: newSeekHead, position: space.start },
+    ];
+}
+/** The writes that put a new Tags in a Void before the first Cluster, for a file with no SeekHead. */
+function writesInVoid(layout, tags) {
+    if (layout.seekHead) {
+        return null;
+    }
+    for (const element of layout.firstElements.filter((each) => each.id === VOID_ID)) {
+        const bytes = fillSpace(IDS.tags, tags, element.end - element.start);
+        if (bytes) {
+            return [{ bytes, position: element.start }];
+        }
+    }
+    return null;
+}
+/** The write that turns `element` into a Void of the same length. */
+function voidOver(element) {
+    return { bytes: voidHeader(element.end - element.start), position: element.start };
+}
+/** The writes that put Tags with data `tags` somewhere new, then void the old one, if any. */
+export async function writesForNewPlace(file, layout, tags) {
+    const writes = (await writesAfterSeekHead(file, layout, tags)) ??
+        (await writesAtEnd(file, layout, tags)) ??
+        writesInVoid(layout, tags);
+    if (!writes) {
+        refuse('The file has no room for its tags that can be used without moving its frames.');
+    }
+    return layout.tags ? [...writes, voidOver(layout.tags)] : writes;
+}
+/** The writes that take Tags out: the SeekHead's entry first, then Tags itself. */
+export async function writesForRemoval(file, layout, tags) {
+    const { seekHead } = layout;
+    if (!seekHead) {
+        return [voidOver(tags)];
+    }
+    const space = await spaceOf(file, layout, seekHead);
+    const data = editedSeekHead(await readData(file, seekHead), null);
+    const bytes = fillSpace(IDS.seekHead, data, space.end - space.start);
+    if (!bytes) {
+        refuse('The file’s SeekHead can’t be rewritten where it is.');
+    }
+    return [{ bytes, position: space.start }, voidOver(tags)];
+}

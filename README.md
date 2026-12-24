@@ -1,0 +1,203 @@
+# file-tags
+
+Reads and writes the rating, keywords and site counts that videos keep in their own files: MP4,
+MOV and M4V, and WebM and MKV. It also writes a JPEG photo's rating in place, in its XMP. It is
+plain TypeScript with no dependencies but Node's own modules, and runs in Node as it is, which
+strips the types.
+
+## What it is for
+
+Every photo and video should carry its own rating, keywords and site counts, inside the file, so
+they stay with it wherever it is copied and any program can read them. The goal is to do that for
+every format Prism shows, with no sidecar file, a second file beside the photo that holds its
+tags. Still missing:
+
+- photos: keywords and site counts can't be written, and a rating only in a JPEG;
+- WebM and MKV: keywords can't be read or written.
+
+**Programs outside this repository use it too.** They write tags that Prism then reads, so some of
+what it exports, such as writing keywords and site counts, has no caller here. That code is in
+use: don't remove it as unused or to simplify, and don't change what a function takes or gives
+without need.
+
+**It stands on its own.** It depends on nothing else in the repository, including its
+`tsconfig.json` and `vitest.config.ts`, and uses Node's built-ins only, so that other programs can
+use it as it is. It carries its own `.oxlintrc.json` and `.oxfmtrc.json`, Prism's rules less
+React's. oxlint takes the nested config in place of the root's, and allows `options` only at the
+root, so Prism's `denyWarnings` comes from there.
+
+## Installing it elsewhere
+
+It isn't on npm. Install it from this repository's `file-tags-package` branch:
+
+```sh
+pnpm add github:subwai/prism#file-tags-package
+```
+
+That branch holds only the package, compiled to JavaScript with its types, because Node doesn't
+strip types from files in `node_modules`. The File Tags Package workflow builds it with
+`build:installable` and adds a commit whenever the package changes on `main`. A program stays on
+the commit in its lockfile until it runs `pnpm update @prism/file-tags`, so the branch is never
+rewritten or deleted.
+
+## API
+
+Everything is exported from `src/index.ts`.
+
+| Export                                                              | What it does                                                                                    |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                              |
+| `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                   |
+| `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                             |
+| `writePhotoRating(file, rating)`                                    | Writes a photo's rating in place, if it can, and says which bytes it changed or why it can't.   |
+| `readXmpSiteCounts(packet)`                                         | The site counts in an XMP packet, from any file that keeps XMP, such as a photo.                |
+| `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed.  |
+| `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                         |
+| `PhotoRatingWrite`, `ByteRange`                                     | What `writePhotoRating` did, and a run of bytes it changed.                                     |
+| `planPhotoRating({ name, file, size, rating })`                     | Works out the bytes a rating in place would change, with what is there now, writing nothing.    |
+| `PhotoRatingPlan`, `ByteChange`, `PhotoToRate`                      | What `planPhotoRating` takes and gives, and one run of bytes with its old and new contents.     |
+| `PositionedFile`                                                    | What a file is read through: Node's `FileHandle`, or anything that reads and writes as it does. |
+
+`writeFileTags` leaves what a call leaves out as it is:
+
+- `rating` is 1 to 5, or `null` to take the rating out.
+- `source` is `'user'`, the default, or `'site'`, which marks the rating as a site's. A source
+  goes with a rating, so `TagChanges` doesn't allow one on its own, and a call that gives one
+  anyway, from JavaScript or through a cast, is refused.
+- `keywords` replaces the keywords, or takes them out with `[]`. Only MP4, MOV and M4V files take
+  keywords: a WebM or MKV file given any is refused, along with the rest of the call.
+- `siteCounts` is what the site a file came from counted of it:
+  `{ likeCount?, dislikeCount?, viewCount?, approvalPercent?, countedAt }`. It replaces the whole
+  set, so a count left out is taken out of the file, and `null` takes them all out. Ratings and
+  keywords never change them. The counts are whole numbers of 0 or more, `approvalPercent` the
+  share of votes that were likes, from 0 to 100, and `countedAt` a valid `Date`, kept to the
+  second. Anything else is refused, along with the rest of the call.
+
+`readFileTags` gives `siteCounts` only when the file says when they were counted; a value that
+doesn't parse is left out rather than failing the read.
+
+What the file already holds is not written again, so a call that changes nothing writes nothing,
+and its modification time stays as it was. Giving the rating and keywords in one call writes them
+in one edit: at most one copy of `moov`, and one read back.
+
+A file that can't be read rejects with the system's error instead, such as `ENOENT`.
+
+## What is read and written
+
+**MP4, MOV and M4V**, laid out as ISO-BMFF boxes:
+
+| Tag                                                                | Where                                                                        | Read            | Written                                                        |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------- | --------------- | -------------------------------------------------------------- |
+| `xmp:Rating`                                                       | XMP, in a top-level `uuid` box (Adobe, ExifTool) or `moov/udta/XMP_` (Apple) | the rating      | the stars, or taken out                                        |
+| `MicrosoftPhoto:Rating` (ExifTool's `XMP-microsoft:RatingPercent`) | XMP                                                                          | `isRatedBySite` | the percentage for a site's rating; taken out for the person's |
+| `WM/SharedUserRating`                                              | Windows' Xtra box, `moov/udta/Xtra`                                          | no              | the percentage, or taken out                                   |
+| `dc:subject`                                                       | XMP                                                                          | keywords        | no                                                             |
+| `WM/Category`                                                      | Xtra box                                                                     | keywords        | by `keywords`                                                  |
+| `prismSite:LikeCount`, `DislikeCount`, `ViewCount`                 | XMP                                                                          | `siteCounts`    | by `siteCounts`, in plain digits                               |
+| `prismSite:ApprovalPercent`                                        | XMP                                                                          | `siteCounts`    | by `siteCounts`, a decimal with a `.` point                    |
+| `prismSite:CountedAt`                                              | XMP                                                                          | `siteCounts`    | by `siteCounts`, as `2026-12-05T14:03:00Z`                     |
+
+The percentage is Windows': 1, 25, 50, 75 and 99 for one to five stars.
+
+`prismSite` is Prism's own namespace, `https://github.com/subwai/prism/ns/site/1.0/`, for tags
+that whatever saved a file from a site may write, in photos as well as videos. It is read under any prefix bound to it, as
+XMP requires, and `CountedAt` both as ISO 8601 and in ExifTool's form, `2026:12:05 14:03:00Z`.
+Both are in UTC.
+
+**WebM and MKV**, laid out as Matroska's EBML elements: the SimpleTags `RATING`, the stars as
+"1" to "5", and `RATING_SOURCE`, `site` for a site's rating, in the `Tag` whose `Targets` have
+`TargetTypeValue` 50, the whole file. A decimal `RATING` such as "3.5" is read rounded. The
+person's rating takes `RATING_SOURCE` out. The site counts are SimpleTags of the same `Tag`:
+`SITE_LIKE_COUNT`, `SITE_DISLIKE_COUNT`, `SITE_VIEW_COUNT` and `SITE_APPROVAL_PERCENT`, written as
+in XMP, and `SITE_COUNTED_AT` in Matroska's date form, UTC `2026-12-05 14:03:00`.
+
+## How a write keeps the video safe
+
+- **Frames never move.** A video's index points at its frames by their place in the file, so an
+  edit only rewrites tags at their own length, or appends new ones at the end of the file. A
+  `moov` box that must grow is copied whole to the end, and the old one turned into a `free` box.
+  A Matroska Tags that moves into the room after the SeekHead leaves the SeekHead enough of it
+  to point anywhere in the file, so tags that later outgrow that room can still be appended.
+- **New before old.** What replaces a box or element is written first, and the old one is turned
+  into a `free` box or a `Void` element only after, so a write that stops partway leaves a file
+  that plays, with its old tags or its new ones. Each write waits for the disk before the next.
+- **In place.** The file is opened and written where it is, so it keeps its inode, Finder tags
+  and creation date. A write changes a few KB at most and never truncates the file.
+- **Refuse rather than guess.** A box or element whose size doesn't fit, a box that runs to the
+  end of the file when something must be appended, a Matroska Segment of unknown size with no
+  room for its tags, and tags checked by a CRC-32 are refused with a `TagsError`, before anything
+  is written.
+
+## A photo's rating
+
+`writePhotoRating(file, rating)` writes `xmp:Rating`, 1 to 5, or with `null` takes it out, into
+the XMP packet a JPEG keeps in an APP1 segment, and takes out `MicrosoftPhoto:Rating`, the mark of
+a site's rating. It resolves with one of:
+
+- `{ kind: 'in-place', changedRanges }`: the rating is in the photo, and `changedRanges` says
+  exactly which bytes changed, as `{ position, length }`, none if it was there already. Nothing
+  outside them changed.
+- `{ kind: 'not-in-place', reason }`: it can't be written in place, and nothing was changed. The
+  caller writes a new file instead.
+
+**Written in place:** a `.jpg` or `.jpeg` file laid out as a JPEG, with one XMP packet in one
+APP1 segment, whose new text fits in the whitespace before the packet's end, and whose EXIF holds
+no rating. Taking out a rating from a JPEG with no XMP and no EXIF rating needs no change.
+
+**Not written in place:** any other format; a JPEG with no XMP, no room left in it, XMP split
+over extended segments or in two packets, a packet marked `end="r"` or not valid UTF-8, a rating
+in EXIF (`Rating` or `RatingPercent`, which Windows writes and some apps read first), or EXIF that
+can't be read; and a file whose segments don't add up.
+
+`planPhotoRating` works out the same change without writing anything, for a writer that checks
+and writes the bytes itself, such as one that records the old bytes in a journal first. It reads
+the photo through any `PositionedFile`, such as a file opened under a lock by native code, and
+resolves with `{ kind: 'in-place', changes }`, each change a `{ position, before, after }` run of
+bytes, or with `not-in-place` as above. The caller checks the bytes are still there before it
+writes them, and moves the modified time forward.
+
+How it keeps the photo safe:
+
+- **Same length.** The packet's whitespace before its end grows or shrinks where it starts, so
+  only the bytes from the first change to there move, and a rating changed from one digit to
+  another changes one byte. Two writers rating the same photo at once write the same byte, which
+  leaves one of their ratings.
+- **One open handle.** It finds the packet, checks just before writing that the disk still holds
+  the packet as read, writes, and reads the bytes back, all through one handle. If another writer
+  changed the packet meanwhile, it rejects with a `TagsError` and writes nothing. If another app
+  swapped a new file in under the same name, the write lands in the old file, which is still
+  open: the edit is lost, and the new file is left whole.
+- **The modified time moves forward,** set a second past the old one where the system didn't move
+  it, as on a disk that keeps it to the second, so whatever finds changed files by their times
+  sees the change. A rating already there writes nothing and keeps the time.
+- **It reads little.** The segment headers, the EXIF's first directory and the XMP, in 64 KB
+  windows: one or two reads for most photos, never the image data.
+
+## Layout
+
+A folder per kind of file, holding the general mechanism that reads its format, which knows
+nothing of ratings, and the module on top that finds and edits its tags. What more than one kind
+shares stays at the top of `src/`.
+
+| Folder           | What it holds                                                                                                        |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `src/`           | The entry point, `index.ts`, and what the kinds share: XMP packets, site counts, stars, windowed reads, `TagsError`. |
+| `src/photos/`    | JPEG segments, EXIF's TIFF directories, where a JPEG keeps its XMP, and how a photo's rating is written in place.    |
+| `src/quicktime/` | ISO-BMFF boxes, Windows' Xtra box, and where an MP4, MOV or M4V keeps its tags and how an edit is written.           |
+| `src/matroska/`  | EBML elements, and where a WebM or MKV keeps its tags, where a new Tags goes, and how an edit is written.            |
+
+A new kind of file gets a folder of its own; a format two kinds share moves to the top.
+
+## Tests
+
+Tests are in a `__tests__` folder beside the code they test. The fixtures, two videos and a JPEG
+with EXIF and XMP, and the helpers that copy them into a test's folder, are in `src/__tests__`. Most build the boxes, elements or segments of a file in the test itself,
+so each layout is shown byte by byte. That ExifTool and the details reader read back a photo's
+rating as written is checked in `@prism/media`'s tests.
+
+The playback tests write to the fixtures and check with ffmpeg, a test-only tool the package never
+uses, that each frame's checksum is unchanged, every frame still decodes, and players see a WebM
+file's rating and site counts. ffmpeg comes from the `ffmpeg-static` dev dependency, which
+downloads it on install, so nothing needs installing. That ExifTool reads the site counts in an
+MP4 file is checked in `@prism/media`'s tests, which have ExifTool, since this package can't
+depend on it.

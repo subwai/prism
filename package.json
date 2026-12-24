@@ -1,0 +1,10 @@
+{
+  "name": "@prism/file-tags",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": "./dist/*.js"
+  },
+  "exports": "./dist/index.js"
+}
