@@ -2,6 +2,7 @@ import { isThere } from '#mirror/files/file-state';
 import { moveEntry } from '#mirror/files/move-entry';
 import type { Mirror } from '#mirror/mirror';
 import { keptFolder } from '#mirror/mirror-folder';
+import { findKeptDays } from '#repositories/kept-files-setting';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import { isNotFound } from '@prism/shared/fs-errors';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -17,10 +18,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export async function removeFromLibrary(mirror: Mirror, libraryPath: string): Promise<void> {
   const file = fileOfEntry(mirror.folder, libraryPath);
   if (!(await isThere(file))) {
-    return;
-  }
-  if (mirror.keptDays === 0) {
-    await rm(file, { force: true, recursive: true });
     return;
   }
   await moveEntry(file, fileOfEntry(await makeFolderToKeepIn(mirror), libraryPath));
@@ -40,9 +37,6 @@ export async function keepReplacedBytes(
   mirror: Mirror,
   options: { libraryPath: string; replaced: readonly ReplacedBytes[]; sizeBytes: number },
 ): Promise<void> {
-  if (mirror.keptDays === 0) {
-    return;
-  }
   const { libraryPath, replaced, sizeBytes } = options;
   const ranges = replaced.map(({ bytes, offset }) => ({ length: bytes.length, offset }));
   const header = `${JSON.stringify({ path: libraryPath, ranges, sizeBytes })}\n`;
@@ -65,9 +59,12 @@ async function makeFolderToKeepIn(mirror: Mirror): Promise<string> {
   return mkdtemp(path.join(dayFolder, `${time}-`));
 }
 
-/** Deletes the days whose files have all been kept for `mirror.keptDays`. */
-export async function deleteExpiredKeptFiles(mirror: Mirror): Promise<void> {
-  const folder = keptFolder(mirror.folder);
+/** Deletes the days whose files have all been kept for as long as an owner chose. */
+export async function deleteExpiredKeptFiles(
+  { db, folder: libraryFolder, nowMs }: Pick<Mirror, 'db' | 'folder' | 'nowMs'>,
+  signal: AbortSignal,
+): Promise<void> {
+  const folder = keptFolder(libraryFolder);
   let days: string[];
   try {
     days = await readdir(folder);
@@ -78,8 +75,9 @@ export async function deleteExpiredKeptFiles(mirror: Mirror): Promise<void> {
     throw error;
   }
   // A day is over a day after it starts, and its last file is kept from then.
-  const expiredBefore = mirror.nowMs() - (mirror.keptDays + 1) * DAY_MS;
+  const expiredBefore = nowMs() - (findKeptDays(db) + 1) * DAY_MS;
   for (const day of days) {
+    signal.throwIfAborted();
     if (Date.parse(day) <= expiredBefore) {
       // oxlint-disable-next-line no-await-in-loop -- one folder at a time is easy on the disk
       await rm(path.join(folder, day), { force: true, recursive: true });

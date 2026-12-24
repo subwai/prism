@@ -1,3 +1,4 @@
+import { KEPT_DAYS_CHOICES } from '@prism/shared';
 import {
   checkWindowsSegment,
   DeviceRoleSchema,
@@ -18,6 +19,7 @@ import {
   number,
   object,
   optional,
+  picklist,
   pipe,
   safeInteger,
   startsWith,
@@ -101,5 +103,7 @@ export const ApproveMassChangeRequestSchema = object({
   /** The mirror status's `approvableThroughSequence`. */
   throughSequence: NonNegativeInt,
 });
+
+export const KeptDaysRequestSchema = object({ keptDays: picklist(KEPT_DAYS_CHOICES) });
 
 export const PrimaryAddressRequestSchema = object({ primaryOrigins: PrimaryOriginsSchema });

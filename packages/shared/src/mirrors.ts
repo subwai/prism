@@ -19,6 +19,8 @@ export interface MirrorStatus {
   firstMissingFiles: readonly string[];
   /** Whether the mirror knows which files it lacks; until then `missingFiles` isn't all of them. */
   hasCompared: boolean;
+  /** How many days the mirror keeps a file it replaced or deleted. */
+  keptDays: number;
   /** How many files are still to be copied from the primary. */
   missingFiles: number;
   /** The public-key fingerprint of the host it copies, which may not be the primary any more. */
@@ -58,6 +60,25 @@ export function describeMirrorProgress(mirror: {
   }
   const noun = missingFiles === 1 ? 'file' : 'files';
   return `${missingFiles.toLocaleString()} ${noun} still to copy.`;
+}
+
+/** How many days an owner can have a mirror keep the files it replaces or deletes. */
+export const KEPT_DAYS_CHOICES = [7, 30, 90, 365] as const;
+export type KeptDays = (typeof KEPT_DAYS_CHOICES)[number];
+
+/** How long a mirror keeps those files until an owner chooses. */
+export const DEFAULT_KEPT_DAYS: KeptDays = 30;
+
+/** `days` in words, as in “for 30 days”. */
+export function describeKeptDays(days: number): string {
+  return days === 365 ? '1 year' : `${days} days`;
+}
+
+/** What an owner chose for how long a mirror keeps the files it replaces or deletes. */
+export interface KeptDaysInput {
+  /** The mirror. */
+  hostId: string;
+  keptDays: KeptDays;
 }
 
 /** A mirror and its primary, for what an owner asks of the two together. */

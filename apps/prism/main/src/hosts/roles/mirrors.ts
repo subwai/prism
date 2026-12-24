@@ -7,6 +7,7 @@ import {
 import { hostOrigins } from '#photos/host-origins';
 import type {
   ApproveMassChangeInput,
+  KeptDaysInput,
   MakeMirrorInput,
   MirrorAndPrimary,
   SavedHost,
@@ -151,6 +152,19 @@ export async function approveMassChange(
       headers: API_VERSION_HEADERS,
       method: 'POST',
       path: HOST_MANAGEMENT_PATHS.libraryMirrorApproval,
+      timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+    }),
+  );
+}
+
+/** Has a mirror keep the files it replaces or deletes for so many days. */
+export async function setMirrorKeptDays(deps: HostApiDeps, input: KeptDaysInput): Promise<void> {
+  await deps.pool.withClient(input.hostId, (client) =>
+    client.requestJson({
+      body: { keptDays: input.keptDays },
+      headers: API_VERSION_HEADERS,
+      method: 'PUT',
+      path: HOST_MANAGEMENT_PATHS.libraryMirrorKeptDays,
       timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     }),
   );

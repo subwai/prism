@@ -73,6 +73,7 @@ export async function showMirror(
       'host-nas': {
         caughtUpAtMs: null,
         firstMissingFiles: [],
+        keptDays: 30,
         primaryKey: PRIMARY.fingerprint,
         ...mirror,
       },

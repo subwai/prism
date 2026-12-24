@@ -143,12 +143,19 @@ export type {
 } from '#pinned-originals';
 export type {
   ApproveMassChangeInput,
+  KeptDays,
+  KeptDaysInput,
   MakeMirrorInput,
   MirrorProblemInfo,
   MirrorStatus,
   MirrorAndPrimary,
 } from '#mirrors';
-export { describeMirrorProgress } from '#mirrors';
+export {
+  DEFAULT_KEPT_DAYS,
+  describeKeptDays,
+  describeMirrorProgress,
+  KEPT_DAYS_CHOICES,
+} from '#mirrors';
 export type { DecideEditInput, EditForOwner, EditsForOwner, OwnerDecision } from '#owner-edits';
 export { describeEditKind, describeWaitForOwner } from '#owner-edits';
 export type {

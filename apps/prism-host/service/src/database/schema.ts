@@ -268,6 +268,7 @@ export const fileContents = sqliteTable('file_contents', {
 });
 
 export {
+  keptFilesSetting,
   mirrorMassChanges,
   mirrorProgress,
   mirrorSource,

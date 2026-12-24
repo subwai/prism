@@ -1,6 +1,7 @@
 import type { HostStatusResult } from '#host-status';
 import type {
   ApproveMassChangeInput,
+  KeptDaysInput,
   MakeMirrorInput,
   MirrorAndPrimary,
   MirrorStatus,
@@ -278,6 +279,8 @@ export interface HostsAPI {
   updatePrimaryAddress: (input: MirrorAndPrimary) => Promise<void>;
   /** Lets a mirror apply the mass change it stopped at (owner only). */
   approveMassChange: (input: ApproveMassChangeInput) => Promise<void>;
+  /** Has a mirror keep the files it replaces or deletes for so many days (owner only). */
+  setKeptDays: (input: KeptDaysInput) => Promise<void>;
   /** The edits waiting on a primary host for an owner (owner only). */
   editsForOwner: (hostId: string) => Promise<EditsForOwner>;
   /** Applies a waiting edit on a primary host, or sets it aside (owner only). */

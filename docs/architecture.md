@@ -2299,10 +2299,12 @@ transaction after its change to the files. After a crash the entry is applied ag
 alone what is already done.
 
 **Kept files.** What a mirror replaces or deletes goes into `.prism-mirror/kept`, in a folder for
-the day, for 30 days by default. A patch keeps only the bytes it replaced. Days that are over are
+the day, for 30 days unless an owner chooses 7, 90 or 365 in Library Hosts. A mirror always keeps
+them for some time, as it may be the only copy left. A patch keeps only the bytes it replaced. Days that are over are
 deleted only after a check that followed the log to its end, so while a mass delete waits for an
 owner the good copies stay. Low disk space stops the copying, never the log, and never deletes kept
-files early.
+files early. A mirror that becomes the primary keeps no new ones, and looks once an hour for days
+that are over until none are left.
 
 **When it stops.** A mirror stops at the first entry it can't apply safely, and says why: a mass
 change an owner has to confirm, a host that is no longer the primary, a log that is damaged or isn't

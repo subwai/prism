@@ -4,6 +4,7 @@ import {
   fetchMirrorStatus,
   followPrimary,
   makeHostMirror,
+  setMirrorKeptDays,
   updateMirrorPrimaryAddress,
 } from '#hosts/roles/mirrors';
 import { movePrimary } from '#hosts/roles/move-primary';
@@ -12,6 +13,7 @@ import {
   parseApproveMassChangeInput,
   parseDecideEditInput,
   parseHostId,
+  parseKeptDaysInput,
   parseMakeMirrorInput,
   parseMirrorAndPrimary,
   parseNullableHostPath,
@@ -150,6 +152,10 @@ export function createHostIpcHandlers(
     [HOST_CHANNELS.savedHosts]: (event) => {
       checkSender(event);
       return manager.savedHosts();
+    },
+    [HOST_CHANNELS.setKeptDays]: (event, input) => {
+      checkSender(event);
+      return setMirrorKeptDays(manager.apiDeps(), parseKeptDaysInput(input));
     },
     [HOST_CHANNELS.setLibraryRoot]: (event, input) => {
       checkSender(event);

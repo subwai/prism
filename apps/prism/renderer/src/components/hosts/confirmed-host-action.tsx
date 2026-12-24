@@ -22,6 +22,7 @@ export function ConfirmedHostAction({
   title,
   typeToConfirm,
   onDone,
+  onOpen,
 }: {
   action: () => Promise<void>;
   /** What the change means, shown in the dialog. */
@@ -33,6 +34,8 @@ export function ConfirmedHostAction({
   /** What the owner has to type first, for a change that can replace or delete their files. */
   typeToConfirm?: string;
   onDone: () => void;
+  /** Called as the dialog opens, to start its own fields again. */
+  onOpen?: () => void;
 }) {
   const titleId = useId();
   const [confirming, setConfirming] = useState(false);
@@ -42,6 +45,7 @@ export function ConfirmedHostAction({
   function open() {
     setTyped('');
     clearError();
+    onOpen?.();
     setConfirming(true);
   }
 

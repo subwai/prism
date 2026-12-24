@@ -23,6 +23,7 @@ export const HOST_CHANNELS = {
   revokeDevice: 'hosts:revoke-device',
   savedChanged: 'hosts:saved-changed',
   savedHosts: 'hosts:saved-hosts',
+  setKeptDays: 'hosts:set-kept-days',
   setLibraryRoot: 'hosts:set-library-root',
   startDiscovery: 'hosts:start-discovery',
   stopDiscovery: 'hosts:stop-discovery',

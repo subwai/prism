@@ -6,9 +6,6 @@ import { connectToSource } from '#mirror/primary/connect-to-source';
 import { listActiveOwners } from '#repositories/paired-devices';
 import { MINIMUM_FREE_BYTES } from '@prism/library';
 
-/** How long a mirror keeps the files it replaced or deleted. */
-const KEPT_DAYS = 30;
-
 /** What a mirror works with, from the host's library runtime. */
 export interface HostMirrorSources {
   /** How often to look for changes on the primary. */
@@ -38,7 +35,6 @@ export function openHostMirror(sources: HostMirrorSources): MirrorPuller {
       db,
       folder,
       identity: { libraryId, mirrorHostId: host.hostId },
-      keptDays: KEPT_DAYS,
       minimumFreeBytes: MINIMUM_FREE_BYTES,
       nowMs,
     },

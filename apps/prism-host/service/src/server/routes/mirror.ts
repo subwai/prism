@@ -1,11 +1,13 @@
 import type { MirrorPuller } from '#mirror/mirror-puller';
 import { readMirrorStatus } from '#mirror/mirror-status';
 import { changePrimaryAddress } from '#mirror/primary/change-primary-address';
+import { saveKeptDays } from '#repositories/kept-files-setting';
 import { followPrimary } from '#server/follow-primary';
 import { makeMirror } from '#server/make-mirror';
 import {
   ApproveMassChangeRequestSchema,
   FollowPrimaryRequestSchema,
+  KeptDaysRequestSchema,
   MakeMirrorRequestSchema,
   PrimaryAddressRequestSchema,
 } from '#server/routes/api-schemas';
@@ -68,6 +70,31 @@ export async function handleMassChangeApprovalRoute(
   }
   const { throughSequence } = await request.readJson(ApproveMassChangeRequestSchema);
   puller.approveMassChange(throughSequence);
+  response.sendJson(200, readMirrorStatus(context.db, puller.problem), API_VERSION_HEADERS);
+}
+
+/**
+ * `PUT /api/v1/library/mirror/kept-days` (owner-only): how long the mirror keeps the files it
+ * replaces or deletes. Its next check deletes what it has already kept for longer.
+ */
+export async function handleKeptDaysRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  if (request.method !== 'PUT') {
+    response.sendError(405, 'Method not allowed.');
+    return;
+  }
+  if (!requireOwner(context, request, response)) {
+    return;
+  }
+  const puller = requireMirror(context, response);
+  if (!puller) {
+    return;
+  }
+  const { keptDays } = await request.readJson(KeptDaysRequestSchema);
+  saveKeptDays(context.db, keptDays);
   response.sendJson(200, readMirrorStatus(context.db, puller.problem), API_VERSION_HEADERS);
 }
 

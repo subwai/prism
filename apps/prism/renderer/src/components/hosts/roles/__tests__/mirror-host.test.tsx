@@ -63,6 +63,25 @@ describe('mirror hosts', () => {
     await expect.element(second.copy.getByText('Every file is copied.')).toBeVisible();
   });
 
+  test('an owner chooses how long the mirror keeps old files', async () => {
+    const { copy, hosts, screen } = await showMirror({
+      hasCompared: true,
+      missingFiles: 0,
+      problem: null,
+    });
+    await copy.getByRole('button', { name: 'Change…' }).click();
+    const dialog = screen.getByRole('dialog', { name: /keep replaced and deleted files/u });
+    const choice = dialog.getByRole('combobox', { name: 'Keep files for' });
+    // Only a shorter time deletes anything.
+    await choice.selectOptions('90 days');
+    await expect.element(dialog.getByText(/deleted for good/u)).not.toBeInTheDocument();
+    await choice.selectOptions('7 days');
+    await expect.element(dialog.getByText(/more than 7 days are deleted for good/u)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Change' }).click();
+    expect(hosts.setKeptDays).toHaveBeenCalledWith({ hostId: 'host-nas', keptDays: 7 });
+    await expect.element(copy.getByText(/replaces or deletes for 7 days/u)).toBeVisible();
+  });
+
   test('an owner allows a mass change the mirror stopped at', async () => {
     const problem = massChange('Stopped before deleting 812 files.');
     const { copy, hosts } = await showMirror({ hasCompared: true, missingFiles: 0, problem });
@@ -88,6 +107,6 @@ describe('mirror hosts', () => {
     };
     const owner = await showMirror({ hasCompared: false, missingFiles: 0, problem: failed });
     await expect.element(owner.copy.getByText('Couldn’t follow the primary.')).toBeVisible();
-    expect(owner.copy.getByRole('button').query()).toBeNull();
+    expect(owner.copy.getByRole('button', { name: 'Allow This Change' }).query()).toBeNull();
   });
 });
