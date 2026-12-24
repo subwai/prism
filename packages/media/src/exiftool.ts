@@ -1,37 +1,32 @@
-import { ExifTool } from 'exiftool-vendored';
+import { ExifTool, exiftoolPath } from 'exiftool-vendored';
 
-// ExifTool runs Perl processes of its own until it is closed. Each library worker needs only a
-// few, so this module keeps them, started when first needed.
+// ExifTool, a Perl program, reads every field of the photo or video on screen for the info panel,
+// and takes over the rating of a photo `@prism/file-tags` refuses.
 
-/**
- * At most two processes for ratings. They are read and written one at a time, and without a cap
- * the background reads of photos' details would start one for every core.
- */
-const MAX_RATING_PROCESSES = 2;
-
-let ratingsTool: ExifTool | null = null;
+let program: Promise<string> | null = null;
 let windowTool: ExifTool | null = null;
 
-/** The ExifTool that reads and writes ratings, for the background reads of details too. */
-export function ratingsExifTool(): ExifTool {
-  ratingsTool ??= new ExifTool({ maxProcs: MAX_RATING_PROCESSES });
-  return ratingsTool;
+/**
+ * Where ExifTool is, for `@prism/file-tags` to run for a photo it refuses. If it can't be found,
+ * this is only its name, so nothing fails until a photo needs it.
+ */
+export function exifToolProgram(): Promise<string> {
+  program ??= exiftoolPath().catch(() => 'exiftool');
+  return program;
 }
 
 /**
- * The ExifTool for what the window asks to see, such as every tag of the photo on screen. It is
- * kept apart from the ratings' one so that it never waits behind the background reads of
- * details, which can keep both of those processes busy for seconds on a network share.
+ * The ExifTool for what the window asks to see: every field of the photo on screen. Its one
+ * process keeps running until it is closed, so the panel doesn't wait for Perl to start.
  */
 export function windowExifTool(): ExifTool {
   windowTool ??= new ExifTool({ maxProcs: 1 });
   return windowTool;
 }
 
-/** Stops ExifTool's processes, as the folder closes; the next call starts them again. */
+/** Stops ExifTool's process, as the folder closes; the next call starts it again. */
 export async function closeExifTool(): Promise<void> {
-  const closing = [ratingsTool, windowTool];
-  ratingsTool = null;
+  const closing = windowTool;
   windowTool = null;
-  await Promise.all(closing.map((tool) => tool?.end()));
+  await closing?.end();
 }

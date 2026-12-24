@@ -2,6 +2,7 @@ import { copyWithReplacements } from '#file-replacements';
 import { gifFormat } from '#photos/gif';
 import { heifFormat } from '#photos/heif/heif';
 import { jpegFormat } from '#photos/jpeg/jpeg-format';
+import { writeNewPhotoFile } from '#photos/new-photo-file';
 import { type NewPhotoMetadata, PHOTO_START_BYTES, type PhotoFormat } from '#photos/photo-format';
 import { pngFormat } from '#photos/png';
 import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
@@ -12,7 +13,7 @@ import { refuse } from '#tags-error';
 import { WindowedFile } from '#windowed-file';
 import { emptyPacket } from '#xmp-packet';
 import { readXmpTags, withXmpTags } from '#xmp-tags';
-import { type FileHandle, open, rm } from 'node:fs/promises';
+import { type FileHandle, open } from 'node:fs/promises';
 import path from 'node:path';
 
 // A photo's tags are in its XMP. Most kinds of photo have no room in them for a longer packet, so
@@ -48,7 +49,7 @@ export function canTagPhoto(photo: string): boolean {
 }
 
 /** Refuses a file whose name isn't a photo's, such as a camera's raw file, which may be a TIFF. */
-function refuseOtherExtensions(photo: string) {
+export function refuseOtherExtensions(photo: string) {
   if (!canTagPhoto(photo)) {
     refuse(`Tags can’t be kept in a ${path.extname(photo) || 'file without an extension'}.`);
   }
@@ -117,16 +118,14 @@ export interface NewPhoto {
 }
 
 /** Writes the photo open as `source` to the new file open as `target`, and checks its tags. */
-async function writeAndCheck(source: FileHandle, target: FileHandle, photo: NewPhoto) {
+async function writeAndCheck(source: FileHandle, target: FileHandle, changes: TagChanges) {
   const file = await windowedFileOf(source);
   const format = await formatOf(file);
-  const metadata = metadataWith(await format.readXmp(file), photo.changes);
+  const metadata = metadataWith(await format.readXmp(file), changes);
   const replacements = await format.planNewPhoto(file, metadata);
   await copyWithReplacements({ replacements, size: file.size, source, target });
-  // A copy has its original's permissions, whatever the program's own defaults are.
-  await target.chmod((await source.stat()).mode);
   const written = await format.readXmp(await windowedFileOf(target));
-  checkWrittenTags(readXmpTags(written), photo.changes);
+  checkWrittenTags(readXmpTags(written), changes);
 }
 
 /**
@@ -137,19 +136,7 @@ async function writeAndCheck(source: FileHandle, target: FileHandle, photo: NewP
 export async function writeNewPhotoWithTags(newPhoto: NewPhoto): Promise<void> {
   refuseOtherExtensions(newPhoto.photo);
   refuseInvalidChanges(newPhoto.changes);
-  const source = await open(newPhoto.photo, 'r');
-  try {
-    // `wx+` fails if the file exists, so nothing is ever written over.
-    const target = await open(newPhoto.newFile, 'wx+');
-    try {
-      await writeAndCheck(source, target, newPhoto);
-    } catch (error) {
-      await rm(newPhoto.newFile, { force: true });
-      throw error;
-    } finally {
-      await target.close();
-    }
-  } finally {
-    await source.close();
-  }
+  await writeNewPhotoFile(newPhoto, (source, target) =>
+    writeAndCheck(source, target, newPhoto.changes),
+  );
 }

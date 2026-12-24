@@ -1,4 +1,9 @@
 export {
+  type ExifToolFallback,
+  readPhotoTagsWithFallback,
+  writeNewPhotoWithFallback,
+} from '#photos/exiftool-fallback';
+export {
   type ByteChange,
   type ByteRange,
   type PhotoRatingPlan,

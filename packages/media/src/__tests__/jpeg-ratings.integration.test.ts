@@ -1,7 +1,7 @@
 import { readExif } from '#exif';
-import { closeExifTool, ratingsExifTool } from '#exiftool';
-import { type NewRatedPhoto, rewritePhotoWithRating, writeNewPhotoWithRating } from '#ratings';
-import { photo, ratingsRead } from './photos-to-rate.ts';
+import { closeExifTool, windowExifTool } from '#exiftool';
+import { type NewRatedPhoto, writeNewPhotoWithRating } from '#ratings';
+import { photo, rateWithExifTool, ratingsRead } from './photos-to-rate.ts';
 import { writeNewPhotoWithTags, writePhotoRating } from '@prism/file-tags';
 import { copyFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -9,10 +9,10 @@ import { afterAll, expect, test } from 'vitest';
 
 afterAll(() => closeExifTool());
 
-/** Rates a copy of `photo` at `newFile` with ExifTool, as is done for a photo file-tags refuses. */
+/** Rates a copy of `photo` at `newFile` with ExifTool. */
 async function rewriteWithExifTool({ newFile, photo: original, rating }: NewRatedPhoto) {
   await copyFile(original, newFile);
-  await rewritePhotoWithRating(newFile, rating);
+  await rateWithExifTool(newFile, rating);
 }
 
 /** A packet as Lightroom writes one, its rating an attribute, with room for edits. */
@@ -51,15 +51,11 @@ test('a JPEG Lightroom rated is rated in place, without the site’s mark', asyn
   const file = await photo('photo.jpeg');
   const packet = path.join(path.dirname(file), 'packet.xmp');
   await writeFile(packet, LIGHTROOM_PACKET);
-  await ratingsExifTool().write(
-    file,
-    {},
-    { writeArgs: [`-XMP<=${packet}`, '-overwrite_original'] },
-  );
+  await windowExifTool().write(file, {}, { writeArgs: [`-XMP<=${packet}`, '-overwrite_original'] });
   const { size } = await stat(file);
   await expect(writePhotoRating(file, 4)).resolves.toMatchObject({ kind: 'in-place' });
   await expect(ratingsRead(file)).resolves.toEqual({ details: 4, exifTool: 4 });
-  const percent = await ratingsExifTool().readRaw(file, {
+  const percent = await windowExifTool().readRaw(file, {
     readArgs: ['-XMP-microsoft:RatingPercent'],
   });
   expect(percent).not.toHaveProperty('RatingPercent');
@@ -68,14 +64,14 @@ test('a JPEG Lightroom rated is rated in place, without the site’s mark', asyn
 
 test('a JPEG Windows rated in EXIF is rated in place, which takes the EXIF rating out', async () => {
   const file = await photo('photo.jpeg');
-  await ratingsExifTool().write(
+  await windowExifTool().write(
     file,
     {},
     { writeArgs: ['-EXIF:Rating=2', '-XMP-xmp:Rating=2', '-overwrite_original'] },
   );
   await expect(writePhotoRating(file, 5)).resolves.toMatchObject({ kind: 'in-place' });
   await expect(ratingsRead(file)).resolves.toEqual({ details: 5, exifTool: 5 });
-  const exif = await ratingsExifTool().readRaw(file, {
+  const exif = await windowExifTool().readRaw(file, {
     readArgs: ['-validate', '-warning', '-EXIF:Rating'],
   });
   expect(exif).toMatchObject({ Validate: 'OK' });
@@ -84,7 +80,7 @@ test('a JPEG Windows rated in EXIF is rated in place, which takes the EXIF ratin
 
 test('new keywords in a JPEG replace those in EXIF and IPTC, and its other details stay', async () => {
   const file = await photo('photo.jpeg');
-  await ratingsExifTool().write(
+  await windowExifTool().write(
     file,
     {},
     {
@@ -105,7 +101,7 @@ test('new keywords in a JPEG replace those in EXIF and IPTC, and its other detai
   const newFile = path.join(path.dirname(file), 'new.jpeg');
   await writeNewPhotoWithTags({ changes: { keywords: ['new'] }, newFile, photo: file });
   await expect(readExif(newFile)).resolves.toEqual({ camera: 'Canon', tags: ['new'] });
-  const read = await ratingsExifTool().readRaw(newFile, {
+  const read = await windowExifTool().readRaw(newFile, {
     readArgs: ['-validate', '-warning', '-a', '-City', '-IPTCDigest', '-CurrentIPTCDigest'],
   });
   expect(read).toMatchObject({ City: 'Lund', Validate: 'OK' });

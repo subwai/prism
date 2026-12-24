@@ -1,5 +1,5 @@
 import { readExif } from '#exif';
-import { closeExifTool, ratingsExifTool } from '#exiftool';
+import { closeExifTool, windowExifTool } from '#exiftool';
 import { validationOf } from './photo-validation.ts';
 import { writeNewPhotoWithTags } from '@prism/file-tags';
 import { createHash } from 'node:crypto';
@@ -38,7 +38,7 @@ test.each(['none', 'lzw', 'deflate', 'jpeg'] as const)(
     const file = path.join(root, 'pages.tif');
     await (await noisyPages()).tiff({ compression }).toFile(file);
     // ExifTool puts the camera's name near the start, far from where new directories go.
-    await ratingsExifTool().write(
+    await windowExifTool().write(
       file,
       { Make: 'Canon', Model: 'Canon EOS R5' },
       { writeArgs: ['-overwrite_original'] },

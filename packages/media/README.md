@@ -8,9 +8,9 @@ window — as it uses Node, sharp, ExifTool, and ffmpeg. Videos' ratings and key
 and written by `@prism/file-tags`, a package that stands on its own, never by ExifTool; ExifTool
 only reads videos for everything the viewer's Info panel shows of a file. A photo's rating is
 written in place by `@prism/file-tags` where it fits; otherwise `@prism/file-tags` writes a new
-photo, which the caller swaps in. ExifTool writes the rating into a copy of the photo instead only
-where `@prism/file-tags` can't, and never writes the photo itself. How it fits into the
-app is in [docs/architecture.md](../../docs/architecture.md).
+photo, which the caller swaps in. For a photo it refuses, `@prism/file-tags` has ExifTool write the
+new photo, and never the photo itself: this package only tells it where ExifTool is. How it fits
+into the app is in [docs/architecture.md](../../docs/architecture.md).
 
 ## Layout
 
