@@ -2334,16 +2334,18 @@ and the host was the library's primary when the Mac last reached it. A host star
 sharing its library; an owner makes it the primary from that host's settings in Library Hosts, or
 someone at the host does in Prism Host's settings, once, while it isn't a primary or a mirror, and
 the host opens its library again as a primary's, which takes notes and uploads. An owner can later
-move the primary to a mirror from the mirror's settings in Library Hosts. Main remembers the host's
-role on the saved host, from pairing, from the host's status and from each connection the worker
-makes, so the library opens at once with the right rights, without asking the network. Otherwise
-the window grays out its editing, and the Read-only badge says why.
+move the primary to a mirror from the mirror's settings in Library Hosts. Main remembers both roles,
+the Mac's and the host's, on the saved host, from pairing, from the host's status and from each
+connection the worker makes, so the library opens at once with the right rights, without asking the
+network. Otherwise the window grays out its editing, and the Read-only badge says why.
 
-The host's role can change while a library is open, such as when an owner moves the primary. The host
-then opens its library again and sends the library's status to every connected Mac, and each Mac's
-host worker asks for the host's role. The worker refuses edits by the role it heard last, and sends
-the window the reason with its activity, which grays editing out or turns it on at once. A folder
-that is only a copy of a library is read-only through the same field of the activity.
+Both roles can change while a library is open: an owner moves the primary, or makes a viewer a
+member. The host then sends the library's status to every connected Mac, and each Mac's host worker
+asks for the host's capabilities, which name the host's role and that of the device asking. An older
+host leaves out the device's role, and the Mac keeps the one it knows. The worker refuses edits by
+the roles it heard last, and sends the window the reason with its activity, which grays editing out
+or turns it on at once. A folder that is only a copy of a library is read-only through the same
+field of the activity.
 
 **Edits become notes.** A rating, a rename or a run to the Trash becomes one note, naming the file
 or folder where this Mac shows it, with the size and modified time its catalog has. A Trash run is

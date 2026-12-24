@@ -1,4 +1,4 @@
-import { getHostLaunchInfo, rememberHostRole } from '#hosts';
+import { getHostLaunchInfo, rememberRoles } from '#hosts';
 import type { LastLibrary } from '#photos/main/remembered/last-library';
 import { openHostLibrary, openSession } from '#photos/main/sessions';
 import { PHOTO_CHANNELS, type PhotoRoot } from '@prism/shared';
@@ -34,13 +34,13 @@ async function openFromHost(
   const { host, identityFile, otherHosts, prismVersion } = await getHostLaunchInfo(hostId);
   const { client, session } = openHostLibrary(owner, {
     host,
-    hostRoleSeen: (hostRole) => {
-      rememberHostRole(hostId, hostRole).catch(() => null);
-    },
     identityFile,
     libraryId,
     otherHosts,
     prismVersion,
+    rolesHeard: (roles) => {
+      rememberRoles(hostId, roles).catch(() => null);
+    },
     upgrading: () => sendUpgrading(event.sender, true),
   });
   const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));

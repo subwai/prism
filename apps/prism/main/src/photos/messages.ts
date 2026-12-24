@@ -1,12 +1,12 @@
 import type { HostWorkerConfig } from '#photos/host-config';
 import type {
-  HostRole,
   PhotoRoot,
   StillImageRequest,
   StillImageResponse,
   WorkerRequest,
   WorkerResponse,
 } from '@prism/shared';
+import type { EditingRoles } from '@prism/sync';
 
 /** The folder as the worker reads it; the main process names the session. */
 export type OpenedRoot = Omit<PhotoRoot, 'session'>;
@@ -16,8 +16,8 @@ export type OpenedRoot = Omit<PhotoRoot, 'session'>;
  * - `upgrading`: as it starts, that it is upgrading the catalog;
  * - `ready`: that its folder is open;
  * - `stillImageRequest`: a still image of a video it asks for;
- * - `hostRole`: from a host worker, the role its host holds, which differs from the one main
- *   started it with, so main remembers it for the next time the library opens;
+ * - `roles`: from a host worker, the roles its host said it and this computer have, so main
+ *   remembers them for the next time the library opens;
  * - `detailsForgotten`: a forget of every photo's details is done. It reached every library's
  *   photos, so the other windows refresh;
  * - `value` and `error`: its answers to the main process's calls.
@@ -26,7 +26,7 @@ export type WorkerMessage =
   | { kind: 'upgrading' }
   | { kind: 'ready'; folder: OpenedRoot }
   | { kind: 'detailsForgotten' }
-  | { kind: 'hostRole'; hostRole: HostRole }
+  | { kind: 'roles'; roles: EditingRoles }
   | StillImageRequest
   | WorkerResponse;
 

@@ -180,8 +180,11 @@ async function handleManagementRequest(
       response.sendJson(200, { closed: true });
     },
     [`GET ${HOST_API_PATHS.status}`]: () => {
+      const askingDevice = [...fakeHost.devices.values()].find(
+        ({ publicKeyFingerprint }) => publicKeyFingerprint === request.peerFingerprint,
+      );
       response.sendJson(200, {
-        capabilities: runtime.capabilities(),
+        capabilities: { ...runtime.capabilities(), deviceRole: askingDevice?.role },
         catalogEpoch: 'epoch-1',
         diskSpace: { freeBytes: 500_000_000_000, totalBytes: 1_000_000_000_000 },
         hostId: runtime.hostId,

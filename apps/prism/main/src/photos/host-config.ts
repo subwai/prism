@@ -73,7 +73,7 @@ export interface HostWorkerConfig {
   cacheDirectory: string;
   /** Path to this host library's standalone SQLite catalog file. */
   catalogFile: string;
-  /** The role this computer holds on the host. */
+  /** The role this computer had on the host when last seen; the worker hears of a new one. */
   deviceRole: DeviceRole;
   /** Human-readable name of the host. */
   displayName: string;

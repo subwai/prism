@@ -1,3 +1,4 @@
+import { authorizeRequestDevice } from '#auth/devices';
 import type { LoadedHostIdentity } from '#auth/identity';
 import { isPairingWindowOpen } from '#auth/pairing-window';
 import { collectLocalNetworkAddresses } from '#discovery/local-network';
@@ -59,6 +60,22 @@ export function buildHostCapabilities(
   };
 }
 
+/** The host's capabilities as it tells the device that sent `request`, with that device's role. */
+function capabilitiesForDevice(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+): HostCapabilities {
+  const authorization = authorizeRequestDevice(context.db, request.peerFingerprint);
+  return {
+    ...buildHostCapabilities(
+      context.getHostIdentity(),
+      context.prismVersion,
+      context.getLibraryRuntime(),
+    ),
+    deviceRole: authorization.kind === 'authorized' ? authorization.device.role : undefined,
+  };
+}
+
 /** Handles `GET` and `POST /api/v1/capabilities`. */
 export async function handleCapabilitiesRoute(
   context: HostRouteContext,
@@ -69,11 +86,7 @@ export async function handleCapabilitiesRoute(
   if (runtime) {
     await runtime.readCatalogMeta();
   }
-  const capabilities = buildHostCapabilities(
-    context.getHostIdentity(),
-    context.prismVersion,
-    runtime,
-  );
+  const capabilities = capabilitiesForDevice(context, request);
   if (request.method === 'GET') {
     response.sendJson(200, capabilities, API_VERSION_HEADERS);
     return;
@@ -111,7 +124,7 @@ export async function handleStatusRoute(
     readHostDiskSpace(identity.libraryRootPath ?? context.dataDir),
   ]);
   const status: HostStatus = {
-    capabilities: buildHostCapabilities(identity, context.prismVersion, runtime),
+    capabilities: capabilitiesForDevice(context, request),
     catalogEpoch: meta?.epoch ?? runtime?.catalogEpoch ?? null,
     diskSpace,
     hostId: identity.hostId,

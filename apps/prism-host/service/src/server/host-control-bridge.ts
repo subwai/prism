@@ -88,6 +88,7 @@ function deviceControls(
 > {
   const context: OwnerActionContext = {
     db: deps.db,
+    getLibraryRuntime: callbacks.getLibrary,
     logBuffer: deps.logBuffer,
     nowMs: deps.nowMs,
     onHostStateChanged: callbacks.refreshAfterStateChange,

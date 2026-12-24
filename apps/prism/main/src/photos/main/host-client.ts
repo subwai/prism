@@ -6,7 +6,8 @@ import type {
 } from '#photos/host-config';
 import { LibraryWorkerClient } from '#photos/main/library-worker-client';
 import type { WorkerMessage } from '#photos/messages';
-import { type AddFilesResult, debug, type HostRole } from '@prism/shared';
+import { type AddFilesResult, debug } from '@prism/shared';
+import type { EditingRoles } from '@prism/sync';
 import { utilityProcess } from 'electron';
 import path from 'node:path';
 
@@ -14,11 +15,11 @@ const logCalls = debug('main:host-calls');
 
 /** The client of the host worker, which opens one library a paired Prism Host serves. */
 export class HostBackendClient extends LibraryWorkerClient<HostPhotoBackend> {
-  private readonly hostRoleSeen: (hostRole: HostRole) => void;
+  private readonly rolesHeard: (roles: EditingRoles) => void;
 
   constructor(
     config: HostWorkerConfig,
-    events: { upgrading: () => void; hostRoleSeen: (hostRole: HostRole) => void },
+    events: { upgrading: () => void; rolesHeard: (roles: EditingRoles) => void },
   ) {
     super({
       child: utilityProcess.fork(path.join(import.meta.dirname, 'host-worker.js'), [], {
@@ -28,7 +29,7 @@ export class HostBackendClient extends LibraryWorkerClient<HostPhotoBackend> {
       log: logCalls,
       upgrading: events.upgrading,
     });
-    this.hostRoleSeen = events.hostRoleSeen;
+    this.rolesHeard = events.rolesHeard;
     this.send({ config, kind: 'init' });
   }
 
@@ -48,8 +49,8 @@ export class HostBackendClient extends LibraryWorkerClient<HostPhotoBackend> {
   }
 
   protected override receive(message: WorkerMessage): void {
-    if (message.kind === 'hostRole') {
-      this.hostRoleSeen(message.hostRole);
+    if (message.kind === 'roles') {
+      this.rolesHeard(message.roles);
     } else {
       super.receive(message);
     }

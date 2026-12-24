@@ -5,5 +5,5 @@ export {
   hostsWritten,
   openHostMediaStream,
   registerHostsAPI,
-  rememberHostRole,
+  rememberRoles,
 } from '#hosts/ipc';

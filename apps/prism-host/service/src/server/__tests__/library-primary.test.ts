@@ -9,6 +9,7 @@ import {
   pairClientOverHttp2,
 } from '#server/__tests__/helpers';
 import {
+  deviceRolePath,
   generateDeviceIdentity,
   GonePathsResponseSchema,
   HOST_API_PATHS,
@@ -16,6 +17,7 @@ import {
   HostCapabilitiesSchema,
   type HostEvent,
   HostEventSchema,
+  HostStatusSchema,
   Http2SyncClient,
   NOTE_API_PATHS,
   NOTE_FORMAT_VERSION,
@@ -242,6 +244,25 @@ describe('making a host the library’s primary', () => {
           kind: 'entries',
           lastSequence: 1,
         });
+
+        // An owner makes the member a viewer: its Mac hears at once to ask, and is told its role.
+        expect(capabilities.deviceRole).toBe('member');
+        const laterEvents = await member.subscribeEvents({
+          path: HOST_API_PATHS.events,
+          schema: HostEventSchema,
+        });
+        await owner.requestJson({
+          body: { role: 'viewer' },
+          method: 'PUT',
+          path: deviceRolePath('member-mac'),
+        });
+        await readLibraryStatuses(laterEvents, 2);
+        const { body: status } = await member.requestJson({
+          method: 'GET',
+          path: HOST_API_PATHS.status,
+          schema: HostStatusSchema,
+        });
+        expect(status.capabilities).toMatchObject({ deviceRole: 'viewer', hostRole: 'primary' });
       } finally {
         await member.close();
         await owner.close();
