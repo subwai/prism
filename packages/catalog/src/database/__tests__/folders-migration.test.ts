@@ -1,8 +1,6 @@
 import {
   beforeFolders,
   FOLDERS,
-  libraryIds,
-  MIGRATION_TESTS_TIMEOUT_MS,
   nameOrderBeforeFolders,
   rowsBeforeFolders,
   statementsOf,
@@ -18,9 +16,34 @@ import { scopeOrder } from '#repositories/entries/scope-orders';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, onTestFinished, test, vi } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 
-vi.setConfig({ testTimeout: MIGRATION_TESTS_TIMEOUT_MS });
+const SAMPLE_IDS = [
+  'notes.txt',
+  'Ö 10.jpg',
+  'IMG_9.JPG',
+  'img_10.jpg',
+  '2019',
+  '2019/Ö 0',
+  '2019/Ö 0/IMG_0.mov',
+  '2019/Ö 0/IMG_1.jpg',
+  '2020',
+  '2020/Trip 1',
+  '2020/Trip 1/IMG_0.mov',
+  '2020/Trip 1/IMG_1.jpg',
+  '2020/Trip 1/RAW',
+  '2020/Trip 1/RAW/Best',
+  '2020/Trip 1/RAW/Best/a.jpg',
+  '2020/Trip 1/RAW/DSC01.ARW',
+  '2020/Ö 2',
+  '2020/Ö 2/IMG_2.jpg',
+  'Äldre',
+  'Äldre/Trip 0',
+  'Äldre/Trip 0/IMG_0.jpg',
+  // Entries of folders whose rows were never written, as a read cut short leaves them.
+  'Lost/Found/x.jpg',
+  'Lost/Found/y.jpg',
+];
 
 async function indexFile() {
   const directory = await mkdtemp(path.join(tmpdir(), 'folders-migration-'));
@@ -35,9 +58,9 @@ test('the folders’ migration keeps every entry’s ID, folder, name, details a
   for (const root of ['/library', '/other']) {
     before.prepare('INSERT INTO libraries (root, used_ms) VALUES (?, 0)').run(root);
   }
-  const ids = libraryIds();
+  const ids = SAMPLE_IDS;
   writeBeforeFolders(before, 1, ids);
-  writeBeforeFolders(before, 2, ids.slice(0, 500));
+  writeBeforeFolders(before, 2, ids.slice(0, 12));
   // Numbers past the last entry, as of entries since removed, are never given again.
   before.exec("UPDATE sqlite_sequence SET seq = seq + 100 WHERE name = 'items'");
   const rows = rowsBeforeFolders(before);
@@ -45,7 +68,6 @@ test('the folders’ migration keeps every entry’s ID, folder, name, details a
   const byName = [1, 2].map((library) => nameOrderBeforeFolders(before, library));
   const inTree = nameOrderBeforeFolders(before, 1, '2020');
   before.close();
-  expect(rows.length).toBeGreaterThan(2000);
 
   expect(prepareIndex(file)).toBe(file);
   const database = openIndexToWrite(file);

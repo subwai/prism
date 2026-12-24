@@ -1,4 +1,5 @@
 import { RepeatingRun } from '#mechanisms/repeating-run';
+import { setImmediate } from 'node:timers/promises';
 import { expect, test, vi } from 'vitest';
 
 /** Work whose runs each wait until `finish` is called, and which records their signals. */
@@ -23,7 +24,8 @@ test('asking while a run is under way runs it once more after, however often it 
   run.ask();
   expect(work).toHaveBeenCalledTimes(1);
   finish();
-  await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(2));
+  await setImmediate();
+  expect(work).toHaveBeenCalledTimes(2);
   finish();
   await run.underWay;
   expect(work).toHaveBeenCalledTimes(2);
@@ -35,7 +37,8 @@ test('an interrupted run aborts and starts again', async () => {
   run.ask();
   run.interrupt();
   expect(signals[0]?.aborted).toBe(true);
-  await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(2));
+  await setImmediate();
+  expect(work).toHaveBeenCalledTimes(2);
   finish();
   await run.underWay;
 });

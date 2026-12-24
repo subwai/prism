@@ -27,10 +27,9 @@ async function share(files: string[]) {
   const top = await realpath(made);
   onTestFinished(() => rm(top, { force: true, recursive: true }));
   const library = path.join(top, 'Photos');
-  for (const file of files) {
-    await mkdir(path.join(library, path.dirname(file)), { recursive: true });
-    await writeFile(path.join(library, file), file);
-  }
+  const dirs = new Set(files.map((file) => path.join(library, path.dirname(file))));
+  await Promise.all([...dirs].map((dir) => mkdir(dir, { recursive: true })));
+  await Promise.all(files.map((file) => writeFile(path.join(library, file), file)));
   return { library, top };
 }
 
@@ -72,25 +71,46 @@ test('the manifest is saved every 100 items, or once a second has passed, and at
 });
 
 test('a run stopped between saves, as by a quit, is put back in full', async () => {
-  const names = Array.from({ length: 120 }, (_unused, index) => `${index}.jpg`);
-  const { library, top } = await share([...names, 'Trips/beach.jpg', 'Trips/Day 2/sea.jpg']);
+  const saved = ['a.jpg', 'b.jpg'];
+  const unsaved = ['c.jpg', 'd.jpg'];
+  const { library, top } = await share([
+    ...saved,
+    ...unsaved,
+    'Trips/beach.jpg',
+    'Trips/Day 2/sea.jpg',
+  ]);
   const photos = PhotoLibrary.open(await realpath(library));
   onTestFinished(() => photos.close());
-  const batch = await PrismTrashBatch.open(library, { date: DATE, now: () => 0, top });
-  for (const name of names) {
+  let nowMs = 0;
+  const batch = await PrismTrashBatch.open(library, { date: DATE, now: () => nowMs, top });
+  await batch.put(path.join(library, saved[0] ?? ''));
+  // Advancing the clock triggers one manifest save for the first two items.
+  nowMs = 1000;
+  await batch.put(path.join(library, saved[1] ?? ''));
+  expect(await savedCount(batch)).toBe(2);
+
+  // Items moved after the last save stay unlisted in the manifest until put back.
+  for (const name of unsaved) {
     await batch.put(path.join(library, name));
   }
   // A folder moved in whole after the last save comes back by its files.
   await batch.put(path.join(library, 'Trips'));
   // Finder's clutter in the batch is not an item.
   await writeFile(path.join(batch.dir, 'Photos', '.DS_Store'), '');
-  expect(await savedCount(batch)).toBe(100);
+  expect(await savedCount(batch)).toBe(2);
 
-  await expect(putBackBatch(photos, batch.dir)).resolves.toEqual({ renamed: [], restored: 122 });
+  await expect(putBackBatch(photos, batch.dir)).resolves.toEqual({ renamed: [], restored: 6 });
 
   const back = await readdir(library, { recursive: true });
   expect(back.map((relative) => entryIdOfRelativePath(relative)).toSorted()).toEqual(
-    [...names, 'Trips', 'Trips/beach.jpg', 'Trips/Day 2', 'Trips/Day 2/sea.jpg'].toSorted(),
+    [
+      ...saved,
+      ...unsaved,
+      'Trips',
+      'Trips/beach.jpg',
+      'Trips/Day 2',
+      'Trips/Day 2/sea.jpg',
+    ].toSorted(),
   );
 });
 

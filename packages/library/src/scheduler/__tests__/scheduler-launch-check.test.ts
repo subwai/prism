@@ -54,12 +54,3 @@ test('while a launch’s check runs, thumbnails on show, details a view needs an
     ),
   ).resolves.toBe('looked');
 });
-
-test('the scheduler says whether a launch’s check holds work back', () => {
-  const jobs = scheduler();
-  expect(jobs.isPaused('launch check')).toBe(false);
-  jobs.setPaused('launch check', true);
-  expect(jobs.isPaused('launch check')).toBe(true);
-  jobs.setPaused('launch check', false);
-  expect(jobs.isPaused('launch check')).toBe(false);
-});

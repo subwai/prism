@@ -1,10 +1,9 @@
 import { runAFewAtATime } from '#mechanisms/run-a-few-at-a-time';
+import { setImmediate } from 'node:timers/promises';
 import { expect, test } from 'vitest';
 
 async function settle() {
-  await new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
+  await setImmediate();
 }
 
 test('runs at most the limit at once, in order, and takes up items added meanwhile', async () => {
@@ -68,14 +67,13 @@ test('waits for a takeNext that answers later, while the items running carry on'
   let running = 0;
   let mostRunning = 0;
   const finished: number[] = [];
-  await runAFewAtATime({
+  const gates = new Map(items.map((item) => [item, Promise.withResolvers<null>()]));
+  const done = runAFewAtATime({
     limit: 2,
     run: async (item: number) => {
       running += 1;
       mostRunning = Math.max(mostRunning, running);
-      await new Promise((resolve) => {
-        setTimeout(resolve, 20);
-      });
+      await gates.get(item)?.promise;
       running -= 1;
       finished.push(item);
     },
@@ -85,6 +83,14 @@ test('waits for a takeNext that answers later, while the items running carry on'
       return items.shift() ?? null;
     },
   });
-  expect(finished).toEqual([1, 2, 3]);
+  // Two items start concurrently while the third waits for a slot.
+  await settle();
+  await settle();
+  await settle();
   expect(mostRunning).toBe(2);
+  gates.get(1)?.resolve(null);
+  gates.get(2)?.resolve(null);
+  gates.get(3)?.resolve(null);
+  await done;
+  expect(finished).toEqual([1, 2, 3]);
 });

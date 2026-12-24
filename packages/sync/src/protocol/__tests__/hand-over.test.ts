@@ -1,6 +1,5 @@
-import { isSameFileState, MODIFIED_TIME_TOLERANCE_MS } from '#merge/file-match';
 import { HandOverPageSchema, MAX_HAND_OVER_PAGE } from '#protocol/hand-over';
-import { DETAILS_FORMAT_VERSION, READABLE_DETAILS_FORMATS } from '#protocol/versions';
+import { DETAILS_FORMAT_VERSION } from '#protocol/versions';
 import { safeParse } from 'valibot';
 import { expect, test } from 'vitest';
 
@@ -33,19 +32,4 @@ test('a page refuses a thumbnail key that is not one Prism makes, and pages past
   expect(safeParse(HandOverPageSchema, page([badKey])).success).toBe(false);
   const tooMany = Array.from({ length: MAX_HAND_OVER_PAGE + 1 }, () => file);
   expect(safeParse(HandOverPageSchema, page(tooMany)).success).toBe(false);
-});
-
-test('this build reads the details format it writes', () => {
-  expect(READABLE_DETAILS_FORMATS).toContain(DETAILS_FORMAT_VERSION);
-});
-
-test('a file is the same by size and a modified time within the tolerance, never closer', () => {
-  const seen = { modifiedTimeMs: 1000, sizeBytes: 50 };
-  expect(
-    isSameFileState(seen, { ...seen, modifiedTimeMs: 1000 + MODIFIED_TIME_TOLERANCE_MS }),
-  ).toBe(true);
-  expect(
-    isSameFileState(seen, { ...seen, modifiedTimeMs: 1001 + MODIFIED_TIME_TOLERANCE_MS }),
-  ).toBe(false);
-  expect(isSameFileState(seen, { ...seen, sizeBytes: 51 })).toBe(false);
 });

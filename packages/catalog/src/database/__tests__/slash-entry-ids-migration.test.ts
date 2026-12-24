@@ -1,4 +1,4 @@
-import { indexBefore, MIGRATION_TESTS_TIMEOUT_MS } from '#__tests__/before-folders';
+import { indexBefore } from '#__tests__/before-folders';
 import { catalogDatabase } from '#database/catalog-database';
 import { openIndexToWrite, prepareIndex } from '#database/photo-index/open';
 import { catalogEntriesAt } from '#repositories/entries/entries';
@@ -8,23 +8,18 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { expect, onTestFinished, test, vi } from 'vitest';
-
-vi.setConfig({ testTimeout: MIGRATION_TESTS_TIMEOUT_MS });
+import { afterAll, beforeAll, expect, test } from 'vitest';
 
 const SLASH_ENTRY_IDS = '20261211232451_slash-entry-ids';
 const WINDOWS = 1;
 const MAC = 2;
 
-async function indexFile() {
-  const directory = await mkdtemp(path.join(tmpdir(), 'slash-entry-ids-'));
-  onTestFinished(() => rm(directory, { force: true, recursive: true }));
-  return path.join(directory, 'photo-index.db');
-}
+let directory: string;
+let database: DatabaseSync;
 
 /** The folder of `library` at `folderPath`, as the catalog before the migration kept it. */
-function folderOf(database: DatabaseSync, library: number, folderPath: string): number {
-  const row = database
+function folderOf(db: DatabaseSync, library: number, folderPath: string): number {
+  const row = db
     .prepare('SELECT folder FROM folders WHERE library = ? AND path = ?')
     .get(library, folderPath) as { folder: number } | undefined;
   if (!row) {
@@ -35,42 +30,31 @@ function folderOf(database: DatabaseSync, library: number, folderPath: string): 
 
 /** Adds an entry as a build before the migration did, whose triggers made its folder's row. */
 function insert(
-  database: DatabaseSync,
+  db: DatabaseSync,
   { library, parent, name, kind }: { library: number; parent: string; name: string; kind: 0 | 1 },
 ) {
-  database
-    .prepare(
-      `INSERT INTO entries (library, parent, name, name_key, name_fold, kind, grp)
+  db.prepare(
+    `INSERT INTO entries (library, parent, name, name_key, name_fold, kind, grp)
       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(
-      library,
-      folderOf(database, library, parent),
-      name,
-      nameKey(name),
-      nameFold(name),
-      kind,
-      kind,
-    );
+  ).run(library, folderOf(db, library, parent), name, nameKey(name), nameFold(name), kind, kind);
 }
 
 /** A library at `root` with its own folder, as a build before the migration kept it. */
-function addLibrary(database: DatabaseSync, library: number, root: string) {
-  database
-    .prepare('INSERT INTO libraries (library, root, used_ms) VALUES (?, ?, 0)')
-    .run(library, root);
-  database.prepare("INSERT INTO folders (library, path, key) VALUES (?, '.', '')").run(library);
-  database
-    .prepare("INSERT INTO tree_listings (library, format, body) VALUES (?, 1, 'listing')")
-    .run(library);
+function addLibrary(db: DatabaseSync, library: number, root: string) {
+  db.prepare('INSERT INTO libraries (library, root, used_ms) VALUES (?, ?, 0)').run(library, root);
+  db.prepare("INSERT INTO folders (library, path, key) VALUES (?, '.', '')").run(library);
+  db.prepare("INSERT INTO tree_listings (library, format, body) VALUES (?, 1, 'listing')").run(
+    library,
+  );
 }
 
 /**
  * A catalog as builds before the migration wrote it, holding a library a Windows build opened,
  * whose folders' paths it joined with `\`, and a Mac's library with a `\` inside its names.
  */
-async function catalogBeforeMigration() {
-  const file = await indexFile();
+beforeAll(async () => {
+  directory = await mkdtemp(path.join(tmpdir(), 'slash-entry-ids-'));
+  const file = path.join(directory, 'photo-index.db');
   const before = indexBefore(file, SLASH_ENTRY_IDS);
   addLibrary(before, WINDOWS, String.raw`C:\Users\me\Pictures`);
   insert(before, { kind: 0, library: WINDOWS, name: 'Trips', parent: '.' });
@@ -99,20 +83,24 @@ async function catalogBeforeMigration() {
   removed.run(MAC, String.raw`e\f`);
   before.close();
   expect(prepareIndex(file)).toBe(file);
-  const database = openIndexToWrite(file);
-  onTestFinished(() => database.close());
-  return database;
-}
+  database = openIndexToWrite(file);
+});
 
-function column(database: DatabaseSync, sql: string, library: number): unknown[] {
-  return database
+afterAll(async () => {
+  database?.close();
+  if (directory) {
+    await rm(directory, { force: true, recursive: true });
+  }
+});
+
+function column(db: DatabaseSync, sql: string, library: number): unknown[] {
+  return db
     .prepare(sql)
     .all(library)
     .map((row) => Object.values(row)[0]);
 }
 
-test('a library a Windows build wrote takes `/` between the names of every ID', async () => {
-  const database = await catalogBeforeMigration();
+test('a library a Windows build wrote takes `/` between the names of every ID', () => {
   const paths = (sql: string) => column(database, sql, WINDOWS);
 
   expect(paths('SELECT path FROM folders WHERE library = ? ORDER BY path')).toEqual([
@@ -139,8 +127,7 @@ test('a library a Windows build wrote takes `/` between the names of every ID', 
   );
 });
 
-test('a Mac’s library is left as it was, with the `\\` inside its names', async () => {
-  const database = await catalogBeforeMigration();
+test('a Mac’s library is left as it was, with the `\\` inside its names', () => {
   const paths = (sql: string) => column(database, sql, MAC);
 
   expect(paths('SELECT path FROM folders WHERE library = ? ORDER BY path')).toEqual([

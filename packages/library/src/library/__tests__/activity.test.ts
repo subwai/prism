@@ -68,20 +68,20 @@ test('a library reports its walk of every folder as it goes, and no walk once it
   expect(walks.at(-1)).toEqual({ found: 4, fullRead: true, looked: 4 });
   // What it found was handed to the catalog, which then wrote it.
   expect(seen.some(({ unsavedEntries }) => unsavedEntries > 0)).toBe(true);
+  await library.catalog.committed();
+  await setImmediate();
   // Its one photo is no JPEG, so its details cannot be read, and it stays unread.
-  await vi.waitFor(() => {
-    expect(library.activity.current()).toEqual({
-      ...IDLE_ACTIVITY,
-      details: { photos: 1, read: 0, unreadable: 0 },
-      // The first launch reads every folder in full.
-      lastCheck: {
-        complete: true,
-        endedMs: expect.any(Number),
-        found: 4,
-        fullRead: true,
-        looked: 4,
-      },
-    });
+  expect(library.activity.current()).toEqual({
+    ...IDLE_ACTIVITY,
+    details: { photos: 1, read: 0, unreadable: 0 },
+    // The first launch reads every folder in full.
+    lastCheck: {
+      complete: true,
+      endedMs: expect.any(Number),
+      found: 4,
+      fullRead: true,
+      looked: 4,
+    },
   });
 });
 

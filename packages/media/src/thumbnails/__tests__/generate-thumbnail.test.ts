@@ -13,9 +13,9 @@ async function fixture() {
   return root;
 }
 
-async function image(file: string, width = 800, height = 600) {
+async function image(file: string, width = 480, height = 360) {
   await sharp({ create: { background: '#4678ab', channels: 3, height, width } })
-    .png()
+    .jpeg()
     .toFile(file);
 }
 
@@ -56,7 +56,7 @@ test('a renamed photo keeps its cached thumbnail', async () => {
   const root = await fixture();
   const before = path.join(root, 'before.png');
   const after = path.join(root, 'after.png');
-  await image(before);
+  await writeFile(before, 'photo-bytes');
   const key = thumbnailKey(await source(before), false);
   await rename(before, after);
   const renamed = await source(after);
@@ -66,7 +66,7 @@ test('a renamed photo keeps its cached thumbnail', async () => {
 test('a photo keeps its cached thumbnail when its volume mounts again under a new number', async () => {
   const root = await fixture();
   const file = path.join(root, 'photo.png');
-  await image(file);
+  await writeFile(file, 'photo-bytes');
   const mounted = await source(file);
   const remounted = { ...mounted, info: Object.assign(Object.create(mounted.info), { dev: 999 }) };
   expect(thumbnailKey(remounted, false)).toBe(thumbnailKey(mounted, false));
@@ -96,7 +96,7 @@ test('a photo cut short still has a thumbnail of what can be read', async () => 
   const whole = path.join(root, 'whole.jpg');
   const file = path.join(root, 'cut.jpg');
   const cache = thumbnailCache(path.join(root, 'cache'));
-  await sharp({ create: { background: '#4678ab', channels: 3, height: 600, width: 800 } })
+  await sharp({ create: { background: '#4678ab', channels: 3, height: 120, width: 160 } })
     .jpeg()
     .toFile(whole);
   const bytes = await readFile(whole);
@@ -115,7 +115,7 @@ test('a photo is decoded in its decode slot, and a still image read in one too',
   const file = path.join(root, 'photo.png');
   const cache = thumbnailCache(path.join(root, 'cache'));
   const { signal } = new AbortController();
-  await image(file);
+  await image(file, 80, 60);
   const steps: string[] = [];
   const decodeSlot: DecodeSlot = async (decode) => {
     steps.push('slot');

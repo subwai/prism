@@ -26,7 +26,7 @@ test('matches readExif and generateThumbnail byte-for-byte from a single photo r
 
   await writeFile(
     file,
-    await sharp({ create: { background: '#3a7ca5', channels: 3, height: 600, width: 800 } })
+    await sharp({ create: { background: '#3a7ca5', channels: 3, height: 300, width: 400 } })
       .jpeg({ quality: 90 })
       .withExif({ IFD0: { Make: 'Canon', Model: 'Canon EOS R5' } })
       .withXmp(xmp)
@@ -55,10 +55,10 @@ test('matches readExif and generateThumbnail byte-for-byte from a single photo r
 });
 
 test('produces thumbnail and screen-sized preview together from the same read without calling stillImage for JPEG', async () => {
-  const landscape = require.resolve('@prism/test-media/landscape.jpg');
+  const small = require.resolve('@prism/test-media/small.jpg');
   const stillImage = vi.fn(() => Promise.reject(new Error('stillImage must not run for JPEG')));
-  const result = await readPhotoOnce(landscape, {
-    preview: { maxEdge: 640 },
+  const result = await readPhotoOnce(small, {
+    preview: { maxEdge: 200 },
     signal: new AbortController().signal,
     stillImage,
   });
@@ -68,16 +68,16 @@ test('produces thumbnail and screen-sized preview together from the same read wi
   expect(result.preview).toBeDefined();
   expect(result.preview?.type).toBe('image/webp');
   expect(Math.max(result.preview?.width ?? 0, result.preview?.height ?? 0)).toBeLessThanOrEqual(
-    640,
+    200,
   );
 });
 
 test('supports stillImage fallback for formats Sharp cannot decode directly and respects decodeSlot', async () => {
   const dir = await tempDirectory();
-  const file = path.join(dir, 'sample.heic');
-  // Put minimal non-image bytes in `.heic` so Sharp cannot decode it directly; stillImage supplies
-  // the converted JPEG just like `heifThumbnail` does on macOS/Windows.
-  await writeFile(file, Buffer.from('fake-heic-payload'));
+  const file = path.join(dir, 'sample.jpg');
+  // Put minimal non-image bytes in `.jpg` so Sharp cannot decode it directly (without triggering
+  // ExifTool for non-exifr formats); stillImage supplies the converted JPEG.
+  await writeFile(file, Buffer.from('fake-photo-payload'));
   const fallbackJpeg = await sharp({
     create: { background: '#5cb85c', channels: 3, height: 500, width: 700 },
   })

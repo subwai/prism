@@ -1,9 +1,7 @@
 import { entry, spec } from '#__tests__/fixtures';
 import { STANDALONE_ROOT } from '#database/connections';
-import { prepareHostCatalog } from '#database/photo-index/open';
+import { openIndexToWrite, prepareHostCatalog } from '#database/photo-index/open';
 import type { CatchUpCursor, CatchUpPage } from '#services/catch-up/types';
-import { buildSnapshotFromFile } from '#services/snapshots/build-snapshot';
-import { restoreSnapshot } from '#services/snapshots/restore-snapshot';
 import { Catalog } from '#threads/client';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,7 +12,6 @@ test('Catalog.applyCatchUpPages defers view rebuilds until catch-up finishes and
   const directory = await mkdtemp(path.join(tmpdir(), 'catch-up-views-'));
   onTestFinished(() => rm(directory, { force: true, recursive: true }));
   const hostFile = path.join(directory, 'host.db');
-  const snapshotFile = path.join(directory, 'initial.db.zst');
   const clientFile = path.join(directory, 'client.db');
 
   const hostPrepared = prepareHostCatalog(hostFile);
@@ -29,8 +26,12 @@ test('Catalog.applyCatchUpPages defers view rebuilds until catch-up finishes and
   });
   await host.committed();
 
-  await buildSnapshotFromFile(hostFile, { outputFile: snapshotFile });
-  await restoreSnapshot({ snapshotFile, targetFile: clientFile });
+  const db = openIndexToWrite(hostFile);
+  try {
+    db.exec(`VACUUM INTO '${clientFile.replaceAll("'", "''")}'`);
+  } finally {
+    db.close();
+  }
 
   const clientPrepared = prepareHostCatalog(clientFile);
   if (clientPrepared.kind !== 'ready') {

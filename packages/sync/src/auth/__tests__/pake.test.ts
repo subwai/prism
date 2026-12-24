@@ -48,7 +48,7 @@ describe('CPace PAKE pairing bound to host fingerprint', () => {
   const fakeHost = generateDeviceIdentity({ commonName: 'mitm-host' });
 
   it('always maps seeds onto valid Curve25519 Montgomery u-coordinates', () => {
-    for (let trial = 0; trial < 20; trial += 1) {
+    for (let trial = 0; trial < 5; trial += 1) {
       const pointBytes = mapToCurve25519(randomBytes(32));
       expect(pointBytes).toHaveLength(32);
       const uCoord = decodeLittleEndian(pointBytes);

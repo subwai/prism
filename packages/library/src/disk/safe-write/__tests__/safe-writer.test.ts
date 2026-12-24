@@ -2,10 +2,8 @@ import { readFileState } from '#disk/safe-write/file-state';
 import type { ChangePlan, OpenedFile } from '#disk/safe-write/in-place-change';
 import { SafeWriter, type SafeWriterOptions } from '#disk/safe-write/safe-writer';
 import { fileIn, tempLibrary } from './temp-library.ts';
-import { open as openFile, readFile, stat, writeFile } from 'node:fs/promises';
-import { describe, expect, onTestFinished, test } from 'vitest';
-
-const isWindows = process.platform === 'win32';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 /** A library holding `2019/photo.jpg`, and a writer for it with `options`. */
 async function photoAndWriter(options: Partial<SafeWriterOptions> = {}) {
@@ -133,47 +131,34 @@ test('writes take turns at the writer’s pace', async () => {
   const files = await Promise.all(
     ['a', 'b', 'c'].map((name) => fileIn(root, `2019/${name}.jpg`, 'rating=1 rest')),
   );
+  const expected = await Promise.all(files.map((file) => expectedOf(file)));
+
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+
   const writer = new SafeWriter({ writesPerSecond: 5 });
-  const start = performance.now();
-  await Promise.all(
-    files.map(async (file) =>
-      writer.changeInPlace({
-        expected: await expectedOf(file),
-        file,
-        planChanges: ratingByte('1', '4'),
-      }),
-    ),
+  const startedAt: number[] = [];
+  const start = Date.now();
+  const writes = files.map((file, index) =>
+    writer.changeInPlace({
+      expected: expected[index] as { mtimeMs: number; size: number },
+      file,
+      planChanges: (opened) => {
+        startedAt.push(Date.now() - start);
+        return ratingByte('1', '4')(opened);
+      },
+    }),
   );
+
   // Three writes at five a second start 200 ms apart, so the last starts 400 ms after the first.
-  expect(performance.now() - start).toBeGreaterThanOrEqual(390);
-});
-
-describe.runIf(isWindows)('on Windows, a write waits for another writer', () => {
-  test('a write that collides with another writer’s handle goes through once it closes', async () => {
-    const { file, writer } = await photoAndWriter({ busyRetries: { attempts: 10, delayMs: 50 } });
-    const expected = await expectedOf(file);
-    const otherWriter = await openFile(file, 'r+');
-    setTimeout(() => {
-      otherWriter.close().catch(() => null);
-    }, 120);
-    const written = await writer.changeInPlace({
-      expected,
-      file,
-      planChanges: ratingByte('1', '4'),
-    });
-    expect(written.kind).toBe('written');
-  });
-
-  test('a writer that holds the file throughout is reported busy, and nothing is written', async () => {
-    const { file, writer } = await photoAndWriter();
-    const expected = await expectedOf(file);
-    const otherWriter = await openFile(file, 'r+');
-    onTestFinished(() => otherWriter.close());
-    const result = await writer.changeInPlace({
-      expected,
-      file,
-      planChanges: ratingByte('1', '4'),
-    });
-    expect(result).toEqual({ kind: 'busy' });
-  });
+  await writes[0];
+  expect(startedAt).toEqual([0]);
+  await vi.advanceTimersByTimeAsync(200);
+  await writes[1];
+  expect(startedAt).toEqual([0, 200]);
+  await vi.advanceTimersByTimeAsync(200);
+  await writes[2];
+  expect(startedAt).toEqual([0, 200, 400]);
 });

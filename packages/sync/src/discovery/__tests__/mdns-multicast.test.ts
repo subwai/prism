@@ -1,6 +1,6 @@
 import { MdnsHostBrowser } from '#discovery/mdns-browser';
 import type { Socket } from 'node:dgram';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
 interface FakeBrowserSocket {
   addMembership: (multicastAddress: string, interfaceAddress?: string) => void;
@@ -59,6 +59,10 @@ function createFakeBrowserSocket(): FakeBrowserSocket {
 
 describe('MdnsHostBrowser multi-interface multicast', () => {
   test('joins multicast and sends PTR queries on every active IPv4 interface', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
     const socket = createFakeBrowserSocket();
     const browser = new MdnsHostBrowser({
       createSocket: () => socket as unknown as Socket,
@@ -67,9 +71,7 @@ describe('MdnsHostBrowser multi-interface multicast', () => {
     });
 
     browser.start();
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 25);
-    });
+    await vi.advanceTimersByTimeAsync(0);
 
     expect(socket.memberships).toEqual(['192.168.1.215', '10.8.0.2']);
     expect(socket.sentInterfaces).toEqual(['192.168.1.215', '10.8.0.2']);

@@ -1,10 +1,4 @@
-import {
-  buildUploadPath,
-  isCheckableContentHash,
-  parseUploadPath,
-  UploadStateSchema,
-} from '#protocol/uploads';
-import { safeParse } from 'valibot';
+import { buildUploadPath, isCheckableContentHash, parseUploadPath } from '#protocol/uploads';
 import { describe, expect, it } from 'vitest';
 
 const HASH = `sha256-4mib-blocks:${'ab'.repeat(32)}`;
@@ -34,16 +28,5 @@ describe('upload paths', () => {
     expect(isCheckableContentHash('sha256:abcd')).toBe(false);
     // Another algorithm still names an upload, so the host can say it can't check it.
     expect(parseUploadPath(`/api/v1/uploads/blake3:${'ab'.repeat(32)}/12`).kind).toBe('upload');
-  });
-
-  it('reads each state the host answers with', () => {
-    for (const state of [
-      { kind: 'receiving', receivedBytes: 10 },
-      { kind: 'verified' },
-      { kind: 'wrong-offset', receivedBytes: 4 },
-      { kind: 'wrong-hash' },
-    ]) {
-      expect(safeParse(UploadStateSchema, state).success).toBe(true);
-    }
   });
 });

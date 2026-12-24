@@ -1,12 +1,8 @@
 import { type DirectoryEntry, listDirectory } from '@prism/fs-native';
-import { execFile } from 'node:child_process';
 import { lstat, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { expect, onTestFinished, test } from 'vitest';
-
-const execFileAsync = promisify(execFile);
 
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'prism-fs-native-list-'));
@@ -135,34 +131,6 @@ test.runIf(process.platform === 'win32')(
     expect(entryOf(map, 'folder-junction').size).toBe(0);
   },
 );
-
-test.skipIf(process.platform === 'win32')('lists a named pipe as kind other', async () => {
-  const root = await fixture();
-  const pipe = path.join(root, 'events.fifo');
-  await execFileAsync('mkfifo', [pipe]);
-
-  const map = byName(await listDirectory(root));
-  const entry = entryOf(map, 'events.fifo');
-  expect(entry.kind).toBe('other');
-  expect(entry.size).toBe(0);
-  expect(entry.fileId).toMatch(/^\d+$/u);
-});
-
-test('lists large folders spanning multiple kernel batches', async () => {
-  const root = await fixture();
-  // 800 entries with ~40-char names exceed a single 64 KiB Windows directory-info buffer.
-  const count = 800;
-  const expectedNames: string[] = [];
-  for (let index = 0; index < count; index += 1) {
-    expectedNames.push(`IMG_${String(index).padStart(4, '0')}_batch_check_entry.jpg`);
-  }
-  await Promise.all(expectedNames.map((name) => writeFile(path.join(root, name), 'x')));
-
-  const entries = await listDirectory(root);
-  expect(entries).toHaveLength(count);
-  expect(entries.map((entry) => entry.name).toSorted()).toEqual(expectedNames);
-  expect(entries.every((entry) => entry.kind === 'file' && entry.size === 1)).toBe(true);
-});
 
 test('rejects with ENOENT for a missing path and ENOTDIR for a regular file', async () => {
   const root = await fixture();

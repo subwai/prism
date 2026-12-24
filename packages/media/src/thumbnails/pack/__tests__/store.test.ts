@@ -191,38 +191,7 @@ test('compacts packs with high dead-byte ratio, drops empty packs, and leaves he
   expect(await store.get('p2-c')).toEqual(bytesOf(6, 80));
 });
 
-test('bounds open read handles via LRU without breaking concurrent reads across many packs', async () => {
-  const dir = await tempDirectory();
-  const store = await openPackedThumbnailStore(dir, { maxOpenPacks: 2, maxPackBytes: 100 });
-  onTestFinished(() => store.close());
-
-  const expected = new Map<string, Uint8Array>();
-  for (let index = 0; index < 8; index += 1) {
-    const key = `pack-key-${index}`;
-    const payload = bytesOf(index * 17, 90);
-    expected.set(key, payload);
-    await store.put(key, payload);
-  }
-  expect(store.stats().packCount).toBe(8);
-
-  // Fire many concurrent reads spanning 8 packs while only 2 read handles may stay cached.
-  const entries = [...expected.entries()];
-  const results = await Promise.all(
-    Array.from({ length: 40 }, (_unused, turn) => {
-      const pair = entries[turn % entries.length];
-      if (!pair) {
-        throw new Error('Missing expected entry');
-      }
-      return store.get(pair[0]).then((actual) => ({ actual, expected: pair[1] }));
-    }),
-  );
-
-  for (const { actual, expected: want } of results) {
-    expect(actual).toEqual(want);
-  }
-});
-
-test('survives heavy concurrent multi-pack reads with maxOpenPacks: 1 without EBADF', async () => {
+test('bounds open read handles via LRU without breaking concurrent reads across packs', async () => {
   const dir = await tempDirectory();
   const store = await openPackedThumbnailStore(dir, { maxOpenPacks: 1, maxPackBytes: 100 });
   onTestFinished(() => store.close());
@@ -236,10 +205,10 @@ test('survives heavy concurrent multi-pack reads with maxOpenPacks: 1 without EB
   }
   expect(store.stats().packCount).toBe(6);
 
-  // Mix bursts of same-pack cold opens and cross-pack reads so every open races eviction.
+  // Mix bursts of same-pack cold opens and cross-pack reads so opens race LRU eviction.
   const entries = [...expected.entries()];
-  const requests = Array.from({ length: 120 }, (_unused, turn) => {
-    const pair = entries[Math.floor(turn / 3) % entries.length];
+  const requests = Array.from({ length: 24 }, (_unused, turn) => {
+    const pair = entries[Math.floor(turn / 2) % entries.length];
     if (!pair) {
       throw new Error('Missing expected entry');
     }

@@ -77,16 +77,12 @@ test('a JPEG whose details are past its first bytes is still read', async () => 
 test('a JPEG longer than its first bytes is read from them', async () => {
   const root = await fixture();
   const file = path.join(root, 'large.jpg');
-  const noise = Buffer.from(
-    Array.from({ length: 400 * 400 * 3 }, (_unused, index) => (index * 7919) % 251),
-  );
-  await writeFile(
-    file,
-    await sharp(noise, { raw: { channels: 3, height: 400, width: 400 } })
-      .jpeg({ quality: 100 })
-      .withExif({ IFD0: { Make: 'Canon', Model: 'EOS R5' } })
-      .toBuffer(),
-  );
+  const jpeg = await sharp({ create: { background: 'red', channels: 3, height: 8, width: 8 } })
+    .jpeg()
+    .withExif({ IFD0: { Make: 'Canon', Model: 'EOS R5' } })
+    .toBuffer();
+  // Pad past the 128 KB initial read window after the SOS/image bytes so only the start is read.
+  await writeFile(file, Buffer.concat([jpeg, Buffer.alloc(140 * 1024)]));
   expect(await readExif(file)).toEqual({ camera: 'Canon EOS R5' });
 });
 

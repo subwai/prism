@@ -4,16 +4,13 @@ import { PhotoLibrary } from '#library/library';
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import sharp from 'sharp';
 import { expect, onTestFinished, test } from 'vitest';
 
 const PHOTO = 'Trips/photo.png';
 const ADDED = 'Trips/added.png';
 
-function image(file: string, width = 800) {
-  return sharp({ create: { background: '#4678ab', channels: 3, height: 600, width } })
-    .png()
-    .toFile(file);
+function image(file: string, size = 800) {
+  return writeFile(file, 'x'.repeat(size));
 }
 
 function inTrips(id: string) {

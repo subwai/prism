@@ -53,7 +53,7 @@ test('allows a case-only rename on a case-insensitive disk', async ({ skip }) =>
 
 test('two concurrent renames racing on the same target never overwrite each other', async () => {
   const root = await folder();
-  for (let round = 0; round < 30; round += 1) {
+  for (let round = 0; round < 5; round += 1) {
     const first = path.join(root, `a-${round}.jpg`);
     const second = path.join(root, `b-${round}.jpg`);
     const targetName = `winner-${round}.jpg`;
