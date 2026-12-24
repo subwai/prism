@@ -1,5 +1,5 @@
 import { openHostDatabase } from '#database/open';
-import { type FakePrimary, LIBRARY_ID, OWNERS } from '#mirror/__tests__/fake-primary';
+import { type FakeFile, FakePrimary, LIBRARY_ID, OWNERS } from '#mirror/__tests__/fake-primary';
 import type { Mirror } from '#mirror/mirror';
 import { claimMirrorFolder } from '#mirror/mirror-folder';
 import { MirrorPuller } from '#mirror/mirror-puller';
@@ -8,10 +8,11 @@ import { PRISM_MIRROR } from '@prism/media';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 
 export const MIRROR_KEY = `sha256:${'b'.repeat(64)}`;
 export const NOW_MS = Date.parse('2026-12-23T14:15:30Z');
+export const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function makeTestFolder(): Promise<string> {
   const folder = await mkdtemp(path.join(tmpdir(), 'prism-mirror-'));
@@ -38,6 +39,17 @@ export async function makeTestMirror(options: Partial<Mirror> = {}): Promise<Mir
   const mirror = await makeNewMirror(options);
   saveComparison(mirror.db, { comparedAtMs: NOW_MS, logEnd: null });
   return mirror;
+}
+
+/** A mirror with a copy of `files`, whose clock can be moved on. */
+export async function makeMirrorOf(files: Record<string, FakeFile>) {
+  const clock = { nowMs: NOW_MS };
+  const [mirror, primary] = [await makeNewMirror({ nowMs: () => clock.nowMs }), new FakePrimary()];
+  for (const [name, file] of Object.entries(files)) {
+    primary.files.set(name, file);
+  }
+  expect(await checkOnce(mirror, primary)).toBeNull();
+  return { clock, mirror, primary };
 }
 
 /** Runs one whole check of `primary` by `mirror`, and gives the problem it ended with. */

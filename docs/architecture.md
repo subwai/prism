@@ -2167,8 +2167,10 @@ which are gone there. The primary looks in its catalog, and on its disk for what
 doesn't have, such as files in Prism's Trash; while its disk is offline it doesn't answer. What is
 gone goes to the kept files. So a file someone puts into a mirror's folder by hand is taken out
 again. A comparison that would delete, or replace, more than 500 files stops for an owner like the
-log does, before the first file goes. Until they confirm it is tried again every 6 hours, in case
-the files are back.
+log does, before the first file goes. The two counts are confirmed separately, as an owner who
+allows the deletes hasn't seen how many files would be replaced. The comparison also stops, with
+nothing removed, when a folder the primary lacks can't be read, since nobody knows how many files
+it holds. A comparison that stopped is tried again every 6 hours, in case the files are back.
 
 **Moving the primary to a mirror.** An owner's device signs the next primary record, a `handover`
 that names the mirror and the last log entry the mirror says it applied, once the mirror has every
