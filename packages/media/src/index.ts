@@ -29,7 +29,7 @@ export {
   type PhotoRatingPlan,
   planPhotoRating,
   type PositionedFile,
-} from '@prism/file-tags';
+} from '@prism/file-tags/internals';
 export {
   carryThumbnail,
   clearThumbnailCache,

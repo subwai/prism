@@ -2,12 +2,8 @@ import { readExif } from '#exif';
 import { closeExifTool, exifToolProgram } from '#exiftool';
 import { readXmpOfPhoto, writeNewPhotoWithRating } from '#ratings';
 import { photo, ratingExifToolReads } from './photos-to-rate.ts';
-import {
-  readPhotoTags,
-  TagsError,
-  writeNewPhotoWithFallback,
-  writeNewPhotoWithTags,
-} from '@prism/file-tags';
+import { readTags, TagsError, writeTags } from '@prism/file-tags';
+import { writeNewPhoto } from '@prism/file-tags/internals';
 import { createHash } from 'node:crypto';
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -54,20 +50,20 @@ test.each(['avif', 'heic', 'jpeg'])(
     const before = await readFile(files.photo);
     const { isRatedBySite: _isRatedBySite, ...changes } = TAGS;
     const all = { ...changes, source: 'site' as const };
-    await expect(writeNewPhotoWithTags({ ...files, changes: all })).rejects.toThrow(TagsError);
-    await writeNewPhotoWithFallback({ ...files, changes: all, exifTool });
-    await expect(readPhotoTags(files.newFile)).resolves.toEqual(TAGS);
+    await expect(writeNewPhoto({ ...files, changes: all })).rejects.toThrow(TagsError);
+    await writeNewPhoto({ ...files, changes: all, exifTool });
+    await expect(readTags(files.newFile)).resolves.toEqual(TAGS);
     await expect(readExif(files.newFile)).resolves.toMatchObject({ rating: 4 });
     expect((await readFile(files.photo)).equals(before)).toBe(true);
 
     const last = `${files.newFile}-last.${format}`;
-    await writeNewPhotoWithFallback({
+    await writeNewPhoto({
       changes: { keywords: ['one'], rating: 1, siteCounts: null },
       exifTool,
       newFile: last,
       photo: files.newFile,
     });
-    await expect(readPhotoTags(last)).resolves.toEqual({
+    await expect(readTags(last)).resolves.toEqual({
       isRatedBySite: false,
       keywords: ['one'],
       rating: 1,
@@ -76,6 +72,15 @@ test.each(['avif', 'heic', 'jpeg'])(
   // ExifTool starts four times, the first of which took seconds on CI's Windows.
   20_000,
 );
+
+test('another program can change a photo file-tags refuses where it is', async () => {
+  const { photo: file } = await refusedPhoto('heic');
+  const exifTool = await exifToolProgram();
+  await expect(writeTags(file, { rating: 3 })).rejects.toThrow(TagsError);
+  await writeTags(file, { rating: 3 }, { exifTool });
+  await writeTags(file, { addKeywords: ['beach'] }, { exifTool });
+  await expect(readTags(file)).resolves.toMatchObject({ keywords: ['beach'], rating: 3 });
+});
 
 test('a photo file-tags refuses is rated by Prism, whatever its name, and unrated', async () => {
   const { photo: file } = await refusedPhoto('avif');
@@ -112,7 +117,7 @@ test('the details reader has ExifTool read a photo file-tags refuses to read', a
     (attributes) => xmpSegment(name, packetOf(attributes)),
   );
   await writeFile(file, Buffer.concat([jpeg.subarray(0, 2), ...packets, jpeg.subarray(2)]));
-  await expect(readPhotoTags(file)).rejects.toThrow(TagsError);
+  await expect(readTags(file)).rejects.toThrow(TagsError);
   await expect(readXmpOfPhoto(file)).resolves.toMatchObject({ rating: 4 });
 });
 

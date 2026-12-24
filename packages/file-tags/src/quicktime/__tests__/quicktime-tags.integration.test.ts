@@ -1,4 +1,5 @@
-import { type TagChanges, writeFileTags } from '#index';
+import type { TagChanges } from '#tags';
+import { writeVideoTags } from '#video-tags';
 import { copyOfFixture, playbackTest, verifyPlayback } from '../../__tests__/files.ts';
 import { expect } from 'vitest';
 
@@ -16,7 +17,7 @@ playbackTest(
       { rating: 5, siteCounts: null },
     ];
     for (const changes of writes) {
-      await writeFileTags(file, changes);
+      await writeVideoTags(file, changes);
       expect(await verifyPlayback(file)).toEqual(frames);
     }
   },

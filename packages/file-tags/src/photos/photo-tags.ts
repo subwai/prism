@@ -1,142 +1,108 @@
-import { copyWithReplacements } from '#file-replacements';
-import { gifFormat } from '#photos/gif';
-import { heifFormat } from '#photos/heif/heif';
-import { jpegFormat } from '#photos/jpeg/jpeg-format';
-import { writeNewPhotoFile } from '#photos/new-photo-file';
-import { type NewPhotoMetadata, PHOTO_START_BYTES, type PhotoFormat } from '#photos/photo-format';
-import { pngFormat } from '#photos/png';
-import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
-import { tiffFormat } from '#photos/tiff/tiff';
-import { webpFormat } from '#photos/webp/webp';
-import { checkWrittenTags, type FileTags, refuseInvalidChanges, type TagChanges } from '#tags';
-import { refuse } from '#tags-error';
-import { WindowedFile } from '#windowed-file';
+import { readTagsWithExifTool, writeTagsWithExifTool } from '#photos/exiftool';
+import { readFormatTags, refuseOtherExtensions, writeFormatTags } from '#photos/format-tags';
+import {
+  createNewPhotoFile,
+  type NewPhotoFiles,
+  type NewPhotoFileWriter,
+  refillNewPhotoFile,
+} from '#photos/new-photo-file';
+import { type FileTags, refuseInvalidChanges, type TagChanges, type TagOptions } from '#tags';
+import { TagsError } from '#tags-error';
 import { emptyPacket } from '#xmp-packet';
-import { readXmpTags, withXmpTags } from '#xmp-tags';
-import { type FileHandle, open } from 'node:fs/promises';
-import path from 'node:path';
+import { withXmpTags } from '#xmp-tags';
 
 // A photo's tags are in its XMP. Most kinds of photo have no room in them for a longer packet, so
-// a change makes a new photo beside the old one, which the caller puts in its place: only the
-// caller knows what else goes with a file, such as Finder's tags, and who else is writing it.
+// a change makes a new photo beside the old one, which then takes its place. `replace-photo.ts`
+// does both. Prism only has the new photo made here, and puts it in place itself.
 
-/** The kinds of photo whose tags are read and written. */
-const PHOTO_FORMATS: PhotoFormat[] = [
-  gifFormat,
-  heifFormat,
-  jpegFormat,
-  pngFormat,
-  tiffFormat,
-  webpFormat,
-];
-/** The extensions those photos have. */
-const PHOTO_EXTENSIONS = new Set([
-  '.avif',
-  '.gif',
-  '.heic',
-  '.heif',
-  '.jpeg',
-  '.jpg',
-  '.png',
-  '.tif',
-  '.tiff',
-  '.webp',
-]);
-
-/** Whether this package reads and writes the tags of `photo`, by its extension. */
-export function canTagPhoto(photo: string): boolean {
-  return PHOTO_EXTENSIONS.has(path.extname(photo).toLowerCase());
-}
-
-/** Refuses a file whose name isn't a photo's, such as a camera's raw file, which may be a TIFF. */
-export function refuseOtherExtensions(photo: string) {
-  if (!canTagPhoto(photo)) {
-    refuse(`Tags can’t be kept in a ${path.extname(photo) || 'file without an extension'}.`);
-  }
+/** A photo this package refused, and the ExifTool that may still handle it. */
+interface RefusedPhoto {
+  /** What this package threw. Only a `TagsError` is about the photo. */
+  error: unknown;
+  exifTool: string | undefined;
 }
 
 /**
- * What kind of photo `file` is, by how it starts rather than by its extension: sites often serve a
- * WebP or a PNG under a name that ends in `.jpg`, and it is saved with that name.
+ * Has ExifTool do what this package refused, if there is an ExifTool. If it can't either, the
+ * `TagsError` gives both reasons. Any other error, such as a missing file's, is passed on.
  */
-async function formatOf(file: WindowedFile): Promise<PhotoFormat> {
-  const start = await file.read(0, PHOTO_START_BYTES);
-  return (
-    PHOTO_FORMATS.find((format) => format.startsAs(start)) ??
-    refuse('It isn’t a kind of photo that tags can be kept in.')
-  );
-}
-
-async function windowedFileOf(handle: FileHandle): Promise<WindowedFile> {
-  return new WindowedFile(handle, (await handle.stat()).size);
+async function retryWithExifTool<Result>(
+  { error, exifTool }: RefusedPhoto,
+  withExifTool: (exifTool: string) => Promise<Result>,
+): Promise<Result> {
+  if (!(error instanceof TagsError) || exifTool === undefined) {
+    throw error;
+  }
+  try {
+    return await withExifTool(exifTool);
+  } catch (retryError) {
+    if (!(retryError instanceof TagsError)) {
+      throw retryError;
+    }
+    const message = `${error.message} ExifTool couldn’t do it either: ${retryError.message}`;
+    throw new TagsError(message, { cause: retryError });
+  }
 }
 
 /**
  * The tags the photo keeps in its XMP. Keywords and ratings that other programs keep only in EXIF
  * or IPTC are not among them.
  */
-export async function readPhotoTags(photo: string): Promise<FileTags> {
+export async function readPhotoTags(
+  photo: string,
+  { exifTool }: TagOptions = {},
+): Promise<FileTags> {
   refuseOtherExtensions(photo);
-  const handle = await open(photo, 'r');
   try {
-    const file = await windowedFileOf(handle);
-    const format = await formatOf(file);
-    return readXmpTags(await format.readXmp(file));
-  } finally {
-    await handle.close();
+    return await readFormatTags(photo);
+  } catch (error) {
+    return retryWithExifTool({ error, exifTool }, (program) =>
+      readTagsWithExifTool(photo, program),
+    );
   }
 }
 
-/** The tags of a photo's EXIF that would contradict `changes`. */
-function exifTagsReplacedBy({ keywords, rating }: TagChanges): Set<number> {
-  return new Set([
-    ...(rating === undefined ? [] : [EXIF_RATING, EXIF_RATING_PERCENT]),
-    ...(keywords === undefined ? [] : [EXIF_KEYWORDS]),
-  ]);
-}
-
-/** What the metadata of a photo whose XMP is `packet` becomes with `changes`. */
-export function metadataWith(packet: string | null, changes: TagChanges): NewPhotoMetadata {
-  const start = packet ?? emptyPacket();
-  const edited = withXmpTags(start, changes);
-  return {
-    exifTagsToRemove: exifTagsReplacedBy(changes),
-    // Taking a tag out of a photo with no XMP needs none.
-    packet: packet === null && edited === start ? null : edited,
-    replacesKeywords: changes.keywords !== undefined,
-  };
-}
-
 /** A photo to write anew with other tags. */
-export interface NewPhoto {
-  /** The photo as it is, which is only read. Its extension must be a photo's, of any kind. */
-  photo: string;
-  /** Where the new photo goes, which must not exist yet. Its name can be anything. */
-  newFile: string;
+export interface NewPhoto extends NewPhotoFiles, TagOptions {
   /** The tags to change; what is left out stays as it is. */
   changes: TagChanges;
 }
 
-/** Writes the photo open as `source` to the new file open as `target`, and checks its tags. */
-async function writeAndCheck(source: FileHandle, target: FileHandle, changes: TagChanges) {
-  const file = await windowedFileOf(source);
-  const format = await formatOf(file);
-  const metadata = metadataWith(await format.readXmp(file), changes);
-  const replacements = await format.planNewPhoto(file, metadata);
-  await copyWithReplacements({ replacements, size: file.size, source, target });
-  const written = await format.readXmp(await windowedFileOf(target));
-  checkWrittenTags(readXmpTags(written), changes);
+/**
+ * Writes `photo` with `changes` made to its tags to the new file `writeNewFile` opens, and reads
+ * its tags back. Everything but its metadata is copied byte for byte, unless ExifTool writes it.
+ * Rejects with a `TagsError` for a photo that can't be changed safely.
+ */
+async function writePhotoTo(
+  writeNewFile: NewPhotoFileWriter,
+  { changes, exifTool, ...files }: NewPhoto,
+): Promise<void> {
+  // What no photo can take is refused here, as ExifTool couldn't write it either.
+  refuseOtherExtensions(files.photo);
+  refuseInvalidChanges(changes);
+  // This refuses keywords that XMP can't hold.
+  withXmpTags(emptyPacket(), changes);
+  try {
+    await writeNewFile(files, (opened) => writeFormatTags(opened, changes));
+  } catch (error) {
+    await retryWithExifTool({ error, exifTool }, (program) =>
+      writeTagsWithExifTool({ changes, exifTool: program, files }, writeNewFile),
+    );
+  }
 }
 
 /**
- * Writes a new photo at `newFile` that is `photo` with `changes` made to its tags, and reads its
- * tags back. Everything but its metadata is copied byte for byte. Rejects with a `TagsError` for a
- * photo it can't change safely, leaving nothing at `newFile`. It doesn't flush the new file.
+ * Writes a new photo at `newFile`, which must not exist yet and can have any name. If that fails,
+ * nothing is left there. It doesn't flush the new file.
  */
-export async function writeNewPhotoWithTags(newPhoto: NewPhoto): Promise<void> {
-  refuseOtherExtensions(newPhoto.photo);
-  refuseInvalidChanges(newPhoto.changes);
-  await writeNewPhotoFile(newPhoto, (source, target) =>
-    writeAndCheck(source, target, newPhoto.changes),
-  );
+export function writeNewPhoto(newPhoto: NewPhoto): Promise<void> {
+  return writePhotoTo(createNewPhotoFile, newPhoto);
+}
+
+/**
+ * Writes the new photo over whatever `newFile`, which must be there, holds, and keeps what the
+ * system keeps about that file.
+ */
+export function refillNewPhoto(newPhoto: NewPhoto): Promise<void> {
+  return writePhotoTo(refillNewPhotoFile, newPhoto);
 }

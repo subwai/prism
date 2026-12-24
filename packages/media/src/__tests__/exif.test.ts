@@ -1,5 +1,5 @@
 import { exifFrom, readExif } from '#exif';
-import { writeFileTags } from '@prism/file-tags';
+import { writeTags } from '@prism/file-tags';
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -91,7 +91,7 @@ test.each(['clip.mp4', 'clip.webm'])(
   async (name) => {
     const file = path.join(await fixture(), name);
     await copyFile(createRequire(import.meta.url).resolve(`@prism/test-media/${name}`), file);
-    await writeFileTags(file, { keywords: ['Beach', 'beach', 'sea'], rating: 5 });
+    await writeTags(file, { keywords: ['Beach', 'beach', 'sea'], rating: 5 });
     await expect(readExif(file)).resolves.toEqual({ rating: 5, tags: ['Beach', 'sea'] });
   },
 );

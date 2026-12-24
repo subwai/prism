@@ -1,4 +1,5 @@
-import { type TagChanges, writeFileTags } from '#index';
+import type { TagChanges } from '#tags';
+import { writeVideoTags } from '#video-tags';
 import { copyOfFixture, ffmpegTags, playbackTest, verifyPlayback } from '../../__tests__/files.ts';
 import { expect } from 'vitest';
 
@@ -34,7 +35,7 @@ playbackTest(
       [{ keywords: [], siteCounts: null }, {}],
     ];
     for (const [changes, shown] of writes) {
-      await writeFileTags(file, changes);
+      await writeVideoTags(file, changes);
       const [afterFrames, probed] = await Promise.all([verifyPlayback(file), ffmpegTags(file)]);
       expect(afterFrames).toEqual(frames);
       const tags = Object.entries(probed);

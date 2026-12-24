@@ -1,11 +1,13 @@
-import { canTagPhoto, readPhotoTags, TagsError, writeNewPhotoWithTags } from '#index';
+import { canTagPhoto } from '#photos/format-tags';
 import { gifFormat } from '#photos/gif';
 import { heifFormat } from '#photos/heif/heif';
 import { jpegFormat } from '#photos/jpeg/jpeg-format';
 import { PHOTO_START_BYTES, type PhotoFormat } from '#photos/photo-format';
+import { readPhotoTags, writeNewPhoto } from '#photos/photo-tags';
 import { pngFormat } from '#photos/png';
 import { tiffFormat } from '#photos/tiff/tiff';
 import { webpFormat } from '#photos/webp/webp';
+import { TagsError } from '#tags-error';
 import { bytesOf, fileOf } from '../../__tests__/files.ts';
 import { packetWith } from './photo-changes.ts';
 import { chunk, pngOf, xmpChunk } from './png-files.ts';
@@ -24,7 +26,7 @@ test('every tag is written into a new photo, and the old one is left as it was',
   const { newFile, photo } = await photoOf();
   const before = await bytesOf(photo);
   const keywords = ['beach', 'Tom & Ann <3', '海辺'];
-  await writeNewPhotoWithTags({
+  await writeNewPhoto({
     changes: { keywords: [...keywords, 'BEACH'], rating: 4, siteCounts: COUNTS },
     newFile,
     photo,
@@ -41,10 +43,10 @@ test('every tag is written into a new photo, and the old one is left as it was',
 
 test('what a change leaves out stays, and null or an empty list takes a tag out', async () => {
   const { newFile, photo } = await photoOf(xmpChunk(packetWith("xmp:Rating='2' xmp:Label='Red'")));
-  await writeNewPhotoWithTags({ changes: { keywords: ['a', 'b'] }, newFile, photo });
+  await writeNewPhoto({ changes: { keywords: ['a', 'b'] }, newFile, photo });
   const tagged = await fileOf('tagged.png', await bytesOf(newFile));
   await expect(readPhotoTags(tagged)).resolves.toMatchObject({ keywords: ['a', 'b'], rating: 2 });
-  await writeNewPhotoWithTags({
+  await writeNewPhoto({
     changes: { keywords: [], rating: null },
     newFile: `${tagged}-new`,
     photo: tagged,
@@ -57,42 +59,42 @@ test('what a change leaves out stays, and null or an empty list takes a tag out'
 
 test('a site’s rating is marked as one', async () => {
   const { newFile, photo } = await photoOf();
-  await writeNewPhotoWithTags({ changes: { rating: 3, source: 'site' }, newFile, photo });
+  await writeNewPhoto({ changes: { rating: 3, source: 'site' }, newFile, photo });
   const rated = await fileOf('rated.png', await bytesOf(newFile));
   await expect(readPhotoTags(rated)).resolves.toMatchObject({ isRatedBySite: true, rating: 3 });
 });
 
 test('taking the rating out of a photo with no XMP adds none', async () => {
   const { newFile, photo } = await photoOf(chunk('tEXt', 'Comment\0hello'));
-  await writeNewPhotoWithTags({ changes: { rating: null }, newFile, photo });
+  await writeNewPhoto({ changes: { rating: null }, newFile, photo });
   expect((await bytesOf(newFile)).equals(await bytesOf(photo))).toBe(true);
 });
 
 test('the new photo has the permissions of the old one', async () => {
   const { newFile, photo } = await photoOf();
   await chmod(photo, 0o640);
-  await writeNewPhotoWithTags({ changes: { rating: 1 }, newFile, photo });
+  await writeNewPhoto({ changes: { rating: 1 }, newFile, photo });
   expect((await stat(newFile)).mode).toBe((await stat(photo)).mode);
 });
 
 test('a refused photo leaves no new file, and a file already there is never written over', async () => {
   const broken = await fileOf('broken.png', Buffer.from('not a PNG'));
   const newFile = `${broken}-new`;
-  await expect(
-    writeNewPhotoWithTags({ changes: { rating: 1 }, newFile, photo: broken }),
-  ).rejects.toThrow(TagsError);
+  await expect(writeNewPhoto({ changes: { rating: 1 }, newFile, photo: broken })).rejects.toThrow(
+    TagsError,
+  );
   await expect(access(newFile)).rejects.toThrow('ENOENT');
   const { photo } = await photoOf();
-  await expect(
-    writeNewPhotoWithTags({ changes: { rating: 1 }, newFile: broken, photo }),
-  ).rejects.toThrow('EEXIST');
+  await expect(writeNewPhoto({ changes: { rating: 1 }, newFile: broken, photo })).rejects.toThrow(
+    'EEXIST',
+  );
   expect((await bytesOf(broken)).toString()).toBe('not a PNG');
 });
 
 test('what a photo is comes from its contents, not from its extension', async () => {
   const misnamed = await fileOf('photo.jpg', pngOf([]));
   const newFile = `${misnamed}-new.webp`;
-  await writeNewPhotoWithTags({ changes: { rating: 5 }, newFile, photo: misnamed });
+  await writeNewPhoto({ changes: { rating: 5 }, newFile, photo: misnamed });
   await expect(readPhotoTags(newFile)).resolves.toMatchObject({ rating: 5 });
 });
 
@@ -115,10 +117,10 @@ test.each<[string, PhotoFormat, Buffer]>([
 test('impossible changes and other formats are refused', async () => {
   const { newFile, photo } = await photoOf();
   await expect(
-    writeNewPhotoWithTags({ changes: { keywords: ['a\u0001b'] }, newFile, photo }),
+    writeNewPhoto({ changes: { keywords: ['a\u0001b'] }, newFile, photo }),
   ).rejects.toThrow('can’t keep');
   await expect(
-    writeNewPhotoWithTags({
+    writeNewPhoto({
       changes: { siteCounts: { ...COUNTS, likeCount: -1 } },
       newFile,
       photo,

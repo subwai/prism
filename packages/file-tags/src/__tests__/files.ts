@@ -1,4 +1,5 @@
-import type { OpenTagFile, PositionedFile } from '#index';
+import type { OpenVideo } from '#video-tags';
+import type { PositionedFile } from '#windowed-file';
 import { execFile as execFileCallback } from 'node:child_process';
 import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -55,10 +56,10 @@ export class MemoryFile implements PositionedFile {
 
 const fixtureBytesCache = new Map<string, Promise<Buffer>>();
 
-/** Loads the bytes of fixture `name` once and returns a fresh in-memory copy for `writeFileTagsToOpenFile`. */
+/** Loads the bytes of fixture `name` once and returns a fresh in-memory copy for `writeOpenVideoTags`. */
 export async function memoryFixture(name: string): Promise<{
   file: MemoryFile;
-  openFile: () => OpenTagFile;
+  openFile: () => OpenVideo;
 }> {
   let cached = fixtureBytesCache.get(name);
   if (!cached) {

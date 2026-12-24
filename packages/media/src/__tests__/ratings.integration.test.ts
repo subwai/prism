@@ -10,13 +10,8 @@ import {
   ratingExifToolReads,
   ratingsRead,
 } from './photos-to-rate.ts';
-import {
-  canTagPhoto,
-  TagsError,
-  writeFileTags,
-  writeNewPhotoWithTags,
-  writePhotoRating,
-} from '@prism/file-tags';
+import { canHoldTags, TagsError, writeTags } from '@prism/file-tags';
+import { writeNewPhoto, writePhotoRating } from '@prism/file-tags/internals';
 import { copyFile, readFile, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -57,9 +52,9 @@ test.each(['avif', 'gif', 'jpeg', 'png', 'tiff', 'webp', ...heic])(
   'the tags file-tags writes into a %s photo are what ExifTool and Prism read',
   async (format) => {
     const file = await photo(`photo.${format}`);
-    expect(canTagPhoto(file)).toBe(true);
+    expect(canHoldTags(file)).toBe(true);
     const newFile = path.join(path.dirname(file), `new.${format}`);
-    await writeNewPhotoWithTags({
+    await writeNewPhoto({
       changes: {
         keywords: ['beach', 'Tom & Ann', '海辺'],
         rating: 4,
@@ -102,7 +97,7 @@ test.each(['gif', 'webp'] as const)(
       .toFormat(format, { delay: [100, 200, 300], loop: 3 })
       .toFile(file);
     const newFile = path.join(path.dirname(file), `rated.${format}`);
-    await writeNewPhotoWithTags({ changes: { rating: 3 }, newFile, photo: file });
+    await writeNewPhoto({ changes: { rating: 3 }, newFile, photo: file });
     await expect(ratingExifToolReads(newFile)).resolves.toBe(3);
     const [before, after] = await Promise.all(
       [file, newFile].map(async (each) => {
@@ -123,7 +118,7 @@ test.each(['webp', 'avif', 'png'])(
     const misnamed = path.join(path.dirname(original), 'misnamed.jpg');
     await copyFile(original, misnamed);
     const newFile = path.join(path.dirname(original), 'rated.jpg');
-    await writeNewPhotoWithTags({ changes: { rating: 2 }, newFile, photo: misnamed });
+    await writeNewPhoto({ changes: { rating: 2 }, newFile, photo: misnamed });
     await expect(readExif(newFile)).resolves.toMatchObject({ rating: 2 });
   },
 );
@@ -155,7 +150,7 @@ test('a video that isn’t laid out as its format says has no details, and is re
 test('ExifTool reads the site counts file-tags writes into an MP4 video', async () => {
   const file = path.join(await folder(), 'clip.mp4');
   await copyFile(require.resolve('@prism/test-media/clip.mp4'), file);
-  await writeFileTags(file, {
+  await writeTags(file, {
     siteCounts: {
       approvalPercent: 87.5,
       countedAt: new Date('2026-12-05T14:03:00Z'),

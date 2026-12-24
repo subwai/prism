@@ -19,6 +19,15 @@ export interface FileTags {
   siteCounts?: SiteCounts;
 }
 
+/** How tags are read or written. */
+export interface TagOptions {
+  /**
+   * Where ExifTool is, to take over for a photo this package refuses: its path, or its name if the
+   * system knows where it is. Without it, such a photo is refused.
+   */
+  exifTool?: string;
+}
+
 /** What a write changes in a file's tags. Omitted fields stay unchanged; `null` / `[]` removes them. */
 export type TagChanges = (
   | { rating: Stars | null; source?: RatingSource }

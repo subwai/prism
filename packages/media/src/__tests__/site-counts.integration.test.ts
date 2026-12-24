@@ -1,6 +1,6 @@
 import { readExif } from '#exif';
 import { closeExifTool, windowExifTool } from '#exiftool';
-import { writeFileTags } from '@prism/file-tags';
+import { writeTags } from '@prism/file-tags';
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -97,7 +97,7 @@ test.each([
 ])('a %s video’s details hold the site counts it keeps', async (_format, name) => {
   const file = path.join(await folder(), name);
   await copyFile(createRequire(import.meta.url).resolve(`@prism/test-media/${name}`), file);
-  await writeFileTags(file, {
+  await writeTags(file, {
     siteCounts: { countedAt: new Date(COUNTED_AT), dislikeCount: 2, likeCount: 30 },
   });
   await expect(readExif(file)).resolves.toEqual({

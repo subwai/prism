@@ -1,10 +1,7 @@
-import {
-  readFileTagsFromOpenFile,
-  type TagChanges,
-  TagsError,
-  writeFileTagsToOpenFile,
-} from '#index';
 import { encodeElement, encodeVoid } from '#matroska/ebml';
+import type { TagChanges } from '#tags';
+import { TagsError } from '#tags-error';
+import { readOpenVideoTags, writeOpenVideoTags } from '#video-tags';
 import { MemoryFile } from '../../__tests__/files.ts';
 import { CLUSTER, ID, INFO, keepsFrames, matroskaFile, tagsOf } from './matroska-files.ts';
 import { expect, test } from 'vitest';
@@ -19,8 +16,8 @@ function fileWith(tags: Buffer, room = 300) {
   return {
     before,
     file,
-    read: () => readFileTagsFromOpenFile(openFile()),
-    write: (changes: TagChanges) => writeFileTagsToOpenFile({ ...openFile(), changes }),
+    read: () => readOpenVideoTags(openFile()),
+    write: (changes: TagChanges) => writeOpenVideoTags({ ...openFile(), changes }),
   };
 }
 
