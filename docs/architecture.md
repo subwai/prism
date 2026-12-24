@@ -1947,8 +1947,8 @@ as what it sends to the Trash stays in Prism's Trash and can be put back. A note
 
 - while the library's folder can't be reached, or an add's upload hasn't arrived whole;
 - after a turn failed in a way the host didn't expect, such as a stored note that no longer reads.
-  Only that device is held, with the reason, which it shows, and the other devices'
-  notes go on; the note is tried again at the next look.
+  Only that device is held, with the reason, which it shows, and the other devices' notes go on; the
+  note is tried again at the next look.
 
 A held note holds the device's later notes behind it, as notes apply in the order they were made.
 Then the merge rules apply ([Concepts](concepts.md#prism-host-and-sync)): a file that no longer
@@ -1978,8 +1978,8 @@ the change feed. Measured on a copy of the installed app's catalog (1.89M entrie
 of about 4: a folder of 361 entries took 20 ms, and the whole library 15 s, during which 2,435 reads
 on the reader took at most 0.5 ms (69 s and 6 ms at a load average of 11.5). Writes wait meanwhile;
 on a host they are background work. A rename to a taken name takes the first free "name (2)".
-Keywords are written only into MP4, MOV and M4V videos for now; a keyword note for a photo is set aside, as no photo
-keyword writer exists yet.
+Keywords are written only into MP4, MOV and M4V videos for now; a keyword note for a photo is set
+aside, as no photo keyword writer exists yet.
 
 Every write into an original goes through the safe writer ([Safe writes to originals](#safe-writes-to-originals)).
 A note's row is marked just before its write starts; a note found marked after a crash may have
@@ -2417,10 +2417,10 @@ outbox sync makes one exchange: it sends the notes this connection hasn't sent y
 stops at a refused one; it asks for the results after those the outbox holds and records them; and
 it uploads the added files the primary hasn't filed, oldest first, 8 MB a request, each from where
 the host's copy ends, so a cut-off upload resumes. It looks again after a second while the host is
-applying or waiting for an upload, and after 15 s while notes wait for something slower, such as
-the library's folder to be back. While the host can't be reached it waits
-for the worker's reconnect, with no timer of its own. These steps are `@prism/sync`'s client
-functions, which the host's tests run against a real primary.
+applying or waiting for an upload, and after 15 s while notes wait for something slower, such as the
+library's folder to be back. While the host can't be reached it waits for the worker's reconnect,
+with no timer of its own. These steps are `@prism/sync`'s client functions, which the host's tests
+run against a real primary.
 
 **Results.** A result confirms its note, which keeps showing until this Mac's catalog has caught
 up to the result's change point. A set-aside note is kept in the outbox's `set_aside_notes`, to
@@ -2429,16 +2429,15 @@ holds a filed add, its copy is deleted, and only ever from the added-files folde
 folder is pinned and the catalog lists the file where it was added, at the same size: then the copy
 is moved in among the [pinned originals](#pinned-originals) rather than downloaded again.
 
-**What waits** shows in the activity panel: edits and added photos still waiting, their bytes,
-edits set aside, and why the next edit waits (the host offline, applying, an upload, the library
-offline, or a refusal). It is counted from the
-outbox, a handful of rows, never per entry of the library.
+**What waits** shows in the activity panel: edits and added photos still waiting, their bytes, edits
+set aside, and why the next edit waits (the host offline, applying, an upload, the library offline,
+or a refusal). It is counted from the outbox, a handful of rows, never per entry of the library.
 
-**In the window.** A host library's right-click menu offers only Rename…, and only while the
-library is editable, as its files are on another machine. The toolbar of an editable host library has an Add Photos button, which asks
-main to show its open dialog and hand the picked files to the worker; files that aren't photos or
-videos are left out and named. The activity panel offers the set-aside edits, read from the
-outbox through the worker, to read and dismiss.
+**In the window.** A host library's right-click menu offers only Rename…, and only while the library
+is editable, as its files are on another machine. The toolbar of an editable host library has an Add
+Photos button, which asks main to show its open dialog and hand the picked files to the worker;
+files that aren't photos or videos are left out and named. The activity panel offers the set-aside
+edits, read from the outbox through the worker, to read and dismiss.
 
 ### Viewing from a mirror while a host is offline
 

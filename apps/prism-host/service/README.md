@@ -20,7 +20,7 @@ HTTP/2 + mTLS API.
 | `discovery/`     | Local-network mDNS announcing and automatic router port mapping (`remote/`).                                                                                                                                                                                                                                                                                |
 | `library/`       | The `@prism/library` runtime, photos' details, thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                                                                                                                               |
 | `snapshots/`     | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                                                                                                                         |
-| `notes/`         | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, and `uploads/` stages and files adds. The applier and its general mechanisms (each device's run, the owner's confirmation) sit at the top.                                                                                                 |
+| `notes/`         | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, and `uploads/` stages and files adds. The applier, which takes each device's notes in their order, sits at the top.                                                                                                                        |
 | `operations/`    | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, and trimming. `outside-changes/` notices what other programs change, and `for-mirrors/` answers mirrors: pages of entries and of library files, files' bytes, and which files are gone.                                         |
 | `mirror/`        | What a mirror host does: pairing with the primary, comparing itself with it, following its operation log, copying the files it lacks, and keeping the ones it replaces or deletes. `primary/` finds and pairs with the primary, `changes/` brings the copy in line with it, `files/` copies and keeps files, and `take-over/` makes the mirror the primary. |
 | `server/`        | Starting and stopping the host, and what an owner can have it do, over the network or at the host itself.                                                                                                                                                                                                                                                   |
@@ -69,8 +69,8 @@ HTTP/2 + mTLS API.
   `control.json` while keeping `host.db` and `host-settings.json` strictly isolated in the private
   data directory. Local management tools authenticate with that token to read live status, stream
   NDJSON status and log events from a fixed-capacity 500-entry ring buffer, manage pairing windows
-  and devices, pick the library folder, make the host the library's primary or a mirror, allow
-  the mass change a mirror stopped at, update `host-settings.json` (which sits below environment
+  and devices, pick the library folder, make the host the library's primary or a mirror, allow the
+  mass change a mirror stopped at, update `host-settings.json` (which sits below environment
   variables and CLI flags in startup precedence), and request a graceful shutdown.
 - **Idle sleep prevention (`keepAwake`):** Prevents the host machine from going to idle sleep
   (while still allowing the display to turn off) via `@prism/fs-native`. In `active` mode (the
@@ -174,10 +174,11 @@ HTTP/2 + mTLS API.
   `docs/architecture.md` has the steps.
 
 - **Notes on a primary:** A device's edits arrive as signed notes, which only a primary takes, and
-  only from an owner's or member's device. Each is committed to `host.db` before the device hears
-  it was kept, and applied in its device's unbroken run, one note at a time, through the safe
-  writer. What is kept of applied notes is the merge rules' clocks and file states, and each result until its device has it. The files a note changed go to the
-  operation log. `docs/architecture.md` has the steps, costs and limits.
+  only from an owner's or member's device. Each is committed to `host.db` before the device hears it
+  was kept, and applied in its device's unbroken run, one note at a time, through the safe writer.
+  What is kept of applied notes is the merge rules' clocks and file states, and each result until
+  its device has it. The files a note changed go to the operation log. `docs/architecture.md` has
+  the steps, costs and limits.
 
 - **Operation log on a primary:** every change the primary makes to its files, a file added,
   rewritten, moved or sent to the Trash, is logged in `host.db` for mirrors to pull and replay.
