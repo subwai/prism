@@ -206,15 +206,15 @@ async function videoExif(file: string): Promise<PhotoExif> {
   }
 }
 
-/** Augments `exif` with ExifTool's XMP rating and site counts for formats exifr skips XMP on. */
+/** Adds to `exif` the rating and site counts in the XMP of the formats exifr reads no XMP from. */
 async function completePhotoExif(file: string, exif: PhotoExif): Promise<PhotoExif> {
   if (readsXmpWithExifr(file)) {
     return exif;
   }
-  // ExifTool failing, as it does without Perl, leaves the rest of the details as they are.
-  const { rating, packet } = await readXmpOfPhoto(file).catch(() => ({}) as XmpOfPhoto);
+  // That failing, as ExifTool does without Perl, leaves the rest of the details as they are.
+  const { rating, siteCounts } = await readXmpOfPhoto(file).catch(() => ({}) as XmpOfPhoto);
   const rated = rating ? { ...exif, rating } : exif;
-  return withSiteCounts(rated, siteCountsInXmp(packet));
+  return withSiteCounts(rated, siteCountsFrom(siteCounts));
 }
 
 /**

@@ -21,7 +21,7 @@ export {
 } from '#kinds';
 export { closeExifTool } from '#exiftool';
 export { readFileInfo } from '#file-info';
-export { rewritePhotoWithRating, writeVideoRating, writeVideoRatingToOpenFile } from '#ratings';
+export { writeNewPhotoWithRating, writeVideoRating, writeVideoRatingToOpenFile } from '#ratings';
 export {
   type ByteChange,
   type ByteRange,

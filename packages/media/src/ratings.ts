@@ -2,12 +2,20 @@ import { ratingsExifTool } from '#exiftool';
 import { mediaKind } from '#kinds';
 import {
   type ByteRange,
+  canTagPhoto,
   type PositionedFile,
+  readPhotoTags,
+  readXmpSiteCounts,
+  type SiteCounts,
+  TagsError,
   writeFileTags,
   writeFileTagsToOpenFile,
+  writeNewPhotoWithTags,
 } from '@prism/file-tags';
 import { isRating, type Rating } from '@prism/shared';
 import type { WriteTags } from 'exiftool-vendored';
+import { constants } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 import path from 'node:path';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
@@ -27,11 +35,11 @@ export function readsXmpWithExifr(file: string): boolean {
   return READ_WITH_EXIFR.has(path.extname(file).toLowerCase());
 }
 
-/** What a photo keeps in XMP that ExifTool reads for it. */
+/** What of a photo's XMP is read apart from the rest of its details. */
 export interface XmpOfPhoto {
   rating?: Rating;
-  /** The whole XMP packet, as the file holds it. */
-  packet?: string;
+  /** What the site it was saved from counted of it. */
+  siteCounts?: SiteCounts;
 }
 
 /** The XMP packet as ExifTool gives binary data with `-b`: as text, or as `base64:` and Base64. */
@@ -46,27 +54,57 @@ function packetText(value: unknown): string | undefined {
 }
 
 /**
- * The rating the photo `file` keeps in XMP, and its whole XMP packet, read with ExifTool in one
- * call. The packet is read whole because whatever saved a file from a site keeps its counts
- * there under a namespace of its own, which ExifTool names by whatever prefix the file uses.
+ * Reads the photo's XMP with ExifTool. The packet is read whole because whatever saved a file from
+ * a site keeps its counts there under a namespace of its own, which ExifTool names by whatever
+ * prefix the file uses.
  */
-export async function readXmpOfPhoto(file: string): Promise<XmpOfPhoto> {
+async function readXmpWithExifTool(file: string): Promise<XmpOfPhoto> {
   // ExifTool's types name only the tags it knows of by name, which leave out the packet itself.
   const tags: { Rating?: unknown; XMP?: unknown } = await ratingsExifTool().readRaw(file, {
     readArgs: ['-fast', '-b', '-XMP-xmp:Rating', '-XMP'],
   });
-  const rating = ratingFrom(tags.Rating);
   const packet = packetText(tags.XMP);
   return {
-    ...(rating === undefined ? {} : { rating }),
-    ...(packet === undefined ? {} : { packet }),
+    rating: ratingFrom(tags.Rating),
+    siteCounts: packet === undefined ? undefined : readXmpSiteCounts(packet),
   };
+}
+
+/**
+ * Tries `withFileTags`, and falls back to `withExifTool` for a photo `@prism/file-tags` doesn't
+ * write or refuses, as one laid out in a way it can't be sure of. ExifTool knows far more of the
+ * odd files programs have made, but takes a process of its own and rewrites more than is asked.
+ */
+async function fileTagsOrExifTool<Result>(
+  photo: string,
+  withFileTags: () => Promise<Result>,
+  withExifTool: () => Promise<Result>,
+): Promise<Result> {
+  if (canTagPhoto(photo)) {
+    try {
+      return await withFileTags();
+    } catch (error) {
+      if (!(error instanceof TagsError)) {
+        throw error;
+      }
+    }
+  }
+  return withExifTool();
+}
+
+/** The rating and site counts the photo `file` keeps in XMP, read in one go. */
+export function readXmpOfPhoto(file: string): Promise<XmpOfPhoto> {
+  return fileTagsOrExifTool<XmpOfPhoto>(
+    file,
+    () => readPhotoTags(file),
+    () => readXmpWithExifTool(file),
+  );
 }
 
 /**
  * Writes `rating` into the video `file`, or with `null` removes it, with `@prism/file-tags`. Its
  * tags go in at their own length or at the end of the file, never moving its frames. A photo's
- * rating is planned with `planPhotoRating` and written by the library's safe writer instead.
+ * rating is written by the library's safe writer instead: see `writeNewPhotoWithRating`.
  */
 export async function writeVideoRating(file: string, rating: Rating | null): Promise<void> {
   if (mediaKind(file) !== 'video') {
@@ -124,8 +162,34 @@ export async function rewritePhotoWithRating(file: string, rating: Rating | null
     ignoreMinorErrors: true,
     writeArgs: ['-overwrite_original'],
   });
-  const written = await readXmpOfPhoto(file);
+  const written = await readXmpWithExifTool(file);
   if ((written.rating ?? null) !== rating) {
     throw new Error('The photo’s rating didn’t read back as it was written.');
   }
+}
+
+/** A photo to write anew with another rating. */
+export interface NewRatedPhoto {
+  /** The photo as it is, which is only read. */
+  photo: string;
+  /** Where the new photo goes, which must not exist yet. */
+  newFile: string;
+  /** Its new rating, or `null` for none. */
+  rating: Rating | null;
+}
+
+/**
+ * Writes a new photo at `newFile` that is `photo` with `rating`, checked by reading it back, for
+ * the caller to put in the photo's place: with `@prism/file-tags`, or with ExifTool on a copy of a
+ * photo it can't write.
+ */
+export function writeNewPhotoWithRating({ newFile, photo, rating }: NewRatedPhoto): Promise<void> {
+  return fileTagsOrExifTool(
+    photo,
+    () => writeNewPhotoWithTags({ changes: { rating }, newFile, photo }),
+    async () => {
+      await copyFile(photo, newFile, constants.COPYFILE_EXCL);
+      await rewritePhotoWithRating(newFile, rating);
+    },
+  );
 }

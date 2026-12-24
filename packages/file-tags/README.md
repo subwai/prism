@@ -1,9 +1,9 @@
 # file-tags
 
-Reads and writes the rating, keywords and site counts that videos keep in their own files: MP4,
-MOV and M4V, and WebM and MKV. It also writes a JPEG photo's rating in place, in its XMP. It is
-plain TypeScript with no dependencies but Node's own modules, and runs in Node as it is, which
-strips the types.
+Reads and writes the rating, keywords and site counts that photos and videos keep in their own
+files: the videos MP4, MOV and M4V, and WebM and MKV, and the photos listed under
+[A photo's tags](#a-photos-tags). It is plain TypeScript with no dependencies but Node's own
+modules, and runs in Node as it is, which strips the types.
 
 ## What it is for
 
@@ -12,7 +12,7 @@ they stay with it wherever it is copied and any program can read them. The goal 
 every format Prism shows, with no sidecar file, a second file beside the photo that holds its
 tags. Still missing:
 
-- photos: keywords and site counts can't be written, and a rating only in a JPEG.
+- photos: JPEG takes only a rating, and GIF, WebP, HEIC, HEIF, AVIF and TIFF take nothing.
 
 **Programs outside this repository use it too.** They write tags that Prism then reads, so some of
 what it exports, such as writing keywords and site counts, has no caller here. That code is in
@@ -48,9 +48,13 @@ Everything is exported from `src/index.ts`.
 | `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                              |
 | `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                   |
 | `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                             |
+| `canTagPhoto(photo)`                                                | Whether the photo's extension is one whose tags are read and written.                           |
+| `readPhotoTags(photo)`                                              | Resolves with the photo's tags, as `readFileTags` does for a video.                             |
+| `writeNewPhotoWithTags({ photo, newFile, changes })`                | Writes a new photo that is `photo` with the changes `writeFileTags` takes, and checks it.       |
 | `writePhotoRating(file, rating)`                                    | Writes a photo's rating in place, if it can, and says which bytes it changed or why it can't.   |
 | `readXmpSiteCounts(packet)`                                         | The site counts in an XMP packet, from any file that keeps XMP, such as a photo.                |
 | `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed.  |
+| `NewPhoto`                                                          | What `writeNewPhotoWithTags` takes.                                                             |
 | `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                         |
 | `PhotoRatingWrite`, `ByteRange`                                     | What `writePhotoRating` did, and a run of bytes it changed.                                     |
 | `planPhotoRating({ name, file, size, rating })`                     | Works out the bytes a rating in place would change, with what is there now, writing nothing.    |
@@ -136,7 +140,33 @@ France" would be read as two, here and in other programs; that is why such a key
   room for its tags, and tags checked by a CRC-32 are refused with a `TagsError`, before anything
   is written.
 
-## A photo's rating
+## A photo's tags
+
+A photo has no room for a longer XMP packet, so `writeNewPhotoWithTags` never touches the photo: it
+writes a new one at `newFile`, and the caller puts it in the photo's place. Only the caller knows
+what else goes with the file, such as Finder's tags and its creation time, and who else may be
+writing it. A photo it can't change safely is refused with a `TagsError`, which leaves nothing at
+`newFile`. It doesn't flush the new file to disk.
+
+| Photo | Where its XMP is kept                                                     | What is refused                                                                         |
+| ----- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| PNG   | An uncompressed `iTXt` chunk, `XML:com.adobe.xmp`, right after the header | EXIF, XMP or IPTC kept as text (`Raw profile type …`), and a wrong checksum on metadata |
+
+The tags are the same XMP properties as a video's, and `dc:subject` for keywords. A new rating or
+new keywords also take out the ones Windows keeps in EXIF (`Rating`, `RatingPercent` and
+`XPKeywords`), which some apps would show instead. `readPhotoTags` reads only XMP, so a rating or
+keywords another program keeps only in EXIF or IPTC are not among what it gives.
+
+How it keeps the photo safe:
+
+- **Only named bytes change.** Each kind of photo gives a list of the runs of bytes to replace, and
+  one shared function copies everything else, so a plan can't lose or alter what it doesn't name,
+  and the image data is never held in memory.
+- **EXIF keeps its length.** A tag is taken out by moving the entries after it up, so nothing any
+  offset points at moves, cameras' own notes included.
+- **The new photo is read back** before the call resolves, and removed if its tags aren't right.
+
+## A JPEG's rating in place
 
 `writePhotoRating(file, rating)` writes `xmp:Rating`, 1 to 5, or with `null` takes it out, into
 the XMP packet a JPEG keeps in an APP1 segment, and takes out `MicrosoftPhoto:Rating`, the mark of
@@ -190,11 +220,15 @@ shares stays at the top of `src/`.
 | Folder           | What it holds                                                                                                        |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `src/`           | The entry point, `index.ts`, and what the kinds share: XMP packets, site counts, stars, windowed reads, `TagsError`. |
-| `src/photos/`    | JPEG segments, EXIF's TIFF directories, where a JPEG keeps its XMP, and how a photo's rating is written in place.    |
+| `src/photos/`    | What every kind of photo shares, a module for each kind, EXIF's TIFF directories, and a JPEG's rating in place.      |
 | `src/quicktime/` | ISO-BMFF boxes, Windows' Xtra box, and where an MP4, MOV or M4V keeps its tags and how an edit is written.           |
 | `src/matroska/`  | EBML elements, and where a WebM or MKV keeps its tags, where a new Tags goes, and how an edit is written.            |
 
-A new kind of file gets a folder of its own; a format two kinds share moves to the top.
+A new kind of video gets a folder of its own; a format two kinds share moves to the top. A new kind
+of photo is a `PhotoFormat`: a module, or a folder in `src/photos/` if it needs several, that finds
+the XMP and says which bytes to replace, and a line in the map in `photo-tags.ts`. It knows nothing
+of ratings or keywords. Its rules come from the format's specification, and from ExifTool's source
+for the files real programs write.
 
 ## Tests
 

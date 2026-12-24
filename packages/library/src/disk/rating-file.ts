@@ -6,12 +6,10 @@ import {
   type FileStats,
   mediaKind,
   planPhotoRating,
-  rewritePhotoWithRating,
+  writeNewPhotoWithRating,
   writeVideoRatingToOpenFile,
 } from '@prism/media';
 import { errorMessage, type Rating } from '@prism/shared';
-import { constants } from 'node:fs';
-import { copyFile } from 'node:fs/promises';
 
 const FAILURE_MESSAGES = refusalMessages('change');
 
@@ -83,10 +81,7 @@ async function ratePhoto(
   const swap = await writer.swapInNewFile({
     expected,
     file,
-    writeNewFile: async (newFile) => {
-      await copyFile(file, newFile, constants.COPYFILE_EXCL);
-      await rewritePhotoWithRating(newFile, stars);
-    },
+    writeNewFile: (newFile) => writeNewPhotoWithRating({ newFile, photo: file, rating: stars }),
   });
   requireWritten(swap);
   return null;

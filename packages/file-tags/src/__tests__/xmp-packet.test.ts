@@ -1,12 +1,11 @@
+import { decodePacket, encodePacket, encodePacketWithRoom } from '#xmp-encoding';
 import {
-  decodePacket,
   emptyPacket,
-  encodePacket,
-  encodePacketWithRoom,
   RATING,
   RATING_PERCENT,
   readSubjects,
   readValue,
+  withSubjects,
   withValue,
 } from '#xmp-packet';
 import { expect, test } from 'vitest';
@@ -78,4 +77,26 @@ test('bytes that aren’t an XMP packet are none', () => {
   expect(decodePacket(Buffer.from('nothing here'))).toBeNull();
   const padded = Buffer.concat([Buffer.from(EXIFTOOL), Buffer.alloc(8)]);
   expect(decodePacket(padded)).toBe(EXIFTOOL);
+});
+
+test('keywords replace the whole list, and the rest of the packet stays', () => {
+  const edited = withSubjects(ADOBE, ['sea', 'a < b & c > d']);
+  expect(readSubjects(edited)).toEqual(['sea', 'a < b & c > d']);
+  expect(readValue(edited, RATING)).toBe('3');
+  const without = withSubjects(edited, []);
+  expect(readSubjects(without)).toEqual([]);
+  // One element, however the old one was written.
+  expect(edited.match(/<dc:subject/gu)).toHaveLength(1);
+});
+
+test('keywords are added to a packet whose description is empty, and in place of an empty list', () => {
+  const added = withSubjects(emptyPacket(), ['one']);
+  expect(readSubjects(added)).toEqual(['one']);
+  const emptyList = ADOBE.replace(/<dc:subject[\s\S]*<\/dc:subject>/u, '<dc:subject />').replace(
+    'rdf:about=""',
+    'rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"',
+  );
+  const edited = withSubjects(emptyList, ['one']);
+  expect(readSubjects(edited)).toEqual(['one']);
+  expect(edited).not.toContain('<dc:subject />');
 });
