@@ -4,7 +4,7 @@ import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { countActivePairedDevices } from '#repositories/paired-devices';
-import type { HostRouteContext } from '#server/routes';
+import type { HostRouteContext } from '#server/routes/router';
 import { IDLE_ACTIVITY } from '@prism/shared';
 import {
   API_VERSION_HEADERS,

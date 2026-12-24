@@ -5,7 +5,7 @@ import {
   sendControlError,
   sendControlJson,
 } from '#control/http-io';
-import { ApproveMassChangeRequestSchema } from '#server/api-schemas';
+import { ApproveMassChangeRequestSchema } from '#server/routes/api-schemas';
 import { NoteDecisionRequestSchema } from '@prism/sync';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 

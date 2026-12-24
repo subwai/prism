@@ -1,8 +1,15 @@
+import type { HostLibraryRuntime } from '#library/host-library';
 import { streamOriginalEntry } from '#library/original-streamer';
-import { parsePreviewQueryParams, previewCacheKeyFor } from '#library/preview-cache';
+import {
+  type CachedScreenPreview,
+  type ParsedPreviewParams,
+  parsePreviewQueryParams,
+  previewCacheKeyFor,
+} from '#library/preview-cache';
 import { createThumbnailStream } from '#library/thumbnails/thumbnail-streamer';
-import { requireLibraryRuntime } from '#server/route-guards';
-import type { HostRouteContext } from '#server/routes';
+import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
+import { requireLibraryRuntime } from '#server/routes/guards';
+import type { HostRouteContext } from '#server/routes/router';
 import { mediaKind } from '@prism/media';
 import {
   API_VERSION_HEADERS,
@@ -14,18 +21,34 @@ import {
 } from '@prism/sync';
 import { Readable } from 'node:stream';
 
+/** A preview's address names its version, so a device may keep it for good, a year at most. */
+const PREVIEW_CACHE_CONTROL = 'private, max-age=31536000, immutable';
+
 const POSITIVE_INT_PATTERN = /^[1-9]\d*$/u;
 
-function parseEntryNumberSuffix(pathname: string, prefix: string): number | null {
-  if (!pathname.startsWith(prefix)) {
-    return null;
+/**
+ * What a request under `prefix`, whose path ends in an entry's number, asks for: `otherRoute` if
+ * the path isn't under it, or `answered` once it has been refused.
+ */
+function readEntryRequest(
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+  prefix: string,
+): { kind: 'entry'; entryNumber: number } | { kind: 'otherRoute' } | { kind: 'answered' } {
+  if (!request.path.startsWith(prefix)) {
+    return { kind: 'otherRoute' };
   }
-  const raw = pathname.slice(prefix.length);
-  if (!POSITIVE_INT_PATTERN.test(raw)) {
-    return -1;
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.sendError(405, 'Method not allowed.');
+    return { kind: 'answered' };
   }
-  const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : -1;
+  const suffix = request.path.slice(prefix.length);
+  const entryNumber = Number(suffix);
+  if (!POSITIVE_INT_PATTERN.test(suffix) || !Number.isSafeInteger(entryNumber)) {
+    response.sendError(400, 'Entry ID must be a positive integer.');
+    return { kind: 'answered' };
+  }
+  return { entryNumber, kind: 'entry' };
 }
 
 /** Handles `POST /api/v1/thumbnails/stream` with screen-order binary framing and cancellation. */
@@ -67,17 +90,9 @@ export async function handlePreviewRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<boolean> {
-  const entryNumber = parseEntryNumberSuffix(request.path, HOST_API_PATHS.previewPrefix);
-  if (entryNumber === null) {
-    return false;
-  }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    response.sendError(405, 'Method not allowed.');
-    return true;
-  }
-  if (entryNumber < 1) {
-    response.sendError(400, 'Entry ID must be a positive integer.');
-    return true;
+  const wanted = readEntryRequest(request, response, HOST_API_PATHS.previewPrefix);
+  if (wanted.kind !== 'entry') {
+    return wanted.kind === 'answered';
   }
 
   const parsedParams = parsePreviewQueryParams(request.query);
@@ -91,7 +106,7 @@ export async function handlePreviewRoute(
     return true;
   }
 
-  const entry = runtime.findEntryByNumber(entryNumber);
+  const entry = runtime.findEntryByNumber(wanted.entryNumber);
   if (!entry) {
     response.sendError(404, 'Entry not found.');
     return true;
@@ -106,48 +121,22 @@ export async function handlePreviewRoute(
   if (matchesIfNoneMatch(request.headers, expectedEtag)) {
     await response.sendStream(304, Readable.from([]), {
       ...API_VERSION_HEADERS,
-      'cache-control': 'private, max-age=31536000, immutable',
+      'cache-control': PREVIEW_CACHE_CONTROL,
       etag: expectedEtag,
     });
     return true;
   }
 
-  let preview = runtime.previewCache.get(cacheKey);
+  const preview =
+    runtime.previewCache.get(cacheKey) ??
+    (await makePreview(runtime, { entry, params: parsedParams.params, request, response }));
   if (!preview) {
-    if (!(await runtime.checkOnline())) {
-      response.sendError(
-        503,
-        runtime.library.share.offlineReason ?? 'The library volume is offline.',
-      );
-      return true;
-    }
-    try {
-      runtime.mirrorRateLimiter.noteDiskActivity();
-      preview = await runtime.previewCache.getOrGenerate({
-        entry,
-        library: runtime.library,
-        params: parsedParams.params,
-        signal: request.signal,
-      });
-    } catch (error) {
-      if (request.signal.aborted) {
-        return true;
-      }
-      if (await runtime.library.share.failedOffline(error)) {
-        response.sendError(
-          503,
-          runtime.library.share.offlineReason ?? 'The library volume is offline.',
-        );
-        return true;
-      }
-      response.sendError(404, 'Could not generate preview for this entry.');
-      return true;
-    }
+    return true;
   }
 
   const headers: Record<string, string> = {
     ...API_VERSION_HEADERS,
-    'cache-control': 'private, max-age=31536000, immutable',
+    'cache-control': PREVIEW_CACHE_CONTROL,
     'content-length': String(preview.data.byteLength),
     'content-type': preview.type,
     etag: preview.etag,
@@ -160,23 +149,59 @@ export async function handlePreviewRoute(
   return true;
 }
 
+/** Makes a preview from the original, or returns `null` after answering why it can't. */
+async function makePreview(
+  runtime: HostLibraryRuntime,
+  {
+    entry,
+    params,
+    request,
+    response,
+  }: {
+    entry: HostCatalogEntryRecord;
+    params: ParsedPreviewParams;
+    request: SyncServerRequest;
+    response: SyncServerResponse;
+  },
+): Promise<CachedScreenPreview | null> {
+  const { library } = runtime;
+  const answerOffline = () =>
+    response.sendError(503, library.share.offlineReason ?? 'The library volume is offline.');
+
+  if (!(await runtime.checkOnline())) {
+    answerOffline();
+    return null;
+  }
+  try {
+    runtime.mirrorRateLimiter.noteDiskActivity();
+    return await runtime.previewCache.getOrGenerate({
+      entry,
+      library,
+      params,
+      signal: request.signal,
+    });
+  } catch (error) {
+    if (request.signal.aborted) {
+      return null;
+    }
+    if (await library.share.failedOffline(error)) {
+      answerOffline();
+    } else {
+      response.sendError(404, 'Could not generate preview for this entry.');
+    }
+    return null;
+  }
+}
+
 /** Handles `GET` / `HEAD /api/v1/originals/:entry` (`buildOriginalPath`). Returns true if matched. */
 export async function handleOriginalRoute(
   context: HostRouteContext,
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<boolean> {
-  const entryNumber = parseEntryNumberSuffix(request.path, HOST_API_PATHS.originalPrefix);
-  if (entryNumber === null) {
-    return false;
-  }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    response.sendError(405, 'Method not allowed.');
-    return true;
-  }
-  if (entryNumber < 1) {
-    response.sendError(400, 'Entry ID must be a positive integer.');
-    return true;
+  const wanted = readEntryRequest(request, response, HOST_API_PATHS.originalPrefix);
+  if (wanted.kind !== 'entry') {
+    return wanted.kind === 'answered';
   }
 
   const runtime = requireLibraryRuntime(context, response);
@@ -184,7 +209,7 @@ export async function handleOriginalRoute(
     return true;
   }
 
-  const entry = runtime.findEntryByNumber(entryNumber);
+  const entry = runtime.findEntryByNumber(wanted.entryNumber);
   if (!entry || entry.kind === 0) {
     response.sendError(404, 'Original entry not found.');
     return true;

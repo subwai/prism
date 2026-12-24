@@ -8,6 +8,7 @@ import {
   checkOpenWindow,
   lockWindowNow,
   type PairingState,
+  type PendingPakeSession,
   prunePendingSessions,
   recordWindowFailure,
 } from '#auth/pairing-window';
@@ -30,13 +31,36 @@ import { randomUUID } from 'node:crypto';
 /** Maximum lifetime of a single start-to-finish PAKE handshake (1 minute). */
 const PAKE_SESSION_TTL_MS = 60_000;
 
-export type StartPairingOutcome =
-  | { kind: 'ok'; response: PairingStartResponse }
-  | { kind: 'error'; message: string; status: number };
+/** Why a step of pairing was refused, with the HTTP status to answer. */
+interface PairingRefusal {
+  kind: 'error';
+  message: string;
+  status: number;
+}
+
+export type StartPairingOutcome = { kind: 'ok'; response: PairingStartResponse } | PairingRefusal;
 
 export type FinishPairingOutcome =
   | { device: PairedDeviceRecord; kind: 'ok'; response: PairingFinishResponse }
-  | { kind: 'error'; message: string; status: number };
+  | PairingRefusal;
+
+const WINDOW_LOCKED: PairingRefusal = {
+  kind: 'error',
+  message: 'Pairing window locked after too many failed attempts.',
+  status: 429,
+};
+
+/**
+ * Counts a failed attempt against the pairing window, and answers `refusal`, or that the window
+ * is locked if this was the last attempt it allows.
+ */
+function refuseAttempt(
+  state: PairingState,
+  nowMs: number,
+  refusal: { message: string; status: number },
+): PairingRefusal {
+  return recordWindowFailure(state, nowMs) ? WINDOW_LOCKED : { kind: 'error', ...refusal };
+}
 
 function decodeBase64Field(encoded: string): Buffer | null {
   const trimmed = encoded.trim();
@@ -78,23 +102,12 @@ export function startHostPairing(options: {
   // guesses by abandoning before `/pairing/finish`.
   if (options.state.issuedStarts >= checked.window.maxAttempts) {
     lockWindowNow(options.state, nowMs);
-    return {
-      kind: 'error',
-      message: 'Pairing window locked after too many failed attempts.',
-      status: 429,
-    };
+    return WINDOW_LOCKED;
   }
 
-  const publicKeyDer = decodeBase64Field(options.request.clientPublicKeyDerBase64);
-  if (!publicKeyDer) {
-    return { kind: 'error', message: 'Client public key is malformed.', status: 400 };
-  }
-  if (!fingerprintsEqual(fingerprintSpkiDer(publicKeyDer), options.peerFingerprint)) {
-    return {
-      kind: 'error',
-      message: 'Client public key does not match the TLS client certificate.',
-      status: 400,
-    };
+  const keyProblem = checkClientKey(options.request, options.peerFingerprint);
+  if (keyProblem) {
+    return keyProblem;
   }
 
   const match = matchPairingDevice(options.db, options.request.deviceId, options.peerFingerprint);
@@ -104,14 +117,10 @@ export function startHostPairing(options: {
 
   const clientMessage = decodeBase64Field(options.request.clientPakeMessageBase64);
   if (!clientMessage) {
-    const locked = recordWindowFailure(options.state, nowMs);
-    return {
-      kind: 'error',
-      message: locked
-        ? 'Pairing window locked after too many failed attempts.'
-        : 'Client PAKE message is malformed.',
-      status: locked ? 429 : 400,
-    };
+    return refuseAttempt(options.state, nowMs, {
+      message: 'Client PAKE message is malformed.',
+      status: 400,
+    });
   }
 
   options.state.issuedStarts += 1;
@@ -122,12 +131,7 @@ export function startHostPairing(options: {
     hostFingerprint: options.hostIdentity.spkiFingerprint,
   });
   if (pakeStep.kind !== 'ok') {
-    const locked = recordWindowFailure(options.state, nowMs);
-    return {
-      kind: 'error',
-      message: locked ? 'Pairing window locked after too many failed attempts.' : pakeStep.reason,
-      status: locked ? 429 : 400,
-    };
+    return refuseAttempt(options.state, nowMs, { message: pakeStep.reason, status: 400 });
   }
 
   prunePendingSessions(options.state, nowMs);
@@ -154,6 +158,25 @@ export function startHostPairing(options: {
       sessionId,
     },
   };
+}
+
+/** Checks that the key a device sends is the one its connection uses, or says why not. */
+function checkClientKey(
+  request: PairingStartRequest,
+  peerFingerprint: string,
+): PairingRefusal | null {
+  const publicKeyDer = decodeBase64Field(request.clientPublicKeyDerBase64);
+  if (!publicKeyDer) {
+    return { kind: 'error', message: 'Client public key is malformed.', status: 400 };
+  }
+  if (!fingerprintsEqual(fingerprintSpkiDer(publicKeyDer), peerFingerprint)) {
+    return {
+      kind: 'error',
+      message: 'Client public key does not match the TLS client certificate.',
+      status: 400,
+    };
+  }
+  return null;
 }
 
 /**
@@ -194,60 +217,26 @@ export function finishHostPairing(options: {
     nowMs >= session.expiresAtMs ||
     !fingerprintsEqual(session.clientFingerprint, options.peerFingerprint)
   ) {
-    const locked = recordWindowFailure(options.state, nowMs);
-    return {
-      kind: 'error',
-      message: locked
-        ? 'Pairing window locked after too many failed attempts.'
-        : 'Unknown or expired pairing session.',
-      status: locked ? 429 : 403,
-    };
+    return refuseAttempt(options.state, nowMs, {
+      message: 'Unknown or expired pairing session.',
+      status: 403,
+    });
   }
 
   const clientConfirmMac = decodeBase64Field(options.request.clientConfirmMacBase64);
   if (!clientConfirmMac) {
-    const locked = recordWindowFailure(options.state, nowMs);
-    return {
-      kind: 'error',
-      message: locked
-        ? 'Pairing window locked after too many failed attempts.'
-        : 'Client key confirmation is malformed.',
-      status: locked ? 429 : 400,
-    };
+    return refuseAttempt(options.state, nowMs, {
+      message: 'Client key confirmation is malformed.',
+      status: 400,
+    });
   }
 
   const verification = verifyHostPake({ clientConfirmMac, state: session.state });
   if (verification.kind !== 'verified') {
-    const locked = recordWindowFailure(options.state, nowMs);
-    return {
-      kind: 'error',
-      message: locked
-        ? 'Pairing window locked after too many failed attempts.'
-        : verification.reason,
-      status: locked ? 429 : 403,
-    };
+    return refuseAttempt(options.state, nowMs, { message: verification.reason, status: 403 });
   }
 
-  const commit = runHostTransaction(
-    options.db,
-    ():
-      | { device: PairedDeviceRecord; kind: 'ok' }
-      | { kind: 'error'; message: string; status: number } => {
-      const recheck = checkOpenWindow(options.state, nowMs);
-      if (recheck.kind !== 'open') {
-        return { kind: 'error', message: recheck.message, status: recheck.status };
-      }
-      const match = matchPairingDevice(options.db, session.deviceId, session.clientFingerprint);
-      if (match.kind === 'conflict') {
-        return { kind: 'error', message: DEVICE_CONFLICT_MESSAGE, status: 409 };
-      }
-      const device = savePairedDevice(options.db, { match, nowMs, session });
-      options.state.activeWindow = consumePairingWindow(recheck.window, nowMs);
-      options.state.pendingSessions.clear();
-      return { device, kind: 'ok' };
-    },
-  );
-
+  const commit = savePairing(options, session, nowMs);
   if (commit.kind === 'error') {
     return commit;
   }
@@ -266,4 +255,26 @@ export function finishHostPairing(options: {
       role: pairedDevice.role,
     },
   };
+}
+
+/** Uses up the pairing window and saves the device, both or neither. */
+function savePairing(
+  { db, state }: { db: HostDatabase; state: PairingState },
+  session: PendingPakeSession,
+  nowMs: number,
+): { device: PairedDeviceRecord; kind: 'ok' } | PairingRefusal {
+  return runHostTransaction(db, () => {
+    const recheck = checkOpenWindow(state, nowMs);
+    if (recheck.kind !== 'open') {
+      return recheck;
+    }
+    const match = matchPairingDevice(db, session.deviceId, session.clientFingerprint);
+    if (match.kind === 'conflict') {
+      return { kind: 'error', message: DEVICE_CONFLICT_MESSAGE, status: 409 };
+    }
+    const device = savePairedDevice(db, { match, nowMs, session });
+    state.activeWindow = consumePairingWindow(recheck.window, nowMs);
+    state.pendingSessions.clear();
+    return { device, kind: 'ok' };
+  });
 }

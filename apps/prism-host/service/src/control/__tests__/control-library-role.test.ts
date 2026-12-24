@@ -6,19 +6,18 @@ import { makeNote, pairDevice, sendNotes } from '#notes/__tests__/test-notes';
 import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
 import { startPrismHost } from '#server/host-server';
 import path from 'node:path';
-import { afterEach, expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test } from 'vitest';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const tempDirs: string[] = [];
-
-afterEach(() => {
-  cleanupTempDirs(tempDirs);
-});
 
 /** Starts a host with no library and no paired device, and returns ways to use its control API. */
 async function startHostWithControl() {
-  const libraryRoot = makeTrackedTempDir(tempDirs);
-  const dataDir = makeTrackedTempDir(tempDirs);
+  const tempDirs: string[] = [];
+  // These run last first, so the folders go only once the host has stopped writing to them.
+  onTestFinished(() => cleanupTempDirs(tempDirs));
+  const makeTempDir = () => makeTrackedTempDir(tempDirs);
+  const libraryRoot = makeTempDir();
+  const dataDir = makeTempDir();
   const host = await startPrismHost({
     allowedBrowseRoots: [libraryRoot],
     announce: false,
@@ -45,6 +44,7 @@ async function startHostWithControl() {
     dataDir,
     host,
     makePrimary: () => send('POST', HOST_CONTROL_PATHS.libraryPrimary),
+    makeTempDir,
     send,
   };
 }
@@ -64,8 +64,8 @@ test('makes the host the primary, once, for someone at the host with no device p
 });
 
 test('refuses to make a mirror without a primary, or to change the address of none', async () => {
-  const { host, send } = await startHostWithControl();
-  const location = makeTrackedTempDir(tempDirs);
+  const { host, makeTempDir, send } = await startHostWithControl();
+  const location = makeTempDir();
   const makeMirror = (primaryOrigin: string, place: string) =>
     send('POST', HOST_CONTROL_PATHS.libraryMirror, {
       code: 'ABCD-EFGH',

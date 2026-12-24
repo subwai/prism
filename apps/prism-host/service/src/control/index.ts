@@ -28,7 +28,7 @@ export {
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
-} from '#server/api-schemas';
+} from '#server/routes/api-schemas';
 export type { MirrorStatus } from '@prism/sync';
 export {
   type HostSettings,

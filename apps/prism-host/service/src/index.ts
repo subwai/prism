@@ -41,7 +41,7 @@ export {
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
-} from '#server/api-schemas';
+} from '#server/routes/api-schemas';
 export { PrismHost, type PrismHostOptions, startPrismHost } from '#server/host-server';
 export {
   DEFAULT_KEEP_AWAKE_MODE,

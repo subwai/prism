@@ -22,7 +22,11 @@ import {
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { countActiveOwners } from '#repositories/paired-devices';
-import { authorizeHostRequest, handleHostRequest, type HostRouteContext } from '#server/routes';
+import {
+  authorizeHostRequest,
+  handleHostRequest,
+  type HostRouteContext,
+} from '#server/routes/router';
 import type { KeepAwakeMode } from '#settings';
 import { HOST_PRISM_VERSION } from '#version';
 import type { SystemSleepGuard } from '@prism/fs-native';

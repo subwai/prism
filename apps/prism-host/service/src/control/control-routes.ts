@@ -23,7 +23,7 @@ import {
   OpenPairingWindowRequestSchema,
   RenameDeviceRequestSchema,
   UpdateDeviceRoleRequestSchema,
-} from '#server/api-schemas';
+} from '#server/routes/api-schemas';
 import { PersistedHostSettingsSchema } from '#settings';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 

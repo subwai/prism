@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 const MAX_PENDING_PAKE_SESSIONS = 16;
 
 /** In-flight PAKE handshake waiting for `/api/v1/pairing/finish`. */
-interface PendingPakeSession {
+export interface PendingPakeSession {
   clientFingerprint: string;
   deviceId: string;
   deviceName: string;

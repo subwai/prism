@@ -1,6 +1,6 @@
 import { followNewPrimary, type FollowNewPrimaryResult } from '#mirror/follow-new-primary';
-import type { FollowPrimaryRequest } from '#server/api-schemas';
-import type { HostRouteContext } from '#server/routes';
+import type { FollowPrimaryRequest } from '#server/routes/api-schemas';
+import type { HostRouteContext } from '#server/routes/router';
 
 /** Has this host follow the library's new primary, and check at once what it has. */
 export async function followPrimary(

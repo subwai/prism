@@ -22,8 +22,8 @@ import {
   stopServerResources,
 } from '#server/library-lifecycle';
 import { logRemoteReachabilityChange } from '#server/log-remote-reachability';
-import { idleHostActivity } from '#server/status-routes';
-import type { Http2SyncServer } from '@prism/sync';
+import { idleHostActivity } from '#server/routes/status';
+import type { HostActivity, Http2SyncServer } from '@prism/sync';
 import path from 'node:path';
 
 /** Live callbacks `PrismHost` exposes to startup wiring once constructed. */
@@ -72,31 +72,12 @@ export async function openHostStartupDependencies(
     getHost()?.notifyControlStatus({ immediate: true });
   };
 
-  const events = new HostEventBroadcaster({
-    catalogChangeThrottleMs: options.catalogChangeThrottleMs,
-    heartbeatIntervalMs: options.heartbeatIntervalMs,
+  const events = createEventBroadcaster({
+    getHost,
+    getKeepAwake: () => keepAwake,
+    logBuffer,
     nowMs,
-    onActivity: (activity) => {
-      keepAwake?.updateActivity(activity);
-      getHost()?.notifyControlStatus();
-    },
-    onClientCountChanged: (connectedClients) => {
-      const host = getHost();
-      const activity = host?.library
-        ? host.library.currentActivity()
-        : idleHostActivity(connectedClients, nowMs());
-      keepAwake?.updateActivity(activity);
-      host?.emitLibraryActivity();
-      host?.notifyControlStatus({ immediate: true });
-    },
-    onLibraryStatus: ({ online }) => {
-      if (online) {
-        logBuffer.info('library', 'Library folder is online.');
-      } else {
-        logBuffer.warn('library', 'Library folder is offline.');
-      }
-      getHost()?.notifyControlStatus({ immediate: true });
-    },
+    options,
   });
 
   try {
@@ -154,12 +135,9 @@ export async function openHostStartupDependencies(
       options,
     });
     libraryRuntime?.thumbnails.setMakeAll(settings.makeAllThumbnails);
-    const initialActivity = libraryRuntime
-      ? libraryRuntime.currentActivity()
-      : idleHostActivity(events.connectedClients, nowMs());
     keepAwake = new KeepAwakeController({
       acquireGuard: options.acquireSleepGuard,
-      initialActivity,
+      initialActivity: currentActivityOf(libraryRuntime, events.connectedClients, nowMs()),
       logBuffer,
       mode: settings.keepAwake,
       onChange: (keepingAwake) => {
@@ -205,4 +183,61 @@ export async function openHostStartupDependencies(
     closeHostDatabase(db);
     throw error;
   }
+}
+
+/** What `library` is doing now, or that the host is idle while it has none. */
+function currentActivityOf(
+  library: HostLibraryRuntime | null,
+  connectedClients: number,
+  nowMs: number,
+): HostActivity {
+  return library ? library.currentActivity() : idleHostActivity(connectedClients, nowMs);
+}
+
+/** What the events sent to devices also change at the host itself. */
+interface EventBroadcasterOptions {
+  getHost: () => StartupHostAdapter | null;
+  /** What keeps the computer awake, once it has started. */
+  getKeepAwake: () => KeepAwakeController | null;
+  logBuffer: HostLogBuffer;
+  nowMs: () => number;
+  options: PrismHostOptions;
+}
+
+/**
+ * Makes what sends events to connected devices. The same events tell the host's own window, its
+ * log, and what decides whether to keep the computer awake.
+ */
+function createEventBroadcaster({
+  getHost,
+  getKeepAwake,
+  logBuffer,
+  nowMs,
+  options,
+}: EventBroadcasterOptions): HostEventBroadcaster {
+  return new HostEventBroadcaster({
+    catalogChangeThrottleMs: options.catalogChangeThrottleMs,
+    heartbeatIntervalMs: options.heartbeatIntervalMs,
+    nowMs,
+    onActivity: (activity) => {
+      getKeepAwake()?.updateActivity(activity);
+      getHost()?.notifyControlStatus();
+    },
+    onClientCountChanged: (connectedClients) => {
+      const host = getHost();
+      getKeepAwake()?.updateActivity(
+        currentActivityOf(host?.library ?? null, connectedClients, nowMs()),
+      );
+      host?.emitLibraryActivity();
+      host?.notifyControlStatus({ immediate: true });
+    },
+    onLibraryStatus: ({ online }) => {
+      if (online) {
+        logBuffer.info('library', 'Library folder is online.');
+      } else {
+        logBuffer.warn('library', 'Library folder is offline.');
+      }
+      getHost()?.notifyControlStatus({ immediate: true });
+    },
+  });
 }

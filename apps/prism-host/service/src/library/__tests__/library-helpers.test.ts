@@ -1,6 +1,6 @@
 import { HostEventBroadcaster } from '#library/event-broadcaster';
 import { parsePreviewQueryParams } from '#library/preview-cache';
-import { catchUpResultToWireResponse } from '#server/change-page-wire';
+import { catchUpResultToWireResponse } from '#server/routes/change-page-wire';
 import type { CatchUpPageResult } from '@prism/catalog';
 import { entryThumbnailKey, listedThumbnailKey } from '@prism/media';
 import {

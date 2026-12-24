@@ -9,9 +9,9 @@ import type {
 } from '#control/types';
 import type { ChangePrimaryAddressResult } from '#mirror/change-primary-address';
 import type { HostNotes } from '#notes/host-notes';
-import type { MakeMirrorAtHostRequest } from '#server/api-schemas';
 import type { MakeMirrorResult } from '#server/make-mirror';
 import type { MakePrimaryAtHostResult } from '#server/make-primary';
+import type { MakeMirrorAtHostRequest } from '#server/routes/api-schemas';
 import type { PersistedHostSettings } from '#settings';
 import type { DeviceRole, MirrorStatus } from '@prism/sync';
 

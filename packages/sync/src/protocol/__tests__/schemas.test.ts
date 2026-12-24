@@ -39,7 +39,7 @@ const SAMPLE_CAPABILITIES: HostCapabilities = {
   snapshotFormats: [SNAPSHOT_FORMAT_VERSION],
 };
 
-describe('Phase 1 endpoint schemas', () => {
+describe('endpoint schemas', () => {
   it('validates host status, pairing payloads, folder browsing, and snapshot metadata', () => {
     expect(DEVICE_ROLES).toEqual(['owner', 'member', 'viewer']);
 

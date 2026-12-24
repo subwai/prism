@@ -12,12 +12,18 @@ import { type CatalogSyncUpdate, HostSyncClient } from '#photos/host-worker/sync
 import { hostTakesNotes } from '#photos/host-worker/sync-connection';
 import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
-import type { HostMainMessage, WorkerMessage } from '#photos/messages';
+import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/messages';
 import { activityReports } from '#photos/worker/messages/activity-reports';
 import { WindowPorts } from '#photos/worker/messages/window-ports';
 import { Catalog } from '@prism/catalog';
 import { thumbnailCache } from '@prism/media';
-import { debug, serve, type WorkerRequest } from '@prism/shared';
+import {
+  debug,
+  type LibraryUpdate,
+  serve,
+  type ViewState,
+  type WorkerRequest,
+} from '@prism/shared';
 import type { HostCapabilities } from '@prism/sync';
 import path from 'node:path';
 
@@ -38,14 +44,42 @@ interface ActiveHostWorker {
 
 let active: ActiveHostWorker | null = null;
 
+/** Tells main that the catalog is being upgraded, which can take longer than a start should. */
+function tellMainUpgrading(): void {
+  port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
+}
+
+/** What the windows have to show again after the catalog caught up with the host by `update`. */
+function libraryUpdateOf(update: CatalogSyncUpdate, views: ViewState[]): LibraryUpdate {
+  // A whole new catalog, or folders gone from this one, can change anything on screen.
+  if (update.kind === 'snapshot' || update.hasRemovedFolders) {
+    return { changes: { changed: [], everything: true }, views };
+  }
+  return { changes: null, folders: update.folders, tiles: update.tiles, views };
+}
+
+/** The library as main and the windows know it. */
+function openedLibraryOf(
+  { editing, hostId, libraryId }: HostWorkerConfig,
+  name: string,
+  updateRequired: string | null,
+): OpenedRoot {
+  return {
+    id: '.',
+    location: 'network',
+    name,
+    ...(editing.kind === 'read-only' ? { readOnlyReason: editing.reason } : {}),
+    source: { hostId, kind: 'host', libraryId },
+    ...(updateRequired === null ? {} : { updateRequired }),
+  };
+}
+
 function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   const catalogThreadEntry = path.join(import.meta.dirname, 'catalog-thread.js');
   const catalogStore = new HostCatalogStore({
     catalogFile: config.catalogFile,
     connect: Catalog.threaded(catalogThreadEntry, { views: true }),
-    onUpgrading: () => {
-      port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
-    },
+    onUpgrading: tellMainUpgrading,
   });
 
   const views = new HostViews(catalogStore);
@@ -67,47 +101,14 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     await outboxSync?.catalogUpdated();
     pinned?.catalogUpdated(update);
     thumbnails?.onCatalogUpdated();
-    switch (update.kind) {
-      case 'snapshot': {
-        windows.send({
-          kind: 'update',
-          update: {
-            changes: { changed: [], everything: true },
-            views: refreshedViews,
-          },
-        });
-        break;
-      }
-      case 'catchUp': {
-        windows.send({
-          kind: 'update',
-          update: update.hasRemovedFolders
-            ? {
-                changes: { changed: [], everything: true },
-                views: refreshedViews,
-              }
-            : {
-                changes: null,
-                folders: update.folders,
-                tiles: update.tiles,
-                views: refreshedViews,
-              },
-        });
-        break;
-      }
-      default: {
-        update satisfies never;
-      }
-    }
+    windows.send({ kind: 'update', update: libraryUpdateOf(update, refreshedViews) });
   }
 
   const syncClient = new HostSyncClient({
     catalogStore,
     config,
     onCatalogUpdated: handleCatalogUpdated,
-    onUpgrading: () => {
-      port.postMessage({ kind: 'upgrading' } satisfies WorkerMessage);
-    },
+    onUpgrading: tellMainUpgrading,
   });
 
   const pinnedOriginals = new PinnedOriginals({
@@ -189,16 +190,8 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     views,
   });
 
-  const updateRequired = catalogStore.updateRequiredMessage ?? undefined;
   port.postMessage({
-    folder: {
-      id: '.',
-      location: 'network',
-      name: libraryName,
-      ...(config.editing.kind === 'read-only' ? { readOnlyReason: config.editing.reason } : {}),
-      source: { hostId: config.hostId, kind: 'host', libraryId: config.libraryId },
-      ...(updateRequired === undefined ? {} : { updateRequired }),
-    },
+    folder: openedLibraryOf(config, libraryName, catalogStore.updateRequiredMessage),
     kind: 'ready',
   } satisfies WorkerMessage);
 

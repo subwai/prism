@@ -71,7 +71,7 @@ export const HostCapabilitiesSchema = object({
   hostRole: HostRoleSchema,
   /** Library identity from the root library ID file, or `null` before an owner picks a folder. */
   libraryId: nullable(ShortStringSchema),
-  /** Supported edit-note formats; empty on a read-only Phase 1 host. */
+  /** Supported edit-note formats; empty on a read-only host. */
   noteFormats: OptionalVersionListSchema,
   prismVersion: ShortStringSchema,
   snapshotFormats: VersionListSchema,

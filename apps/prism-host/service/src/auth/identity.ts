@@ -34,7 +34,7 @@ function hydrateIdentity(record: HostIdentityRecord): LoadedHostIdentity {
 
 /**
  * Loads the persisted host TLS identity from `host.db`, or creates and persists a fresh Ed25519
- * identity on first start (defaulting to `'read-only'` role in Phase 1).
+ * identity on first start (in the `'read-only'` role until an owner changes it).
  */
 export function loadOrCreateHostIdentity(
   db: HostDatabase,

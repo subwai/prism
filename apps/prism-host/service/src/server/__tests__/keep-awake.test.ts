@@ -5,7 +5,7 @@ import { HOST_CONTROL_PATHS, type HostControlStatus } from '#control/types';
 import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
 import { startPrismHost } from '#server/host-server';
 import { isHostActivityBusy, KeepAwakeController } from '#server/keep-awake';
-import { idleHostActivity } from '#server/status-routes';
+import { idleHostActivity } from '#server/routes/status';
 import type { SystemSleepGuard } from '@prism/fs-native';
 import { IDLE_ACTIVITY, type JobKind } from '@prism/shared';
 import type { HostActivity } from '@prism/sync';
