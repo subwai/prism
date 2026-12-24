@@ -12,10 +12,7 @@ const CHECK_INTERVAL_MS = 10_000;
  * itself. Any bytes that came in since the last check count as an answer too, as the ping's can be
  * stuck behind a large download on a slow line.
  */
-export function closeWhenSilent(
-  session: ClientHttp2Session,
-  intervalMs: number = CHECK_INTERVAL_MS,
-): void {
+export function closeWhenSilent(session: ClientHttp2Session): void {
   let bytesAtLastCheck = -1;
   const timer = setInterval(() => {
     if (session.destroyed) {
@@ -28,7 +25,7 @@ export function closeWhenSilent(
     }
     bytesAtLastCheck = bytesRead;
     session.ping(() => null);
-  }, intervalMs);
+  }, CHECK_INTERVAL_MS);
   timer.unref();
   session.once('close', () => clearInterval(timer));
 }

@@ -2,62 +2,56 @@ import { generateDeviceIdentity } from '#auth';
 import { Http2SyncServer } from '#transport';
 import { closeWhenSilent } from '#transport/close-when-silent';
 import { once } from 'node:events';
-import { connect as connectHttp2 } from 'node:http2';
-import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { type ClientHttp2Session, connect } from 'node:http2';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
-const CHECK_MS = 10;
+const CHECK_INTERVAL_MS = 10_000;
 
-/**
- * A host reached through a relay that can stop passing anything on while its connections stay open,
- * which is what a host that lost power looks like from here.
- */
-async function startHostBehindRelay() {
+async function connectToHost(): Promise<ClientHttp2Session> {
   const server = await Http2SyncServer.listen({
     authorize: () => true,
     handler: (_request, response) => response.sendJson(200, {}),
     identity: generateDeviceIdentity({ commonName: 'silent-host' }),
   });
-  const sockets: Socket[] = [];
-  const relay = createServer((socket) => {
-    const toHost = connect(server.address.port, '127.0.0.1');
-    socket.pipe(toHost).pipe(socket);
-    sockets.push(socket, toHost);
+  const session = connect(`https://127.0.0.1:${server.address.port}`, {
+    rejectUnauthorized: false,
   });
-  relay.listen(0, '127.0.0.1');
-  await once(relay, 'listening');
   onTestFinished(async () => {
-    for (const socket of sockets) {
-      socket.destroy();
-    }
-    relay.close();
+    session.destroy();
     await server.close();
   });
-  return {
-    goSilent: () => {
-      for (const socket of sockets) {
-        socket.unpipe();
-        socket.pause();
-      }
-    },
-    port: (relay.address() as AddressInfo).port,
-  };
+  await once(session, 'connect');
+  return session;
+}
+
+/** Runs one check, then waits for the host's real answer to its ping, however long that takes. */
+async function checkAndWaitForAnswer(session: ClientHttp2Session): Promise<void> {
+  const { bytesRead } = session.socket;
+  vi.advanceTimersByTime(CHECK_INTERVAL_MS);
+  while (!session.destroyed && session.socket.bytesRead === bytesRead) {
+    // oxlint-disable-next-line no-await-in-loop -- each turn lets the connection read what came in
+    await nextTurn();
+  }
 }
 
 describe('closeWhenSilent', () => {
-  it('keeps an idle connection open while the host answers, and closes it once the host is silent', async () => {
-    const host = await startHostBehindRelay();
-    const session = connectHttp2(`https://127.0.0.1:${host.port}`, { rejectUnauthorized: false });
-    onTestFinished(() => session.destroy());
-    await once(session, 'connect');
-    closeWhenSilent(session, CHECK_MS);
+  it('keeps an idle connection open while the host answers, and closes it once an answer is missing', async () => {
+    const session = await connectToHost();
+    // Only the check's own timer is faked: the connection is real and needs the real ones.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    closeWhenSilent(session);
 
-    await sleep(4 * CHECK_MS);
+    await checkAndWaitForAnswer(session);
+    await checkAndWaitForAnswer(session);
+    await checkAndWaitForAnswer(session);
     expect(session.destroyed).toBe(false);
 
-    host.goSilent();
-    await once(session, 'close');
+    // Two checks in a row, with no time for an answer to arrive between them.
+    vi.advanceTimersByTime(2 * CHECK_INTERVAL_MS);
     expect(session.destroyed).toBe(true);
   });
 });
