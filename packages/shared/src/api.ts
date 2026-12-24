@@ -1,4 +1,5 @@
 import type { MenuPosition } from '#entry-menu';
+import type { FrameTVAPI } from '#frame-tv';
 import type { HandOverAPI } from '#hand-over';
 import type { HostsAPI } from '#hosts';
 import type { OutboxAPI } from '#outbox';
@@ -55,6 +56,8 @@ export interface AppAPI {
   onCommand: (listener: (command: Command) => void) => () => void;
   /** Discovering, pairing with, and managing Prism Hosts in the main process. */
   hosts: HostsAPI;
+  /** Showing photos on a TV that hangs as a picture frame. */
+  frameTV: FrameTVAPI;
   /** Handing this Mac's catalog of a library on a share to its Prism Host. */
   handOver: HandOverAPI;
   keybindings: {

@@ -1,5 +1,6 @@
 import { registerAppProtocol } from '#app-protocol';
 import { installDevTools } from '#devtools';
+import { registerFrameTVAPI } from '#frame-tv/ipc';
 import { registerHandOverAPI, registerHostsAPI } from '#hosts';
 import { openDefaultKeybindings, openKeybindings, startKeybindings } from '#keybindings';
 import { createMenu } from '#menu';
@@ -64,6 +65,7 @@ async function startApplication(): Promise<void> {
   await app.whenReady();
   registerAppProtocol();
   registerAppearanceAPI();
+  registerFrameTVAPI();
   registerFullScreenAPI();
   registerHandOverAPI(registerHostsAPI());
   registerMenuButtonAPI();

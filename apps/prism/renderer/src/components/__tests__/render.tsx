@@ -1,10 +1,10 @@
+import { fakeApp, saveKeybindings } from '#components/__tests__/fake-app';
 import { fakeFolder, PHOTOS } from '#components/__tests__/fake-folder';
-import { fakeFullScreen } from '#components/__tests__/fake-full-screen';
+import { fakeFrameTV } from '#components/__tests__/fake-frame-tv';
 import { fakeHandOver } from '#components/__tests__/fake-hand-over';
 import { fakeHosts } from '#components/__tests__/fake-hosts';
 import { fakeOutbox } from '#components/__tests__/fake-outbox';
 import { fakePinnedOriginals } from '#components/__tests__/fake-pinned-originals';
-import { fakeUpdates } from '#components/__tests__/fake-updates';
 import { EntryMenu } from '#components/entry-menu';
 import { fakeAPI, fakeTrashAPI } from '#data/__tests__/fixtures';
 import { setViewerPreferences } from '#data/preferences/viewer-preferences';
@@ -21,9 +21,7 @@ import * as libraryRoute from '#routes/_browser+/library+/_layout';
 import * as filmstripRoute from '#routes/_browser+/library+/filmstrip';
 import * as gridRoute from '#routes/_browser+/library+/grid';
 import * as readerRoute from '#routes/_browser+/library+/reader';
-import { readKeybindings } from '@prism/keybindings';
-import defaultKeybindings from '@prism/keybindings/default-keybindings.jsonc?raw';
-import type { AppAPI, FolderLocation, KeybindingsState, PhotoRoot } from '@prism/shared';
+import type { FolderLocation, PhotoRoot } from '@prism/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { type ComponentType, type ReactNode, useEffect } from 'react';
 import {
@@ -69,73 +67,12 @@ export async function emulateReducedMotion() {
   await emulate({ reducedMotion: 'reduce' });
 }
 
-/** Unsubscribes from what the fake app never sends. */
-function unsubscribe() {
-  // Nothing to stop.
-}
-
-const defaults = readKeybindings(defaultKeybindings).rules;
-let keybindings: KeybindingsState = { defaults, error: null, user: [] };
-// Shared across fake apps because the keymap follows the first app it loads with.
-const keybindingListeners = new Set<(state: KeybindingsState) => void>();
-
-/** Tells the window `keybindings.json` changed, as the main process does when it is saved. */
-export function saveKeybindings(user: unknown, error: string | null = null) {
-  keybindings = { defaults, error, user: error === null ? user : keybindings.user };
-  for (const listener of keybindingListeners) {
-    listener(keybindings);
-  }
-}
-
-/**
- * What the preload script gives the window on `platform`, with the photos answered by `photos`,
- * moving to the Trash by `trash`, and the outbox and pinned folders of a library on a host by
- * `outbox` and `pinnedOriginals`.
- */
-function fakeApp({
-  photos,
-  trash,
-  platform = 'darwin',
-  handOver = fakeHandOver(),
-  hosts = fakeHosts(),
-  outbox = fakeOutbox(),
-  pinnedOriginals = fakePinnedOriginals(),
-}: Pick<AppAPI, 'photos' | 'trash'> &
-  Partial<Pick<AppAPI, 'handOver' | 'hosts' | 'outbox' | 'pinnedOriginals' | 'platform'>>): AppAPI {
-  return {
-    appearance: {
-      getAccentColor: () => Promise.resolve(null),
-      onAccentColorChange: () => unsubscribe,
-    },
-    debug: '',
-    development: true,
-    fullScreen: fakeFullScreen(),
-    handOver,
-    hosts,
-    keybindings: {
-      get: () => Promise.resolve(keybindings),
-      onChange: (listener) => {
-        keybindingListeners.add(listener);
-        return () => keybindingListeners.delete(listener);
-      },
-      open: () => Promise.resolve(),
-    },
-    menu: { popUp: () => Promise.resolve() },
-    onCommand: () => unsubscribe,
-    outbox,
-    photos,
-    pinnedOriginals,
-    platform,
-    trash,
-    updates: fakeUpdates(),
-  };
-}
-
 /** Renders `ui` in a library session (`width × height`) with the app's keybindings and actions. */
 export async function renderInLibrary(
   ui: ReactNode,
   {
     api = fakeAPI(),
+    frameTV = fakeFrameTV(),
     handOver = fakeHandOver(),
     hosts = fakeHosts(),
     outbox = fakeOutbox(),
@@ -152,6 +89,7 @@ export async function renderInLibrary(
   } = {},
 ) {
   globalThis.app = fakeApp({
+    frameTV,
     handOver,
     hosts,
     outbox,

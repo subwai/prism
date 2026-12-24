@@ -279,6 +279,11 @@ export function isOpenedFolders(value: unknown): value is OpenedFolders {
   return safeParse(OPENED_FOLDERS, value).success;
 }
 
+/** Whether `value`, as the window sent it or a file kept it, is what a view shows. */
+export function isViewSpec(value: unknown): value is ViewSpec {
+  return safeParse(VIEW_SPEC, value).success;
+}
+
 /** Whether `value`, as the window sent it or a file kept it, is how folders are viewed. */
 export function isViewPreferences(value: unknown): value is ViewPreferences {
   return safeParse(VIEW_PREFERENCES, value).success;

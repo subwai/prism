@@ -50,6 +50,15 @@ export type {
 } from '#thumbnails';
 export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
 export { findStaleEntryIds } from '#photos';
+export { FRAME_TV_CHANNELS, FRAME_TV_INTERVALS } from '#frame-tv';
+export type {
+  FrameTVAPI,
+  FrameTVInterval,
+  FrameTVPlace,
+  FrameTVStartInput,
+  FrameTVStartResult,
+  FrameTVStatus,
+} from '#frame-tv';
 export { HAND_OVER_CHANNELS } from '#hand-over';
 export type {
   HandOverActivity,

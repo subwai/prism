@@ -201,6 +201,11 @@ export function sessionStorageKey(session: Session): string {
   }
 }
 
+/** The session of any window that has the library `storageKey` open; see `sessionStorageKey`. */
+export function sessionOfLibrary(storageKey: string): Session | undefined {
+  return [...sessions.values()].find((session) => sessionStorageKey(session) === storageKey);
+}
+
 /**
  * Has every other window with a local folder open refresh. A forget of every photo's details
  * reaches every folder library's photos, as they share the local catalog file, whereas each host

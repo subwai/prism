@@ -201,6 +201,7 @@ snapshots:
 				"@types/node": "24.19.5",
 				"@types/react": "19.3.4",
 				"@types/react-dom": "19.3.0",
+				"@types/ws": "8.18.2",
 				"@vitejs/plugin-react": "6.3.1",
 				"@vitest/browser-playwright": "5.1.2",
 				"@vitest/ui": "5.1.2",
@@ -245,6 +246,7 @@ snapshots:
 				"vite-plugin-devtools-json": "1.1.2",
 				"vitest": "5.1.2",
 				"vitest-browser-react": "2.3.0",
+				"ws": "8.23.1",
 			},
 		},
 		"packageExtensionsChecksum": "sha256-KksFTJd5fH07AT8V9i+iI6qOgsdn//Xl3H8klE5jSFc=",
@@ -422,6 +424,7 @@ snapshots:
 			"dependencies": {
 				"@prism/brand": "workspace:*",
 				"@prism/catalog": "workspace:*",
+				"@prism/frame-tv": "workspace:*",
 				"@prism/keybindings": "workspace:*",
 				"@prism/library": "workspace:*",
 				"@prism/media": "workspace:*",
@@ -616,6 +619,24 @@ snapshots:
 				"@types/node": "catalog:",
 				"@vitest/ui": "catalog:",
 				"ffmpeg-static": "catalog:",
+				"oxlint": "catalog:",
+				"typescript": "catalog:",
+				"vitest": "catalog:",
+			},
+		},
+
+		"packages/frame-tv": {
+			"name": "@prism/frame-tv",
+			"dependencies": {
+				"valibot": "catalog:",
+				"ws": "catalog:",
+			},
+			"devDependencies": {
+				"@prism/typescript-configs": "workspace:*",
+				"@prism/vitest-config": "workspace:*",
+				"@types/node": "catalog:",
+				"@types/ws": "catalog:",
+				"@vitest/ui": "catalog:",
 				"oxlint": "catalog:",
 				"typescript": "catalog:",
 				"vitest": "catalog:",
@@ -4476,6 +4497,13 @@ snapshots:
 
 		"@types/responselike@1.0.3": {
 			"integrity": "sha512-H/+L+UkTV33uf49PH5pCAUBVPNj2nDBXTN+qS1dOwyyg24l3CcicicCA7ca+HMvJBZcFgl5r8e+RR6elsb4Lyw==",
+			"dependencies": {
+				"@types/node": "24.19.5",
+			},
+		},
+
+		"@types/ws@8.18.2": {
+			"integrity": "sha512-67MQl+fpWKVTT1NYdnmo3U4sc/xPo/zQBncVnI74qmQa0z/b+1g6iYqNmGCPbxO+zz2aklb08a0oHfegiVd0/w==",
 			"dependencies": {
 				"@types/node": "24.19.5",
 			},
@@ -8534,6 +8562,21 @@ snapshots:
 
 		"wrappy@1.0.2": {
 			"integrity": "sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==",
+		},
+
+		"ws@8.23.1": {
+			"integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==",
+			"engines": {"node": ">=10.0.0"},
+			"peerDependencies": {
+				"bufferutil": {
+					"specifier": "^4.0.1",
+					"optional": true,
+				},
+				"utf-8-validate": {
+					"specifier": ">=5.0.2",
+					"optional": true,
+				},
+			},
 		},
 
 		"ws@8.23.3": {

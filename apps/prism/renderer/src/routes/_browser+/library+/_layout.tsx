@@ -1,6 +1,7 @@
 import { EntryMenu } from '#components/entry-menu';
 import { FolderMissing } from '#components/folder-missing';
 import { FolderTree } from '#components/folder-tree/folder-tree';
+import { ShowOnTV } from '#components/frame-tv/show-on-tv';
 import { QueryValue } from '#components/query-value';
 import { TrashToast } from '#components/trash/trash-toast';
 import { VIEW_MODES } from '#data/entries';
@@ -12,7 +13,7 @@ import {
   requireLibrary,
 } from '#data/session/current-library';
 import { trailIn } from '#data/tree/trails';
-import { folderURL } from '#data/urls';
+import { folderURL, viewSpec } from '#data/urls';
 import { openingURL } from '#data/views/last-view';
 import { useFolderChanges } from '#hooks/use-folder-changes';
 import { LibraryContext, useKnownFolders } from '#hooks/use-library';
@@ -138,10 +139,12 @@ export async function clientAction({ request }: Route.ClientActionArgs) {
 export default function Library({ loaderData: { library } }: Route.ComponentProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const folderId = new URLSearchParams(location.search).get('folder') ?? library.root.id;
+  const params = new URLSearchParams(location.search);
+  const folderId = params.get('folder') ?? library.root.id;
   // Until the view follows a renamed folder to its new name, the tree already does.
   const trail = trailIn(library.root, useKnownFolders(library), folderId) ?? [library.root];
   const mode = VIEW_MODES.find((view) => location.pathname.endsWith(`/${view}`)) ?? 'grid';
+  const shownSpec = viewSpec(params, mode, folderId);
   useFolderChanges(library);
   return (
     <QueryClientProvider client={library.queries}>
@@ -171,6 +174,7 @@ export default function Library({ loaderData: { library } }: Route.ComponentProp
               )
             }
           </QueryValue>
+          <ShowOnTV folderName={trail.at(-1)?.name ?? library.root.name} spec={shownSpec} />
           <TrashToast />
         </EntryMenu>
       </LibraryContext>

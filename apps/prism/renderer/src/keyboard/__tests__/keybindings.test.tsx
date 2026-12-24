@@ -1,4 +1,5 @@
-import { renderApp, saveKeybindings } from '#components/__tests__/render';
+import { saveKeybindings } from '#components/__tests__/fake-app';
+import { renderApp } from '#components/__tests__/render';
 import { describe, expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
