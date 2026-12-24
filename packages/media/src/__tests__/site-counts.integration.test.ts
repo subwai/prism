@@ -1,5 +1,5 @@
 import { readExif } from '#exif';
-import { closeExifTool, ratingsExifTool } from '#exiftool';
+import { closeExifTool, windowExifTool } from '#exiftool';
 import { writeFileTags } from '@prism/file-tags';
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -40,11 +40,7 @@ async function photoWithXmp(format: string, xmp: string) {
     .toFormat(format as 'jpeg')
     .toFile(file);
   await writeFile(packet, xmp);
-  await ratingsExifTool().write(
-    file,
-    {},
-    { writeArgs: [`-XMP<=${packet}`, '-overwrite_original'] },
-  );
+  await windowExifTool().write(file, {}, { writeArgs: [`-XMP<=${packet}`, '-overwrite_original'] });
   return file;
 }
 

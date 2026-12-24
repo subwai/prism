@@ -1297,8 +1297,8 @@ file was saved from counted of it, with how long ago, for a file that has
 - **It reads the file at once, not through the scheduler.** It is one read the user asks for, of
   the photo on screen, like opening its original. While the share is offline it fails at once,
   as an original does, and the panel says so; it is read again once the share is back.
-- **ExifTool runs a process of its own for it,** apart from the two that read and write ratings.
-  The background reads of photos' details use those for the photos whose XMP neither exifr nor
+- **ExifTool runs a process of its own for it,** apart from the two that read ratings. The
+  background reads of photos' details use those for the photos whose XMP neither exifr nor
   `@prism/file-tags` reads, and on a share can keep both busy for seconds, which the panel would
   otherwise wait behind.
 - **It reads the whole file** (no `-fast`), as some cameras keep data after the image in a JPEG.
@@ -1762,24 +1762,26 @@ power cut or a dropped share partway through could leave it cut short:
   gets a new file under a hidden name beside it. `@prism/file-tags` writes it, for every format of
   photo Prism shows: a copy of the photo byte for byte but for its metadata, with the rating in XMP
   and the ratings Windows writes in EXIF and XMP taken out, so no app finds an old one. For a photo
-  laid out in a way the package refuses, [ExifTool](https://exiftool.org), through
-  `exiftool-vendored`, does the same to a copy. Either way the rating is read back, and the safe
-  writer swaps the new file in. Before the swap it takes the photo's creation time and extended
+  laid out in a way it refuses, the package runs [ExifTool](https://exiftool.org), which comes with
+  `exiftool-vendored`, to do the same. Either way the rating is read back, and the safe writer
+  swaps the new file in. Before the swap it takes the photo's creation time and extended
   attributes, where Finder keeps its tags, through `@prism/fs-native`, so only its file ID differs;
   Linux can't set a creation time, so there a swapped photo has a new one. Both leave room in a
   JPEG's XMP, so its next rating is in place. Writing the new file of a 10 MB JPEG took about 3 ms
-  with `@prism/file-tags` and 21–25 ms with ExifTool, its process already running (a Mac's SSD,
-  before the flush, load average 4 to 5).
+  with `@prism/file-tags` (a Mac's SSD, before the flush, load average 4 to 5). ExifTool takes about
+  150 ms for even a small photo, most of it to start, as it runs anew for each new file: so few need
+  it that a process kept running isn't worth it.
 
 ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the app's
 archive, and the main bundle leaves the package external so it finds them. A photo's rating is read
 with the rest of its details: by exifr for JPEG, PNG and TIFF. For the formats exifr reads no XMP
-from, such as HEIC, AVIF and WebP, `@prism/file-tags` reads it, and ExifTool for a photo the package
-refuses.
+from, such as HEIC, AVIF and WebP, `@prism/file-tags` reads it, and for a photo it
+refuses, one of two ExifTool processes that keep running, as the background reads go through every
+photo of a library.
 
 A video's rating and keywords are read and written by `@prism/file-tags`, a package of plain
 TypeScript that depends on nothing else in the repository, so it can be copied and reused as it
-is; its README says what it writes where. It never uses ExifTool, which writes a whole video again
+is; its README says what it writes where. It never uses ExifTool for them, which writes a whole video again
 to change its tags, and copies it twice to keep it in place: a 1 GB MP4 took 4–6 s on a local
 disk, and on a network share it would send four times the file across the network and need room
 for a second copy. The package changes a few KB instead, rewriting tags at their own length or

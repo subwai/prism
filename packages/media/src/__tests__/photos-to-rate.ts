@@ -1,6 +1,7 @@
 import { readExif } from '#exif';
-import { ratingsExifTool } from '#exiftool';
+import { windowExifTool } from '#exiftool';
 import { ratingFrom } from '#ratings';
+import type { WriteTags } from 'exiftool-vendored';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -29,9 +30,17 @@ export async function photo(name: string) {
   return file;
 }
 
+/** Rates the photo `file` with ExifTool, as many other programs do, or takes its rating out. */
+export async function rateWithExifTool(file: string, rating: number | null) {
+  // ExifTool's types name tags without their group, but it reads them with it.
+  await windowExifTool().write(file, { 'XMP-xmp:Rating': rating } as WriteTags, {
+    writeArgs: ['-overwrite_original'],
+  });
+}
+
 /** The rating ExifTool reads from the photo's XMP. */
 export async function ratingExifToolReads(file: string) {
-  const tags = await ratingsExifTool().readRaw(file, { readArgs: ['-XMP-xmp:Rating'] });
+  const tags = await windowExifTool().readRaw(file, { readArgs: ['-XMP-xmp:Rating'] });
   return ratingFrom(tags.Rating);
 }
 

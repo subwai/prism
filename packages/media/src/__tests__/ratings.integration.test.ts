@@ -1,14 +1,15 @@
 import { readExif } from '#exif';
-import { closeExifTool, ratingsExifTool } from '#exiftool';
+import { closeExifTool, windowExifTool } from '#exiftool';
 import { convertHeif } from '#heif';
-import {
-  readXmpOfPhoto,
-  rewritePhotoWithRating,
-  writeNewPhotoWithRating,
-  writeVideoRating,
-} from '#ratings';
+import { readXmpOfPhoto, writeVideoRating } from '#ratings';
 import { validationOf } from './photo-validation.ts';
-import { folder, photo, ratingExifToolReads, ratingsRead } from './photos-to-rate.ts';
+import {
+  folder,
+  photo,
+  rateWithExifTool,
+  ratingExifToolReads,
+  ratingsRead,
+} from './photos-to-rate.ts';
 import {
   canTagPhoto,
   TagsError,
@@ -16,7 +17,7 @@ import {
   writeNewPhotoWithTags,
   writePhotoRating,
 } from '@prism/file-tags';
-import { appendFile, copyFile, readFile, stat, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -41,9 +42,9 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
     const before = await readFile(file);
     await expect(writePhotoRating(file, 4)).resolves.toMatchObject({ kind: 'not-in-place' });
     expect((await readFile(file)).equals(before)).toBe(true);
-    await rewritePhotoWithRating(file, 4);
+    await rateWithExifTool(file, 4);
     await expect(ratingsRead(file)).resolves.toEqual({ details: 4, exifTool: 4 });
-    await rewritePhotoWithRating(file, null);
+    await rateWithExifTool(file, null);
     await expect(ratingsRead(file)).resolves.toEqual({ details: undefined, exifTool: undefined });
   },
 );
@@ -67,7 +68,7 @@ test.each(['avif', 'gif', 'jpeg', 'png', 'tiff', 'webp', ...heic])(
       newFile,
       photo: file,
     });
-    const read = await ratingsExifTool().readRaw(newFile, {
+    const read = await windowExifTool().readRaw(newFile, {
       readArgs: ['-validate', '-warning', '-a', '-XMP:all'],
     });
     expect(read).toMatchObject({
@@ -114,18 +115,6 @@ test.each(['gif', 'webp'] as const)(
     expect(after).toEqual(before);
   },
 );
-
-test('a photo file-tags refuses is rated with ExifTool instead', async () => {
-  const file = await photo('photo.avif');
-  // An empty box like the one Samsung's phones add, which file-tags leaves alone.
-  await appendFile(file, Buffer.from('\0\0\0\bsefd', 'latin1'));
-  const newFile = path.join(path.dirname(file), 'rated.avif');
-  await expect(
-    writeNewPhotoWithTags({ changes: { rating: 2 }, newFile, photo: file }),
-  ).rejects.toThrow('sefd');
-  await writeNewPhotoWithRating({ newFile, photo: file, rating: 2 });
-  await expect(ratingExifToolReads(newFile)).resolves.toBe(2);
-});
 
 test.each(['webp', 'avif', 'png'])(
   'a %s photo named as a JPEG is rated, and read',
@@ -175,7 +164,7 @@ test('ExifTool reads the site counts file-tags writes into an MP4 video', async 
       viewCount: 51_000,
     },
   });
-  const tags = await ratingsExifTool().readRaw(file, { readArgs: ['-XMP-prismSite:all'] });
+  const tags = await windowExifTool().readRaw(file, { readArgs: ['-XMP-prismSite:all'] });
   expect(tags).toMatchObject({
     ApprovalPercent: 87.5,
     CountedAt: '2026:12:05 14:03:00Z',

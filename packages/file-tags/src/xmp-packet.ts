@@ -8,13 +8,16 @@ import { refuse } from '#tags-error';
 //
 // How a packet's text is kept as bytes, with room for edits, is in `xmp-encoding.ts`.
 
+/** Prism's own namespace, for what a site counted of a file. */
+export const SITE_NAMESPACE = 'https://github.com/subwai/prism/ns/site/1.0/';
+
 /** The namespaces of the properties this module reads and writes. */
 const NAMESPACES = {
   dc: ['http://purl.org/dc/elements/1.1/'],
   // Windows and ExifTool write it without the final slash, and some apps with it.
   microsoftPhoto: ['http://ns.microsoft.com/photo/1.0', 'http://ns.microsoft.com/photo/1.0/'],
-  // Prism's own, for what a site counted of a file, which whatever saved it may write.
-  prismSite: ['https://github.com/subwai/prism/ns/site/1.0/'],
+  // Whatever saved a file from a site may write it.
+  prismSite: [SITE_NAMESPACE],
   xmp: ['http://ns.adobe.com/xap/1.0/'],
 } as const;
 type Namespace = keyof typeof NAMESPACES;

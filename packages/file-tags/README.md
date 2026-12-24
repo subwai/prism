@@ -11,7 +11,7 @@ Every photo and video should carry its own rating, keywords and site counts, ins
 they stay with it wherever it is copied and any program can read them. This package does that for
 every format Prism shows, with no sidecar file, a second file beside the photo that holds its tags.
 It refuses a file laid out in a way it can't change safely; [A photo's tags](#a-photos-tags) says
-which photos those are.
+which photos those are, and [ExifTool](#exiftool-for-the-photos-it-refuses) can take over for them.
 
 **Programs outside this repository use it too.** They write tags that Prism then reads, so some of
 what it exports, such as writing keywords and site counts, has no caller here. That code is in
@@ -42,23 +42,26 @@ rewritten or deleted.
 
 Everything is exported from `src/index.ts`.
 
-| Export                                                              | What it does                                                                                    |
-| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                              |
-| `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                   |
-| `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                             |
-| `canTagPhoto(photo)`                                                | Whether the photo's extension is one whose tags are read and written.                           |
-| `readPhotoTags(photo)`                                              | Resolves with the photo's tags, as `readFileTags` does for a video.                             |
-| `writeNewPhotoWithTags({ photo, newFile, changes })`                | Writes a new photo that is `photo` with the changes `writeFileTags` takes, and checks it.       |
-| `writePhotoRating(file, rating)`                                    | Writes a photo's rating in place, if it can, and says which bytes it changed or why it can't.   |
-| `readXmpSiteCounts(packet)`                                         | The site counts in an XMP packet, from any file that keeps XMP, such as a photo.                |
-| `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed.  |
-| `NewPhoto`                                                          | What `writeNewPhotoWithTags` takes.                                                             |
-| `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                         |
-| `PhotoRatingWrite`, `ByteRange`                                     | What `writePhotoRating` did, and a run of bytes it changed.                                     |
-| `planPhotoRating({ name, file, size, rating })`                     | Works out the bytes a rating in place would change, with what is there now, writing nothing.    |
-| `PhotoRatingPlan`, `ByteChange`, `PhotoToRate`                      | What `planPhotoRating` takes and gives, and one run of bytes with its old and new contents.     |
-| `PositionedFile`                                                    | What a file is read through: Node's `FileHandle`, or anything that reads and writes as it does. |
+| Export                                                              | What it does                                                                                            |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `readFileTags(file)`                                                | Resolves with `{ rating?, isRatedBySite, keywords, siteCounts? }`.                                      |
+| `writeFileTags(file, { rating?, source?, keywords?, siteCounts? })` | Makes every change given in one edit, then reads the tags back to check them.                           |
+| `hasTagsInFile(file)`                                               | Whether the file's extension is one of those below.                                                     |
+| `canTagPhoto(photo)`                                                | Whether the photo's extension is one whose tags are read and written.                                   |
+| `readPhotoTags(photo)`                                              | Resolves with the photo's tags, as `readFileTags` does for a video.                                     |
+| `writeNewPhotoWithTags({ photo, newFile, changes })`                | Writes a new photo that is `photo` with the changes `writeFileTags` takes, and checks it.               |
+| `writePhotoRating(file, rating)`                                    | Writes a photo's rating in place, if it can, and says which bytes it changed or why it can't.           |
+| `readPhotoTagsWithFallback(photo, { exifTool })`                    | As `readPhotoTags`, and [with ExifTool](#exiftool-for-the-photos-it-refuses) if that refuses the photo. |
+| `writeNewPhotoWithFallback({ photo, newFile, changes, exifTool })`  | As `writeNewPhotoWithTags`, and with ExifTool if that refuses the photo.                                |
+| `readXmpSiteCounts(packet)`                                         | The site counts in an XMP packet, from any file that keeps XMP, such as a photo.                        |
+| `TagsError`                                                         | What changes or files it can't write safely are refused with. Nothing in the file was changed.          |
+| `NewPhoto`                                                          | What `writeNewPhotoWithTags` takes.                                                                     |
+| `ExifToolFallback`                                                  | Where ExifTool is, for the two functions that can use it.                                               |
+| `Stars`, `RatingSource`, `SiteCounts`, `FileTags`, `TagChanges`     | The types of the above.                                                                                 |
+| `PhotoRatingWrite`, `ByteRange`                                     | What `writePhotoRating` did, and a run of bytes it changed.                                             |
+| `planPhotoRating({ name, file, size, rating })`                     | Works out the bytes a rating in place would change, with what is there now, writing nothing.            |
+| `PhotoRatingPlan`, `ByteChange`, `PhotoToRate`                      | What `planPhotoRating` takes and gives, and one run of bytes with its old and new contents.             |
+| `PositionedFile`                                                    | What a file is read through: Node's `FileHandle`, or anything that reads and writes as it does.         |
 
 `writeFileTags` leaves what a call leaves out as it is:
 
@@ -207,7 +210,7 @@ New metadata moves the image and whatever comes after it, so what points there i
 
 Extended XMP, the rest of a packet too long for one segment, such as a depth map, stays as it is.
 
-**Refused,** for ExifTool to try:
+**Refused,** and left to [ExifTool](#exiftool-for-the-photos-it-refuses) if the caller has it:
 
 - a file whose segments don't add up;
 - two XMP packets, a packet too long for one segment, and extended XMP that holds tags or misses a
@@ -235,6 +238,33 @@ Extended XMP, the rest of a packet too long for one segment, such as a depth map
 The first of these are refused only when new XMP is written: the tags of such a photo are still
 read. Reading takes one read of the file if the XMP is near the start, as this package puts it, and
 two if it is farther in.
+
+## ExifTool for the photos it refuses
+
+[ExifTool](https://exiftool.org) is a program that knows far more of the odd files cameras and other
+programs have made. A caller that has it gives its place to `readPhotoTagsWithFallback` or
+`writeNewPhotoWithFallback`, and gets an error only for a photo neither can handle, with both
+reasons. The package neither includes ExifTool nor needs it otherwise. One way to have it is the
+`exiftool-vendored` package, which installs it:
+
+```ts
+import { writeNewPhotoWithFallback } from '@prism/file-tags';
+import { exiftoolPath } from 'exiftool-vendored';
+
+const exifTool = await exiftoolPath();
+await writeNewPhotoWithFallback({ photo, newFile, changes: { rating: 5 }, exifTool });
+```
+
+If ExifTool is installed on the system, `exifTool` can be its name, `'exiftool'`.
+
+- **It is only for what the package refuses.** Starting ExifTool and writing a photo takes about
+  150 ms, against a few for the package, and ExifTool holds the whole photo in memory.
+- **The same tags end up in the same places,** whichever wrote them, and old ones in EXIF and IPTC
+  are taken out. The rest of the photo's XMP stays, such as a depth map.
+- **The photo itself is only read,** as with `writeNewPhotoWithTags`: the new photo is checked by
+  reading it back, and removed if anything went wrong.
+- **Not for everything:** a change no photo can hold, a file whose extension isn't a photo's, and
+  videos are still refused, and an error of the system's, such as `ENOENT`, is passed on.
 
 ## A JPEG's rating in place
 
@@ -288,18 +318,18 @@ A folder per kind of file, holding the general mechanism that reads its format, 
 nothing of ratings, and the module on top that finds and edits its tags. What more than one kind
 shares stays at the top of `src/`.
 
-| Folder             | What it holds                                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/`             | The entry point, `index.ts`, and what the kinds share: XMP packets, site counts, stars, windowed reads, ISO-BMFF boxes, `TagsError`. |
-| `src/photos/`      | What every kind of photo shares, a module or folder for each kind, EXIF's TIFF directories, and a JPEG's rating in place.            |
-| `src/photos/heif/` | HEIC, HEIF and AVIF: the items a photo lists, where they are, and how new XMP is added.                                              |
-| `src/photos/jpeg/` | A JPEG's segments, a module for each kind of metadata in them, and what keeps pointers past the image right.                         |
-| `src/quicktime/`   | Windows' Xtra box, and where an MP4, MOV or M4V keeps its tags and how an edit is written.                                           |
-| `src/matroska/`    | EBML elements, and where a WebM or MKV keeps its tags, where a new Tags goes, and how an edit is written.                            |
+| Folder             | What it holds                                                                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/`             | The entry point, `index.ts`, and what the kinds share: XMP packets, site counts, stars, windowed reads, ISO-BMFF boxes, running another program, `TagsError`. |
+| `src/photos/`      | What every kind of photo shares, a module or folder for each kind, EXIF's TIFF directories, and a JPEG's rating in place.                                     |
+| `src/photos/heif/` | HEIC, HEIF and AVIF: the items a photo lists, where they are, and how new XMP is added.                                                                       |
+| `src/photos/jpeg/` | A JPEG's segments, a module for each kind of metadata in them, and what keeps pointers past the image right.                                                  |
+| `src/quicktime/`   | Windows' Xtra box, and where an MP4, MOV or M4V keeps its tags and how an edit is written.                                                                    |
+| `src/matroska/`    | EBML elements, and where a WebM or MKV keeps its tags, where a new Tags goes, and how an edit is written.                                                     |
 
 A new kind of video gets a folder of its own; a format two kinds share moves to the top. A new kind
 of photo is a `PhotoFormat`: a module, or a folder in `src/photos/` if it needs several, that finds
-the XMP and says which bytes to replace, and a line in the map in `photo-tags.ts`. It knows nothing
+the XMP and says which bytes to replace, and a line in the list in `photo-tags.ts`. It knows nothing
 of ratings or keywords. Its rules come from the format's specification, and from ExifTool's source
 for the files real programs write.
 
@@ -308,7 +338,8 @@ for the files real programs write.
 Tests are in a `__tests__` folder beside the code they test. The fixtures, two videos and a JPEG
 with EXIF and XMP, and the helpers that copy them into a test's folder, are in `src/__tests__`. Most build the boxes, elements or segments of a file in the test itself,
 so each layout is shown byte by byte. That ExifTool and the details reader read back a photo's
-rating as written is checked in `@prism/media`'s tests.
+rating as written, and that ExifTool takes over for a photo the package refuses, is checked in
+`@prism/media`'s tests.
 
 The playback tests write to the fixtures and check with ffmpeg, a test-only tool the package never
 uses, that each frame's checksum is unchanged, every frame still decodes, and players see a WebM
