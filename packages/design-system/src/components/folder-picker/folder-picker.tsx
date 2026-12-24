@@ -14,6 +14,7 @@ import {
 } from '#components/folder-picker/folder-listing';
 import { findBestMatch, findMatchingFolders } from '#components/folder-picker/matching-folders';
 import { NoFolders } from '#components/folder-picker/no-folders';
+import { PickerCheckbox, type PickerChoice } from '#components/folder-picker/picker-checkbox';
 import {
   folderAbove,
   pathToLookInside,
@@ -42,6 +43,7 @@ export interface PickerLocation {
  * folder inside instead of using the one just opened.
  */
 export function FolderPicker({
+  checkbox,
   confirmLabel,
   isMac,
   location,
@@ -50,6 +52,7 @@ export function FolderPicker({
   onClose,
   onLocationChange,
 }: {
+  checkbox?: PickerChoice;
   confirmLabel: string;
   isMac: boolean;
   location: PickerLocation;
@@ -269,6 +272,8 @@ export function FolderPicker({
         )}
         <ChosenFolderTrail folderPath={selected?.path ?? currentPath} onOpenFolder={openFolder} />
       </div>
+
+      {checkbox && <PickerCheckbox choice={checkbox} disabled={isSaving} />}
 
       {saveError && (
         <p role="alert" className="rounded-field bg-danger-fill text-danger px-3 py-2 text-sm">

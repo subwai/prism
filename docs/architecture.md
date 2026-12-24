@@ -2122,6 +2122,38 @@ Host's settings, by typing in the primary's address and a code from its pairing 
 doesn't know the primary's key beforehand, so it connects only to the address it was given, and the
 code vouches for the key: pairing fails unless both hosts know the code and see the same key.
 
+**Starting from a copy made by hand.** A mirror away from home would take weeks to download a large
+library, so it can start from a copy that someone carried there on a disk. How to make one:
+
+1. Do the copying on the host computers themselves, with Finder, Explorer or `robocopy /E`. Use a
+   disk in the system's own format: NTFS between Windows computers, APFS between Macs. Other formats
+   round files' times, and a disk used by both a Mac and Windows can change the spelling of names
+   with accents and add hidden `._` files, which the mirror then takes for other files.
+2. Copy the whole library folder to the disk. At the new mirror, copy it on to its own disk, or use
+   the disk itself. If copying was cut off, the mirror downloads the rest.
+3. If the copied folder has a hidden `.prism-mirror` folder, because it came from a mirror or from a
+   primary that was one, delete that folder from the copy.
+4. Make the host a mirror, pick the copied folder itself, and tick the box that says it is already a
+   copy. Prism then says what will happen to it.
+5. If the mirror stops before replacing many files, the copy probably lost its files' times. Don't
+   allow the change, as those files would all be downloaded. Copy them again into the same folder, in
+   a way that keeps the modified times. The mirror looks again within 6 hours, or when Prism Host
+   starts again.
+
+The host can't tell a copy from the library itself, or from any other folder, so it takes a folder
+with files in it only if the request says that it is a copy the owner confirmed. It refuses one that
+another host's mirror marked as its own. From there it is a mirror like any other: its first
+comparison leaves alone the files that match, and what the primary lacks goes to the kept files, or
+waits for an owner if there is much of it. The one difference is that this first comparison allows
+a file of the right size to be up to 2 seconds off, as disks round times by up to that, and then
+gives it the primary's exact time. An edit is missed only if it left the size as it was, came within 2 seconds of the one
+before, and the file was copied between the two. Finding those would mean reading every file on both
+hosts. An old primary's folder gets no such allowance, as it wrote its files itself.
+
+A mirror's own disk has to keep times exactly, since it tells by them which files changed. So as a
+host marks a folder as its mirror's, it gives the mark a time and reads it back, and refuses the
+folder if the disk rounded it.
+
 The mirror keeps the one address it paired at. When nothing answers there with the primary's key,
 Library Hosts offers an owner to update it: Prism asks the primary for its public address, sends the
 mirror every address it knows, and the mirror keeps the first that answers with the key it already
@@ -2232,8 +2264,7 @@ host it copies, so Prism can tell which mirrors still copy another host than the
 - Another mirror carries on at the entry it was at. If the new primary's log starts later than that,
   it compares the two instead.
 - The old primary becomes a mirror in the folder it has, after an owner types its name to confirm.
-  It is the only folder with files in it that a mirror ever takes. The host first checks that the
-  library's own disk is there, marks the folder, and drops its log, as only a primary gives one out;
+  The host first checks that the library's own disk is there, marks the folder, and drops its log, as only a primary gives one out;
   a mirror that still lacked some of it compares instead. The old primary then compares like a new mirror, so files only it has go to the kept files, and more than 500 of
   them wait for an owner. That covers what was in Prism's Trash before the new primary got its first
   copy, since a first copy leaves the Trash out.
@@ -2334,9 +2365,9 @@ The reason goes to the host's log, and an owner's device can ask for it with the
 still missing, as can Prism Host's own window, which can also let a mass change go on. Nothing about
 the stop is stored. Each check meets the same entry again, and goes on once the cause is gone; only
 an owner's go-ahead for a mass change is saved. A mirror takes only an empty folder on the host's
-own disks, or the old primary's own library, and marks it as its own. Before it records anything it
-looks for that mark, since the empty folder an unplugged disk can leave would make every delete look
-done.
+own disks, a copy an owner confirmed, or the old primary's own library, and marks it as its own.
+Before it records anything it looks for that mark, since the empty folder an unplugged disk can
+leave would make every delete look done.
 
 **Costs at scale.** With 2 million files missing, `missing_files` is about 415 MB, and shrinks as
 they are copied. Finding the next file takes under 0.1 ms, and moving a folder of 200,000 missing

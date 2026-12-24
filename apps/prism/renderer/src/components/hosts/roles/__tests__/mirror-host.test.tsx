@@ -10,24 +10,30 @@ import {
 import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
 import { describe, expect, test } from 'vitest';
 
+/** Library Hosts on a host with no library yet, which an owner can make a mirror. */
+async function showSpareHost() {
+  const hosts = fakeHosts({
+    devices: { 'host-nas': [] },
+    folders: {
+      'host-nas:': {
+        currentPath: null,
+        entries: [{ hasSubfolders: false, name: 'Backup', path: '/backup', readable: true }],
+        parentPath: null,
+      },
+    },
+    saved: [PRIMARY, SPARE],
+    statuses: { 'host-nas': statusOf(SPARE, 'read-only') },
+  });
+  const { screen } = await renderInLibrary(
+    <LibraryHostsDialog initialHostId="host-nas" onClose={() => null} />,
+    { hosts },
+  );
+  return { hosts, screen };
+}
+
 describe('mirror hosts', () => {
   test('an owner makes a host a mirror by picking where its copy goes', async () => {
-    const hosts = fakeHosts({
-      devices: { 'host-nas': [] },
-      folders: {
-        'host-nas:': {
-          currentPath: null,
-          entries: [{ hasSubfolders: false, name: 'Backup', path: '/backup', readable: true }],
-          parentPath: null,
-        },
-      },
-      saved: [PRIMARY, SPARE],
-      statuses: { 'host-nas': statusOf(SPARE, 'read-only') },
-    });
-    const { screen } = await renderInLibrary(
-      <LibraryHostsDialog initialHostId="host-nas" onClose={() => null} />,
-      { hosts },
-    );
+    const { hosts, screen } = await showSpareHost();
     await expect
       .element(screen.getByText(/second copy of “Family Archive” from Windows PC/u))
       .toBeVisible();
@@ -44,6 +50,7 @@ describe('mirror hosts', () => {
     await picker.getByRole('button', { name: 'Make Mirror' }).click();
     expect(hosts.makeMirror).toHaveBeenLastCalledWith({
       hostId: 'host-nas',
+      isExistingCopy: false,
       location: '/backup',
       primaryHostId: 'host-win',
     });
@@ -53,6 +60,33 @@ describe('mirror hosts', () => {
     await expect
       .element(screen.getByRole('button', { name: /library folder…|Make Primary|Make Mirror/u }))
       .not.toBeInTheDocument();
+  });
+
+  test('an owner confirms what happens to a folder that is already a copy', async () => {
+    const { hosts, screen } = await showSpareHost();
+    await screen.getByRole('button', { name: 'Make Mirror…' }).click();
+    const picker = screen.getByRole('dialog', { name: 'Choose where Attic NAS keeps its copy' });
+    await picker.getByRole('option', { name: 'Backup' }).click();
+    await picker.getByRole('checkbox', { name: /already a copy of this library/u }).click();
+    await picker.getByRole('button', { name: 'Continue' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Use This Copy for the Mirror?' });
+    await expect.element(dialog.getByText(/change “\/backup” to match/u)).toBeVisible();
+    await expect.element(dialog.getByText(/gone for good/u)).toBeVisible();
+    expect(hosts.makeMirror).not.toHaveBeenCalled();
+    hosts.makeMirror.mockRejectedValueOnce(new Error('It belongs to another mirror.'));
+    await dialog.getByRole('button', { name: 'Make Mirror' }).click();
+    await expect
+      .element(dialog.getByRole('alert'))
+      .toHaveTextContent('It belongs to another mirror.');
+    await dialog.getByRole('button', { name: 'Make Mirror' }).click();
+    expect(hosts.makeMirror).toHaveBeenLastCalledWith({
+      hostId: 'host-nas',
+      isExistingCopy: true,
+      location: '/backup',
+      primaryHostId: 'host-win',
+    });
+    await expect.element(screen.getByText('Mirror host')).toBeVisible();
   });
 
   test('a mirror says how many files are still to copy, or that it has them all', async () => {

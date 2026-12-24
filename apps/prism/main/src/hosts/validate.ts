@@ -16,6 +16,7 @@ import {
   type UpdatePairedDeviceRoleInput,
 } from '@prism/shared';
 import {
+  boolean,
   check,
   type GenericSchema,
   type InferOutput,
@@ -172,6 +173,7 @@ const DecideEditInputSchema: GenericSchema<unknown, DecideEditInput> = object(
 const MakeMirrorInputSchema: GenericSchema<unknown, MakeMirrorInput> = object(
   {
     hostId: HostIdSchema,
+    isExistingCopy: boolean(),
     location: HostPathSchema,
     primaryHostId: HostIdSchema,
   },

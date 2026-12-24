@@ -58,6 +58,12 @@ export const SetLibraryRootRequestSchema = object({
   path: PathText,
 });
 
+/**
+ * Whether the folder chosen for a mirror is itself a copy of the library, made by hand, which an
+ * owner confirmed the mirror may change. Unless the request says so, the mirror makes a new folder.
+ */
+const IsExistingCopySchema = optional(boolean(), false);
+
 const OriginSchema = pipe(NonEmptyShortText, startsWith('https://'));
 /** Where the primary may answer, `https://host:port`, in the order to try. */
 const PrimaryOriginsSchema = pipe(array(OriginSchema), nonEmpty(), maxLength(MAX_PRIMARY_ORIGINS));
@@ -70,7 +76,8 @@ export const MakeMirrorRequestSchema = object({
     NameSchema,
     check((name) => checkWindowsSegment(name).length === 0, 'Folder name isn’t valid on Windows.'),
   ),
-  /** The folder on this host to make the copy's folder in. */
+  isExistingCopy: IsExistingCopySchema,
+  /** The folder on this host to make the copy's folder in, or the copy itself. */
   location: PathText,
   /** The primary's public-key fingerprint, `sha256:<hex>`. */
   primaryKey: NonEmptyShortText,
@@ -81,7 +88,8 @@ export const MakeMirrorRequestSchema = object({
 export const MakeMirrorAtHostRequestSchema = object({
   /** The one-time code from the primary's pairing window. */
   code: NonEmptyShortText,
-  /** The folder on this host to make the copy's folder in. */
+  isExistingCopy: IsExistingCopySchema,
+  /** The folder on this host to make the copy's folder in, or the copy itself. */
   location: PathText,
   /** `https://host:port`. */
   primaryOrigin: OriginSchema,

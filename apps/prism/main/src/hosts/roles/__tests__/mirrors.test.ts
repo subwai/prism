@@ -6,6 +6,7 @@ test('makes a host a mirror, with a code from the primary and every address it h
   const { manager, mirror, primary } = await pairWithTwoHosts('/srv/Family Photos');
   await makeHostMirror(manager.apiDeps(), {
     hostId: 'mirror',
+    isExistingCopy: false,
     location: '/disk',
     primaryHostId: 'primary',
   });
@@ -13,6 +14,7 @@ test('makes a host a mirror, with a code from the primary and every address it h
   expect(mirror.mirrorRequest).toEqual({
     code: primary.pairingWindow?.formattedCode,
     folderName: 'Family Photos',
+    isExistingCopy: false,
     location: '/disk',
     primaryKey: primary.identity.fingerprint,
     primaryOrigins: [
@@ -37,6 +39,7 @@ test('closes the primary’s pairing window when the host refuses', async () => 
   await expect(
     makeHostMirror(manager.apiDeps(), {
       hostId: 'mirror',
+      isExistingCopy: false,
       location: '/taken',
       primaryHostId: 'primary',
     }),
@@ -64,6 +67,7 @@ test('calls the copy “Photos” when the library is a whole drive', async () =
   const { manager, mirror } = await pairWithTwoHosts('D:\\');
   await makeHostMirror(manager.apiDeps(), {
     hostId: 'mirror',
+    isExistingCopy: false,
     location: '/disk',
     primaryHostId: 'primary',
   });

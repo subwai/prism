@@ -38,7 +38,12 @@ async function setUpMirror(page: Page, mirror: SpawnedPrismHost, location: strin
       }
       await hosts.makePrimary(primary.hostId);
       const { hostId } = paired.host;
-      await hosts.makeMirror({ hostId, location: folder, primaryHostId: primary.hostId });
+      await hosts.makeMirror({
+        hostId,
+        isExistingCopy: false,
+        location: folder,
+        primaryHostId: primary.hostId,
+      });
       return hostId;
     },
     { address: mirror.host, code: mirror.setupCode, folder: location, port: mirror.port },

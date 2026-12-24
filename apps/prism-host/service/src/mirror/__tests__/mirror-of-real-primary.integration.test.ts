@@ -23,7 +23,7 @@ import {
   OperationPageResponseSchema,
   SendNotesResponseSchema,
 } from '@prism/sync';
-import { mkdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 
@@ -55,26 +55,31 @@ test(
         method: 'POST',
         path: HOST_MANAGEMENT_PATHS.libraryMirror,
       });
-    /** The same for someone at the host, who types in the primary's address and the code. */
-    const makeMirrorAtHost = (location: string, code: string) => {
+    /** The same for someone at the host, who chose a folder that is already a copy. */
+    const takeOverCopyAtHost = (location: string, code: string) => {
       const { port, token } = requirePresent(mirrorHost.controlServer, 'the control server');
       return sendControlHttp({
-        body: JSON.stringify({ code, location, primaryOrigin: primary.host.origin }),
+        body: JSON.stringify({
+          code,
+          isExistingCopy: true,
+          location,
+          primaryOrigin: primary.host.origin,
+        }),
         method: 'POST',
         path: HOST_CONTROL_PATHS.libraryMirror,
         port,
         token,
       });
     };
-    // A folder with someone's files in it is never taken.
-    const taken = await makeTestFolder();
-    await mkdir(path.join(taken, 'Photos/Summer'), { recursive: true });
-    await expect(makeMirror(taken)).rejects.toMatchObject({ status: 409 });
+    // A folder with someone's files in it is never taken, unless they say that it is a copy.
     const location = await makeTestFolder();
     const copy = path.join(location, 'Photos');
+    await mkdir(path.join(copy, 'Summer'), { recursive: true });
+    await expect(makeMirror(location)).rejects.toMatchObject({ status: 409 });
+    expect(await readdir(copy)).toEqual(['Summer']);
     await newCodeFromPrimary();
-    expect(await makeMirrorAtHost(location, 'AAAA-AAAA')).toMatchObject({ status: 502 });
-    expect(await makeMirrorAtHost(location, await newCodeFromPrimary())).toMatchObject({
+    expect(await takeOverCopyAtHost(copy, 'AAAA-AAAA')).toMatchObject({ status: 502 });
+    expect(await takeOverCopyAtHost(copy, await newCodeFromPrimary())).toMatchObject({
       json: { hostRole: 'mirror' },
       status: 200,
     });
@@ -105,6 +110,7 @@ test(
 
     // The photo was there before the log began.
     await expectSameFile(beach);
+    expect(await readdir(copy)).not.toContain('Summer');
     await edit({ file: await identityOf(primary.library, beach), kind: 'rate-file', rating: 5 });
     await vi.waitFor(async () => {
       expect((await readFile(path.join(copy, beach))).equals(MEDIA.photo)).toBe(false);

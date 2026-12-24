@@ -180,7 +180,8 @@ code itself.
 - **Comparison with the primary:** How a new mirror finds the files that were there before the
   operation log began: it goes through all the primary holds, and follows the log from there. It
   compares again every week, and when the log can't bring it up to date, and then also deletes what
-  the primary no longer has.
+  the primary no longer has. A mirror can start from a copy of the library someone carried there on
+  a disk, and then downloads only what differs.
 - **Missing files:** The files a mirror should hold but hasn't copied yet. A mirror first applies
   the log's moves and deletes, and copies files after, so a file can move or go while it is
   missing.

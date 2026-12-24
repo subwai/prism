@@ -65,7 +65,7 @@ export function describeMirrorProblem(problem: MirrorProblem): string {
       return `The mirror stopped before deleting ${problem.fileCount} files the primary no longer has. An owner has to confirm it.`;
     }
     case 'mass-rewrite': {
-      return `The mirror stopped before replacing ${problem.fileCount} files that were changed on the primary. An owner has to confirm it.`;
+      return `The mirror stopped before replacing ${problem.fileCount} files that differ from the primary’s. An owner has to confirm it.`;
     }
     // No default
   }

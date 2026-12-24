@@ -29,11 +29,15 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 const REACH_PRIMARY_TIMEOUT_MS = 60_000;
 const FALLBACK_FOLDER_NAME = 'Photos';
 
-/** Makes a host a mirror of the primary's library, with its copy in a new folder. */
+/** Makes a host a mirror of the primary's library, with its copy in a new folder or one made by hand. */
 export async function makeHostMirror(deps: HostApiDeps, input: MakeMirrorInput): Promise<void> {
   const primary = await findPrimary(deps, input.primaryHostId);
   await askToCopyPrimary(deps, {
-    body: { folderName: mirrorFolderName(primary.libraryName), location: input.location },
+    body: {
+      folderName: mirrorFolderName(primary.libraryName),
+      isExistingCopy: input.isExistingCopy,
+      location: input.location,
+    },
     hostId: input.hostId,
     path: HOST_MANAGEMENT_PATHS.libraryMirror,
     primary,

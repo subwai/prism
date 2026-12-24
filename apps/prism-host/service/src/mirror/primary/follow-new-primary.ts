@@ -65,8 +65,7 @@ async function takeOwnLibrary(
     if (await isOnNetworkShare(libraryRootPath)) {
       return 'A mirror needs a folder on this host’s own disks, not on a network share.';
     }
-    await markMirrorFolder(libraryRootPath, { libraryId, mirrorHostId });
-    return null;
+    return await markMirrorFolder(libraryRootPath, { libraryId, mirrorHostId });
   } catch (error) {
     return `Couldn’t write into the library folder: ${errorMessage(error)}`;
   }

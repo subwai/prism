@@ -9,12 +9,12 @@ import {
   TextField,
 } from '@prism/design-system';
 import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
-import { mainProcessErrorMessage, parseHostOrigin } from '@prism/shared';
+import { describeTakingOverCopy, mainProcessErrorMessage, parseHostOrigin } from '@prism/shared';
 import { type FormEvent, useId, useState } from 'react';
 
 /**
- * Makes this host a mirror in two steps: where its copy of the library goes, and then which
- * primary to copy, by its address and a code from its pairing window.
+ * Makes this host a mirror in two steps: where its copy of the library goes, or is already, and
+ * then which primary to copy, by its address and a code from its pairing window.
  */
 export function MakeMirrorDialog({
   api,
@@ -26,9 +26,17 @@ export function MakeMirrorDialog({
   status: HostControlStatus;
 }) {
   const [location, setLocation] = useState<string | null>(null);
+  const [isExistingCopy, setIsExistingCopy] = useState(false);
 
   if (location !== null) {
-    return <ChoosePrimaryDialog api={api} location={location} onClose={onClose} />;
+    return (
+      <ChoosePrimaryDialog
+        api={api}
+        isExistingCopy={isExistingCopy}
+        location={location}
+        onClose={onClose}
+      />
+    );
   }
   return (
     <FolderPickerDialog
@@ -38,6 +46,11 @@ export function MakeMirrorDialog({
           ? ' This host stops sharing the library it has now, whose files stay as they are.'
           : ''
       }`}
+      checkbox={{
+        checked: isExistingCopy,
+        label: 'The folder I pick is already a copy of the library',
+        onChange: setIsExistingCopy,
+      }}
       confirmLabel="Continue"
       source={{ browseFolders: api.browseFolders, describeError: mainProcessErrorMessage }}
       initialFolderPath={null}
@@ -51,13 +64,18 @@ export function MakeMirrorDialog({
   );
 }
 
-/** Asks for the primary's address and pairing code, and makes the mirror. */
+/**
+ * Asks for the primary's address and pairing code, and makes the mirror. For a folder that is
+ * already a copy, it first says what the mirror does to it.
+ */
 function ChoosePrimaryDialog({
   api,
+  isExistingCopy,
   location,
   onClose,
 }: {
   api: HostAppAPI;
+  isExistingCopy: boolean;
   location: string;
   onClose: () => void;
 }) {
@@ -75,7 +93,12 @@ function ChoosePrimaryDialog({
       setAddressError(primary.error);
       return;
     }
-    const wanted = { code: code.trim(), location, primaryOrigin: primary.origin };
+    const wanted = {
+      code: code.trim(),
+      isExistingCopy,
+      location,
+      primaryOrigin: primary.origin,
+    };
     if (await run(() => api.makeMirror(wanted))) {
       onClose();
     }
@@ -94,6 +117,9 @@ function ChoosePrimaryDialog({
           On the library’s primary host, open Prism Host, go to Devices and open a pairing window
           for a viewer. Then enter its code here, with the primary’s address.
         </p>
+        {isExistingCopy && (
+          <p className="text-label text-sm leading-relaxed">{describeTakingOverCopy(location)}</p>
+        )}
         <TextField
           label="Primary’s address"
           value={address}
