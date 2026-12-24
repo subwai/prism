@@ -1,29 +1,28 @@
 import { createFakeControlHarness } from '#control/__tests__/fake-control';
 import { HOST_CONTROL_PATHS } from '#control/types';
-import { describe, expect, test } from 'vitest';
+import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
+import { afterEach, describe, expect, test } from 'vitest';
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  cleanupTempDirs(tempDirs);
+});
 
 describe('control library-role routes', () => {
   test('makes the host the primary once after a library is chosen, and refuses mirror-only routes', async () => {
-    let hasLibrary = false;
-    let role: 'read-only' | 'primary' = 'read-only';
-    const harness = createFakeControlHarness({
-      makePrimary: () => {
-        if (!hasLibrary) {
-          return Promise.resolve({ kind: 'refused', reason: 'Choose a library first.' });
-        }
-        if (role === 'primary') {
-          return Promise.resolve({ kind: 'refused', reason: 'Already primary.' });
-        }
-        role = 'primary';
-        return Promise.resolve({ hostRole: 'primary', kind: 'ok' });
-      },
-    });
+    const libraryRoot = makeTrackedTempDir(tempDirs);
+    const harness = createFakeControlHarness({ allowedBrowseRoots: [libraryRoot] });
     try {
       expect(
         await harness.call({ method: 'POST', path: HOST_CONTROL_PATHS.libraryPrimary }),
       ).toMatchObject({ status: 409 });
 
-      hasLibrary = true;
+      await harness.call({
+        body: { path: libraryRoot },
+        method: 'PUT',
+        path: HOST_CONTROL_PATHS.libraryRoot,
+      });
       expect(
         await harness.call({ method: 'POST', path: HOST_CONTROL_PATHS.libraryPrimary }),
       ).toMatchObject({ json: { hostRole: 'primary' }, status: 200 });

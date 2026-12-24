@@ -144,7 +144,7 @@ export class HostControlServer {
     }
     this.#closed = true;
     removeControlFile(this.#controlDir);
-    this.#context.events.close();
+    this.#context.controlEvents.close();
 
     for (const socket of this.#sockets) {
       socket.destroy();

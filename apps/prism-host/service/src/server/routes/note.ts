@@ -3,6 +3,7 @@ import type { NoteApplier } from '#notes/note-applier';
 import { receiveNotes } from '#notes/receiving/note-intake';
 import { deleteNoteResultsThrough, listNoteResultsAfter } from '#repositories/note-results';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
+import { requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
@@ -27,8 +28,7 @@ function requirePrimaryDevice(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): { device: PairedDeviceRecord; notes: NoteApplier } | null {
-  if (request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['POST'])) {
     return null;
   }
   const authorization = authorizeRequestDevice(context.db, request.peerFingerprint, 'member');

@@ -11,10 +11,11 @@ import {
   handleSnapshotDownloadRoute,
   handleSnapshotMetaRoute,
 } from '#server/routes/catalog';
+import { answerBadRequest, requireOwner } from '#server/routes/guards';
 import { handleHandOverPagesRoute, handleHandOverRoute } from '#server/routes/hand-over';
 import {
   handleBrowseFoldersRoute,
-  handleDeviceActionRoute,
+  handleDeviceChangeRoute,
   handleDevicesListRoute,
   handleLibraryRootRoute,
   handlePairingWindowRoute,
@@ -58,11 +59,9 @@ import {
   NOTE_API_PATHS,
   OPERATION_API_PATHS,
   PRISM_HEADERS,
-  ProtocolValidationError,
   readSingleHeader,
   type SyncServerRequest,
   type SyncServerResponse,
-  SyncTransportError,
 } from '@prism/sync';
 
 /** Dependencies and live host state passed into the HTTP/2 route handlers. */
@@ -88,6 +87,10 @@ export interface HostRouteContext {
   recordDeviceSeen: (deviceId: string) => void;
   refreshHostIdentity: () => LoadedHostIdentity;
 }
+
+/** What a route for an owner reads of a request, to the network's server or the control server. */
+export type OwnerRequest = Pick<SyncServerRequest, 'method' | 'path' | 'readJson'>;
+export type OwnerResponse = Pick<SyncServerResponse, 'sendError' | 'sendJson'>;
 
 /** Authorizes every incoming HTTP/2 stream using the peer's verified TLS SPKI fingerprint. */
 export function authorizeHostRequest(
@@ -117,22 +120,31 @@ export function authorizeHostRequest(
   return true;
 }
 
-const EXACT_ROUTES: Readonly<
-  Record<
-    string,
-    (
-      context: HostRouteContext,
-      request: SyncServerRequest,
-      response: SyncServerResponse,
-    ) => Promise<void> | void
-  >
-> = {
+type HostRoute = (
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+) => Promise<void> | void;
+
+/** Routes that only an owner's device may use, which is checked before they are called. */
+const OWNER_ROUTES: Readonly<Record<string, HostRoute>> = {
+  [HOST_API_PATHS.foldersBrowse]: handleBrowseFoldersRoute,
+  [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirrorKeptDays]: handleKeptDaysRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirrorPrimary]: handleFollowPrimaryRoute,
+  [HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress]: handlePrimaryAddressRoute,
+  [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
+  [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
+};
+
+/** Routes for any paired device, or that check for themselves what its role allows. */
+const EXACT_ROUTES: Readonly<Record<string, HostRoute>> = {
   [HOST_API_PATHS.activity]: handleActivityRoute,
   [HOST_API_PATHS.capabilities]: handleCapabilitiesRoute,
   [HOST_API_PATHS.catalogChanges]: handleCatalogChangesRoute,
   [HOST_API_PATHS.entryNumbers]: handleEntryNumbersRoute,
   [HOST_API_PATHS.events]: handleEventsRoute,
-  [HOST_API_PATHS.foldersBrowse]: handleBrowseFoldersRoute,
   [HOST_API_PATHS.handOver]: handleHandOverRoute,
   [HOST_API_PATHS.handOverPages]: handleHandOverPagesRoute,
   [HOST_API_PATHS.pairingFinish]: handlePairingFinishRoute,
@@ -141,16 +153,9 @@ const EXACT_ROUTES: Readonly<
   [HOST_API_PATHS.snapshotMeta]: handleSnapshotMetaRoute,
   [HOST_API_PATHS.status]: handleStatusRoute,
   [HOST_API_PATHS.thumbnailsStream]: handleThumbnailStreamRoute,
-  [HOST_MANAGEMENT_PATHS.devices]: handleDevicesListRoute,
   [HOST_MANAGEMENT_PATHS.libraryMirror]: handleMirrorRoute,
-  [HOST_MANAGEMENT_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
-  [HOST_MANAGEMENT_PATHS.libraryMirrorKeptDays]: handleKeptDaysRoute,
-  [HOST_MANAGEMENT_PATHS.libraryMirrorPrimary]: handleFollowPrimaryRoute,
-  [HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress]: handlePrimaryAddressRoute,
   [HOST_MANAGEMENT_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_MANAGEMENT_PATHS.libraryPrimaryMove]: handleMovePrimaryRoute,
-  [HOST_MANAGEMENT_PATHS.libraryRoot]: handleLibraryRootRoute,
-  [HOST_MANAGEMENT_PATHS.pairingWindow]: handlePairingWindowRoute,
   [NOTE_API_PATHS.notes]: handleSendNotesRoute,
   [NOTE_API_PATHS.notesResults]: handleNoteResultsRoute,
   [OPERATION_API_PATHS.entries]: handleLibraryEntriesRoute,
@@ -160,23 +165,33 @@ const EXACT_ROUTES: Readonly<
   [OPERATION_API_PATHS.primaryRecords]: handlePrimaryRecordsRoute,
 };
 
+function findOwnerRoute(requestPath: string): HostRoute | undefined {
+  return requestPath.startsWith(`${HOST_MANAGEMENT_PATHS.devices}/`)
+    ? handleDeviceChangeRoute
+    : OWNER_ROUTES[requestPath];
+}
+
 async function dispatchHostRequest(
   context: HostRouteContext,
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  const exactHandler = EXACT_ROUTES[request.path];
-  if (exactHandler) {
-    await exactHandler(context, request, response);
+  const ownerRoute = findOwnerRoute(request.path);
+  if (ownerRoute) {
+    if (requireOwner(context, request, response)) {
+      await ownerRoute(context, request, response);
+    }
+    return;
+  }
+  const exactRoute = EXACT_ROUTES[request.path];
+  if (exactRoute) {
+    await exactRoute(context, request, response);
     return;
   }
   if (await handlePreviewRoute(context, request, response)) {
     return;
   }
   if (await handleOriginalRoute(context, request, response)) {
-    return;
-  }
-  if (await handleDeviceActionRoute(context, request, response)) {
     return;
   }
   if (await handleUploadRoute(context, request, response)) {
@@ -205,14 +220,6 @@ export async function handleHostRequest(
   try {
     await dispatchHostRequest(context, request, response);
   } catch (error) {
-    if (error instanceof ProtocolValidationError) {
-      response.sendError(400, error.message);
-      return;
-    }
-    if (error instanceof SyncTransportError) {
-      response.sendError(error.status ?? 400, error.message);
-      return;
-    }
-    throw error;
+    answerBadRequest(response, error);
   }
 }

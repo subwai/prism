@@ -4,7 +4,7 @@ import { stepDown, stepDownIfReplaced } from '#operations/step-down';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { listPrimaryRecords } from '#repositories/primary-records';
 import { becomePrimary, refusalToMakePrimary } from '#server/make-primary';
-import { requireOwner } from '#server/routes/guards';
+import { requireMethod, requireOwner } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
@@ -205,9 +205,5 @@ function requireOwnerPost(
   response: SyncServerResponse,
 ): PairedDeviceRecord | null {
   const owner = requireOwner(context, request, response);
-  if (owner && request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
-    return null;
-  }
-  return owner;
+  return owner && requireMethod(request, response, ['POST']) ? owner : null;
 }

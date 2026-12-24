@@ -155,13 +155,8 @@ export class PrismHost {
     this.openLibraryForNewRole();
     if (this.deps.options.controlServer === true) {
       const started = await startHostControlServer(this.deps, {
-        configureLibraryRuntime: (updated) => this.configureLibraryRuntime(updated),
-        getIdentity: () => this.currentIdentity,
-        getLibrary: () => this.libraryRuntime,
-        refreshAfterStateChange: () => this.refreshState(),
         requestShutdown: () => this.handleControlShutdown(),
         resetOwnership: (ttlMs) => this.resetOwnership(ttlMs),
-        setIdentity: this.setIdentity,
         updateSettings: (patch) => this.updateSettings(patch, onRemoteAccessChange),
       });
       this.deps.controlEvents = started.controlEvents;

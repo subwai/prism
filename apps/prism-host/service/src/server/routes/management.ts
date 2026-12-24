@@ -14,17 +14,16 @@ import {
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
 } from '#server/routes/api-schemas';
-import { requireOwner } from '#server/routes/guards';
-import type { HostRouteContext } from '#server/routes/router';
-import {
-  API_VERSION_HEADERS,
-  HostFolderBrowseRequestSchema,
-  type SyncServerRequest,
-  type SyncServerResponse,
-} from '@prism/sync';
+import { requireMethod, requireSuccess } from '#server/routes/guards';
+import type { HostRouteContext, OwnerRequest, OwnerResponse } from '#server/routes/router';
+import { API_VERSION_HEADERS, HostFolderBrowseRequestSchema } from '@prism/sync';
 
-const DEVICE_ACTION_PATTERN =
-  /^\/api\/v1\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;
+// What an owner can change about the host's devices and its library's folder. The network's server
+// and the control server both answer with these routes, and each has already checked who asks: an
+// owner's device, or someone at the computer. The routes themselves check nobody.
+
+/** The end of the path of a change to one device, such as `/devices/mac-1/name`. */
+const DEVICE_CHANGE_PATTERN = /\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;
 
 type DeviceAction = 'name' | 'role' | 'revoke';
 
@@ -35,90 +34,67 @@ const DEVICE_ACTION_METHODS: Record<DeviceAction, string> = {
   role: 'PUT',
 };
 
-/** Handles `POST` and `DELETE` on `/api/v1/pairing/window` (owner-only). */
+/** `POST` opens a pairing window, and `DELETE` closes the one that is open. */
 export async function handlePairingWindowRoute(
   context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
+  request: OwnerRequest,
+  response: OwnerResponse,
 ): Promise<void> {
-  if (!requireOwner(context, request, response)) {
+  if (!requireMethod(request, response, ['POST', 'DELETE'])) {
     return;
   }
   if (request.method === 'POST') {
-    const body = await request.readJson(OpenPairingWindowRequestSchema);
-    response.sendJson(201, openPairingWindow(context, body), API_VERSION_HEADERS);
+    const wanted = await request.readJson(OpenPairingWindowRequestSchema);
+    response.sendJson(201, openPairingWindow(context, wanted), API_VERSION_HEADERS);
     return;
   }
-  if (request.method === 'DELETE') {
-    const closed = closePairingWindow(context);
-    response.sendJson(200, { closed }, API_VERSION_HEADERS);
-    return;
-  }
-  response.sendError(405, 'Method not allowed.');
+  response.sendJson(200, { closed: closePairingWindow(context) }, API_VERSION_HEADERS);
 }
 
-/** Handles `GET /api/v1/devices` (owner-only). */
+/** `GET` lists the paired devices. */
 export function handleDevicesListRoute(
   context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
+  request: OwnerRequest,
+  response: OwnerResponse,
 ): void {
-  if (!requireOwner(context, request, response)) {
-    return;
+  if (requireMethod(request, response, ['GET'])) {
+    response.sendJson(200, { devices: listHostPairedDevices(context.db) }, API_VERSION_HEADERS);
   }
-  if (request.method !== 'GET') {
-    response.sendError(405, 'Method not allowed.');
-    return;
-  }
-  response.sendJson(200, { devices: listHostPairedDevices(context.db) }, API_VERSION_HEADERS);
 }
 
-/** Handles `/api/v1/devices/:deviceId/{name,role,revoke}` (owner-only); returns true if matched. */
-export async function handleDeviceActionRoute(
+/** `…/devices/:deviceId/{name,role,revoke}`: changes one device. */
+export async function handleDeviceChangeRoute(
   context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): Promise<boolean> {
-  const match = DEVICE_ACTION_PATTERN.exec(request.path);
+  request: OwnerRequest,
+  response: OwnerResponse,
+): Promise<void> {
+  const match = DEVICE_CHANGE_PATTERN.exec(request.path);
   if (!match?.groups?.deviceId || !match.groups.action) {
-    return false;
+    response.sendError(404, 'Not found.');
+    return;
   }
-
   let deviceId: string;
   try {
     deviceId = decodeURIComponent(match.groups.deviceId);
   } catch {
     response.sendError(400, 'Malformed device ID in request path.');
-    return true;
+    return;
   }
-
-  if (!requireOwner(context, request, response)) {
-    return true;
+  const action = match.groups.action as DeviceAction;
+  if (!requireMethod(request, response, [DEVICE_ACTION_METHODS[action]])) {
+    return;
   }
-
-  const outcome = await changeDevice(context, request, {
-    action: match.groups.action as DeviceAction,
-    deviceId,
-  });
-  if (!outcome) {
-    response.sendError(405, 'Method not allowed.');
-  } else if (outcome.kind === 'ok') {
-    response.sendJson(200, { device: outcome.device }, API_VERSION_HEADERS);
-  } else {
-    response.sendError(outcome.status, outcome.message);
+  const result = await changeDevice(context, request, { action, deviceId });
+  if (requireSuccess(response, result)) {
+    response.sendJson(200, { device: result.device }, API_VERSION_HEADERS);
   }
-  return true;
 }
 
-/** Makes the change `request` asks for, or returns `null` if its method isn't the action's. */
 async function changeDevice(
   context: HostRouteContext,
-  request: SyncServerRequest,
+  request: OwnerRequest,
   { action, deviceId }: { action: DeviceAction; deviceId: string },
-): Promise<DeviceMutationResult | null> {
-  if (request.method !== DEVICE_ACTION_METHODS[action]) {
-    return null;
-  }
+): Promise<DeviceMutationResult> {
   switch (action) {
     case 'name': {
       const { name } = await request.readJson(RenameDeviceRequestSchema);
@@ -137,78 +113,38 @@ async function changeDevice(
   }
 }
 
-/** Handles `POST /api/v1/folders/browse` (owner-only). */
+/** `POST` lists the folders in one of the host's folders, for picking the library's. */
 export async function handleBrowseFoldersRoute(
   context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
+  request: OwnerRequest,
+  response: OwnerResponse,
 ): Promise<void> {
-  if (!requireOwner(context, request, response)) {
-    return;
-  }
-  if (request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['POST'])) {
     return;
   }
   const body = await request.readJson(HostFolderBrowseRequestSchema);
-  const result = await browseHostFolders(body.path, {
-    allowedRoots: context.allowedBrowseRoots,
-  });
-  if (result.kind !== 'ok') {
-    response.sendError(result.status, result.message);
-    return;
+  const result = await browseHostFolders(body.path, { allowedRoots: context.allowedBrowseRoots });
+  if (requireSuccess(response, result)) {
+    response.sendJson(200, result.response, API_VERSION_HEADERS);
   }
-  response.sendJson(200, result.response, API_VERSION_HEADERS);
 }
 
-/** Handles `GET` and `PUT` on `/api/v1/library/root` (owner-only). */
+/** `GET` names the library's folder, and `PUT` chooses it. */
 export async function handleLibraryRootRoute(
   context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
+  request: OwnerRequest,
+  response: OwnerResponse,
 ): Promise<void> {
-  if (!requireOwner(context, request, response)) {
+  if (!requireMethod(request, response, ['GET', 'PUT'])) {
     return;
   }
-  if (request.method === 'GET') {
-    const identity = context.getHostIdentity();
-    response.sendJson(
-      200,
-      {
-        libraryId: identity.libraryId,
-        libraryRootPath: identity.libraryRootPath,
-      },
-      API_VERSION_HEADERS,
-    );
-    return;
+  if (request.method === 'PUT') {
+    const { path: folderPath } = await request.readJson(SetLibraryRootRequestSchema);
+    const result = await configureHostLibraryRoot({ ...context, folderPath });
+    if (!requireSuccess(response, result)) {
+      return;
+    }
   }
-  if (request.method !== 'PUT') {
-    response.sendError(405, 'Method not allowed.');
-    return;
-  }
-
-  const body = await request.readJson(SetLibraryRootRequestSchema);
-  const result = await configureHostLibraryRoot({
-    allowedBrowseRoots: context.allowedBrowseRoots,
-    db: context.db,
-    folderPath: body.path,
-    getHostIdentity: context.getHostIdentity,
-    getLibraryRuntime: context.getLibraryRuntime,
-    logBuffer: context.logBuffer,
-    onHostStateChanged: context.onHostStateChanged,
-    onLibraryConfigured: context.onLibraryConfigured,
-    refreshHostIdentity: context.refreshHostIdentity,
-  });
-  if (result.kind !== 'ok') {
-    response.sendError(result.status, result.message);
-    return;
-  }
-  response.sendJson(
-    200,
-    {
-      libraryId: result.libraryId,
-      libraryRootPath: result.libraryRootPath,
-    },
-    API_VERSION_HEADERS,
-  );
+  const { libraryId, libraryRootPath } = context.getHostIdentity();
+  response.sendJson(200, { libraryId, libraryRootPath }, API_VERSION_HEADERS);
 }

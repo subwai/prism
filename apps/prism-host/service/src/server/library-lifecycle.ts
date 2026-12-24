@@ -1,7 +1,6 @@
 import { type LoadedHostIdentity, loadOrCreateHostIdentity } from '#auth/identity';
 import type { PairingState } from '#auth/pairing-window';
 import type { ControlEventBroadcaster } from '#control/control-events';
-import type { ConfigureLibraryRootResult } from '#control/control-route-context';
 import type { HostControlServer } from '#control/control-server';
 import type { HostLogBuffer } from '#control/log-buffer';
 import { type HostDatabase, runHostTransaction } from '#database/open';
@@ -24,6 +23,7 @@ import {
 import type { PrismHostOptions } from '#server/host-server-helpers';
 import type { KeepAwakeController } from '#server/keep-awake';
 import { movePrimaryLibrary } from '#server/move-primary-library';
+import type { HostRouteContext } from '#server/routes/router';
 import type { HostSettings } from '#settings';
 import { readVolumeIdentity, type VolumeIdentity } from '@prism/library';
 import type { Http2SyncServer } from '@prism/sync';
@@ -48,6 +48,8 @@ export interface PrismHostDependencies {
   options: PrismHostOptions;
   pairingState: PairingState;
   portMapper: HostPortMapper | null;
+  /** What the network's routes work with, which the control server's do too. */
+  routeContext: HostRouteContext;
   server: Http2SyncServer;
   settings: HostSettings;
   startedAtMs: number;
@@ -141,7 +143,7 @@ export async function configureHostLibraryRoot(params: {
   onHostStateChanged: () => void;
   onLibraryConfigured: (updated: LoadedHostIdentity) => Promise<void>;
   refreshHostIdentity: () => LoadedHostIdentity;
-}): Promise<ConfigureLibraryRootResult> {
+}): Promise<{ kind: 'ok' } | { kind: 'error'; message: string; status: number }> {
   if (params.getHostIdentity().role === 'mirror') {
     const message = 'This host is a mirror, which keeps its copy in the folder it was given.';
     return { kind: 'error', message, status: 409 };
@@ -179,11 +181,7 @@ export async function configureHostLibraryRoot(params: {
   await params.onLibraryConfigured(updated);
   params.logBuffer?.info('library', `Configured library folder: ${updated.libraryRootPath}`);
   params.onHostStateChanged();
-  return {
-    kind: 'ok',
-    libraryId: updated.libraryId,
-    libraryRootPath: updated.libraryRootPath,
-  };
+  return { kind: 'ok' };
 }
 
 /**

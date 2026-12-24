@@ -1,7 +1,7 @@
 import { keepFirstPrimaryRecord, readNewestPrimaryRecord } from '#auth/primary-records';
 import { runHostTransaction } from '#database/open';
 import { updateHostRole } from '#repositories/host-identity';
-import type { HostRoleContext } from '#server/host-role-context';
+import type { HostRoleContext, NewRoleResult } from '#server/host-role-context';
 import type { HostRole } from '@prism/shared';
 import { hashPrimaryRecord, type SignedPrimaryRecord, signFirstPrimaryRecord } from '@prism/sync';
 
@@ -54,10 +54,6 @@ export async function becomePrimary(
   return { hostRole: updated.role };
 }
 
-export type MakePrimaryAtHostResult =
-  | { hostRole: HostRole; kind: 'ok' }
-  | { kind: 'refused'; reason: string };
-
 /**
  * Makes this host the primary for someone at the host itself, who needs no owner's device: they
  * could reset who the owners are too. With no such device to sign the record, the host does.
@@ -65,11 +61,11 @@ export type MakePrimaryAtHostResult =
 export async function makePrimaryAtHost(
   context: HostRoleContext,
   nowMs: number,
-): Promise<MakePrimaryAtHostResult> {
+): Promise<NewRoleResult> {
   const identity = context.getHostIdentity();
-  const reason = refusalToMakePrimary(context);
-  if (reason !== null) {
-    return { kind: 'refused', reason };
+  const message = refusalToMakePrimary(context);
+  if (message !== null) {
+    return { kind: 'error', message, status: 409 };
   }
   const signedRecord = signFirstPrimaryRecord({
     confirmedAtMs: nowMs,
