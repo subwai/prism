@@ -2004,7 +2004,9 @@ in `apps/prism-host/service/src/operations/`.
 **The first primary record.** A host only logs once it holds a signed primary record naming it.
 Making a host primary sends record number 1, signed by the owner's device that asks, naming the
 library and this host's key. The host checks it and keeps it in `primary_records` in the same
-transaction that makes it primary. Each entry carries the record's number and epoch, so a mirror
+transaction that makes it primary. Someone at the host can also make it the primary, in Prism
+Host's own window. No owner's device takes part then, so the host signs the record itself. Being at
+the host is enough there, as it already is for choosing who the owners are. Each entry carries the record's number and epoch, so a mirror
 can tell which primary wrote it. Development builds could make a host primary before records
 existed; a migration returns such a host to read-only, so an owner makes it primary again
 with a record, and no primary ever changes files it can't log.
@@ -2108,7 +2110,9 @@ answers there with the primary's key, Library Hosts offers an owner to update it
 primary for its public address, sends the mirror every address it knows, and the mirror keeps the
 first that answers with the key it already trusts, so this can never point it at another host. It
 trusts the primary's signed records only if they are signed by an owner paired with the mirror
-itself, so an owner must be paired with both hosts. It then keeps the folder it was given: choosing
+itself, so an owner must be paired with both hosts. The one exception is a first record that the
+primary signed for itself: the mirror was given that primary's key by whoever made it a mirror, and
+no record after the first is taken without an owner's signature. It then keeps the folder it was given: choosing
 another library folder is refused.
 
 Every 30 seconds the mirror connects to the primary and makes one check:
@@ -2225,8 +2229,8 @@ primary in the background. The pieces live in `apps/prism/main/src/photos/host-w
 
 **Who may edit.** A library opens editable only if this Mac is an owner or a member of the host,
 and the host was the library's primary when the Mac last reached it. A host starts out only
-sharing its library; an owner makes it the primary from that host's settings in Library Hosts,
-once, while it isn't a primary or a mirror, and the host opens its library again as a primary's,
+sharing its library; an owner makes it the primary from that host's settings in Library Hosts, or
+someone at the host does in Prism Host's settings, once, while it isn't a primary or a mirror, and the host opens its library again as a primary's,
 which takes notes and uploads. Moving the primary to another host is a later step. Main remembers the host's
 role on the saved host, from pairing, from the host's status and from each connection the worker
 makes, so the library opens at once with the right rights, without asking the network. Otherwise

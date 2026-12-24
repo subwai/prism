@@ -26,6 +26,7 @@ import type { RemoteReachability } from '#discovery/remote/port-mapper';
 import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { configureHostLibraryRoot, type PrismHostDependencies } from '#server/library-lifecycle';
+import { makePrimaryAtHost } from '#server/make-primary';
 import { idleHostActivity } from '#server/status-routes';
 import type { PersistedHostSettings } from '#settings';
 import { HOST_PRISM_VERSION } from '#version';
@@ -177,6 +178,12 @@ export async function startHostControlServer(
     return buildStatus({ diskSpace, libraryOnline });
   };
 
+  const refreshHostIdentity = (): LoadedHostIdentity => {
+    const reloaded = loadOrCreateHostIdentity(deps.db);
+    callbacks.setIdentity(reloaded);
+    return reloaded;
+  };
+
   const context: ControlRouteContext = {
     allowedBrowseRoots: deps.options.allowedBrowseRoots,
     clearThumbnails: async () => {
@@ -206,15 +213,23 @@ export async function startHostControlServer(
         logBuffer: deps.logBuffer,
         onHostStateChanged: callbacks.refreshAfterStateChange,
         onLibraryConfigured: callbacks.configureLibraryRuntime,
-        refreshHostIdentity: () => {
-          const reloaded = loadOrCreateHostIdentity(deps.db);
-          callbacks.setIdentity(reloaded);
-          return reloaded;
-        },
+        refreshHostIdentity,
       }),
     events: controlEvents,
     getFreshStatus,
     logBuffer: deps.logBuffer,
+    makePrimary: () =>
+      makePrimaryAtHost(
+        {
+          db: deps.db,
+          getHostIdentity: callbacks.getIdentity,
+          logBuffer: deps.logBuffer,
+          onHostStateChanged: callbacks.refreshAfterStateChange,
+          onLibraryConfigured: callbacks.configureLibraryRuntime,
+          refreshHostIdentity,
+        },
+        deps.nowMs(),
+      ),
     openPairingWindow: ({ role, ttlMs }) => {
       const opened = openHostPairingWindow(deps.pairingState, {
         nowMs: deps.nowMs(),

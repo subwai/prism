@@ -7,6 +7,7 @@ import type {
   ControlSettingsUpdateResponse,
   HostControlStatus,
 } from '#control/types';
+import type { MakePrimaryAtHostResult } from '#server/make-primary';
 import type { PersistedHostSettings } from '#settings';
 import type { DeviceRole } from '@prism/sync';
 
@@ -25,6 +26,8 @@ export interface ControlRouteContext {
   events: ControlEventBroadcaster;
   getFreshStatus: () => Promise<HostControlStatus>;
   logBuffer: HostLogBuffer;
+  /** Makes this host its library's primary, while the library has none. */
+  makePrimary: () => Promise<MakePrimaryAtHostResult>;
   openPairingWindow: (options: { role: DeviceRole; ttlMs?: number }) => ControlPairingWindow;
   renameDevice: (options: { deviceId: string; name: string }) => DeviceMutationResult;
   requestShutdown: () => void;

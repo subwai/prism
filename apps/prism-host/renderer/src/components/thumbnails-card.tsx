@@ -1,9 +1,10 @@
 import { ClearThumbnailsDialog } from '#components/clear-thumbnails-dialog';
+import { ErrorText } from '#components/error-text';
 import { ToggleRow } from '#components/toggle-row';
 import { formatStoredThumbnails } from '#format';
+import { useHostChange } from '#use-host-change';
 import { Button } from '@prism/design-system';
 import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
-import { mainProcessErrorMessage } from '@prism/shared';
 import { Images } from 'lucide-react';
 import { useState } from 'react';
 
@@ -14,28 +15,12 @@ interface ThumbnailsCardProps {
 
 /** Whether the host makes every thumbnail ahead of time, and a way to clear the stored ones. */
 export function ThumbnailsCard({ api, status }: ThumbnailsCardProps) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, clearError, error, run } = useHostChange();
   const [isConfirmingClear, setIsConfirmingClear] = useState(false);
   const { settings, storedThumbnails } = status;
 
-  /** Runs one change on the host, and shows why if it fails. Answers whether it worked. */
-  const changeHost = async (change: () => Promise<unknown>): Promise<boolean> => {
-    setBusy(true);
-    setError(null);
-    try {
-      await change();
-      return true;
-    } catch (changeError) {
-      setError(mainProcessErrorMessage(changeError));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const clearThumbnails = async (): Promise<void> => {
-    if (await changeHost(() => api.clearThumbnails())) {
+    if (await run(() => api.clearThumbnails())) {
       setIsConfirmingClear(false);
     }
   };
@@ -50,7 +35,7 @@ export function ThumbnailsCard({ api, status }: ThumbnailsCardProps) {
         <Button
           disabled={busy || !storedThumbnails || storedThumbnails.count === 0}
           onClick={() => {
-            setError(null);
+            clearError();
             setIsConfirmingClear(true);
           }}
         >
@@ -64,21 +49,17 @@ export function ThumbnailsCard({ api, status }: ThumbnailsCardProps) {
         checked={settings.makeAllThumbnails}
         disabled={busy}
         onChange={(checked) => {
-          changeHost(() => api.updateSettings({ makeAllThumbnails: checked })).catch(() => null);
+          run(() => api.updateSettings({ makeAllThumbnails: checked })).catch(() => null);
         }}
       />
-      {error && !isConfirmingClear && (
-        <p role="alert" className="rounded-field bg-danger-fill text-danger px-2.5 py-1.5 text-sm">
-          {error}
-        </p>
-      )}
+      {error && !isConfirmingClear && <ErrorText>{error}</ErrorText>}
       {isConfirmingClear && (
         <ClearThumbnailsDialog
           busy={busy}
           error={error}
           makesAllThumbnails={settings.makeAllThumbnails}
           onCancel={() => {
-            setError(null);
+            clearError();
             setIsConfirmingClear(false);
           }}
           onConfirm={() => {

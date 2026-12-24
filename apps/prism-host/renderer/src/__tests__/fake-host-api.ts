@@ -187,6 +187,10 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
     copyText: vi.fn(() => Promise.resolve()),
     getAccentColor: vi.fn(() => Promise.resolve(null)),
     getState: vi.fn(() => Promise.resolve(state)),
+    makePrimary: vi.fn(() => {
+      updateStatus((current) => ({ ...current, role: 'primary' }));
+      return Promise.resolve({ hostRole: 'primary' as const });
+    }),
     onAccentColorChange: () => () => {
       // No-op in tests.
     },

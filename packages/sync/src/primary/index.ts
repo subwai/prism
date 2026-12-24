@@ -19,5 +19,6 @@ export {
   type ReadPrimaryRecordResult,
   type SignedPrimaryRecord,
   SignedPrimaryRecordSchema,
+  signFirstPrimaryRecord,
   signPrimaryRecord,
 } from '#primary/signed-primary-record';

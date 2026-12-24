@@ -7,6 +7,7 @@ import {
   PRIMARY_RECORD_FORMAT_VERSION,
   type PrimaryRecord,
   readSignedPrimaryRecord,
+  signFirstPrimaryRecord,
   signPrimaryRecord,
 } from '#primary';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +17,8 @@ const owner = generateDeviceIdentity({ commonName: OWNER_ID });
 const member = generateDeviceIdentity({ commonName: 'device-member' });
 const owners = [{ deviceId: OWNER_ID, publicKeyFingerprint: owner.fingerprint }];
 
-const HOST_A = fingerprintSpkiDer(generateDeviceIdentity({ commonName: 'host-a' }).publicKeyDer);
+const hostA = generateDeviceIdentity({ commonName: 'host-a' });
+const HOST_A = hostA.fingerprint;
 const HOST_B = fingerprintSpkiDer(generateDeviceIdentity({ commonName: 'host-b' }).publicKeyDer);
 
 const FIRST_RECORD: PrimaryRecord = {
@@ -67,6 +69,36 @@ describe('signed primary-number records', () => {
     const signed = signPrimaryRecord({ identity: member, record: FIRST_RECORD });
     expect(readSignedPrimaryRecord({ owners, signedRecord: signed }).kind).toBe('not-an-owner');
   });
+
+  it('takes a first record signed by the host it names, made at that host', () => {
+    const signer = { deviceId: 'host-a', identity: hostA };
+    const first = { confirmedAtMs: 1_765_000_000_000, libraryId: 'library-1', signer };
+    const signed = signFirstPrimaryRecord({ ...first, hostKey: HOST_A });
+    expect(readSignedPrimaryRecord({ owners, signedRecord: signed })).toMatchObject({
+      kind: 'valid',
+      record: { confirmedByDeviceId: 'host-a', primaryHostKey: HOST_A, primaryNumber: 1 },
+    });
+
+    const changed = { ...signed, recordText: signed.recordText.replace('library-1', 'library-2') };
+    expect(readSignedPrimaryRecord({ owners, signedRecord: changed }).kind).toBe('bad-signature');
+    const namesAnother = signFirstPrimaryRecord({ ...first, hostKey: HOST_B });
+    expect(readSignedPrimaryRecord({ owners, signedRecord: namesAnother }).kind).toBe(
+      'not-an-owner',
+    );
+  });
+
+  it.each(['handover', 'emergency-promotion'] as const)(
+    'refuses a %s signed by the host it names, which only an owner may decide',
+    (reason) => {
+      const record = {
+        ...nextRecord(checked(FIRST_RECORD), reason),
+        confirmedByDeviceId: 'host-a',
+        primaryHostKey: HOST_A,
+      };
+      const signed = signPrimaryRecord({ identity: hostA, record });
+      expect(readSignedPrimaryRecord({ owners, signedRecord: signed }).kind).toBe('not-an-owner');
+    },
+  );
 
   it('refuses a record changed after signing', () => {
     const signed = signPrimaryRecord({ identity: owner, record: FIRST_RECORD });

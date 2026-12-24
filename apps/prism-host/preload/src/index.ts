@@ -22,6 +22,7 @@ const api: HostAppAPI = {
   copyText: (text) => ipcRenderer.invoke(HOST_APP_CHANNELS.copyText, text),
   getAccentColor: () => ipcRenderer.invoke(HOST_APP_CHANNELS.accentColor),
   getState: () => ipcRenderer.invoke(HOST_APP_CHANNELS.getState),
+  makePrimary: () => ipcRenderer.invoke(HOST_APP_CHANNELS.makePrimary),
   onAccentColorChange: (listener) =>
     listenOnChannel<string | null>(HOST_APP_CHANNELS.accentColorChanged, listener),
   onStateChange: (listener) =>

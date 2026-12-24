@@ -108,7 +108,8 @@ Prism Host and the desktop app's main process and host worker.
   in memory and checks its hash before writing it.
 - **Primary-number records:** A record says which host, by its key's fingerprint, is the
   library's primary, with a number that goes up by one at each change and the hash of the record
-  before. An owner's device signs it, so any host can pass it on. Next to the newest record a host
+  before. An owner's device signs it, so any host can pass it on. Only the first record can be
+  signed by the host it names instead, for when someone at that host makes it the primary. Next to the newest record a host
   knows, a received one is newer, the same, older, or in conflict (two records with one number, a
   next record that doesn't name the known one, or an epoch that doesn't fit a handover or an
   emergency promotion). A conflict is never settled automatically.

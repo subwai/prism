@@ -111,3 +111,16 @@ export async function readControlJsonBody<
   }
   return { kind: 'ok', value: validated.output };
 }
+
+/** Whether `req` has the method a route takes, or answers that it doesn't. */
+export function requireMethod(
+  req: IncomingMessage,
+  res: ServerResponse,
+  expected: string,
+): boolean {
+  if (req.method === expected) {
+    return true;
+  }
+  sendControlError(res, 405, 'Method not allowed.');
+  return false;
+}

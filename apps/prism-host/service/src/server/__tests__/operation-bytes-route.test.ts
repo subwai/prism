@@ -2,7 +2,7 @@ import { pairAndConfigureLibrary } from '#__tests__/test-media';
 import { HOST_MANAGEMENT_PATHS, startPrismHost } from '#index';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote, type TestDevice } from '#notes/__tests__/test-notes';
-import { signFirstPrimaryRecord } from '#operations/__tests__/test-operations';
+import { signOwnersFirstRecord } from '#operations/__tests__/test-operations';
 import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
 import {
   BlockHasher,
@@ -100,7 +100,7 @@ describe('mirror byte-serving route and exact patches', () => {
         'owner-mac',
       );
       try {
-        const record = signFirstPrimaryRecord({
+        const record = signOwnersFirstRecord({
           hostKey: host.identity.spkiFingerprint,
           libraryId: host.library?.libraryId ?? '',
           owner: { deviceId: 'owner-mac', identity: ownerIdentity },

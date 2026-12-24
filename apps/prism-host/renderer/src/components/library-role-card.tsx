@@ -1,0 +1,76 @@
+import { MakePrimaryDialog } from '#components/make-primary-dialog';
+import { formatHostRole } from '#format';
+import { useHostChange } from '#use-host-change';
+import { Badge, Button } from '@prism/design-system';
+import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
+import { PenLine } from 'lucide-react';
+import { useState } from 'react';
+
+/** What the host's role means for its library, in a sentence or two. */
+function describeRole({ libraryId, role }: HostControlStatus): string {
+  switch (role) {
+    case 'read-only': {
+      return libraryId
+        ? 'This host shares the library for viewing. Make it the primary to edit through it.'
+        : 'Choose a library folder first. You can then make this host the library’s primary.';
+    }
+    case 'primary': {
+      return 'This host writes the edits and added photos of paired devices into the library.';
+    }
+    case 'mirror': {
+      return 'This host keeps its own copy of the library, and follows every change on the primary.';
+    }
+    // No default
+  }
+}
+
+/** The host's part in keeping its library, and a way to make it the library's primary. */
+export function LibraryRoleCard({ api, status }: { api: HostAppAPI; status: HostControlStatus }) {
+  const { busy, clearError, error, run } = useHostChange();
+  const [isConfirming, setIsConfirming] = useState(false);
+
+  const makePrimary = async (): Promise<void> => {
+    if (await run(() => api.makePrimary())) {
+      setIsConfirming(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Library role"
+      className="border-separator bg-fill rounded-card flex flex-col gap-2 border p-3.5"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <PenLine size={15} className="text-label-secondary" />
+          <h2 className="eyebrow">Library Role</h2>
+        </div>
+        <Badge>{formatHostRole(status.role)}</Badge>
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-label-secondary text-sm">{describeRole(status)}</p>
+        {status.role === 'read-only' && status.libraryId && (
+          <Button
+            onClick={() => {
+              clearError();
+              setIsConfirming(true);
+            }}
+          >
+            Make Primary…
+          </Button>
+        )}
+      </div>
+      {isConfirming && (
+        <MakePrimaryDialog
+          busy={busy}
+          error={error}
+          hostName={status.name}
+          onCancel={() => setIsConfirming(false)}
+          onConfirm={() => {
+            makePrimary().catch(() => null);
+          }}
+        />
+      )}
+    </section>
+  );
+}

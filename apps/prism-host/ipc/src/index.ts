@@ -1,4 +1,5 @@
 import type {
+  ControlMakePrimaryResponse,
   ControlPairingWindow,
   ControlResetOwnershipResponse,
   ControlSettingsUpdateResponse,
@@ -60,6 +61,7 @@ export const HOST_APP_CHANNELS = {
   closePairingWindow: 'host-app:close-pairing-window',
   copyText: 'host-app:copy-text',
   getState: 'host-app:get-state',
+  makePrimary: 'host-app:make-primary',
   openPairingWindow: 'host-app:open-pairing-window',
   renameDevice: 'host-app:rename-device',
   resetOwnership: 'host-app:reset-ownership',
@@ -83,6 +85,8 @@ export interface HostAppAPI {
   copyText: (text: string) => Promise<void>;
   getAccentColor: () => Promise<string | null>;
   getState: () => Promise<HostAppState>;
+  /** Makes this host its library's primary, while the library has none. */
+  makePrimary: () => Promise<ControlMakePrimaryResponse>;
   onAccentColorChange: (listener: (color: string | null) => void) => () => void;
   onStateChange: (listener: (state: HostAppState) => void) => () => void;
   openPairingWindow: (input: { role: DeviceRole; ttlMs?: number }) => Promise<ControlPairingWindow>;

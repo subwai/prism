@@ -68,7 +68,7 @@ HTTP/2 + mTLS API.
   `control.json` while keeping `host.db` and `host-settings.json` strictly isolated in the private
   data directory. Local management tools authenticate with that token to read live status, stream
   NDJSON status and log events from a fixed-capacity 500-entry ring buffer, manage pairing windows
-  and devices, pick the library folder, update `host-settings.json` (which sits below environment
+  and devices, pick the library folder, make the host the library's primary, update `host-settings.json` (which sits below environment
   variables and CLI flags in startup precedence), and request a graceful shutdown.
 - **Idle sleep prevention (`keepAwake`):** Prevents the host machine from going to idle sleep
   (while still allowing the display to turn off) via `@prism/fs-native`. In `active` mode (the
@@ -159,7 +159,9 @@ HTTP/2 + mTLS API.
   owner makes it the library's primary from the app, once (`POST /api/v1/library/primary`),
   which is refused once it is already a primary or a mirror. The request carries the first
   primary record, number 1, signed by that owner's device and naming this host's key; the host
-  keeps it as the start of its operation log. The host then opens its library again as a
+  keeps it as the start of its operation log. Someone at the host can do the same in the desktop app
+  (`POST /control/library/primary`), without an owner's device, and the host then signs the record
+  with its own key. The host then opens its library again as a
   primary's, with notes, uploads and the operation log, which `library/` groups as the primary's
   parts.
 

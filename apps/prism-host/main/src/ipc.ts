@@ -111,6 +111,9 @@ export function registerIpcHandlers(options: {
     const { path } = parse(SetLibraryRootRequestSchema, { path: rawPath });
     return supervisor.runControlAction((client) => client.setLibraryRoot(path));
   });
+  ipcMain.handle(HOST_APP_CHANNELS.makePrimary, () =>
+    supervisor.runControlAction((client) => client.makePrimary()),
+  );
   ipcMain.handle(HOST_APP_CHANNELS.updateSettings, (_event, rawPatch: unknown) => {
     const patch = parse(PersistedHostSettingsSchema, rawPatch);
     return supervisor.runControlAction((client) => client.updateSettings(patch));

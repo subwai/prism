@@ -1,4 +1,5 @@
 import { DeviceRow } from '#components/device-row';
+import { ErrorText } from '#components/error-text';
 import { ResetOwnershipDialog } from '#components/reset-ownership-dialog';
 import { formatCountdown } from '#format';
 import { useCurrentSecond } from '#host-state-store';
@@ -164,14 +165,7 @@ export function PairingTab({ api, state }: PairingTabProps) {
           </div>
         )}
 
-        {pairingError && (
-          <p
-            role="alert"
-            className="rounded-field bg-danger-fill text-danger px-2.5 py-1.5 text-sm"
-          >
-            {pairingError}
-          </p>
-        )}
+        {pairingError && <ErrorText>{pairingError}</ErrorText>}
       </section>
 
       <section className="border-separator bg-fill rounded-card flex flex-col border">

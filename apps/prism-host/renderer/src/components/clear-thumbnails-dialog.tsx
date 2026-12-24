@@ -1,3 +1,4 @@
+import { ErrorText } from '#components/error-text';
 import { Button, Dialog, DialogFooter, DialogTitle } from '@prism/design-system';
 import { useId } from 'react';
 
@@ -31,11 +32,7 @@ export function ClearThumbnailsDialog({
           ? 'The host starts making them all again at once.'
           : 'The host makes a thumbnail again when someone views the photo.'}
       </p>
-      {error && (
-        <p role="alert" className="rounded-field bg-danger-fill text-danger px-2.5 py-1.5 text-sm">
-          {error}
-        </p>
-      )}
+      {error && <ErrorText>{error}</ErrorText>}
       <DialogFooter>
         <Button disabled={busy} onClick={onCancel}>
           Cancel

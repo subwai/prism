@@ -1,4 +1,5 @@
 import { StatusDetailsGrid } from '#components/status-details-grid';
+import { formatHostRole } from '#format';
 import { Badge, Button, EmptyState, Spinner } from '@prism/design-system';
 import type { HostAppAPI, HostAppState, HostConnectionState } from '@prism/host-ipc';
 import { Play, RotateCw, Square } from 'lucide-react';
@@ -72,7 +73,7 @@ export function StatusTab({ api, onOpenSettings, state }: StatusTabProps) {
           </div>
           <p className="text-label-secondary mt-0.5 text-sm wrap-anywhere">
             {connection.kind === 'connected'
-              ? `PID ${connection.status.pid} · Role: ${connection.status.role}`
+              ? `${formatHostRole(connection.status.role)} · PID ${connection.status.pid}`
               : connection.message}
           </p>
         </div>
