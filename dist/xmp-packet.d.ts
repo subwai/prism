@@ -35,20 +35,8 @@ export declare function readValue(packet: string, { namespace, name }: Property)
 export declare function withValue(packet: string, property: Property, value: number | string | null): string;
 /** The keywords `packet` keeps in `dc:subject`, a list of them in an `rdf:Bag`. */
 export declare function readSubjects(packet: string): string[];
+/** `packet` with `keywords` as its whole `dc:subject`, or without one if there are none. */
+export declare function withSubjects(packet: string, keywords: string[]): string;
 /** A packet with no properties, to which an edit adds them. */
 export declare function emptyPacket(): string;
-/**
- * The text of the packet in `bytes`, UTF-8, without the zero bytes some apps pad it with, or
- * `null` if it isn't an XMP packet.
- */
-export declare function decodePacket(bytes: Buffer): string | null;
-/**
- * `packet` as exactly `length` bytes of UTF-8, or `null` if it doesn't fit. The whitespace
- * before its end grows or shrinks where it starts, right after the text, and keeps at least one
- * character, so everything from there to the end of the packet stays where it was, and an edit
- * changes only the bytes from its first change to where the whitespace starts.
- */
-export declare function encodePacket(packet: string, length: number): Buffer | null;
-/** `packet` as UTF-8, with 2 KB of whitespace before its end, so later edits fit in place. */
-export declare function encodePacketWithRoom(packet: string): Buffer;
 export {};

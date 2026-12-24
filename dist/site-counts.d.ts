@@ -1,4 +1,4 @@
-import type { MatroskaChanges } from '#matroska/matroska-tags';
+import type { MatroskaChanges, MatroskaTags } from '#matroska/matroska-tags';
 /** What a site counted of a file, and when. */
 export interface SiteCounts {
     /** How many liked it. */
@@ -25,6 +25,6 @@ export declare function readXmpSiteCounts(packet: string): SiteCounts | undefine
 /** `packet` holding `counts`, and nothing else of the set; `null` takes them all out. */
 export declare function withXmpSiteCounts(packet: string, counts: SiteCounts | null): string;
 /** The site counts in a Matroska file's whole-file SimpleTags, if they have a valid date. */
-export declare function readMatroskaSiteCounts(values: Map<string, string>): SiteCounts | undefined;
+export declare function readMatroskaSiteCounts(tags: MatroskaTags): SiteCounts | undefined;
 /** The changes to the whole-file SimpleTags that set `counts`, or with `null` take them out. */
 export declare function matroskaSiteCountChanges(counts: SiteCounts | null): MatroskaChanges;

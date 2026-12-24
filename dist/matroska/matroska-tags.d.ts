@@ -1,8 +1,13 @@
 import type { WindowedFile } from '#windowed-file';
-/** The SimpleTags of the whole-file Tag, by name, to set to a value or to take out with `null`. */
-export type MatroskaChanges = Record<string, string | null>;
+/**
+ * The values of the whole-file Tag's SimpleTags, by name. Several SimpleTags can have one name,
+ * and their values are in the order the file gives them.
+ */
+export type MatroskaTags = Map<string, string[]>;
+/** The values to give the whole-file Tag's SimpleTags, by name: one SimpleTag each, `[]` for none. */
+export type MatroskaChanges = Record<string, string[]>;
 /** The SimpleTags of the whole-file Tag of the Matroska file `file`, by name. */
-export declare function readMatroskaTags(file: WindowedFile): Promise<Map<string, string>>;
+export declare function readMatroskaTags(file: WindowedFile): Promise<MatroskaTags>;
 /**
  * Makes `changes` to the SimpleTags of the whole-file Tag of the Matroska file `file`, moving
  * none of its Clusters.

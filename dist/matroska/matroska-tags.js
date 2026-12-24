@@ -2,6 +2,7 @@ import { CRC32_ID, encodeElement, encodeUnsigned, fillSpace, parseElements, read
 import { childrenWith, MATROSKA_IDS as IDS, readData, readMatroskaLayout, refuseChecksums, spaceOf, } from '#matroska/matroska-layout';
 import { writesForNewPlace, writesForRemoval } from '#matroska/matroska-placement';
 import { refuse } from '#tags-error';
+import { isDeepStrictEqual } from 'node:util';
 // The tags of Matroska and WebM files. Tags holds Tag elements, each with Targets, which say what
 // it describes, and SimpleTags, each a name and a value. A Tag whose Targets name no track,
 // edition, chapter or attachment, with `TargetTypeValue` 50, describes the whole file, and its
@@ -37,8 +38,8 @@ function wholeFileValues(tags) {
     const tag = childrenWith(tags, IDS.tag).find((each) => isWholeFileTag(each));
     for (const simpleTag of tag ? childrenWith(tag, IDS.simpleTag) : []) {
         const { name, value } = simpleTagOf(simpleTag);
-        if (value !== undefined && !values.has(name)) {
-            values.set(name, value);
+        if (value !== undefined) {
+            values.set(name, [...(values.get(name) ?? []), value]);
         }
     }
     return values;
@@ -56,7 +57,7 @@ function encodeSimpleTag(name, value) {
 }
 /** The SimpleTags `changes` sets. */
 function newSimpleTags(changes) {
-    return Object.entries(changes).flatMap(([name, value]) => value === null ? [] : [encodeSimpleTag(name, value)]);
+    return Object.entries(changes).flatMap(([name, values]) => values.map((value) => encodeSimpleTag(name, value)));
 }
 /**
  * The Tag with data `tag`, with `changes` made to its SimpleTags, or `null` if it has none left.
@@ -105,7 +106,7 @@ function editedTags(tags, changes) {
  */
 function changesNeeded(tags, changes) {
     const current = wholeFileValues(tags);
-    return Object.fromEntries(Object.entries(changes).filter(([name, value]) => current.get(name) !== (value ?? undefined)));
+    return Object.fromEntries(Object.entries(changes).filter(([name, values]) => !isDeepStrictEqual(current.get(name) ?? [], values)));
 }
 /** The write that puts Tags with data `tags` where the old Tags was, if it fits there. */
 async function writeInPlace(file, layout, tags) {

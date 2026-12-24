@@ -1,7 +1,8 @@
-import { findJpegRatingPacket } from '#photos/jpeg-xmp';
+import { keepsLength } from '#file-replacements';
+import { planMetadataEdits, readJpegStart } from '#photos/jpeg/jpeg-format';
+import { metadataWith } from '#photos/photo-tags';
 import { refuse, TagsError } from '#tags-error';
 import { WindowedFile } from '#windowed-file';
-import { encodePacket, RATING, RATING_PERCENT, withValue } from '#xmp-packet';
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 /** The photos whose rating can be written in place, by extension. */
@@ -11,30 +12,6 @@ const ONLY_JPEGS = 'Only a JPEG’s rating is written in place.';
 const ONE_SECOND_MS = 1000;
 function notInPlace(reason) {
     return { kind: 'not-in-place', reason };
-}
-/**
- * `packet` with `rating` as `xmp:Rating`, or with `null` without one. `MicrosoftPhoto:Rating`,
- * the percentage that marks a site's rating, goes, as a person's rating isn't a site's.
- */
-function withRating(packet, rating) {
-    return withValue(withValue(packet, RATING, rating), RATING_PERCENT, null);
-}
-/** `packet` with `rating`, as many bytes as it was, or why it can't be made. */
-function editPacket(packet, rating) {
-    let edited;
-    try {
-        edited = withRating(packet.text, rating);
-    }
-    catch (error) {
-        if (error instanceof TagsError) {
-            return { kind: 'not-in-place', reason: error.message };
-        }
-        throw error;
-    }
-    const bytes = encodePacket(edited, packet.bytes.length);
-    return bytes === null
-        ? { kind: 'not-in-place', reason: 'Its XMP has no room left for the rating.' }
-        : { bytes, kind: 'edited' };
 }
 /** The one run of bytes from the first that differs to the last, or `null` if none differ. */
 function differingRange(before, after) {
@@ -70,7 +47,7 @@ async function applyPlannedChanges(file, changes) {
     for (const change of changes) {
         const now = await file.readFromDisk(change.position, change.before.length);
         if (!now.equals(change.before)) {
-            refuse('The photo’s XMP changed while its rating was being written.');
+            refuse('The photo’s tags changed while its rating was being written.');
         }
     }
     for (const change of changes) {
@@ -82,18 +59,36 @@ async function applyPlannedChanges(file, changes) {
     }
     return changes.map(({ after, position }) => ({ length: after.length, position }));
 }
-/** The one run of bytes that differs between `packet` and `edited`. */
-function changeBetween(packet, edited) {
-    const changed = differingRange(packet.bytes, edited);
+/**
+ * The one run of bytes `replacement`, which keeps its length, changes in `file`, if any. The bytes
+ * there now come from the same read as the ones it was worked out from; see `readJpegStart`.
+ */
+async function changeOf(file, { bytes, length, position }) {
+    const before = await file.read(position, length);
+    const changed = differingRange(before, bytes);
     return changed === null
         ? []
         : [
             {
-                after: edited.subarray(changed.start, changed.end),
-                before: packet.bytes.subarray(changed.start, changed.end),
-                position: packet.position + changed.start,
+                after: bytes.subarray(changed.start, changed.end),
+                before: before.subarray(changed.start, changed.end),
+                position: position + changed.start,
             },
         ];
+}
+/** Works out what `rating` changes in the JPEG `file`, which is refused if it can't be read. */
+async function planJpegRating(file, rating) {
+    const start = await readJpegStart(file);
+    const metadata = metadataWith(start.xmp?.packet ?? null, { rating });
+    const edits = await planMetadataEdits(file, start, metadata);
+    if (!keepsLength(edits)) {
+        return { kind: 'not-in-place', reason: 'Its XMP has no room for the rating.' };
+    }
+    const changes = [];
+    for (const edit of edits) {
+        changes.push(...(await changeOf(file, edit)));
+    }
+    return { changes, kind: 'in-place' };
 }
 /**
  * Works out which bytes of the photo writing `rating` in place would change, reading it through
@@ -104,32 +99,22 @@ export async function planPhotoRating({ name, file, size, rating, }) {
     if (!IN_PLACE_PHOTOS.has(path.extname(name).toLowerCase())) {
         return { kind: 'not-in-place', reason: ONLY_JPEGS };
     }
-    const search = await findJpegRatingPacket(new WindowedFile(file, size));
-    switch (search.kind) {
-        case 'not-in-place': {
-            return { kind: 'not-in-place', reason: search.reason };
+    try {
+        return await planJpegRating(new WindowedFile(file, size), rating);
+    }
+    catch (error) {
+        if (error instanceof TagsError) {
+            return { kind: 'not-in-place', reason: error.message };
         }
-        case 'no-packet': {
-            // With no XMP there is no rating to take out, as long as EXIF holds none either.
-            return rating === null
-                ? { changes: [], kind: 'in-place' }
-                : { kind: 'not-in-place', reason: 'It has no XMP to keep a rating in.' };
-        }
-        default: {
-            const edit = editPacket(search.packet, rating);
-            if (edit.kind === 'not-in-place') {
-                return edit;
-            }
-            return { changes: changeBetween(search.packet, edit.bytes), kind: 'in-place' };
-        }
+        throw error;
     }
 }
 /**
  * Writes `rating` into the JPEG open as `handle`, or with `null` takes it out, changing only
- * bytes of its XMP packet and keeping its length. Everything is read and written through
+ * bytes of its XMP and EXIF and keeping its length. Everything is read and written through
  * `handle`. Resolves with the bytes it changed, or with why it can't write in place, having
  * changed nothing. Rejects with a `TagsError`, having changed nothing, if another writer changed
- * the packet while this one was reading it.
+ * them while this one was reading them.
  */
 export async function writePhotoRatingInPlace(handle, rating) {
     const before = await handle.stat();

@@ -56,10 +56,10 @@ export interface PhotoToRate {
 export declare function planPhotoRating({ name, file, size, rating, }: PhotoToRate): Promise<PhotoRatingPlan>;
 /**
  * Writes `rating` into the JPEG open as `handle`, or with `null` takes it out, changing only
- * bytes of its XMP packet and keeping its length. Everything is read and written through
+ * bytes of its XMP and EXIF and keeping its length. Everything is read and written through
  * `handle`. Resolves with the bytes it changed, or with why it can't write in place, having
  * changed nothing. Rejects with a `TagsError`, having changed nothing, if another writer changed
- * the packet while this one was reading it.
+ * them while this one was reading them.
  */
 export declare function writePhotoRatingInPlace(handle: FileHandle, rating: Stars | null): Promise<PhotoRatingWrite>;
 /**

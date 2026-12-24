@@ -1,35 +1,10 @@
 import type { ByteRange } from '#photos/photo-rating';
-import { type SiteCounts } from '#site-counts';
-import { type Stars } from '#stars';
+import { type FileTags, type TagChanges } from '#tags';
 import { type PositionedFile } from '#windowed-file';
-/** Who gave a rating: the person, or the site a file came from. */
-export type RatingSource = 'user' | 'site';
-/** The tags a video keeps in its own file. */
-export interface FileTags {
-    /** Its rating, if it has one. */
-    rating?: Stars;
-    /** Whether the rating was a site's rather than the person's. */
-    isRatedBySite: boolean;
-    /** Its keywords, once each whatever their case, in the order the file gives them. */
-    keywords: string[];
-    /** What the site it came from counted of it, if the file says when they were counted. */
-    siteCounts?: SiteCounts;
-}
 /** Whether this package reads and writes the tags of `file`, by its extension. */
 export declare function hasTagsInFile(file: string): boolean;
 /** Reads `file`'s tags with a few small reads that never reach its frames. */
 export declare function readFileTags(file: string): Promise<FileTags>;
-/** What `writeFileTags` changes. Omitted fields stay unchanged; `null` / `[]` removes them. */
-export type TagChanges = ({
-    rating: Stars | null;
-    source?: RatingSource;
-} | {
-    rating?: undefined;
-    source?: undefined;
-}) & {
-    keywords?: string[];
-    siteCounts?: SiteCounts | null;
-};
 /** An already-open video file whose tags are read or written through one handle. */
 export interface OpenTagFile {
     name: string;

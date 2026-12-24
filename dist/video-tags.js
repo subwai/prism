@@ -1,11 +1,13 @@
+import { matroskaKeywordChanges, readMatroskaKeywords, refuseInvalidMatroskaKeywords, } from '#matroska/matroska-keywords';
 import { editMatroskaTags, readMatroskaTags } from '#matroska/matroska-tags';
 import { editQuickTimeTags, readQuickTimeTags, } from '#quicktime/quicktime-tags';
 import { CATEGORY, readStrings, SHARED_USER_RATING, withNumber, withStrings, } from '#quicktime/xtra-box';
-import { areSameSiteCounts, matroskaSiteCountChanges, readMatroskaSiteCounts, readXmpSiteCounts, refuseInvalidSiteCounts, withXmpSiteCounts, } from '#site-counts';
-import { percentOf, starsFrom } from '#stars';
-import { refuse, TagsError } from '#tags-error';
+import { matroskaSiteCountChanges, readMatroskaSiteCounts, withXmpSiteCounts } from '#site-counts';
+import { starsFrom } from '#stars';
+import { checkWrittenTags, hasAnyChange, onceEach, percentFor, refuseInvalidChanges, } from '#tags';
+import { refuse } from '#tags-error';
 import { WindowedFile } from '#windowed-file';
-import { RATING, RATING_PERCENT, readSubjects, readValue, withValue } from '#xmp-packet';
+import { readXmpTags, withXmpRating } from '#xmp-tags';
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 const LAYOUTS = new Map([
@@ -29,16 +31,6 @@ function layoutOf(file) {
     }
     return layout;
 }
-/** `values` once each whatever their case, keeping the first spelling, in order. */
-function onceEach(values) {
-    const kept = new Map();
-    for (const value of values.map((each) => each.trim()).filter((each) => each !== '')) {
-        if (!kept.has(value.toLocaleLowerCase())) {
-            kept.set(value.toLocaleLowerCase(), value);
-        }
-    }
-    return [...kept.values()];
-}
 /**
  * The tags of an MP4, MOV or M4V file: the rating from XMP's `xmp:Rating`, and the keywords from
  * XMP's `dc:subject` and the Xtra box's `WM/Category`. A site's rating is marked by
@@ -47,27 +39,21 @@ function onceEach(values) {
  */
 async function readQuickTimeFileTags(file) {
     const { packet, xtra } = await readQuickTimeTags(file);
-    const rating = packet === null ? undefined : starsFrom(readValue(packet, RATING));
-    const siteCounts = packet === null ? undefined : readXmpSiteCounts(packet);
-    return {
-        isRatedBySite: packet !== null && readValue(packet, RATING_PERCENT) !== undefined,
-        keywords: onceEach([...(packet ? readSubjects(packet) : []), ...readStrings(xtra, CATEGORY)]),
-        ...(rating === undefined ? {} : { rating }),
-        ...(siteCounts === undefined ? {} : { siteCounts }),
-    };
+    const tags = readXmpTags(packet);
+    return { ...tags, keywords: onceEach([...tags.keywords, ...readStrings(xtra, CATEGORY)]) };
 }
 /**
  * The tags of a WebM or Matroska file: the rating from the whole-file Tag's `RATING`, a decimal
- * such as "3.5" rounded, and whether a site gave it from `RATING_SOURCE`. The site's counts are
- * SimpleTags of the same Tag. It keeps no keywords this package reads.
+ * such as "3.5" rounded, and whether a site gave it from `RATING_SOURCE`. The keywords, from
+ * `KEYWORDS`, and the site's counts are SimpleTags of the same Tag.
  */
 async function readMatroskaFileTags(file) {
-    const values = await readMatroskaTags(file);
-    const rating = starsFrom(values.get(MATROSKA_RATING));
-    const siteCounts = readMatroskaSiteCounts(values);
+    const tags = await readMatroskaTags(file);
+    const rating = starsFrom(tags.get(MATROSKA_RATING)?.[0]);
+    const siteCounts = readMatroskaSiteCounts(tags);
     return {
-        isRatedBySite: values.get(MATROSKA_RATING_SOURCE) === 'site',
-        keywords: [],
+        isRatedBySite: tags.get(MATROSKA_RATING_SOURCE)?.[0] === 'site',
+        keywords: onceEach(readMatroskaKeywords(tags)),
         ...(rating === undefined ? {} : { rating }),
         ...(siteCounts === undefined ? {} : { siteCounts }),
     };
@@ -86,19 +72,6 @@ export async function readFileTags(file) {
     finally {
         await handle.close();
     }
-}
-/** The Xtra box's `WM/SharedUserRating` for `rating`, or `undefined` to leave it as it is. */
-function percentFor(rating) {
-    return rating === undefined || rating === null ? rating : percentOf(rating);
-}
-/** `packet` with `rating` set, and marked as a site's or not; `undefined` leaves it as it is. */
-function withXmpRating(packet, { rating, source }) {
-    if (rating === undefined) {
-        return packet;
-    }
-    const percent = percentFor(rating);
-    const rated = withValue(packet, RATING, rating);
-    return withValue(rated, RATING_PERCENT, source === 'site' ? (percent ?? null) : null);
 }
 /** QuickTime edit: XMP `xmp:Rating` + `WM/SharedUserRating`, Xtra `WM/Category`, XMP site counts. */
 function quickTimeEdit(changes) {
@@ -124,28 +97,24 @@ function matroskaRatingChanges({ rating, source }) {
         return {};
     }
     return {
-        [MATROSKA_RATING]: rating === null ? null : String(rating),
-        [MATROSKA_RATING_SOURCE]: rating !== null && source === 'site' ? 'site' : null,
+        [MATROSKA_RATING]: rating === null ? [] : [String(rating)],
+        [MATROSKA_RATING_SOURCE]: rating !== null && source === 'site' ? ['site'] : [],
     };
 }
 /** The changes to a WebM or Matroska file's whole-file Tag that `changes` makes. */
 function matroskaChanges(changes) {
-    const { siteCounts } = changes;
+    const { keywords, siteCounts } = changes;
     return {
         ...matroskaRatingChanges(changes),
+        ...(keywords === undefined ? {} : matroskaKeywordChanges(onceEach(keywords))),
         ...(siteCounts === undefined ? {} : matroskaSiteCountChanges(siteCounts)),
     };
 }
 /** Refuses `changes` this package can't make to a file laid out as `layout`. */
 function refuseImpossible(layout, changes) {
-    if (changes.source !== undefined && changes.rating === undefined) {
-        refuse('A rating’s source was given without a rating.');
-    }
+    refuseInvalidChanges(changes);
     if (changes.keywords !== undefined && layout === 'matroska') {
-        refuse('Keywords can’t be written into a WebM or Matroska file.');
-    }
-    if (changes.siteCounts !== undefined && changes.siteCounts !== null) {
-        refuseInvalidSiteCounts(changes.siteCounts);
+        refuseInvalidMatroskaKeywords(changes.keywords);
     }
 }
 /** Reads the tags of `openFile` through its open handle, without opening a second handle. */
@@ -154,21 +123,6 @@ export function readFileTagsFromOpenFile({ file, name, size }) {
     return layoutOf(name) === 'quicktime'
         ? readQuickTimeFileTags(opened)
         : readMatroskaFileTags(opened);
-}
-/** Checks that `written` holds what `changes` wrote. */
-function checkWrittenTags(written, { rating, source, keywords, siteCounts }) {
-    const isRatingRight = rating === undefined ||
-        (written.rating === (rating ?? undefined) &&
-            written.isRatedBySite === (rating !== null && source === 'site'));
-    const kept = new Set(written.keywords.map((keyword) => keyword.toLocaleLowerCase()));
-    const areKeywordsRight = (keywords ?? []).every((keyword) => kept.has(keyword.trim().toLocaleLowerCase()));
-    const areSiteCountsRight = siteCounts === undefined || areSameSiteCounts(written.siteCounts, siteCounts ?? undefined);
-    if (!isRatingRight || !areKeywordsRight || !areSiteCountsRight) {
-        throw new TagsError('The tags didn’t read back as they were written.');
-    }
-}
-function hasAnyChange({ keywords, rating, siteCounts }) {
-    return rating !== undefined || keywords !== undefined || siteCounts !== undefined;
 }
 /**
  * Makes `changes` to an already-open video's tags through `file` (for example under the narrow

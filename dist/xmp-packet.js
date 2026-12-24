@@ -5,9 +5,7 @@ import { refuse } from '#tags-error';
 // an attribute of an `rdf:Description` element or as an element inside one, and the prefix can
 // be any name, so both are looked for under every prefix bound to the namespace.
 //
-// A packet is wrapped in `<?xpacket begin…?>` and `<?xpacket end…?>`, with whitespace before
-// the end that can be used up by an edit, so the packet keeps its length and nothing after it
-// in the file has to move.
+// How a packet's text is kept as bytes, with room for edits, is in `xmp-encoding.ts`.
 /** The namespaces of the properties this module reads and writes. */
 const NAMESPACES = {
     dc: ['http://purl.org/dc/elements/1.1/'],
@@ -40,8 +38,6 @@ export const SITE_APPROVAL_PERCENT = siteProperty('ApprovalPercent');
 export const SITE_COUNTED_AT = siteProperty('CountedAt');
 /** `dc:subject`, the keywords. */
 const SUBJECT = { name: 'subject', namespace: 'dc', prefix: 'dc' };
-/** The whitespace left in a new packet, so later edits fit without moving anything. */
-const NEW_PACKET_ROOM = 2048;
 const EMPTY_PACKET = `<?xpacket begin='﻿' id='W5M0MpCehiHzreSzNTczkc9d'?>
 <x:xmpmeta xmlns:x='adobe:ns:meta/'>
  <rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
@@ -65,11 +61,12 @@ function unescapeXml(text) {
         return named[name.toLowerCase()] ?? escape;
     });
 }
-/** The prefixes `packet` binds to `namespace`. */
+/** The prefixes `packet` binds to `namespace`, once each: a packet may bind one in many places. */
 function prefixesOf(packet, namespace) {
-    return NAMESPACES[namespace].flatMap((uri) => [
+    const bindings = NAMESPACES[namespace].flatMap((uri) => [
         ...packet.matchAll(new RegExp(String.raw `xmlns:([\w.-]+)\s*=\s*(["'])${escapeForPattern(uri)}\2`, 'gu')),
-    ].map((match) => match[1] ?? ''));
+    ]);
+    return [...new Set(bindings.map((match) => match[1] ?? ''))];
 }
 /** Finds `prefix:name` written as an attribute: `prefix:name='value'`, with the space before. */
 function attributePattern(prefix, name) {
@@ -95,13 +92,20 @@ export function readValue(packet, { namespace, name }) {
     }
     return undefined;
 }
+/** Finds `prefix:name` written as an empty element, `<prefix:name/>`, with whitespace before it. */
+function emptyElementPattern(prefix, name) {
+    return new RegExp(String.raw `(?<!\s)\s*<${escapeForPattern(prefix)}:${name}(?:\s[^>]*)?/>`, 'gu');
+}
 /** `packet` without `property`, wherever and however it is written. */
 function withoutProperty(packet, { namespace, name }) {
     let edited = packet;
     for (const prefix of prefixesOf(packet, namespace)) {
         edited = edited.replaceAll(attributePattern(prefix, name), '');
         if (edited.includes(`<${prefix}:${name}`)) {
-            edited = edited.replaceAll(elementPattern(prefix, name), '');
+            // Empty ones first, as the other pattern would take one for the start of a later element.
+            edited = edited
+                .replaceAll(emptyElementPattern(prefix, name), '')
+                .replaceAll(elementPattern(prefix, name), '');
         }
     }
     return edited;
@@ -181,58 +185,36 @@ export function readSubjects(packet) {
     }
     return subjects.filter((subject) => subject !== '');
 }
+/** The characters XML 1.0 can't hold, not even escaped. */
+// eslint-disable-next-line no-control-regex -- control characters are what it looks for
+const NOT_IN_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]|\p{Surrogate}/u;
+/** `text` as XML keeps it between two tags. */
+function escapeXml(text) {
+    if (NOT_IN_XML.test(text)) {
+        refuse('A keyword holds a character that XMP can’t keep.');
+    }
+    return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+/** `packet` with `keywords` as its whole `dc:subject`, or without one if there are none. */
+export function withSubjects(packet, keywords) {
+    const without = withoutProperty(packet, SUBJECT);
+    if (keywords.length === 0) {
+        return without;
+    }
+    const items = keywords.map((keyword) => `<rdf:li>${escapeXml(keyword)}</rdf:li>`).join('');
+    // It binds `dc` itself, so it is right whatever the packet uses that prefix for elsewhere.
+    const [uri] = NAMESPACES.dc;
+    const element = `\n   <dc:subject xmlns:dc='${uri}'><rdf:Bag>${items}</rdf:Bag></dc:subject>`;
+    const [first] = without.matchAll(DESCRIPTION);
+    if (!first) {
+        refuse('The file’s XMP has no description to add keywords to.');
+    }
+    const tagEnd = first.index + first[0].length;
+    const isEmptyElement = without.startsWith('/>', tagEnd);
+    const inner = isEmptyElement ? `>${element}\n  </rdf:Description>` : `>${element}`;
+    return without.slice(0, tagEnd) + inner + without.slice(tagEnd + (isEmptyElement ? 2 : 1));
+}
 /** A packet with no properties, to which an edit adds them. */
 export function emptyPacket() {
     return EMPTY_PACKET;
-}
-/**
- * The text of the packet in `bytes`, UTF-8, without the zero bytes some apps pad it with, or
- * `null` if it isn't an XMP packet.
- */
-export function decodePacket(bytes) {
-    const text = bytes.toString('utf8').replace(/\0+$/u, '');
-    return text.includes('<x:xmpmeta') || text.includes('<rdf:RDF') ? text : null;
-}
-const XML_WHITESPACE = new Set([' ', '\t', '\n', '\r']);
-/**
- * `packet` split where its end starts: its text, the whitespace before its end that an edit
- * may use up, and its end, `<?xpacket end…?>`, empty if the packet isn't wrapped. XML's
- * whitespace is spaces, tabs and line breaks, one byte each in UTF-8.
- */
-function splitAtEnd(packet) {
-    const end = packet.lastIndexOf('<?xpacket end');
-    const beforeEnd = end === -1 ? packet : packet.slice(0, end);
-    let bodyEnd = beforeEnd.length;
-    while (bodyEnd > 0 && XML_WHITESPACE.has(beforeEnd[bodyEnd - 1] ?? '')) {
-        bodyEnd -= 1;
-    }
-    return {
-        body: beforeEnd.slice(0, bodyEnd),
-        room: beforeEnd.slice(bodyEnd),
-        tail: end === -1 ? '' : packet.slice(end),
-    };
-}
-/**
- * `packet` as exactly `length` bytes of UTF-8, or `null` if it doesn't fit. The whitespace
- * before its end grows or shrinks where it starts, right after the text, and keeps at least one
- * character, so everything from there to the end of the packet stays where it was, and an edit
- * changes only the bytes from its first change to where the whitespace starts.
- */
-export function encodePacket(packet, length) {
-    const { body, room, tail } = splitAtEnd(packet);
-    const roomLength = length - Buffer.byteLength(body) - Buffer.byteLength(tail);
-    if (roomLength < 1) {
-        return null;
-    }
-    const whitespace = room === '' ? '\n' : room;
-    const fitted = whitespace.length >= roomLength
-        ? whitespace.slice(whitespace.length - roomLength)
-        : whitespace.padStart(roomLength, ' ');
-    return Buffer.from(`${body}${fitted}${tail}`);
-}
-/** `packet` as UTF-8, with 2 KB of whitespace before its end, so later edits fit in place. */
-export function encodePacketWithRoom(packet) {
-    const { body, tail } = splitAtEnd(packet);
-    const length = Buffer.byteLength(body) + 1 + Buffer.byteLength(tail) + NEW_PACKET_ROOM;
-    return encodePacket(packet, length) ?? Buffer.from(packet);
 }

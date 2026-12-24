@@ -139,11 +139,14 @@ export function withXmpSiteCounts(packet, counts) {
     return edited;
 }
 /** The site counts in a Matroska file's whole-file SimpleTags, if they have a valid date. */
-export function readMatroskaSiteCounts(values) {
-    return countsFrom((field) => values.get(PLACES[field].matroska), MATROSKA_DATE);
+export function readMatroskaSiteCounts(tags) {
+    return countsFrom((field) => tags.get(PLACES[field].matroska)?.[0], MATROSKA_DATE);
 }
 /** The changes to the whole-file SimpleTags that set `counts`, or with `null` take them out. */
 export function matroskaSiteCountChanges(counts) {
     const texts = textsOf(counts, writeMatroskaDate);
-    return Object.fromEntries(FIELDS.map((field) => [PLACES[field].matroska, texts[field]]));
+    return Object.fromEntries(FIELDS.map((field) => {
+        const text = texts[field];
+        return [PLACES[field].matroska, text === null ? [] : [text]];
+    }));
 }

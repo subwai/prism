@@ -14,23 +14,32 @@ export interface Box {
     /** Whether its header says it runs to the end of the file, rather than giving its size. */
     runsToEnd: boolean;
 }
+/** Where a list of boxes starts and ends in a file. */
+interface BoxList {
+    start: number;
+    end: number;
+}
+/**
+ * The boxes of `file` from `start` to `end`, one at a time, reading only their headers. Whoever
+ * looks for one box stops there, and the rest of the file is never read.
+ */
+export declare function walkBoxes(file: WindowedFile, { start, end }: BoxList): AsyncGenerator<Box>;
 /**
  * The boxes of `file` from `start` to `end`, such as the whole file's top-level boxes or a box's
  * content, reading only their headers.
  */
-export declare function readBoxes(file: WindowedFile, { start, end }: {
-    start: number;
-    end: number;
-}): Promise<Box[]>;
+export declare function readBoxes(file: WindowedFile, list: BoxList): Promise<Box[]>;
 /**
  * The boxes of `bytes`, which are the content of a box already read, such as a `moov` box's.
  * Their positions are counted from `base`, where `bytes` start in the file.
  */
 export declare function parseBoxes(bytes: Buffer, base?: number): Box[];
 /**
- * A box of `type` holding `content`, after the 16-byte `userType` of a `uuid` box. Its header
+ * The header of a box of `type` whose content, after its header, takes `contentLength` bytes. It
  * gives a 64-bit size only when a 32-bit one can't hold it.
  */
+export declare function encodeBoxHeader(type: string, contentLength: number): Buffer;
+/** A box of `type` holding `content`, after the 16-byte `userType` of a `uuid` box. */
 export declare function encodeBox(type: string, content: Buffer, userType?: string): Buffer;
 /**
  * A `free` box `length` bytes long, which every reader skips, to fill the space a smaller box
@@ -45,3 +54,4 @@ export declare function freeTypeAt(box: Box): {
     position: number;
     bytes: Buffer;
 };
+export {};

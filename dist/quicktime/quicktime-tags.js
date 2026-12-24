@@ -1,7 +1,8 @@
-import { encodeBox, encodeFreeBox, freeTypeAt, parseBoxes, readBoxes, } from '#quicktime/iso-bmff';
+import { encodeBox, encodeFreeBox, freeTypeAt, parseBoxes, readBoxes } from '#iso-bmff';
 import { encodeXtra, parseXtra } from '#quicktime/xtra-box';
 import { refuse, TagsError } from '#tags-error';
-import { decodePacket, emptyPacket, encodePacket, encodePacketWithRoom } from '#xmp-packet';
+import { decodePacket, encodePacket, encodePacketWithRoom } from '#xmp-encoding';
+import { emptyPacket } from '#xmp-packet';
 // The tags of MP4, MOV and M4V files, which are laid out as ISO-BMFF boxes; see `iso-bmff.ts`.
 //
 // The XMP packet is in one of two places: a top-level `uuid` box with XMP's 16-byte type, as
