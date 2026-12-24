@@ -7,6 +7,8 @@ import {
 } from '#snapshots/snapshot-headers';
 import {
   CatalogChangesRequestSchema,
+  EntryNumbersRequestSchema,
+  type EntryNumbersResponse,
   HOST_API_VERSION,
   PRISM_HEADERS,
   type SyncServerRequest,
@@ -155,4 +157,29 @@ export async function handleCatalogChangesRoute(
     result,
   });
   sendJson(response, 200, wire);
+}
+
+/** Handles `POST /api/v1/catalog/entry-numbers`; see `EntryNumbersRequestSchema`. */
+export async function handleEntryNumbersRoute(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  if (request.method !== 'POST') {
+    response.sendError(405, 'Method not allowed.');
+    return;
+  }
+  const runtime = requireLibraryRuntime(context, response);
+  if (!runtime) {
+    return;
+  }
+  const { paths } = await request.readJson(EntryNumbersRequestSchema);
+  const files: EntryNumbersResponse['files'] = [];
+  for (const path of paths) {
+    const found = runtime.findEntryByPath(path);
+    if (found && found.size !== null && found.modifiedMs !== null) {
+      files.push({ entry: found.entry, modifiedMs: found.modifiedMs, path, size: found.size });
+    }
+  }
+  sendJson(response, 200, { files } satisfies EntryNumbersResponse);
 }

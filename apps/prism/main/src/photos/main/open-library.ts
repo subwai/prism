@@ -31,7 +31,7 @@ async function openFromHost(
   owner: number,
   { hostId, libraryId }: { hostId: string; libraryId: string },
 ) {
-  const { host, identityFile, prismVersion } = await getHostLaunchInfo(hostId);
+  const { host, identityFile, otherHosts, prismVersion } = await getHostLaunchInfo(hostId);
   const { client, session } = openHostLibrary(owner, {
     host,
     hostRoleSeen: (hostRole) => {
@@ -39,6 +39,7 @@ async function openFromHost(
     },
     identityFile,
     libraryId,
+    otherHosts,
     prismVersion,
     upgrading: () => sendUpgrading(event.sender, true),
   });

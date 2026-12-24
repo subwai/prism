@@ -18,12 +18,15 @@ function titleOf({
   checked,
   isHost,
   offline,
+  otherHost,
   paused,
   working,
 }: {
   checked: boolean;
   isHost: boolean;
   offline: boolean;
+  /** See `Activity.otherHost`. */
+  otherHost: string | null;
   paused: boolean;
   working: boolean;
 }) {
@@ -35,7 +38,7 @@ function titleOf({
       : 'Background work paused';
   }
   if (offline) {
-    return `${offlineHeading} · showing the catalog`;
+    return `${offlineHeading} · showing ${otherHost ? `photos from ${otherHost}` : 'the catalog'}`;
   }
   if (working) {
     return isHost ? 'Host working in the background' : 'Working in the background';
@@ -80,6 +83,7 @@ export function ActivityStatus({ busy, children }: { busy: boolean; children: Re
     : IDLE_ROWS;
   const items = [...libraryRows, ...handOverRows(handOver)];
   const offline = reported?.activity.offline ?? false;
+  const otherHost = reported?.activity.otherHost ?? null;
   const checked = reported?.activity.lastCheck?.complete ?? false;
   const working = items.some((item) => item.active);
   const hasSetAsideEdits = (reported?.activity.outbox?.setAsideEdits ?? 0) > 0;
@@ -99,7 +103,7 @@ export function ActivityStatus({ busy, children }: { busy: boolean; children: Re
             </span>
           ),
           items,
-          title: titleOf({ checked, isHost, offline, paused, working }),
+          title: titleOf({ checked, isHost, offline, otherHost, paused, working }),
         }}
       >
         {children}

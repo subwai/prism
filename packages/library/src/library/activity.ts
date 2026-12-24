@@ -24,7 +24,7 @@ export interface ActivityParts {
 export function activityOf({ catalog, ...parts }: ActivityParts): Activity {
   // A folder library sends its edits straight into the files, so it has no outbox, and its
   // originals are at hand, so it pins none.
-  return { ...parts, ...catalog, outbox: null, pinned: null };
+  return { ...parts, ...catalog, otherHost: null, outbox: null, pinned: null };
 }
 
 /**

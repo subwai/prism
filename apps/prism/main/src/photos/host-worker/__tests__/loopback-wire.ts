@@ -3,11 +3,15 @@ import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { HostEdits } from '#photos/host-worker/host-edits';
 import { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
 import type { HostViews } from '#photos/host-worker/views';
-import type { CatchUpPage } from '@prism/catalog';
+import type { Catalog, CatchUpPage } from '@prism/catalog';
 import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
 import {
+  type CatalogChangesRequest,
+  CatalogChangesRequestSchema,
   type CatalogChangesResponse,
   CHANGE_FORMAT_VERSION,
+  type SyncServerRequest,
+  type SyncServerResponse,
   type SyncTransportClient,
 } from '@prism/sync';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -78,16 +82,14 @@ export function makeLoopbackConfig(params: {
     identityFile: params.identityFile,
     libraryId: params.libraryId,
     libraryName: 'Family Photos',
+    otherHosts: [],
     port: params.port,
     prismVersion: '0.20.3',
   };
 }
 
 /** Converts a `@prism/catalog` `CatchUpPage` into the Host API wire `CatalogChangesResponse`. */
-export function pageToWireResponse(
-  page: CatchUpPage,
-  fromChangeNumber: number,
-): CatalogChangesResponse {
+function pageToWireResponse(page: CatchUpPage, fromChangeNumber: number): CatalogChangesResponse {
   return {
     catalogEpoch: page.epoch,
     entries: page.entries.map((entry) => ({
@@ -157,6 +159,41 @@ export function pageToWireResponse(
     toChangeNumber: page.toChangeNumber,
     totalEntries: page.totalEntries,
   };
+}
+
+/** Answers `POST /api/v1/catalog/changes` from a loopback host's `catalog`. */
+export async function answerCatalogChanges(
+  catalog: Catalog,
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+): Promise<void> {
+  const body: CatalogChangesRequest = await request.readJson(CatalogChangesRequestSchema);
+  const result = await catalog.call('readChangesSince', {
+    cursor: body.cursor,
+    expectedEpoch: body.catalogEpoch,
+    limit: body.limit,
+    sinceChangeNumber: body.sinceChangeNumber,
+    upToChangeNumber: body.upToChangeNumber,
+  });
+  if (result.kind === 'requiresSnapshot') {
+    response.sendJson(200, {
+      catalogEpoch: result.epoch,
+      entries: [],
+      folderRatings: [],
+      folders: [],
+      formatVersion: CHANGE_FORMAT_VERSION,
+      fromChangeNumber: body.sinceChangeNumber,
+      hasMore: false,
+      latestChangeNumber: result.currentChangeNumber,
+      minRetainedChangeNumber: result.minRetainedChangeNumber,
+      removed: [],
+      requiresSnapshot: true,
+      requiresSnapshotReason: result.reason,
+      toChangeNumber: result.currentChangeNumber,
+    } satisfies CatalogChangesResponse);
+    return;
+  }
+  response.sendJson(200, pageToWireResponse(result.page, body.sinceChangeNumber));
 }
 
 /** The edits of a host library in a test; read-only unless `editing` says otherwise. */

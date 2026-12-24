@@ -3,6 +3,7 @@ import { startLoopbackHost } from '#photos/host-worker/__tests__/loopback-host';
 import { testHostEdits, testPinnedOriginals } from '#photos/host-worker/__tests__/loopback-wire';
 import { HostWorkerBackend } from '#photos/host-worker/backend';
 import { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import { LibraryHosts } from '#photos/host-worker/library-hosts';
 import { HostSyncClient } from '#photos/host-worker/sync-client';
 import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
@@ -117,6 +118,7 @@ describe('host-worker thumbnail streaming, fast-scroll cancel, and offline brows
       identityFile: path.join(dir, 'unused.json'),
       libraryId: host.libraryId,
       libraryName: 'Studio',
+      otherHosts: [],
       port: host.port,
       prismVersion: '0.20.3',
     };
@@ -133,15 +135,21 @@ describe('host-worker thumbnail streaming, fast-scroll cancel, and offline brows
     });
 
     const receivedThumbnails: ThumbnailUpdate[] = [];
+    const hosts = new LibraryHosts({
+      clientIdentity: host.clientIdentity,
+      config,
+      syncClient,
+    });
     const thumbnails = new HostThumbnailStreamer({
       cache,
       catalogStore,
-      getClient: () => syncClient.getClient(),
+      getHost: () => hosts.current(),
       sendThumbnail: (update) => receivedThumbnails.push(update),
     });
     const backend = new HostWorkerBackend({
       catalogStore,
       edits: testHostEdits({ catalogStore, views }),
+      hosts,
       libraryName: 'Family Photos',
       pinned: testPinnedOriginals({ catalogStore }),
       syncClient,
@@ -189,9 +197,9 @@ describe('host-worker thumbnail streaming, fast-scroll cancel, and offline brows
 
     expect(host.thumbnailRequests).toHaveLength(1);
     const requestedEntries = host.thumbnailRequests[0]?.map((item) => item.entry) ?? [];
-    const secondNum = await backend.resolveEntryNumber('Album/second.jpg');
-    const firstNum = await backend.resolveEntryNumber('Album/first.jpg');
-    expect(requestedEntries).toEqual([secondNum, firstNum]);
+    const second = await backend.locateOriginal('Album/second.jpg');
+    const first = await backend.locateOriginal('Album/first.jpg');
+    expect(requestedEntries).toEqual([second?.entry, first?.entry]);
     expect(receivedThumbnails.map((update) => update.entryId)).toEqual([
       'Album/second.jpg',
       'Album/first.jpg',
@@ -283,6 +291,6 @@ describe('host-worker thumbnail streaming, fast-scroll cancel, and offline brows
     ]);
     expect(await backend.cachedThumbnail('Album/cached.jpg')).toBe(cachedKey);
     expect(await backend.cachedThumbnail('Album/first.jpg')).not.toBeNull();
-    expect(await backend.resolveEntryNumber('Album/first.jpg')).toBe(firstNum);
+    expect(await backend.locateOriginal('Album/first.jpg')).toEqual(first);
   });
 });

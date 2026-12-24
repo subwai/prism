@@ -8,6 +8,7 @@ import type { HostLibraryRuntime } from '#library/host-library';
 import { HOST_MANAGEMENT_PATHS } from '#server/api-schemas';
 import {
   handleCatalogChangesRoute,
+  handleEntryNumbersRoute,
   handleSnapshotDownloadRoute,
   handleSnapshotMetaRoute,
 } from '#server/catalog-routes';
@@ -143,6 +144,7 @@ const EXACT_ROUTES: Readonly<
   [HOST_API_PATHS.activity]: handleActivityRoute,
   [HOST_API_PATHS.capabilities]: handleCapabilitiesRoute,
   [HOST_API_PATHS.catalogChanges]: handleCatalogChangesRoute,
+  [HOST_API_PATHS.entryNumbers]: handleEntryNumbersRoute,
   [HOST_API_PATHS.events]: handleEventsRoute,
   [HOST_API_PATHS.foldersBrowse]: handleBrowseFoldersRoute,
   [HOST_API_PATHS.handOver]: handleHandOverRoute,

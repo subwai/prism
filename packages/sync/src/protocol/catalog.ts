@@ -219,3 +219,27 @@ export const CatalogChangesResponseSchema = object({
   totalEntries: optional(NonNegativeInt),
 });
 export type CatalogChangesResponse = InferOutput<typeof CatalogChangesResponseSchema>;
+
+/** The most files a client may ask the numbers of at once: as many as one screen's thumbnails. */
+export const MAX_ENTRY_NUMBERS = 2048;
+
+/**
+ * Asks which numbers a host knows these files by. Each host numbers its own catalog, so a client
+ * showing the library as another host lists it has to ask before reading a file from this one.
+ */
+export const EntryNumbersRequestSchema = object({
+  paths: pipe(array(PathText), maxLength(MAX_ENTRY_NUMBERS)),
+});
+
+const NumberedFileSchema = object({
+  entry: PositiveInt,
+  modifiedMs: FiniteNumber,
+  path: PathText,
+  size: NonNegativeInt,
+});
+
+export const EntryNumbersResponseSchema = object({
+  /** The files the host has, with the size and modified time that say which version of each it has. */
+  files: pipe(array(NumberedFileSchema), maxLength(MAX_ENTRY_NUMBERS)),
+});
+export type EntryNumbersResponse = InferOutput<typeof EntryNumbersResponseSchema>;

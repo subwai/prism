@@ -1,7 +1,8 @@
 import type { PinnedCopy } from '#photos/host-config';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
-import { copyPathOf, isSameFile } from '#photos/host-worker/pinned-originals/copies-folder';
+import { copyPathOf } from '#photos/host-worker/pinned-originals/copies-folder';
 import { moveInAsCopy } from '#photos/host-worker/pinned-originals/local-copies';
+import { isSameFile } from '#photos/host-worker/same-file';
 import type { SettledAdd } from '@prism/catalog';
 import { conversions, type ConvertedPhoto, convertedPhoto } from '@prism/media';
 import { debug, errorMessage, joinEntryId, parentIdOf, pinnedFolderHolding } from '@prism/shared';

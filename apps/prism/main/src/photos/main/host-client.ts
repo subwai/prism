@@ -1,4 +1,9 @@
-import type { HostPhotoBackend, HostWorkerConfig, PinnedCopy } from '#photos/host-config';
+import type {
+  HostPhotoBackend,
+  HostWorkerConfig,
+  OriginalPlace,
+  PinnedCopy,
+} from '#photos/host-config';
 import { waitForWorkerStart } from '#photos/main/worker-start';
 import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/messages';
 import {
@@ -17,7 +22,7 @@ const logCalls = debug('main:host-calls');
 /**
  * Owns one `host-worker` utility process for a library served by a paired Prism Host. Mirrors
  * `PhotoBackendClient` so `sessions.ts` and renderer windows use the exact same `MessagePort`
- * protocol as direct local/SMB folders, plus `resolveEntryNumber` for `media:` streaming.
+ * protocol as direct local/SMB folders, plus `locateOriginal` for `media:` streaming.
  */
 export class HostBackendClient {
   private readonly child;
@@ -68,10 +73,10 @@ export class HostBackendClient {
     return this.client.call(method, ...args);
   }
 
-  /** Resolves a library-relative entry ID to its numeric host entry ID for `media:` requests. */
-  async resolveEntryNumber(entryId: string): Promise<number | null> {
+  /** Which host to read the original `entryId` from, for `media:` requests. */
+  async locateOriginal(entryId: string): Promise<OriginalPlace | null> {
     await this.folder;
-    return this.client.call('resolveEntryNumber', entryId);
+    return this.client.call('locateOriginal', entryId);
   }
 
   /** The copy this Mac keeps of the original `entryId`, if its folder is pinned; see `PinnedCopy`. */

@@ -4,7 +4,6 @@ import {
   startMediaHostFixture,
   VIDEO_PAYLOAD,
 } from '#photos/main/media-protocol/__tests__/fake-media-host';
-import type { HostMediaStreamOpener } from '#photos/main/media-protocol/host-media-response';
 import {
   handleMediaRequest,
   originalURL,
@@ -20,7 +19,6 @@ import { thumbnailCache, thumbnailFile } from '@prism/media';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { Readable } from 'node:stream';
 import { describe, expect, onTestFinished, test } from 'vitest';
 
 const TEST_ORIGIN = 'app://app';
@@ -42,6 +40,7 @@ describe('Host session and media: protocol streaming', () => {
     const session = openHostSession(owner, {
       hostId: fixture.hostId,
       libraryId: 'lib-media-1',
+      locateOriginal: () => Promise.resolve({ entry: 99, hostId: fixture.hostId }),
     });
     onTestFinished(() => closeSession(owner));
 
@@ -86,7 +85,10 @@ describe('Host session and media: protocol streaming', () => {
     const session = openHostSession(owner, {
       hostId: fixture.hostId,
       libraryId: 'lib-media-1',
-      resolveEntryNumber: (entryId) => (entryId === 'Trips/clip.mp4' ? 42 : null),
+      locateOriginal: (entryId) =>
+        Promise.resolve(
+          entryId === 'Trips/clip.mp4' ? { entry: 42, hostId: fixture.hostId } : null,
+        ),
     });
     onTestFinished(() => closeSession(owner));
 
@@ -108,7 +110,7 @@ describe('Host session and media: protocol streaming', () => {
     expect(Buffer.from(await full.arrayBuffer())).toEqual(VIDEO_PAYLOAD);
 
     const head = await handleMediaRequest(
-      new Request(originalURL(session.id, '42'), { method: 'HEAD' }),
+      new Request(originalURL(session.id, 'Trips/clip.mp4'), { method: 'HEAD' }),
       deps,
     );
     expect(head.status).toBe(200);
@@ -116,7 +118,7 @@ describe('Host session and media: protocol streaming', () => {
     expect(await head.text()).toBe('');
 
     const partial = await handleMediaRequest(
-      new Request(originalURL(session.id, '42'), { headers: { Range: 'bytes=4-11' } }),
+      new Request(originalURL(session.id, 'Trips/clip.mp4'), { headers: { Range: 'bytes=4-11' } }),
       deps,
     );
     expect(partial.status).toBe(206);
@@ -126,14 +128,16 @@ describe('Host session and media: protocol streaming', () => {
     expect(await partial.text()).toBe('456789AB');
 
     const unsatisfiable = await handleMediaRequest(
-      new Request(originalURL(session.id, '42'), { headers: { Range: 'bytes=500-' } }),
+      new Request(originalURL(session.id, 'Trips/clip.mp4'), { headers: { Range: 'bytes=500-' } }),
       deps,
     );
     expect(unsatisfiable.status).toBe(416);
     expect(unsatisfiable.headers.get('Content-Range')).toBe(`bytes */${VIDEO_PAYLOAD.byteLength}`);
 
     const preview = await handleMediaRequest(
-      new Request(previewURL(session.id, '42', { format: 'webp', maxDimensionPx: 1280 })),
+      new Request(
+        previewURL(session.id, 'Trips/clip.mp4', { format: 'webp', maxDimensionPx: 1280 }),
+      ),
       deps,
     );
     expect(preview.status).toBe(200);
@@ -144,7 +148,7 @@ describe('Host session and media: protocol streaming', () => {
     );
 
     const queryPreview = await handleMediaRequest(
-      new Request(`${originalURL(session.id, '42')}?preview=1&maxDimensionPx=2048`),
+      new Request(`${originalURL(session.id, 'Trips/clip.mp4')}?preview=1&maxDimensionPx=2048`),
       deps,
     );
     expect(queryPreview.status).toBe(200);
@@ -158,12 +162,13 @@ describe('Host session and media: protocol streaming', () => {
     const session = openHostSession(owner, {
       hostId: fixture.hostId,
       libraryId: 'lib-media-1',
+      locateOriginal: () => Promise.resolve({ entry: 99, hostId: fixture.hostId }),
     });
     onTestFinished(() => closeSession(owner));
 
     const controller = new AbortController();
     const response = await handleMediaRequest(
-      new Request(originalURL(session.id, '99'), { signal: controller.signal }),
+      new Request(originalURL(session.id, 'Trips/long.mov'), { signal: controller.signal }),
       {
         openHostStream: (id, opts) => fixture.manager.openMediaStream(id, opts),
         origin: () => TEST_ORIGIN,
@@ -188,13 +193,17 @@ describe('Host session and media: protocol streaming', () => {
     const session = openHostSession(owner, {
       hostId: fixture.hostId,
       libraryId: 'lib-media-1',
+      locateOriginal: () => Promise.resolve({ entry: 99, hostId: fixture.hostId }),
     });
     onTestFinished(() => closeSession(owner));
 
-    const response = await handleMediaRequest(new Request(originalURL(session.id, '99')), {
-      openHostStream: (id, opts) => fixture.manager.openMediaStream(id, opts),
-      origin: () => TEST_ORIGIN,
-    });
+    const response = await handleMediaRequest(
+      new Request(originalURL(session.id, 'Trips/long.mov')),
+      {
+        openHostStream: (id, opts) => fixture.manager.openMediaStream(id, opts),
+        origin: () => TEST_ORIGIN,
+      },
+    );
     expect(response.status).toBe(200);
 
     const reader = response.body?.getReader();
@@ -203,82 +212,5 @@ describe('Host session and media: protocol streaming', () => {
 
     await reader?.cancel();
     await expect(fixture.slowStreamAborted).resolves.toBe(true);
-  });
-});
-
-/** A host that answers every stream with `bytes`, or can't be reached when `bytes` is `null`. */
-function fakeHost(bytes: string | null) {
-  const asked: string[] = [];
-  const openHostStream: HostMediaStreamOpener = (_hostId, options) => {
-    asked.push(options.path);
-    if (bytes === null) {
-      return Promise.reject(new Error('connect ECONNREFUSED'));
-    }
-    return Promise.resolve({
-      body: Readable.from([Buffer.from(bytes)]),
-      close: () => null,
-      headers: { 'content-type': 'image/jpeg' },
-      status: 200,
-    });
-  };
-  return { asked, deps: { openHostStream, origin: () => TEST_ORIGIN } };
-}
-
-async function sessionWithCopy(isCurrent: boolean) {
-  const directory = await mkdtemp(path.join(tmpdir(), 'prism-pinned-copy-'));
-  onTestFinished(() => rm(directory, { force: true, recursive: true }));
-  const file = path.join(directory, 'IMG_1.jpg');
-  await writeFile(file, 'kept-on-this-mac');
-  const owner = 9100;
-  const session = openHostSession(owner, {
-    hostId: 'host-pinned',
-    libraryId: 'lib-pinned',
-    pinnedCopy: (entryId) =>
-      Promise.resolve(entryId === 'Trips/IMG_1.jpg' ? { file, isCurrent } : null),
-    resolveEntryNumber: () => 7,
-  });
-  onTestFinished(() => closeSession(owner));
-  return session;
-}
-
-describe('pinned originals', () => {
-  test('an up-to-date copy is served with no call to the host, for the original and its preview', async () => {
-    const session = await sessionWithCopy(true);
-    const host = fakeHost('from-host');
-    const original = await handleMediaRequest(
-      new Request(originalURL(session.id, 'Trips/IMG_1.jpg')),
-      host.deps,
-    );
-    expect(await original.text()).toBe('kept-on-this-mac');
-    const preview = await handleMediaRequest(
-      new Request(previewURL(session.id, 'Trips/IMG_1.jpg', { maxDimensionPx: 2560 })),
-      host.deps,
-    );
-    expect(await preview.text()).toBe('kept-on-this-mac');
-    expect(host.asked).toEqual([]);
-  });
-
-  test('an older copy shows only while the host can’t be reached', async () => {
-    const session = await sessionWithCopy(false);
-    const online = fakeHost('from-host');
-    const streamed = await handleMediaRequest(
-      new Request(originalURL(session.id, 'Trips/IMG_1.jpg')),
-      online.deps,
-    );
-    expect(await streamed.text()).toBe('from-host');
-
-    const offline = fakeHost(null);
-    const kept = await handleMediaRequest(
-      new Request(originalURL(session.id, 'Trips/IMG_1.jpg')),
-      offline.deps,
-    );
-    expect(kept.status).toBe(200);
-    expect(await kept.text()).toBe('kept-on-this-mac');
-
-    const unpinned = await handleMediaRequest(
-      new Request(originalURL(session.id, 'Trips/IMG_2.jpg')),
-      offline.deps,
-    );
-    expect(unpinned.status).toBe(502);
   });
 });

@@ -5,7 +5,7 @@ import { GalleryStatus } from '#components/gallery/gallery-status';
 import { fakeAPI, photo, sendActivity } from '#data/__tests__/fixtures';
 import { emptyFilter, IDLE_ACTIVITY, type PhotoRoot } from '@prism/shared';
 import { useLoaderData } from 'react-router';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
 const HOST_ROOT: Partial<PhotoRoot> = {
   location: 'network',
@@ -124,5 +124,11 @@ describe('host library chrome, read-only UX, and host activity', () => {
     await expect.element(screen.getByText('2,048 photos · Host offline')).toBeVisible();
     expect(popover?.textContent).toContain('Host offline · showing the catalog');
     expect(popover?.textContent).toContain('FoldersHost offline');
+
+    // A mirror that stands in for it is named, as that is where photos come from now.
+    sendActivity(api, { ...IDLE_ACTIVITY, offline: true, otherHost: 'Attic Mirror' });
+    await vi.waitFor(() => {
+      expect(popover?.textContent).toContain('Host offline · showing photos from Attic Mirror');
+    });
   });
 });

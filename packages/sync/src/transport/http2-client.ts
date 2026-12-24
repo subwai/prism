@@ -1,5 +1,6 @@
 import { fingerprintCertificate, verifyPinnedCertificate } from '#auth';
 import { parseProtocolMessage } from '#protocol';
+import { closeWhenSilent } from '#transport/close-when-silent';
 import { readNdjsonStream } from '#transport/framing';
 import {
   createTimeoutSignal,
@@ -81,6 +82,7 @@ export class Http2SyncClient implements SyncTransportClient {
     session.on('error', () => {
       // Individual streams receive close/error notifications; suppress uncaught session errors.
     });
+    closeWhenSilent(session);
   }
 
   /** Connects to a Prism Host over HTTP/2 and verifies its pinned public key before returning. */

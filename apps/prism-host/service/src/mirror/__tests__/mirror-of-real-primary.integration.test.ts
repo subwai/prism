@@ -15,6 +15,8 @@ import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote } from '#notes/__tests__/test-notes';
 import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations';
 import {
+  EntryNumbersResponseSchema,
+  HOST_API_PATHS,
   NOTE_API_PATHS,
   type NoteEdit,
   OPERATION_API_PATHS,
@@ -127,6 +129,21 @@ test(
       );
       expect(entry).toEqual(expect.any(Number));
     }, WAIT);
+    // A Mac that shows the primary's catalog can find the same file on the mirror.
+    const [onPrimary, onMirror] = await Promise.all(
+      [primary.client, mirrorClient].map(async (client) => {
+        const { body } = await client.requestJson({
+          body: { paths: ['Trips/sunset.jpg', 'Trips/nowhere.jpg'] },
+          method: 'POST',
+          path: HOST_API_PATHS.entryNumbers,
+          schema: EntryNumbersResponseSchema,
+        });
+        expect(body.files).toHaveLength(1);
+        return body.files[0];
+      }),
+    );
+    expect(onMirror).toMatchObject({ path: 'Trips/sunset.jpg', size: onPrimary?.size });
+    expect(Math.abs((onMirror?.modifiedMs ?? 0) - (onPrimary?.modifiedMs ?? 0))).toBeLessThan(2);
     const readStatus = () => readMirrorStatusOf(mirrorClient);
     expect(await readStatus()).toEqual({
       caughtUpAtMs: expect.any(Number),

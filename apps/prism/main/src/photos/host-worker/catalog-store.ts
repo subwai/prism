@@ -2,6 +2,7 @@ import {
   type Catalog,
   type CatalogActivity,
   type CatalogEvent,
+  type NumberedCatalogEntry,
   outboxFileBeside,
   prepareHostCatalog,
   STANDALONE_ROOT,
@@ -104,6 +105,14 @@ export class HostCatalogStore {
   /** Current local catalog activity (`rebuildingViews`, `rebuildingTree`, `details`). */
   activity(): CatalogActivity {
     return this.#catalog.activity();
+  }
+
+  /** What the catalog lists at `entryId`, with the number its host gave it, or `null` if nothing. */
+  async findEntry(entryId: string): Promise<NumberedCatalogEntry | null> {
+    const [entry] = await this.withCatalog((catalog) =>
+      catalog.call('numberedEntriesAt', [entryId]),
+    );
+    return entry ?? null;
   }
 
   /**

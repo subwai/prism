@@ -60,6 +60,23 @@ export interface HostManagerOptions {
   wake?: HostWakeSenderOptions;
 }
 
+/** What a `host-worker` utility process needs to open a paired host's library. */
+export interface HostLaunchInfo {
+  host: SavedHost;
+  /** The file with this computer's certificate and key. */
+  identityFile: string;
+  /** The other paired hosts that have the same library, such as its mirrors. */
+  otherHosts: SavedHost[];
+  prismVersion: string;
+}
+
+function findOtherHosts(host: SavedHost, savedHosts: readonly SavedHost[]): SavedHost[] {
+  return savedHosts.filter(
+    ({ hostId, libraryId }) =>
+      libraryId !== null && libraryId === host.libraryId && hostId !== host.hostId,
+  );
+}
+
 /**
  * Coordinates Prism Host discovery, PAKE pairing, pinned-mTLS HTTP/2 connections, host management
  * RPCs, and main-process media streaming for remote libraries.
@@ -221,13 +238,8 @@ export class HostManager {
     return setHostLibraryRoot(this.apiDeps(), input);
   }
 
-  /**
-   * Returns the saved host metadata, client TLS identity file path, and desktop version needed to
-   * launch a `host-worker` utility process for `hostId`. Ensures the identity file exists on disk.
-   */
-  async getLaunchInfo(
-    hostId: string,
-  ): Promise<{ host: SavedHost; identityFile: string; prismVersion: string }> {
+  /** What it takes to launch `host-worker` for `hostId`. Makes this computer's identity if needed. */
+  async getLaunchInfo(hostId: string): Promise<HostLaunchInfo> {
     const host = await this.store.getSavedHost(hostId);
     if (!host) {
       throw new Error(`Unknown paired host: ${hostId}`);
@@ -242,6 +254,7 @@ export class HostManager {
     return {
       host,
       identityFile: this.store.identityFilePath,
+      otherHosts: findOtherHosts(host, await this.store.listSavedHosts()),
       prismVersion: this.prismVersion,
     };
   }

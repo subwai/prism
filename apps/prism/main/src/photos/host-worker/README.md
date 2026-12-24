@@ -34,6 +34,14 @@ Thumbnails work the same way. The worker asks for what is on screen, and asks ag
 catalog update and each reconnect. The host answers `missing` only for a thumbnail it can't make,
 and the worker doesn't ask for that one again until it reconnects or the user refreshes.
 
+## Another host standing in
+
+While the library's own host can't be reached, thumbnails and originals come from another paired
+host that has the same library, such as a mirror. `LibraryHosts` decides which host to read from, and
+everything that reads files from a host asks it. The catalog, the outbox and the pinned downloads
+only ever use the library's own host. `docs/architecture.md` (Viewing from a mirror while a host is
+offline) has the rules.
+
 ## Edits through the outbox
 
 A host library is edited through the outbox beside its catalog, never its files: the worker turns
