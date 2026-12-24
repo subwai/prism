@@ -1,3 +1,4 @@
+import { DockIcon } from '#dock-icon';
 import iconPath from '@prism/brand/host-icon.png?asset';
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, nativeTheme } from 'electron';
 import path from 'node:path';
@@ -55,6 +56,8 @@ function isAllowedRendererUrl(targetUrl: string): boolean {
  * the status icon and destroyed on close so idle memory stays minimal while the status icon stays alive.
  */
 export class SettingsWindowController {
+  /** Only macOS has a Dock. */
+  readonly #dockIcon = process.platform === 'darwin' ? new DockIcon(app) : null;
   #window: BrowserWindow | null = null;
 
   get window(): BrowserWindow | null {
@@ -75,8 +78,8 @@ export class SettingsWindowController {
 
     nativeTheme.themeSource = 'dark';
     const hidden = !app.isPackaged && process.env.ELECTRON_HEADLESS === '1';
-    if (process.platform === 'darwin' && !hidden) {
-      app.dock?.show().catch(() => null);
+    if (!hidden) {
+      this.#dockIcon?.showForWindow();
     }
 
     const window = new BrowserWindow({
@@ -110,9 +113,7 @@ export class SettingsWindowController {
       if (this.#window === window) {
         this.#window = null;
       }
-      if (process.platform === 'darwin') {
-        app.dock?.hide();
-      }
+      this.#dockIcon?.hideAfterWindowClosed();
     });
 
     this.#window = window;
