@@ -7,7 +7,8 @@ import { cleanUpFormerMirror } from '#mirror/files/clean-up-former-mirror';
 import { type HostFinder, tellOldPrimary } from '#mirror/take-over/tell-old-primary';
 import { NoteApplier } from '#notes/note-applier';
 import { HostUploads } from '#notes/uploads/host-uploads';
-import { OperationLogger } from '#operations/operation-logger';
+import { keepLogTrimmed } from '#operations/log-trimming';
+import { logChanges } from '#operations/operation-log';
 import { OutsideChangeQueue } from '#operations/outside-changes/outside-change-queue';
 import type { PhotoLibrary } from '@prism/library';
 import type { PackedThumbnailStore } from '@prism/media';
@@ -18,9 +19,9 @@ export interface HostPrimary {
   uploads: HostUploads;
   /** The devices' notes it applies. */
   notes: NoteApplier;
-  /** Its operation log, which mirrors pull. */
-  operations: OperationLogger;
-  /** Quiet-time buffer turning watcher-detected outside edits into pending operation-log entries. */
+  /** Trims its operation log, which mirrors pull. */
+  logTrimming: ReturnType<typeof keepLogTrimmed>;
+  /** Holds changes made outside Prism for a quiet time, then logs them. */
   outsideChanges: OutsideChangeQueue;
   /** Deletes what this host kept while it was a mirror, as its time comes. */
   formerMirrorCleanUp: ReturnType<typeof cleanUpFormerMirror>;
@@ -60,11 +61,12 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
       onEntriesAdded: onLibraryWritten,
     }),
   });
-  const operations = new OperationLogger({
+  const hostKey = host.spkiFingerprint;
+  const outsideChanges = new OutsideChangeQueue({
     db,
-    hostKey: host.spkiFingerprint,
-    library,
+    hostKey,
     nowMs,
+    quietTimeMs: sources.outsideQuietTimeMs,
   });
   const notes = new NoteApplier({
     db,
@@ -75,14 +77,10 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
       packedStore: sources.packedStore,
       uploads,
     }),
-    nowMs,
-    onChangesToLog: () => operations.wake(),
-  });
-  const outsideChanges = new OutsideChangeQueue({
-    db,
-    nowMs,
-    onFlushed: () => operations.wake(),
-    quietTimeMs: sources.outsideQuietTimeMs,
+    log: {
+      add: (changes) => logChanges(db, { changes, hostKey, nowMs: nowMs(), source: 'prism' }),
+      addEarlierOutsideChanges: (changes) => outsideChanges.logTouchedBy(changes),
+    },
   });
   const tellingOldPrimary = tellOldPrimary({
     db,
@@ -93,20 +91,20 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
   const formerMirrorCleanUp = cleanUpFormerMirror({ db, folder: library.root, nowMs });
   return {
     formerMirrorCleanUp,
+    logTrimming: keepLogTrimmed(db, nowMs),
     notes,
-    operations,
     outsideChanges,
     tellingOldPrimary,
     uploads,
   };
 }
 
-/** Stops a primary's notes, flushes buffered outside changes, then stops its log and uploads. */
+/** Stops a primary's notes, logs the outside changes still waiting, then stops the rest. */
 export async function closeHostPrimary(primary: HostPrimary): Promise<void> {
   await primary.formerMirrorCleanUp.close();
   await primary.tellingOldPrimary?.close();
   await primary.notes.close();
   primary.outsideChanges.close();
-  await primary.operations.close();
+  primary.logTrimming.close();
   primary.uploads.close();
 }

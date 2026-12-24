@@ -1,6 +1,7 @@
 // An operation-log entry is stored and sent as its exact JSON text, and its hash is taken over
-// that text. Keeping the text, not an object, means every machine hashes the very same bytes;
-// re-encoding an object could order or space it differently and break the chain.
+// that text. The hash only names the entry, for the signed records that say where one primary's log
+// ends and the next one's carries on. Keeping the text, not an object, means every machine hashes the
+// very same bytes; re-encoding an object could order or space it differently.
 
 import {
   type OperationEntry,
@@ -12,8 +13,8 @@ import { createHash } from 'node:crypto';
 import { looseObject, safeParse } from 'valibot';
 
 /**
- * The longest entry text accepted, in characters. An entry with the most patch ranges allowed is
- * about half a megabyte; every other kind is a few hundred bytes.
+ * The longest entry text accepted, in characters. An entry with the most changed ranges
+ * allowed is under a quarter of a megabyte; every other kind is a few hundred bytes.
  */
 export const MAX_OPERATION_TEXT_LENGTH = 1024 * 1024;
 

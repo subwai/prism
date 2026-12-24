@@ -56,6 +56,10 @@ test(
     expect(primary.host.identity).toMatchObject({ libraryId, libraryRootPath: newDisk });
     await vi.waitFor(() => readCopied('Trips/forest.jpg'), WAIT);
     expect((await readCopied('Trips/beach.jpg')).equals(MEDIA.photo)).toBe(true);
-    expect((await readMirrorStatusOf(mirrorClient)).problem).toBeNull();
+    // A check that came while the primary opened its library again failed, and shows until the next
+    // one, which copied the file, ends.
+    await vi.waitFor(async () => {
+      expect((await readMirrorStatusOf(mirrorClient)).problem).toBeNull();
+    }, WAIT);
   },
 );

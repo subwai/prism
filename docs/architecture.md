@@ -1863,21 +1863,21 @@ uploads, and only from an owner's or a member's device; a read-only host writes 
 library, so it refuses them. The pieces live in `apps/prism-host/service/src/notes/uploads/`, each a short list of
 steps written out at the top of its module.
 
-**Staging.** An upload is named by its content hash (`sha256:<hex>`, the algorithm named in every
-hash) and its size, not by the device or the add, so an upload cut off midway carries on where it
-stopped, and two devices adding the same file send its bytes into one upload rather than two. A
-device asks how much the host holds and sends the rest, saying where its bytes start; bytes that
-don't start there are refused with the place to carry on from. The bytes go into one file per
-upload in `.prism-uploads` at the library's root, on the library's own disk, so filing it later is
-a rename, not a copy, and every connection and the indexer ignore the folder, as they ignore
-the Trash. The hash is worked out as the bytes arrive, each write given to the
-hasher only once it is in the file, and a request that fails is cut back to its last whole write,
-so a resumed upload's hash carries on without a second read; after a restart, the hash of what
-arrived is worked out again from the file once. A complete upload whose hash doesn't match is
-dropped; one that matches is flushed and renamed complete. Requests for one upload take turns, an
-upload is refused while the disk would be left with less than 1 GiB free beyond it (the safe
-writer's minimum), and an hourly sweep, which also runs at start, removes partial uploads left a
-day and complete ones left a week unfiled, as their devices still hold the files.
+**Staging.** An upload is named by its content hash (`sha256-4mib-blocks:<hex>`, the SHA-256 of the
+SHA-256s of its 4 MiB pieces) and its size, not by the device or the add, so an upload cut off
+midway carries on where it stopped, and two devices adding the same file send its bytes into one
+upload rather than two. A device asks how much the host holds and sends the rest, saying where its
+bytes start; bytes that don't start there are refused with the place to carry on from. The bytes go
+into one file per upload in `.prism-uploads` at the library's root, on the library's own disk, so
+filing it later is a rename, not a copy, and every connection and the indexer ignore the folder, as
+they ignore the Trash. The hash is worked out as the bytes arrive, each write given to the hasher
+only once it is in the file, and a request that fails is cut back to its last whole write, so a
+resumed upload's hash carries on without a second read; after a restart, the hash of what arrived is
+worked out again from the file once. A complete upload whose hash doesn't match is dropped; one that
+matches is flushed and renamed complete. Requests for one upload take turns, an upload is refused
+while the disk would be left with less than 1 GiB free beyond it (the safe writer's minimum), and an
+hourly sweep, which also runs at start, removes partial uploads left a day and complete ones left a
+week unfiled, as their devices still hold the files.
 
 **The duplicate check.** Before filing, the primary looks for the same file in the library in
 three steps, each run only on what the step before let through:
@@ -1886,20 +1886,17 @@ three steps, each run only on what the step before let through:
    one. Read a page of 256 at a time, as uncompressed scans of one size can share it by the
    thousand.
 2. The first and last 64 KB of the upload against each such file's: two short reads each.
-3. The full hash of each file whose ends matched (`sha256-4mib-blocks:<hex>`, shared with the
-   operation log). A library file's hash and 4 MiB block table are kept in `host.db`'s
-   `file_contents` by its path, size and modified time, so it is read whole at most once while it
-   is unchanged, and the hash of every file the filer moves in is kept as it goes in so the
-   operation log doesn't read it back off disk.
+3. The full hash of each file whose ends matched, which reads the library's file whole. Nothing
+   keeps it: ends that match nearly always mean the same photo, sent twice, so it is rarely read
+   again.
 
 If the library holds the file, the upload is dropped and the device told where the file already
 is, and as which entry. Measured on synthetic data on a Mac's SSD, with a load average of 9 to 28
 from other work: the size lookup takes 0.004 ms against an index of 1.85M files; comparing the ends
 of an upload and one library file took 1–2 ms, and a full hash 2 ms for a 2.2 MB photo and 84 ms
 for a 185 MB video. On the host's spinning disks the reads set the cost instead: about 20–25 ms of
-seeks for the ends of each same-size file, and for a duplicate that has never been hashed, about
-15 ms for a photo and 1.2 s for a 185 MB video at 150 MB/s, once. The size index takes 24 MB for
-1.85M files, and the hash cache 252 MB if every file were hashed, both on the SSD, with no memory
+seeks for the ends of each same-size file, and for a duplicate about 15 ms for a photo and 1.2 s for
+a 185 MB video at 150 MB/s. The size index takes 24 MB for 1.85M files on the SSD, with no memory
 beyond SQLite's page cache. On a copy of the installed app's catalog (1.89M entries, 900 MB) the
 index added 26 MB and took 2.6 s to build, once, at a load average of about 4.
 
@@ -2007,8 +2004,8 @@ and moves cost more, while the pace keeps a run to about one disk's worth.
 
 A primary logs every change it makes to its library's files, so a mirror can replay them in order
 and stay an exact copy. The log lives in `host.db` on the host's SSD, in `@prism/sync`'s format:
-each entry is kept as its exact JSON text, with the hash of the entry before it. The pieces live
-in `apps/prism-host/service/src/operations/`.
+a plain, numbered list of what changed, each entry kept as its exact JSON text. The pieces live in
+`apps/prism-host/service/src/operations/`.
 
 **The first primary record.** A host only logs once it holds a signed primary record naming it.
 Making a host primary sends record number 1, signed by the owner's device that asks, naming the
@@ -2020,39 +2017,16 @@ can tell which primary wrote it. Development builds could make a host primary be
 existed; a migration returns such a host to read-only, so an owner makes it primary again
 with a record, and no primary ever changes files it can't log.
 
-**Logging without slowing the applier.** Applying a note must stay as quick as the safe writer
-allows, and reading a 2 GB video whole to hash it would stall a run for many seconds. So the
-applier only says what it changed: each kind of note returns the files it added, rewrote, moved or
-sent to the Trash, with the size and modified time it left each one with. Those are written to
-`pending_operations` in the transaction that ends the note's turn, so a crash keeps both or
-neither. The applier then wakes the logger, which works through the waiting changes oldest first,
-one at a time, in the background:
+**Logging without reading files.** An entry says what happened to a file and what size and modified
+time it had after, which is how Prism knows a version of a file everywhere else. It holds no hash of
+the file's bytes, so logging a change reads nothing from the disk: each kind of note returns the
+files it added, rewrote, moved or sent to the Trash, and the applier writes their entries straight
+into the log, in the transaction that ends the note's turn. A crash keeps both or neither.
 
-1. Describe the change as a log entry. An added file is read and hashed. A rewritten file is
-   hashed after the write; its hash from before comes from what the log kept, and is recorded as
-   unknown when the primary never read that version whole. A move or Trash of a file carries the
-   hash kept for it, and a folder carries the count of files inside it.
-2. In one transaction, append the entry after the log's head, move the kept hashes along with a
-   move or Trash, and delete the waiting change.
-
-A file is hashed while it streams, in 1 MiB reads, and a file over 16 MiB keeps its table of 4 MiB
-block hashes too, so a mirror can later ask for only the blocks that differ. When Prism writes exact
-byte ranges (in-place photo ratings and video ratings), the applier records those ranges on the
-pending change: the logger builds a `FilePatch` from them, and for a file over 16 MiB whose block
-table is already kept, re-hashes only the touched 4 MiB blocks rather than reading the whole file.
-When a large file (>16 MiB) changes without exact ranges and both versions keep block tables, the
-logger diffs their 4 MiB tables to build a block patch. Its size and modified time are checked
-before and after the read. A file that has moved on since the change was recorded is left out of the
-log: a later entry covers what it became, and a mirror copies a file whole when it can't match its
-hash. Each file's hash and block table are kept in `file_contents` by path, with the size and
-modified time they were read at, so a file is read whole once while it stays the same, not once per
-change.
-
-Each whole-file read is a `hash` job of the library's scheduler, at background priority and one
-at a time. It waits while thumbnails, conversions or details a device wants now are waiting or
-running, pauses with the rest of the background work and during a launch's check of every
-folder, and waits while the library is offline, starting again once it is back. A Mac showing a
-host's library lists these jobs in its activity panel as the Change log row.
+**Changed bytes.** When Prism edits a file in place, such as rating it, the entry also
+names the byte ranges it wrote, at most 4,096 of them. A mirror that has the version from before
+asks for only those bytes, so rating a 4 GB video sends a few KB. Any other change, such as one made
+in another app, has a mirror copy the whole file again, however large it is.
 
 **A Trash run cut short.** A Trash run moves its items one by one, so the library can go offline
 partway. The note then waits, to run again on what is left, and what the run moved so far is
@@ -2067,39 +2041,45 @@ exist), then compares against `describeChanges` — Prism's own edits have alrea
 catalog, so they produce no outside entries. Outside changes wait in a bounded quiet-time buffer
 (10 s per path, capped at 10,000 buffered paths) that coalesces growing copies into a single
 `add-file`, merges repeated writes, turns delete-and-recreate saves into one `change-file`, and
-drops temp files created and removed within the window before persisting to `pending_operations`
-with `source: 'outside'`. On shutdown, remaining buffered entries flush to `pending_operations`
-with their future `readyAtMs` intact, and the logger always picks ready entries first so a quiet
-window never delays Prism's own edits.
+drops temp files created and removed within the window before logging the rest with
+`source: 'outside'`. A primary that stops logs what still waits. Before it logs a change of its own,
+it logs any that wait at the same path, above it or inside it, so the log says things in the order
+they happened. A file that changes again after it was logged is logged again.
 
 **Trimming.** The log keeps an entry while any paired mirror still needs it, but never past 90
-days or 1 GB of entry text. Once an hour the logger walks the oldest entries 1,000 at a time and
+days or 1 GB of entry text. Once an hour the primary walks the oldest entries 1,000 at a time and
 drops each one that every mirror has confirmed, that is older than 90 days, or that leaves the log
 over 1 GB. It reads only the sizes and times of the entries it looks at, and stops at the first
-one it must keep. The log's head, in `operation_log_head`, holds the last sequence and hash and the
-bytes kept, so appending and trimming never count the table.
+one it must keep. The log's head, in `operation_log_head`, holds the last sequence, the bytes
+kept and the last entry's hash, so appending and trimming never count the table. The hash is only a
+name: a signed primary record names the entry the next primary carries on from by it.
 
-**Pulling.** A mirror asks for a page of entries after the last sequence it has
-(`POST /api/v1/operations`): at most 1,000 entries and 4 MiB of text, and always at least one, so
-one large entry never blocks the log. Asking after sequence N confirms N for that device, as note
-results do, and trimming goes no lower than the lowest confirmation of a device that is still
-paired. A mirror that asks after entries the log has already dropped hears `trimmed` with the
-oldest sequence kept, and must catch up from a full copy instead.
-`GET /api/v1/operations/primary-records` lists the signed records, so a mirror can check whose
-entries it is replaying. `POST /api/v1/operations/bytes` streams one or more requested byte slices
-of a library file (for either a patch or a whole/resumed file pull) in 8 MiB background scheduler
-chunks, paced to 20 MB/s while live clients recently read the disks and unthrottled when idle. Any
-paired device may pull; a host that has no log, such as a mirror, answers 409. A host that was the
-primary until an owner moved the role still answers, so the next primary can finish.
+**Pulling.** A mirror asks for a page of entries after the last sequence it has (`POST
+/api/v1/operations`): at most 1,000 entries and 4 MiB of text, and always at least one, so one large
+entry never blocks the log. Asking after sequence N confirms N for that device, as note results do,
+and trimming goes no lower than the lowest confirmation of a device that is still paired. A mirror
+that asks after entries the log has already dropped hears `trimmed` with the oldest sequence kept,
+and must catch up from a full copy instead. `GET /api/v1/operations/primary-records` lists the
+signed records, so a mirror can check whose entries it is replaying. `POST /api/v1/operations/bytes`
+streams one or more requested byte slices of a library file (for the bytes an edit changed, or a
+whole or resumed file) in 8 MiB background scheduler chunks, paced to 20 MB/s while live clients
+recently read the disks and unthrottled when idle. Any paired device may pull; a host that has no
+log, such as a mirror, answers 409. A host that was the primary until an owner moved the role still
+answers, so the next primary can finish.
+
+Each chunk is a `mirror` job of the library's scheduler, one at a time. It waits while thumbnails,
+conversions or details a device wants now are waiting or running, and pauses with the rest of the
+background work and during a launch's check of every folder. A Mac showing a host's library lists
+these jobs in its activity panel as the Mirrors row.
 
 **Costs at scale.** An entry is about 300 bytes of text, so 1 GB holds about 3.5 million changes.
-`file_contents` grows with the files ever changed or added, at most about 2 million rows (about
-250 MB) for the whole library, plus about 120 MB of block tables if every large file were logged.
+Logging takes 0.2–1.4 ms for one change, 9 ms for 500 and 112 ms for 10,000 (on a Mac's SSD,
+December 2026, load average 7). A Trash run of 200,000 files, the most one note may hold, takes 2 s.
 Moving or sending a folder to the Trash counts the files inside it on the catalog, with the
 `folders_path` and `entries_name` indexes: on a read-only copy of the installed catalog (December
-2026, load average 3.5), 136,000 files in 8,000 folders took 30 ms, and all 1.85 million files 2.9
-s from a cold cache. The first change of a file reads it whole in the background, at the disk's
-pace; Prism's own rating writes are small next to that.
+2026, load average 3.5), 136,000 files in 8,000 folders took 30 ms, and all 1.85 million files 2.9 s
+from a cold cache. The disk's reads are only those the mirrors ask for: nothing without a mirror,
+and a whole file for each mirror when another app changes it.
 
 ### Keeping a mirror up to date
 
@@ -2226,7 +2206,7 @@ sequenceDiagram
 - Otherwise it keeps the record and becomes read-only in one transaction, with no wait between the
   checks and that, so no edit slips in. It never writes again, even after a restart.
 - The mirror reads the record on its next check and becomes the primary in one transaction. Its log
-  carries on from the old one's last entry, so other mirrors would see one unbroken log. Prism has
+  carries on from the old one's last entry, so other mirrors see one unbroken log. Prism has
   it look at once, and waits up to 30 seconds for it to take over.
 
 So the two hosts never write at the same time, and nothing is left half done if the owner's device,
@@ -2336,12 +2316,13 @@ is also how a file is found again when it changed before the mirror got to it: t
 that it no longer has that version, the file stays on the list, and a later entry corrects it. The
 newest entries' files are copied first, and those of one entry folder by folder.
 
-**Copying a file.** Files come one at a time into `.prism-mirror/incoming`, are checked against
-their hash, and are then moved into place, so the library never holds half a file. A download that
-was cut off carries on where it stopped, unless Prism Host was started again since: a power cut can
-leave a file with its length but not its bytes. A file that can't be copied stays on the list and the rest
-go on. A small change, such as a rating, is written straight into the copy when that is exactly the
-version the patch is for and the patch is at most 16 MiB; otherwise the file is copied whole.
+**Copying a file.** Files come one at a time into `.prism-mirror/incoming`, and are moved into place
+once they have the length the log gives, so the library never holds half a file. A download that was
+cut off carries on where it stopped, unless Prism Host was started again since: a power cut can
+leave a file with its length but not its bytes. A file that can't be copied stays on the list and
+the rest go on. A small change, such as a rating, is written straight into the copy when that is
+exactly the version from before the change and at most 16 MiB is written; otherwise the file is
+copied whole.
 
 **Stopping in between.** An entry is recorded as applied, with its change to `missing_files`, in one
 transaction after its change to the files. After a crash the entry is applied again, which leaves
@@ -2349,30 +2330,36 @@ alone what is already done.
 
 **Kept files.** What a mirror replaces or deletes goes into `.prism-mirror/kept`, in a folder for
 the day, for 30 days unless an owner chooses 7, 90 or 365 in Library Hosts. A mirror always keeps
-them for some time, as it may be the only copy left. A patch keeps only the bytes it replaced. Days that are over are
-deleted only after a check that followed the log to its end, so while a mass delete waits for an
-owner the good copies stay. Low disk space stops the copying, never the log, and never deletes kept
-files early. A mirror that becomes the primary keeps no new ones, and looks once an hour for days
-that are over until none are left.
+them for some time, as it may be the only copy left. A small change written into the copy keeps only
+the bytes it replaced. Days that are over are deleted only after a check that followed the log to
+its end, so while a mass delete waits for an owner the good copies stay. Low disk space stops the
+copying, never the log, and never deletes kept files early. A mirror that becomes the primary keeps
+no new ones, and looks once an hour for days that are over until none are left.
+
+**In order, or compare.** The next entry must have the number right after the last one the mirror
+applied. For anything else, such as an entry that was dropped, one that can't be read as an entry,
+or a log that ends before the mirror's last entry, the mirror compares itself with the primary,
+which puts right whatever the log can't. It then follows the log from where that was. One case shows
+no gap: a primary whose own database came back from an old backup, and that has since logged past
+the mirror's number. The weekly comparison finds what the mirror missed then.
 
 **When it stops.** A mirror stops at the first entry it can't apply safely, and says why: a mass
-change an owner has to confirm, a host that is no longer the primary, a log that is damaged or isn't
-the one it followed, or an entry from a newer version.
-The reason goes to the host's log, and an owner's device can ask for it with the number of files
-still missing, as can Prism Host's own window, which can also let a mass change go on. Nothing about
-the stop is stored. Each check meets the same entry again, and goes on once the cause is gone; only
-an owner's go-ahead for a mass change is saved. A mirror takes only an empty folder on the host's
-own disks, a copy an owner confirmed, or the old primary's own library, and marks it as its own.
-Before it records anything it looks for that mark, since the empty folder an unplugged disk can
-leave would make every delete look done.
+change an owner has to confirm, a host that is no longer the primary, or an entry of a format this
+version of Prism Host can't read. The reason goes to the host's log, and an owner's device can ask
+for it with the number of files still missing, as can Prism Host's own window, which can also let a
+mass change go on. Nothing about the stop is stored. Each check meets the same entry again, and goes
+on once the cause is gone; only an owner's go-ahead for a mass change is saved. A mirror takes only
+an empty folder on the host's own disks, a copy an owner confirmed, or the old primary's own
+library, and marks it as its own. Before it records anything it looks for that mark, since the empty
+folder an unplugged disk can leave would make every delete look done.
 
 **Costs at scale.** With 2 million files missing, `missing_files` is about 415 MB, and shrinks as
 they are copied. Finding the next file takes under 0.1 ms, and moving a folder of 200,000 missing
 files 0.5 s (measured on made-up rows, December 2026, load average 5.7). Counting them takes 22 ms
 (load average 4.1), and is done only when an owner asks how the mirror is doing. A comparison costs
-the primary 14 ms for each 1,000 paths and 2 ms for each page of its listing: on a copy of a
-catalog of 1.9 million files in 44,000 folders, about 26 s and 1 s in all (load average 4.3). Only one download, and at
-most 16 MiB of a patch, is ever under way.
+the primary 14 ms for each 1,000 paths and 2 ms for each page of its listing: on a copy of a catalog
+of 1.9 million files in 44,000 folders, about 26 s and 1 s in all (load average 4.3). Only one
+download, and at most 16 MiB of a small change, is ever under way.
 
 ### A Mac sending its edits
 

@@ -18,7 +18,6 @@ import {
 import {
   type AppliedLogPoint,
   checkMassChange,
-  checkNextOperation,
   countMassChangeFiles,
   MASS_CHANGE_WINDOW_MS,
   OPERATION_API_PATHS,
@@ -30,8 +29,8 @@ import {
 
 /**
  * The log alone can't bring the mirror up to date: the primary has dropped entries it lacks, moved
- * a folder it never had, or never had entries this mirror applied. It has to compare itself with
- * all the primary holds.
+ * a folder it never had, never had entries this mirror applied, or sent another entry than the next.
+ * It has to compare itself with all the primary holds.
  */
 export interface OutOfStep {
   kind: 'out-of-step';
@@ -58,11 +57,8 @@ export async function followLog(
       schema: OperationPageResponseSchema,
       signal: options.signal,
     });
-    if (page.kind === 'trimmed') {
+    if (page.kind === 'trimmed' || page.lastSequence < lastSequence) {
       return { kind: 'out-of-step' };
-    }
-    if (page.lastSequence < lastSequence) {
-      return { kind: 'broken-log' };
     }
     if (page.entries.length === 0) {
       return null;
@@ -120,15 +116,16 @@ async function applyEntry(
   const { db } = mirror;
   const { client, entryText, newestSequence, signal } = options;
   const read = readOperation(entryText);
-  if (read.kind !== 'valid') {
-    return { kind: read.kind === 'unknown-version' ? 'needs-update' : 'broken-log' };
+  if (read.kind === 'unknown-version') {
+    return { kind: 'needs-update' };
+  }
+  const { approvedThroughSequence, lastApplied } = findMirrorProgress(db);
+  if (read.kind === 'malformed' || !isNextEntry(read.entry, lastApplied)) {
+    return { kind: 'out-of-step' };
   }
   const { entry, hash } = read;
-  const { approvedThroughSequence, lastApplied } = findMirrorProgress(db);
   const isApproved = entry.sequence <= approvedThroughSequence;
-  const problem =
-    checkOrder(db, entry, lastApplied) ??
-    (isApproved ? null : findMassChange(db, entry, newestSequence));
+  const problem = isApproved ? null : findMassChange(db, entry, newestSequence);
   if (problem) {
     return problem;
   }
@@ -151,33 +148,13 @@ async function applyEntry(
   return null;
 }
 
-/** Checks that `entry` is the one right after the last applied. */
-function checkOrder(
-  db: HostDatabase,
-  entry: OperationEntry,
-  lastApplied: AppliedLogPoint | null,
-): MirrorProblem | null {
-  const isLaterEpoch = lastApplied !== null && entry.epoch > lastApplied.epoch;
-  const check = checkNextOperation({
-    entry,
-    entryEpochStartsAfter: isLaterEpoch ? findEpochStart(db, entry.epoch) : null,
-    lastApplied,
-  });
-  switch (check.kind) {
-    case 'next': {
-      return null;
-    }
-    // The mirror asks for the entries right after its last, so any other order is wrong. A log that
-    // forked before that was already found by `hasEntriesPrimaryLacks`.
-    case 'already-applied':
-    case 'broken-chain':
-    case 'forked':
-    case 'older-epoch':
-    case 'waiting-for-earlier': {
-      return { kind: 'broken-log' };
-    }
-    // No default
-  }
+/**
+ * Whether `entry` is the one right after the last applied. `hasEntriesPrimaryLacks` has already
+ * found a log that parted from the one this mirror followed, when another mirror was promoted.
+ */
+function isNextEntry(entry: OperationEntry, lastApplied: AppliedLogPoint | null): boolean {
+  const last = lastApplied ?? { epoch: 1, sequence: 0 };
+  return entry.sequence === last.sequence + 1 && entry.epoch >= last.epoch;
 }
 
 /** Whether `entry` would take the mirror past the files a day may delete or rewrite. */

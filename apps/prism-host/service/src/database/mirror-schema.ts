@@ -11,6 +11,7 @@ export const mirrorProgress = sqliteTable('mirror_progress', {
   id: integer('id').primaryKey(),
   /** The last log entry applied, which the next must follow; `NULL` before the first. */
   lastSequence: integer('last_sequence'),
+  /** Its hash, by which a primary record names it. */
   lastHash: text('last_hash'),
   lastEpoch: integer('last_epoch'),
   /**
@@ -78,8 +79,6 @@ export const missingFiles = sqliteTable(
     path: text('path').primaryKey(),
     sizeBytes: integer('size_bytes').notNull(),
     modifiedMs: real('modified_ms').notNull(),
-    /** `sha256-4mib-blocks:<hex>`, or `NULL` when the primary never read the file whole. */
-    contentHash: text('content_hash'),
     /** The log entry that made the file missing. The newest are copied first. */
     loggedSequence: integer('logged_sequence').notNull(),
   },

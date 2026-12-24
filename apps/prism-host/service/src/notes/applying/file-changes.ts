@@ -1,16 +1,17 @@
 import type { FileState, FoundEntry } from '#notes/applying/notes-library';
-import type { ChangedByteRange, PendingChange, PendingTarget } from '#operations/pending-change';
+import { mergeWrittenRanges } from '#notes/applying/written-ranges';
+import type { ByteSlice, OperationChange, OperationTarget } from '@prism/sync';
 
-// What a note changed in the library's files, as the operation log takes it. Only the paths,
-// sizes, modified times, and written byte ranges known while applying: the logger hashes later.
+// What a note changed in the library's files, as the operation log takes it.
 
 /** A file written where it is, or nothing if the write left it as it was. */
 export function writeOf(options: {
   after: FoundEntry | null;
   before: FileState;
-  changedRanges?: ChangedByteRange[] | null;
+  /** The bytes the write changed, or `null` if the file was written anew. */
+  changedRanges: ByteSlice[] | null;
   path: string;
-}): PendingChange[] {
+}): OperationChange[] {
   const { after, before, changedRanges, path } = options;
   if (after?.kind !== 'file' || isSameFile(before, after)) {
     return [];
@@ -19,15 +20,21 @@ export function writeOf(options: {
     {
       after: seenFileOf(after),
       before: seenFileOf(before),
-      ...(changedRanges && changedRanges.length > 0 ? { changedRanges } : {}),
-      kind: 'file-written',
+      // A file that changed though the edit wrote nothing was changed by something else.
+      changedRanges: changedRanges?.length
+        ? mergeWrittenRanges(changedRanges, {
+            afterBytes: after.sizeBytes,
+            beforeBytes: before.sizeBytes,
+          })
+        : null,
+      kind: 'change-file',
       path,
     },
   ];
 }
 
 /** What is at a path, as a move's or a Trash run's target: a file, or a folder of files. */
-export function targetOf(found: FoundEntry, countFilesInside: () => number): PendingTarget {
+export function targetOf(found: FoundEntry, countFilesInside: () => number): OperationTarget {
   switch (found.kind) {
     case 'file': {
       return { file: seenFileOf(found), kind: 'file' };

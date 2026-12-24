@@ -48,7 +48,7 @@ export interface HostLibraryRuntimeOptions {
   dataDir: string;
   events: HostEventBroadcaster;
   ffmpeg?: VideoStillOptions;
-  /** The host's own database, which keeps the hashes of library files uploads were checked against. */
+  /** The host's own database, which keeps its notes, its operation log and a mirror's progress. */
   hostDb: HostDatabase;
   /** Finds hosts on the local network; tests pass one that doesn't use it. */
   hostFinder?: HostFinder;

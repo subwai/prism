@@ -5,7 +5,7 @@ import { HostViews } from '#photos/host-worker/views';
 import type { NoteSigner } from '@prism/catalog';
 import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
 import {
-  BlockHasher,
+  ContentHasher,
   fingerprintSpkiDer,
   generateDeviceIdentity,
   hashTrashPlan,
@@ -192,10 +192,10 @@ describe('edits in a host library', () => {
     const bytes = await readFile(path.join(library.addedFilesFolder, copy ?? ''));
     expect(bytes.toString()).toBe('a photo from a camera card');
     const [note] = await library.sentNotes();
-    const hasher = new BlockHasher();
+    const hasher = new ContentHasher();
     hasher.update(bytes);
     expect(note?.edit).toEqual({
-      contentHash: hasher.finish().contentHash,
+      contentHash: hasher.finish(),
       fileName: 'from-card.JPG',
       folderPath: 'Trips',
       kind: 'add-file',

@@ -1,5 +1,5 @@
-import { BLOCK_CONTENT_HASH_ALGORITHM } from '#blocks/block-hash-table';
 import { NamedHashSchema } from '#notes/note-schema';
+import { CONTENT_HASH_ALGORITHM } from '#protocol/content-hasher';
 import {
   HOST_API_PATHS,
   NonEmptyShortText,
@@ -15,14 +15,8 @@ import { type InferOutput, is, literal, object, strictObject, variant } from 'va
 // adding the same file send its bytes into the same upload instead of two. Each request says, in
 // `x-prism-upload-offset`, where its bytes start; the host answers with what it now holds.
 
-/**
- * The hash algorithm uploads and the operation log share (`sha256-4mib-blocks:<hex>`), so an
- * upload hashed while arriving enters the primary's cache without reading the file back off disk.
- */
-export { BLOCK_CONTENT_HASH_ALGORITHM as CONTENT_HASH_ALGORITHM } from '#blocks/block-hash-table';
-
 /** A content hash this build can check: `sha256-4mib-blocks:` and 64 lowercase hex digits. */
-const CHECKABLE_HASH_PATTERN = new RegExp(`^${BLOCK_CONTENT_HASH_ALGORITHM}:[0-9a-f]{64}$`, 'u');
+const CHECKABLE_HASH_PATTERN = new RegExp(`^${CONTENT_HASH_ALGORITHM}:[0-9a-f]{64}$`, 'u');
 
 /** A file's content hash and size, which together name its upload. */
 export interface UploadName {

@@ -5,6 +5,7 @@ export {
   type PrimaryRecordConflict,
 } from '#primary/primary-record-order';
 export {
+  type LogPoint,
   PRIMARY_CHANGE_REASONS,
   PRIMARY_RECORD_FORMAT_VERSION,
   type PrimaryChangeReason,

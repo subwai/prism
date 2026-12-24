@@ -56,6 +56,7 @@ const LogPointSchema = strictObject({
   hash: OperationHashSchema,
   sequence: PositiveInt,
 });
+export type LogPoint = InferOutput<typeof LogPointSchema>;
 
 const RecordFieldsSchema = strictObject({
   /** When the owner confirmed it, in their device's wall-clock milliseconds since 1970. */

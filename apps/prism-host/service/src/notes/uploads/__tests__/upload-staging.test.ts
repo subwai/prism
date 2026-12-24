@@ -43,7 +43,7 @@ describe('UploadStaging', () => {
     });
     expect(rest).toEqual({ kind: 'verified' });
     const staged = await staging.verifiedFile(upload);
-    expectSameBytes(staged ? await readFile(staged.file) : null, bytes);
+    expectSameBytes(staged ? await readFile(staged) : null, bytes);
   });
 
   it('resumes after a restart, working the hash out again from what arrived', async () => {
@@ -126,7 +126,7 @@ describe('UploadStaging', () => {
     expect(await staging.state(complete.upload)).toEqual({ kind: 'verified' });
 
     // The age counts from the file's last write.
-    const completeFile = (await staging.verifiedFile(complete.upload))?.file ?? '';
+    const completeFile = (await staging.verifiedFile(complete.upload)) ?? '';
     const writtenAt = new Date(nowMs - 8 * 24 * HOUR_MS);
     await utimes(completeFile, writtenAt, writtenAt);
     expect(await staging.removeStale()).toBe(1);

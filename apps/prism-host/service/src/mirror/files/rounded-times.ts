@@ -31,10 +31,7 @@ export function mayHaveRoundedTimes({ db }: Mirror, hostKey: string): boolean {
  * Gives `file` the exact time it has on the primary, if it is that size and its own time is no
  * further off than rounding makes it. A file that can't be changed is left to be copied again.
  */
-export async function undoRounding(
-  file: string,
-  onPrimary: Pick<FileState, 'modifiedTimeMs' | 'sizeBytes'>,
-): Promise<void> {
+export async function undoRounding(file: string, onPrimary: FileState): Promise<void> {
   const found = await lookAt(file);
   if (!found?.isFile() || found.size !== onPrimary.sizeBytes) {
     return;

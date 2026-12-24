@@ -1,4 +1,4 @@
-import { BlockHasher } from '@prism/sync';
+import { ContentHasher } from '@prism/sync';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rm, stat } from 'node:fs/promises';
@@ -42,7 +42,7 @@ export async function copyAddedFile(sourcePath: string, folder: string): Promise
     throw new Error(`“${path.basename(sourcePath)}” isn’t a file.`);
   }
   const localPath = path.join(folder, `${randomUUID()}${path.extname(sourcePath).toLowerCase()}`);
-  const hasher = new BlockHasher();
+  const hasher = new ContentHasher();
   const hashing = new Transform({
     transform(chunk: Buffer, _encoding, done) {
       hasher.update(chunk);
@@ -61,7 +61,7 @@ export async function copyAddedFile(sourcePath: string, folder: string): Promise
   }
   const copied = await stat(localPath);
   return {
-    contentHash: hasher.finish().contentHash,
+    contentHash: hasher.finish(),
     localPath,
     modifiedMs: source.mtimeMs,
     sizeBytes: copied.size,

@@ -7,7 +7,6 @@ import { deleteMirrorSource } from '#repositories/mirror-source';
 import { countMissingFiles, deleteAllMissingFiles } from '#repositories/missing-files';
 import { deleteOperationLogHead, saveOperationLogHead } from '#repositories/operation-log-head';
 import { deleteAllOperations } from '#repositories/operations';
-import { deleteAllPendingOperations } from '#repositories/pending-operations';
 import { type AppliedLogPoint, fingerprintsEqual } from '@prism/sync';
 
 /**
@@ -50,7 +49,6 @@ export function turnIntoPrimary(db: HostDatabase, lastApplied: AppliedLogPoint |
  */
 function startLogAfter(db: HostDatabase, lastEntry: AppliedLogPoint | null): void {
   deleteAllOperations(db);
-  deleteAllPendingOperations(db);
   if (lastEntry) {
     const { hash, sequence } = lastEntry;
     saveOperationLogHead(db, { keptBytes: 0, lastHash: hash, lastSequence: sequence });

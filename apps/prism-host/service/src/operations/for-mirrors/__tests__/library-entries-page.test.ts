@@ -2,9 +2,8 @@ import { closeHostDatabase, openHostDatabase } from '#database/open';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { TEST_HOST_KEY } from '#notes/__tests__/primary-library';
 import { pairDevice } from '#notes/__tests__/test-notes';
-import { keepTestPrimaryRecord } from '#operations/__tests__/test-operations';
+import { keepTestPrimaryRecord, logAddedFolder } from '#operations/__tests__/test-operations';
 import { readLibraryEntriesPage } from '#operations/for-mirrors/library-entries-page';
-import { appendOperation } from '#operations/operation-log';
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import { findLowestMirrorConfirmation } from '#repositories/mirror-confirmations';
 import { expect, onTestFinished, test } from 'vitest';
@@ -55,12 +54,7 @@ test('lists every file and folder, and says where the log was', async () => {
   expect(next).toBeNull();
 
   keepTestPrimaryRecord(hostDb, { hostKey: TEST_HOST_KEY, owner });
-  appendOperation(hostDb, {
-    change: { kind: 'add-folder', path: 'New' },
-    recordedAtMs: 0,
-    source: 'prism',
-    writer: { epoch: 1, primaryNumber: 1 },
-  });
+  logAddedFolder(hostDb, { hostKey: TEST_HOST_KEY, path: 'New' });
   // A later page says nothing of how far the mirror has got; the first one holds the log for it.
   await readPage(1);
   expect(findLowestMirrorConfirmation(hostDb)).toBe(0);

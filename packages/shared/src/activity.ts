@@ -5,7 +5,7 @@ import type { PinnedOriginalsActivity } from '#pinned-originals';
  * jobs run at once, because each strains something different: decoding uses the CPU, while
  * listing folders and reading files use the disk or the network share. A thumbnail job reads the
  * photo, then hands it to a `decode` job, so more photos can be read at once than decoded. A
- * `hash` job reads a file whole for a primary host's operation log.
+ * `mirror` job reads part of a file that a mirror copies from its primary host.
  */
 export const JOB_KINDS = [
   'thumbnail',
@@ -14,7 +14,7 @@ export const JOB_KINDS = [
   'folder',
   'tile',
   'details',
-  'hash',
+  'mirror',
 ] as const;
 export type JobKind = (typeof JOB_KINDS)[number];
 

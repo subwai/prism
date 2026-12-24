@@ -1,7 +1,6 @@
 import type { AddToFile, FilingResult } from '#notes/uploads/upload-filer';
-import type { ChangedByteRange } from '#operations/pending-change';
 import type { Rating, TrashPlan, TrashRunSummary } from '@prism/shared';
-import type { TrashScope } from '@prism/sync';
+import type { ByteSlice, TrashScope } from '@prism/sync';
 
 /** A file as a look at it found it: its size and modified time. */
 export interface FileState {
@@ -48,7 +47,7 @@ export interface NotesLibrary {
    * byte ranges written into the file, or `null` when rewritten whole (or for a folder). `path` may
    * be a file's in Prism's Trash.
    */
-  rate: (path: string, rating: Rating | null) => Promise<ChangedByteRange[] | null>;
+  rate: (path: string, rating: Rating | null) => Promise<ByteSlice[] | null>;
   /** Renames the file or folder at `path` to `newName`, a free name in the same folder. */
   rename: (path: string, newName: string) => Promise<void>;
   /** What moving what `scope` covers to the Trash would move, as the catalog has it now. */

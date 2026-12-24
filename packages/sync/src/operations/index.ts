@@ -1,14 +1,15 @@
 export {
+  type ByteSlice,
+  ByteSliceSchema,
+  MAX_CHANGED_RANGES,
+  rangesFitSizes,
+} from '#operations/changed-ranges';
+export {
   type FileState,
-  FileStateSchema,
-  type HashedFileState,
   type OperationChange,
   type OperationEntry,
-  OperationEntrySchema,
   OPERATION_FORMAT_VERSION,
-  OperationHashSchema,
   type OperationTarget,
-  READABLE_OPERATION_FORMATS,
 } from '#operations/operation-schema';
 export {
   encodeOperation,

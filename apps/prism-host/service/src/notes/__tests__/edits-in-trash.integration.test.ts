@@ -39,11 +39,7 @@ async function openLibraryWithLateEdits(files: Record<string, FileContent>) {
       return resultsOf(hostDb, laptop).at(-1)?.outcome;
     },
     /** Every change in the operation log so far. */
-    loggedChanges: async () => {
-      runtime.primary?.operations.wake();
-      await runtime.primary?.operations.whenIdle();
-      return readLoggedEntries(hostDb).map(({ change }) => change);
-    },
+    loggedChanges: () => readLoggedEntries(hostDb).map(({ change }) => change),
     /** Puts back everything in the Trash. */
     putBackAll: async () => {
       const batches = (await trash.prismTrash())?.batches ?? [];
@@ -95,7 +91,7 @@ describe('an edit of a file that went to Prism’s Trash', () => {
     });
 
     // Mirrors have the photo in their Trash too, so the log tells them of the rating there.
-    const [trashed, rated] = await loggedChanges();
+    const [trashed, rated] = loggedChanges();
     expect(trashed).toMatchObject({ fromPath: 'Trips/beach.jpg', kind: 'trash' });
     const trashPath = trashed?.kind === 'trash' ? trashed.trashPath : '';
     expect(rated).toMatchObject({ kind: 'change-file', path: trashPath });

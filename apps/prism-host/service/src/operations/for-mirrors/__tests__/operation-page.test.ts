@@ -1,8 +1,9 @@
 import { openHostDatabase } from '#database/open';
+import { TEST_HOST_KEY } from '#notes/__tests__/primary-library';
 import { pairDevice } from '#notes/__tests__/test-notes';
+import { keepTestPrimaryRecord, logAddedFolder } from '#operations/__tests__/test-operations';
 import { readOperationPage } from '#operations/for-mirrors/operation-page';
 import { trimOperationLog } from '#operations/log-trimming';
-import { appendOperation } from '#operations/operation-log';
 import { findLowestMirrorConfirmation } from '#repositories/mirror-confirmations';
 import { describe, expect, it } from 'vitest';
 
@@ -11,15 +12,10 @@ const LIMITS = { maxAgeMs: Number.MAX_SAFE_INTEGER, maxBytes: Number.MAX_SAFE_IN
 /** A log of `count` empty-folder entries, and a paired mirror that pulls it. */
 function logOf(count: number) {
   const db = openHostDatabase(':memory:');
+  keepTestPrimaryRecord(db, { hostKey: TEST_HOST_KEY, owner: pairDevice(db, 'mirror') });
   for (let index = 1; index <= count; index += 1) {
-    appendOperation(db, {
-      change: { kind: 'add-folder', path: `Folder ${index}` },
-      recordedAtMs: index,
-      source: 'prism',
-      writer: { epoch: 1, primaryNumber: 1 },
-    });
+    logAddedFolder(db, { hostKey: TEST_HOST_KEY, nowMs: index, path: `Folder ${index}` });
   }
-  pairDevice(db, 'mirror');
   return db;
 }
 

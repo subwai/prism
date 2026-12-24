@@ -3,12 +3,11 @@ import { keepReplacedBytes, type ReplacedBytes } from '#mirror/files/kept-files'
 import { requestFileBytes } from '#mirror/files/request-file-bytes';
 import type { Mirror } from '#mirror/mirror';
 import { fileOfEntry } from '@prism/shared/entry-files';
-import type { ByteSlice, FilePatch, OperationChange, SyncTransportClient } from '@prism/sync';
-import { createHash } from 'node:crypto';
+import type { ByteSlice, OperationChange, SyncTransportClient } from '@prism/sync';
 import { type FileHandle, open } from 'node:fs/promises';
 
 /**
- * The most bytes a patch may write or replace to be applied in place, since both are held in
+ * The most bytes a change may write or replace to be made in place, since both are held in
  * memory. Prism's own edits, such as a rating, are a few KB; anything larger is copied whole.
  */
 const MAX_BYTES_IN_PLACE = 16 * 1024 * 1024;
@@ -26,19 +25,19 @@ export async function patchFile(
   mirror: Mirror,
   options: { change: FileChange; client: SyncTransportClient; signal: AbortSignal },
 ): Promise<boolean> {
-  const { after, before, patch, path } = options.change;
-  if (!patch) {
+  const { after, before, changedRanges, path } = options.change;
+  if (!changedRanges) {
     return false;
   }
-  const replacedRanges = findReplacedRanges(patch);
-  if (countBytes(patch.ranges) + countBytes(replacedRanges) > MAX_BYTES_IN_PLACE) {
+  const replacedRanges = findReplacedRanges(changedRanges, options.change);
+  if (countBytes(changedRanges) + countBytes(replacedRanges) > MAX_BYTES_IN_PLACE) {
     return false;
   }
   const file = fileOfEntry(mirror.folder, path);
   if (!(await isInState(file, before))) {
     return false;
   }
-  const newBytes = await fetchNewBytes({ ...options, patch });
+  const newBytes = await fetchNewBytes({ ...options, changedRanges });
   if (!newBytes) {
     return false;
   }
@@ -46,12 +45,12 @@ export async function patchFile(
   try {
     const replaced = await readRanges(handle, replacedRanges);
     await keepReplacedBytes(mirror, { libraryPath: path, replaced, sizeBytes: before.sizeBytes });
-    for (const [index, { offset }] of patch.ranges.entries()) {
+    for (const [index, { offset }] of changedRanges.entries()) {
       const bytes = newBytes[index] as Buffer;
       // oxlint-disable-next-line no-await-in-loop -- in file order, which a disk writes fastest
       await handle.write(bytes, 0, bytes.length, offset);
     }
-    await handle.truncate(patch.sizeAfterBytes);
+    await handle.truncate(after.sizeBytes);
     await handle.sync();
   } finally {
     await handle.close();
@@ -60,12 +59,14 @@ export async function patchFile(
   return true;
 }
 
-/** The bytes a patch replaces: those under its ranges, and those past the new end. */
-function findReplacedRanges(patch: FilePatch): ByteSlice[] {
-  const { ranges, sizeAfterBytes, sizeBeforeBytes } = patch;
-  const cutOff = { length: sizeBeforeBytes - sizeAfterBytes, offset: sizeAfterBytes };
-  return [...ranges, cutOff]
-    .map(({ length, offset }) => ({ length: Math.min(length, sizeBeforeBytes - offset), offset }))
+/** The bytes a change replaces: those under its ranges, and those past the new end. */
+function findReplacedRanges(
+  changedRanges: readonly ByteSlice[],
+  { after, before }: FileChange,
+): ByteSlice[] {
+  const cutOff = { length: before.sizeBytes - after.sizeBytes, offset: after.sizeBytes };
+  return [...changedRanges, cutOff]
+    .map(({ length, offset }) => ({ length: Math.min(length, before.sizeBytes - offset), offset }))
     .filter(({ length }) => length > 0);
 }
 
@@ -87,21 +88,21 @@ async function readRanges(
   return read;
 }
 
-/** Each range's new bytes, or `null` if the primary no longer has them or they don't check out. */
+/** Each range's new bytes, or `null` if the primary no longer has the file as the change left it. */
 async function fetchNewBytes(options: {
   change: FileChange;
+  changedRanges: readonly ByteSlice[];
   client: SyncTransportClient;
-  patch: FilePatch;
   signal: AbortSignal;
 }): Promise<Buffer[] | null> {
-  const { change, client, patch, signal } = options;
-  if (patch.ranges.length === 0) {
+  const { change, changedRanges, client, signal } = options;
+  if (changedRanges.length === 0) {
     return [];
   }
   const answer = await requestFileBytes({
     client,
     path: change.path,
-    ranges: patch.ranges.map(({ length, offset }) => ({ length, offset })),
+    ranges: [...changedRanges],
     signal,
     state: change.after,
   });
@@ -113,15 +114,13 @@ async function fetchNewBytes(options: {
     chunks.push(chunk);
   }
   const all = Buffer.concat(chunks);
-  let position = 0;
-  const newBytes: Buffer[] = [];
-  for (const { hash, length } of patch.ranges) {
-    const bytes = all.subarray(position, position + length);
-    if (`sha256:${createHash('sha256').update(bytes).digest('hex')}` !== hash) {
-      return null;
-    }
-    newBytes.push(bytes);
-    position += length;
+  if (all.length !== countBytes(changedRanges)) {
+    return null;
   }
-  return newBytes;
+  let position = 0;
+  return changedRanges.map(({ length }) => {
+    const bytes = all.subarray(position, position + length);
+    position += length;
+    return bytes;
+  });
 }

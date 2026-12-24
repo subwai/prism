@@ -1,7 +1,18 @@
 import type { NotesLibrary } from '#notes/applying/notes-library';
+import type { NoteLog } from '#notes/note-applier';
 
 export type FakeNotesLibrary = NotesLibrary & {
   seedFile: (entryPath: string, sizeBytes?: number, modifiedTimeMs?: number) => void;
+};
+
+/** An operation log that keeps nothing, for tests that aren't about it. */
+export const FAKE_NOTE_LOG: NoteLog = {
+  add: () => {
+    // Nothing is logged.
+  },
+  addEarlierOutsideChanges: () => {
+    // Nothing changes outside Prism here.
+  },
 };
 
 /** Tiny in-memory `NotesLibrary` fake for testing note routes and applier logic without disk I/O. */

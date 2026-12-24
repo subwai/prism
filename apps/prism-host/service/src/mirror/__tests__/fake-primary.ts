@@ -1,12 +1,10 @@
 import { signOwnersFirstRecord } from '#operations/__tests__/test-operations';
 import {
-  BlockHasher,
   encodeOperation,
   FileBytesRequestSchema,
   type FileState,
   generateDeviceIdentity,
   GonePathsRequestSchema,
-  type HashedFileState,
   LibraryEntriesRequestSchema,
   type LibraryEntriesResponse,
   type LibraryEntry,
@@ -40,15 +38,8 @@ export interface FakeFile {
   modifiedTimeMs: number;
 }
 
-export function stateOf(file: FakeFile): HashedFileState {
-  const bytes = Buffer.from(file.content);
-  const hasher = new BlockHasher();
-  hasher.update(bytes);
-  return {
-    contentHash: hasher.finish().contentHash,
-    modifiedTimeMs: file.modifiedTimeMs,
-    sizeBytes: bytes.length,
-  };
+export function stateOf(file: FakeFile): FileState {
+  return { modifiedTimeMs: file.modifiedTimeMs, sizeBytes: Buffer.byteLength(file.content) };
 }
 
 /** A file as the target of a move, delete or Trash. */
@@ -91,7 +82,6 @@ export class FakePrimary {
       change,
       epoch: this.epoch,
       formatVersion: OPERATION_FORMAT_VERSION,
-      previousHash: this.#hashes.at(-1) ?? null,
       primaryNumber: 1,
       recordedAtMs: sequence * 1000,
       sequence,

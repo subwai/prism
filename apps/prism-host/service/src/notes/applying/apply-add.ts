@@ -1,7 +1,6 @@
 import type { ApplyContext } from '#notes/applying/apply-context';
 import { type EditOutcome, NO_RECORDS, setAside, waitFor } from '#notes/applying/edit-outcome';
-import type { PendingChange } from '#operations/pending-change';
-import type { Note, NoteEdit } from '@prism/sync';
+import type { Note, NoteEdit, OperationChange } from '@prism/sync';
 
 type AddFile = Extract<NoteEdit, { kind: 'add-file' }>;
 
@@ -53,7 +52,7 @@ export async function applyAdd(
 async function addedFileOf(
   { library, wasInterrupted }: ApplyContext,
   filing: { kind: 'already-there' | 'filed'; path: string },
-): Promise<PendingChange[]> {
+): Promise<OperationChange[]> {
   if (filing.kind === 'already-there' && !wasInterrupted) {
     return [];
   }
@@ -62,5 +61,5 @@ async function addedFileOf(
     return [];
   }
   const file = { modifiedTimeMs: found.modifiedTimeMs, sizeBytes: found.sizeBytes };
-  return [{ file, kind: 'file-added', path: filing.path }];
+  return [{ file, kind: 'add-file', path: filing.path }];
 }

@@ -1,4 +1,4 @@
-import type { BlockHasher } from '@prism/sync';
+import type { ContentHasher } from '@prism/sync';
 import { createReadStream } from 'node:fs';
 import { open } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
@@ -13,13 +13,13 @@ const REHASH_READ_BYTES = 1024 * 1024;
 
 /** A hasher that has been given exactly the first `byteCount` bytes of a file. */
 export interface HashedLength {
-  hasher: BlockHasher;
+  hasher: ContentHasher;
   byteCount: number;
 }
 
 /** Gives `hasher` the first `byteCount` bytes of `file`, read from the start in large reads. */
 export async function hashFileStart(
-  hasher: BlockHasher,
+  hasher: ContentHasher,
   file: string,
   byteCount: number,
 ): Promise<void> {

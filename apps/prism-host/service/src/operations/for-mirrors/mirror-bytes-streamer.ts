@@ -155,7 +155,7 @@ async function* readChunksScheduled(options: {
     nextJobId += 1;
     const key = `mirror:${nextJobId}:${filePath}:${chunk.offset}`;
     const buffers = await library.scheduler.run(
-      'hash',
+      'mirror',
       key,
       () => (signal.aborted ? null : 'background'),
       (schedulerSignal) =>

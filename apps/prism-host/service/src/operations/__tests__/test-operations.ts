@@ -1,6 +1,7 @@
 import { keepFirstPrimaryRecord } from '#auth/primary-records';
 import type { HostDatabase } from '#database/open';
 import type { TestDevice } from '#notes/__tests__/test-notes';
+import { logChanges } from '#operations/operation-log';
 import { listOperationTextsAfter } from '#repositories/operations';
 import {
   hashPrimaryRecord,
@@ -54,6 +55,15 @@ export function keepTestPrimaryRecord(
     signedRecord,
   });
   return signedRecord;
+}
+
+/** Logs that Prism added the folder at `path`. `keepTestPrimaryRecord` must have named `hostKey`. */
+export function logAddedFolder(
+  db: HostDatabase,
+  options: { hostKey: string; nowMs?: number; path: string },
+): void {
+  const { hostKey, nowMs = 0, path } = options;
+  logChanges(db, { changes: [{ kind: 'add-folder', path }], hostKey, nowMs, source: 'prism' });
 }
 
 /** Every entry the log holds, read back and checked. */

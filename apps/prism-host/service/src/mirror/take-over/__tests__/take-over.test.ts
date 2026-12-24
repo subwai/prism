@@ -8,11 +8,10 @@ import {
 } from '#mirror/__tests__/test-mirror';
 import type { Mirror } from '#mirror/mirror';
 import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations';
-import { appendOperation } from '#operations/operation-log';
 import { updateHostRole } from '#repositories/host-identity';
 import { findMirrorSource, saveMirrorSource } from '#repositories/mirror-source';
 import { findOperationLogHead } from '#repositories/operation-log-head';
-import { findOldestOperationSequence } from '#repositories/operations';
+import { findOldestOperationSequence, insertOperation } from '#repositories/operations';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 const BEACH: FakeFile = { content: 'a photo of a beach', modifiedTimeMs: 1_700_000_000_123 };
@@ -39,12 +38,7 @@ const roleOf = (mirror: Mirror) => loadOrCreateHostIdentity(mirror.db).role;
 test('takes over once it has every file, and carries on the primary’s log', async () => {
   const { mirror, primary } = await makeMirrorOfStoppedPrimary(MIRROR_KEY);
   // Left from when this host was the primary before.
-  appendOperation(mirror.db, {
-    change: { kind: 'add-folder', path: 'Old' },
-    recordedAtMs: 0,
-    source: 'prism',
-    writer: { epoch: 1, primaryNumber: 1 },
-  });
+  insertOperation(mirror.db, { entryText: '{}', recordedAtMs: 0, sequence: 1, sizeBytes: 2 });
   primary.failingPaths.set('beach.jpg', 503);
   const onBecamePrimary = vi.fn<() => void>();
   const puller = makeTestPuller(mirror, primary, onBecamePrimary);

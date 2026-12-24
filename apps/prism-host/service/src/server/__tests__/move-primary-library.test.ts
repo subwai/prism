@@ -1,6 +1,6 @@
 import { closeHostDatabase, openHostDatabase } from '#database/open';
 import type { HostLibraryRuntime } from '#library/host-library';
-import { makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
+import { FAKE_NOTE_LOG, makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
 import { makeNote, pairDevice, resultsOf, sendNotes } from '#notes/__tests__/test-notes';
 import { NoteApplier } from '#notes/note-applier';
 import { makeTempFolder } from '#notes/uploads/__tests__/upload-temp';
@@ -57,10 +57,7 @@ async function openLibraryToMove() {
   const notes = new NoteApplier({
     db,
     library: notesLib,
-    nowMs: () => NOW_MS,
-    onChangesToLog: () => {
-      // No-op in direct unit test.
-    },
+    log: FAKE_NOTE_LOG,
   });
   onTestFinished(async () => {
     await notes.close();

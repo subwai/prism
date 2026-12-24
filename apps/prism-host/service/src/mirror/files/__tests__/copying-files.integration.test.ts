@@ -8,7 +8,6 @@ import {
 } from '#mirror/__tests__/test-mirror';
 import { findMirrorProgress } from '#repositories/mirror-progress';
 import type { OperationChange } from '@prism/sync';
-import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -19,28 +18,19 @@ const FOREST: FakeFile = { content: 'a photo of a forest', modifiedTimeMs: 1_700
 /** A rating: the `*****` in the file's text changes, and its length doesn't. */
 function ratingOf(before: FakeFile): { after: FakeFile; change: OperationChange } {
   const after = { content: 'rated ***** beach', modifiedTimeMs: before.modifiedTimeMs + 3 };
-  const range = {
-    hash: `sha256:${createHash('sha256').update('*****').digest('hex')}`,
-    length: 5,
-    offset: 6,
-  };
   return {
     after,
     change: {
       after: stateOf(after),
       before: stateOf(before),
+      changedRanges: [{ length: 5, offset: 6 }],
       kind: 'change-file',
-      patch: {
-        ranges: [range],
-        sizeAfterBytes: after.content.length,
-        sizeBeforeBytes: before.content.length,
-      },
       path: 'beach.jpg',
     },
   };
 }
 
-describe('patches', () => {
+describe('changing a file in place', () => {
   test('writes only the changed bytes, and keeps the ones it replaced', async () => {
     const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
     const unrated = { content: 'rated ----- beach', modifiedTimeMs: 1_700_000_000_000 };
@@ -63,7 +53,7 @@ describe('patches', () => {
     expect(kept?.[1]).toBe('-----');
   });
 
-  test('copies the whole file when the mirror’s copy isn’t the one the patch is for', async () => {
+  test('copies the whole file when the mirror’s copy isn’t the one that was edited', async () => {
     const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
     const unrated = { content: 'rated ----- beach', modifiedTimeMs: 1_700_000_000_000 };
     primary.addFile('beach.jpg', unrated);
@@ -137,13 +127,23 @@ describe('copying files', () => {
     expect(Object.keys(await readLibrary(mirror))).toContain('unreadable.jpg');
   });
 
-  test('never puts a file with the wrong bytes in the library', async () => {
+  test('waits for the next entry when a file changed again before it was copied', async () => {
     const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
-    primary.addFile('beach.jpg', BEACH);
-    const damaged = { ...BEACH, content: BEACH.content.replace('beach', 'bench') };
-    primary.files.set('beach.jpg', damaged);
+    primary.addFile('clip.mov', { content: 'half a cl', modifiedTimeMs: 1_700_000_000_000 });
+    const whole = { content: 'half a clip, and the rest', modifiedTimeMs: 1_700_000_005_000 };
+    primary.files.set('clip.mov', whole);
     await checkOnce(mirror, primary);
     expect(await readLibrary(mirror)).toEqual({});
+
+    primary.log({
+      after: stateOf(whole),
+      before: { modifiedTimeMs: 1_700_000_000_000, sizeBytes: 9 },
+      changedRanges: null,
+      kind: 'change-file',
+      path: 'clip.mov',
+    });
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({ 'clip.mov': whole.content });
   });
 
   test('goes on following the log while the disk is nearly full', async () => {

@@ -1,149 +1,74 @@
 import { type HostDatabase, runHostTransaction } from '#database/open';
-import type { PendingChange } from '#operations/pending-change';
-import { addChangesToLog } from '#operations/waiting-changes';
+import { logChanges } from '#operations/operation-log';
+import {
+  coalesceOutsideChange,
+  type OutsideChange,
+} from '#operations/outside-changes/coalesce-outside-change';
+import { idsAbove } from '@prism/shared';
+import type { OperationChange } from '@prism/sync';
 
 /**
- * How long a file or folder changed outside Prism must stay quiet before being queued for
- * hashing and logging, so a large video still being copied in isn't hashed or sent half-written.
+ * How long a file or folder changed outside Prism must stay quiet before it is logged, so mirrors
+ * aren't sent a large video that is still being copied in.
  */
 const DEFAULT_OUTSIDE_QUIET_TIME_MS = 10_000;
 
 /**
- * Upper bound on paths held in memory during their quiet window. If a bulk drop exceeds this,
- * the oldest entries flush to `pending_operations` (keeping their `readyAtMs`) so memory stays
- * bounded regardless of library or drop size.
+ * Upper bound on paths held in memory during their quiet window. If a bulk drop exceeds this, the
+ * oldest are logged early so memory stays bounded regardless of library or drop size. One that
+ * changes again after that is logged again.
  */
 const MAX_BUFFERED_CHANGES = 10_000;
 
-/** The pending-change kinds that outside changes produce (each carries its own `path`). */
-export type OutsidePendingChange = Extract<
-  PendingChange,
-  { kind: 'deleted' | 'file-added' | 'file-written' | 'folder-added' }
->;
-
-/** How a new outside event combines with one already waiting in the quiet-time buffer. */
-export type CoalescedChange =
-  | { kind: 'drop' }
-  | { change: OutsidePendingChange; kind: 'replace' }
-  | { kind: 'flush-then-keep' };
-
-/**
- * Merges two successive outside changes to the same path while the first is still inside its
- * quiet window:
- * - A growing file copy (`file-added` → `file-written`) stays one `file-added` at its latest size.
- * - A temp file created and removed inside the window (`file-added` → `deleted`) drops both.
- * - Repeated writes (`file-written` → `file-written`) keep the original `before` state.
- * - Save-via-replace (`deleted` file → `file-added`) becomes a single `file-written`.
- */
-export function coalesceOutsideChange(
-  existing: OutsidePendingChange,
-  next: OutsidePendingChange,
-): CoalescedChange {
-  switch (existing.kind) {
-    case 'file-added': {
-      if (next.kind === 'deleted') {
-        return { kind: 'drop' };
-      }
-      if (next.kind === 'file-written') {
-        return {
-          change: { file: next.after, kind: 'file-added', path: existing.path },
-          kind: 'replace',
-        };
-      }
-      if (next.kind === 'file-added') {
-        return { change: next, kind: 'replace' };
-      }
-      return { kind: 'flush-then-keep' };
+/** Every library path `change` is about. */
+function pathsOf(change: OperationChange): string[] {
+  switch (change.kind) {
+    case 'add-file':
+    case 'add-folder':
+    case 'change-file':
+    case 'delete': {
+      return [change.path];
     }
-    case 'file-written': {
-      if (next.kind === 'file-written') {
-        return {
-          change: {
-            after: next.after,
-            before: existing.before,
-            kind: 'file-written',
-            path: existing.path,
-          },
-          kind: 'replace',
-        };
-      }
-      if (next.kind === 'file-added') {
-        return {
-          change: {
-            after: next.file,
-            before: existing.before,
-            kind: 'file-written',
-            path: existing.path,
-          },
-          kind: 'replace',
-        };
-      }
-      if (next.kind === 'deleted') {
-        return {
-          change: {
-            kind: 'deleted',
-            path: existing.path,
-            target: { file: existing.before, kind: 'file' },
-          },
-          kind: 'replace',
-        };
-      }
-      return { kind: 'flush-then-keep' };
+    case 'move': {
+      return [change.fromPath, change.toPath];
     }
-    case 'folder-added': {
-      if (next.kind === 'deleted') {
-        return { kind: 'drop' };
-      }
-      if (next.kind === 'folder-added') {
-        return { change: existing, kind: 'replace' };
-      }
-      return { kind: 'flush-then-keep' };
+    case 'trash': {
+      return [change.fromPath, change.trashPath];
     }
-    case 'deleted': {
-      if (existing.target.kind === 'file' && next.kind === 'file-added') {
-        return {
-          change: {
-            after: next.file,
-            before: existing.target.file,
-            kind: 'file-written',
-            path: existing.path,
-          },
-          kind: 'replace',
-        };
-      }
-      return { kind: 'flush-then-keep' };
+    case 'put-back': {
+      return [change.trashPath, change.toPath];
     }
     default: {
-      return existing satisfies never;
+      return change satisfies never;
     }
   }
 }
 
 interface BufferedEntry {
-  change: OutsidePendingChange;
+  change: OutsideChange;
   readyAtMs: number;
 }
 
 /** Options for creating an `OutsideChangeQueue`. */
 export interface OutsideChangeQueueOptions {
   db: HostDatabase;
+  /** This host's public-key fingerprint; see `logChanges`. */
+  hostKey: string;
   maxBuffered?: number;
   nowMs: () => number;
-  /** Called after one or more changes flush into `pending_operations`, to wake the logger. */
-  onFlushed: () => void;
   quietTimeMs?: number;
 }
 
 /**
  * Buffers changes made outside Prism for `quietTimeMs` per path, coalescing bursts (such as a
  * large video being copied in or a temp file created and removed) before writing them into
- * `pending_operations` for the operation logger.
+ * the operation log.
  */
 export class OutsideChangeQueue {
   readonly #db: HostDatabase;
+  readonly #hostKey: string;
   readonly #maxBuffered: number;
   readonly #nowMs: () => number;
-  readonly #onFlushed: () => void;
   readonly #quietTimeMs: number;
   readonly #buffered = new Map<string, BufferedEntry>();
   #timer: NodeJS.Timeout | null = null;
@@ -151,9 +76,9 @@ export class OutsideChangeQueue {
 
   constructor(options: OutsideChangeQueueOptions) {
     this.#db = options.db;
+    this.#hostKey = options.hostKey;
     this.#maxBuffered = options.maxBuffered ?? MAX_BUFFERED_CHANGES;
     this.#nowMs = options.nowMs;
-    this.#onFlushed = options.onFlushed;
     this.#quietTimeMs = options.quietTimeMs ?? DEFAULT_OUTSIDE_QUIET_TIME_MS;
   }
 
@@ -163,7 +88,7 @@ export class OutsideChangeQueue {
   }
 
   /** Records outside changes into the quiet-time buffer, coalescing repeated hits on one path. */
-  record(changes: readonly OutsidePendingChange[]): void {
+  record(changes: readonly OutsideChange[]): void {
     if (this.#isClosed || changes.length === 0) {
       return;
     }
@@ -207,13 +132,33 @@ export class OutsideChangeQueue {
       toFlushNow.push(oldest[1]);
     }
 
-    if (toFlushNow.length > 0) {
-      this.#writeEntries(toFlushNow);
-    }
+    this.#writeEntries(toFlushNow);
     this.#scheduleNextFlush();
   }
 
-  /** Flushes every buffered change whose quiet time has elapsed into `pending_operations`. */
+  /**
+   * Logs the buffered changes in the same places as `changes`, which Prism is about to log: at the
+   * same path, in a folder above it, or inside it. The log then says things in the order they
+   * happened. Otherwise a mirror would hear of a file's new rating first, and after it of the file
+   * being added without one.
+   */
+  logTouchedBy(changes: readonly OperationChange[]): void {
+    if (this.#buffered.size === 0 || changes.length === 0) {
+      return;
+    }
+    const paths = new Set(changes.flatMap((change) => pathsOf(change)));
+    const foldersAbove = new Set([...paths].flatMap((path) => idsAbove(path)));
+    const touched = [...this.#buffered].filter(
+      ([path]) =>
+        paths.has(path) || foldersAbove.has(path) || idsAbove(path).some((id) => paths.has(id)),
+    );
+    for (const [path] of touched) {
+      this.#buffered.delete(path);
+    }
+    this.#writeEntries(touched.map(([, entry]) => entry));
+  }
+
+  /** Logs every buffered change whose quiet time has elapsed. */
   flushReady(): void {
     if (this.#timer) {
       clearTimeout(this.#timer);
@@ -227,23 +172,18 @@ export class OutsideChangeQueue {
         ready.push(entry);
       }
     }
-    if (ready.length > 0) {
-      this.#writeEntries(ready);
-    }
+    this.#writeEntries(ready);
     if (!this.#isClosed) {
       this.#scheduleNextFlush();
     }
   }
 
-  /** Stops the timer and persists remaining buffered changes (keeping their `readyAtMs`). */
+  /** Stops the timer and logs the changes still waiting, as nothing would remember them. */
   close(): void {
     this.#isClosed = true;
     if (this.#timer) {
       clearTimeout(this.#timer);
       this.#timer = null;
-    }
-    if (this.#buffered.size === 0) {
-      return;
     }
     const remaining = [...this.#buffered.values()];
     this.#buffered.clear();
@@ -251,16 +191,17 @@ export class OutsideChangeQueue {
   }
 
   #writeEntries(entries: readonly BufferedEntry[]): void {
+    if (entries.length === 0) {
+      return;
+    }
     runHostTransaction(this.#db, () => {
-      for (const entry of entries) {
-        addChangesToLog(this.#db, {
-          changes: [entry.change],
-          readyAtMs: entry.readyAtMs,
-          source: 'outside',
-        });
-      }
+      logChanges(this.#db, {
+        changes: entries.map(({ change }) => change),
+        hostKey: this.#hostKey,
+        nowMs: this.#nowMs(),
+        source: 'outside',
+      });
     });
-    this.#onFlushed();
   }
 
   #scheduleNextFlush(): void {

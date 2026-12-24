@@ -102,6 +102,44 @@ describe('a mirror the log can’t bring up to date', () => {
     expect(await readLibrary(mirror)).toEqual({ 'New/beach.jpg': BEACH.content });
   });
 
+  test.each([
+    { name: 'skips a number', nextEntry: (texts: string[]) => texts[2] },
+    { name: 'repeats one', nextEntry: (texts: string[]) => texts[0] },
+    { name: 'is damaged', nextEntry: () => '{"formatVersion":2}' },
+  ])('compares when the next entry $name, and then follows the log', async ({ nextEntry }) => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+    primary.addFile('beach.jpg', BEACH);
+    await checkOnce(mirror, primary);
+    primary.addFile('forest.jpg', FOREST);
+    primary.addFile('lake.jpg', LAKE);
+    primary.entryTexts[1] = nextEntry(primary.entryTexts) ?? '';
+
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(findMirrorProgress(mirror.db).lastApplied?.sequence).toBe(3);
+    primary.log({ kind: 'delete', path: 'beach.jpg', target: targetOf(BEACH) });
+    primary.files.delete('beach.jpg');
+    expect(await checkOnce(mirror, primary)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({
+      'forest.jpg': FOREST.content,
+      'lake.jpg': LAKE.content,
+    });
+  });
+
+  test('compares when the primary’s log ends before the mirror’s last entry', async () => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
+    primary.addFile('beach.jpg', BEACH);
+    primary.addFile('forest.jpg', FOREST);
+    await checkOnce(mirror, primary);
+
+    // Such as when the primary's own database came back from a backup.
+    const restored = new FakePrimary();
+    restored.records = primary.records;
+    restored.addFile('lake.jpg', LAKE);
+    expect(await checkOnce(mirror, restored)).toBeNull();
+    expect(await readLibrary(mirror)).toEqual({ 'lake.jpg': LAKE.content });
+    expect(findMirrorProgress(mirror.db).lastApplied?.sequence).toBe(1);
+  });
+
   test('starts over when a comparison was cut off', async () => {
     const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
     primary.files.set('New/beach.jpg', BEACH).set('New/forest.jpg', FOREST);

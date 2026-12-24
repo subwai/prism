@@ -8,7 +8,6 @@ import { updateHostRole } from '#repositories/host-identity';
 import { listDevicesWithNotes } from '#repositories/notes';
 import { findOperationLogHead } from '#repositories/operation-log-head';
 import { listActiveOwners } from '#repositories/paired-devices';
-import { findEarliestPendingReadyAt } from '#repositories/pending-operations';
 import { insertPrimaryRecord } from '#repositories/primary-records';
 import { listUnfinishedFilings } from '#repositories/unfinished-filings';
 import {
@@ -51,7 +50,7 @@ export function stepDown(
   if (check.kind === 'refused') {
     return { kind: 'bad-record', reason: check.reason };
   }
-  if (options.outsideChangesWaiting > 0 || hasUnloggedChanges(db)) {
+  if (options.outsideChangesWaiting > 0 || hasUnwrittenEdits(db)) {
     const reason = 'This host is still working through changes to the library. Try again soon.';
     return { kind: 'too-early', reason };
   }
@@ -91,13 +90,9 @@ export function stepDownIfReplaced(
   });
 }
 
-/** Whether an edit or upload waits to be written into the library, or a change to be logged. */
-function hasUnloggedChanges(db: HostDatabase): boolean {
-  return (
-    listDevicesWithNotes(db).length > 0 ||
-    listUnfinishedFilings(db).length > 0 ||
-    findEarliestPendingReadyAt(db) !== null
-  );
+/** Whether an edit or upload waits to be written into the library. */
+function hasUnwrittenEdits(db: HostDatabase): boolean {
+  return listDevicesWithNotes(db).length > 0 || listUnfinishedFilings(db).length > 0;
 }
 
 function isLogEnd(db: HostDatabase, point: PrimaryRecord['continuesAfter']): boolean {

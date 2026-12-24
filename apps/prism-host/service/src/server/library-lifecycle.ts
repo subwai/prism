@@ -17,7 +17,6 @@ import {
 } from '#library/host-library-setup';
 import { describeMirrorProblem } from '#mirror/mirror-problem';
 import { makeMirrorsCompare } from '#operations/make-mirrors-compare';
-import { deleteAllFileContents } from '#repositories/file-contents';
 import {
   updateHostLibraryRoot,
   updateHostLibraryVolumeIdentity,
@@ -266,8 +265,8 @@ function isInFolderOf(library: HostLibraryRuntime, host: LoadedHostIdentity): bo
 
 /**
  * Transitions the host from `previous` to a new `HostLibraryRuntime` for `updated`, clearing old
- * catalog/snapshot/thumbnail files and kept file hashes when `libraryId` changes. When a primary's
- * library moved to another folder instead, its mirrors compare themselves with it.
+ * catalog/snapshot/thumbnail files when `libraryId` changes. When a primary's library moved to
+ * another folder instead, its mirrors compare themselves with it.
  */
 export async function switchHostLibraryRuntime(params: {
   db: HostDatabase;
@@ -286,10 +285,8 @@ export async function switchHostLibraryRuntime(params: {
   await previous?.close().catch(() => null);
   if (libraryChanged) {
     await clearPreviousLibraryState(options.dataDir);
-    // Kept by library path, which another library uses for different files.
-    deleteAllFileContents(db);
   } else if (previous?.primary && !isInFolderOf(previous, updated)) {
-    // Only now, as closing the library put the last changes to its old folder on the waiting list.
+    // Only now, as closing the library logged the last changes to its old folder.
     runHostTransaction(db, () => makeMirrorsCompare(db));
   }
   if (isClosed()) {

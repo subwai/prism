@@ -18,10 +18,9 @@ Prism Host and the desktop app's main process and host worker.
 | `notes/`      | The versioned, signed edit-note format: schemas, signing, reading and plan hashes.     |
 | `merge/`      | The fixed merge rules: which edit wins, free names, Trash plans, note-to-file match.   |
 | `client/`     | A device's side of pairing with a host, and of sending notes and uploads to it.        |
-| `operations/` | The operation log's versioned, hash-chained entry format, for mirrors to pull.         |
-| `blocks/`     | 4 MiB block-hash tables, their binary form, and the file patch format.                 |
+| `operations/` | The operation log's versioned entry format, for mirrors to pull.                       |
 | `primary/`    | Signed primary-number records: which host is the primary, and how to order them.       |
-| `mirroring/`  | The rules a mirror runs on pulled entries: their order, and the mass-change pause.     |
+| `mirroring/`  | The rules a mirror runs on pulled entries: the mass-change pause.                      |
 
 ## Concepts
 
@@ -74,38 +73,28 @@ Prism Host and the desktop app's main process and host worker.
   results before. The wire format is in `protocol/notes.ts`; `client/` holds the device's steps,
   which take the device's outbox as an interface, so the host's tests run them against a real
   primary and a real outbox.
-- **Operation log:** The primary's ordered record of every change it made to its library's files:
-  a file added, changed, moved, deleted for good, sent to Prism's Trash or put back, and empty
-  folders added. A folder's move, delete, Trash or Put Back is one entry that says how many files
-  it covered. Entries are numbered 1, 2, 3… with no gaps, and each names the hash of the one
-  before it (_hash-chained_), so a mirror applying them in order notices a missing, changed or
-  foreign entry before it touches a file. Each entry also carries the primary number of the host
-  that wrote it, the log's _epoch_, and whether Prism made the change or the primary's watcher
-  found it. Like a note, an entry travels and is stored as its exact JSON text, and its hash is
-  taken over that text. A file an entry adds or changes always comes with its content hash; one
-  it moves, trashes or deletes may have none, when the primary never read it whole, such as a
-  file that was in the library before the log began, and a mirror then knows it by its size and
-  modified time.
+- **Operation log:** The primary's ordered record of every change it made to its library's files: a
+  file added, changed, moved, deleted for good, sent to Prism's Trash or put back, and empty folders
+  added. A folder's move, delete, Trash or Put Back is one entry that says how many files it
+  covered. Entries are numbered 1, 2, 3… with no gaps, so a mirror notices one that isn't the next,
+  and compares itself with the primary instead. Each entry also carries the primary number of the
+  host that wrote it, the log's _epoch_, and whether Prism made the change or the primary's watcher
+  found it. Like a note, an entry travels and is stored as its exact JSON text. Its hash, taken over
+  that text, is what a signed primary record names it by. An entry knows a file's version by its
+  size and modified time, and never by a hash of its bytes, so logging a change reads no file.
+- **Changed ranges:** A change entry for one of Prism's own edits lists the byte ranges the edit
+  wrote, at most 4,096. A mirror whose copy is the version from before asks the primary for only
+  those bytes of the version after, and copies the whole file if either no longer fits. A file
+  changed outside Prism has no ranges and is always copied whole.
 - **Epochs:** A clean handover to a mirror that has pulled everything carries the log on
   unbroken. When the primary is dead and an owner promotes a mirror anyway, the promoted mirror
   may lack the last entries, so the log goes on from where it was in the next epoch. The signed
   primary record that starts the epoch names that point (`continuesAfter`), and a mirror judges a
-  later epoch's entries by it, not by their own numbers: one that had got further sees the epoch
-  start before its last entry and stops with the entries the new primary never had, for an owner
-  to settle.
-- **Block hashes and content hashes:** Files over 16 MiB keep a table of the SHA-256 of each
-  4 MiB block, stored in a compact binary form (14 bytes plus 32 per block). Comparing a file's
-  table from before and after an outside change shows which blocks to send. A file's content hash
-  in the log, `sha256-4mib-blocks:<hex>`, is the SHA-256 of its block hashes, so after an
-  in-place edit of a large video it is worked out again from the blocks touched, not by reading
-  the whole file. The block size is part of the algorithm's name, as every hash names its
-  algorithm.
-- **File patches:** A change entry may carry a patch: the byte ranges to write, each at most one
-  block long with the SHA-256 of its new bytes, and the file's size before and after. Prism's own
-  edits list the exact bytes they wrote; an outside change lists the changed blocks; a file with
-  more than 4,096 changed blocks, or under 16 MiB and changed outside Prism, is pulled whole. The
-  new bytes follow the entry as one stream, range after range, so a mirror holds at most one range
-  in memory and checks its hash before writing it.
+  later epoch by it, not by its entries' own numbers: one that had got further sees the epoch start
+  before its last entry, and compares itself with the new primary.
+- **Content hashes:** An upload is named by its content hash, `sha256-4mib-blocks:<hex>`: the
+  SHA-256 of the SHA-256s of the file's 4 MiB pieces. It is worked out as the bytes stream past. The
+  way it is made must not change, since added files waiting in a Mac's outbox are named by it.
 - **Primary-number records:** A record says which host, by its key's fingerprint, is the
   library's primary, with a number that goes up by one at each change and the hash of the record
   before. An owner's device signs it, so any host can pass it on. Only the first record can be
@@ -135,15 +124,15 @@ Prism Host and the desktop app's main process and host worker.
 - **No guessing on versions:** protocol mismatches must explicitly report whether the client or the
   host needs an update.
 - **Algorithms apart from formats:** `clock/`, `merge/` and `mirroring/` are pure functions over
-  plain data that read and write nothing. `notes/`, `operations/`, `blocks/` and `primary/` hold
+  plain data that read and write nothing. `notes/`, `operations/` and `primary/` hold
   formats and their checks. Storage, the outbox, the primary's applier, the operation log's store
   and the mirror's puller live with their owners and call these functions.
 - **Strict formats:** every format names its version, and a reader checks the version before
   anything else, stopping at one it doesn't know rather than skipping it or reading part of it.
   Objects are strict, so an unknown field is refused, not ignored.
 - **Notes and merge rules change together:** changing a note field or a merge rule means a new
-  note format version, never an edit to an existing one. Likewise, an operation entry and the file
-  patch inside it share the operation format's version.
+  note format version, never an edit to an existing one. Likewise, any change to an
+  operation entry means a new operation format version.
 - **Results, not throws:** functions that judge received data (a clock, a note, a file, a plan)
   return a `kind` union the caller can show or act on.
 - **Tests:** every folder keeps its unit tests in a sibling `__tests__/` directory.
