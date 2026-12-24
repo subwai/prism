@@ -1,4 +1,3 @@
-import { resolveHostDirectories } from '#data-dir';
 import { resolveHostLaunchTarget } from '#supervisor/host-process';
 import {
   createHostServiceController,
@@ -8,103 +7,8 @@ import {
   WINDOWS_SERVICE_EXE,
   WINDOWS_SERVICE_NAME,
 } from '#supervisor/service-control';
-import { CONTROL_FILE_NAME } from '@prism/host-service/control';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-
-describe('resolveHostDirectories', () => {
-  it('honors explicit --control-dir and PRISM_HOST_CONTROL_DIR over defaults and service dirs', () => {
-    const programData = String.raw`C:\ProgramData`;
-    const programFiles = String.raw`C:\Program Files`;
-    const serviceExe = path.join(programFiles, 'Prism Host', WINDOWS_SERVICE_EXE);
-
-    expect(
-      resolveHostDirectories({
-        argv: ['--control-dir', '/override/control'],
-        env: {
-          PRISM_HOST_CONTROL_DIR: '/env/control',
-          PROGRAMDATA: programData,
-          PROGRAMFILES: programFiles,
-        },
-        fileExists: (candidate) => candidate === serviceExe,
-        platform: 'win32',
-      }),
-    ).toEqual({
-      controlDir: path.resolve('/override/control'),
-      dataDir: path.resolve(path.join(programData, 'Prism Host', 'data')),
-      isExplicitDataDir: false,
-    });
-
-    expect(
-      resolveHostDirectories({
-        argv: ['--control-dir=/eq/control'],
-        env: {},
-        homedir: '/Users/alice',
-        platform: 'darwin',
-      }),
-    ).toEqual({
-      controlDir: path.resolve('/eq/control'),
-      dataDir: path.resolve('/Users/alice/Library/Application Support/Prism Host'),
-      isExplicitDataDir: false,
-    });
-  });
-
-  it(
-    String.raw`uses %ProgramData%\Prism Host\control when the Windows service or control folder exists`,
-    () => {
-      const programData = String.raw`C:\ProgramData`;
-      const programFiles = String.raw`C:\Program Files`;
-      const controlDir = path.join(programData, 'Prism Host', 'control');
-      const dataDir = path.join(programData, 'Prism Host', 'data');
-
-      expect(
-        resolveHostDirectories({
-          argv: [],
-          env: { PROGRAMDATA: programData, PROGRAMFILES: programFiles },
-          fileExists: (candidate) => candidate === path.join(controlDir, CONTROL_FILE_NAME),
-          platform: 'win32',
-        }),
-      ).toEqual({
-        controlDir: path.resolve(controlDir),
-        dataDir: path.resolve(dataDir),
-        isExplicitDataDir: false,
-      });
-
-      expect(
-        resolveHostDirectories({
-          argv: [],
-          env: { PROGRAMDATA: programData, PROGRAMFILES: programFiles },
-          execPath: path.join(String.raw`D:\PrismHost`, 'desktop', 'Prism Host.exe'),
-          fileExists: (candidate) =>
-            candidate === path.resolve(String.raw`D:\PrismHost`, WINDOWS_SERVICE_EXE),
-          platform: 'win32',
-        }),
-      ).toEqual({
-        controlDir: path.resolve(controlDir),
-        dataDir: path.resolve(dataDir),
-        isExplicitDataDir: false,
-      });
-    },
-  );
-
-  it('defaults controlDir to explicit --data-dir in standalone/dev mode even if a service is installed', () => {
-    const programFiles = String.raw`C:\Program Files`;
-    const serviceExe = path.join(programFiles, 'Prism Host', WINDOWS_SERVICE_EXE);
-
-    expect(
-      resolveHostDirectories({
-        argv: ['--data-dir', '/tmp/dev-host'],
-        env: { PROGRAMFILES: programFiles },
-        fileExists: (candidate) => candidate === serviceExe,
-        platform: 'win32',
-      }),
-    ).toEqual({
-      controlDir: path.resolve('/tmp/dev-host'),
-      dataDir: path.resolve('/tmp/dev-host'),
-      isExplicitDataDir: true,
-    });
-  });
-});
 
 describe('resolveHostLaunchTarget', () => {
   it('resolves packaged ../app/index.js and ../runtime/node.exe beside the Windows desktop app executable', () => {

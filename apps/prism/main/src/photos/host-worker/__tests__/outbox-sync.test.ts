@@ -1,9 +1,8 @@
 import { testTempDirectory } from '#photos/host-worker/__tests__/loopback-wire';
-import { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import { createMemoryCatalogStore } from '#photos/host-worker/__tests__/memory-catalog-store';
 import { HostEdits } from '#photos/host-worker/host-edits';
 import { OutboxSync } from '#photos/host-worker/outbox-sync';
 import { HostViews } from '#photos/host-worker/views';
-import { Catalog } from '@prism/catalog';
 import type { PhotoEntry } from '@prism/shared';
 import {
   generateDeviceIdentity,
@@ -101,9 +100,9 @@ async function hostLibraryWithOutbox(options: {
   hostTakesNotes: () => boolean;
 }) {
   const dir = await testTempDirectory('prism-outbox-sync-');
-  const catalogStore = new HostCatalogStore({
-    catalogFile: path.join(dir, 'library.db'),
-    connect: (files, root) => Catalog.inProcess(files, root, { views: false }),
+  const catalogStore = createMemoryCatalogStore({
+    outboxFile: path.join(dir, 'outbox.db'),
+    views: false,
   });
   const addedFilesFolder = path.join(dir, 'library.added');
   const outbox = new OutboxSync({
@@ -112,7 +111,7 @@ async function hostLibraryWithOutbox(options: {
     getClient: options.getClient,
     hostTakesNotes: options.hostTakesNotes,
     keepAddedFile: () => Promise.resolve(false),
-    lookDelaysMs: { busy: 5, waiting: 5 },
+    lookDelaysMs: { busy: 1, waiting: 1 },
   });
   const views = new HostViews(catalogStore);
   const edits = new HostEdits({
@@ -148,21 +147,22 @@ async function hostLibraryWithOutbox(options: {
   return { addedFilesFolder, catalogStore, dir, edits, outbox };
 }
 
-/** Waits until the outbox sync's activity matches `check`. */
-async function waitForActivity(
+/** Resolves once `outbox.activity()` satisfies `check`, driven by `onChange` events without polling. */
+function waitForActivity(
   outbox: OutboxSync,
   check: (activity: ReturnType<OutboxSync['activity']>) => boolean,
-) {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    await outbox.whenIdle();
-    if (check(outbox.activity())) {
-      return;
-    }
-    await new Promise((resolve) => {
-      setTimeout(resolve, 5);
-    });
+): Promise<void> {
+  if (check(outbox.activity())) {
+    return Promise.resolve();
   }
-  throw new Error(`The outbox never got there: ${JSON.stringify(outbox.activity())}`);
+  return new Promise<void>((resolve) => {
+    const unsubscribe = outbox.onChange(() => {
+      if (check(outbox.activity())) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
 }
 
 describe('the outbox sync', () => {
@@ -210,6 +210,7 @@ describe('the outbox sync', () => {
     await library.edits.addFiles('.', [photo]);
     await library.edits.rate('a.jpg', 5);
     await waitForActivity(library.outbox, (activity) => activity?.waitingEdits === 0);
+    await library.outbox.whenIdle();
 
     expect(primary.asked).toContain('upload from 0');
     expect([...primary.uploads.values()]).toEqual([11]);

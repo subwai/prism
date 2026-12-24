@@ -77,8 +77,12 @@ async function hasTakenOver(
     if (status?.role === 'primary') {
       return true;
     }
+    const remainingMs = untilMs - Date.now();
+    if (remainingMs <= 0) {
+      return false;
+    }
     // oxlint-disable-next-line no-await-in-loop
-    await sleep(TAKE_OVER_LOOK_MS);
+    await sleep(Math.min(TAKE_OVER_LOOK_MS, remainingMs));
   }
   return false;
 }

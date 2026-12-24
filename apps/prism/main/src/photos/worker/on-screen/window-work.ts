@@ -41,6 +41,10 @@ export interface WindowWorkSources {
   stillImage: StillImageReader | undefined;
   /** Sends the window a thumbnail that was made, or that could not be made. */
   sendThumbnail: (update: ThumbnailUpdate) => void;
+  /** Generates a cached thumbnail; overridden in unit tests to avoid real image decoding. */
+  generateThumbnail?: typeof generateThumbnail;
+  /** Reads a folder's tile into the catalog; overridden in unit tests to observe scheduling. */
+  readTile?: typeof readTile;
 }
 
 /**
@@ -151,7 +155,8 @@ export class WindowWork {
     // A still image the window stored earlier is cached like any other, so it is found first.
     const made = thumbnailKey(source, mediaKind(source.file) === 'video');
     if (!(await hasThumbnail(cache, made))) {
-      await generateThumbnail(cache, {
+      const generate = this.sources.generateThumbnail ?? generateThumbnail;
+      await generate(cache, {
         decodeSlot,
         key: made,
         signal,
@@ -207,10 +212,11 @@ export class WindowWork {
       return;
     }
     const priority = this.#screen.tilePriority(directoryId);
+    const loadTile = this.sources.readTile ?? readTile;
     library.scheduler
       .run('tile', directoryId, priority, () => {
         library.signal.throwIfAborted();
-        return readTile(
+        return loadTile(
           {
             catalog: library.catalog,
             indexer: library.indexer,

@@ -1,18 +1,20 @@
 import { folder } from '#photos/worker/__tests__/launches';
 import { openWindow } from '#photos/worker/__tests__/window';
 import { PhotoLibrary, Share, type ShareState } from '@prism/library';
+import { type generateThumbnail, storeThumbnailBytes } from '@prism/media';
 import type { ThumbnailResult } from '@prism/shared';
-import { rename } from 'node:fs/promises';
+import { rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import sharp from 'sharp';
 import { expect, onTestFinished, test, vi } from 'vitest';
+
+const fakeGenerateThumbnail: typeof generateThumbnail = async (cache, options) => {
+  await storeThumbnailBytes(cache, options.key, Buffer.from('fake-webp-thumb'));
+};
 
 /** A library holding `photo.png`, read once, on a share that is as `share.state` says. */
 async function library() {
   const root = await folder('offline-work-');
-  await sharp({ create: { background: '#4678ab', channels: 3, height: 60, width: 80 } })
-    .png()
-    .toFile(path.join(root, 'photo.png'));
+  await writeFile(path.join(root, 'photo.png'), 'img');
   const share = { state: 'online' as ShareState };
   const opened = PhotoLibrary.open(root, {
     share: new Share(() => Promise.resolve({ state: share.state })),
@@ -20,7 +22,12 @@ async function library() {
   onTestFinished(() => opened.close());
   await opened.readFolder('.');
   const cache = await folder('offline-work-cache-');
-  return { library: opened, root, share, ...openWindow(opened, cache) };
+  return {
+    library: opened,
+    root,
+    share,
+    ...openWindow(opened, cache, undefined, { generateThumbnail: fakeGenerateThumbnail }),
+  };
 }
 
 test('a thumbnail asked for while the share is offline is made once it is back, not nextThumbnailResult as failed', async () => {
@@ -29,14 +36,19 @@ test('a thumbnail asked for while the share is offline is made once it is back, 
   share.state = 'offline';
   await photos.share.check();
   const results: ThumbnailResult[] = [];
-  nextThumbnailResult('photo.png').then((result) => results.push(result));
+  const made = nextThumbnailResult('photo.png').then((result) => {
+    results.push(result);
+    return result;
+  });
   await show(['photo.png']);
-  await vi.waitFor(() => expect(photos.scheduler.jobCounts().thumbnail.waiting).toBe(1));
+  await vi.waitFor(() => expect(photos.scheduler.jobCounts().thumbnail.waiting).toBe(1), {
+    interval: 1,
+  });
   expect(results).toEqual([]);
   await rename(`${root}-away`, root);
   share.state = 'online';
   await photos.share.check();
-  await expect.poll(() => results).toEqual([expect.objectContaining({ status: 'ready' })]);
+  await expect(made).resolves.toMatchObject({ status: 'ready' });
 });
 
 test('an original asked for while the share is offline says so at once', async () => {

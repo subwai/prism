@@ -10,6 +10,8 @@ const READ_AHEAD = 16;
 export interface TileSources {
   catalog: Catalog;
   indexer: Indexer;
+  /** Maximum subfolders opened when searching for covers (default `MAX_COVER_FOLDERS`). */
+  maxCoverFolders?: number;
   /**
    * The priority of the folder reads. They carry on in the background once the tile leaves the
    * screen.
@@ -28,7 +30,9 @@ export async function readTile(sources: TileSources, directoryId: string): Promi
   const { error } = await sources.indexer.readIntoCatalog(directoryId, sources.priority);
   const tile = error === null ? await sources.catalog.call('tile', directoryId) : null;
   if (tile && tile.covers.length === 0 && tile.hasSubfolders) {
-    await readUntilCoversFound(sources, directoryId, { left: MAX_COVER_FOLDERS });
+    await readUntilCoversFound(sources, directoryId, {
+      left: sources.maxCoverFolders ?? MAX_COVER_FOLDERS,
+    });
   }
 }
 

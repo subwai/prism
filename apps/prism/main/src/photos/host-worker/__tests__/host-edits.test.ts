@@ -1,8 +1,8 @@
 import { testTempDirectory } from '#photos/host-worker/__tests__/loopback-wire';
-import { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import { createMemoryCatalogStore } from '#photos/host-worker/__tests__/memory-catalog-store';
 import { HostEdits } from '#photos/host-worker/host-edits';
 import { HostViews } from '#photos/host-worker/views';
-import { Catalog, type NoteSigner } from '@prism/catalog';
+import type { NoteSigner } from '@prism/catalog';
 import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
 import {
   BlockHasher,
@@ -49,12 +49,12 @@ const WHOLE_TRIPS: ViewSpec = {
   suggesting: false,
 };
 
-/** A host library's catalog holding `Trips/a.jpg` and `Trips/b.jpg`, and its edits. */
+/** A host library's in-memory catalog holding `Trips/a.jpg` and `Trips/b.jpg`, and its edits. */
 async function hostLibrary() {
   const dir = await testTempDirectory('prism-host-edits-');
-  const catalogStore = new HostCatalogStore({
-    catalogFile: path.join(dir, 'library.db'),
-    connect: (files, root) => Catalog.inProcess(files, root, { views: true }),
+  const catalogStore = createMemoryCatalogStore({
+    outboxFile: path.join(dir, 'outbox.db'),
+    views: true,
   });
   const views = new HostViews(catalogStore);
   const addedFilesFolder = path.join(dir, 'library.added');

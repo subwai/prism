@@ -1,11 +1,13 @@
 import { createHostIpcHandlers, requireRendererSender, type SenderCheckEvent } from '#hosts/ipc';
-import { HostManager } from '#hosts/manager';
+import type { HostManager } from '#hosts/manager';
 import { parseNullableHostPath } from '#hosts/validate';
-import { HOST_CHANNELS } from '@prism/shared';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import {
+  HOST_CHANNELS,
+  type SavedHost,
+  type UpdateHostAddressesInput,
+  type WakeHostResult,
+} from '@prism/shared';
+import { describe, expect, test, vi } from 'vitest';
 
 function makeEvent(
   options: {
@@ -31,6 +33,64 @@ function allowAppSender(event: SenderCheckEvent): void {
   requireRendererSender(event, isAppUrl);
 }
 
+function makeStubManager() {
+  const savedHost: SavedHost = {
+    addresses: { custom: null, local: '192.168.1.20', public: null },
+    displayName: 'Home NAS',
+    fingerprint: 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
+    hostId: 'host-1',
+    hostRole: null,
+    lastConnectedMs: null,
+    libraryId: null,
+    libraryName: null,
+    pairedAtMs: 1_700_000_000_000,
+    port: 8443,
+    role: 'owner',
+  };
+  const hosts = new Map<string, SavedHost>();
+  const wakeHost = vi.fn((hostId: string): Promise<WakeHostResult> => {
+    const host = hosts.get(hostId);
+    if (!host?.lanMacAddress) {
+      return Promise.resolve({ kind: 'unavailable', reason: 'No LAN MAC address saved.' });
+    }
+    return Promise.resolve({
+      kind: 'sent',
+      macAddress: host.lanMacAddress,
+      targets: ['255.255.255.255'],
+    });
+  });
+
+  const manager = {
+    localDevice: vi.fn(() =>
+      Promise.resolve({
+        deviceId: 'device-1',
+        deviceName: 'Test Mac',
+        fingerprint: 'sha256:2222222222222222222222222222222222222222222222222222222222222222',
+      }),
+    ),
+    savedHosts: vi.fn(() => Promise.resolve([...hosts.values()])),
+    updateAddresses: vi.fn((input: UpdateHostAddressesInput) => {
+      const host = hosts.get(input.hostId);
+      if (!host) {
+        return Promise.reject(new Error(`Unknown saved host: ${input.hostId}`));
+      }
+      const updated: SavedHost = {
+        ...host,
+        addresses: {
+          ...host.addresses,
+          custom: input.customAddress === undefined ? host.addresses.custom : input.customAddress,
+        },
+        port: input.port ?? host.port,
+      };
+      hosts.set(input.hostId, updated);
+      return Promise.resolve(updated);
+    }),
+    wakeHost,
+  } as unknown as HostManager;
+
+  return { hosts, manager, savedHost, wakeHost };
+}
+
 describe('Host IPC security and Valibot validation', () => {
   test('rejects calls from non-renderer origins, subframes, or missing sender frames', () => {
     expect(() => requireRendererSender(makeEvent(), isAppUrl)).not.toThrow();
@@ -46,25 +106,13 @@ describe('Host IPC security and Valibot validation', () => {
   });
 
   test('validates every IPC argument with Valibot before reaching HostManager', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'prism-host-ipc-'));
-    onTestFinished(() => rm(dir, { force: true, recursive: true }));
-
-    const sendPacket = vi.fn(({ macAddress }: { macAddress: string }) =>
-      Promise.resolve({ macAddress, targets: ['255.255.255.255'] }),
-    );
-    const manager = new HostManager({
-      dataDirectory: dir,
-      prismVersion: '0.20.2',
-      wake: { sendPacket },
-    });
-    onTestFinished(() => manager.close());
-
+    const { hosts, manager, savedHost, wakeHost } = makeStubManager();
     const handlers = createHostIpcHandlers(manager, allowAppSender);
     const validEvent = makeEvent();
 
     // Valid read-only calls work.
     const localDevice = await handlers[HOST_CHANNELS.localDevice](validEvent);
-    expect(localDevice).toMatchObject({ deviceId: expect.any(String) });
+    expect(localDevice).toMatchObject({ deviceId: 'device-1' });
     await expect(handlers[HOST_CHANNELS.savedHosts](validEvent)).resolves.toEqual([]);
 
     // Origin check blocks untrusted callers on every channel.
@@ -155,19 +203,7 @@ describe('Host IPC security and Valibot validation', () => {
     }
 
     // Valid DDNS hostnames, IPv4, IPv6, bracketed IPv6, and explicit ports are accepted and normalized.
-    await manager.store.upsertSavedHost({
-      addresses: { custom: null, local: '192.168.1.20', public: null },
-      displayName: 'Home NAS',
-      fingerprint: 'sha256:1111111111111111111111111111111111111111111111111111111111111111',
-      hostId: 'host-1',
-      hostRole: null,
-      lastConnectedMs: null,
-      libraryId: null,
-      libraryName: null,
-      pairedAtMs: 1_700_000_000_000,
-      port: 8443,
-      role: 'owner',
-    });
+    hosts.set('host-1', savedHost);
 
     await expect(
       handlers[HOST_CHANNELS.updateAddresses](validEvent, {
@@ -206,12 +242,12 @@ describe('Host IPC security and Valibot validation', () => {
       kind: 'unavailable',
     });
 
-    await manager.store.updateHostMetadata('host-1', { lanMacAddress: 'a8:a1:59:11:22:33' });
+    hosts.set('host-1', { ...savedHost, lanMacAddress: 'a8:a1:59:11:22:33' });
     await expect(handlers[HOST_CHANNELS.wake](validEvent, 'host-1')).resolves.toEqual({
       kind: 'sent',
       macAddress: 'a8:a1:59:11:22:33',
       targets: ['255.255.255.255'],
     });
-    expect(sendPacket).toHaveBeenCalledWith({ macAddress: 'a8:a1:59:11:22:33' });
+    expect(wakeHost).toHaveBeenCalledWith('host-1');
   });
 });

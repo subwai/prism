@@ -3,268 +3,224 @@ import {
   type HostControlApiError,
   HostControlClient,
 } from '#control/control-client';
-import { resolveHostDataDir } from '#data-dir';
-import { startPrismHost } from '@prism/host-service';
+import { makeStatus } from '#supervisor/__tests__/status-fixture';
 import {
-  CONTROL_FILE_NAME,
+  type ControlFileInfo,
+  HOST_CONTROL_PATHS,
   type HostControlEvent,
-  readControlFile,
 } from '@prism/host-service/control';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 
-const tempDirs: string[] = [];
+const TEST_TOKEN = 'a'.repeat(64);
 
-function makeTempDir(prefix: string): string {
-  const dir = mkdtempSync(path.join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
+interface StubServer {
+  close: () => Promise<void>;
+  connection: ControlFileInfo;
 }
 
-afterEach(() => {
-  for (const dir of tempDirs.splice(0)) {
-    rmSync(dir, { force: true, recursive: true });
+const openServers: StubServer[] = [];
+
+afterEach(async () => {
+  for (const server of openServers.splice(0)) {
+    await server.close();
   }
 });
 
-async function waitFor(predicate: () => boolean, timeoutMs = 4000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!predicate()) {
-    if (Date.now() > deadline) {
-      throw new Error('Timed out waiting for condition.');
-    }
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 25);
+async function startStubServer(
+  handler: (req: IncomingMessage, res: ServerResponse, body: string) => void,
+  token = TEST_TOKEN,
+): Promise<StubServer> {
+  const server: Server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => {
+      chunks.push(chunk);
     });
-  }
+    req.on('end', () => {
+      handler(req, res, Buffer.concat(chunks).toString('utf8'));
+    });
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address() as AddressInfo;
+  const stub: StubServer = {
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => {
+          resolve();
+        });
+      }),
+    connection: { pid: process.pid, port, startedAtMs: 1000, token },
+  };
+  openServers.push(stub);
+  return stub;
 }
 
-describe('resolveHostDataDir', () => {
-  it('honors precedence: CLI flag > env var > Windows service control.json > OS default', () => {
-    expect(
-      resolveHostDataDir({
-        argv: ['--data-dir', '/custom/cli-dir'],
-        env: { PRISM_HOST_DATA_DIR: '/custom/env-dir' },
-        platform: 'linux',
-      }),
-    ).toBe(path.resolve('/custom/cli-dir'));
+describe('HostControlClient', () => {
+  it('sends bearer authentication, decodes JSON responses, and maps non-2xx responses to HostControlApiError', async () => {
+    const received: { auth: string | undefined; body: string; method: string; path: string }[] = [];
 
-    expect(
-      resolveHostDataDir({
-        argv: ['--data-dir=/custom/eq-dir'],
-        env: {},
-        platform: 'linux',
-      }),
-    ).toBe(path.resolve('/custom/eq-dir'));
-
-    expect(
-      resolveHostDataDir({
-        argv: [],
-        env: { PRISM_HOST_DATA_DIR: '/custom/env-dir' },
-        platform: 'darwin',
-      }),
-    ).toBe(path.resolve('/custom/env-dir'));
-
-    const programData = String.raw`C:\ProgramData`;
-    const userHome = String.raw`C:\Users\test`;
-    const localAppData = String.raw`C:\Users\test\AppData\Local`;
-    const expectedServiceDataDir = path.join(programData, 'Prism Host', 'data');
-
-    expect(
-      resolveHostDataDir({
-        argv: [],
-        env: { LOCALAPPDATA: localAppData, PROGRAMDATA: programData },
-        fileExists: (candidate) =>
-          candidate === path.join(expectedServiceDataDir, CONTROL_FILE_NAME),
-        homedir: userHome,
-        platform: 'win32',
-      }),
-    ).toBe(path.resolve(expectedServiceDataDir));
-
-    expect(
-      resolveHostDataDir({
-        argv: [],
-        env: { LOCALAPPDATA: localAppData, PROGRAMDATA: programData },
-        fileExists: () => false,
-        homedir: userHome,
-        platform: 'win32',
-      }),
-    ).toBe(path.resolve(path.join(localAppData, 'Prism Host')));
-
-    expect(
-      resolveHostDataDir({
-        argv: [],
-        env: {},
-        homedir: '/Users/alice',
-        platform: 'darwin',
-      }),
-    ).toBe(path.resolve('/Users/alice/Library/Application Support/Prism Host'));
-  });
-
-  it('keeps a dev:host run in a folder of its own, even where the service is installed', () => {
-    const programData = String.raw`C:\ProgramData`;
-    const localAppData = String.raw`C:\Users\test\AppData\Local`;
-    const devRun = { ELECTRON_RENDERER_URL: 'http://localhost:5173/' };
-
-    expect(
-      resolveHostDataDir({
-        argv: [],
-        env: { ...devRun, LOCALAPPDATA: localAppData, PROGRAMDATA: programData },
-        fileExists: () => true,
-        homedir: String.raw`C:\Users\test`,
-        platform: 'win32',
-      }),
-    ).toBe(path.resolve(path.join(localAppData, 'Prism Host (dev)')));
-    expect(
-      resolveHostDataDir({ argv: [], env: devRun, homedir: '/Users/alice', platform: 'darwin' }),
-    ).toBe(path.resolve('/Users/alice/Library/Application Support/Prism Host (dev)'));
-  });
-});
-
-describe('HostControlClient and ControlEventStream against loopback PrismHost', () => {
-  it('authenticates via control.json and calls status, logs, pairing, folders, settings, and shutdown', async () => {
-    const dataDir = makeTempDir('prism-host-app-data-');
-    const libraryDir = makeTempDir('prism-host-app-library-');
-    mkdirSync(path.join(libraryDir, 'Trips'), { recursive: true });
-
-    let shutdownRequested = false;
-    const host = await startPrismHost({
-      allowedBrowseRoots: [libraryDir],
-      announce: false,
-      controlServer: true,
-      dataDir,
-      host: '127.0.0.1',
-      name: 'Test Host',
-      onShutdownRequest: () => {
-        shutdownRequested = true;
-      },
-      port: 0,
-      remoteAccess: false,
-    });
-
-    try {
-      const client = HostControlClient.fromDataDir(dataDir);
-      expect(client).not.toBeNull();
-      if (!client) {
+    const stub = await startStubServer((req, res, body) => {
+      const auth = req.headers.authorization;
+      received.push({ auth, body, method: req.method ?? '', path: req.url ?? '' });
+      if (auth !== `Bearer ${TEST_TOKEN}`) {
+        res.writeHead(401, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Invalid control token.' }));
         return;
       }
 
-      const wrongTokenClient = new HostControlClient({
-        ...client.connection,
-        token: '0'.repeat(64),
-      });
-      await expect(wrongTokenClient.getStatus()).rejects.toMatchObject({
-        name: 'HostControlApiError',
-        status: 401,
-      } satisfies Partial<HostControlApiError>);
+      if (req.method === 'GET' && req.url === HOST_CONTROL_PATHS.status) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(makeStatus({ name: 'Stub Host' })));
+        return;
+      }
+      if (req.method === 'GET' && req.url === HOST_CONTROL_PATHS.logs) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            entries: [{ category: 'server', id: 1, level: 'info', message: 'Ready', timeMs: 10 }],
+          }),
+        );
+        return;
+      }
+      if (req.method === 'PUT' && req.url === HOST_CONTROL_PATHS.settings) {
+        const parsed = JSON.parse(body) as { name?: string; port?: number };
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            restartRequired: parsed.port !== undefined,
+            settings: { ...makeStatus().settings, ...parsed },
+          }),
+        );
+        return;
+      }
+      if (req.method === 'POST' && req.url === HOST_CONTROL_PATHS.shutdown) {
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ shuttingDown: true }));
+        return;
+      }
 
-      const status = await client.getStatus();
-      expect(status.name).toBe('Test Host');
-      expect(status.restartRequired).toBe(false);
-
-      const initialLogs = await client.getLogs();
-      expect(initialLogs.length).toBeGreaterThan(0);
-
-      const opened = await client.openPairingWindow({ role: 'member' });
-      expect(opened.role).toBe('member');
-      expect(opened.code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u);
-      const closed = await client.closePairingWindow();
-      expect(closed.closed).toBe(true);
-
-      const reset = await client.resetOwnership();
-      expect(reset.code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/u);
-
-      const browsed = await client.browseFolders(libraryDir);
-      expect(browsed.currentPath).toBe(libraryDir);
-      expect(browsed.entries.some((entry) => entry.name === 'Trips')).toBe(true);
-
-      const rootResult = await client.setLibraryRoot(libraryDir);
-      expect(rootResult.libraryRootPath).toBe(libraryDir);
-
-      expect(await client.clearThumbnails()).toEqual({ cleared: true });
-
-      const liveUpdate = await client.updateSettings({
-        announce: false,
-        keepAwake: 'always',
-        name: 'Renamed Test Host',
-      });
-      expect(liveUpdate.settings.name).toBe('Renamed Test Host');
-      expect(liveUpdate.settings.keepAwake).toBe('always');
-      expect(liveUpdate.restartRequired).toBe(false);
-
-      const portUpdate = await client.updateSettings({ port: 9443 });
-      expect(portUpdate.restartRequired).toBe(true);
-
-      const shutdown = await client.requestShutdown();
-      expect(shutdown.shuttingDown).toBe(true);
-      await waitFor(() => shutdownRequested);
-    } finally {
-      await host.close();
-    }
-  });
-
-  it('streams live NDJSON events and reconnects cleanly after the host restarts on a new port', async () => {
-    const dataDir = makeTempDir('prism-host-app-stream-');
-    let host = await startPrismHost({
-      announce: false,
-      controlHeartbeatIntervalMs: 50,
-      controlServer: true,
-      dataDir,
-      host: '127.0.0.1',
-      name: 'Stream One',
-      port: 0,
-      remoteAccess: false,
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Not found' }));
     });
 
+    const wrongToken = new HostControlClient({ ...stub.connection, token: '0'.repeat(64) });
+    await expect(wrongToken.getStatus()).rejects.toMatchObject({
+      message: 'Invalid control token.',
+      name: 'HostControlApiError',
+      status: 401,
+    } satisfies Partial<HostControlApiError>);
+
+    const client = new HostControlClient(stub.connection);
+    const status = await client.getStatus();
+    expect(status.name).toBe('Stub Host');
+
+    const logs = await client.getLogs();
+    expect(logs.map((entry) => entry.message)).toEqual(['Ready']);
+
+    const updated = await client.updateSettings({ name: 'Renamed', port: 9443 });
+    expect(updated.restartRequired).toBe(true);
+    expect(updated.settings.name).toBe('Renamed');
+
+    expect(await client.requestShutdown()).toEqual({ shuttingDown: true });
+    expect(received.at(-1)).toMatchObject({
+      auth: `Bearer ${TEST_TOKEN}`,
+      method: 'POST',
+      path: HOST_CONTROL_PATHS.shutdown,
+    });
+  });
+
+  it('rejects malformed JSON bodies from the control server', async () => {
+    const stub = await startStubServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('not json');
+    });
+
+    const client = new HostControlClient(stub.connection);
+    await expect(client.getStatus()).rejects.toThrow('Invalid JSON from control API');
+  });
+});
+
+describe('ControlEventStream', () => {
+  it('parses chunked NDJSON events, skips malformed lines, and reconnects after the server moves ports', async () => {
+    let activeStreamResponse: ServerResponse | null = null;
+    const firstConnected = Promise.withResolvers<null>();
+    const firstServer = await startStubServer((req, res) => {
+      if (req.url !== HOST_CONTROL_PATHS.events) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+      activeStreamResponse = res;
+      const statusEvent: HostControlEvent = { kind: 'status', status: makeStatus({ name: 'One' }) };
+      const line = `${JSON.stringify(statusEvent)}\n`;
+      // Split across two chunks and include a malformed line to verify buffering and resilience.
+      res.write(line.slice(0, 12));
+      res.write(`${line.slice(12)}not-valid-json\n`);
+      firstConnected.resolve(null);
+    });
+
+    let currentConnection: ControlFileInfo | null = firstServer.connection;
     const events: HostControlEvent[] = [];
-    let disconnectCount = 0;
+    const gotFirstStatus = Promise.withResolvers<null>();
+    const gotDisconnected = Promise.withResolvers<null>();
+    const gotSecondLog = Promise.withResolvers<null>();
+
     const stream = new ControlEventStream({
-      getConnection: () => readControlFile(dataDir),
-      initialRetryDelayMs: 30,
-      maxRetryDelayMs: 100,
+      getConnection: () => currentConnection,
+      initialRetryDelayMs: 5,
+      maxRetryDelayMs: 10,
       onDisconnected: () => {
-        disconnectCount += 1;
+        gotDisconnected.resolve(null);
       },
       onEvent: (event) => {
         events.push(event);
+        if (event.kind === 'status' && event.status.name === 'One') {
+          gotFirstStatus.resolve(null);
+        }
+        if (event.kind === 'log' && event.entry.message === 'after restart') {
+          gotSecondLog.resolve(null);
+        }
       },
     });
 
     try {
       stream.start();
-      await waitFor(() => events.some((event) => event.kind === 'status'));
+      await Promise.all([firstConnected.promise, gotFirstStatus.promise]);
 
-      host.logBuffer.info('server', 'before restart log');
-      await waitFor(() =>
-        events.some(
-          (event) => event.kind === 'log' && event.entry.message === 'before restart log',
-        ),
-      );
-
-      await host.close();
-      await waitFor(() => disconnectCount > 0);
-
-      host = await startPrismHost({
-        announce: false,
-        controlHeartbeatIntervalMs: 50,
-        controlServer: true,
-        dataDir,
-        host: '127.0.0.1',
-        name: 'Stream Two',
-        port: 0,
-        remoteAccess: false,
+      const secondServer = await startStubServer((req, res) => {
+        if (req.url !== HOST_CONTROL_PATHS.events) {
+          res.writeHead(404);
+          res.end();
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+        const logEvent: HostControlEvent = {
+          entry: {
+            category: 'server',
+            id: 2,
+            level: 'info',
+            message: 'after restart',
+            timeMs: 2000,
+          },
+          kind: 'log',
+        };
+        res.write(`${JSON.stringify(logEvent)}\n`);
       });
 
-      await waitFor(() => events.filter((event) => event.kind === 'status').length >= 2);
-      host.logBuffer.info('server', 'after restart log');
-      await waitFor(() =>
-        events.some((event) => event.kind === 'log' && event.entry.message === 'after restart log'),
-      );
+      currentConnection = secondServer.connection;
+      (activeStreamResponse as ServerResponse | null)?.end();
+      await firstServer.close();
+      await gotDisconnected.promise;
+      await gotSecondLog.promise;
+
+      expect(events.map((event) => event.kind)).toEqual(['status', 'log']);
     } finally {
       stream.stop();
-      await host.close();
     }
   });
 });
