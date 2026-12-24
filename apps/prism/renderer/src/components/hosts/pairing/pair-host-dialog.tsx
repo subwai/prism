@@ -186,15 +186,22 @@ function PairHostForm({
  */
 export function PairHostDialog({
   initialHost = null,
+  localDevicePromise: givenLocalDevice,
   onPaired,
   onClose,
 }: {
   initialHost?: PairingTarget | null;
+  /** Preloaded local device identity so the dialog opens without a loading flash. */
+  localDevicePromise?: ReturnType<typeof loadLocalDevice>;
   onPaired: (host: SavedHost) => void;
   onClose: () => void;
 }) {
   const titleId = useId();
-  const localDevicePromise = useMemo(() => loadLocalDevice(), []);
+  const ownLocalDevice = useMemo(
+    () => (givenLocalDevice ? null : loadLocalDevice()),
+    [givenLocalDevice],
+  );
+  const localDevicePromise = givenLocalDevice ?? ownLocalDevice ?? loadLocalDevice();
   return (
     <Dialog labelledBy={titleId} onClose={onClose} size="small">
       <Suspense

@@ -2,12 +2,13 @@ import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-fold
 import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
 import { PairHostDialog } from '#components/hosts/pairing/pair-host-dialog';
 import { NearbyHostList, SavedHostList } from '#components/hosts/start-screen-host-lists';
+import { loadLocalDevice } from '#data/hosts/host-requests';
 import { useDiscoveredHosts, useSavedHosts } from '#data/hosts/host-stores';
 import { primariesToMirror } from '#data/hosts/mirror-choices';
 import { Button } from '@prism/design-system';
 import type { DiscoveredHost, SavedHost, SetHostLibraryRootResult } from '@prism/shared';
 import { Globe, Settings2 } from 'lucide-react';
-import { useState } from 'react';
+import { startTransition, useMemo, useState } from 'react';
 import { useFetcher } from 'react-router';
 
 type ActiveModal =
@@ -28,6 +29,7 @@ export function StartScreenHosts() {
   const discoveredHosts = useDiscoveredHosts(true);
   const [modal, setModal] = useState<ActiveModal>({ kind: 'none' });
   const [notice, setNotice] = useState<string | null>(null);
+  const localDevicePromise = useMemo(() => loadLocalDevice(), []);
 
   const savedHostIds = new Set(savedHosts.map((host) => host.hostId));
   const nearbyUnpaired = discoveredHosts.filter(
@@ -58,7 +60,7 @@ export function StartScreenHosts() {
       return;
     }
     if (host.role === 'owner') {
-      setModal(modalForGivingLibrary(host));
+      startTransition(() => setModal(modalForGivingLibrary(host)));
       return;
     }
     setNotice(
@@ -74,7 +76,7 @@ export function StartScreenHosts() {
       return;
     }
     if (host.role === 'owner') {
-      setModal(modalForGivingLibrary(host));
+      startTransition(() => setModal(modalForGivingLibrary(host)));
       return;
     }
     setModal({ kind: 'none' });
@@ -94,12 +96,14 @@ export function StartScreenHosts() {
       <div className="flex items-center justify-between gap-2">
         <h2 className="eyebrow">Prism Hosts</h2>
         <div className="flex items-center gap-1">
-          <Button onClick={() => setModal({ host: null, kind: 'pair' })}>
+          <Button onClick={() => startTransition(() => setModal({ host: null, kind: 'pair' }))}>
             <Globe />
             Connect by address…
           </Button>
           {savedHosts.length > 0 && (
-            <Button onClick={() => setModal({ hostId: null, kind: 'manage' })}>
+            <Button
+              onClick={() => startTransition(() => setModal({ hostId: null, kind: 'manage' }))}
+            >
               <Settings2 />
               Manage hosts
             </Button>
@@ -114,7 +118,7 @@ export function StartScreenHosts() {
       {nearbyUnpaired.length > 0 && (
         <NearbyHostList
           hosts={nearbyUnpaired}
-          onPair={(host) => setModal({ host, kind: 'pair' })}
+          onPair={(host) => startTransition(() => setModal({ host, kind: 'pair' }))}
         />
       )}
 
@@ -133,6 +137,7 @@ export function StartScreenHosts() {
       {modal.kind === 'pair' && (
         <PairHostDialog
           initialHost={modal.host}
+          localDevicePromise={localDevicePromise}
           onPaired={handlePaired}
           onClose={() => setModal({ kind: 'none' })}
         />

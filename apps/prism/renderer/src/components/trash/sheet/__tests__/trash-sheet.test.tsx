@@ -235,15 +235,18 @@ test('every folder collapses and expands at once', async () => {
   await expect.element(screen.getByText('good.jpg')).toBeVisible();
 });
 
-test('a folder’s heading collapses wherever it is clicked, and its checkbox selects its rows', async () => {
-  const { screen, lastChoices } = await renderSheet();
+test('a folder’s heading collapses wherever it is clicked, and shows its rows’ decisions', async () => {
+  const { screen } = await renderSheet();
   await screen.getByText('Pictures', { exact: true }).click();
   await expect.element(screen.getByText('poor.jpg')).not.toBeInTheDocument();
   await screen.getByText('Pictures', { exact: true }).click();
   await expect.element(screen.getByText('poor.jpg')).toBeVisible();
   // It says what its rows are decided as, rather than deciding them itself.
   await expect.element(screen.getByText('2 Trash')).toBeVisible();
+});
 
+test('a folder’s checkbox selects and deselects all of its rows', async () => {
+  const { screen, lastChoices } = await renderSheet();
   const every = screen.getByRole('checkbox', { name: 'Select every row inside Pictures' });
   await screen.getByRole('checkbox', { name: 'Select poor.jpg' }).click();
   // Half-filled while some of its rows are selected.

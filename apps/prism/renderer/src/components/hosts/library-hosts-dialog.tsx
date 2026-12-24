@@ -20,7 +20,7 @@ import {
 } from '@prism/design-system';
 import type { SavedHost, SetHostLibraryRootResult } from '@prism/shared';
 import { Plus, Server } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { startTransition, useId, useMemo, useState } from 'react';
 import { useFetcher } from 'react-router';
 
 function HostListContent({
@@ -154,7 +154,7 @@ export function LibraryHostsDialog({
     // Once there is a primary, a new host may be meant as its mirror: the panel offers both.
     const mayMirror = primariesToMirror(hosts, host.hostId).length > 0;
     if (host.role === 'owner' && host.libraryId === null && !mayMirror) {
-      setFolderPickerHost(host);
+      startTransition(() => setFolderPickerHost(host));
     }
   }
 
@@ -173,7 +173,7 @@ export function LibraryHostsDialog({
               Manage paired Prism Hosts, remote hostnames, and device access.
             </p>
           </div>
-          <Button onClick={() => setPairing({ target: null })}>
+          <Button onClick={() => startTransition(() => setPairing({ target: null }))}>
             <Plus />
             Pair a host
           </Button>
@@ -186,9 +186,11 @@ export function LibraryHostsDialog({
           localDevicePromise={localDevicePromise}
           openingLibrary={open.state !== 'idle'}
           onSelect={setSelectedId}
-          onPair={() => setPairing({ target: null })}
-          onPairAgain={(host) => setPairing({ target: pairingTargetForSavedHost(host) })}
-          onPickFolder={setFolderPickerHost}
+          onPair={() => startTransition(() => setPairing({ target: null }))}
+          onPairAgain={(host) =>
+            startTransition(() => setPairing({ target: pairingTargetForSavedHost(host) }))
+          }
+          onPickFolder={(host) => startTransition(() => setFolderPickerHost(host))}
           onRemoved={() => setSelectedId(null)}
           onOpenLibrary={openHostLibrary}
         />
@@ -203,6 +205,7 @@ export function LibraryHostsDialog({
       {pairing && (
         <PairHostDialog
           initialHost={pairing.target}
+          localDevicePromise={localDevicePromise}
           onPaired={handlePaired}
           onClose={() => setPairing(null)}
         />

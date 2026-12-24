@@ -1,16 +1,21 @@
-import { skippableTimers } from '#components/__tests__/render';
+import { emulateReducedMotion, skippableTimers } from '#components/__tests__/render';
 import { openVideo } from '#components/viewer/__tests__/open-video';
 import { IDLE_MS } from '#components/viewer/use-idle-pointer';
-import { describe, expect, test, vi } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 describe('video viewer', () => {
+  beforeEach(async () => {
+    // Eliminates 300-600 ms CSS width/transform/opacity transitions so hover() doesn't
+    // stall retrying stability while the volume drawer slides open.
+    await emulateReducedMotion();
+  });
   test('a slow click on Pause lands, though pausing widens the controls', async () => {
     const { screen, video } = await openVideo();
-    await expect.poll(() => video.currentTime).toBeGreaterThan(0);
-    // Held as long as a slow click, during which nothing may move the button.
-    await screen.getByRole('button', { name: 'Pause video' }).click({ delay: 300 });
-    await expect.poll(() => video.paused).toBe(true);
+    await expect.poll(() => video.currentTime, { interval: 10 }).toBeGreaterThan(0);
+    // Held across multiple frames, during which nothing may move the button.
+    await screen.getByRole('button', { name: 'Pause video' }).click({ delay: 80 });
+    await expect.poll(() => video.paused, { interval: 10 }).toBe(true);
   });
 
   test('Shift-M mutes and unmutes', async () => {

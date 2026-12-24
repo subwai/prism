@@ -65,17 +65,20 @@ const PAIRED_DEVICES: PairedDeviceInfo[] = [
   },
 ];
 
-describe('LibraryHostsDialog', () => {
-  test('displays live host status, edits custom hostname, opens/closes pairing window, and manages paired devices', async () => {
-    const hosts = fakeHosts({
-      devices: { 'host-win': PAIRED_DEVICES },
-      saved: [OWNER_HOST],
-      statuses: { 'host-win': HOST_STATUS },
-    });
+function renderOwnerDialog() {
+  const hosts = fakeHosts({
+    devices: { 'host-win': PAIRED_DEVICES },
+    saved: [OWNER_HOST],
+    statuses: { 'host-win': HOST_STATUS },
+  });
+  return renderInLibrary(<LibraryHostsDialog onClose={() => null} />, { hosts }).then(
+    ({ screen }) => ({ hosts, screen }),
+  );
+}
 
-    const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, {
-      hosts,
-    });
+describe('LibraryHostsDialog', () => {
+  test('displays live host status and saves custom hostname', async () => {
+    const { hosts, screen } = await renderOwnerDialog();
 
     await expect.element(screen.getByRole('heading', { name: 'Library hosts' })).toBeVisible();
     await expect.element(screen.getByText('2.4 TB free of 18.1 TB')).toBeVisible();
@@ -84,7 +87,6 @@ describe('LibraryHostsDialog', () => {
       .toBeVisible();
     await expect.element(screen.getByText('This device')).toBeVisible();
 
-    // Update custom hostname and port.
     const customInput = screen.getByLabelText('Custom hostname');
     await userEvent.clear(customInput);
     await userEvent.fill(customInput, 'photos.myrouter.net');
@@ -95,8 +97,11 @@ describe('LibraryHostsDialog', () => {
       port: 8443,
     });
     await expect.element(screen.getByText('Address saved')).toBeVisible();
+  });
 
-    // Open a pairing window with viewer role, see one-time code, and close it.
+  test('opens and closes a pairing window with a chosen role', async () => {
+    const { hosts, screen } = await renderOwnerDialog();
+
     await screen.getByLabelText('Role for new device').selectOptions('viewer');
     await screen.getByRole('button', { name: 'Create pairing code' }).click();
     expect(hosts.openPairingWindow).toHaveBeenCalledWith({ hostId: 'host-win', role: 'viewer' });
@@ -105,8 +110,11 @@ describe('LibraryHostsDialog', () => {
 
     await screen.getByRole('button', { name: 'Close window' }).click();
     expect(hosts.closePairingWindow).toHaveBeenCalledWith('host-win');
+  });
 
-    // Rename Travel Laptop.
+  test('renames, changes roles, protects the last owner, and revokes paired devices', async () => {
+    const { hosts, screen } = await renderOwnerDialog();
+
     await screen.getByRole('button', { name: 'Rename' }).nth(1).click();
     const renameInput = screen.getByLabelText('New name for Travel Laptop');
     await userEvent.clear(renameInput);
@@ -119,7 +127,6 @@ describe('LibraryHostsDialog', () => {
     });
     await expect.element(screen.getByText('MacBook Air')).toBeVisible();
 
-    // Change MacBook Air's role to viewer.
     await screen.getByLabelText('Role for MacBook Air').selectOptions('viewer');
     expect(hosts.updateDeviceRole).toHaveBeenCalledWith({
       deviceId: 'laptop-2',
@@ -133,7 +140,6 @@ describe('LibraryHostsDialog', () => {
       .element(screen.getByRole('alert').getByText(/At least one owner must remain/u))
       .toBeVisible();
 
-    // Revoke MacBook Air with inline confirmation.
     await screen.getByRole('button', { name: 'Revoke' }).nth(1).click();
     await screen.getByRole('button', { name: 'Confirm revoke' }).click();
     expect(hosts.revokeDevice).toHaveBeenCalledWith({
@@ -166,14 +172,7 @@ describe('LibraryHostsDialog', () => {
   });
 
   test('an owner makes a read-only host the library’s primary, after confirming', async () => {
-    const hosts = fakeHosts({
-      devices: { 'host-win': PAIRED_DEVICES },
-      saved: [OWNER_HOST],
-      statuses: { 'host-win': HOST_STATUS },
-    });
-    const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, {
-      hosts,
-    });
+    const { hosts, screen } = await renderOwnerDialog();
     const status = screen.getByRole('region', { name: 'Host status' });
     await expect.element(status.getByText('Read-only host')).toBeVisible();
 
@@ -246,14 +245,15 @@ describe('LibraryHostsDialog', () => {
     expect(screen.getByRole('button', { name: 'Wake Host' }).query()).toBeNull();
 
     await screen.getByRole('button', { name: 'Pair again' }).click();
-    await expect.element(screen.getByText('192.168.1.50:8443')).toBeVisible();
-    await userEvent.fill(screen.getByLabelText(/code/iu), 'K7M9-P4X2');
-    await screen.getByRole('button', { name: 'Pair host' }).click();
+    const pairDialog = screen.getByRole('dialog', { name: 'Pair with Windows NAS' });
+    await expect.element(pairDialog.getByText('192.168.1.50:8443')).toBeVisible();
+    await userEvent.fill(pairDialog.getByLabelText(/code/iu), 'K7M9-P4X2');
+    await pairDialog.getByRole('button', { name: 'Pair host' }).click();
 
     expect(hosts.pair).toHaveBeenCalledWith(
       expect.objectContaining({ address: '192.168.1.50', code: 'K7M9-P4X2', port: 8443 }),
     );
-    await expect.element(screen.getByText('Online')).toBeVisible();
+    await expect.element(screen.getByText('Online'), { interval: 25 }).toBeVisible();
   });
 
   test('portals out of ancestor title-bar drag regions and scrolls the host details pane', async () => {
@@ -279,11 +279,15 @@ describe('LibraryHostsDialog', () => {
     expect(getComputedStyle(titleBar).getPropertyValue('-webkit-app-region')).toBe('no-drag');
 
     const detailsHeading = screen.getByRole('heading', { name: 'Windows NAS' }).element();
-    const scroller = detailsHeading.closest('.overflow-auto');
+    // Constrain height so the panel overflows regardless of test viewport height.
+    (dialog as HTMLElement).style.height = '420px';
+    let scroller: HTMLElement | null = detailsHeading.parentElement;
+    while (scroller && scroller !== dialog && scroller.scrollHeight <= scroller.clientHeight) {
+      scroller = scroller.parentElement;
+    }
     expect(scroller).not.toBeNull();
+    expect(scroller).not.toBe(dialog);
     if (scroller) {
-      // Constrain height so the panel overflows regardless of test viewport height.
-      (dialog as HTMLElement).style.height = '420px';
       expect(scroller.scrollHeight).toBeGreaterThan(scroller.clientHeight);
       // oxlint-disable-next-line id-length -- Vitest's wheel takes x and y.
       await userEvent.wheel(scroller, { delta: { y: 240 } });

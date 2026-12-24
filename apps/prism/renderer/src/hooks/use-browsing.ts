@@ -14,6 +14,45 @@ export interface Browsing {
   step?: (offset: number, wrap?: boolean) => void;
 }
 
+/**
+ * Steps taken faster than they show, as arrow keys can in a busy window: every position they
+ * went from or to, and where the last one went.
+ */
+export interface StepChain {
+  /** Positions the chain started from or passed through while waiting to show. */
+  passed: Set<number>;
+  /** Position the latest step is headed to. */
+  to: number;
+}
+
+/**
+ * Advances `chain` by `offset` from `shownIndex` within `count` entries, wrapping past the ends
+ * when `wrap` is true. While `shownIndex` is still an earlier stop in `chain`, the next step
+ * continues from `chain.to` rather than from what is on screen.
+ */
+export function advanceStepChain(
+  chain: StepChain | null,
+  {
+    count,
+    offset,
+    shownIndex,
+    wrap = false,
+  }: { count: number; offset: number; shownIndex: number; wrap?: boolean },
+): { chain: StepChain; next: number } | null {
+  if (count <= 0) {
+    return null;
+  }
+  const isAhead = chain !== null && chain.to !== shownIndex && chain.passed.has(shownIndex);
+  const active: StepChain = isAhead ? chain : { passed: new Set([shownIndex]), to: shownIndex };
+  const next = wrap ? (((active.to + offset) % count) + count) % count : active.to + offset;
+  if (next < 0 || next >= count) {
+    return null;
+  }
+  active.passed.add(next);
+  active.to = next;
+  return { chain: active, next };
+}
+
 /** Browsing `view` from `selected`, choosing entries with `onSelect` as it steps. */
 export function useBrowsing(
   view: GalleryView,
@@ -24,24 +63,16 @@ export function useBrowsing(
   const { count } = useViewState(view);
   // The entries either side are read ahead, so stepping to them shows them at once.
   useViewEntries(view, index - 1, index + 2);
-  // The steps taken faster than they show, as the arrow keys can in a busy window: every
-  // position they went from or to, and where the last one went. While one of those positions
-  // is shown, the next step goes on from where the last one went, not from what is on screen.
-  // An earlier step can show before a later one, so what is shown may be any of them.
-  const steps = useRef<{ passed: Set<number>; to: number } | null>(null);
+  const steps = useRef<StepChain | null>(null);
   return {
     count,
     index,
     step(offset, wrap = false) {
-      const last = steps.current;
-      const isAhead = last && last.to !== index && last.passed.has(index);
-      const chain = isAhead ? last : { passed: new Set([index]), to: index };
-      const next = wrap ? (((chain.to + offset) % count) + count) % count : chain.to + offset;
-      if (next < 0 || next >= count) {
+      const stepped = advanceStepChain(steps.current, { count, offset, shownIndex: index, wrap });
+      if (!stepped) {
         return;
       }
-      chain.passed.add(next);
-      chain.to = next;
+      const { chain, next } = stepped;
       steps.current = chain;
       view
         .entry(next)

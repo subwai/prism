@@ -22,46 +22,46 @@ function previewKey(entryId: string) {
   return ['preview', entryId] as const;
 }
 
+/** Options for `MediaCache` (used in tests to inject a small cap or fake still capture). */
+export interface MediaCacheOptions {
+  /** Captures a video still image when the system thumbnailer cannot. */
+  captureStillImage?: typeof captureStillImage;
+  /** Maximum thumbnail results kept once no tile reads them. */
+  maxKeptResults?: number;
+}
+
 /** Thumbnails and originals: what the session has read of each photo's and video's contents. */
 export class MediaCache {
+  private readonly captureVideoStillImage: typeof captureStillImage;
+  private readonly maxKeptResults: number;
   private readonly originals: RequestQueue;
   /** How often each entry's contents changed on disk, so its original's URL changes too. */
   private readonly revisions = new Map<string, number>();
   /** Whether the share was offline at the worker's last report. */
   private wasShareOffline = false;
-  /**
-   * Object URLs of the still images videos start on. Past `MAX_OPENING_STILL_IMAGES`, the one taken
-   * longest ago is dropped, and a URL dropped or replaced is revoked to free its image.
-   */
+  /** Object URLs of video opening still images; dropped or replaced URLs are revoked. */
   private readonly openingStillImages = new LRUCache<string, string>({
     dispose: (url) => URL.revokeObjectURL(url),
     max: MAX_OPENING_STILL_IMAGES,
   });
   /** Raised by each refresh, so cached thumbnails' URLs change and they are read again. */
   private generation = 0;
-  /**
-   * The worker's result for each thumbnail it made, or failed to make, while its entry was on
-   * screen or a tile read it. A tile whose cached thumbnail is missing shows this instead; see
-   * `ThumbnailUpdate`. Oldest first, since a map keeps its keys in the order they were set.
-   * Not an `LRUCache`, because one a tile reads is kept however many come after it.
-   */
+  /** Worker thumbnail results for on-screen or read entries, oldest first (kept while read). */
   private readonly results = new Map<string, ThumbnailResult>();
   /** What reads the generation. */
   private readonly listeners = new Set<() => void>();
   /** The listeners for each entry's thumbnail result: the tiles and pages mounted. */
   private readonly readers = new Map<string, Set<() => void>>();
 
-  /**
-   * Originals are read only for entries still on screen when their turn comes, so pages the
-   * reader scrolls past quickly do not hold up the one it stops on. They decode here, a few at a
-   * time. Thumbnails are made by the worker, whose scheduler orders them by what is on screen,
-   * and sent here as each is made.
-   */
   constructor(
     private readonly api: PhotosAPI,
     private readonly queries: QueryClient,
     private readonly isOnScreen: (entryId: string) => boolean,
+    options: MediaCacheOptions = {},
   ) {
+    this.captureVideoStillImage = options.captureStillImage ?? captureStillImage;
+    this.maxKeptResults = options.maxKeptResults ?? MAX_KEPT_RESULTS;
+    // Originals run only while on screen so scrolled-past reader pages do not block the current one.
     this.originals = new RequestQueue(4, isOnScreen);
   }
 
@@ -141,10 +141,10 @@ export class MediaCache {
     this.notifyReaders(entryId);
   }
 
-  /** Drops the oldest results that no tile reads, past `MAX_KEPT_RESULTS`. */
+  /** Drops the oldest results that no tile reads, past `maxKeptResults`. */
   private trimResults() {
     for (const entryId of this.results.keys()) {
-      if (this.results.size <= MAX_KEPT_RESULTS) {
+      if (this.results.size <= this.maxKeptResults) {
         break;
       }
       if (!this.readers.has(entryId)) {
@@ -162,7 +162,7 @@ export class MediaCache {
    * A still image taken here, for a video the system's thumbnailer cannot read, cached for good.
    */
   private async captureThumbnail(entryId: string): Promise<ThumbnailResult> {
-    const image = await captureStillImage(await this.originalURL(entryId));
+    const image = await this.captureVideoStillImage(await this.originalURL(entryId));
     return this.api.storeThumbnail({ entryId, image });
   }
 

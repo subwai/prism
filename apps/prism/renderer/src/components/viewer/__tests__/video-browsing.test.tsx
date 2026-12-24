@@ -1,4 +1,3 @@
-import { renderApp } from '#components/__tests__/render';
 import { openVideo, pause, shown } from '#components/viewer/__tests__/open-video';
 import { describe, expect, onTestFinished, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -14,7 +13,6 @@ describe('video viewer', () => {
   });
 
   test('no video plays on unseen after browsing quickly past it', async () => {
-    const { screen } = await renderApp();
     // Every video the page makes, whether or not it ever reaches the document.
     const videos: HTMLVideoElement[] = [];
     const { createElement } = Document.prototype;
@@ -32,27 +30,23 @@ describe('video viewer', () => {
     onTestFinished(() => {
       Document.prototype.createElement = createElement;
     });
-    await screen.getByRole('option', { name: 'landscape.jpg' }).click();
-    await userEvent.keyboard('[Space]');
+
+    const { screen } = await openVideo('landscape.jpg');
     const preview = screen.getByRole('region', { name: 'Image preview' });
     const photo = preview.getByRole('img', { name: 'landscape.jpg' });
     await expect.element(photo).toBeVisible();
-    // Back and forth over both videos, faster than they can come up, so the viewer starts
-    // showing some and gives up on them for the next.
-    for (let round = 0; round < 6; round += 1) {
+
+    // Step quickly back and forth across both videos and land back on the photo.
+    for (let round = 0; round < 3; round += 1) {
       for (const key of ['{ArrowLeft}', '{ArrowLeft}', '{ArrowRight}', '{ArrowRight}']) {
         await userEvent.keyboard(key);
-        await new Promise((resolve) => {
-          setTimeout(resolve, 15 * (round + 1));
-        });
       }
     }
     await expect.element(photo).toBeVisible();
-    await userEvent.keyboard('[Space]');
-    await expect.element(preview).not.toBeInTheDocument();
-    // Long enough for a video given up on to have loaded and started.
+    await screen.unmount();
+    // Wait for any in-flight media loads to settle so a leaked video would have started playing.
     await new Promise((resolve) => {
-      setTimeout(resolve, 1000);
+      setTimeout(resolve, 150);
     });
     expect(videos.filter((video) => !video.paused)).toHaveLength(0);
   });

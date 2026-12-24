@@ -73,17 +73,19 @@ test('passes on what the worker sends unasked, and keeps what it is busy with', 
   const worker = new LibraryWorker();
   const { port, send } = fakeWorker('library');
   worker.connect('session', port);
-  const stale = vi.fn();
-  worker.staleEntries.add(stale);
+  const staleReceived = Promise.withResolvers<string[]>();
+  worker.staleEntries.add((entryIds) => staleReceived.resolve(entryIds));
   const activity = { kind: 'idle' } as never;
+  const activityReceived = Promise.withResolvers<unknown>();
+  const stopActivity = worker.onActivity((received) => activityReceived.resolve(received));
   send({ entryIds: ['photo.jpg'], kind: 'stale' });
   send({ activity, kind: 'activity' });
-  await vi.waitFor(() => expect(stale).toHaveBeenCalledWith(['photo.jpg']));
-  await vi.waitFor(() => {
-    const listener = vi.fn();
-    worker.onActivity(listener);
-    expect(listener).toHaveBeenCalledWith(activity);
-  });
+  await expect(staleReceived.promise).resolves.toEqual(['photo.jpg']);
+  await expect(activityReceived.promise).resolves.toEqual(activity);
+  stopActivity();
+  const lateListener = vi.fn();
+  worker.onActivity(lateListener);
+  expect(lateListener).toHaveBeenCalledWith(activity);
 });
 
 test('opening a library waits for the port to its worker, which the preload posts on its way', async () => {
@@ -91,14 +93,13 @@ test('opening a library waits for the port to its worker, which the preload post
   const root: PhotoRoot = { id: '.', location: 'local', name: 'Pictures', session: 'session' };
   const main = { openFolder: () => Promise.resolve(root) } as Partial<PhotosMainAPI>;
   const opened = vi.fn();
-  photosAPI(main as PhotosMainAPI, worker)
-    .openFolder()
-    .then(opened, () => null);
-  await new Promise((resolve) => {
-    setTimeout(resolve, 10);
-  });
+  const opening = photosAPI(main as PhotosMainAPI, worker).openFolder();
+  opening.then(opened, () => null);
+  // Flush microtasks so `main.openFolder()` has settled and the call is parked waiting on the port.
+  await Promise.resolve();
+  await Promise.resolve();
   expect(opened).not.toHaveBeenCalled();
   worker.connect('session', fakeWorker('library').port);
-  await vi.waitFor(() => expect(opened).toHaveBeenCalledWith(root));
+  await expect(opening).resolves.toEqual(root);
   await expect(libraryName(worker)).resolves.toBe('library');
 });

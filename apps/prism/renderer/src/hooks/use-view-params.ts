@@ -21,9 +21,9 @@ function isOpenedInHistory(state: unknown): state is PreviewOpened {
  * Changes to the URL's search parameters: a list replaces every value of its parameter, and an
  * empty value removes it.
  */
-type Changes = Record<string, string | string[] | null>;
+export type ParamChanges = Record<string, string | string[] | null>;
 
-function applyChanges(params: URLSearchParams, changes: Changes) {
+function applyChanges(params: URLSearchParams, changes: ParamChanges) {
   const next = new URLSearchParams(params);
   for (const [name, value] of Object.entries(changes)) {
     if (Array.isArray(value)) {
@@ -40,36 +40,89 @@ function applyChanges(params: URLSearchParams, changes: Changes) {
   return next;
 }
 
-/**
- * Changes made in the same task, which apply together. React Router applies each change to the
- * URL as it last rendered, so of two made at once, such as choosing a filter and clearing the
- * text that found it, only the last would stick.
- */
-let pendingBatch: { changes: Changes; push: boolean; state: unknown } | null = null;
+/** Commit signature matching React Router's `setSearchParams`. */
+type CommitSearchParams = (
+  updater: (rendered: URLSearchParams) => URLSearchParams,
+  options: { preventScrollReset: boolean; replace: boolean; state: unknown },
+) => void;
 
 /**
- * The search the last batch asked for, and the history entry the window showed as it asked.
- * React Router hands a change the URL as it last rendered, so a batch made in a later task, before
- * the URL of the one before it has rendered, would undo that one: on a busy machine, the search
- * field taking focus asks for `suggest`, and the key typed next asked for the text without it.
- * Such a batch starts from what was asked instead. It is forgotten once the window shows another
- * entry, so going Back to the same entry starts from that entry's URL.
+ * Batches URL search-parameter changes made in the same task, and remembers the last search
+ * asked from a history entry so a follow-up batch before React Router renders does not undo it.
  */
-let lastAsked: { fromKey: string; search: string } | null = null;
+export function createViewParamBatcher() {
+  // Changes made in the same task, which apply together. React Router applies each change to the
+  // URL as it last rendered, so of two made at once, such as choosing a filter and clearing the
+  // text that found it, only the last would stick.
+  let pendingBatch: { changes: ParamChanges; push: boolean; state: unknown } | null = null;
+  // The search the last batch asked for, and the history entry the window showed as it asked.
+  // React Router hands a change the URL as it last rendered, so a batch made in a later task,
+  // before the URL of the one before it has rendered, would undo that one: on a busy machine, the
+  // search field taking focus asks for `suggest`, and the key typed next asked for the text
+  // without it. Such a batch starts from what was asked instead. It is forgotten once the window
+  // shows another entry, so going Back to the same entry starts from that entry's URL.
+  let lastAsked: { fromKey: string; search: string } | null = null;
 
-/** The search a batch asked from the entry `fromKey` starts from: `rendered`, or what was asked. */
-function searchToChange(fromKey: string, rendered: URLSearchParams) {
-  return lastAsked?.fromKey === fromKey ? new URLSearchParams(lastAsked.search) : rendered;
+  /** The search a batch asked from `fromKey` starts from: `rendered`, or what was asked. */
+  function searchToChange(fromKey: string, rendered: URLSearchParams) {
+    return lastAsked?.fromKey === fromKey ? new URLSearchParams(lastAsked.search) : rendered;
+  }
+
+  return {
+    /** Forgets what was asked from a previous history entry once navigation moves on. */
+    forgetIfMoved(locationKey: string) {
+      if (lastAsked && lastAsked.fromKey !== locationKey) {
+        lastAsked = null;
+      }
+    },
+    /**
+     * The search the changes asked so far will leave, from the entry `fromKey` showing `rendered`:
+     * what was last asked, with the batch still being gathered applied on top.
+     */
+    searchAsAsked(fromKey: string, rendered: URLSearchParams) {
+      const asked = searchToChange(fromKey, rendered);
+      return pendingBatch ? applyChanges(asked, pendingBatch.changes) : asked;
+    },
+    /** Queues `changes` to commit at the end of the current microtask. */
+    update({
+      changes,
+      commit,
+      fromKey,
+      initialState,
+      push = false,
+      state,
+    }: {
+      changes: ParamChanges;
+      commit: CommitSearchParams;
+      fromKey: string;
+      initialState: unknown;
+      push?: boolean;
+      state?: unknown;
+    }) {
+      if (pendingBatch) {
+        Object.assign(pendingBatch.changes, changes);
+        pendingBatch.push ||= push;
+        pendingBatch.state = state ?? pendingBatch.state;
+        return;
+      }
+      const batch = { changes: { ...changes }, push, state: state ?? initialState };
+      pendingBatch = batch;
+      queueMicrotask(() => {
+        pendingBatch = null;
+        commit(
+          (rendered) => {
+            const next = applyChanges(searchToChange(fromKey, rendered), batch.changes);
+            lastAsked = { fromKey, search: next.toString() };
+            return next;
+          },
+          { preventScrollReset: true, replace: !batch.push, state: batch.state },
+        );
+      });
+    },
+  };
 }
 
-/**
- * The search the changes asked so far will leave, from the entry `fromKey` showing `rendered`:
- * what was last asked, with the batch still being gathered applied on top.
- */
-function searchAsAsked(fromKey: string, rendered: URLSearchParams) {
-  const asked = searchToChange(fromKey, rendered);
-  return pendingBatch ? applyChanges(asked, pendingBatch.changes) : asked;
-}
+const batcher = createViewParamBatcher();
 
 /**
  * The view as the URL holds it, and ways to change it: what a search and filters let through of the
@@ -84,36 +137,22 @@ export function useViewParams() {
   // The history state stays as it is, unless a change in the batch, such as opening a preview,
   // sets its own.
   function update(
-    changes: Changes,
+    changes: ParamChanges,
     { push = false, state }: { push?: boolean; state?: unknown } = {},
   ) {
-    if (pendingBatch) {
-      Object.assign(pendingBatch.changes, changes);
-      pendingBatch.push ||= push;
-      pendingBatch.state = state ?? pendingBatch.state;
-      return;
-    }
-    const batch = { changes: { ...changes }, push, state: state ?? (location.state as unknown) };
-    pendingBatch = batch;
-    const fromKey = location.key;
-    queueMicrotask(() => {
-      pendingBatch = null;
-      setParams(
-        (rendered) => {
-          const next = applyChanges(searchToChange(fromKey, rendered), batch.changes);
-          lastAsked = { fromKey, search: next.toString() };
-          return next;
-        },
-        { preventScrollReset: true, replace: !batch.push, state: batch.state },
-      );
+    batcher.update({
+      changes,
+      commit: setParams,
+      fromKey: location.key,
+      initialState: location.state as unknown,
+      push,
+      state,
     });
   }
   // What was asked from an entry the window has left no longer holds; see `lastAsked`. A layout
   // effect, so it is forgotten before anything the new entry shows can make a change.
   useLayoutEffect(() => {
-    if (lastAsked && lastAsked.fromKey !== location.key) {
-      lastAsked = null;
-    }
+    batcher.forgetIfMoved(location.key);
   }, [location.key]);
   const preview = params.get('preview');
   const cover = params.get('cover');
@@ -176,7 +215,7 @@ export function useViewParams() {
       // hands focus to the list and straight back to the field, and on a busy machine that is
       // before the URL that left the field has rendered. The rendered URL would still say the
       // field is in use, so taking it again would ask for nothing, and it would stay without.
-      if (searchAsAsked(location.key, params).has(SUGGESTING) !== suggesting) {
+      if (batcher.searchAsAsked(location.key, params).has(SUGGESTING) !== suggesting) {
         update({ [SUGGESTING]: suggesting ? '1' : null });
       }
     },

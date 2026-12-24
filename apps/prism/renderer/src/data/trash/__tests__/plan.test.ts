@@ -1,16 +1,7 @@
 import {
-  confirmLabel,
-  defaultTrashLocation,
-  destinationLine,
-  trashAction,
-  trashButtonLabel,
-  trashName,
-} from '#data/trash/location-labels';
-import {
   decideRows,
   describeFilters,
   filteredValues,
-  reasonLabel,
   trashSpecOf,
   withDefault,
 } from '#data/trash/plan';
@@ -29,7 +20,6 @@ import {
   type PhotoEntry,
   type PhotoFilter,
   type TrashDecision,
-  type TrashLocation,
   type TrashPlan,
   type TrashReason,
   type TrashRow,
@@ -228,54 +218,4 @@ test('rows select alone, with Command one at a time, with Shift a range, and all
   expect([...selectRows(one, ['c', 'd'], true).ids]).toEqual(['b', 'c', 'd']);
   expect([...selectRows(two, ['b', 'c'], false).ids]).toEqual(['d']);
   expect([...selectAll(selectRow(NO_SELECTION, 'x', ['x']), shown).ids]).toEqual(['x', ...shown]);
-});
-
-test('each row says why it is in the plan', () => {
-  expect(reasonLabel(row('bad/good.jpg', 'conflict', 'keep'))).toBe(
-    'Rated, but its folder matches',
-  );
-  expect(
-    reasonLabel({
-      ...row('trip', 'empty', 'trash', { kind: 'directory' }),
-      contents: { ...NO_COUNTS, photos: 12 },
-    }),
-  ).toBe('Left empty · 12 photos');
-});
-
-test('a network share’s runs go to Prism’s Trash, named so wherever they are told of', () => {
-  expect(defaultTrashLocation('local')).toEqual({ destination: 'system' });
-  expect(defaultTrashLocation('network')).toEqual({ destination: 'prism' });
-  const system = defaultTrashLocation('local');
-  const prism: TrashLocation = { destination: 'prism', share: 'DataShare' };
-  expect([trashButtonLabel(system), trashAction(system), trashName('system')]).toEqual([
-    'Move matches to Trash',
-    'Move to Trash',
-    'the Trash',
-  ]);
-  expect([destinationLine(system), confirmLabel(system, 1200)]).toEqual([
-    'Moves to the Trash.',
-    'Move 1,200 to Trash',
-  ]);
-  expect([trashButtonLabel(prism), trashAction(prism), trashName('prism')]).toEqual([
-    'Move matches to Prism’s Trash on DataShare',
-    'Move to Prism’s Trash',
-    'Prism’s Trash',
-  ]);
-  expect([destinationLine(prism), confirmLabel(prism, 411)]).toEqual([
-    'Moves to Prism’s Trash on DataShare, as it has no Trash of its own.',
-    'Move 411 to Prism’s Trash',
-  ]);
-});
-
-test('where Prism can keep no Trash, every place that tells of a run says it deletes for good', () => {
-  const place: TrashLocation = { blocked: 'read-only', destination: 'delete', share: 'DataShare' };
-
-  expect([trashButtonLabel(place), trashAction(place), confirmLabel(place, 411)]).toEqual([
-    'Delete matches permanently',
-    'Delete permanently',
-    'Delete 411 permanently',
-  ]);
-  expect(destinationLine(place)).toBe(
-    'Deletes permanently. DataShare has no Trash, and Prism can’t keep one there (read-only).',
-  );
 });

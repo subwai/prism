@@ -1,9 +1,9 @@
 import { fakeFolder } from '#components/__tests__/fake-folder';
-import { renderApp } from '#components/__tests__/render';
+import { renderApp, skippableTimers } from '#components/__tests__/render';
 import { changed, sendUpdate } from '#data/__tests__/fixtures';
 import { treeListingOf } from '#data/__tests__/tree-listings';
 import { type PhotoEntry, type SerializedTreeListing, treeListingToText } from '@prism/shared';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 const photo = (name: string) => ({ color: '#2a5d9f', height: 300, name, width: 400 });
@@ -118,6 +118,7 @@ test('an open folder the catalog has not read is read while on screen, and shows
 });
 
 test('expanding all opens every folder the catalog knows at once, and collapsing closes them', async () => {
+  skippableTimers();
   const api = nestedFolder();
   const { screen } = await renderApp({ api });
   const tree = screen.getByRole('tree', { name: 'Folders' });
@@ -131,6 +132,7 @@ test('expanding all opens every folder the catalog knows at once, and collapsing
   await expect.element(tree.getByRole('treeitem', { name: 'Kids' })).not.toBeInTheDocument();
   await expect.element(tree.getByRole('treeitem', { name: 'Beach' })).not.toBeInTheDocument();
   // Every folder starts closed but the root, so collapsing remembers only that.
+  await vi.advanceTimersByTimeAsync(300);
   await expect.poll(() => api.rememberOpenedFolders.mock.lastCall).toEqual(['test', [['.', true]]]);
 });
 
@@ -166,6 +168,7 @@ test("folders added, removed or found on disk read their folder's subfolders aga
 
 // The main process keeps them in a file for the folder, which the end-to-end relaunch test covers.
 test('the tree opens the folders it had open, and remembers those opened by hand', async () => {
+  skippableTimers();
   const api = nestedFolder();
   api.openedFolders.mockResolvedValue([['Trips', true]]);
   const { screen } = await renderApp({ api });
@@ -177,6 +180,7 @@ test('the tree opens the folders it had open, and remembers those opened by hand
   await tree.getByRole('treeitem', { name: 'Album' }).click();
   await userEvent.keyboard('{ArrowRight}');
   await expect.element(tree.getByRole('treeitem', { name: 'Kids' })).toBeVisible();
+  await vi.advanceTimersByTimeAsync(300);
   await expect
     .poll(() => api.rememberOpenedFolders.mock.lastCall)
     .toEqual([

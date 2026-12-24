@@ -1,4 +1,9 @@
-import { renderApp, renderInLibrary, skippableTimers } from '#components/__tests__/render';
+import {
+  emulateReducedMotion,
+  renderApp,
+  renderInLibrary,
+  skippableTimers,
+} from '#components/__tests__/render';
 import { Pages } from '#components/gallery/reader/pages';
 import { SLIDE_MS } from '#components/viewer/use-slideshow-timer';
 import { fakeAPI } from '#data/__tests__/fixtures';
@@ -6,7 +11,7 @@ import { folderSpec } from '#data/urls';
 import { useLibrary } from '#hooks/use-library';
 import type { PhotoEntry } from '@prism/shared';
 import { Suspense, use, useState } from 'react';
-import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
 /** A landscape photo, much shorter than the portrait page the reader expects until it loads. */
@@ -76,7 +81,8 @@ function gaps(reader: Element) {
 }
 
 test('pages that come into view while turning sit right below each other', async () => {
-  const api = fakeAPI(entries);
+  const few = entries.slice(0, 3);
+  const api = fakeAPI(few);
   api.getOriginalURL.mockResolvedValue(await landscape());
   const { library, screen } = await renderInLibrary(
     <Suspense>
@@ -86,7 +92,7 @@ test('pages that come into view while turning sit right below each other', async
   );
   // Every photo already read, so pages that come into view while turning show at their size.
   await Promise.all(
-    entries.map(async (entry) => {
+    few.map(async (entry) => {
       const release = library.markEntryOnScreen(entry.id);
       await library.queries.fetchQuery(library.originalQuery(entry));
       release();
@@ -94,10 +100,10 @@ test('pages that come into view while turning sit right below each other', async
   );
   const reader = screen.getByRole('region', { name: 'Pages' });
   await expect.element(reader).toHaveFocus();
-  const counter = screen.getByText(/^\d+ \/ 10$/u);
-  for (let page = 2; page <= entries.length; page += 1) {
+  const counter = screen.getByText(/^\d+ \/ 3$/u);
+  for (let page = 2; page <= few.length; page += 1) {
     await userEvent.keyboard('{ArrowRight}');
-    await expect.element(counter).toHaveTextContent(`${page} / 10`);
+    await expect.element(counter).toHaveTextContent(`${page} / 3`);
     await expect.poll(() => gaps(reader.element())).toEqual([]);
   }
 });
@@ -157,7 +163,8 @@ test('a page turn shows the page it lands on, even when its frames come late', a
   await expect.element(counter).toHaveTextContent('1 / 3');
   await userEvent.keyboard('{ArrowRight}');
   await expect.element(counter).toHaveTextContent('2 / 3');
-  lateFrames(300);
+  // Just past TanStack Virtual's 150 ms scroll-end wait.
+  lateFrames(180);
   // The last page can't reach the top, so this turn only scrolls to the end, and the pages on
   // screen stay the same.
   await userEvent.keyboard('{ArrowRight}');
@@ -243,6 +250,12 @@ function belowTop(reader: HTMLElement, index: number) {
 }
 
 describe('the reader', () => {
+  beforeEach(async () => {
+    // Smooth-scroll page turns are covered in the unit/reader tests above; reduced motion avoids
+    // waiting 250 ms per page turn in the full-app integration checks below.
+    await emulateReducedMotion();
+  });
+
   test('shows the photos, and Left and Right turn its pages', async () => {
     const { reader, screen } = await openReader();
     // Photos only, with nothing to select: no videos, folders or options.

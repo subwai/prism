@@ -17,7 +17,7 @@ const COUNTED: Record<ViewMode, string> = { filmstrip: 'photos', grid: 'items', 
  * What the status bar says of the view: how many entries it shows, and what it waits for, if
  * anything: the next view, the share, its folder's read, or photos' details.
  */
-function statusText(
+export function statusText(
   mode: ViewMode,
   {
     count,

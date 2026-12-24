@@ -20,14 +20,14 @@ test('a read that a newer one cancels, as a change invalidates it meanwhile, wai
   client
     .invalidateQueries({ queryKey: folderContents.queryKey, refetchType: 'all' })
     .catch(() => null);
-  await vi.waitFor(() => expect(reads).toHaveLength(2));
+  await vi.waitFor(() => expect(reads).toHaveLength(2), { interval: 1 });
   // A loader that waits for the folder's contents joins that read.
   const read = fetchLatest(client, folderContents);
   // The worker reports a change to it, which reads it again in place of the read under way.
   client
     .invalidateQueries({ queryKey: folderContents.queryKey, refetchType: 'all' })
     .catch(() => null);
-  await vi.waitFor(() => expect(reads).toHaveLength(3));
+  await vi.waitFor(() => expect(reads).toHaveLength(3), { interval: 1 });
   reads[1]?.resolve('cancelled');
   reads[2]?.resolve('after');
   await expect(read).resolves.toBe('after');
@@ -50,7 +50,7 @@ test('a read cancelled with no newer one, as the session closes, fails rather th
   client
     .invalidateQueries({ queryKey: folderContents.queryKey, refetchType: 'all' })
     .catch(() => null);
-  await vi.waitFor(() => expect(reads).toHaveLength(2));
+  await vi.waitFor(() => expect(reads).toHaveLength(2), { interval: 1 });
   const read = fetchLatest(client, folderContents);
   client.clear();
   await expect(read).rejects.toThrow('CancelledError');

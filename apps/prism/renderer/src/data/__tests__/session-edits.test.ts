@@ -13,7 +13,7 @@ test('a rating shows at once, then as answered until the entry on screen is read
   // The folder preview watches the entry it rates.
   const observer = new QueryObserver(library.queries, library.entryQuery(photo.id));
   const stop = observer.subscribe(() => null);
-  await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual(photo));
+  await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual(photo), { interval: 1 });
   const shown = () =>
     shownEntry(library.edits.getSnapshot(), observer.getCurrentResult().data ?? photo);
   const written = Promise.withResolvers<null>();
@@ -30,7 +30,7 @@ test('a rating shows at once, then as answered until the entry on screen is read
   expect(shown()).toMatchObject({ rating: 3 });
   written.resolve(null);
   // The worker answers with what the file holds; the entry as read before still has it unrated.
-  await vi.waitFor(() => expect(api.getEntry).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(api.getEntry).toHaveBeenCalledTimes(2), { interval: 1 });
   expect(observer.getCurrentResult().data).toEqual(photo);
   expect(shown()).toMatchObject({ rating: 4 });
   secondRead.resolve(null);

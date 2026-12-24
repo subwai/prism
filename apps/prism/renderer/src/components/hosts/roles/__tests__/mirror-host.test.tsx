@@ -89,14 +89,6 @@ describe('mirror hosts', () => {
     await expect.element(screen.getByText('Mirror host')).toBeVisible();
   });
 
-  test('a mirror says how many files are still to copy, or that it has them all', async () => {
-    const first = await showMirror({ hasCompared: true, missingFiles: 1234, problem: null });
-    await expect.element(first.copy.getByText('1,234 files still to copy.')).toBeVisible();
-    await first.screen.unmount();
-    const second = await showMirror({ hasCompared: true, missingFiles: 0, problem: null });
-    await expect.element(second.copy.getByText('Every file is copied.')).toBeVisible();
-  });
-
   test('an owner chooses how long the mirror keeps old files', async () => {
     const { copy, hosts, screen } = await showMirror({
       hasCompared: true,

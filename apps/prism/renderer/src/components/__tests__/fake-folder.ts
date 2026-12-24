@@ -107,37 +107,36 @@ function catalogTreeListing(entries: PhotoEntry[], root: FolderSummary): Seriali
   );
 }
 
-/** Photos painted so far, kept for the page's session, as painting a large one takes a while. */
+/** Photos painted so far, kept for the page's session as instant SVG data URLs. */
 const painted = new Map<string, Promise<string>>();
 
-/** A JPEG of one colour, painted the first time it is asked for. */
+/** An image of one colour at `width × height`, encoded once as an SVG data URL. */
 function paint(color: string, width: number, height: number) {
   const key = `${color} ${width}×${height}`;
   let url = painted.get(key);
   if (!url) {
-    const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext('2d');
-    if (context) {
-      context.fillStyle = color;
-      context.fillRect(0, 0, width, height);
-    }
-    url = canvas.convertToBlob({ type: 'image/jpeg' }).then((blob) => URL.createObjectURL(blob));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="${width}" height="${height}" fill="${color}"/></svg>`;
+    url = Promise.resolve(`data:image/svg+xml,${encodeURIComponent(svg)}`);
     painted.set(key, url);
   }
   return url;
 }
 
-/** A thumbnail of one colour, made at once, as a canvas can only make a data URL. */
+/**
+ * A thumbnail of one colour as an inline SVG data URL, cached by colour. Avoids running
+ * `canvas.toDataURL` synchronously on every `fakeFolder()` call and avoids spinning up VP9 video
+ * decoders for thumbnail capture in tests that only render the gallery.
+ */
+const thumbnails = new Map<string, string>();
+
 function thumbnail(color: string) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 240;
-  canvas.height = 180;
-  const context = canvas.getContext('2d');
-  if (context) {
-    context.fillStyle = color;
-    context.fillRect(0, 0, canvas.width, canvas.height);
+  let url = thumbnails.get(color);
+  if (!url) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180"><rect width="240" height="180" fill="${color}"/></svg>`;
+    url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    thumbnails.set(color, url);
   }
-  return canvas.toDataURL('image/jpeg');
+  return url;
 }
 
 /**
@@ -167,10 +166,12 @@ export function fakeFolder(fakes: FakeEntry[]) {
     );
   }
   add(fakes, ROOT.id);
-  // The photos' thumbnails are cached already, as in a folder the app has shown before.
+  // The photos' and videos' thumbnails are cached already, as in a folder the app has shown before.
   for (const [id, { fake }] of found) {
     if ('color' in fake) {
       cachedThumbnails.set(id, thumbnail(fake.color));
+    } else if ('video' in fake) {
+      cachedThumbnails.set(id, thumbnail('#303030'));
     }
   }
   const entries = [...found.values()].map(({ entry }) => entry);

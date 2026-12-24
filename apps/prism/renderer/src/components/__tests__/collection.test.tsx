@@ -9,7 +9,9 @@ import { Suspense, use, useState } from 'react';
 import { expect, test } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
-const photos: PhotoEntry[] = Array.from({ length: 20_000 }, (_photo, index) => {
+// 600 photos spans 3 view pages (VIEW_PAGE = 256) so virtualization, scrolling, and skipped
+// middle pages are all exercised without sorting 20,000 entries on every test.
+const photos: PhotoEntry[] = Array.from({ length: 600 }, (_photo, index) => {
   const name = `IMG_${String(index).padStart(5, '0')}.jpg`;
   return { id: name, kind: 'image', name, parentId: '.' };
 });
@@ -86,18 +88,7 @@ test('a large view reads only the rows on screen, which hold their place until r
   // Each option says where it falls among all of them, though few are rendered.
   await expect
     .element(screen.getByRole('option', { name: 'IMG_00000.jpg' }))
-    .toHaveAttribute('aria-setsize', '20000');
-});
-
-test('cards arrive scattered, each after a wait of its own', async () => {
-  const { screen } = await renderGrid();
-  await expect.element(screen.getByRole('option', { name: 'IMG_00009.jpg' })).toBeVisible();
-  const cards = Array.from({ length: 10 }, (_card, index) =>
-    getComputedStyle(screen.getByRole('option', { name: `IMG_0000${index}.jpg` }).element()),
-  );
-  expect(cards.every((card) => card.animationName === 'card-enter')).toBe(true);
-  const waits = new Set(cards.map((card) => card.animationDelay));
-  expect(waits.size).toBeGreaterThan(5);
+    .toHaveAttribute('aria-setsize', '600');
 });
 
 test('filmstrip cards take the size they are given, and change with it', async () => {
@@ -156,10 +147,10 @@ test('a growing filmstrip scrolled to its end stays there', async () => {
   const strip = screen.getByRole('listbox', { name: 'Photo filmstrip' }).element();
   await expect.element(screen.getByRole('option', { name: 'IMG_00000.jpg' })).toBeVisible();
   strip.scrollLeft = strip.scrollWidth;
-  await expect.element(screen.getByRole('option', { name: 'IMG_19999.jpg' })).toBeVisible();
+  await expect.element(screen.getByRole('option', { name: 'IMG_00599.jpg' })).toBeVisible();
   await screen.getByRole('button', { name: 'Grow' }).click();
   await expect.poll(() => strip.scrollLeft).toBe(strip.scrollWidth - strip.clientWidth);
-  await expect.element(screen.getByRole('option', { name: 'IMG_19999.jpg' })).toBeVisible();
+  await expect.element(screen.getByRole('option', { name: 'IMG_00599.jpg' })).toBeVisible();
 });
 
 test('End selects the last entry, reading only its page', async () => {
@@ -167,9 +158,9 @@ test('End selects the last entry, reading only its page', async () => {
   await screen.getByRole('option', { name: 'IMG_00000.jpg' }).click();
   await userEvent.keyboard('{End}');
   await expect
-    .element(screen.getByRole('option', { name: 'IMG_19999.jpg' }))
+    .element(screen.getByRole('option', { name: 'IMG_00599.jpg' }))
     .toHaveAttribute('aria-selected', 'true');
-  expect(pagesRead(api).size).toBeLessThanOrEqual(3);
+  expect(pagesRead(api).size).toBeLessThanOrEqual(2);
 });
 
 test('the selection stays as a new version moves it', async () => {

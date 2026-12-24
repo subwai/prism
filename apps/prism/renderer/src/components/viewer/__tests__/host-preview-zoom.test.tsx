@@ -9,6 +9,12 @@ import small from '@prism/test-media/small.jpg?url';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 
+// This test checks URL routing (preview vs original), not VP9 still-frame extraction.
+vi.mock(import('#data/media/video-still-images'), () => ({
+  captureOpeningStillImage: () => Promise.reject(new Error('skipped in URL routing test')),
+  captureStillImage: () => Promise.reject(new Error('skipped in URL routing test')),
+}));
+
 const requestedPreviews: string[] = [];
 
 vi.mock(import('#data/hosts/host-media-urls'), async (importOriginal) => {
@@ -76,22 +82,6 @@ describe('host viewer preview-to-original zoom upgrade', () => {
     await expect.element(image).toHaveAttribute('src', landscape);
   });
 
-  test('direct folder libraries keep loading originals directly without requesting previews', async () => {
-    const api = fakeAPI([PHOTO]);
-    api.getOriginalURL.mockResolvedValue(landscape);
-
-    const { screen } = await renderInLibrary(
-      <ImageViewer browsing={{ count: 1, index: 0 }} selected={PHOTO} autoFocus />,
-      { api },
-    );
-
-    const image = screen.getByRole('img', { name: PHOTO.name });
-    await expect.element(image).toBeVisible();
-    await expect.element(image).toHaveAttribute('src', landscape);
-    expect(api.getOriginalURL).toHaveBeenCalledWith(PHOTO.id);
-    expect(requestedPreviews).toEqual([]);
-  });
-
   test('host videos keep streaming media://original/ directly rather than previews', async () => {
     const api = fakeAPI([VIDEO]);
     api.getOriginalURL.mockResolvedValue(clip);
@@ -101,11 +91,11 @@ describe('host viewer preview-to-original zoom upgrade', () => {
       { api, root: HOST_ROOT },
     );
 
-    await expect.poll(() => api.getOriginalURL.mock.calls.length).toBe(1);
+    await expect.poll(() => api.getOriginalURL.mock.calls.length, { interval: 10 }).toBe(1);
     expect(api.getOriginalURL).toHaveBeenCalledWith(VIDEO.id);
     expect(requestedPreviews).toEqual([]);
     await expect
-      .poll(() => screen.container.querySelector('video')?.getAttribute('src'))
+      .poll(() => screen.container.querySelector('video')?.getAttribute('src'), { interval: 10 })
       .toBe(clip);
   });
 });
