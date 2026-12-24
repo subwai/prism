@@ -1,9 +1,9 @@
 import { ConfirmDialog } from '#components/confirm-dialog';
 import { MakeMirrorDialog } from '#components/library/make-mirror-dialog';
-import { formatHostRole } from '#format';
 import { useHostChange } from '#use-host-change';
 import { Badge, Button } from '@prism/design-system';
 import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
+import { HOST_ROLE_LABELS } from '@prism/shared';
 import { PenLine } from 'lucide-react';
 import { useState } from 'react';
 
@@ -47,7 +47,7 @@ export function LibraryRoleCard({ api, status }: { api: HostAppAPI; status: Host
           <PenLine size={15} className="text-label-secondary" />
           <h2 className="eyebrow">Library Role</h2>
         </div>
-        <Badge>{formatHostRole(status.role)}</Badge>
+        <Badge>{HOST_ROLE_LABELS[status.role]}</Badge>
       </div>
       <div className="flex items-center justify-between gap-3">
         <p className="text-label-secondary text-sm">{describeRole(status)}</p>

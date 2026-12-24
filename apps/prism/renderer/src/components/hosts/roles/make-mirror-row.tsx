@@ -1,9 +1,9 @@
+import { ConfirmHostChangeDialog } from '#components/hosts/confirmed-host-action';
 import { HostFolderPickerDialog } from '#components/hosts/host-folder-picker-dialog';
-import { useHostChange } from '#data/hosts/use-host-change';
-import { Button, Dialog, DialogFooter, DialogTitle, Spinner } from '@prism/design-system';
+import { Button } from '@prism/design-system';
 import { describeTakingOverCopy, type SavedHost } from '@prism/shared';
 import { Copy } from 'lucide-react';
-import { startTransition, useId, useState } from 'react';
+import { startTransition, useState } from 'react';
 
 /**
  * An owner's offer to make `host` a mirror of `primary`'s library. The owner picks where the copy
@@ -25,25 +25,23 @@ export function MakeMirrorRow({
   const [copyToConfirm, setCopyToConfirm] = useState<string | null>(null);
   const libraryName = primary.libraryName ?? 'the library';
 
-  async function makeMirror(location: string) {
-    await globalThis.app.hosts.makeMirror({
+  function makeMirror(location: string): Promise<void> {
+    return globalThis.app.hosts.makeMirror({
       hostId: host.hostId,
       isExistingCopy,
       location,
       primaryHostId: primary.hostId,
     });
-    setPicking(false);
-    setCopyToConfirm(null);
-    onDone();
   }
 
-  function chooseFolder(folderPath: string): Promise<void> {
-    if (!isExistingCopy) {
-      return makeMirror(folderPath);
+  async function chooseFolder(folderPath: string) {
+    if (isExistingCopy) {
+      setCopyToConfirm(folderPath);
+    } else {
+      await makeMirror(folderPath);
+      onDone();
     }
     setPicking(false);
-    setCopyToConfirm(folderPath);
-    return Promise.resolve();
   }
 
   function pickFolder() {
@@ -83,44 +81,19 @@ export function MakeMirrorRow({
         />
       )}
       {copyToConfirm !== null && (
-        <ConfirmCopyDialog
-          folderPath={copyToConfirm}
-          onConfirm={() => makeMirror(copyToConfirm)}
+        <ConfirmHostChangeDialog
+          action={() => makeMirror(copyToConfirm)}
+          label="Make Mirror"
+          title="Use This Copy for the Mirror?"
           onClose={() => setCopyToConfirm(null)}
-        />
+          onDone={() => {
+            setCopyToConfirm(null);
+            onDone();
+          }}
+        >
+          <p>{describeTakingOverCopy(copyToConfirm)}</p>
+        </ConfirmHostChangeDialog>
       )}
     </div>
-  );
-}
-
-/** Says what the mirror does to the copy at `folderPath`, before it may. */
-function ConfirmCopyDialog({
-  folderPath,
-  onConfirm,
-  onClose,
-}: {
-  folderPath: string;
-  onConfirm: () => Promise<void>;
-  onClose: () => void;
-}) {
-  const titleId = useId();
-  const { busy, error, run } = useHostChange();
-  return (
-    <Dialog labelledBy={titleId} onClose={onClose} size="small">
-      <DialogTitle id={titleId}>Use This Copy for the Mirror?</DialogTitle>
-      <p>{describeTakingOverCopy(folderPath)}</p>
-      {error && (
-        <p role="alert" className="text-danger text-sm">
-          {error}
-        </p>
-      )}
-      <DialogFooter>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={busy} onClick={() => run(onConfirm)}>
-          {busy && <Spinner />}
-          Make Mirror
-        </Button>
-      </DialogFooter>
-    </Dialog>
   );
 }

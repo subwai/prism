@@ -5,7 +5,6 @@ import {
   formatBytes,
   type HostAddresses,
   type HostDiskSpace,
-  type HostRole,
   mainProcessErrorMessage,
   type SavedHost,
   splitInlinePort,
@@ -16,13 +15,6 @@ export const DEVICE_ROLE_DESCRIPTIONS: Record<DeviceRole, string> = {
   member: 'Can browse the library (and edit once writing hosts arrive).',
   owner: 'Full control: choose the library folder, pair devices, and manage access.',
   viewer: 'Read-only access to browse the library.',
-};
-
-/** Plain-English labels for a Prism Host's own library role. */
-export const HOST_ROLE_LABELS: Record<HostRole, string> = {
-  mirror: 'Mirror host',
-  primary: 'Primary host',
-  'read-only': 'Read-only host',
 };
 
 /** Formats the preferred endpoint saved for a host (local first, then custom, then public). */

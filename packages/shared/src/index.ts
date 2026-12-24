@@ -77,7 +77,7 @@ export type {
   HostStatusInfo,
   HostStatusResult,
 } from '#host-status';
-export { DEVICE_ROLE_LABELS, DEVICE_ROLE_OPTIONS } from '#device-role-labels';
+export { DEVICE_ROLE_LABELS, DEVICE_ROLE_OPTIONS, HOST_ROLE_LABELS } from '#role-labels';
 export { DEVICE_ROLES, formatShortFingerprint, HOST_ROLES } from '#hosts';
 export type {
   DeviceRole,

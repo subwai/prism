@@ -1,8 +1,8 @@
 import {
+  askHost,
   closeHostPairingWindow,
   fetchHostStatus,
   type HostApiDeps,
-  MANAGEMENT_TIMEOUT_MS,
   openHostPairingWindow,
 } from '#hosts/host-api';
 import { hostOrigins } from '#photos/host-origins';
@@ -15,7 +15,6 @@ import type {
   SavedHost,
 } from '@prism/shared';
 import {
-  API_VERSION_HEADERS,
   checkWindowsSegment,
   HOST_MANAGEMENT_PATHS,
   HostRoleSchema,
@@ -66,23 +65,20 @@ async function askToCopyPrimary(
   const { hostId, primary } = request;
   const { code } = await openHostPairingWindow(deps, { hostId: primary.hostId, role: 'viewer' });
   try {
-    const { body } = await deps.pool.withClient(hostId, (client) =>
-      client.requestJson({
-        body: {
-          ...request.body,
-          code,
-          primaryKey: primary.fingerprint,
-          primaryOrigins: hostOrigins(primary),
-        },
-        headers: API_VERSION_HEADERS,
-        method: 'POST',
-        path: request.path,
-        schema: object({ hostRole: HostRoleSchema }),
-        timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
-      }),
-    );
+    const { hostRole } = await askHost(deps, hostId, {
+      body: {
+        ...request.body,
+        code,
+        primaryKey: primary.fingerprint,
+        primaryOrigins: hostOrigins(primary),
+      },
+      method: 'POST',
+      path: request.path,
+      schema: object({ hostRole: HostRoleSchema }),
+      timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
+    });
     await deps.store.updateHostMetadata(hostId, {
-      hostRole: body.hostRole,
+      hostRole,
       libraryId: primary.libraryId,
       libraryName: primary.libraryName,
     });
@@ -112,15 +108,12 @@ export async function updateMirrorPrimaryAddress(
   input: MirrorAndPrimary,
 ): Promise<void> {
   const primary = await findPrimary(deps, input.primaryHostId);
-  await deps.pool.withClient(input.hostId, (client) =>
-    client.requestJson({
-      body: { primaryOrigins: hostOrigins(primary) },
-      headers: API_VERSION_HEADERS,
-      method: 'PUT',
-      path: HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress,
-      timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
-    }),
-  );
+  await askHost(deps, input.hostId, {
+    body: { primaryOrigins: hostOrigins(primary) },
+    method: 'PUT',
+    path: HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress,
+    timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
+  });
 }
 
 /** The library's name, unless that can't be a folder's name on Windows, as a whole drive's can't. */
@@ -131,44 +124,34 @@ function mirrorFolderName(libraryName: string | null): string {
 }
 
 /** How `hostId`, a mirror, is doing. */
-export async function fetchMirrorStatus(deps: HostApiDeps, hostId: string): Promise<MirrorStatus> {
-  const { body } = await deps.pool.withClient(hostId, (client) =>
-    client.requestJson({
-      headers: API_VERSION_HEADERS,
-      method: 'GET',
-      path: HOST_MANAGEMENT_PATHS.libraryMirror,
-      schema: MirrorStatusSchema,
-      timeoutMs: deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS,
-    }),
-  );
-  return body;
+export function fetchMirrorStatus(deps: HostApiDeps, hostId: string): Promise<MirrorStatus> {
+  return askHost(deps, hostId, {
+    method: 'GET',
+    path: HOST_MANAGEMENT_PATHS.libraryMirror,
+    schema: MirrorStatusSchema,
+  });
 }
 
 /** Lets a mirror apply the mass change it stopped at. */
 export async function approveMassChange(
   deps: HostApiDeps,
-  input: ApproveMassChangeInput,
+  { hostId, throughSequence }: ApproveMassChangeInput,
 ): Promise<void> {
-  await deps.pool.withClient(input.hostId, (client) =>
-    client.requestJson({
-      body: { throughSequence: input.throughSequence },
-      headers: API_VERSION_HEADERS,
-      method: 'POST',
-      path: HOST_MANAGEMENT_PATHS.libraryMirrorApproval,
-      timeoutMs: deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS,
-    }),
-  );
+  await askHost(deps, hostId, {
+    body: { throughSequence },
+    method: 'POST',
+    path: HOST_MANAGEMENT_PATHS.libraryMirrorApproval,
+  });
 }
 
 /** Has a mirror keep the files it replaces or deletes for so many days. */
-export async function setMirrorKeptDays(deps: HostApiDeps, input: KeptDaysInput): Promise<void> {
-  await deps.pool.withClient(input.hostId, (client) =>
-    client.requestJson({
-      body: { keptDays: input.keptDays },
-      headers: API_VERSION_HEADERS,
-      method: 'PUT',
-      path: HOST_MANAGEMENT_PATHS.libraryMirrorKeptDays,
-      timeoutMs: deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS,
-    }),
-  );
+export async function setMirrorKeptDays(
+  deps: HostApiDeps,
+  { hostId, keptDays }: KeptDaysInput,
+): Promise<void> {
+  await askHost(deps, hostId, {
+    body: { keptDays },
+    method: 'PUT',
+    path: HOST_MANAGEMENT_PATHS.libraryMirrorKeptDays,
+  });
 }

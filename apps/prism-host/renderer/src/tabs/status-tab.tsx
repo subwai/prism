@@ -1,8 +1,8 @@
 import { MirrorCopyCard } from '#components/library/mirror-copy-card';
 import { StatusDetailsGrid } from '#components/status-details-grid';
-import { formatHostRole } from '#format';
 import { Badge, Button, EmptyState, Spinner } from '@prism/design-system';
 import type { HostAppAPI, HostAppState, HostConnectionState } from '@prism/host-ipc';
+import { HOST_ROLE_LABELS } from '@prism/shared';
 import { Play, RotateCw, Square } from 'lucide-react';
 import { useState } from 'react';
 
@@ -74,7 +74,7 @@ export function StatusTab({ api, onOpenSettings, state }: StatusTabProps) {
           </div>
           <p className="text-label-secondary mt-0.5 text-sm wrap-anywhere">
             {connection.kind === 'connected'
-              ? `${formatHostRole(connection.status.role)} · PID ${connection.status.pid}`
+              ? `${HOST_ROLE_LABELS[connection.status.role]} · PID ${connection.status.pid}`
               : connection.message}
           </p>
         </div>

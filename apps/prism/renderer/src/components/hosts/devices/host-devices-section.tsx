@@ -1,9 +1,9 @@
 import { DeviceRow } from '#components/hosts/devices/device-row';
 import { ErrorNotice } from '#components/hosts/error-notice';
-import type { PairedDevicesResult } from '#data/hosts/host-requests';
+import type { HostAnswer } from '#data/hosts/host-requests';
 import { useHostChange } from '#data/hosts/use-host-change';
 import { Button, EmptyState } from '@prism/design-system';
-import type { LocalDeviceInfo } from '@prism/shared';
+import type { LocalDeviceInfo, PairedDeviceInfo } from '@prism/shared';
 import { RefreshCw } from 'lucide-react';
 import { use } from 'react';
 
@@ -17,7 +17,7 @@ export function HostDevicesSection({
 }: {
   hostId: string;
   canManage: boolean;
-  devicesPromise: Promise<PairedDevicesResult>;
+  devicesPromise: Promise<HostAnswer<PairedDeviceInfo[]>>;
   localDevicePromise: Promise<LocalDeviceInfo | null>;
   onReload: () => void;
 }) {
@@ -50,7 +50,7 @@ export function HostDevicesSection({
     return worked;
   }
 
-  const activeDevices = result.devices.filter((device) => device.revokedAtMs === null);
+  const activeDevices = result.value.filter((device) => device.revokedAtMs === null);
 
   return (
     <section aria-label="Paired devices" className="flex flex-col gap-2.5">

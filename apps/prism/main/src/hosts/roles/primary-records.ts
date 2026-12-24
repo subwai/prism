@@ -1,7 +1,6 @@
-import { type HostApiDeps, MANAGEMENT_TIMEOUT_MS } from '#hosts/host-api';
+import { askHost, type HostApiDeps } from '#hosts/host-api';
 import type { HostRole, SavedHost } from '@prism/shared';
 import {
-  API_VERSION_HEADERS,
   type HOST_MANAGEMENT_PATHS,
   HostRoleSchema,
   OPERATION_API_PATHS,
@@ -30,16 +29,12 @@ export async function fetchNewestRecord(
   deps: HostApiDeps,
   host: SavedHost,
 ): Promise<SignedPrimaryRecord> {
-  const { body } = await deps.pool.withClient(host.hostId, (client) =>
-    client.requestJson({
-      headers: API_VERSION_HEADERS,
-      method: 'GET',
-      path: OPERATION_API_PATHS.primaryRecords,
-      schema: PrimaryRecordsResponseSchema,
-      timeoutMs: deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS,
-    }),
-  );
-  const newest = body.records.at(-1);
+  const { records } = await askHost(deps, host.hostId, {
+    method: 'GET',
+    path: OPERATION_API_PATHS.primaryRecords,
+    schema: PrimaryRecordsResponseSchema,
+  });
+  const newest = records.at(-1);
   if (!newest) {
     throw new Error(`${host.displayName} doesn’t know which host is the primary.`);
   }
@@ -59,15 +54,12 @@ export async function sendPrimaryRecord(
   },
 ): Promise<HostRole> {
   const { hostId, path, record } = request;
-  const { body } = await deps.pool.withClient(hostId, (client) =>
-    client.requestJson({
-      body: { record } satisfies PrimaryRecordRequest,
-      headers: API_VERSION_HEADERS,
-      method: 'POST',
-      path,
-      schema: object({ hostRole: HostRoleSchema }),
-      timeoutMs: NEW_ROLE_TIMEOUT_MS,
-    }),
-  );
-  return body.hostRole;
+  const { hostRole } = await askHost(deps, hostId, {
+    body: { record } satisfies PrimaryRecordRequest,
+    method: 'POST',
+    path,
+    schema: object({ hostRole: HostRoleSchema }),
+    timeoutMs: NEW_ROLE_TIMEOUT_MS,
+  });
+  return hostRole;
 }
