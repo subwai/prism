@@ -1791,7 +1791,7 @@ and the window says why.
   Xtra box's `WM/Category`.
 - **WebM:** the Matroska SimpleTags `RATING` and `RATING_SOURCE`, the mark of a site's rating,
   which rating takes out, in the Tag for the whole file. Keywords are read from the same Tag's
-  `KEYWORDS`, split at commas.
+  `KEYWORDS`: one each if there are several, and a list split at commas if there is one.
 
 A video's rating and keywords are its only details, read in the same background pass as photos';
 see [Reading photos' details](#reading-photos-details). The rating goes into `entries.rating`,

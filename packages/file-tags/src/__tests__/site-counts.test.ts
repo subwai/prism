@@ -111,16 +111,14 @@ test('in Matroska, counts are SimpleTags with Matroska’s dates', () => {
     likeCount: 7,
   });
   expect(changes).toEqual({
-    SITE_APPROVAL_PERCENT: '50',
-    SITE_COUNTED_AT: '2026-12-05 14:03:00',
-    SITE_DISLIKE_COUNT: null,
-    SITE_LIKE_COUNT: '7',
-    SITE_VIEW_COUNT: null,
+    SITE_APPROVAL_PERCENT: ['50'],
+    SITE_COUNTED_AT: ['2026-12-05 14:03:00'],
+    SITE_DISLIKE_COUNT: [],
+    SITE_LIKE_COUNT: ['7'],
+    SITE_VIEW_COUNT: [],
   });
-  expect(Object.values(matroskaSiteCountChanges(null)).every((value) => value === null)).toBe(true);
-  const values = new Map(
-    Object.entries(changes).flatMap(([name, value]) => (value === null ? [] : [[name, [value]]])),
-  );
+  expect(Object.values(matroskaSiteCountChanges(null)).flat()).toEqual([]);
+  const values = new Map(Object.entries(changes));
   expect(readMatroskaSiteCounts(values)).toEqual({
     approvalPercent: 50,
     countedAt: COUNTED_AT,

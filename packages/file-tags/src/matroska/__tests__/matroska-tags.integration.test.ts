@@ -27,8 +27,9 @@ playbackTest(
       ],
       [{ siteCounts }, { RATING: '5', RATING_SOURCE: 'site', ...shownCounts }],
       [
-        { keywords: ['beach', 'été', '海'], rating: null },
-        { KEYWORDS: 'beach,été,海', ...shownCounts },
+        // Of several SimpleTags with one name, ffmpeg shows only the last.
+        { keywords: ['beach', 'été', '海, 砂'], rating: null },
+        { KEYWORDS: '海, 砂', ...shownCounts },
       ],
       [{ keywords: [], siteCounts: null }, {}],
     ];
