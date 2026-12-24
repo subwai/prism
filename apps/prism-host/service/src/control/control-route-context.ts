@@ -7,8 +7,10 @@ import type {
   ControlSettingsUpdateResponse,
   HostControlStatus,
 } from '#control/types';
+import type { ChangePrimaryAddressResult } from '#mirror/change-primary-address';
 import type { HostNotes } from '#notes/host-notes';
-import type { MirrorStatus } from '#server/api-schemas';
+import type { MakeMirrorAtHostRequest, MirrorStatus } from '#server/api-schemas';
+import type { MakeMirrorResult } from '#server/make-mirror';
 import type { MakePrimaryAtHostResult } from '#server/make-primary';
 import type { PersistedHostSettings } from '#settings';
 import type { DeviceRole } from '@prism/sync';
@@ -23,6 +25,8 @@ export interface ControlRouteContext {
   allowedBrowseRoots?: readonly string[];
   /** Lets this mirror apply the mass change it stopped at; answers `false` if it isn't a mirror. */
   approveMassChange: (throughSequence: number) => boolean;
+  /** Has this mirror follow its primary at another address, `https://host:port`. */
+  changePrimaryAddress: (primaryOrigin: string) => Promise<ChangePrimaryAddressResult>;
   /** Deletes the stored thumbnails; answers `false` if no library is open. */
   clearThumbnails: () => Promise<boolean>;
   closePairingWindow: () => boolean;
@@ -34,6 +38,8 @@ export interface ControlRouteContext {
   /** The devices' notes this primary applies, or `null` if the host isn't a primary. */
   getNotes: () => HostNotes | null;
   logBuffer: HostLogBuffer;
+  /** Makes this host a mirror of the primary at the address given. */
+  makeMirror: (wanted: MakeMirrorAtHostRequest) => Promise<MakeMirrorResult>;
   /** Makes this host its library's primary, while the library has none. */
   makePrimary: () => Promise<MakePrimaryAtHostResult>;
   openPairingWindow: (options: { role: DeviceRole; ttlMs?: number }) => ControlPairingWindow;

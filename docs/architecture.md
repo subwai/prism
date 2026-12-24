@@ -2105,15 +2105,22 @@ the new mirror with the primary's key, every address it knows the primary by, an
 copy's folder. The host takes the first address where the primary's key answers, so a mirror at home
 uses the local one and a mirror elsewhere the public one. It pairs there as any device does, checks
 that the host is a primary, makes the folder, and opens its library again as a mirror's. A folder of
-that name that already holds files is refused. The mirror keeps that one address. When nothing
-answers there with the primary's key, Library Hosts offers an owner to update it: Prism asks the
-primary for its public address, sends the mirror every address it knows, and the mirror keeps the
-first that answers with the key it already trusts, so this can never point it at another host. It
-trusts the primary's signed records only if they are signed by an owner paired with the mirror
-itself, so an owner must be paired with both hosts. The one exception is a first record that the
-primary signed for itself: the mirror was given that primary's key by whoever made it a mirror, and
-no record after the first is taken without an owner's signature. It then keeps the folder it was given: choosing
-another library folder is refused.
+that name that already holds files is refused. Someone at the new mirror can do the same in Prism
+Host's settings, by typing in the primary's address and a code from its pairing window. That host
+doesn't know the primary's key beforehand, so it connects only to the address it was given, and the
+code vouches for the key: pairing fails unless both hosts know the code and see the same key.
+
+The mirror keeps the one address it paired at. When nothing answers there with the primary's key,
+Library Hosts offers an owner to update it: Prism asks the primary for its public address, sends the
+mirror every address it knows, and the mirror keeps the first that answers with the key it already
+trusts, so this can never point it at another host. The Status tab of the mirror's own Prism Host
+takes a new address too, under the same rule.
+
+A mirror trusts the primary's signed records only if they are signed by an owner paired with the
+mirror itself, so an owner must be paired with both hosts. The one exception is a first record that
+the primary signed for itself: the mirror was given that primary's key by whoever made it a mirror,
+and no record after the first is taken without an owner's signature. It then keeps the folder it was
+given: choosing another library folder is refused.
 
 Every 30 seconds the mirror connects to the primary and makes one check:
 

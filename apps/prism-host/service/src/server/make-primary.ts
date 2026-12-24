@@ -1,8 +1,7 @@
-import type { LoadedHostIdentity } from '#auth/identity';
 import { keepFirstPrimaryRecord, readNewestPrimaryRecord } from '#auth/primary-records';
-import type { HostLogBuffer } from '#control/log-buffer';
-import { type HostDatabase, runHostTransaction } from '#database/open';
+import { runHostTransaction } from '#database/open';
 import { updateHostRole } from '#repositories/host-identity';
+import type { HostRoleContext } from '#server/host-role-context';
 import {
   hashPrimaryRecord,
   type HostRole,
@@ -13,19 +12,8 @@ import {
 // Making this host its library's first primary. An owner's device asks for it over the network,
 // and Prism Host's own window through the control API.
 
-/** What making the host a primary needs of the running host. */
-export interface MakePrimaryContext {
-  db: HostDatabase;
-  getHostIdentity: () => LoadedHostIdentity;
-  logBuffer?: HostLogBuffer;
-  onHostStateChanged: () => void;
-  /** Opens the library again for the host's new role. */
-  onLibraryConfigured: (identity: LoadedHostIdentity) => Promise<void>;
-  refreshHostIdentity: () => LoadedHostIdentity;
-}
-
 /** Why this host can't be made the library's primary now, or `null` if it can. */
-export function refusalToMakePrimary(context: MakePrimaryContext): string | null {
+export function refusalToMakePrimary(context: HostRoleContext): string | null {
   const { libraryId, role } = context.getHostIdentity();
   if (!libraryId) {
     return 'Choose the library folder on this host first.';
@@ -53,7 +41,7 @@ export function refusalToMakePrimary(context: MakePrimaryContext): string | null
  * again as a primary's. The record must have passed its checks, and nothing may refuse it.
  */
 export async function becomePrimary(
-  context: MakePrimaryContext,
+  context: HostRoleContext,
   signedRecord: SignedPrimaryRecord,
 ): Promise<{ hostRole: HostRole }> {
   runHostTransaction(context.db, () => {
@@ -79,7 +67,7 @@ export type MakePrimaryAtHostResult =
  * could reset who the owners are too. With no such device to sign the record, the host does.
  */
 export async function makePrimaryAtHost(
-  context: MakePrimaryContext,
+  context: HostRoleContext,
   nowMs: number,
 ): Promise<MakePrimaryAtHostResult> {
   const identity = context.getHostIdentity();

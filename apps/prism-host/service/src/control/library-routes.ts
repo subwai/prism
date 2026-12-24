@@ -5,9 +5,13 @@ import {
   sendControlError,
   sendControlJson,
 } from '#control/http-io';
-import type { ControlMakePrimaryResponse } from '#control/types';
+import type { ControlHostRoleResponse } from '#control/types';
 import { browseHostFolders } from '#disk/browse-folders';
-import { SetLibraryRootRequestSchema } from '#server/api-schemas';
+import {
+  MakeMirrorAtHostRequestSchema,
+  PrimaryAddressAtHostRequestSchema,
+  SetLibraryRootRequestSchema,
+} from '#server/api-schemas';
 import { HostFolderBrowseRequestSchema } from '@prism/sync';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
@@ -73,6 +77,63 @@ export async function handleMakePrimaryRoute(
     sendControlError(res, 409, result.reason);
     return;
   }
-  const answer: ControlMakePrimaryResponse = { hostRole: result.hostRole };
+  const answer: ControlHostRoleResponse = { hostRole: result.hostRole };
   sendControlJson(res, 200, answer);
+}
+
+/**
+ * `/control/library/mirror`: `GET` says how this mirror's copy is doing, and `POST` makes this host
+ * a mirror, with the address of the primary and a code from its pairing window.
+ */
+export async function handleMirrorRoute(
+  context: ControlRouteContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (req.method === 'GET') {
+    const status = context.getMirrorStatus();
+    if (status) {
+      sendControlJson(res, 200, status);
+    } else {
+      sendControlError(res, 409, 'This host isn’t a mirror.');
+    }
+    return;
+  }
+  if (!requireMethod(req, res, 'POST')) {
+    return;
+  }
+  const body = await readControlJsonBody(req, MakeMirrorAtHostRequestSchema);
+  if (body.kind !== 'ok') {
+    sendControlError(res, body.status, body.message);
+    return;
+  }
+  const result = await context.makeMirror(body.value);
+  if (result.kind === 'error') {
+    sendControlError(res, result.status, result.message);
+    return;
+  }
+  const answer: ControlHostRoleResponse = { hostRole: result.hostRole };
+  sendControlJson(res, 200, answer);
+}
+
+/** `PUT /control/library/mirror/primary-address`: gives this mirror its primary's new address. */
+export async function handlePrimaryAddressRoute(
+  context: ControlRouteContext,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  if (!requireMethod(req, res, 'PUT')) {
+    return;
+  }
+  const body = await readControlJsonBody(req, PrimaryAddressAtHostRequestSchema);
+  if (body.kind !== 'ok') {
+    sendControlError(res, body.status, body.message);
+    return;
+  }
+  const result = await context.changePrimaryAddress(body.value.primaryOrigin);
+  if (result.kind === 'error') {
+    sendControlError(res, result.status, result.message);
+    return;
+  }
+  sendControlJson(res, 200, {});
 }

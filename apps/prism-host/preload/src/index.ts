@@ -18,6 +18,8 @@ const api: HostAppAPI = {
   approveMassChange: (throughSequence) =>
     ipcRenderer.invoke(HOST_APP_CHANNELS.approveMassChange, throughSequence),
   browseFolders: (folderPath) => ipcRenderer.invoke(HOST_APP_CHANNELS.browseFolders, folderPath),
+  changePrimaryAddress: (primaryOrigin) =>
+    ipcRenderer.invoke(HOST_APP_CHANNELS.changePrimaryAddress, primaryOrigin),
   clearLogsView: () => ipcRenderer.invoke(HOST_APP_CHANNELS.clearLogsView),
   clearThumbnails: () => ipcRenderer.invoke(HOST_APP_CHANNELS.clearThumbnails),
   closePairingWindow: () => ipcRenderer.invoke(HOST_APP_CHANNELS.closePairingWindow),
@@ -27,6 +29,7 @@ const api: HostAppAPI = {
   getMirrorStatus: () => ipcRenderer.invoke(HOST_APP_CHANNELS.getMirrorStatus),
   getNotesForOwner: () => ipcRenderer.invoke(HOST_APP_CHANNELS.getNotesForOwner),
   getState: () => ipcRenderer.invoke(HOST_APP_CHANNELS.getState),
+  makeMirror: (wanted) => ipcRenderer.invoke(HOST_APP_CHANNELS.makeMirror, wanted),
   makePrimary: () => ipcRenderer.invoke(HOST_APP_CHANNELS.makePrimary),
   onAccentColorChange: (listener) =>
     listenOnChannel<string | null>(HOST_APP_CHANNELS.accentColorChanged, listener),

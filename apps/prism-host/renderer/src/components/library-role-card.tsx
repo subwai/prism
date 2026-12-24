@@ -1,3 +1,4 @@
+import { MakeMirrorDialog } from '#components/make-mirror-dialog';
 import { MakePrimaryDialog } from '#components/make-primary-dialog';
 import { formatHostRole } from '#format';
 import { useHostChange } from '#use-host-change';
@@ -11,8 +12,8 @@ function describeRole({ libraryId, role }: HostControlStatus): string {
   switch (role) {
     case 'read-only': {
       return libraryId
-        ? 'This host shares the library for viewing. Make it the primary to edit through it.'
-        : 'Choose a library folder first. You can then make this host the library’s primary.';
+        ? 'This host shares the library for viewing. Make it the primary to edit through it, or a mirror to keep a copy of another host’s library.'
+        : 'Choose a library folder to make this host its primary, or make it a mirror, which keeps a copy of another host’s library.';
     }
     case 'primary': {
       return 'This host writes the edits and added photos of paired devices into the library.';
@@ -24,10 +25,11 @@ function describeRole({ libraryId, role }: HostControlStatus): string {
   }
 }
 
-/** The host's part in keeping its library, and a way to make it the library's primary. */
+/** The host's part in keeping its library, and ways to make it a primary or a mirror. */
 export function LibraryRoleCard({ api, status }: { api: HostAppAPI; status: HostControlStatus }) {
   const { busy, clearError, error, run } = useHostChange();
   const [isConfirming, setIsConfirming] = useState(false);
+  const [isMakingMirror, setIsMakingMirror] = useState(false);
 
   const makePrimary = async (): Promise<void> => {
     if (await run(() => api.makePrimary())) {
@@ -49,17 +51,25 @@ export function LibraryRoleCard({ api, status }: { api: HostAppAPI; status: Host
       </div>
       <div className="flex items-center justify-between gap-3">
         <p className="text-label-secondary text-sm">{describeRole(status)}</p>
-        {status.role === 'read-only' && status.libraryId && (
-          <Button
-            onClick={() => {
-              clearError();
-              setIsConfirming(true);
-            }}
-          >
-            Make Primary…
-          </Button>
+        {status.role === 'read-only' && (
+          <div className="flex shrink-0 gap-2">
+            <Button onClick={() => setIsMakingMirror(true)}>Make Mirror…</Button>
+            {status.libraryId && (
+              <Button
+                onClick={() => {
+                  clearError();
+                  setIsConfirming(true);
+                }}
+              >
+                Make Primary…
+              </Button>
+            )}
+          </div>
         )}
       </div>
+      {isMakingMirror && (
+        <MakeMirrorDialog api={api} status={status} onClose={() => setIsMakingMirror(false)} />
+      )}
       {isConfirming && (
         <MakePrimaryDialog
           busy={busy}

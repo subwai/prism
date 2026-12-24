@@ -1,14 +1,13 @@
 import { authorizeRequestDevice } from '#auth/devices';
-import { becomeMirror } from '#mirror/become-mirror';
-import { describeUnreachablePrimary, findAnsweringOrigin } from '#mirror/find-primary';
+import { changePrimaryAddress } from '#mirror/change-primary-address';
 import type { MirrorPuller } from '#mirror/mirror-puller';
 import { readMirrorStatus } from '#mirror/mirror-status';
-import { findMirrorSource, saveMirrorSource } from '#repositories/mirror-source';
 import {
   ApproveMassChangeRequestSchema,
   MakeMirrorRequestSchema,
   PrimaryAddressRequestSchema,
 } from '#server/api-schemas';
+import { makeMirror } from '#server/make-mirror';
 import type { HostRouteContext } from '#server/routes';
 import {
   HOST_API_VERSION,
@@ -54,7 +53,12 @@ export async function handleMirrorRoute(
     }
     case 'POST': {
       if (requireOwner(context, request, response)) {
-        await makeMirror(context, request, response);
+        const result = await makeMirror(context, await request.readJson(MakeMirrorRequestSchema));
+        if (result.kind === 'error') {
+          response.sendError(result.status, result.message);
+          return;
+        }
+        response.sendJson(200, { hostRole: result.hostRole }, API_VERSION_HEADERS);
       }
       break;
     }
@@ -88,8 +92,7 @@ export async function handleMassChangeApprovalRoute(
 
 /**
  * `PUT /api/v1/library/mirror/primary-address` (owner-only): has the mirror follow its primary at
- * the first of the addresses given that answers. The mirror keeps to the primary it already
- * trusts, by its key, so this can't point it at another host.
+ * the first of the addresses given that answers; see `changePrimaryAddress`.
  */
 export async function handlePrimaryAddressRoute(
   context: HostRouteContext,
@@ -104,23 +107,21 @@ export async function handlePrimaryAddressRoute(
     return;
   }
   const puller = requireMirror(context, response);
-  const primary = findMirrorSource(context.db);
-  if (!puller || !primary) {
+  if (!puller) {
     return;
   }
   const { primaryOrigins } = await request.readJson(PrimaryAddressRequestSchema);
-  const origin = await findAnsweringOrigin({
+  const result = await changePrimaryAddress({
+    db: context.db,
     host: context.getHostIdentity(),
-    primaryKey: primary.hostKey,
+    logBuffer: context.logBuffer,
     primaryOrigins,
+    puller,
   });
-  if (origin === null) {
-    response.sendError(502, describeUnreachablePrimary(primaryOrigins));
+  if (result.kind === 'error') {
+    response.sendError(result.status, result.message);
     return;
   }
-  saveMirrorSource(context.db, { ...primary, origin });
-  context.logBuffer?.info('library', `This mirror now follows its primary at ${origin}.`);
-  puller.checkAgain();
   response.sendJson(200, readMirrorStatus(context.db, puller.problem), API_VERSION_HEADERS);
 }
 
@@ -133,36 +134,4 @@ function requireMirror(
     response.sendError(409, 'This host isn’t a mirror.');
   }
   return puller;
-}
-
-async function makeMirror(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): Promise<void> {
-  const wanted = await request.readJson(MakeMirrorRequestSchema);
-  const host = context.getHostIdentity();
-  if (host.role !== 'read-only') {
-    response.sendError(409, `This host is already the library’s ${host.role}.`);
-    return;
-  }
-  const result = await becomeMirror({
-    ...wanted,
-    allowedRoots: context.allowedBrowseRoots,
-    db: context.db,
-    host,
-    prismVersion: context.prismVersion,
-  });
-  if (result.kind === 'error') {
-    response.sendError(result.status, result.message);
-    return;
-  }
-  const updated = context.refreshHostIdentity();
-  await context.onLibraryConfigured(updated);
-  context.logBuffer?.info(
-    'library',
-    `This host now mirrors ${result.primaryOrigin} into ${result.folder}.`,
-  );
-  context.onHostStateChanged();
-  response.sendJson(200, { hostRole: updated.role }, API_VERSION_HEADERS);
 }

@@ -23,13 +23,19 @@ import type {
 import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
 import type { HostLibraryRuntime } from '#library/host-library';
+import { changePrimaryAddress } from '#mirror/change-primary-address';
 import { readMirrorStatus } from '#mirror/mirror-status';
+import type { HostRoleContext } from '#server/host-role-context';
 import { configureHostLibraryRoot, type PrismHostDependencies } from '#server/library-lifecycle';
+import { makeMirror } from '#server/make-mirror';
 import { makePrimaryAtHost } from '#server/make-primary';
 import { idleHostActivity } from '#server/status-routes';
 import type { PersistedHostSettings } from '#settings';
 import { HOST_PRISM_VERSION } from '#version';
 import type { DiskSpace } from '@prism/sync';
+
+/** What a mirror made at the host itself calls its copy's folder, as it knows no name for it. */
+const MIRROR_FOLDER_NAME = 'Photos';
 
 function readOpenPairingWindow(
   pairingState: PairingState,
@@ -137,6 +143,17 @@ export async function startHostControlServer(
     return reloaded;
   };
 
+  const roleContext: HostRoleContext = {
+    allowedBrowseRoots: deps.options.allowedBrowseRoots,
+    db: deps.db,
+    getHostIdentity: callbacks.getIdentity,
+    logBuffer: deps.logBuffer,
+    onHostStateChanged: callbacks.refreshAfterStateChange,
+    onLibraryConfigured: callbacks.configureLibraryRuntime,
+    prismVersion: deps.options.prismVersion ?? HOST_PRISM_VERSION,
+    refreshHostIdentity,
+  };
+
   const context: ControlRouteContext = {
     allowedBrowseRoots: deps.options.allowedBrowseRoots,
     approveMassChange: (throughSequence) => {
@@ -144,6 +161,14 @@ export async function startHostControlServer(
       mirror?.approveMassChange(throughSequence);
       return Boolean(mirror);
     },
+    changePrimaryAddress: (primaryOrigin) =>
+      changePrimaryAddress({
+        db: deps.db,
+        host: callbacks.getIdentity(),
+        logBuffer: deps.logBuffer,
+        primaryOrigins: [primaryOrigin],
+        puller: callbacks.getLibrary()?.mirror ?? null,
+      }),
     clearThumbnails: async () => {
       const library = callbacks.getLibrary();
       if (!library) {
@@ -162,17 +187,7 @@ export async function startHostControlServer(
       }
       return closed;
     },
-    configureLibraryRoot: (folderPath) =>
-      configureHostLibraryRoot({
-        allowedBrowseRoots: deps.options.allowedBrowseRoots,
-        db: deps.db,
-        folderPath,
-        getHostIdentity: callbacks.getIdentity,
-        logBuffer: deps.logBuffer,
-        onHostStateChanged: callbacks.refreshAfterStateChange,
-        onLibraryConfigured: callbacks.configureLibraryRuntime,
-        refreshHostIdentity,
-      }),
+    configureLibraryRoot: (folderPath) => configureHostLibraryRoot({ ...roleContext, folderPath }),
     events: controlEvents,
     getFreshStatus,
     getMirrorStatus: () => {
@@ -185,18 +200,15 @@ export async function startHostControlServer(
         ? (callbacks.getLibrary()?.primary?.notes ?? null)
         : null,
     logBuffer: deps.logBuffer,
-    makePrimary: () =>
-      makePrimaryAtHost(
-        {
-          db: deps.db,
-          getHostIdentity: callbacks.getIdentity,
-          logBuffer: deps.logBuffer,
-          onHostStateChanged: callbacks.refreshAfterStateChange,
-          onLibraryConfigured: callbacks.configureLibraryRuntime,
-          refreshHostIdentity,
-        },
-        deps.nowMs(),
-      ),
+    makeMirror: ({ code, location, primaryOrigin }) =>
+      makeMirror(roleContext, {
+        code,
+        folderName: MIRROR_FOLDER_NAME,
+        location,
+        primaryKey: null,
+        primaryOrigins: [primaryOrigin],
+      }),
+    makePrimary: () => makePrimaryAtHost(roleContext, deps.nowMs()),
     openPairingWindow: ({ role, ttlMs }) => {
       const opened = openHostPairingWindow(deps.pairingState, {
         nowMs: deps.nowMs(),

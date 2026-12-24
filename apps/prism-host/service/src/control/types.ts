@@ -161,8 +161,8 @@ export interface ControlResetOwnershipResponse {
   revokedOwnerCount: number;
 }
 
-/** Response payload for `POST /control/library/primary`. */
-export interface ControlMakePrimaryResponse {
+/** Response payload for making the host a primary or a mirror. */
+export interface ControlHostRoleResponse {
   /** The host's role now. */
   hostRole: HostRole;
 }
@@ -180,6 +180,7 @@ export const HOST_CONTROL_PATHS = {
   foldersBrowse: '/control/folders/browse',
   libraryMirror: '/control/library/mirror',
   libraryMirrorApproval: '/control/library/mirror/approval',
+  libraryMirrorPrimaryAddress: '/control/library/mirror/primary-address',
   libraryPrimary: '/control/library/primary',
   libraryRoot: '/control/library/root',
   logs: '/control/logs',

@@ -10,10 +10,11 @@ import {
   handleFoldersBrowseRoute,
   handleLibraryRootRoute,
   handleMakePrimaryRoute,
+  handleMirrorRoute,
+  handlePrimaryAddressRoute,
 } from '#control/library-routes';
 import {
   handleMassChangeApprovalRoute,
-  handleMirrorStatusRoute,
   handleNoteDecisionRoute,
   handleNotesForOwnerRoute,
 } from '#control/owner-routes';
@@ -214,8 +215,9 @@ function handleShutdownRoute(
 const EXACT_CONTROL_ROUTES: Readonly<Record<string, ExactControlHandler>> = {
   [HOST_CONTROL_PATHS.events]: handleEventsRoute,
   [HOST_CONTROL_PATHS.foldersBrowse]: handleFoldersBrowseRoute,
-  [HOST_CONTROL_PATHS.libraryMirror]: handleMirrorStatusRoute,
+  [HOST_CONTROL_PATHS.libraryMirror]: handleMirrorRoute,
   [HOST_CONTROL_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
+  [HOST_CONTROL_PATHS.libraryMirrorPrimaryAddress]: handlePrimaryAddressRoute,
   [HOST_CONTROL_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_CONTROL_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_CONTROL_PATHS.logs]: handleLogsRoute,

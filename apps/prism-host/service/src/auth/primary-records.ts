@@ -154,6 +154,9 @@ export function keepReceivedPrimaryRecords(
   const lastKnown = options.received.findIndex(({ recordText }) => recordText === knownText);
   for (const signed of options.received.slice(lastKnown + 1)) {
     const read = readSignedPrimaryRecord({ owners: options.owners, signedRecord: signed });
+    if (read.kind === 'not-an-owner') {
+      return 'It was made the primary by an owner who isn’t paired with this mirror. Pair that owner’s Prism with this host too, as an owner.';
+    }
     if (read.kind !== 'valid') {
       return `The primary record isn’t valid (${read.kind}).`;
     }

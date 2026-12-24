@@ -49,6 +49,15 @@ export type {
   HandOverProgress,
   HandOverStart,
 } from '#hand-over';
+export {
+  DEFAULT_HOST_PORT,
+  formatAddressWithPort,
+  type ParsedHostAddress,
+  parseHostAddressInput,
+  parseHostOrigin,
+  parseHostPort,
+  splitInlinePort,
+} from '#host-address';
 export { HOST_CHANNELS } from '#host-channels';
 export type {
   HostCapabilitiesInfo,

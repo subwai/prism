@@ -173,6 +173,7 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
         parentPath: 'D:\\',
       }),
     ),
+    changePrimaryAddress: vi.fn(() => Promise.resolve()),
     clearLogsView: vi.fn(() => {
       emit({ ...state, logs: [] });
       return Promise.resolve();
@@ -193,6 +194,10 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
     ),
     getNotesForOwner: vi.fn(() => Promise.resolve({ failedDevices: [], questions: [] })),
     getState: vi.fn(() => Promise.resolve(state)),
+    makeMirror: vi.fn(() => {
+      updateStatus((current) => ({ ...current, role: 'mirror' }));
+      return Promise.resolve({ hostRole: 'mirror' as const });
+    }),
     makePrimary: vi.fn(() => {
       updateStatus((current) => ({ ...current, role: 'primary' }));
       return Promise.resolve({ hostRole: 'primary' as const });

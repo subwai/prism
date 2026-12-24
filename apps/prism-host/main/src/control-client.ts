@@ -1,11 +1,11 @@
-import { HostControlApiError } from '#control-errors';
+import { type ControlRequestOptions, requestControlJson } from '#control-request';
 import type { SetLibraryRootResponse } from '@prism/host-ipc';
 import {
   controlDeviceNamePath,
   controlDeviceRevokePath,
   controlDeviceRolePath,
   type ControlFileInfo,
-  type ControlMakePrimaryResponse,
+  type ControlHostRoleResponse,
   type ControlPairingWindow,
   type ControlResetOwnershipResponse,
   type ControlSettingsUpdateResponse,
@@ -13,11 +13,11 @@ import {
   HOST_CONTROL_PATHS,
   type HostControlStatus,
   type HostLogEntry,
+  type MakeMirrorAtHostRequest,
   type MirrorStatus,
   type PersistedHostSettings,
   readControlFile,
 } from '@prism/host-service/control';
-import { errorMessage } from '@prism/shared';
 import type {
   DeviceRole,
   HostFolderBrowseResponse,
@@ -25,41 +25,20 @@ import type {
   NotesForOwnerResponse,
   PairedDevice,
 } from '@prism/sync';
-import { request as httpRequest } from 'node:http';
 
 export { HostControlApiError } from '#control-errors';
 export { ControlEventStream } from '#control-event-stream';
 
-const CONTROL_HOST = '127.0.0.1';
 const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
 /** For a new role, which has the host close its library and open it again. */
 const CHANGE_ROLE_TIMEOUT_MS = 30_000;
+/** For what has the host connect to its primary, which may be far away or not answer. */
+const REACH_PRIMARY_TIMEOUT_MS = 60_000;
 
 /** Options for creating a loopback `HostControlClient`. */
 export interface HostControlClientOptions {
   /** Per-request timeout in milliseconds (default 5 s). */
   requestTimeoutMs?: number;
-}
-
-interface LoopbackRequestOptions {
-  body?: unknown;
-  method: 'DELETE' | 'GET' | 'POST' | 'PUT';
-  path: string;
-  signal?: AbortSignal;
-  /** How long this request may take, if longer than most. */
-  timeoutMs?: number;
-}
-
-function parseErrorBody(rawBody: string, status: number): string {
-  try {
-    const parsed = JSON.parse(rawBody) as { error?: unknown };
-    if (typeof parsed.error === 'string' && parsed.error.trim().length > 0) {
-      return parsed.error;
-    }
-  } catch {
-    // Non-JSON response body; fall back to HTTP status text.
-  }
-  return `Control API request failed with HTTP ${status}.`;
 }
 
 /**
@@ -166,8 +145,26 @@ export class HostControlClient {
     });
   }
 
-  makePrimary(): Promise<ControlMakePrimaryResponse> {
-    return this.#requestJson<ControlMakePrimaryResponse>({
+  makeMirror(wanted: MakeMirrorAtHostRequest): Promise<ControlHostRoleResponse> {
+    return this.#requestJson<ControlHostRoleResponse>({
+      body: wanted,
+      method: 'POST',
+      path: HOST_CONTROL_PATHS.libraryMirror,
+      timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
+    });
+  }
+
+  async changePrimaryAddress(primaryOrigin: string): Promise<void> {
+    await this.#requestJson({
+      body: { primaryOrigin },
+      method: 'PUT',
+      path: HOST_CONTROL_PATHS.libraryMirrorPrimaryAddress,
+      timeoutMs: REACH_PRIMARY_TIMEOUT_MS,
+    });
+  }
+
+  makePrimary(): Promise<ControlHostRoleResponse> {
+    return this.#requestJson<ControlHostRoleResponse>({
       method: 'POST',
       path: HOST_CONTROL_PATHS.libraryPrimary,
       timeoutMs: CHANGE_ROLE_TIMEOUT_MS,
@@ -226,59 +223,10 @@ export class HostControlClient {
     });
   }
 
-  #requestJson<ResponseBody>(options: LoopbackRequestOptions): Promise<ResponseBody> {
-    return new Promise((resolve, reject) => {
-      const payload = options.body === undefined ? undefined : JSON.stringify(options.body);
-      const headers: Record<string, number | string> = {
-        authorization: `Bearer ${this.connection.token}`,
-      };
-      if (payload !== undefined) {
-        headers['content-length'] = Buffer.byteLength(payload);
-        headers['content-type'] = 'application/json; charset=utf-8';
-      }
-
-      const req = httpRequest(
-        {
-          headers,
-          host: CONTROL_HOST,
-          method: options.method,
-          path: options.path,
-          port: this.connection.port,
-          signal: options.signal,
-          timeout: options.timeoutMs ?? this.#requestTimeoutMs,
-        },
-        (res) => {
-          const chunks: Buffer[] = [];
-          res.on('data', (chunk: Buffer) => {
-            chunks.push(chunk);
-          });
-          res.on('end', () => {
-            const rawBody = Buffer.concat(chunks).toString('utf8');
-            const status = res.statusCode ?? 0;
-            if (status < 200 || status >= 300) {
-              reject(new HostControlApiError(status, parseErrorBody(rawBody, status)));
-              return;
-            }
-            try {
-              resolve(JSON.parse(rawBody) as ResponseBody);
-            } catch (error) {
-              reject(new Error(`Invalid JSON from control API: ${errorMessage(error)}`));
-            }
-          });
-        },
-      );
-
-      req.on('timeout', () => {
-        req.destroy(new Error('Control API request timed out.'));
-      });
-      req.on('error', (error) => {
-        reject(error);
-      });
-
-      if (payload !== undefined) {
-        req.write(payload);
-      }
-      req.end();
+  #requestJson<ResponseBody>(options: ControlRequestOptions): Promise<ResponseBody> {
+    return requestControlJson<ResponseBody>(this.connection, {
+      ...options,
+      timeoutMs: options.timeoutMs ?? this.#requestTimeoutMs,
     });
   }
 }

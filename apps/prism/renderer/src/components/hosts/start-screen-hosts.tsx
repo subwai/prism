@@ -1,15 +1,16 @@
 import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-folder-dialog';
 import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
 import { PairHostDialog } from '#components/hosts/pair-host-dialog';
-import {
-  DEVICE_ROLE_LABELS,
-  formatAddressWithPort,
-  formatHostEndpoint,
-} from '#data/hosts/host-formatting';
+import { DEVICE_ROLE_LABELS, formatHostEndpoint } from '#data/hosts/host-formatting';
 import { useDiscoveredHosts, useSavedHosts } from '#data/hosts/host-stores';
 import { primariesToMirror } from '#data/hosts/mirror-choices';
 import { Badge, Button, Spinner } from '@prism/design-system';
-import type { DiscoveredHost, SavedHost, SetHostLibraryRootResult } from '@prism/shared';
+import {
+  type DiscoveredHost,
+  formatAddressWithPort,
+  type SavedHost,
+  type SetHostLibraryRootResult,
+} from '@prism/shared';
 import { Globe, HardDrive, Server, Settings2, Wifi } from 'lucide-react';
 import { useState } from 'react';
 import { useFetcher } from 'react-router';
