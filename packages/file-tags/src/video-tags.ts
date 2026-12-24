@@ -1,3 +1,8 @@
+import {
+  matroskaKeywordChanges,
+  readMatroskaKeywords,
+  refuseInvalidMatroskaKeywords,
+} from '#matroska/matroska-keywords';
 import { editMatroskaTags, type MatroskaChanges, readMatroskaTags } from '#matroska/matroska-tags';
 import type { ByteRange } from '#photos/photo-rating';
 import {
@@ -102,16 +107,16 @@ async function readQuickTimeFileTags(file: WindowedFile): Promise<FileTags> {
 
 /**
  * The tags of a WebM or Matroska file: the rating from the whole-file Tag's `RATING`, a decimal
- * such as "3.5" rounded, and whether a site gave it from `RATING_SOURCE`. The site's counts are
- * SimpleTags of the same Tag. It keeps no keywords this package reads.
+ * such as "3.5" rounded, and whether a site gave it from `RATING_SOURCE`. The keywords, from
+ * `KEYWORDS`, and the site's counts are SimpleTags of the same Tag.
  */
 async function readMatroskaFileTags(file: WindowedFile): Promise<FileTags> {
-  const values = await readMatroskaTags(file);
-  const rating = starsFrom(values.get(MATROSKA_RATING));
-  const siteCounts = readMatroskaSiteCounts(values);
+  const tags = await readMatroskaTags(file);
+  const rating = starsFrom(tags.get(MATROSKA_RATING)?.[0]);
+  const siteCounts = readMatroskaSiteCounts(tags);
   return {
-    isRatedBySite: values.get(MATROSKA_RATING_SOURCE) === 'site',
-    keywords: [],
+    isRatedBySite: tags.get(MATROSKA_RATING_SOURCE)?.[0] === 'site',
+    keywords: onceEach(readMatroskaKeywords(tags)),
     ...(rating === undefined ? {} : { rating }),
     ...(siteCounts === undefined ? {} : { siteCounts }),
   };
@@ -182,16 +187,17 @@ function matroskaRatingChanges({ rating, source }: TagChanges): MatroskaChanges 
     return {};
   }
   return {
-    [MATROSKA_RATING]: rating === null ? null : String(rating),
-    [MATROSKA_RATING_SOURCE]: rating !== null && source === 'site' ? 'site' : null,
+    [MATROSKA_RATING]: rating === null ? [] : [String(rating)],
+    [MATROSKA_RATING_SOURCE]: rating !== null && source === 'site' ? ['site'] : [],
   };
 }
 
 /** The changes to a WebM or Matroska file's whole-file Tag that `changes` makes. */
 function matroskaChanges(changes: TagChanges): MatroskaChanges {
-  const { siteCounts } = changes;
+  const { keywords, siteCounts } = changes;
   return {
     ...matroskaRatingChanges(changes),
+    ...(keywords === undefined ? {} : matroskaKeywordChanges(onceEach(keywords))),
     ...(siteCounts === undefined ? {} : matroskaSiteCountChanges(siteCounts)),
   };
 }
@@ -202,7 +208,7 @@ function refuseImpossible(layout: Layout, changes: TagChanges) {
     refuse('A rating’s source was given without a rating.');
   }
   if (changes.keywords !== undefined && layout === 'matroska') {
-    refuse('Keywords can’t be written into a WebM or Matroska file.');
+    refuseInvalidMatroskaKeywords(changes.keywords);
   }
   if (changes.siteCounts !== undefined && changes.siteCounts !== null) {
     refuseInvalidSiteCounts(changes.siteCounts);
@@ -234,8 +240,8 @@ function checkWrittenTags(
     (written.rating === (rating ?? undefined) &&
       written.isRatedBySite === (rating !== null && source === 'site'));
   const kept = new Set(written.keywords.map((keyword) => keyword.toLocaleLowerCase()));
-  const areKeywordsRight = (keywords ?? []).every((keyword) =>
-    kept.has(keyword.trim().toLocaleLowerCase()),
+  const areKeywordsRight = onceEach(keywords ?? []).every((keyword) =>
+    kept.has(keyword.toLocaleLowerCase()),
   );
   const areSiteCountsRight =
     siteCounts === undefined || areSameSiteCounts(written.siteCounts, siteCounts ?? undefined);

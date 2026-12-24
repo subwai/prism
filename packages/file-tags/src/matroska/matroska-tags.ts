@@ -18,6 +18,7 @@ import {
 import { type Write, writesForNewPlace, writesForRemoval } from '#matroska/matroska-placement';
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
+import { isDeepStrictEqual } from 'node:util';
 
 // The tags of Matroska and WebM files. Tags holds Tag elements, each with Targets, which say what
 // it describes, and SimpleTags, each a name and a value. A Tag whose Targets name no track,
@@ -33,8 +34,14 @@ const TARGET_UIDS = new Set([0x63_c5, 0x63_c9, 0x63_c4, 0x63_c6]);
 /** `TargetTypeValue` for the whole file, and the value a Tag's Targets have by default. */
 const WHOLE_FILE = 50;
 
-/** The SimpleTags of the whole-file Tag, by name, to set to a value or to take out with `null`. */
-export type MatroskaChanges = Record<string, string | null>;
+/**
+ * The values of the whole-file Tag's SimpleTags, by name. Several SimpleTags can have one name,
+ * and their values are in the order the file gives them.
+ */
+export type MatroskaTags = Map<string, string[]>;
+
+/** The values to give the whole-file Tag's SimpleTags, by name: one SimpleTag each, `[]` for none. */
+export type MatroskaChanges = Record<string, string[]>;
 
 /** Whether the Tag with data `tag` describes the whole file. */
 function isWholeFileTag(tag: Buffer): boolean {
@@ -56,20 +63,20 @@ function simpleTagOf(simpleTag: Buffer): { name: string; value: string | undefin
 }
 
 /** The SimpleTags of the whole-file Tag in Tags data `tags`, by name. */
-function wholeFileValues(tags: Buffer): Map<string, string> {
-  const values = new Map<string, string>();
+function wholeFileValues(tags: Buffer): MatroskaTags {
+  const values: MatroskaTags = new Map();
   const tag = childrenWith(tags, IDS.tag).find((each) => isWholeFileTag(each));
   for (const simpleTag of tag ? childrenWith(tag, IDS.simpleTag) : []) {
     const { name, value } = simpleTagOf(simpleTag);
-    if (value !== undefined && !values.has(name)) {
-      values.set(name, value);
+    if (value !== undefined) {
+      values.set(name, [...(values.get(name) ?? []), value]);
     }
   }
   return values;
 }
 
 /** The SimpleTags of the whole-file Tag of the Matroska file `file`, by name. */
-export async function readMatroskaTags(file: WindowedFile): Promise<Map<string, string>> {
+export async function readMatroskaTags(file: WindowedFile): Promise<MatroskaTags> {
   const { tags } = await readMatroskaLayout(file);
   return tags ? wholeFileValues(await readData(file, tags)) : new Map();
 }
@@ -83,8 +90,8 @@ function encodeSimpleTag(name: string, value: string): Buffer {
 
 /** The SimpleTags `changes` sets. */
 function newSimpleTags(changes: MatroskaChanges): Buffer[] {
-  return Object.entries(changes).flatMap(([name, value]) =>
-    value === null ? [] : [encodeSimpleTag(name, value)],
+  return Object.entries(changes).flatMap(([name, values]) =>
+    values.map((value) => encodeSimpleTag(name, value)),
   );
 }
 
@@ -142,7 +149,9 @@ function editedTags(tags: Buffer, changes: MatroskaChanges): Buffer | null {
 function changesNeeded(tags: Buffer, changes: MatroskaChanges): MatroskaChanges {
   const current = wholeFileValues(tags);
   return Object.fromEntries(
-    Object.entries(changes).filter(([name, value]) => current.get(name) !== (value ?? undefined)),
+    Object.entries(changes).filter(
+      ([name, values]) => !isDeepStrictEqual(current.get(name) ?? [], values),
+    ),
   );
 }
 

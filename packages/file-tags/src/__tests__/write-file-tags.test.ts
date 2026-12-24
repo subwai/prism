@@ -59,13 +59,43 @@ test.each(['clip.mp4', 'clip.webm'])(
   },
 );
 
-test('keywords already there are not written again', async () => {
-  const media = await openMemory('clip.mp4');
-  await media.write({ keywords: ['beach'], rating: 2 });
-  const tagged = media.snapshot();
-  await media.write({ keywords: ['beach'], rating: 2 });
-  expect(media.snapshot()).toEqual(tagged);
-});
+test.each(['clip.mp4', 'clip.webm'])(
+  'keywords already there are not written again: %s',
+  async (name) => {
+    const media = await openMemory(name);
+    const untouched = media.snapshot();
+    await media.write({ keywords: [] });
+    expect(media.snapshot()).toEqual(untouched);
+
+    await media.write({ keywords: ['beach', 'sea'], rating: 2 });
+    const tagged = media.snapshot();
+    await media.write({ keywords: ['beach', 'sea'], rating: 2 });
+    expect(media.snapshot()).toEqual(tagged);
+  },
+);
+
+test.each(['clip.mp4', 'clip.webm'])(
+  'keywords are kept once each whatever their case, without blank ones: %s',
+  async (name) => {
+    const media = await openMemory(name);
+    await media.write({ keywords: ['Beach', ' beach ', '', 'sea'] });
+    expect((await media.read()).keywords).toEqual(['Beach', 'sea']);
+  },
+);
+
+test.each(['clip.mp4', 'clip.webm'])(
+  'a keyword keeps its comma, alone or among others, and is not written again: %s',
+  async (name) => {
+    const media = await openMemory(name);
+    for (const keywords of [['Paris, France'], ['beach', 'Paris, France'], ['Paris, France']]) {
+      await media.write({ keywords });
+      expect((await media.read()).keywords).toEqual(keywords);
+      const tagged = media.snapshot();
+      await media.write({ keywords });
+      expect(media.snapshot()).toEqual(tagged);
+    }
+  },
+);
 
 test('a source without a rating is refused, and nothing written', async () => {
   const media = await openMemory('clip.mp4');
@@ -75,10 +105,15 @@ test('a source without a rating is refused, and nothing written', async () => {
   expect(media.snapshot()).toEqual(untouched);
 });
 
-test('keywords for a WebM file are refused, with the rating beside them, and nothing written', async () => {
+test('a keyword a WebM file can’t hold is refused, with the rating beside it, and nothing written', async () => {
   const media = await openMemory('clip.webm');
   const untouched = media.snapshot();
-  await expect(media.write({ keywords: ['beach'], rating: 3 })).rejects.toThrow(TagsError);
+  // One with a NUL, and one ending in half an emoji.
+  for (const keyword of ['sea\0side', 'sun \uD83C']) {
+    await expect(media.write({ keywords: ['beach', keyword], rating: 3 })).rejects.toThrow(
+      TagsError,
+    );
+  }
   expect(media.snapshot()).toEqual(untouched);
 });
 
@@ -130,13 +165,19 @@ test.each(['clip.mp4', 'clip.webm'])(
   },
 );
 
-test('keywords never touch the site counts', async () => {
-  const media = await openMemory('clip.mp4');
-  await media.write({ siteCounts: COUNTS });
-  await media.write({ keywords: ['beach'] });
-  await media.write({ keywords: [] });
-  expect((await media.read()).siteCounts).toEqual(COUNTS);
-});
+test.each(['clip.mp4', 'clip.webm'])(
+  'keywords never touch the rating or site counts, nor those the keywords: %s',
+  async (name) => {
+    const media = await openMemory(name);
+    await media.write({ rating: 4, siteCounts: COUNTS });
+    await media.write({ keywords: ['beach'] });
+    await media.write({ rating: 5 });
+    const tagged = { isRatedBySite: false, rating: 5, siteCounts: COUNTS };
+    await expect(media.read()).resolves.toEqual({ ...tagged, keywords: ['beach'] });
+    await media.write({ keywords: [] });
+    await expect(media.read()).resolves.toEqual({ ...tagged, keywords: [] });
+  },
+);
 
 test('counts and a rating go in with one edit, copying moov once', async () => {
   const media = await openMemory('clip.mp4');

@@ -12,8 +12,7 @@ they stay with it wherever it is copied and any program can read them. The goal 
 every format Prism shows, with no sidecar file, a second file beside the photo that holds its
 tags. Still missing:
 
-- photos: keywords and site counts can't be written, and a rating only in a JPEG;
-- WebM and MKV: keywords can't be read or written.
+- photos: keywords and site counts can't be written, and a rating only in a JPEG.
 
 **Programs outside this repository use it too.** They write tags that Prism then reads, so some of
 what it exports, such as writing keywords and site counts, has no caller here. That code is in
@@ -64,8 +63,9 @@ Everything is exported from `src/index.ts`.
 - `source` is `'user'`, the default, or `'site'`, which marks the rating as a site's. A source
   goes with a rating, so `TagChanges` doesn't allow one on its own, and a call that gives one
   anyway, from JavaScript or through a cast, is refused.
-- `keywords` replaces the keywords, or takes them out with `[]`. Only MP4, MOV and M4V files take
-  keywords: a WebM or MKV file given any is refused, along with the rest of the call.
+- `keywords` replaces the keywords, or takes them out with `[]`. Each is kept once whatever its
+  case. A WebM or MKV file can't hold a keyword with a NUL character or half of a surrogate pair,
+  such as an emoji cut in two: one is refused, along with the rest of the call.
 - `siteCounts` is what the site a file came from counted of it:
   `{ likeCount?, dislikeCount?, viewCount?, approvalPercent?, countedAt }`. It replaces the whole
   set, so a count left out is taken out of the file, and `null` takes them all out. Ratings and
@@ -110,6 +110,17 @@ Both are in UTC.
 person's rating takes `RATING_SOURCE` out. The site counts are SimpleTags of the same `Tag`:
 `SITE_LIKE_COUNT`, `SITE_DISLIKE_COUNT`, `SITE_VIEW_COUNT` and `SITE_APPROVAL_PERCENT`, written as
 in XMP, and `SITE_COUNTED_AT` in Matroska's date form, UTC `2026-12-05 14:03:00`.
+
+The keywords are in the same `Tag`, each in a SimpleTag of its own named `KEYWORDS`, as
+Matroska's tagging specification recommends, so a keyword can hold a comma. The specification also
+allows one `KEYWORDS` with all of them, separated by commas, as other programs write. So several
+`KEYWORDS` are read as one keyword each, and a single one as a list, split at its commas. A lone
+keyword with a comma, such as "Paris, France", is written twice, or it would be read as a list of
+two; it is read back once. `keywords` replaces every `KEYWORDS` there is, in either form.
+
+Some programs show only one of several SimpleTags with the same name: ffmpeg the last, so a copy
+it makes of the video keeps only that keyword, and ExifTool the first, unless asked for duplicates
+with `-a`.
 
 ## How a write keeps the video safe
 
@@ -197,7 +208,7 @@ rating as written is checked in `@prism/media`'s tests.
 
 The playback tests write to the fixtures and check with ffmpeg, a test-only tool the package never
 uses, that each frame's checksum is unchanged, every frame still decodes, and players see a WebM
-file's rating and site counts. ffmpeg comes from the `ffmpeg-static` dev dependency, which
+file's rating, keywords and site counts. ffmpeg comes from the `ffmpeg-static` dev dependency, which
 downloads it on install, so nothing needs installing. That ExifTool reads the site counts in an
 MP4 file is checked in `@prism/media`'s tests, which have ExifTool, since this package can't
 depend on it.

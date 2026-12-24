@@ -111,25 +111,23 @@ test('in Matroska, counts are SimpleTags with Matroska’s dates', () => {
     likeCount: 7,
   });
   expect(changes).toEqual({
-    SITE_APPROVAL_PERCENT: '50',
-    SITE_COUNTED_AT: '2026-12-05 14:03:00',
-    SITE_DISLIKE_COUNT: null,
-    SITE_LIKE_COUNT: '7',
-    SITE_VIEW_COUNT: null,
+    SITE_APPROVAL_PERCENT: ['50'],
+    SITE_COUNTED_AT: ['2026-12-05 14:03:00'],
+    SITE_DISLIKE_COUNT: [],
+    SITE_LIKE_COUNT: ['7'],
+    SITE_VIEW_COUNT: [],
   });
-  expect(Object.values(matroskaSiteCountChanges(null)).every((value) => value === null)).toBe(true);
-  const values = new Map(
-    Object.entries(changes).flatMap(([name, value]) => (value === null ? [] : [[name, value]])),
-  );
+  expect(Object.values(matroskaSiteCountChanges(null)).flat()).toEqual([]);
+  const values = new Map(Object.entries(changes));
   expect(readMatroskaSiteCounts(values)).toEqual({
     approvalPercent: 50,
     countedAt: COUNTED_AT,
     likeCount: 7,
   });
   // Values that don't parse are left out; without Matroska's own date there are no counts.
-  values.set('SITE_LIKE_COUNT', 'many');
+  values.set('SITE_LIKE_COUNT', ['many']);
   expect(readMatroskaSiteCounts(values)).toEqual({ approvalPercent: 50, countedAt: COUNTED_AT });
-  values.set('SITE_COUNTED_AT', '2026-12-05T14:03:00Z');
+  values.set('SITE_COUNTED_AT', ['2026-12-05T14:03:00Z']);
   expect(readMatroskaSiteCounts(values)).toBeUndefined();
 });
 

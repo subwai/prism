@@ -123,12 +123,12 @@ Photos and videos keep their rating in the file itself, so a rating travels with
 one another app saves shows in Prism. Photos keep it as XMP's `xmp:Rating`, which Lightroom, Bridge
 and Windows Explorer read and write too. MP4, MOV and M4V videos keep it in XMP as well, and as the
 rating Windows Explorer shows; WebM videos keep it as their `RATING` tag. A video's keywords, from
-XMP or Windows' categories, are searched like a photo's tags. Rating a photo or video changes its
-file, so its modified time changes; rating a video changes only a few KB of it, however large it
-is. Folders have nowhere to keep one, so Prism keeps theirs itself, by where they are: renaming
-them in Prism keeps their rating, but moving or renaming them in another app loses it. Ratings
-photos had before you updated Prism show once **File › Reset Photo Details** has read them again.
-Ratings given to videos before they were kept in the file are no longer shown.
+XMP, Windows' categories or a WebM's `KEYWORDS` tag, are searched like a photo's tags. Rating a
+photo or video changes its file, so its modified time changes; rating a video changes only a few KB
+of it, however large it is. Folders have nowhere to keep one, so Prism keeps theirs itself, by where
+they are: renaming them in Prism keeps their rating, but moving or renaming them in another app
+loses it. Ratings photos had before you updated Prism show once **File › Reset Photo Details** has
+read them again. Ratings given to videos before they were kept in the file are no longer shown.
 
 ## Clearing out what you don't want
 
