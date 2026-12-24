@@ -1,6 +1,12 @@
 import { WakeHostControl } from '#components/hosts/wake-host-button';
-import { Button } from '@prism/design-system';
-import type { HostStatusResult, SavedHost } from '@prism/shared';
+import { formatDiskSpace } from '#data/hosts/host-formatting';
+import { Button, Property, PropertyList } from '@prism/design-system';
+import {
+  formatShortFingerprint,
+  type HostStatusInfo,
+  type HostStatusResult,
+  type SavedHost,
+} from '@prism/shared';
 import { CloudOff, KeyRound, Link2, Wifi } from 'lucide-react';
 
 /** The heading word for each status a host can be in. */
@@ -36,6 +42,39 @@ export function HostStatusHeading({ kind }: { kind: HostStatusResult['kind'] }) 
       <StatusIcon kind={kind} />
       <span className="font-semibold">{STATUS_LABELS[kind]}</span>
     </>
+  );
+}
+
+/** What an online host says about itself, such as its library, disk space and version. */
+export function OnlineHostProperties({
+  host,
+  libraryId,
+  status,
+}: {
+  host: SavedHost;
+  libraryId: string | null;
+  status: HostStatusInfo;
+}) {
+  const libraryText = libraryId
+    ? `${host.libraryName ?? libraryId} (${status.libraryOnline ? 'online' : 'offline on host'})`
+    : 'Not chosen yet';
+  const lanMacAddress = status.lanMacAddress ?? host.lanMacAddress ?? null;
+  return (
+    <PropertyList>
+      <Property name="Library">{libraryText}</Property>
+      <Property name="Disk space">
+        {status.diskSpace ? formatDiskSpace(status.diskSpace) : 'Unavailable'}
+      </Property>
+      <Property name="Public address">
+        {status.publicAddress ?? host.addresses.public ?? 'Not learned yet'}
+      </Property>
+      {lanMacAddress && <Property name="LAN MAC">{lanMacAddress}</Property>}
+      <Property name="Paired devices">{status.pairedDeviceCount.toLocaleString()}</Property>
+      <Property name="Host version">{status.capabilities.prismVersion}</Property>
+      <Property name="Pinned key">
+        <span title={host.fingerprint}>{formatShortFingerprint(host.fingerprint)}</span>
+      </Property>
+    </PropertyList>
   );
 }
 
