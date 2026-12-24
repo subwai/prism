@@ -1,4 +1,4 @@
-import { followNewPrimary, type FollowNewPrimaryResult } from '#mirror/follow-new-primary';
+import { followNewPrimary, type FollowNewPrimaryResult } from '#mirror/primary/follow-new-primary';
 import type { FollowPrimaryRequest } from '#server/routes/api-schemas';
 import type { HostRouteContext } from '#server/routes/router';
 

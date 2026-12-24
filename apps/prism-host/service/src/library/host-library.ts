@@ -11,8 +11,8 @@ import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
 import type { HostPreviewCache } from '#library/preview-cache';
 import type { HostThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { MirrorPuller } from '#mirror/mirror-puller';
-import { ByteRateLimiter } from '#operations/byte-rate-limiter';
-import { describeAndRecordWatcherChanges } from '#operations/outside-watcher';
+import { ByteRateLimiter } from '#operations/for-mirrors/byte-rate-limiter';
+import { describeAndRecordWatcherChanges } from '#operations/outside-changes/outside-watcher';
 import {
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,

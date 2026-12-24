@@ -1,4 +1,4 @@
-import type { HostSupervisor } from '#host-supervisor';
+import type { HostSupervisor } from '#supervisor/host-supervisor';
 import type { SettingsWindowController } from '#window';
 import { HOST_APP_CHANNELS, type HostAppState } from '@prism/host-ipc';
 import {

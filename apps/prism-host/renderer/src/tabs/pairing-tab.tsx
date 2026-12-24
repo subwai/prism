@@ -1,6 +1,6 @@
-import { PairedDevicesCard } from '#components/paired-devices-card';
-import { PairingWindowCard } from '#components/pairing-window-card';
-import { ResetOwnershipCard } from '#components/reset-ownership-card';
+import { PairedDevicesCard } from '#components/devices/paired-devices-card';
+import { PairingWindowCard } from '#components/devices/pairing-window-card';
+import { ResetOwnershipCard } from '#components/devices/reset-ownership-card';
 import { useCurrentSecond } from '#host-state-store';
 import { EmptyState } from '@prism/design-system';
 import type { HostAppAPI, HostAppState } from '@prism/host-ipc';

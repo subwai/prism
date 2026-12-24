@@ -1,4 +1,4 @@
-import { normalizeNetworkAddress } from '#hosts/validate-address';
+import { normalizeNetworkAddress } from '#hosts/connection/validate-address';
 import {
   type ApproveMassChangeInput,
   type DecideEditInput,

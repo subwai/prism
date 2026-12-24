@@ -1,6 +1,6 @@
 import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-folder-dialog';
 import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
-import { PairHostDialog } from '#components/hosts/pair-host-dialog';
+import { PairHostDialog } from '#components/hosts/pairing/pair-host-dialog';
 import { NearbyHostList, SavedHostList } from '#components/hosts/start-screen-host-lists';
 import { useDiscoveredHosts, useSavedHosts } from '#data/hosts/host-stores';
 import { primariesToMirror } from '#data/hosts/mirror-choices';

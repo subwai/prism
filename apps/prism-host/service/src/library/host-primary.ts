@@ -3,11 +3,11 @@ import type { CatalogLookupConnection, HostDatabase } from '#database/open';
 import type { HostDetailsPass } from '#library/details-pass';
 import { filingLibraryOf } from '#library/filing-library';
 import { notesLibraryOf } from '#library/notes-library';
-import { tellOldPrimary } from '#mirror/tell-old-primary';
+import { tellOldPrimary } from '#mirror/take-over/tell-old-primary';
 import { HostNotes } from '#notes/host-notes';
 import { HostUploads } from '#notes/uploads/host-uploads';
 import { OperationLogger } from '#operations/operation-logger';
-import { OutsideChangeQueue } from '#operations/outside-change-queue';
+import { OutsideChangeQueue } from '#operations/outside-changes/outside-change-queue';
 import type { PhotoLibrary } from '@prism/library';
 import type { PackedThumbnailStore } from '@prism/media';
 

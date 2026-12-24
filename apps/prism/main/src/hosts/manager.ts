@@ -1,5 +1,7 @@
-import { HostConnectionPool } from '#hosts/connection-pool';
-import { saveDiscoveredAddresses } from '#hosts/discovered-addresses';
+import { HostConnectionPool } from '#hosts/connection/connection-pool';
+import { HostWakeSender, type HostWakeSenderOptions } from '#hosts/connection/wake-on-lan';
+import { saveDiscoveredAddresses } from '#hosts/discovery/discovered-addresses';
+import { MdnsHostBrowser } from '#hosts/discovery/mdns-browser';
 import {
   browseHostFolders,
   closeHostPairingWindow,
@@ -12,13 +14,11 @@ import {
   setHostLibraryRoot,
   updateHostDeviceRole,
 } from '#hosts/host-api';
-import { makeHostPrimary } from '#hosts/make-primary';
-import { MdnsHostBrowser } from '#hosts/mdns-browser';
 import { decideHostEdit, fetchEditsForOwner } from '#hosts/owner-edits';
 import { pairAndSaveHost } from '#hosts/pairing';
+import { makeHostPrimary } from '#hosts/roles/make-primary';
 import { describeStatusFailure } from '#hosts/status-failure';
 import { HostStore } from '#hosts/store';
-import { HostWakeSender, type HostWakeSenderOptions } from '#hosts/wake-on-lan';
 import {
   type DecideEditInput,
   type DiscoveredHost,

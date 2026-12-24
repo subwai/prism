@@ -5,9 +5,9 @@ import {
   followPrimary,
   makeHostMirror,
   updateMirrorPrimaryAddress,
-} from '#hosts/mirrors';
-import { movePrimary } from '#hosts/move-primary';
-import { promoteMirror } from '#hosts/promote-mirror';
+} from '#hosts/roles/mirrors';
+import { movePrimary } from '#hosts/roles/move-primary';
+import { promoteMirror } from '#hosts/roles/promote-mirror';
 import {
   parseApproveMassChangeInput,
   parseDecideEditInput,
