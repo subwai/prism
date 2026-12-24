@@ -101,10 +101,15 @@ async function readChunk(file: WindowedFile, position: number, fileEnd: number):
   return chunk;
 }
 
+/** Whether a file that starts with `start` is a WebP. */
+function startsAsWebp(start: Buffer): boolean {
+  return start.toString('latin1', 0, 4) === 'RIFF' && start.toString('latin1', 8, 12) === 'WEBP';
+}
+
 /** Where the WebP ends by the length in its header. Refuses a file that isn't one, or cut short. */
 async function readEnd(file: WindowedFile): Promise<number> {
   const header = await file.read(0, RIFF_HEADER_BYTES);
-  if (header.toString('latin1', 0, 4) !== 'RIFF' || header.toString('latin1', 8) !== 'WEBP') {
+  if (!startsAsWebp(header)) {
     refuse('It isn’t a WebP.');
   }
   const end = UNCOUNTED_BYTES + header.readUInt32LE(4);
@@ -267,4 +272,4 @@ async function planNewPhoto(
 }
 
 /** WebP photos. */
-export const webpFormat: PhotoFormat = { planNewPhoto, readXmp };
+export const webpFormat: PhotoFormat = { planNewPhoto, readXmp, startsAs: startsAsWebp };

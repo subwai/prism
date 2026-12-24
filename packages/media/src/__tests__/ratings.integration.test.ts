@@ -16,7 +16,7 @@ import {
   writeNewPhotoWithTags,
   writePhotoRating,
 } from '@prism/file-tags';
-import { copyFile, readFile, stat, writeFile } from 'node:fs/promises';
+import { appendFile, copyFile, readFile, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -115,14 +115,29 @@ test.each(['gif', 'webp'] as const)(
   },
 );
 
-test('a photo that isn’t what its name says is rated with ExifTool instead', async () => {
-  const jpeg = await photo('photo.jpeg');
-  const misnamed = path.join(path.dirname(jpeg), 'misnamed.png');
-  await copyFile(jpeg, misnamed);
-  const newFile = `${misnamed}-new`;
-  await writeNewPhotoWithRating({ newFile, photo: misnamed, rating: 2 });
+test('a photo file-tags refuses is rated with ExifTool instead', async () => {
+  const file = await photo('photo.avif');
+  // An empty box like the one Samsung's phones add, which file-tags leaves alone.
+  await appendFile(file, Buffer.from('\0\0\0\bsefd', 'latin1'));
+  const newFile = path.join(path.dirname(file), 'rated.avif');
+  await expect(
+    writeNewPhotoWithTags({ changes: { rating: 2 }, newFile, photo: file }),
+  ).rejects.toThrow('sefd');
+  await writeNewPhotoWithRating({ newFile, photo: file, rating: 2 });
   await expect(ratingExifToolReads(newFile)).resolves.toBe(2);
 });
+
+test.each(['webp', 'avif', 'png'])(
+  'a %s photo named as a JPEG is rated, and read',
+  async (format) => {
+    const original = await photo(`photo.${format}`);
+    const misnamed = path.join(path.dirname(original), 'misnamed.jpg');
+    await copyFile(original, misnamed);
+    const newFile = path.join(path.dirname(original), 'rated.jpg');
+    await writeNewPhotoWithTags({ changes: { rating: 2 }, newFile, photo: misnamed });
+    await expect(readExif(newFile)).resolves.toMatchObject({ rating: 2 });
+  },
+);
 
 test.each([
   ['MP4', 'clip.mp4', require.resolve('@prism/test-media/clip.mp4')],

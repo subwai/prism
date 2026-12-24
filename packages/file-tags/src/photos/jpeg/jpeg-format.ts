@@ -3,7 +3,7 @@ import { afterImageEdits } from '#photos/jpeg/after-image';
 import { exifEdits } from '#photos/jpeg/exif';
 import { iptcKeywordEdits } from '#photos/jpeg/iptc';
 import { multiPictureEdits } from '#photos/jpeg/multi-picture';
-import { type JpegLayout, readJpegLayout } from '#photos/jpeg/segments';
+import { type JpegLayout, readJpegLayout, startsAsJpeg } from '#photos/jpeg/segments';
 import { findXmp, type JpegXmp, xmpEdits } from '#photos/jpeg/xmp';
 import type { NewPhotoMetadata, PhotoFormat } from '#photos/photo-format';
 import { refuse } from '#tags-error';
@@ -74,4 +74,4 @@ async function planNewPhoto(
 }
 
 /** JPEG photos. */
-export const jpegFormat: PhotoFormat = { planNewPhoto, readXmp };
+export const jpegFormat: PhotoFormat = { planNewPhoto, readXmp, startsAs: startsAsJpeg };

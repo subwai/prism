@@ -9,6 +9,7 @@ import {
   EXIF_KEYWORDS,
   findEntry,
   placeOutsideEntry,
+  readTiffHeader,
   withoutTags,
 } from '#photos/tiff-ifd';
 import { refuseRawImages, refuseRawSignature } from '#photos/tiff/camera-raw';
@@ -238,4 +239,8 @@ async function planNewPhoto(
 }
 
 /** TIFF photos, of any number of pages. */
-export const tiffFormat: PhotoFormat = { planNewPhoto, readXmp };
+export const tiffFormat: PhotoFormat = {
+  planNewPhoto,
+  readXmp,
+  startsAs: (start) => readTiffHeader(start) !== null,
+};
