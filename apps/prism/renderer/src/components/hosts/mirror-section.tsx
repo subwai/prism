@@ -1,11 +1,11 @@
 import { MirrorPrimaryAction } from '#components/hosts/mirror-primary-action';
-import { formatHostActionError } from '#data/hosts/host-formatting';
 import type { MirrorStatusResult } from '#data/hosts/host-requests';
 import { useSavedHosts } from '#data/hosts/host-stores';
 import { primaryOfLibraryOn } from '#data/hosts/mirror-choices';
+import { useHostChange } from '#data/hosts/use-host-change';
 import { Button } from '@prism/design-system';
-import { describeMirrorProgress, errorMessage, type SavedHost } from '@prism/shared';
-import { use, useState } from 'react';
+import { describeMirrorProgress, type SavedHost } from '@prism/shared';
+import { use } from 'react';
 
 /**
  * How a mirror's copy of the library is doing, and what stopped it if anything did. An owner can
@@ -25,8 +25,7 @@ export function MirrorSection({
   const isOwner = host.role === 'owner';
   const result = use(mirrorPromise);
   const { hosts } = useSavedHosts();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useHostChange();
   if (result.kind === 'failed') {
     return <p className="text-label-secondary text-sm">{result.error}</p>;
   }
@@ -36,15 +35,8 @@ export function MirrorSection({
   const primary = primaryOfLibraryOn(hosts, hostId);
 
   async function act(action: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
+    if (await run(action)) {
       onReload();
-    } catch (error_) {
-      setError(formatHostActionError(errorMessage(error_)));
-    } finally {
-      setBusy(false);
     }
   }
 

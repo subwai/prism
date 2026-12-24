@@ -1,4 +1,4 @@
-import { formatHostActionError } from '#data/hosts/host-formatting';
+import { useHostChange } from '#data/hosts/use-host-change';
 import {
   Button,
   Dialog,
@@ -7,7 +7,6 @@ import {
   Spinner,
   TextField,
 } from '@prism/design-system';
-import { errorMessage } from '@prism/shared';
 import type { LucideIcon } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 
@@ -37,27 +36,19 @@ export function ConfirmedHostAction({
 }) {
   const titleId = useId();
   const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [typed, setTyped] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const { busy, clearError, error, run } = useHostChange();
 
   function open() {
     setTyped('');
-    setError(null);
+    clearError();
     setConfirming(true);
   }
 
   async function confirm() {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
+    if (await run(action)) {
       setConfirming(false);
       onDone();
-    } catch (error_) {
-      setError(formatHostActionError(errorMessage(error_)));
-    } finally {
-      setBusy(false);
     }
   }
 

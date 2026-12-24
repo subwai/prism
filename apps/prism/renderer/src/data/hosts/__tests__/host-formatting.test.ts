@@ -76,8 +76,15 @@ describe('error classification', () => {
   });
 
   test('clarifies last-owner protection errors', () => {
-    expect(formatHostActionError('Cannot revoke the last owner device.')).toContain(
+    expect(formatHostActionError(new Error('Cannot revoke the last owner device.'))).toContain(
       'At least one owner must remain',
     );
+  });
+
+  test('shows why a call to the main process failed, without what Electron adds', () => {
+    const error = new Error(
+      "Error invoking remote method 'hosts:revoke-device': Error: The host is offline.",
+    );
+    expect(formatHostActionError(error)).toBe('The host is offline.');
   });
 });

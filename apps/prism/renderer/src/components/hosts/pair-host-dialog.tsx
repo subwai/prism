@@ -1,3 +1,4 @@
+import { ErrorNotice } from '#components/hosts/error-notice';
 import { DiscoveredHostList, HostAddressFields } from '#components/hosts/pair-host-fields';
 import { classifyPairingError, type PairingTarget } from '#data/hosts/host-formatting';
 import { loadLocalDevice } from '#data/hosts/host-requests';
@@ -13,7 +14,7 @@ import {
 import {
   DEFAULT_HOST_PORT,
   type DiscoveredHost,
-  errorMessage,
+  mainProcessErrorMessage,
   parseHostAddressInput,
   type SavedHost,
 } from '@prism/shared';
@@ -83,7 +84,7 @@ function PairHostForm({
       }
       onPaired(result.host);
     } catch (error) {
-      setSubmitError(classifyPairingError(errorMessage(error)));
+      setSubmitError(classifyPairingError(mainProcessErrorMessage(error)));
     } finally {
       setPairing(false);
     }
@@ -164,14 +165,7 @@ function PairHostForm({
         hint="Optional dynamic DNS name for reaching this host away from home."
         disabled={pairing}
       />
-      {submitError && (
-        <div
-          role="alert"
-          className="bg-danger-fill border-danger-border text-danger rounded-field border px-3 py-2 text-sm"
-        >
-          {submitError}
-        </div>
-      )}
+      {submitError && <ErrorNotice>{submitError}</ErrorNotice>}
       <DialogFooter>
         <Button onClick={onClose} disabled={pairing}>
           Cancel

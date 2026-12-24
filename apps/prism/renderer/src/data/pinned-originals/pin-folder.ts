@@ -1,5 +1,5 @@
 import { showPinnedFolders } from '#data/activity/activity-store';
-import { errorMessage } from '@prism/shared';
+import { mainProcessErrorMessage } from '@prism/shared';
 
 /** What pinning or unpinning a folder did: done, or why it failed, for the window to say. */
 export type PinFolderOutcome = { kind: 'done' } | { kind: 'failed'; error: string };
@@ -13,6 +13,6 @@ export async function pinFolder(folderId: string, isPinned: boolean): Promise<Pi
     showPinnedFolders(await globalThis.app.pinnedOriginals.setFolderPinned(folderId, isPinned));
     return { kind: 'done' };
   } catch (error) {
-    return { error: errorMessage(error), kind: 'failed' };
+    return { error: mainProcessErrorMessage(error), kind: 'failed' };
   }
 }

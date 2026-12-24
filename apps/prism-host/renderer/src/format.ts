@@ -4,8 +4,16 @@ import type {
   KeepAwakeMode,
   RemoteReachability,
 } from '@prism/host-ipc';
+import type { DeviceRole } from '@prism/sync';
 
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
+
+/** The roles a device can have, to choose from. */
+export const DEVICE_ROLE_OPTIONS: { label: string; value: DeviceRole }[] = [
+  { label: 'Owner', value: 'owner' },
+  { label: 'Member', value: 'member' },
+  { label: 'Viewer', value: 'viewer' },
+];
 
 /** Formats a byte count into a human-readable decimal size (e.g. `512.4 GB`). */
 export function formatBytes(bytes: number): string {

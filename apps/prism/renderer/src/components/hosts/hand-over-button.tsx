@@ -1,6 +1,6 @@
 import { formatHostActionError } from '#data/hosts/host-formatting';
 import { Button } from '@prism/design-system';
-import { errorMessage, type HandOverDirection } from '@prism/shared';
+import type { HandOverDirection } from '@prism/shared';
 import { DatabaseZap } from 'lucide-react';
 import { useState } from 'react';
 
@@ -49,7 +49,7 @@ export function HandOverButton(props: { hostId: string; direction: HandOverDirec
         }
       }
     } catch (error) {
-      setMessage(formatHostActionError(errorMessage(error)));
+      setMessage(formatHostActionError(error));
     }
   }
 
