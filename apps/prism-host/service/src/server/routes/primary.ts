@@ -4,8 +4,8 @@ import { stepDown, stepDownIfReplaced } from '#operations/step-down';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { listPrimaryRecords } from '#repositories/primary-records';
 import { becomePrimary, refusalToMakePrimary } from '#server/make-primary';
-import { requireOwner } from '#server/route-guards';
-import type { HostRouteContext } from '#server/routes';
+import { requireOwner } from '#server/routes/guards';
+import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
   MAX_PRIMARY_RECORDS,

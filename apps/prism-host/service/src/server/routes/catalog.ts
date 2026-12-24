@@ -1,6 +1,6 @@
-import { catchUpResultToWireResponse } from '#server/change-page-wire';
-import { requireLibraryRuntime } from '#server/route-guards';
-import type { HostRouteContext } from '#server/routes';
+import { catchUpResultToWireResponse } from '#server/routes/change-page-wire';
+import { requireLibraryRuntime } from '#server/routes/guards';
+import type { HostRouteContext } from '#server/routes/router';
 import {
   buildSnapshotResponseHeaders,
   evaluateSnapshotDownloadRequest,

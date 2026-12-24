@@ -34,52 +34,13 @@ export function catchUpResultToWireResponse(options: {
   const { fromChangeNumber, result } = options;
 
   if (result.kind === 'requiresSnapshot') {
-    return {
-      catalogEpoch: result.epoch,
-      entries: [],
-      folderRatings: [],
-      folders: [],
-      formatVersion: CHANGE_FORMAT_VERSION,
-      fromChangeNumber,
-      hasMore: false,
-      latestChangeNumber: result.currentChangeNumber,
-      minRetainedChangeNumber: result.minRetainedChangeNumber,
-      removed: [],
-      requiresSnapshot: true,
-      requiresSnapshotReason: result.reason,
-      toChangeNumber: result.currentChangeNumber,
-    };
+    return snapshotRequired(result, fromChangeNumber);
   }
 
   const { page } = result;
   return {
     catalogEpoch: page.epoch,
-    entries: page.entries.map((entry) => ({
-      accessedMs: entry.accessedMs,
-      approvalPercent: entry.approvalPercent,
-      camera: entry.camera,
-      changeNumber: entry.changeNumber,
-      covers: entry.covers,
-      createdMs: entry.createdMs,
-      detailsOnly: entry.detailsOnly === 1,
-      entry: entry.entry,
-      exif: entry.exif,
-      exifRead: entry.exifRead,
-      hasEntries: intToNullableBool(entry.hasEntries),
-      hasSubfolders: intToNullableBool(entry.hasSubfolders),
-      inode: entry.inode,
-      kind: entry.kind,
-      lens: entry.lens,
-      likeCount: entry.likeCount,
-      modifiedMs: entry.modifiedMs,
-      name: entry.name,
-      parent: entry.parent,
-      rating: entry.rating as Rating | null,
-      size: entry.size,
-      tags: [],
-      takenMs: entry.takenMs,
-      viewCount: entry.viewCount,
-    })),
+    entries: page.entries.map((entry) => entryToWire(entry)),
     entryTags: page.entryTags.map((row) => ({
       changeNumber: row.changeNumber,
       entry: row.entry,
@@ -126,5 +87,58 @@ export function catchUpResultToWireResponse(options: {
     requiresSnapshot: false,
     toChangeNumber: page.toChangeNumber,
     totalEntries: page.totalEntries,
+  };
+}
+
+/** Tells the device to download the whole catalog, as the log no longer goes back far enough. */
+function snapshotRequired(
+  result: Extract<CatchUpPageResult, { kind: 'requiresSnapshot' }>,
+  fromChangeNumber: number,
+): CatalogChangesResponse {
+  return {
+    catalogEpoch: result.epoch,
+    entries: [],
+    folderRatings: [],
+    folders: [],
+    formatVersion: CHANGE_FORMAT_VERSION,
+    fromChangeNumber,
+    hasMore: false,
+    latestChangeNumber: result.currentChangeNumber,
+    minRetainedChangeNumber: result.minRetainedChangeNumber,
+    removed: [],
+    requiresSnapshot: true,
+    requiresSnapshotReason: result.reason,
+    toChangeNumber: result.currentChangeNumber,
+  };
+}
+
+type ChangedEntry = Extract<CatchUpPageResult, { kind: 'page' }>['page']['entries'][number];
+
+function entryToWire(entry: ChangedEntry): CatalogChangesResponse['entries'][number] {
+  return {
+    accessedMs: entry.accessedMs,
+    approvalPercent: entry.approvalPercent,
+    camera: entry.camera,
+    changeNumber: entry.changeNumber,
+    covers: entry.covers,
+    createdMs: entry.createdMs,
+    detailsOnly: entry.detailsOnly === 1,
+    entry: entry.entry,
+    exif: entry.exif,
+    exifRead: entry.exifRead,
+    hasEntries: intToNullableBool(entry.hasEntries),
+    hasSubfolders: intToNullableBool(entry.hasSubfolders),
+    inode: entry.inode,
+    kind: entry.kind,
+    lens: entry.lens,
+    likeCount: entry.likeCount,
+    modifiedMs: entry.modifiedMs,
+    name: entry.name,
+    parent: entry.parent,
+    rating: entry.rating as Rating | null,
+    size: entry.size,
+    tags: [],
+    takenMs: entry.takenMs,
+    viewCount: entry.viewCount,
   };
 }

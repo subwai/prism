@@ -11,7 +11,7 @@ import {
   MakeMirrorAtHostRequestSchema,
   PrimaryAddressAtHostRequestSchema,
   SetLibraryRootRequestSchema,
-} from '#server/api-schemas';
+} from '#server/routes/api-schemas';
 import { HostFolderBrowseRequestSchema } from '@prism/sync';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 

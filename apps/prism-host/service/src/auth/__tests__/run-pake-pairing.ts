@@ -2,7 +2,7 @@ import type { loadOrCreateHostIdentity } from '#auth/identity';
 import { finishHostPairing, startHostPairing } from '#auth/pairing';
 import type { createPairingState } from '#auth/pairing-window';
 import type { openHostDatabase } from '#database/open';
-import { buildHostCapabilities } from '#server/status-routes';
+import { buildHostCapabilities } from '#server/routes/status';
 import { type DeviceIdentity, finishClientPake, startClientPake } from '@prism/sync';
 import { expect } from 'vitest';
 

@@ -60,7 +60,7 @@ describe('PrismHost catalog snapshots, paged changes, and live NDJSON events', (
       const runtime = requirePresent(host.library, 'host.library');
 
       try {
-        // Phase 1 invariant: nothing is ever written into the photo library folder.
+        // Nothing is ever written into the photo library folder.
         expect(readdirSync(libraryRoot)).toEqual(['2026']);
 
         const capabilities = await client.requestJson({

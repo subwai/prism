@@ -14,7 +14,7 @@ import {
   string,
 } from 'valibot';
 
-/** Versioned Phase 1 Host API paths. */
+/** The Host API's paths. */
 export const HOST_API_PATHS = {
   activity: '/api/v1/activity',
   capabilities: '/api/v1/capabilities',

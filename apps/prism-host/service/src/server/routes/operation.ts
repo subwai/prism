@@ -6,7 +6,7 @@ import { streamMirrorFileBytes } from '#operations/mirror-bytes-streamer';
 import { readOperationPage } from '#operations/operation-page';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { findNewestPrimaryRecord } from '#repositories/primary-records';
-import type { HostRouteContext } from '#server/routes';
+import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
   FileBytesRequestSchema,

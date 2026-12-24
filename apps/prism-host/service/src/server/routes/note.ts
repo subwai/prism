@@ -3,7 +3,7 @@ import type { HostNotes } from '#notes/host-notes';
 import { receiveNotes } from '#notes/receiving/note-intake';
 import { deleteNoteResultsThrough, listNoteResultsAfter } from '#repositories/note-results';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
-import type { HostRouteContext } from '#server/routes';
+import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
   type DeviceRole,

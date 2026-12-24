@@ -1,16 +1,16 @@
 import { changePrimaryAddress } from '#mirror/change-primary-address';
 import type { MirrorPuller } from '#mirror/mirror-puller';
 import { readMirrorStatus } from '#mirror/mirror-status';
+import { followPrimary } from '#server/follow-primary';
+import { makeMirror } from '#server/make-mirror';
 import {
   ApproveMassChangeRequestSchema,
   FollowPrimaryRequestSchema,
   MakeMirrorRequestSchema,
   PrimaryAddressRequestSchema,
-} from '#server/api-schemas';
-import { followPrimary } from '#server/follow-primary';
-import { makeMirror } from '#server/make-mirror';
-import { requireOwner } from '#server/route-guards';
-import type { HostRouteContext } from '#server/routes';
+} from '#server/routes/api-schemas';
+import { requireOwner } from '#server/routes/guards';
+import type { HostRouteContext } from '#server/routes/router';
 import { API_VERSION_HEADERS, type SyncServerRequest, type SyncServerResponse } from '@prism/sync';
 
 // Making a host a mirror of the library's primary, and how the mirror is doing.

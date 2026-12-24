@@ -40,7 +40,7 @@ export const hostIdentity = sqliteTable('host_identity', {
   libraryRootPath: text('library_root_path'),
   /** Identity of the configured library, or null until an owner picks a library folder. */
   libraryId: text('library_id'),
-  /** Role this host serves (`read-only` in Phase 1; `primary` or `mirror` in later phases). */
+  /** The host's role for its library; `read-only` until an owner makes it a primary or a mirror. */
   role: text('role').$type<HostRole>().notNull().default('read-only'),
   /**
    * Persistent disk volume serial or UUID recorded when a read-only host sets its library root,

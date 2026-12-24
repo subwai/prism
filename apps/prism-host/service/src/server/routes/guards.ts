@@ -1,7 +1,7 @@
 import { authorizeRequestDevice } from '#auth/devices';
 import type { HostLibraryRuntime } from '#library/host-library';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
-import type { HostRouteContext } from '#server/routes';
+import type { HostRouteContext } from '#server/routes/router';
 import type { SyncServerRequest, SyncServerResponse } from '@prism/sync';
 
 // What many routes need before they start. Each answers the request itself when it is missing, and

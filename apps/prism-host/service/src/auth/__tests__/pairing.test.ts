@@ -12,7 +12,7 @@ import {
   openHostPairingWindow,
 } from '#auth/pairing-window';
 import { closeHostDatabase, openHostDatabase } from '#database/open';
-import { buildHostCapabilities } from '#server/status-routes';
+import { buildHostCapabilities } from '#server/routes/status';
 import { finishClientPake, generateDeviceIdentity, startClientPake } from '@prism/sync';
 import { describe, expect, it } from 'vitest';
 

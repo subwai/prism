@@ -1,20 +1,21 @@
-import {
-  changeHostPairedDeviceRole,
-  listHostPairedDevices,
-  renameHostPairedDevice,
-  revokeHostPairedDevice,
-} from '#auth/devices';
-import { closeHostPairingWindow, openHostPairingWindow } from '#auth/pairing-window';
+import { type DeviceMutationResult, listHostPairedDevices } from '#auth/devices';
 import { browseHostFolders } from '#disk/browse-folders';
+import { configureHostLibraryRoot } from '#server/library-lifecycle';
+import {
+  changeDeviceRole,
+  closePairingWindow,
+  openPairingWindow,
+  renameDevice,
+  revokeDevice,
+} from '#server/owner-actions';
 import {
   OpenPairingWindowRequestSchema,
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
-} from '#server/api-schemas';
-import { configureHostLibraryRoot } from '#server/library-lifecycle';
-import { requireOwner } from '#server/route-guards';
-import type { HostRouteContext } from '#server/routes';
+} from '#server/routes/api-schemas';
+import { requireOwner } from '#server/routes/guards';
+import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
   HostFolderBrowseRequestSchema,
@@ -24,6 +25,15 @@ import {
 
 const DEVICE_ACTION_PATTERN =
   /^\/api\/v1\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;
+
+type DeviceAction = 'name' | 'role' | 'revoke';
+
+/** The one method each change to a device is asked for with. */
+const DEVICE_ACTION_METHODS: Record<DeviceAction, string> = {
+  name: 'PUT',
+  revoke: 'POST',
+  role: 'PUT',
+};
 
 /** Handles `POST` and `DELETE` on `/api/v1/pairing/window` (owner-only). */
 export async function handlePairingWindowRoute(
@@ -36,31 +46,11 @@ export async function handlePairingWindowRoute(
   }
   if (request.method === 'POST') {
     const body = await request.readJson(OpenPairingWindowRequestSchema);
-    const opened = openHostPairingWindow(context.pairingState, {
-      nowMs: context.nowMs(),
-      role: body.role,
-      ttlMs: body.ttlMs,
-    });
-    context.logBuffer?.info('auth', `Opened ${opened.role} pairing window.`);
-    context.onHostStateChanged();
-    response.sendJson(
-      201,
-      {
-        code: opened.formattedCode,
-        expiresAtMs: opened.expiresAtMs,
-        maxAttempts: opened.maxAttempts,
-        role: opened.role,
-      },
-      API_VERSION_HEADERS,
-    );
+    response.sendJson(201, openPairingWindow(context, body), API_VERSION_HEADERS);
     return;
   }
   if (request.method === 'DELETE') {
-    const closed = closeHostPairingWindow(context.pairingState, context.nowMs());
-    if (closed) {
-      context.logBuffer?.info('auth', 'Closed active pairing window.');
-      context.onHostStateChanged();
-    }
+    const closed = closePairingWindow(context);
     response.sendJson(200, { closed }, API_VERSION_HEADERS);
     return;
   }
@@ -106,58 +96,45 @@ export async function handleDeviceActionRoute(
     return true;
   }
 
-  const action = match.groups.action as 'name' | 'role' | 'revoke';
-  if (action === 'name' && request.method === 'PUT') {
-    const body = await request.readJson(RenameDeviceRequestSchema);
-    const outcome = renameHostPairedDevice(context.db, { deviceId, name: body.name });
-    if (outcome.kind !== 'ok') {
-      response.sendError(outcome.status, outcome.message);
-      return true;
-    }
-    context.logBuffer?.info('auth', `Renamed device "${outcome.device.name}".`);
-    context.onHostStateChanged();
+  const outcome = await changeDevice(context, request, {
+    action: match.groups.action as DeviceAction,
+    deviceId,
+  });
+  if (!outcome) {
+    response.sendError(405, 'Method not allowed.');
+  } else if (outcome.kind === 'ok') {
     response.sendJson(200, { device: outcome.device }, API_VERSION_HEADERS);
-    return true;
+  } else {
+    response.sendError(outcome.status, outcome.message);
   }
-
-  if (action === 'role' && request.method === 'PUT') {
-    const body = await request.readJson(UpdateDeviceRoleRequestSchema);
-    const outcome = changeHostPairedDeviceRole(context.db, {
-      actorRole: 'owner',
-      deviceId,
-      role: body.role,
-    });
-    if (outcome.kind !== 'ok') {
-      response.sendError(outcome.status, outcome.message);
-      return true;
-    }
-    context.logBuffer?.info(
-      'auth',
-      `Changed role of "${outcome.device.name}" to ${outcome.device.role}.`,
-    );
-    context.onHostStateChanged();
-    response.sendJson(200, { device: outcome.device }, API_VERSION_HEADERS);
-    return true;
-  }
-
-  if (action === 'revoke' && request.method === 'POST') {
-    const outcome = revokeHostPairedDevice(context.db, {
-      actorRole: 'owner',
-      deviceId,
-      nowMs: context.nowMs(),
-    });
-    if (outcome.kind !== 'ok') {
-      response.sendError(outcome.status, outcome.message);
-      return true;
-    }
-    context.logBuffer?.info('auth', `Revoked device "${outcome.device.name}".`);
-    context.onHostStateChanged();
-    response.sendJson(200, { device: outcome.device }, API_VERSION_HEADERS);
-    return true;
-  }
-
-  response.sendError(405, 'Method not allowed.');
   return true;
+}
+
+/** Makes the change `request` asks for, or returns `null` if its method isn't the action's. */
+async function changeDevice(
+  context: HostRouteContext,
+  request: SyncServerRequest,
+  { action, deviceId }: { action: DeviceAction; deviceId: string },
+): Promise<DeviceMutationResult | null> {
+  if (request.method !== DEVICE_ACTION_METHODS[action]) {
+    return null;
+  }
+  switch (action) {
+    case 'name': {
+      const { name } = await request.readJson(RenameDeviceRequestSchema);
+      return renameDevice(context, { deviceId, name });
+    }
+    case 'role': {
+      const { role } = await request.readJson(UpdateDeviceRoleRequestSchema);
+      return changeDeviceRole(context, { deviceId, role });
+    }
+    case 'revoke': {
+      return revokeDevice(context, deviceId);
+    }
+    default: {
+      return action satisfies never;
+    }
+  }
 }
 
 /** Handles `POST /api/v1/folders/browse` (owner-only). */

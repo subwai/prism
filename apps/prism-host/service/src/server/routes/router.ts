@@ -10,51 +10,51 @@ import {
   handleEntryNumbersRoute,
   handleSnapshotDownloadRoute,
   handleSnapshotMetaRoute,
-} from '#server/catalog-routes';
-import { handleHandOverPagesRoute, handleHandOverRoute } from '#server/hand-over-routes';
+} from '#server/routes/catalog';
+import { handleHandOverPagesRoute, handleHandOverRoute } from '#server/routes/hand-over';
 import {
   handleBrowseFoldersRoute,
   handleDeviceActionRoute,
   handleDevicesListRoute,
   handleLibraryRootRoute,
   handlePairingWindowRoute,
-} from '#server/management-routes';
+} from '#server/routes/management';
 import {
   handleOriginalRoute,
   handlePreviewRoute,
   handleThumbnailStreamRoute,
-} from '#server/media-routes';
+} from '#server/routes/media';
 import {
   handleFollowPrimaryRoute,
   handleMassChangeApprovalRoute,
   handleMirrorRoute,
   handlePrimaryAddressRoute,
-} from '#server/mirror-routes';
+} from '#server/routes/mirror';
 import {
   handleNoteDecisionRoute,
   handleNoteResultsRoute,
   handleNotesForOwnerRoute,
   handleSendNotesRoute,
-} from '#server/note-routes';
+} from '#server/routes/note';
 import {
   handleGonePathsRoute,
   handleLibraryEntriesRoute,
   handleOperationBytesRoute,
   handleOperationPageRoute,
-} from '#server/operation-routes';
-import { handlePairingFinishRoute, handlePairingStartRoute } from '#server/pairing-routes';
+} from '#server/routes/operation';
+import { handlePairingFinishRoute, handlePairingStartRoute } from '#server/routes/pairing';
 import {
   handleMakePrimaryRoute,
   handleMovePrimaryRoute,
   handlePrimaryRecordsRoute,
-} from '#server/primary-routes';
+} from '#server/routes/primary';
 import {
   handleActivityRoute,
   handleCapabilitiesRoute,
   handleEventsRoute,
   handleStatusRoute,
-} from '#server/status-routes';
-import { handleUploadRoute } from '#server/upload-routes';
+} from '#server/routes/status';
+import { handleUploadRoute } from '#server/routes/upload';
 import {
   HOST_API_PATHS,
   HOST_API_VERSION,

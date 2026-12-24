@@ -1,5 +1,5 @@
 import { authorizeRequestDevice } from '#auth/devices';
-import type { HostRouteContext } from '#server/routes';
+import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
   isCheckableContentHash,

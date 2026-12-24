@@ -1,8 +1,8 @@
 import { finishHostPairing, startHostPairing } from '#auth/pairing';
 import { isPairingWindowOpen } from '#auth/pairing-window';
 import { collectLocalNetworkAddresses } from '#discovery/local-network';
-import type { HostRouteContext } from '#server/routes';
-import { buildHostCapabilities } from '#server/status-routes';
+import type { HostRouteContext } from '#server/routes/router';
+import { buildHostCapabilities } from '#server/routes/status';
 import {
   API_VERSION_HEADERS,
   PairingFinishRequestSchema,
