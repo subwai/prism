@@ -73,6 +73,8 @@ test.each(['avif', 'heic', 'jpeg'])(
       rating: 1,
     });
   },
+  // ExifTool starts four times, the first of which took seconds on CI's Windows.
+  20_000,
 );
 
 test('a photo file-tags refuses is rated by Prism, whatever its name, and unrated', async () => {

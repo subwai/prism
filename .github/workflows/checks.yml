@@ -204,7 +204,12 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/library -F @prism/shared -F @prism/file-tags -F @prism/media $AFFECTED
+        run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/library -F @prism/shared -F @prism/file-tags $AFFECTED
+        shell: bash
+      # ExifTool is a different program on Windows. The package's other tests don't run here yet:
+      # some delete files that are still open, which Windows doesn't allow.
+      - name: Run ExifTool's tests
+        run: pnpm turbo test -F @prism/media $AFFECTED -- exiftool
         shell: bash
       - name: Run Prism Host packaging tests
         run: pnpm turbo test -F @prism/host-packaging $AFFECTED
