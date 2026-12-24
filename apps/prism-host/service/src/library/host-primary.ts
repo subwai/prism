@@ -1,7 +1,9 @@
+import type { LoadedHostIdentity } from '#auth/identity';
 import type { CatalogLookupConnection, HostDatabase } from '#database/open';
 import type { HostDetailsPass } from '#library/details-pass';
 import { filingLibraryOf } from '#library/filing-library';
 import { notesLibraryOf } from '#library/notes-library';
+import { tellOldPrimary } from '#mirror/tell-old-primary';
 import { HostNotes } from '#notes/host-notes';
 import { HostUploads } from '#notes/uploads/host-uploads';
 import { OperationLogger } from '#operations/operation-logger';
@@ -19,13 +21,15 @@ export interface HostPrimary {
   operations: OperationLogger;
   /** Quiet-time buffer turning watcher-detected outside edits into pending operation-log entries. */
   outsideChanges: OutsideChangeQueue;
+  /** Tells the primary this host replaced, while that hasn't heard yet; `null` otherwise. */
+  tellingOldPrimary: ReturnType<typeof tellOldPrimary>;
 }
 
 /** What a primary's parts work with, from the host's library runtime. */
 export interface HostPrimarySources {
   db: HostDatabase;
-  /** This host's public-key fingerprint, which a primary record names to make it the primary. */
-  hostKey: string;
+  /** This host, whose key a primary record names to make it the primary. */
+  host: LoadedHostIdentity;
   library: PhotoLibrary;
   lookupDb: CatalogLookupConnection;
   detailsPass: HostDetailsPass;
@@ -35,11 +39,13 @@ export interface HostPrimarySources {
   onLibraryWritten: () => void;
   /** Override for the outside-change quiet-time window (defaults to 10 s); for tests. */
   outsideQuietTimeMs?: number;
+  /** How often to try the primary this host replaced; tests make it short. */
+  tryOldPrimaryIntervalMs?: number;
 }
 
 /** Opens a primary's uploads, notes and operation log, so applied notes are logged. */
 export async function openHostPrimary(sources: HostPrimarySources): Promise<HostPrimary> {
-  const { db, library, lookupDb, nowMs, onLibraryWritten } = sources;
+  const { db, host, library, lookupDb, nowMs, onLibraryWritten } = sources;
   const uploads = await HostUploads.open({
     db,
     library: filingLibraryOf({
@@ -51,7 +57,7 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
   });
   const operations = new OperationLogger({
     db,
-    hostKey: sources.hostKey,
+    hostKey: host.spkiFingerprint,
     library,
     nowMs,
   });
@@ -73,11 +79,17 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
     onFlushed: () => operations.wake(),
     quietTimeMs: sources.outsideQuietTimeMs,
   });
-  return { notes, operations, outsideChanges, uploads };
+  const tellingOldPrimary = tellOldPrimary({
+    db,
+    host,
+    tryIntervalMs: sources.tryOldPrimaryIntervalMs,
+  });
+  return { notes, operations, outsideChanges, tellingOldPrimary, uploads };
 }
 
 /** Stops a primary's notes, flushes buffered outside changes, then stops its log and uploads. */
 export async function closeHostPrimary(primary: HostPrimary): Promise<void> {
+  await primary.tellingOldPrimary?.close();
   await primary.notes.close();
   primary.outsideChanges.close();
   await primary.operations.close();

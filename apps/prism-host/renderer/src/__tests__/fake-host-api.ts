@@ -191,6 +191,8 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
     getAccentColor: vi.fn(() => Promise.resolve(null)),
     getMirrorStatus: vi.fn(() =>
       Promise.resolve({
+        caughtUpAtMs: null,
+        firstMissingFiles: [],
         hasCompared: true,
         lastApplied: null,
         missingFiles: 0,

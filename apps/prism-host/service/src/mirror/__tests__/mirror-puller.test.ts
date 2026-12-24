@@ -193,7 +193,7 @@ describe('stopping', () => {
     // A log that starts again is one this mirror got further than.
     const restarted = new FakePrimary();
     restarted.records = primary.records;
-    expect(await checkOnce(mirror, restarted)).toEqual({ afterSequence: 0, kind: 'forked' });
+    expect(await checkOnce(mirror, restarted)).toEqual({ kind: 'broken-log' });
     restarted.addFile('other.jpg', BEACH);
     restarted.addFile('another.jpg', BEACH);
     expect(await checkOnce(mirror, restarted)).toEqual({ kind: 'broken-log' });

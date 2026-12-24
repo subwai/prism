@@ -1,16 +1,7 @@
 import { HOST_MANAGEMENT_PATHS, type HostApiDeps } from '#hosts/host-api';
+import { sendPrimaryRecord } from '#hosts/primary-records';
 import { getRecordSigner } from '#hosts/record-signer';
-import {
-  HOST_API_VERSION,
-  HostRoleSchema,
-  type PrimaryRecordRequest,
-  PRISM_HEADERS,
-  signFirstPrimaryRecord,
-} from '@prism/sync';
-import { object } from 'valibot';
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
-const DEFAULT_TIMEOUT_MS = 10_000;
+import { signFirstPrimaryRecord } from '@prism/sync';
 
 /**
  * Makes `hostId` its library's primary, the one host that writes edits into the library, and
@@ -23,23 +14,13 @@ export async function makeHostPrimary(deps: HostApiDeps, hostId: string): Promis
   if (!host?.libraryId) {
     throw new Error('Choose the library folder on this host first.');
   }
-  const request: PrimaryRecordRequest = {
-    record: signFirstPrimaryRecord({
-      confirmedAtMs: Date.now(),
-      hostKey: host.fingerprint,
-      libraryId: host.libraryId,
-      signer: await getRecordSigner(deps.store),
-    }),
-  };
-  const { body } = await deps.pool.withClient(hostId, (client) =>
-    client.requestJson({
-      body: request,
-      headers: API_VERSION_HEADERS,
-      method: 'POST',
-      path: HOST_MANAGEMENT_PATHS.libraryPrimary,
-      schema: object({ hostRole: HostRoleSchema }),
-      timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    }),
-  );
-  await deps.store.updateHostMetadata(hostId, { hostRole: body.hostRole });
+  const record = signFirstPrimaryRecord({
+    confirmedAtMs: Date.now(),
+    hostKey: host.fingerprint,
+    libraryId: host.libraryId,
+    signer: await getRecordSigner(deps.store),
+  });
+  const path = HOST_MANAGEMENT_PATHS.libraryPrimary;
+  const hostRole = await sendPrimaryRecord(deps, { hostId, path, record });
+  await deps.store.updateHostMetadata(hostId, { hostRole });
 }

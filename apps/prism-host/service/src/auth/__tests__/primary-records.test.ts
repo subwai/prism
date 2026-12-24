@@ -44,7 +44,7 @@ it('trusts a primary made at its own host, and lets only an owner move the role 
 
   // The primary itself can't name the next one.
   expect(receive({ deviceId: 'primary-host', identity: primaryHost })).toContain(
-    'an owner who isn’t paired with this mirror',
+    'an owner who isn’t paired with this host',
   );
   expect(findLogWriter(db, primaryHost.fingerprint)).toEqual({ epoch: 1, primaryNumber: 1 });
 

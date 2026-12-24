@@ -9,6 +9,7 @@ import {
   type SignedPrimaryRecord,
   signFirstPrimaryRecord,
   signHandoverRecord,
+  signPromotionRecord,
 } from '@prism/sync';
 
 // Primary records and operation-log entries for tests of the host's operation log.
@@ -23,15 +24,23 @@ export function signOwnersFirstRecord(options: {
   return signFirstPrimaryRecord({ confirmedAtMs: Date.now(), hostKey, libraryId, signer: owner });
 }
 
-/** The record after `previous`, naming `hostKey` as the next primary, signed by the owner `owner`. */
-export function signOwnersHandoverRecord(options: {
+interface NextRecordOptions {
   continuesAfter: { hash: string; sequence: number } | null;
   hostKey: string;
   owner: Pick<TestDevice, 'deviceId' | 'identity'>;
   previous: SignedPrimaryRecord;
-}): SignedPrimaryRecord {
+}
+
+/** The record after `previous`, moving the primary to `hostKey`, signed by the owner `owner`. */
+export function signOwnersHandoverRecord(options: NextRecordOptions): SignedPrimaryRecord {
   const { owner, ...move } = options;
   return signHandoverRecord({ ...move, confirmedAtMs: Date.now(), signer: owner });
+}
+
+/** The record after `previous`, promoting `hostKey` as the primary is gone, signed by `owner`. */
+export function signOwnersPromotionRecord(options: NextRecordOptions): SignedPrimaryRecord {
+  const { owner, ...promotion } = options;
+  return signPromotionRecord({ ...promotion, confirmedAtMs: Date.now(), signer: owner });
 }
 
 /** Keeps a first primary record naming `hostKey`, so the host's operation log starts writing. */

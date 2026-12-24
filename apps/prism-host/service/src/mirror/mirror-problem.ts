@@ -16,8 +16,6 @@ export type MirrorProblem =
   | { kind: 'needs-update' }
   /** The log is damaged, or isn't the one this mirror followed. */
   | { kind: 'broken-log' }
-  /** A new primary took over without the entries this mirror applied after `afterSequence`. */
-  | { afterSequence: number; kind: 'forked' }
   /**
    * So many files were deleted, or rewritten from outside Prism, within a day or since the last
    * comparison, that an owner has to confirm it. They approve the log through `throughSequence`,
@@ -51,9 +49,6 @@ export function describeMirrorProblem(problem: MirrorProblem): string {
     }
     case 'broken-log': {
       return 'The mirror stopped, as the primary’s list of changes doesn’t fit the one it followed.';
-    }
-    case 'forked': {
-      return 'The mirror stopped, as it has changes the new primary never got.';
     }
     case 'mass-delete': {
       return `The mirror stopped before deleting ${problem.fileCount} files the primary no longer has. An owner has to confirm it.`;

@@ -1,11 +1,10 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import type { HostDatabase } from '#database/open';
+import { connectToSource } from '#mirror/connect-to-source';
 import type { MirrorProblem } from '#mirror/mirror-problem';
 import { MirrorPuller } from '#mirror/mirror-puller';
-import { findMirrorSource } from '#repositories/mirror-source';
-import { listPairedDevices } from '#repositories/paired-devices';
+import { listActiveOwners } from '#repositories/paired-devices';
 import { MINIMUM_FREE_BYTES } from '@prism/library';
-import { Http2SyncClient } from '@prism/sync';
 
 /** How long a mirror keeps the files it replaced or deleted. */
 const KEPT_DAYS = 30;
@@ -32,21 +31,9 @@ export function openHostMirror(sources: HostMirrorSources): MirrorPuller {
   const { db, folder, host, libraryId, nowMs, onBecamePrimary, onProblemChanged } = sources;
   return new MirrorPuller({
     checkIntervalMs: sources.checkIntervalMs,
-    connectPrimary: () => {
-      const primary = findMirrorSource(db);
-      if (!primary) {
-        throw new Error('This mirror doesn’t know its primary.');
-      }
-      return Http2SyncClient.connect({
-        clientIdentity: host,
-        mode: { expectedHostFingerprint: primary.hostKey, kind: 'pinned' },
-        origin: primary.origin,
-      });
-    },
+    connectPrimary: () => connectToSource(db, host),
     hostKey: host.spkiFingerprint,
-    // The library's owners are paired with every host, so those paired here are the ones to trust.
-    listOwners: () =>
-      listPairedDevices(db).filter(({ revokedAtMs, role }) => role === 'owner' && !revokedAtMs),
+    listOwners: () => listActiveOwners(db),
     mirror: {
       db,
       folder,

@@ -1,5 +1,6 @@
 import { pairWithTwoHosts } from '#hosts/__tests__/pair-with-two-hosts';
 import { movePrimary } from '#hosts/move-primary';
+import { promoteMirror } from '#hosts/promote-mirror';
 import { getRecordSigner } from '#hosts/record-signer';
 import { type DeviceRole, PrimaryRecordSchema, signFirstPrimaryRecord } from '@prism/sync';
 import { parse } from 'valibot';
@@ -22,6 +23,8 @@ async function pairWithPrimaryAndMirror(mirrorRole?: DeviceRole) {
   primary.primaryRecords.push(first);
   mirror.hostRole = 'mirror';
   mirror.mirrorStatus = {
+    caughtUpAtMs: 1_700_000_000_000,
+    firstMissingFiles: [],
     hasCompared: true,
     lastApplied: LAST_APPLIED,
     missingFiles: 0,
@@ -72,4 +75,28 @@ test('says so when the mirror hasn’t taken over in time', async () => {
   const { deps, primary } = await pairWithPrimaryAndMirror();
   await expect(movePrimary(deps, MOVE, 1)).rejects.toThrow('hasn’t taken over yet');
   expect(primary.hostRole).toBe('read-only');
+});
+
+test('replaces a primary that is gone, with a record in a new epoch', async () => {
+  const { deps, manager, mirror, primary } = await pairWithPrimaryAndMirror();
+  mirror.primaryRecords.push(...primary.primaryRecords);
+  await expect(promoteMirror(deps, MOVE)).rejects.toThrow('still answers this Mac');
+  expect(mirror.hostRole).toBe('mirror');
+
+  await primary.server.close();
+  // Leaves only the address on this computer, where a closed port answers at once.
+  await deps.store.updateHostAddresses('primary', { custom: null, public: null });
+  await promoteMirror(deps, MOVE);
+  const record = parse(
+    PrimaryRecordSchema,
+    JSON.parse(mirror.primaryRecords.at(-1)?.recordText ?? ''),
+  );
+  expect(record).toMatchObject({
+    continuesAfter: LAST_APPLIED,
+    epoch: 2,
+    primaryHostKey: mirror.identity.fingerprint,
+    reason: 'emergency-promotion',
+  });
+  expect((await manager.store.getSavedHost('primary'))?.hostRole).toBe('read-only');
+  expect((await manager.store.getSavedHost('mirror'))?.hostRole).toBe('primary');
 });

@@ -7,7 +7,7 @@ import {
   type SyncServerResponse,
 } from '@prism/sync';
 
-/** Answers what moving the primary, and following it, ask of a host, if `request` does. */
+/** Answers what moving, replacing and following the primary ask of a host, if `request` does. */
 export async function handlePrimaryMoveRoute(
   host: FakeHost,
   request: SyncServerRequest,
@@ -20,6 +20,13 @@ export async function handlePrimaryMoveRoute(
     }
     case `GET ${OPERATION_API_PATHS.primaryRecords}`: {
       response.sendJson(200, { records: host.primaryRecords });
+      return true;
+    }
+    case `POST ${HOST_MANAGEMENT_PATHS.libraryPrimary}`: {
+      const { record } = (await request.readJson()) as PrimaryRecordRequest;
+      host.primaryRecords.push(record);
+      host.hostRole = 'primary';
+      response.sendJson(200, { hostRole: 'primary' });
       return true;
     }
     case `POST ${HOST_MANAGEMENT_PATHS.libraryPrimaryMove}`: {

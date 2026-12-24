@@ -78,6 +78,17 @@ export function findMissingFile(db: HostDatabase, path: string): MissingFile | n
   return db.select(COLUMNS).from(missingFiles).where(eq(missingFiles.path, path)).get() ?? null;
 }
 
+/** The paths of the first `limit` missing files, in the order they are copied in. */
+export function listFirstMissingPaths(db: HostDatabase, limit: number): string[] {
+  return db
+    .select({ path: missingFiles.path })
+    .from(missingFiles)
+    .orderBy(desc(missingFiles.loggedSequence), desc(missingFiles.path))
+    .limit(limit)
+    .all()
+    .map(({ path }) => path);
+}
+
 /** How many files are still to be copied. It reads the whole index, about 20 ms for 2 million. */
 export function countMissingFiles(db: HostDatabase): number {
   return db.select({ count: count() }).from(missingFiles).get()?.count ?? 0;

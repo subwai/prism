@@ -1,4 +1,4 @@
-import { findEpochStart } from '#auth/primary-records';
+import { findEpochStart, readNewestPrimaryRecord } from '#auth/primary-records';
 import { type HostDatabase, runHostTransaction } from '#database/open';
 import { applyToLibrary, updateMissingFiles } from '#mirror/apply-change';
 import type { Mirror } from '#mirror/mirror';
@@ -29,8 +29,9 @@ import {
 } from '@prism/sync';
 
 /**
- * The log alone can't bring the mirror up to date: the primary has dropped entries it lacks, or
- * moved a folder it never had. It has to compare itself with all the primary holds.
+ * The log alone can't bring the mirror up to date: the primary has dropped entries it lacks, moved
+ * a folder it never had, or never had entries this mirror applied. It has to compare itself with
+ * all the primary holds.
  */
 export interface OutOfStep {
   kind: 'out-of-step';
@@ -44,6 +45,9 @@ export async function followLog(
   mirror: Mirror,
   options: { client: SyncTransportClient; signal: AbortSignal },
 ): Promise<MirrorProblem | OutOfStep | null> {
+  if (hasEntriesPrimaryLacks(mirror.db)) {
+    return { kind: 'out-of-step' };
+  }
   for (;;) {
     const lastSequence = findMirrorProgress(mirror.db).lastApplied?.sequence ?? 0;
     // oxlint-disable-next-line no-await-in-loop -- each page starts where the last one ended
@@ -58,7 +62,7 @@ export async function followLog(
       return { kind: 'out-of-step' };
     }
     if (page.lastSequence < lastSequence) {
-      return { afterSequence: page.lastSequence, kind: 'forked' };
+      return { kind: 'broken-log' };
     }
     if (page.entries.length === 0) {
       return null;
@@ -76,6 +80,20 @@ export async function followLog(
       }
     }
   }
+}
+
+/**
+ * Whether this mirror applied entries that the primary never had: an owner promoted another mirror
+ * that hadn't got as far when the old primary was lost.
+ */
+function hasEntriesPrimaryLacks(db: HostDatabase): boolean {
+  const { lastApplied } = findMirrorProgress(db);
+  const epoch = readNewestPrimaryRecord(db)?.epoch ?? 0;
+  if (lastApplied === null || epoch <= lastApplied.epoch) {
+    return false;
+  }
+  const nextEpochStart = findEpochStart(db, lastApplied.epoch + 1);
+  return (nextEpochStart?.sequence ?? 0) < lastApplied.sequence;
 }
 
 /**
@@ -149,12 +167,11 @@ function checkOrder(
     case 'next': {
       return null;
     }
-    case 'forked': {
-      return { afterSequence: check.forkedAfterSequence, kind: 'forked' };
-    }
-    // The mirror asks for the entries right after its last, so any other order is wrong too.
+    // The mirror asks for the entries right after its last, so any other order is wrong. A log that
+    // forked before that was already found by `hasEntriesPrimaryLacks`.
     case 'already-applied':
     case 'broken-chain':
+    case 'forked':
     case 'older-epoch':
     case 'waiting-for-earlier': {
       return { kind: 'broken-log' };
