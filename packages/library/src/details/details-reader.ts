@@ -59,7 +59,7 @@ export function fileAsListed(root: string, photo: UnreadPhoto): PhotoFile | null
  * details unread, so it is read again: on launch for a folder whose times moved, at once for a
  * change the watcher sees, and at the weekly full read otherwise.
  */
-async function readDetailsFromDisk(root: string, photo: UnreadPhoto): Promise<ReadDetails> {
+export async function readDetailsFromDisk(root: string, photo: UnreadPhoto): Promise<ReadDetails> {
   const file = fileAsListed(root, photo) ?? (await lookAtPhotoFile(root, photo.id));
   return { ...file, exif: await readExif(file.file) };
 }

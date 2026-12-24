@@ -1,11 +1,11 @@
 import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostControlEvent, HostControlStatus } from '#control/types';
+import { startHeartbeats } from '#start-heartbeats';
+import { SpacedCall } from '@prism/shared';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 /** Default throttle interval for high-frequency status/activity pushes on `/control/events`. */
 const DEFAULT_STATUS_THROTTLE_MS = 250;
-/** Default periodic heartbeat interval on open `/control/events` streams. */
-const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;
 
 /** Options for creating a `ControlEventBroadcaster`. */
 export interface ControlEventBroadcasterOptions {
@@ -27,23 +27,23 @@ export interface ControlEventBroadcasterOptions {
  */
 export class ControlEventBroadcaster {
   readonly #getStatus: () => HostControlStatus;
-  readonly #heartbeatIntervalMs: number;
-  readonly #nowMs: () => number;
-  readonly #statusThrottleMs: number;
+  readonly #sendStatus: SpacedCall;
+  readonly #stopHeartbeats: () => void;
   readonly #clients = new Set<ServerResponse>();
   readonly #unsubscribeLogs: () => void;
-
-  #heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  #statusTimer: ReturnType<typeof setTimeout> | null = null;
-  #lastStatusSentAtMs = 0;
-  #pendingStatus = false;
   #closed = false;
 
   constructor(options: ControlEventBroadcasterOptions) {
     this.#getStatus = options.getStatus;
-    this.#heartbeatIntervalMs = options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
-    this.#nowMs = options.nowMs ?? Date.now;
-    this.#statusThrottleMs = options.statusThrottleMs ?? DEFAULT_STATUS_THROTTLE_MS;
+    this.#sendStatus = new SpacedCall(
+      () => this.#broadcast({ kind: 'status', status: this.#getStatus() }),
+      options.statusThrottleMs ?? DEFAULT_STATUS_THROTTLE_MS,
+    );
+    const { heartbeatIntervalMs, nowMs = Date.now } = options;
+    this.#stopHeartbeats = startHeartbeats(
+      () => this.#broadcast({ kind: 'heartbeat', timeMs: nowMs() }),
+      heartbeatIntervalMs,
+    );
     this.#unsubscribeLogs = options.logBuffer.subscribe((entry) => {
       if (!this.#closed && this.#clients.size > 0) {
         this.#broadcast({ entry, kind: 'log' });
@@ -72,7 +72,6 @@ export class ControlEventBroadcaster {
     res.flushHeaders();
 
     this.#clients.add(res);
-    this.#ensureHeartbeatTimer();
 
     const cleanup = (): void => {
       this.#removeClient(res);
@@ -94,33 +93,9 @@ export class ControlEventBroadcaster {
       return;
     }
     if (options.immediate) {
-      this.#clearStatusTimer();
-      this.#pendingStatus = false;
-      this.#flushStatus();
-      return;
-    }
-
-    this.#pendingStatus = true;
-    const elapsed = this.#nowMs() - this.#lastStatusSentAtMs;
-    if (this.#lastStatusSentAtMs === 0 || elapsed >= this.#statusThrottleMs) {
-      this.#clearStatusTimer();
-      this.#pendingStatus = false;
-      this.#flushStatus();
-      return;
-    }
-
-    if (this.#statusTimer === null) {
-      this.#statusTimer = setTimeout(
-        () => {
-          this.#statusTimer = null;
-          if (this.#pendingStatus) {
-            this.#pendingStatus = false;
-            this.#flushStatus();
-          }
-        },
-        Math.max(1, this.#statusThrottleMs - elapsed),
-      );
-      this.#statusTimer.unref();
+      this.#sendStatus.callNow();
+    } else {
+      this.#sendStatus.request();
     }
   }
 
@@ -131,9 +106,8 @@ export class ControlEventBroadcaster {
     }
     this.#closed = true;
     this.#unsubscribeLogs();
-    this.#clearHeartbeatTimer();
-    this.#clearStatusTimer();
-    this.#pendingStatus = false;
+    this.#stopHeartbeats();
+    this.#sendStatus.cancel();
 
     const clients = [...this.#clients];
     this.#clients.clear();
@@ -142,14 +116,6 @@ export class ControlEventBroadcaster {
         client.end();
       }
     }
-  }
-
-  #flushStatus(): void {
-    if (this.#closed || this.#clients.size === 0) {
-      return;
-    }
-    this.#lastStatusSentAtMs = this.#nowMs();
-    this.#broadcast({ kind: 'status', status: this.#getStatus() });
   }
 
   #broadcast(event: HostControlEvent): void {
@@ -180,36 +146,7 @@ export class ControlEventBroadcaster {
       return;
     }
     if (this.#clients.size === 0) {
-      this.#clearHeartbeatTimer();
-      this.#clearStatusTimer();
-      this.#pendingStatus = false;
-    }
-  }
-
-  #ensureHeartbeatTimer(): void {
-    if (this.#heartbeatTimer !== null || this.#heartbeatIntervalMs <= 0 || this.#closed) {
-      return;
-    }
-    this.#heartbeatTimer = setInterval(() => {
-      if (this.#closed || this.#clients.size === 0) {
-        return;
-      }
-      this.#broadcast({ kind: 'heartbeat', timeMs: this.#nowMs() });
-    }, this.#heartbeatIntervalMs);
-    this.#heartbeatTimer.unref();
-  }
-
-  #clearHeartbeatTimer(): void {
-    if (this.#heartbeatTimer !== null) {
-      clearInterval(this.#heartbeatTimer);
-      this.#heartbeatTimer = null;
-    }
-  }
-
-  #clearStatusTimer(): void {
-    if (this.#statusTimer !== null) {
-      clearTimeout(this.#statusTimer);
-      this.#statusTimer = null;
+      this.#sendStatus.cancel();
     }
   }
 }

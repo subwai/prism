@@ -1,14 +1,22 @@
 import type { HandOverIntake } from '#library/hand-over-intake';
-import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
-import { fileAsListed, type PhotoLibrary, type Priority, ShareOfflineError } from '@prism/library';
-import { readExif } from '@prism/media';
+import type { Catalog, UnreadPhoto } from '@prism/catalog';
+import {
+  fileAsListed,
+  type PhotoLibrary,
+  type Priority,
+  readDetailsFromDisk,
+  ShareOfflineError,
+} from '@prism/library';
 import { debug, errorMessage, runAFewAtATime } from '@prism/shared';
-import { fileOfEntry } from '@prism/shared/entry-files';
-import { stat } from 'node:fs/promises';
 
 const log = debug('host:details-pass');
 const BACKGROUND_CONCURRENCY = 8;
 const BATCH_SIZE = 64;
+/**
+ * Errors that don't count against the photo, so it is tried again after the host's next start. Not
+ * the list of `isOfflineError`: here a photo another program holds open (EBUSY) is tried again too,
+ * while one its disk fails to read (EIO) counts as unreadable.
+ */
 const OFFLINE_ERROR_CODES = new Set([
   'EAGAIN',
   'EBUSY',
@@ -43,22 +51,6 @@ function isOfflineErrorCode(error: unknown): boolean {
   }
   const { code } = error as { code?: unknown };
   return typeof code === 'string' && OFFLINE_ERROR_CODES.has(code);
-}
-
-async function resolvePhotoFile(root: string, photo: UnreadPhoto): Promise<PhotoFile> {
-  const listed = fileAsListed(root, photo);
-  if (listed) {
-    return listed;
-  }
-  const filePath = fileOfEntry(root, photo.id);
-  const { ino, mtimeMs, size } = await stat(filePath);
-  return { file: filePath, id: photo.id, inode: String(ino), modifiedMs: mtimeMs, size };
-}
-
-/** The photo's or video's details, with the file they were read from. */
-async function readDetails(root: string, photo: UnreadPhoto): Promise<ReadDetails> {
-  const file = await resolvePhotoFile(root, photo);
-  return { ...file, exif: await readExif(file.file) };
 }
 
 /**
@@ -207,7 +199,7 @@ export class HostDetailsPass {
     const { catalog, root, scheduler, signal } = this.#options.library;
     try {
       const details = await scheduler.run('details', photo.id, this.#priority, () =>
-        readDetails(root, photo),
+        readDetailsFromDisk(root, photo),
       );
       catalog.write({ details: [details], kind: 'storeDetails' });
       this.#options.onDetailsWritten?.();

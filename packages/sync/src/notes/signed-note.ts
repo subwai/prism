@@ -69,15 +69,9 @@ export function signNote(options: {
 }): SignedNote {
   const note = parseProtocolMessage(NoteSchema, options.note);
   const noteJson = JSON.stringify(note);
-  const signature = signText({
-    context: SIGNATURE_CONTEXT,
-    privateKeyPem: options.identity.privateKeyPem,
-    text: noteJson,
-  });
   return {
     noteJson,
-    signature,
-    signerKey: Buffer.from(options.identity.publicKeyDer).toString('base64'),
+    ...signText({ context: SIGNATURE_CONTEXT, identity: options.identity, text: noteJson }),
   };
 }
 

@@ -80,38 +80,37 @@ function sendUdpExchange(options: UdpExchangeOptions): Promise<Uint8Array | null
   });
 }
 
-/** Attempts to open or renew a TCP port mapping using PCP (RFC 6887). */
-export async function requestPcpMapping(options: {
-  clientIpv4: string;
+/** Which router to ask, and how. */
+interface RouterOptions {
   gatewayIp: string;
-  internalPort: number;
-  lifetimeSeconds: number;
-  nonce: Uint8Array;
-  suggestedExternalIp?: string;
-  suggestedExternalPort: number;
   timeoutMs?: number;
   udpExchange?: UdpExchange;
-}): Promise<
+}
+
+/** Sends `packet` to the port routers answer both PCP and NAT-PMP on; `null` if no reply came. */
+function askRouter(
+  { gatewayIp, timeoutMs = DEFAULT_UDP_TIMEOUT_MS, udpExchange = sendUdpExchange }: RouterOptions,
+  packet: Uint8Array,
+): Promise<Uint8Array | null> {
+  return udpExchange({ host: gatewayIp, packet, port: PCP_NATPMP_PORT, timeoutMs });
+}
+
+/** Attempts to open or renew a TCP port mapping using PCP (RFC 6887). */
+export async function requestPcpMapping(
+  options: RouterOptions & {
+    clientIpv4: string;
+    internalPort: number;
+    lifetimeSeconds: number;
+    nonce: Uint8Array;
+    suggestedExternalIp?: string;
+    suggestedExternalPort: number;
+  },
+): Promise<
   | { kind: 'mapped'; mapping: GatewayPortMapping }
   | { kind: 'unsupported-version' }
   | { kind: 'unavailable'; reason: string }
 > {
-  const exchange = options.udpExchange ?? sendUdpExchange;
-  const packet = encodePcpMapRequest({
-    clientIpv4: options.clientIpv4,
-    internalPort: options.internalPort,
-    lifetimeSeconds: options.lifetimeSeconds,
-    nonce: options.nonce,
-    suggestedExternalIp: options.suggestedExternalIp,
-    suggestedExternalPort: options.suggestedExternalPort,
-  });
-
-  const raw = await exchange({
-    host: options.gatewayIp,
-    packet,
-    port: PCP_NATPMP_PORT,
-    timeoutMs: options.timeoutMs ?? DEFAULT_UDP_TIMEOUT_MS,
-  });
+  const raw = await askRouter(options, encodePcpMapRequest(options));
   if (!raw) {
     return { kind: 'unavailable', reason: 'Router did not reply to PCP request.' };
   }
@@ -143,15 +142,9 @@ export async function requestPcpMapping(options: {
 }
 
 /** Removes an active PCP TCP port mapping by sending a lifetime=0 MAP request with the same nonce. */
-export async function deletePcpMapping(options: {
-  clientIpv4: string;
-  gatewayIp: string;
-  internalPort: number;
-  nonce: Uint8Array;
-  timeoutMs?: number;
-  udpExchange?: UdpExchange;
-}): Promise<void> {
-  const exchange = options.udpExchange ?? sendUdpExchange;
+export async function deletePcpMapping(
+  options: RouterOptions & { clientIpv4: string; internalPort: number; nonce: Uint8Array },
+): Promise<void> {
   const packet = encodePcpMapRequest({
     clientIpv4: options.clientIpv4,
     internalPort: options.internalPort,
@@ -159,34 +152,20 @@ export async function deletePcpMapping(options: {
     nonce: options.nonce,
     suggestedExternalPort: 0,
   });
-  await exchange({
-    host: options.gatewayIp,
-    packet,
-    port: PCP_NATPMP_PORT,
-    timeoutMs: options.timeoutMs ?? DEFAULT_UDP_TIMEOUT_MS,
-  });
+  await askRouter(options, packet);
 }
 
 /** Attempts to query the external IPv4 address and map a TCP port using NAT-PMP (RFC 6886). */
-export async function requestNatPmpMapping(options: {
-  gatewayIp: string;
-  internalPort: number;
-  lifetimeSeconds: number;
-  suggestedExternalPort: number;
-  timeoutMs?: number;
-  udpExchange?: UdpExchange;
-}): Promise<
+export async function requestNatPmpMapping(
+  options: RouterOptions & {
+    internalPort: number;
+    lifetimeSeconds: number;
+    suggestedExternalPort: number;
+  },
+): Promise<
   { kind: 'mapped'; mapping: GatewayPortMapping } | { kind: 'unavailable'; reason: string }
 > {
-  const exchange = options.udpExchange ?? sendUdpExchange;
-  const timeoutMs = options.timeoutMs ?? DEFAULT_UDP_TIMEOUT_MS;
-
-  const rawAddress = await exchange({
-    host: options.gatewayIp,
-    packet: encodeNatPmpExternalAddressRequest(),
-    port: PCP_NATPMP_PORT,
-    timeoutMs,
-  });
+  const rawAddress = await askRouter(options, encodeNatPmpExternalAddressRequest());
   if (!rawAddress) {
     return {
       kind: 'unavailable',
@@ -198,16 +177,7 @@ export async function requestNatPmpMapping(options: {
     return { kind: 'unavailable', reason: 'Router rejected NAT-PMP external address request.' };
   }
 
-  const rawMap = await exchange({
-    host: options.gatewayIp,
-    packet: encodeNatPmpTcpMapRequest({
-      internalPort: options.internalPort,
-      lifetimeSeconds: options.lifetimeSeconds,
-      suggestedExternalPort: options.suggestedExternalPort,
-    }),
-    port: PCP_NATPMP_PORT,
-    timeoutMs,
-  });
+  const rawMap = await askRouter(options, encodeNatPmpTcpMapRequest(options));
   if (!rawMap) {
     return { kind: 'unavailable', reason: 'Router did not reply to NAT-PMP mapping request.' };
   }
@@ -229,21 +199,12 @@ export async function requestNatPmpMapping(options: {
 }
 
 /** Removes an active NAT-PMP TCP port mapping by sending externalPort=0 and lifetime=0. */
-export async function deleteNatPmpMapping(options: {
-  gatewayIp: string;
-  internalPort: number;
-  timeoutMs?: number;
-  udpExchange?: UdpExchange;
-}): Promise<void> {
-  const exchange = options.udpExchange ?? sendUdpExchange;
-  await exchange({
-    host: options.gatewayIp,
-    packet: encodeNatPmpTcpMapRequest({
-      internalPort: options.internalPort,
-      lifetimeSeconds: 0,
-      suggestedExternalPort: 0,
-    }),
-    port: PCP_NATPMP_PORT,
-    timeoutMs: options.timeoutMs ?? DEFAULT_UDP_TIMEOUT_MS,
-  });
+export async function deleteNatPmpMapping(
+  options: RouterOptions & { internalPort: number },
+): Promise<void> {
+  const { internalPort } = options;
+  await askRouter(
+    options,
+    encodeNatPmpTcpMapRequest({ internalPort, lifetimeSeconds: 0, suggestedExternalPort: 0 }),
+  );
 }

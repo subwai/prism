@@ -56,15 +56,9 @@ export function signPrimaryRecord(options: {
   record: PrimaryRecord;
 }): SignedPrimaryRecord {
   const recordText = JSON.stringify(parseProtocolMessage(PrimaryRecordSchema, options.record));
-  const signature = signText({
-    context: RECORD_CONTEXT,
-    privateKeyPem: options.identity.privateKeyPem,
-    text: recordText,
-  });
   return {
     recordText,
-    signature,
-    signerKey: Buffer.from(options.identity.publicKeyDer).toString('base64'),
+    ...signText({ context: RECORD_CONTEXT, identity: options.identity, text: recordText }),
   };
 }
 

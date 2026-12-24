@@ -133,6 +133,7 @@ export { OneAfterAnother } from '#mechanisms/one-after-another';
 export { OneAfterAnotherPerKey } from '#mechanisms/one-after-another-per-key';
 export { RepeatingRun } from '#mechanisms/repeating-run';
 export { runAFewAtATime } from '#mechanisms/run-a-few-at-a-time';
+export { SpacedCall } from '#mechanisms/spaced-call';
 export { RisingCount } from '#mechanisms/rising-count';
 export { SteadyPace } from '#mechanisms/steady-pace';
 export type {

@@ -1,41 +1,51 @@
 import type { Activity } from '#activity';
 import type { FileInfoGroup } from '#file-info';
-import type { SetAsideEdit } from '#outbox';
-import type { FolderChange, FolderState, LibraryUpdate, PhotoEntry, ReadError } from '#photos';
+import type { OutboxAPI } from '#outbox';
+import type { FolderChange, LibraryUpdate, PhotoEntry, PhotosAPI } from '#photos';
+import type { PinnedOriginalsAPI } from '#pinned-originals';
 import type { Rating } from '#ratings';
-import type { ScreenContents } from '#screen-contents';
-import type { ThumbnailResult, ThumbnailStillImage, ThumbnailUpdate } from '#thumbnails';
+import type { ThumbnailUpdate } from '#thumbnails';
 import type {
-  PrismTrash,
+  TrashAPI,
   TrashChoices,
-  TrashCounts,
   TrashDestination,
-  TrashFileList,
-  TrashLocation,
-  TrashPlan,
   TrashProgress,
   TrashRunSummary,
   TrashUndoSummary,
 } from '#trash';
-import type { SerializedTreeListing } from '#tree-listing';
-import type { ViewFacets, ViewSpec, ViewState } from '#views';
 
 /**
  * What the window's page asks the library's worker directly, over the message port the main
  * process hands it, through the preload, when the library opens. The page may send anything, so
  * the worker checks every message and every argument.
  */
-export interface PhotoWorkerAPI {
-  getFolderState: (directoryId: string) => Promise<FolderState>;
-  getEntry: (entryId: string) => Promise<PhotoEntry | null>;
-  listSubfolders: (parentIds: string[]) => Promise<SerializedTreeListing>;
-  listFoldersById: (folderIds: string[]) => Promise<SerializedTreeListing>;
-  /** Returns text from `treeListingToText`, as `PhotosAPI.listWholeTree` explains. */
-  listWholeTree: () => Promise<string>;
-  reportScreenContents: (contents: ScreenContents) => Promise<void>;
+export interface PhotoWorkerAPI
+  extends
+    Pick<
+      PhotosAPI,
+      | 'closeView'
+      | 'getEntry'
+      | 'getFolderState'
+      | 'listFoldersById'
+      | 'listSubfolders'
+      | 'listWholeTree'
+      | 'openView'
+      | 'reportScreenContents'
+      | 'storeThumbnail'
+      | 'viewErrors'
+      | 'viewFacets'
+      | 'viewIndexOf'
+      | 'viewRows'
+    >,
+    Pick<
+      TrashAPI,
+      'getTrashLocation' | 'prismTrash' | 'prismTrashContents' | 'viewTrashFiles' | 'viewTrashPlan'
+    >,
+    // A folder library has no edits set aside, and pins nothing, as its originals are at hand.
+    Pick<OutboxAPI, 'dismissSetAsideEdits' | 'setAsideEdits'>,
+    PinnedOriginalsAPI {
   /** Forgets what the worker knows of the library's folders, so the next reads see them afresh. */
   refresh: () => void;
-  storeThumbnail: (stillImage: ThumbnailStillImage) => Promise<ThumbnailResult>;
   rename: (
     entryId: string,
     name: string,
@@ -44,26 +54,6 @@ export interface PhotoWorkerAPI {
   rate: (entryId: string, rating: Rating | null) => Promise<PhotoEntry>;
   /** Every field the photo or video `entryId` holds in its file; see `PhotosAPI.readFileInfo`. */
   readFileInfo: (entryId: string) => Promise<FileInfoGroup[]>;
-  openView: (spec: ViewSpec) => Promise<ViewState>;
-  viewRows: (
-    viewId: string,
-    version: number,
-    start: number,
-    count: number,
-  ) => Promise<PhotoEntry[] | null>;
-  viewIndexOf: (viewId: string, version: number, entryId: string) => Promise<number | null>;
-  viewFacets: (viewId: string) => Promise<ViewFacets>;
-  viewTrashPlan: (
-    viewId: string,
-    version: number,
-    choices: TrashChoices,
-  ) => Promise<TrashPlan | null>;
-  viewTrashFiles: (
-    viewId: string,
-    version: number,
-    choices: TrashChoices,
-  ) => Promise<TrashFileList | null>;
-  getTrashLocation: () => Promise<TrashLocation>;
   /**
    * Carries out the plan that `viewTrashPlan` makes from the same arguments. Rejects if that
    * version of the view is gone, or if the plan no longer goes to `destination`.
@@ -76,18 +66,9 @@ export interface PhotoWorkerAPI {
   ) => Promise<TrashRunSummary>;
   /** Puts back what a run moved. */
   undoTrash: (runId: string) => Promise<TrashUndoSummary>;
-  prismTrash: () => Promise<PrismTrash | null>;
-  prismTrashContents: (batchId: string) => Promise<TrashCounts>;
   putBackTrashBatch: (batchId: string) => Promise<TrashUndoSummary>;
   deleteTrashBatch: (batchId: string) => Promise<void>;
   emptyPrismTrash: () => Promise<void>;
-  viewErrors: (viewId: string) => Promise<ReadError[]>;
-  closeView: (viewId: string) => Promise<void>;
-  /** See `OutboxAPI`; a folder library has none. */
-  setAsideEdits: () => Promise<SetAsideEdit[]>;
-  dismissSetAsideEdits: (opIds: string[]) => Promise<void>;
-  /** See `PinnedOriginalsAPI`; a folder library has its originals at hand, so it pins none. */
-  setFolderPinned: (folderId: string, isPinned: boolean) => Promise<string[]>;
 }
 
 /**

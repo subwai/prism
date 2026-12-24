@@ -73,14 +73,12 @@ describe('ControlEventBroadcaster NDJSON stream', () => {
   it('streams initial status, live logs, throttled & immediate status updates, heartbeats, and closes cleanly', () => {
     vi.useFakeTimers();
     try {
-      let nowMs = 10_000;
       let hostName = 'Stream Host';
-      const logBuffer = new HostLogBuffer({ nowMs: () => nowMs });
+      const logBuffer = new HostLogBuffer();
       const broadcaster = new ControlEventBroadcaster({
         getStatus: () => makeFakeControlStatus({ name: hostName }),
         heartbeatIntervalMs: 40,
         logBuffer,
-        nowMs: () => nowMs,
         statusThrottleMs: 100,
       });
 
@@ -108,14 +106,13 @@ describe('ControlEventBroadcaster NDJSON stream', () => {
       });
 
       // Non-immediate updates within throttle window coalesce into one after statusThrottleMs.
-      nowMs += 20;
+      vi.advanceTimersByTime(20);
       hostName = 'Coalesced 1';
       broadcaster.notifyStatusChanged();
       hostName = 'Coalesced 2';
       broadcaster.notifyStatusChanged();
       expect(client.events.filter((event) => event.kind === 'status')).toHaveLength(2);
 
-      nowMs += 80;
       vi.advanceTimersByTime(80);
       expect(client.events.filter((event) => event.kind === 'status')).toHaveLength(3);
       expect(client.events.findLast((event) => event.kind === 'status')).toMatchObject({

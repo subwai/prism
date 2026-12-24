@@ -117,11 +117,9 @@ describe('host library helpers', () => {
   it('throttles catalog-changed pushes, coalesces detailsOnly, and cleans up disconnected sinks', async () => {
     vi.useFakeTimers();
     try {
-      let clock = 10_000;
       const broadcaster = new HostEventBroadcaster({
         catalogChangeThrottleMs: 100,
         heartbeatIntervalMs: 0,
-        nowMs: () => clock,
       });
 
       const client = createMockEventSink();
@@ -143,7 +141,7 @@ describe('host library helpers', () => {
       });
 
       // Two notices within the throttle window coalesce into one; structural (detailsOnly: false) wins.
-      clock += 10;
+      vi.advanceTimersByTime(10);
       broadcaster.notifyCatalogChanged({
         catalogEpoch: 'ep-1',
         detailsOnly: true,
@@ -158,8 +156,7 @@ describe('host library helpers', () => {
       });
       expect(client.events).toHaveLength(1);
 
-      clock += 150;
-      vi.advanceTimersByTime(100);
+      vi.advanceTimersByTime(90);
       expect(client.events).toHaveLength(2);
       expect(client.events[1]).toMatchObject({
         detailsOnly: false,
