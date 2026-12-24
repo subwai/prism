@@ -1,10 +1,12 @@
 import {
+  DEVICE_ROLES,
   type DeviceRole,
   type DiscoveredHost,
   formatAddressWithPort,
   type HostAddresses,
   type HostDiskSpace,
   type HostRole,
+  mainProcessErrorMessage,
   type SavedHost,
   splitInlinePort,
 } from '@prism/shared';
@@ -18,6 +20,12 @@ export const DEVICE_ROLE_LABELS: Record<DeviceRole, string> = {
   owner: 'Owner',
   viewer: 'Viewer',
 };
+
+/** The device roles, to choose from in a menu. */
+export const DEVICE_ROLE_OPTIONS = DEVICE_ROLES.map((role) => ({
+  label: DEVICE_ROLE_LABELS[role],
+  value: role,
+}));
 
 /** Short descriptions of what each device role may do on a Prism Host. */
 export const DEVICE_ROLE_DESCRIPTIONS: Record<DeviceRole, string> = {
@@ -147,9 +155,9 @@ export function classifyPairingError(rawError: string): string {
   return message;
 }
 
-/** Formats errors from device management calls, clarifying last-owner protection. */
-export function formatHostActionError(rawError: string): string {
-  const message = rawError.trim();
+/** Why a change to a host failed, to show as it is. Says more about keeping one owner. */
+export function formatHostActionError(error: unknown): string {
+  const message = mainProcessErrorMessage(error).trim();
   if (!message) {
     return 'The host could not complete that change.';
   }

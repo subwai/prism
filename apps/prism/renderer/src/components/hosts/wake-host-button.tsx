@@ -1,6 +1,6 @@
 import { useSavedHosts } from '#data/hosts/host-stores';
 import { Button, Spinner } from '@prism/design-system';
-import { errorMessage } from '@prism/shared';
+import { mainProcessErrorMessage } from '@prism/shared';
 import { Power } from 'lucide-react';
 import { useState } from 'react';
 
@@ -43,7 +43,7 @@ export function WakeHostControl({
         // No default
       }
     } catch (error) {
-      setState({ kind: 'error', message: errorMessage(error) });
+      setState({ kind: 'error', message: mainProcessErrorMessage(error) });
     }
   }
 

@@ -1,6 +1,8 @@
+import { ErrorNotice } from '#components/hosts/error-notice';
 import { hostAddressRows } from '#data/hosts/host-formatting';
+import { useHostChange } from '#data/hosts/use-host-change';
 import { Button, Property, PropertyList, Spinner, TextField } from '@prism/design-system';
-import { errorMessage, parseHostPort, type SavedHost } from '@prism/shared';
+import { parseHostPort, type SavedHost } from '@prism/shared';
 import { Globe, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
@@ -8,33 +10,27 @@ import { type FormEvent, useState } from 'react';
 export function HostAddressesForm({ host, onSaved }: { host: SavedHost; onSaved: () => void }) {
   const [customAddress, setCustomAddress] = useState(host.addresses.custom ?? '');
   const [port, setPort] = useState(String(host.port));
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [savedNotice, setSavedNotice] = useState(false);
+  const { busy: saving, clearError, error, run } = useHostChange();
+
+  async function saveAddresses() {
+    const parsedPort = parseHostPort(port, host.port);
+    if (parsedPort.kind === 'invalid') {
+      throw new Error(parsedPort.error);
+    }
+    await globalThis.app.hosts.updateAddresses({
+      customAddress: customAddress.trim() || null,
+      hostId: host.hostId,
+      port: parsedPort.port,
+    });
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError(null);
     setSavedNotice(false);
-    const parsedPort = parseHostPort(port, host.port);
-    if (parsedPort.kind === 'invalid') {
-      setError(parsedPort.error);
-      return;
-    }
-    const trimmedCustom = customAddress.trim();
-    setSaving(true);
-    try {
-      await globalThis.app.hosts.updateAddresses({
-        customAddress: trimmedCustom || null,
-        hostId: host.hostId,
-        port: parsedPort.port,
-      });
+    if (await run(saveAddresses)) {
       setSavedNotice(true);
       onSaved();
-    } catch (error_) {
-      setError(errorMessage(error_));
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -69,7 +65,7 @@ export function HostAddressesForm({ host, onSaved }: { host: SavedHost; onSaved:
             onChange={(value) => {
               setCustomAddress(value);
               setSavedNotice(false);
-              setError(null);
+              clearError();
             }}
             placeholder="home.example.com"
             hint="Optional dynamic DNS name or static address for connecting away from home."
@@ -82,19 +78,12 @@ export function HostAddressesForm({ host, onSaved }: { host: SavedHost; onSaved:
             onChange={(value) => {
               setPort(value);
               setSavedNotice(false);
-              setError(null);
+              clearError();
             }}
             disabled={saving}
           />
         </div>
-        {error && (
-          <div
-            role="alert"
-            className="bg-danger-fill border-danger-border text-danger rounded-field border px-3 py-2 text-sm"
-          >
-            {error}
-          </div>
-        )}
+        {error && <ErrorNotice>{error}</ErrorNotice>}
         <div className="flex items-center justify-end gap-2">
           {savedNotice && (
             <span role="status" className="text-label-secondary text-xs">
@@ -120,18 +109,11 @@ export function ForgetHostSection({
   onRemoved: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const [forgetting, setForgetting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy: forgetting, error, run } = useHostChange();
 
   async function forgetHost() {
-    setForgetting(true);
-    setError(null);
-    try {
-      await globalThis.app.hosts.removeSavedHost(host.hostId);
+    if (await run(() => globalThis.app.hosts.removeSavedHost(host.hostId))) {
       onRemoved();
-    } catch (error_) {
-      setError(errorMessage(error_));
-      setForgetting(false);
     }
   }
 

@@ -1,4 +1,4 @@
-import { errorMessage } from '@prism/shared';
+import { mainProcessErrorMessage } from '@prism/shared';
 
 /** What adding photos did, for the window to say: nothing picked, added, or why it failed. */
 export type AddPhotosOutcome =
@@ -15,7 +15,7 @@ export async function addPhotos(folderId: string): Promise<AddPhotosOutcome> {
     const result = await globalThis.app.outbox.addPhotos(folderId);
     return result ? { ...result, kind: 'added' } : { kind: 'none' };
   } catch (error) {
-    return { error: errorMessage(error), kind: 'failed' };
+    return { error: mainProcessErrorMessage(error), kind: 'failed' };
   }
 }
 

@@ -1,13 +1,8 @@
-import { formatHostActionError } from '#data/hosts/host-formatting';
 import type { EditsForOwnerResult, PairedDevicesResult } from '#data/hosts/host-requests';
+import { useHostChange } from '#data/hosts/use-host-change';
 import { Button, ListRow } from '@prism/design-system';
-import {
-  describeEditKind,
-  describeWaitForOwner,
-  errorMessage,
-  type OwnerDecision,
-} from '@prism/shared';
-import { use, useState } from 'react';
+import { describeEditKind, describeWaitForOwner, type OwnerDecision } from '@prism/shared';
+import { use } from 'react';
 
 /**
  * What waits on a primary host for an owner, for an owner's Mac: edits from any device that move
@@ -27,8 +22,7 @@ export function OwnerEditsSection({
 }) {
   const result = use(waitingPromise);
   const devices = use(devicesPromise);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, run } = useHostChange();
   if (result.kind === 'failed') {
     return <p className="text-label-secondary text-sm">{result.error}</p>;
   }
@@ -44,15 +38,8 @@ export function OwnerEditsSection({
   const nameOf = (deviceId: string) => names.get(deviceId) ?? deviceId;
 
   async function act(action: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await action();
+    if (await run(action)) {
       onReload();
-    } catch (error_) {
-      setError(formatHostActionError(errorMessage(error_)));
-    } finally {
-      setBusy(false);
     }
   }
   const decide = (opId: string, decision: OwnerDecision) =>

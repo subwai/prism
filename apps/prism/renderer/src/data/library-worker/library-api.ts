@@ -1,6 +1,6 @@
 import type { LibraryWorker } from '#data/library-worker/library-worker';
 import {
-  errorMessage,
+  mainProcessErrorMessage,
   type OutboxAPI,
   type PhotoRoot,
   type PhotosAPI,
@@ -16,7 +16,7 @@ function done() {
 
 /** What a failed call gives the window, which shows the message to the user. */
 function failed(error: unknown) {
-  return { error: errorMessage(error), kind: 'failed' as const };
+  return { error: mainProcessErrorMessage(error), kind: 'failed' as const };
 }
 
 /**
@@ -77,7 +77,7 @@ export function photosAPI(main: PhotosMainAPI, worker: LibraryWorker): PhotosAPI
     // shows, rather than as an error.
     storeThumbnail: (stillImage) =>
       worker.call('storeThumbnail', stillImage).catch((error: unknown) => ({
-        message: errorMessage(error),
+        message: mainProcessErrorMessage(error),
         status: 'failed' as const,
       })),
     viewErrors: (viewId) => worker.call('viewErrors', viewId),

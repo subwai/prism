@@ -1,17 +1,12 @@
 import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-folder-dialog';
 import { LibraryHostsDialog } from '#components/hosts/library-hosts-dialog';
 import { PairHostDialog } from '#components/hosts/pair-host-dialog';
-import { DEVICE_ROLE_LABELS, formatHostEndpoint } from '#data/hosts/host-formatting';
+import { NearbyHostList, SavedHostList } from '#components/hosts/start-screen-host-lists';
 import { useDiscoveredHosts, useSavedHosts } from '#data/hosts/host-stores';
 import { primariesToMirror } from '#data/hosts/mirror-choices';
-import { Badge, Button, Spinner } from '@prism/design-system';
-import {
-  type DiscoveredHost,
-  formatAddressWithPort,
-  type SavedHost,
-  type SetHostLibraryRootResult,
-} from '@prism/shared';
-import { Globe, HardDrive, Server, Settings2, Wifi } from 'lucide-react';
+import { Button } from '@prism/design-system';
+import type { DiscoveredHost, SavedHost, SetHostLibraryRootResult } from '@prism/shared';
+import { Globe, Settings2 } from 'lucide-react';
 import { useState } from 'react';
 import { useFetcher } from 'react-router';
 
@@ -20,15 +15,6 @@ type ActiveModal =
   | { kind: 'pair'; host: DiscoveredHost | null }
   | { kind: 'folder-picker'; host: SavedHost }
   | { kind: 'manage'; hostId: string | null };
-
-function savedHostSubtitle(host: SavedHost): string {
-  if (host.libraryId) {
-    return `${host.libraryName ?? 'Library'} · ${formatHostEndpoint(host)}`;
-  }
-  return host.role === 'owner'
-    ? 'Choose a library folder to get started'
-    : 'Waiting for owner to choose a library folder';
-}
 
 /**
  * Start-screen section for Prism Hosts: lists saved paired hosts, discovers nearby hosts over
@@ -122,57 +108,14 @@ export function StartScreenHosts() {
       </div>
 
       {savedHosts.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <h3 className="text-label-secondary text-xs font-medium">Saved hosts</h3>
-          <ul className="border-separator divide-separator rounded-card divide-y border">
-            {savedHosts.map((host) => (
-              <li key={host.hostId} className="flex items-center">
-                <button
-                  type="button"
-                  disabled={opening}
-                  onClick={() => handleSavedHostClick(host)}
-                  className="hover:bg-fill flex min-w-0 flex-1 items-center gap-2.5 px-3.5 py-2.5 text-left transition-colors"
-                >
-                  {host.libraryId ? (
-                    <Server size={15} className="text-label-secondary shrink-0" aria-hidden />
-                  ) : (
-                    <HardDrive size={15} className="text-accent shrink-0" aria-hidden />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="truncate font-medium">{host.displayName}</span>
-                      <Badge>{DEVICE_ROLE_LABELS[host.role]}</Badge>
-                    </span>
-                    <span className="text-label-secondary block truncate text-xs">
-                      {savedHostSubtitle(host)}
-                    </span>
-                  </span>
-                  {opening && <Spinner />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <SavedHostList hosts={savedHosts} opening={opening} onOpen={handleSavedHostClick} />
       )}
 
       {nearbyUnpaired.length > 0 && (
-        <div className="flex flex-col gap-1.5">
-          <h3 className="text-label-secondary text-xs font-medium">Found on your network</h3>
-          <ul className="border-separator divide-separator rounded-card divide-y border">
-            {nearbyUnpaired.map((host) => (
-              <li key={host.hostId} className="flex items-center gap-2.5 px-3.5 py-2.5">
-                <Wifi size={15} className="text-label-secondary shrink-0" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{host.displayName}</div>
-                  <div className="text-label-secondary truncate text-xs">
-                    {formatAddressWithPort(host.address, host.port)}
-                  </div>
-                </div>
-                <Button onClick={() => setModal({ host, kind: 'pair' })}>Pair…</Button>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <NearbyHostList
+          hosts={nearbyUnpaired}
+          onPair={(host) => setModal({ host, kind: 'pair' })}
+        />
       )}
 
       {savedHosts.length === 0 && nearbyUnpaired.length === 0 && (

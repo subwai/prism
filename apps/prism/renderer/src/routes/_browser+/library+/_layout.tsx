@@ -18,7 +18,7 @@ import { useFolderChanges } from '#hooks/use-folder-changes';
 import { LibraryContext, useKnownFolders } from '#hooks/use-library';
 import type { Route } from '#types/routes/_browser+/library+/+types/_layout';
 import { Button, EmptyState } from '@prism/design-system';
-import { errorMessage, isEntryKind } from '@prism/shared';
+import { isEntryKind, mainProcessErrorMessage } from '@prism/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
   Link,
@@ -106,7 +106,10 @@ async function chooseHostLibrary(form: FormData) {
     await openHostLibrary(hostId, libraryId);
     return redirect(await openingURL(requireLibrary()));
   } catch (error) {
-    return { error: errorMessage(error) || 'Could not open that host library. Please try again.' };
+    return {
+      error:
+        mainProcessErrorMessage(error) || 'Could not open that host library. Please try again.',
+    };
   }
 }
 

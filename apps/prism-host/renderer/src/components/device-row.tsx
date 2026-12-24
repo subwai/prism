@@ -1,16 +1,10 @@
-import { formatRelativeTime } from '#format';
-import { Badge, Button, Select, type SelectOption, TextField } from '@prism/design-system';
+import { DEVICE_ROLE_OPTIONS, formatRelativeTime } from '#format';
+import { useHostChange } from '#use-host-change';
+import { Badge, Button, Select, TextField } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
-import { mainProcessErrorMessage } from '@prism/shared';
 import type { DeviceRole, PairedDevice } from '@prism/sync';
 import { Check, Pencil, ShieldOff, X } from 'lucide-react';
 import { useState } from 'react';
-
-const ROLE_OPTIONS: SelectOption<DeviceRole>[] = [
-  { label: 'Owner', value: 'owner' },
-  { label: 'Member', value: 'member' },
-  { label: 'Viewer', value: 'viewer' },
-];
 
 interface DeviceRowProps {
   api: HostAppAPI;
@@ -22,51 +16,25 @@ interface DeviceRowProps {
 export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(device.name);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, clearError, error, run } = useHostChange();
+  const { deviceId } = device;
 
   const saveName = async (): Promise<void> => {
-    const trimmed = draftName.trim();
-    if (!trimmed) {
-      setError('Device name cannot be empty.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await api.renameDevice({ deviceId: device.deviceId, name: trimmed });
+    const worked = await run(async () => {
+      const name = draftName.trim();
+      if (!name) {
+        throw new Error('Device name cannot be empty.');
+      }
+      await api.renameDevice({ deviceId, name });
+    });
+    if (worked) {
       setEditing(false);
-    } catch (renameError) {
-      setError(mainProcessErrorMessage(renameError));
-    } finally {
-      setBusy(false);
     }
   };
 
-  const changeRole = async (nextRole: DeviceRole): Promise<void> => {
-    if (nextRole === device.role) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await api.updateDeviceRole({ deviceId: device.deviceId, role: nextRole });
-    } catch (roleError) {
-      setError(mainProcessErrorMessage(roleError));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const revoke = async (): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    try {
-      await api.revokeDevice(device.deviceId);
-    } catch (revokeError) {
-      setError(mainProcessErrorMessage(revokeError));
-    } finally {
-      setBusy(false);
+  const changeRole = async (role: DeviceRole): Promise<void> => {
+    if (role !== device.role) {
+      await run(() => api.updateDeviceRole({ deviceId, role }));
     }
   };
 
@@ -99,7 +67,7 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
               onClick={() => {
                 setEditing(false);
                 setDraftName(device.name);
-                setError(null);
+                clearError();
               }}
             >
               <X />
@@ -125,18 +93,16 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
             <Select
               label={`Role for ${device.name}`}
               value={device.role}
-              options={ROLE_OPTIONS}
+              options={DEVICE_ROLE_OPTIONS}
               disabled={busy}
-              onChange={(nextRole) => {
-                changeRole(nextRole).catch(() => null);
-              }}
+              onChange={changeRole}
             />
             <Button
               disabled={busy}
               onClick={() => {
                 setDraftName(device.name);
                 setEditing(true);
-                setError(null);
+                clearError();
               }}
             >
               <Pencil />
@@ -145,9 +111,7 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
             <Button
               disabled={busy}
               className="text-danger not-disabled:hover:bg-danger-fill not-disabled:hover:text-danger"
-              onClick={() => {
-                revoke().catch(() => null);
-              }}
+              onClick={() => run(() => api.revokeDevice(deviceId))}
             >
               <ShieldOff />
               Revoke

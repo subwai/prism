@@ -1,19 +1,16 @@
+import { ErrorNotice } from '#components/hosts/error-notice';
 import {
   DEVICE_ROLE_DESCRIPTIONS,
   DEVICE_ROLE_LABELS,
-  formatHostActionError,
+  DEVICE_ROLE_OPTIONS,
   formatPairingCountdown,
 } from '#data/hosts/host-formatting';
 import { useSecondClock } from '#data/hosts/host-stores';
+import { useHostChange } from '#data/hosts/use-host-change';
 import { Badge, Button, Select, Spinner } from '@prism/design-system';
-import { DEVICE_ROLES, type DeviceRole, errorMessage, type PairingWindowInfo } from '@prism/shared';
+import type { DeviceRole, PairingWindowInfo } from '@prism/shared';
 import { Check, Copy, KeyRound, X } from 'lucide-react';
 import { useState } from 'react';
-
-const ROLE_OPTIONS = DEVICE_ROLES.map((role) => ({
-  label: DEVICE_ROLE_LABELS[role],
-  value: role,
-}));
 
 /**
  * Owner control for opening and closing a single-use PAKE pairing window on a Prism Host,
@@ -31,8 +28,7 @@ export function PairingWindowCard({
 }) {
   const [role, setRole] = useState<DeviceRole>('member');
   const [activeWindow, setActiveWindow] = useState<PairingWindowInfo | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { busy, error, run } = useHostChange();
   const [copied, setCopied] = useState(false);
 
   const nowMs = useSecondClock(activeWindow !== null);
@@ -40,32 +36,19 @@ export function PairingWindowCard({
   const expired = activeWindow !== null && nowMs >= activeWindow.expiresAtMs;
 
   async function openWindow() {
-    setBusy(true);
-    setError(null);
     setCopied(false);
-    try {
-      const info = await globalThis.app.hosts.openPairingWindow({ hostId, role });
-      setActiveWindow(info);
+    await run(async () => {
+      setActiveWindow(await globalThis.app.hosts.openPairingWindow({ hostId, role }));
       onChanged();
-    } catch (error_) {
-      setError(formatHostActionError(errorMessage(error_)));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function closeWindow() {
-    setBusy(true);
-    setError(null);
-    try {
+    await run(async () => {
       await globalThis.app.hosts.closePairingWindow(hostId);
       setActiveWindow(null);
       onChanged();
-    } catch (error_) {
-      setError(formatHostActionError(errorMessage(error_)));
-    } finally {
-      setBusy(false);
-    }
+    });
   }
 
   async function copyCode(code: string) {
@@ -141,7 +124,7 @@ export function PairingWindowCard({
               label="Role for new device"
               showLabel
               value={role}
-              options={ROLE_OPTIONS}
+              options={DEVICE_ROLE_OPTIONS}
               disabled={busy}
               onChange={setRole}
             />
@@ -154,14 +137,7 @@ export function PairingWindowCard({
         </div>
       )}
 
-      {error && (
-        <div
-          role="alert"
-          className="bg-danger-fill border-danger-border text-danger rounded-field border px-3 py-2 text-sm"
-        >
-          {error}
-        </div>
-      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
     </section>
   );
 }
