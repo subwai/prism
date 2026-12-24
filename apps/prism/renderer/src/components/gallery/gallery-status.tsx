@@ -1,3 +1,4 @@
+import { EntryStars } from '#components/entry-stars';
 import { ActivityStatus } from '#components/gallery/activity-status';
 import { PhotoPath } from '#components/gallery/photo-path';
 import { useShareOffline } from '#data/activity/activity-store';
@@ -7,7 +8,7 @@ import type { FolderTrail } from '#data/tree/trails';
 import { useLibrary } from '#hooks/use-library';
 import { useRating } from '#hooks/use-rating';
 import { useShortcutLabel } from '#keyboard/shortcuts';
-import { Slider, StarRating, StatusBar } from '@prism/design-system';
+import { Slider, StatusBar } from '@prism/design-system';
 import type { PhotoEntry, ViewState } from '@prism/shared';
 import { MoveHorizontal, SlidersHorizontal } from 'lucide-react';
 
@@ -96,15 +97,7 @@ export function GalleryStatus({
         <span className="truncate">{hint}</span>
       )}
       {/* The filmstrip's viewer rates what it shows already. */}
-      {selected && mode === 'grid' && (
-        <StarRating
-          label={rating.readOnly ? 'Rating (read-only)' : 'Rating'}
-          value={rating.rating}
-          onChoose={(stars) => rating.choose(stars)}
-          disabled={rating.readOnly}
-          error={rating.error}
-        />
-      )}
+      {selected && mode === 'grid' && <EntryStars rating={rating} />}
       <span className="ml-auto">
         <ActivityStatus busy={pending || (loading && !offline) || reading}>{status}</ActivityStatus>
       </span>

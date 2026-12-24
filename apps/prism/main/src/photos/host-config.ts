@@ -1,3 +1,4 @@
+import { HostAddressesSchema } from '#hosts/address-schema';
 import type {
   AddFilesResult,
   DeviceRole,
@@ -18,14 +19,6 @@ import {
   SNAPSHOT_FORMAT_VERSION,
 } from '@prism/sync';
 import { array, nullable, object, safeParse } from 'valibot';
-
-const NullableShortTextSchema = nullable(NonEmptyShortText);
-
-const HostAddressesSchema = object({
-  custom: NullableShortTextSchema,
-  local: NullableShortTextSchema,
-  public: NullableShortTextSchema,
-});
 
 /**
  * Why this computer can't edit a host's library, in words for the user, or `null` if it can: only an

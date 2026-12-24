@@ -2,7 +2,14 @@ import type { RemoteReachability } from '#discovery/remote/port-mapper';
 import type { StoredThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { HostSettings } from '#settings';
 import type { DeviceRole, HostRole } from '@prism/shared';
-import { type DiskSpace, type HostActivity, type PairedDevice, PortSchema } from '@prism/sync';
+import {
+  type DiskSpace,
+  type HostActivity,
+  MAX_PAIRING_TTL_MS,
+  MIN_PAIRING_TTL_MS,
+  type PairedDevice,
+  PortSchema,
+} from '@prism/sync';
 import {
   type InferOutput,
   maxLength,
@@ -19,10 +26,6 @@ import {
 
 /** Discovery file written atomically inside `dataDir` while the local control server is active. */
 export const CONTROL_FILE_NAME = 'control.json';
-
-/** Minimum and maximum pairing window duration for local reset-ownership requests. */
-const MIN_RESET_WINDOW_TTL_MS = 30_000;
-const MAX_RESET_WINDOW_TTL_MS = 30 * 60_000;
 
 /** Severity level of a structured host log entry. */
 export type HostLogLevel = 'error' | 'info' | 'warn';
@@ -67,8 +70,8 @@ export type ControlFileInfo = InferOutput<typeof ControlFileSchema>;
 const ResetWindowTtlSchema = pipe(
   number(),
   safeInteger(),
-  minValue(MIN_RESET_WINDOW_TTL_MS),
-  maxValue(MAX_RESET_WINDOW_TTL_MS),
+  minValue(MIN_PAIRING_TTL_MS),
+  maxValue(MAX_PAIRING_TTL_MS),
 );
 
 /** Optional request body for `POST /control/reset-ownership`. */

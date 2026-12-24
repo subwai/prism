@@ -4,14 +4,7 @@ import type {
   KeepAwakeMode,
   RemoteReachability,
 } from '@prism/host-ipc';
-import { type DeviceRole, formatBytes } from '@prism/shared';
-
-/** The roles a device can have, to choose from. */
-export const DEVICE_ROLE_OPTIONS: { label: string; value: DeviceRole }[] = [
-  { label: 'Owner', value: 'owner' },
-  { label: 'Member', value: 'member' },
-  { label: 'Viewer', value: 'viewer' },
-];
+import { formatBytes } from '@prism/shared';
 
 /** Says how many thumbnails the host has stored, and their size (e.g. `48,000 stored · 1.2 GB`). */
 export function formatStoredThumbnails(stored: HostControlStatus['storedThumbnails']): string {

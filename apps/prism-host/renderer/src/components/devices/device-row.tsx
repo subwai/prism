@@ -1,8 +1,8 @@
-import { DEVICE_ROLE_OPTIONS, formatRelativeTime } from '#format';
+import { formatRelativeTime } from '#format';
 import { useHostChange } from '#use-host-change';
 import { Badge, Button, Select, TextField } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
-import type { DeviceRole } from '@prism/shared';
+import { DEVICE_ROLE_OPTIONS, type DeviceRole } from '@prism/shared';
 import type { PairedDevice } from '@prism/sync';
 import { Check, Pencil, ShieldOff, X } from 'lucide-react';
 import { useState } from 'react';

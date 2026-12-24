@@ -1,19 +1,13 @@
 import { isDirectoryPath } from '#disk/is-directory-path';
-import {
-  type BrowseHostFoldersOptions,
-  isWithinAllowedRoots,
-  validateHostDiskPath,
-} from '#disk/path-safety';
+import { type BrowseHostFoldersOptions, findAllowedFolder } from '#disk/path-safety';
 import { listDrives, listPersonalFolders, type StartingPlace } from '#disk/starting-places';
 import { runAFewAtATime } from '@prism/shared';
-import { isNotAllowed, isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
-import type { HostDiskEntry, HostFolderBrowseResponse } from '@prism/sync';
-import { opendir, readdir, stat } from 'node:fs/promises';
+import { isNotAllowed } from '@prism/shared/fs-errors';
+import { type HostDiskEntry, type HostFolderBrowseResponse, MAX_BROWSE_ENTRIES } from '@prism/sync';
+import { opendir, readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-/** Matches `HostFolderBrowseResponseSchema`'s upper bound on returned folder entries. */
-const MAX_BROWSE_ENTRIES = 16_384;
 /** Stop probing a child folder after this many entries so 100k-file flat folders stay instant. */
 const MAX_SUBFOLDER_PROBE_ENTRIES = 2000;
 /** Number of subfolder probes run in parallel while building a browse response. */
@@ -154,36 +148,17 @@ export async function browseHostFolders(
     };
   }
 
-  const validated = validateHostDiskPath(requestedPath);
-  if (validated.kind !== 'ok') {
-    return { kind: 'error', message: validated.reason, status: 400 };
+  const found = await findAllowedFolder(requestedPath, options.allowedRoots, {
+    missing: 'Folder does not exist on the host.',
+    notAFolder: 'Requested path is not a folder.',
+    notAllowed: 'Permission denied reading folder.',
+    outsideRoots: 'Requested folder is outside the allowed host roots.',
+    unreadable: 'Could not inspect folder on the host.',
+  });
+  if (found.kind !== 'ok') {
+    return found;
   }
-  const { normalizedPath } = validated;
-
-  if (!(await isWithinAllowedRoots(normalizedPath, options.allowedRoots))) {
-    return {
-      kind: 'error',
-      message: 'Requested folder is outside the allowed host roots.',
-      status: 403,
-    };
-  }
-
-  let dirStat;
-  try {
-    dirStat = await stat(normalizedPath);
-  } catch (error) {
-    if (isNotFoundOrNotAFolder(error)) {
-      return { kind: 'error', message: 'Folder does not exist on the host.', status: 404 };
-    }
-    if (isNotAllowed(error)) {
-      return { kind: 'error', message: 'Permission denied reading folder.', status: 403 };
-    }
-    return { kind: 'error', message: 'Could not inspect folder on the host.', status: 500 };
-  }
-
-  if (!dirStat.isDirectory()) {
-    return { kind: 'error', message: 'Requested path is not a folder.', status: 400 };
-  }
+  const normalizedPath = found.path;
 
   let dirEntries;
   try {

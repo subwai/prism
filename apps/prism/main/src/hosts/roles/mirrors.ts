@@ -2,6 +2,7 @@ import {
   closeHostPairingWindow,
   fetchHostStatus,
   type HostApiDeps,
+  MANAGEMENT_TIMEOUT_MS,
   openHostPairingWindow,
 } from '#hosts/host-api';
 import { hostOrigins } from '#photos/host-origins';
@@ -19,14 +20,12 @@ import {
   HOST_MANAGEMENT_PATHS,
   HostRoleSchema,
   MirrorStatusSchema,
+  REACH_PRIMARY_TIMEOUT_MS,
 } from '@prism/sync';
 import { object } from 'valibot';
 
 // An owner's side of a mirror host: making a host one, and seeing how its copy is doing.
 
-const DEFAULT_TIMEOUT_MS = 10_000;
-/** The mirror tries each of the primary's addresses, and may then have to pair and open the copy. */
-const REACH_PRIMARY_TIMEOUT_MS = 60_000;
 const FALLBACK_FOLDER_NAME = 'Photos';
 
 /** Makes a host a mirror of the primary's library, with its copy in a new folder or one made by hand. */
@@ -139,7 +138,7 @@ export async function fetchMirrorStatus(deps: HostApiDeps, hostId: string): Prom
       method: 'GET',
       path: HOST_MANAGEMENT_PATHS.libraryMirror,
       schema: MirrorStatusSchema,
-      timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS,
     }),
   );
   return body;
@@ -156,7 +155,7 @@ export async function approveMassChange(
       headers: API_VERSION_HEADERS,
       method: 'POST',
       path: HOST_MANAGEMENT_PATHS.libraryMirrorApproval,
-      timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS,
     }),
   );
 }
@@ -169,7 +168,7 @@ export async function setMirrorKeptDays(deps: HostApiDeps, input: KeptDaysInput)
       headers: API_VERSION_HEADERS,
       method: 'PUT',
       path: HOST_MANAGEMENT_PATHS.libraryMirrorKeptDays,
-      timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS,
     }),
   );
 }

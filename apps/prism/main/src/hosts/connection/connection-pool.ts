@@ -1,13 +1,12 @@
+import { CONNECT_TIMEOUT_MS, connectToHost } from '#hosts/connection/connect-to-host';
 import type { HostStore } from '#hosts/store';
-import { hostOrigins, type LiveHostEndpoint } from '#photos/host-origins';
+import type { LiveHostEndpoint } from '#photos/host-origins';
 import { Http2SyncClient, SyncTransportError } from '@prism/sync';
 
 // Mutual TLS (mTLS) means both this Mac and Prism Host prove who they are with certificates during
 // the encrypted handshake, using saved public-key fingerprints instead of a certificate authority.
 // HTTP/2 multiplexes many independent requests over one shared connection, so live viewer requests
 // do not wait for a fresh TLS handshake each time.
-
-const DEFAULT_CONNECT_TIMEOUT_MS = 5000;
 
 /** Options for configuring `HostConnectionPool`. */
 export interface HostConnectionPoolOptions {
@@ -31,7 +30,7 @@ export class HostConnectionPool {
 
   constructor(store: HostStore, options: HostConnectionPoolOptions = {}) {
     this.store = store;
-    this.connectTimeoutMs = options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+    this.connectTimeoutMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     this.resolveLiveAddress = options.resolveLiveAddress;
   }
 
@@ -134,50 +133,28 @@ export class HostConnectionPool {
     if (!host) {
       throw new Error(`Unknown paired host: ${hostId}`);
     }
-    const origins = hostOrigins(host, this.resolveLiveAddress?.(hostId) ?? null);
-    if (origins.length === 0) {
-      throw new Error(`No network address saved for host "${host.displayName}".`);
-    }
-
     const identity = await this.store.getOrCreateIdentity();
-    let pinError: SyncTransportError | null = null;
-    let lastError: unknown = null;
-
-    for (const origin of origins) {
-      if (signal?.aborted) {
-        throw new SyncTransportError('aborted', 'Connection aborted.');
-      }
-      try {
+    const { certificatePem, privateKeyPem } = identity;
+    return await connectToHost({
+      connect: async (origin) => {
         const client = await Http2SyncClient.connect({
-          clientIdentity: {
-            certificatePem: identity.certificatePem,
-            privateKeyPem: identity.privateKeyPem,
-          },
+          clientIdentity: { certificatePem, privateKeyPem },
           connectTimeoutMs: this.connectTimeoutMs,
           mode: { expectedHostFingerprint: host.fingerprint, kind: 'pinned' },
           origin,
           signal,
         });
-
-        // If `closeHost` ran while connecting, drop this client instead of caching it.
+        // If `closeHost` ran while connecting, drop this client instead of keeping it.
         if ((this.generation.get(hostId) ?? 0) !== expectedGeneration) {
           await client.close();
           throw new SyncTransportError('connection-closed', 'Host connection was closed.');
         }
-
         this.clients.set(hostId, client);
         return client;
-      } catch (error) {
-        if (error instanceof SyncTransportError && error.code === 'aborted') {
-          throw error;
-        }
-        if (error instanceof SyncTransportError && error.code === 'pin-mismatch') {
-          pinError = error;
-        }
-        lastError = error;
-      }
-    }
-
-    throw pinError ?? lastError ?? new Error(`Could not connect to host "${host.displayName}".`);
+      },
+      host,
+      liveEndpoint: this.resolveLiveAddress?.(hostId),
+      signal,
+    });
   }
 }

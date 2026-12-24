@@ -1,9 +1,10 @@
 import { copyAddedFile } from '#photos/host-worker/added-files';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { HostViews } from '#photos/host-worker/views';
+import { PLAN_CHANGED } from '#photos/plan-changed';
 import { requireEntryId } from '#photos/validate';
 import type { NoteSigner, OutboxEdit } from '@prism/catalog';
-import { requireName } from '@prism/library';
+import { ENTRY_GONE, requireName } from '@prism/library';
 import { mediaKind } from '@prism/media';
 import {
   type AddFilesResult,
@@ -27,9 +28,6 @@ import {
   type TrashScope,
 } from '@prism/sync';
 import path from 'node:path';
-
-const ENTRY_GONE = 'It no longer exists.';
-const PLAN_CHANGED = 'The folder changed since this was planned. Review it again.';
 
 /** What edits in a host library work with. */
 export interface HostEditsOptions {

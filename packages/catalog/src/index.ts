@@ -80,7 +80,7 @@ export { HandOverTarget } from '#services/hand-over/hand-over-target';
 export type { FileToHandOver, HandOverExportPage } from '#services/hand-over/export-pages';
 export type { CatalogHandOverState } from '#services/hand-over/hand-over-state';
 export type { HandOverPageToKeep, KeptPage } from '#services/hand-over/keep-pages';
-export type { HandOverAdoption } from '#threads/hand-over-writer';
+export { NOTHING_ADOPTED } from '#threads/hand-over-writer';
 export type { AdoptedPhoto } from '#services/writes/write-result';
 export {
   type BuildSnapshotOptions,

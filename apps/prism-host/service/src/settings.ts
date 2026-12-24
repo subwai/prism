@@ -1,7 +1,7 @@
+import { writePrivateJson } from '#write-private-json';
 import { debug, errorMessage, MAX_PORT } from '@prism/shared';
 import { isNotFound } from '@prism/shared/fs-errors';
-import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   boolean,
@@ -116,16 +116,7 @@ export function writeHostSettings(
   settings: PersistedHostSettings,
 ): PersistedHostSettings {
   const validated = stripUndefinedFields(parse(PersistedHostSettingsSchema, settings));
-  mkdirSync(dataDir, { recursive: true });
-  const filePath = path.join(dataDir, HOST_SETTINGS_FILE_NAME);
-  const temporaryPath = `${filePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  try {
-    writeFileSync(temporaryPath, `${JSON.stringify(validated, null, 2)}\n`, { mode: 0o600 });
-    renameSync(temporaryPath, filePath);
-  } catch (error) {
-    rmSync(temporaryPath, { force: true });
-    throw error;
-  }
+  writePrivateJson(path.join(dataDir, HOST_SETTINGS_FILE_NAME), validated);
   return validated;
 }
 

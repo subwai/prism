@@ -1,10 +1,6 @@
 import { openSqlite, WRITER_SETTINGS } from '@prism/shared/sqlite';
 import type { DatabaseSync } from 'node:sqlite';
 
-// Each open library has its own photo worker, whose catalog writer opens these same files. One
-// writer waits this long for another's write to finish.
-const BUSY_TIMEOUT_MS = 5000;
-
 /**
  * What a connection is for: writing the database, after bringing its tables up to date with
  * `migrate`; only reading it (a reader of the photo index keeps a `large` cache in memory, as
@@ -27,12 +23,12 @@ const READER_SETTINGS = {
   standard: 'PRAGMA query_only = ON;',
 };
 
-/** Opens the database at `file` for `mode`, closing it again if setting it up fails. */
-export function openDatabase(
-  file: string,
-  mode: OpenMode,
-  busyTimeoutMs = BUSY_TIMEOUT_MS,
-): DatabaseSync {
+/**
+ * Opens the database at `file` for `mode`, closing it again if setting it up fails. Each open
+ * library has its own photo worker, whose catalog writer opens these same files, so one writer
+ * waits up to `busyTimeoutMs` for another's write to finish.
+ */
+export function openDatabase(file: string, mode: OpenMode, busyTimeoutMs?: number): DatabaseSync {
   return openSqlite(file, {
     busyTimeoutMs,
     setUp: (database) => setUp(database, mode),

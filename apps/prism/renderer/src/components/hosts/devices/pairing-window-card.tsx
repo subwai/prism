@@ -1,14 +1,14 @@
 import { ErrorNotice } from '#components/hosts/error-notice';
 import { useSecondClock } from '#data/clocks';
-import {
-  DEVICE_ROLE_DESCRIPTIONS,
-  DEVICE_ROLE_LABELS,
-  DEVICE_ROLE_OPTIONS,
-  formatPairingCountdown,
-} from '#data/hosts/host-formatting';
+import { DEVICE_ROLE_DESCRIPTIONS, formatPairingCountdown } from '#data/hosts/host-formatting';
 import { useHostChange } from '#data/hosts/use-host-change';
 import { Badge, Button, Select, Spinner } from '@prism/design-system';
-import type { DeviceRole, PairingWindowInfo } from '@prism/shared';
+import {
+  DEVICE_ROLE_LABELS,
+  DEVICE_ROLE_OPTIONS,
+  type DeviceRole,
+  type PairingWindowInfo,
+} from '@prism/shared';
 import { Check, Copy, KeyRound, X } from 'lucide-react';
 import { useState } from 'react';
 

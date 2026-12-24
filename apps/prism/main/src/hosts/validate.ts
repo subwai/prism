@@ -16,7 +16,7 @@ import {
   type UpdateHostAddressesInput,
   type UpdatePairedDeviceRoleInput,
 } from '@prism/shared';
-import { MAX_PATH_TEXT, MAX_SHORT_TEXT } from '@prism/sync';
+import { MAX_PAIRING_TTL_MS, MAX_PATH_TEXT, MAX_SHORT_TEXT, MIN_PAIRING_TTL_MS } from '@prism/sync';
 import {
   boolean,
   check,
@@ -40,8 +40,6 @@ import {
 } from 'valibot';
 
 const MAX_PAIRING_CODE_LENGTH = 64;
-const MIN_PAIRING_TTL_MS = 30_000;
-const MAX_PAIRING_TTL_MS = 30 * 60 * 1000;
 
 const HostIdSchema = pipe(
   string('Expected a host ID.'),

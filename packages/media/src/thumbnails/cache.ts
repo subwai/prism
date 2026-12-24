@@ -1,3 +1,4 @@
+import { transaction } from '#thumbnails/index-database';
 import { openThumbnailIndex, type ThumbnailIndex } from '#thumbnails/thumbnail-index/file';
 import {
   forgetAllThumbnails,
@@ -7,7 +8,6 @@ import {
   isRebuilt,
   leastRecentlyUsed,
   recordThumbnail,
-  transaction,
 } from '#thumbnails/thumbnail-index/queries';
 import { markUsed, saveUses, type Use } from '#thumbnails/thumbnail-uses';
 import { isNotFound } from '@prism/shared/fs-errors';

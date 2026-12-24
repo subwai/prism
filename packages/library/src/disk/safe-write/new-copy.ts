@@ -1,5 +1,6 @@
 import type { FileState } from '#disk/safe-write/file-state';
 import { flushFile } from '#disk/safe-write/flush-file';
+import { ONE_SECOND_MS } from '#disk/safe-write/in-place-change';
 import { copyFileMetadata, readFileId } from '@prism/fs-native';
 import { randomUUID } from 'node:crypto';
 import { stat, utimes } from 'node:fs/promises';
@@ -7,9 +8,6 @@ import path from 'node:path';
 
 // The new copy of a file that a swap puts in its place: where it is written, and what it takes
 // over from the file before it goes in.
-
-/** One second, by which the new copy's modified time is put after the original's if need be. */
-const ONE_SECOND_MS = 1000;
 
 /**
  * A free, hidden name beside `file` for its new copy. It starts with a dot and has no extension,

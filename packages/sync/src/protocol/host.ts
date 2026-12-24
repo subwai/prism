@@ -12,7 +12,13 @@ import {
   pipe,
 } from 'valibot';
 
-const MAX_BROWSE_ENTRIES = 16_384;
+/** The most folders a host lists in answer to one request to browse its disk. */
+export const MAX_BROWSE_ENTRIES = 16_384;
+
+/** How long to wait for what has a host connect to its primary, which may be far away or offline. */
+export const REACH_PRIMARY_TIMEOUT_MS = 60 * 1000;
+/** How long to wait for a new library folder, which a primary first checks for every file. */
+export const CHANGE_FOLDER_TIMEOUT_MS = 30 * 60 * 1000;
 
 export const DiskSpaceSchema = object({
   freeBytes: NonNegativeInt,

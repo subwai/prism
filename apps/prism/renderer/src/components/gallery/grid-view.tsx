@@ -1,7 +1,6 @@
 import { Collection } from '#components/collection/collection';
 import { EmptyCollection, type GalleryData, GalleryFrame } from '#components/gallery/gallery-frame';
 import { useGalleryNavigation } from '#components/gallery/use-gallery-navigation';
-import { isMedia } from '#data/entries';
 import { useLayoutPreference } from '#data/preferences/layout-preferences';
 import { mediaOf } from '#data/urls';
 import { useLibrary } from '#hooks/use-library';
@@ -9,7 +8,7 @@ import { useRating } from '#hooks/use-rating';
 import { useViewEntry, useViewState } from '#hooks/use-view';
 import { useViewParams } from '#hooks/use-view-params';
 import { useGlobalCommands } from '#keyboard/commands';
-import type { PhotoEntry } from '@prism/shared';
+import { isPhotoOrVideo, type PhotoEntry } from '@prism/shared';
 import { useState } from 'react';
 
 /**
@@ -57,7 +56,7 @@ export function GridView({ data }: { data: GalleryData }) {
         return;
       }
       const start =
-        selected && isMedia(selected)
+        selected && isPhotoOrVideo(selected)
           ? Promise.resolve(selected)
           : library.view(mediaOf(view.spec)).then((media) => media.entry(0));
       start.then((entry) => entry && openPreview(entry.id, { play: true })).catch(() => null);

@@ -12,6 +12,7 @@ import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import { requireLibraryRuntime, requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import { mediaKind } from '@prism/media';
+import { parsePositiveInteger } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
   HOST_API_PATHS,
@@ -24,8 +25,6 @@ import { Readable } from 'node:stream';
 
 /** A preview's address names its version, so a device may keep it for good, a year at most. */
 const PREVIEW_CACHE_CONTROL = 'private, max-age=31536000, immutable';
-
-const POSITIVE_INT_PATTERN = /^[1-9]\d*$/u;
 
 /**
  * What a request under `prefix`, whose path ends in an entry's number, asks for: `otherRoute` if
@@ -42,9 +41,8 @@ function readEntryRequest(
   if (!requireMethod(request, response, ['GET', 'HEAD'])) {
     return { kind: 'answered' };
   }
-  const suffix = request.path.slice(prefix.length);
-  const entryNumber = Number(suffix);
-  if (!POSITIVE_INT_PATTERN.test(suffix) || !Number.isSafeInteger(entryNumber)) {
+  const entryNumber = parsePositiveInteger(request.path.slice(prefix.length));
+  if (entryNumber === null) {
     response.sendError(400, 'Entry ID must be a positive integer.');
     return { kind: 'answered' };
   }

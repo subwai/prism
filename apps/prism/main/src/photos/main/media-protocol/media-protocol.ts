@@ -58,6 +58,39 @@ const MAX_KNOWN_THUMBNAILS = 50_000;
  */
 const knownThumbnails = new LRUCache<string, string>({ max: MAX_KNOWN_THUMBNAILS });
 
+/** The file of the thumbnail `key` if it is still cached. */
+async function serveListedThumbnail(
+  cache: ThumbnailCache,
+  key: string,
+): Promise<MediaContent | null> {
+  const file = await listedThumbnailFile(cache, key);
+  return file ? { file, kind: 'file' } : null;
+}
+
+/**
+ * The cached thumbnail of the entry `entryId`, whose URL is `url`: the one its URL says it has, or
+ * else the one its worker finds.
+ */
+async function entryThumbnailContent(
+  url: URL,
+  {
+    entryId,
+    getCache,
+    session,
+  }: { entryId: string; getCache: () => ThumbnailCache; session: Session },
+): Promise<MediaContent | null> {
+  const listed = listedKeyOf(url, entryId);
+  if (listed) {
+    return serveListedThumbnail(getCache(), listed);
+  }
+  const cached = await session.client?.call('cachedThumbnail', entryId);
+  if (!cached) {
+    return null;
+  }
+  knownThumbnails.set(url.href, cached);
+  return serveCachedThumbnail(getCache(), cached);
+}
+
 /**
  * The thumbnail a `media://thumbnail/` URL names: by its key, or an entry's thumbnail if it is
  * cached (see `cachedThumbnailURL`). Host sessions serve cached thumbnails straight from the
@@ -84,36 +117,14 @@ async function thumbnailContent(
 
   switch (named.session.kind) {
     case 'folder': {
-      const listed = listedKeyOf(url, named.entryId);
-      if (listed) {
-        const file = await listedThumbnailFile(getCache(), listed);
-        return file ? { file, kind: 'file' } : null;
-      }
-      const cached = await named.session.client.call('cachedThumbnail', named.entryId);
-      if (cached) {
-        knownThumbnails.set(url.href, cached);
-      }
-      return cached ? serveCachedThumbnail(getCache(), cached) : null;
+      return await entryThumbnailContent(url, { ...named, getCache });
     }
     case 'host': {
       const explicitKey = url.searchParams.get('thumbnailKey');
       if (explicitKey && THUMBNAIL_KEY_PATTERN.test(explicitKey)) {
-        const file = await listedThumbnailFile(getCache(), explicitKey);
-        return file ? { file, kind: 'file' } : null;
+        return await serveListedThumbnail(getCache(), explicitKey);
       }
-      const listed = listedKeyOf(url, named.entryId);
-      if (listed) {
-        const file = await listedThumbnailFile(getCache(), listed);
-        return file ? { file, kind: 'file' } : null;
-      }
-      if (!named.session.client) {
-        return null;
-      }
-      const cached = await named.session.client.call('cachedThumbnail', named.entryId);
-      if (cached) {
-        knownThumbnails.set(url.href, cached);
-      }
-      return cached ? serveCachedThumbnail(getCache(), cached) : null;
+      return await entryThumbnailContent(url, { ...named, getCache });
     }
     // No default
   }

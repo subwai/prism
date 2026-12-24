@@ -11,11 +11,7 @@ import { OwnerLibraryActions } from '#components/hosts/details/owner-library-act
 import { HostDevicesSection } from '#components/hosts/devices/host-devices-section';
 import { PairingWindowCard } from '#components/hosts/devices/pairing-window-card';
 import { MirrorSection } from '#components/hosts/roles/mirror-section';
-import {
-  DEVICE_ROLE_LABELS,
-  formatHostEndpoint,
-  HOST_ROLE_LABELS,
-} from '#data/hosts/host-formatting';
+import { formatHostEndpoint, HOST_ROLE_LABELS } from '#data/hosts/host-formatting';
 import {
   loadHostStatus,
   loadMirrorStatus,
@@ -24,7 +20,12 @@ import {
   type PairedDevicesResult,
 } from '#data/hosts/host-requests';
 import { Badge, Button, LoadingState, Spinner } from '@prism/design-system';
-import type { HostStatusResult, LocalDeviceInfo, SavedHost } from '@prism/shared';
+import {
+  DEVICE_ROLE_LABELS,
+  type HostStatusResult,
+  type LocalDeviceInfo,
+  type SavedHost,
+} from '@prism/shared';
 import { FolderOpen, HardDrive, RefreshCw } from 'lucide-react';
 import { Suspense, use, useState, useTransition } from 'react';
 

@@ -1,3 +1,4 @@
+import { PLAN_CHANGED } from '#photos/plan-changed';
 import {
   requireEntryId,
   requireFolderIds,
@@ -256,7 +257,7 @@ export class WorkerBackend implements PhotoBackend {
     return await editUnlessCopy(this.#library.root, async () => {
       const plan = await this.#trashPlans.plan(viewId, version, choices);
       if (!plan) {
-        throw new Error('The folder changed since this was planned. Review it again.');
+        throw new Error(PLAN_CHANGED);
       }
       const view = this.#views.specOf(viewId);
       return this.#trash.trashPlan({ plan, to: destination, view });

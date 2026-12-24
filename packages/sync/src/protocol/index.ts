@@ -48,16 +48,19 @@ export {
   type SyncHeaders,
 } from '#protocol/headers';
 export {
+  CHANGE_FOLDER_TIMEOUT_MS,
   DiskSpaceSchema,
   HostDiskEntrySchema,
   HostFolderBrowseRequestSchema,
   HostFolderBrowseResponseSchema,
   HostStatusSchema,
+  MAX_BROWSE_ENTRIES,
   PairedDeviceSchema,
   PairingFinishRequestSchema,
   PairingFinishResponseSchema,
   PairingStartRequestSchema,
   PairingStartResponseSchema,
+  REACH_PRIMARY_TIMEOUT_MS,
   type DiskSpace,
   type HostDiskEntry,
   type HostFolderBrowseRequest,
@@ -83,6 +86,7 @@ export {
 export {
   buildOriginalPath,
   buildPreviewPath,
+  clampPreviewDimension,
   DEFAULT_PREVIEW_DIMENSION_PX,
   HostActivitySchema,
   HostEventSchema,

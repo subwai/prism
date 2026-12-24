@@ -1,15 +1,10 @@
 /// <reference types="vite/client" />
-import { applyMigrations, openSqlite, readMigrations, WRITER_SETTINGS } from '@prism/shared/sqlite';
-import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
-import { mkdirSync, rmSync } from 'node:fs';
+import { type IndexDatabase, openIndexDatabase } from '#thumbnails/index-database';
+import { deleteSqliteFiles, readMigrations } from '@prism/shared/sqlite';
 import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
 
 /** The index's file name, beside the pack files in the store's folder. */
 const PACK_INDEX_FILE = 'pack-index.db';
-
-/** How long a write waits for another connection before failing. */
-const BUSY_TIMEOUT_MS = 5000;
 
 /** Each migration's SQL, by its path, as `drizzle-kit generate` wrote it. */
 const MIGRATIONS = readMigrations(
@@ -20,30 +15,18 @@ const MIGRATIONS = readMigrations(
   }),
 );
 
-/** The packed thumbnail index's Drizzle connection and underlying SQLite client. */
-export type PackIndex = NodeSQLiteDatabase & { $client: DatabaseSync };
+/** The packed thumbnail index's connection. */
+export type PackIndex = IndexDatabase;
 
 /**
  * Opens the packed thumbnail index at `file` (or `':memory:'` for tests) and runs any pending
  * migrations. Throws `NewerDatabaseError` if a newer build migrated the file further.
  */
 export function openPackIndex(file: string): PackIndex {
-  if (file !== ':memory:') {
-    mkdirSync(path.dirname(file), { recursive: true });
-  }
-  const database = openSqlite(file, {
-    busyTimeoutMs: BUSY_TIMEOUT_MS,
-    setUp: (connection) => {
-      // WAL, SQLite's write-ahead log, lets reads run without waiting behind appends.
-      connection.exec(WRITER_SETTINGS);
-      applyMigrations({
-        database: connection,
-        databaseName: 'packed thumbnail index',
-        known: MIGRATIONS,
-      });
-    },
+  return openIndexDatabase(file, {
+    databaseName: 'packed thumbnail index',
+    migrations: MIGRATIONS,
   });
-  return drizzle({ client: database });
 }
 
 /** Where the index of the store in `directory` is. */
@@ -58,7 +41,5 @@ export function packIndexFile(directory: string): string {
  */
 export function deletePackIndex(directory: string, index: PackIndex): void {
   index.$client.close();
-  for (const suffix of ['-wal', '-shm', '']) {
-    rmSync(`${packIndexFile(directory)}${suffix}`, { force: true });
-  }
+  deleteSqliteFiles(packIndexFile(directory));
 }

@@ -1,3 +1,4 @@
+import { CONTROL_HOST } from '#control/control-request';
 import {
   type ControlFileInfo,
   HOST_CONTROL_PATHS,
@@ -6,7 +7,6 @@ import {
 import { errorMessage } from '@prism/shared';
 import { type ClientRequest, request as httpRequest } from 'node:http';
 
-const CONTROL_HOST = '127.0.0.1';
 const DEFAULT_INITIAL_RETRY_DELAY_MS = 500;
 const DEFAULT_MAX_RETRY_DELAY_MS = 10_000;
 

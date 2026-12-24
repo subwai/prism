@@ -1,4 +1,9 @@
-import type { AdoptedPhoto, HandOverAdoption, PhotoFile, UnreadPhoto } from '@prism/catalog';
+import {
+  type AdoptedPhoto,
+  NOTHING_ADOPTED,
+  type PhotoFile,
+  type UnreadPhoto,
+} from '@prism/catalog';
 import { fileAsListed, type PhotoLibrary } from '@prism/library';
 import {
   entryThumbnailKey,
@@ -27,8 +32,6 @@ export interface HandOverIntakeSources {
   onDetailsWritten?: () => void;
   onThumbnailPacked?: () => void;
 }
-
-const NOTHING_ADOPTED: HandOverAdoption = { adopted: [], leftThumbnails: [] };
 
 /** Takes hand-overs from Macs' catalogs into the host's library. */
 export class HandOverIntake {

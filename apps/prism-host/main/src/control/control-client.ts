@@ -18,7 +18,12 @@ import {
   readControlFile,
 } from '@prism/host-service/control';
 import type { DeviceRole, MirrorStatus } from '@prism/shared';
-import type { HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
+import {
+  CHANGE_FOLDER_TIMEOUT_MS,
+  type HostFolderBrowseResponse,
+  type PairedDevice,
+  REACH_PRIMARY_TIMEOUT_MS,
+} from '@prism/sync';
 
 export { HostControlApiError } from '#control/control-errors';
 export { ControlEventStream } from '#control/control-event-stream';
@@ -26,10 +31,6 @@ export { ControlEventStream } from '#control/control-event-stream';
 const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
 /** For a new role, which has the host close its library and open it again. */
 const CHANGE_ROLE_TIMEOUT_MS = 30_000;
-/** For what has the host connect to its primary, which may be far away or not answer. */
-const REACH_PRIMARY_TIMEOUT_MS = 60_000;
-/** For a new library folder, which a primary first checks for every file of the library. */
-const CHANGE_FOLDER_TIMEOUT_MS = 30 * 60_000;
 
 /** Options for creating a loopback `HostControlClient`. */
 export interface HostControlClientOptions {

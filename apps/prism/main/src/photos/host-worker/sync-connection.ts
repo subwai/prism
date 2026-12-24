@@ -1,5 +1,5 @@
+import { connectToHost } from '#hosts/connection/connect-to-host';
 import { buildClientCapabilities, type HostWorkerConfig } from '#photos/host-config';
-import { hostOrigins } from '#photos/host-origins';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
 import { type Activity, IDLE_ACTIVITY } from '@prism/shared';
@@ -16,7 +16,6 @@ import {
   Http2SyncClient,
   NOTE_FORMAT_VERSION,
   type SyncTransportClient,
-  SyncTransportError,
 } from '@prism/sync';
 import { readFile } from 'node:fs/promises';
 
@@ -115,47 +114,21 @@ export function defaultHostConnector(options: {
   });
 }
 
-/** Connects to the first reachable host origin in priority order (local -> custom -> public). */
-export async function connectToHostOrigins(params: {
+/** Connects with `connect` to the first of the host's addresses that answers; see `connectToHost`. */
+export function connectToHostOrigins(params: {
   clientIdentity: ClientTlsIdentity;
   config: Pick<HostWorkerConfig, 'addresses' | 'displayName' | 'fingerprint' | 'port'>;
   connect: HostClientConnector;
   connectTimeoutMs: number;
   signal: AbortSignal;
 }): Promise<SyncTransportClient> {
-  const { clientIdentity, config, connect, connectTimeoutMs, signal } = params;
-  const origins = hostOrigins(config);
-  if (origins.length === 0) {
-    throw new Error(`No network address saved for host "${config.displayName}".`);
-  }
-
-  let pinError: SyncTransportError | null = null;
-  let lastError: unknown = null;
-
-  for (const origin of origins) {
-    if (signal.aborted) {
-      throw new SyncTransportError('aborted', 'Host sync stopped.');
-    }
-    try {
-      return await connect({
-        clientIdentity,
-        connectTimeoutMs,
-        expectedHostFingerprint: config.fingerprint,
-        origin,
-        signal,
-      });
-    } catch (error) {
-      if (error instanceof SyncTransportError && error.code === 'aborted') {
-        throw error;
-      }
-      if (error instanceof SyncTransportError && error.code === 'pin-mismatch') {
-        pinError = error;
-      }
-      lastError = error;
-    }
-  }
-
-  throw pinError ?? lastError ?? new Error(`Could not connect to host "${config.displayName}".`);
+  const { config, connect, ...connection } = params;
+  return connectToHost({
+    connect: (origin) =>
+      connect({ ...connection, expectedHostFingerprint: config.fingerprint, origin }),
+    host: config,
+    signal: params.signal,
+  });
 }
 
 /** Fetches host capabilities and verifies API/snapshot/change compatibility without guessing. */

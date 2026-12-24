@@ -38,17 +38,11 @@ export function checkFirstPrimaryRecord(options: {
   hostKey: string;
   libraryId: string;
 }): SentRecordCheck {
-  const sent = readSentRecord(options);
-  if (sent.kind === 'refused') {
-    return sent;
-  }
-  if (sent.record.reason !== 'first-primary') {
-    return { kind: 'refused', reason: 'Only a first primary record makes a host primary here.' };
-  }
-  if (!fingerprintsEqual(sent.record.primaryHostKey, options.hostKey)) {
-    return { kind: 'refused', reason: 'The primary record names another host.' };
-  }
-  return sent;
+  return requireThisHost(readSentRecord(options), {
+    hostKey: options.hostKey,
+    otherReason: 'Only a first primary record makes a host primary here.',
+    reason: 'first-primary',
+  });
 }
 
 /**
@@ -85,14 +79,34 @@ export function checkPromotionRecord(
   db: HostDatabase,
   options: { signedRecord: unknown; signer: ExpectedSigner; hostKey: string; libraryId: string },
 ): SentRecordCheck {
-  const sent = readNextRecord(db, options);
+  return requireThisHost(readNextRecord(db, options), {
+    hostKey: options.hostKey,
+    otherReason: 'Only a promotion record makes a mirror the primary here.',
+    reason: 'emergency-promotion',
+  });
+}
+
+/** Refuses `sent` unless it was made for `reason` and names this host, whose key is `hostKey`. */
+function requireThisHost(
+  sent: SentRecordCheck,
+  {
+    hostKey,
+    otherReason,
+    reason,
+  }: {
+    hostKey: string;
+    /** What to answer a record made for another reason. */
+    otherReason: string;
+    reason: PrimaryRecord['reason'];
+  },
+): SentRecordCheck {
   if (sent.kind === 'refused') {
     return sent;
   }
-  if (sent.record.reason !== 'emergency-promotion') {
-    return { kind: 'refused', reason: 'Only a promotion record makes a mirror the primary here.' };
+  if (sent.record.reason !== reason) {
+    return { kind: 'refused', reason: otherReason };
   }
-  if (!fingerprintsEqual(sent.record.primaryHostKey, options.hostKey)) {
+  if (!fingerprintsEqual(sent.record.primaryHostKey, hostKey)) {
     return { kind: 'refused', reason: 'The primary record names another host.' };
   }
   return sent;

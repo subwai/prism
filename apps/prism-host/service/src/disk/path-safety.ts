@@ -9,7 +9,7 @@ export interface BrowseHostFoldersOptions {
   allowedRoots?: readonly string[];
 }
 
-export type ValidateLibraryRootResult =
+export type HostFolderResult =
   | { kind: 'ok'; path: string }
   | { kind: 'error'; message: string; status: number };
 
@@ -55,7 +55,7 @@ async function resolveAllowedRoots(roots: readonly string[]): Promise<string[]> 
 }
 
 /** Verifies `candidatePath` (and its resolved symlink target) stays inside `allowedRoots`. */
-export async function isWithinAllowedRoots(
+async function isWithinAllowedRoots(
   candidatePath: string,
   allowedRoots: readonly string[] | undefined,
 ): Promise<boolean> {
@@ -75,41 +75,67 @@ export async function isWithinAllowedRoots(
   }
 }
 
-/** Validates that a candidate library root path is safe, exists, and is a readable folder. */
-export async function validateLibraryRootPath(
+/** What to answer for each way a path isn't a folder the host may use. */
+interface FolderRefusals {
+  missing: string;
+  notAFolder: string;
+  /** The system doesn't let the host look at the folder. */
+  notAllowed: string;
+  outsideRoots: string;
+  /** Looking at the folder failed in any other way. */
+  unreadable: string;
+}
+
+/**
+ * Finds the folder an owner named by `rawPath` on the host's own disk: a safe path, inside
+ * `allowedRoots` if there are any, that leads to a folder. Otherwise answers why not, in the words
+ * of `refusals`, with the HTTP status that fits.
+ */
+export async function findAllowedFolder(
   rawPath: string,
-  options: BrowseHostFoldersOptions = {},
-): Promise<ValidateLibraryRootResult> {
+  allowedRoots: readonly string[] | undefined,
+  refusals: FolderRefusals,
+): Promise<HostFolderResult> {
   const validated = validateHostDiskPath(rawPath);
   if (validated.kind !== 'ok') {
     return { kind: 'error', message: validated.reason, status: 400 };
   }
   const { normalizedPath } = validated;
-
-  if (!(await isWithinAllowedRoots(normalizedPath, options.allowedRoots))) {
-    return {
-      kind: 'error',
-      message: 'Library root must be inside the allowed host roots.',
-      status: 403,
-    };
+  if (!(await isWithinAllowedRoots(normalizedPath, allowedRoots))) {
+    return { kind: 'error', message: refusals.outsideRoots, status: 403 };
   }
-
-  let info;
   try {
-    info = await stat(normalizedPath);
+    if (!(await stat(normalizedPath)).isDirectory()) {
+      return { kind: 'error', message: refusals.notAFolder, status: 400 };
+    }
   } catch (error) {
     if (isNotFoundOrNotAFolder(error)) {
-      return { kind: 'error', message: 'Library folder does not exist on the host.', status: 404 };
+      return { kind: 'error', message: refusals.missing, status: 404 };
     }
     if (isNotAllowed(error)) {
-      return { kind: 'error', message: 'Permission denied reading library folder.', status: 403 };
+      return { kind: 'error', message: refusals.notAllowed, status: 403 };
     }
-    return { kind: 'error', message: 'Could not inspect library folder.', status: 500 };
+    return { kind: 'error', message: refusals.unreadable, status: 500 };
   }
+  return { kind: 'ok', path: normalizedPath };
+}
 
-  if (!info.isDirectory()) {
-    return { kind: 'error', message: 'Library root path must be a folder.', status: 400 };
+/** Validates that a candidate library root path is safe, exists, and is a readable folder. */
+export async function validateLibraryRootPath(
+  rawPath: string,
+  options: BrowseHostFoldersOptions = {},
+): Promise<HostFolderResult> {
+  const found = await findAllowedFolder(rawPath, options.allowedRoots, {
+    missing: 'Library folder does not exist on the host.',
+    notAFolder: 'Library root path must be a folder.',
+    notAllowed: 'Permission denied reading library folder.',
+    outsideRoots: 'Library root must be inside the allowed host roots.',
+    unreadable: 'Could not inspect library folder.',
+  });
+  if (found.kind !== 'ok') {
+    return found;
   }
+  const normalizedPath = found.path;
 
   try {
     await access(normalizedPath, fsConstants.R_OK);

@@ -7,4 +7,10 @@ export {
   pendingMigrations,
   readMigrations,
 } from '#sqlite/migrations';
-export { openSqlite, WRITER_SETTINGS } from '#sqlite/open-sqlite';
+export {
+  deleteSqliteFiles,
+  deleteSqliteSidecars,
+  openSqlite,
+  openSqliteToWrite,
+  WRITER_SETTINGS,
+} from '#sqlite/open-sqlite';

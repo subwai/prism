@@ -1,6 +1,6 @@
 import { CONTROL_FILE_NAME, type ControlFileInfo, ControlFileSchema } from '#control/types';
-import { randomBytes } from 'node:crypto';
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { writePrivateJson } from '#write-private-json';
+import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { parse, safeParse } from 'valibot';
 
@@ -10,16 +10,7 @@ import { parse, safeParse } from 'valibot';
  */
 export function writeControlFile(controlDir: string, info: ControlFileInfo): void {
   const validated = parse(ControlFileSchema, info);
-  mkdirSync(controlDir, { recursive: true });
-  const filePath = path.join(controlDir, CONTROL_FILE_NAME);
-  const temporaryPath = `${filePath}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  try {
-    writeFileSync(temporaryPath, `${JSON.stringify(validated, null, 2)}\n`, { mode: 0o600 });
-    renameSync(temporaryPath, filePath);
-  } catch (error) {
-    rmSync(temporaryPath, { force: true });
-    throw error;
-  }
+  writePrivateJson(path.join(controlDir, CONTROL_FILE_NAME), validated);
 }
 
 /** Reads and validates `<controlDir>/control.json`, returning `null` if missing or invalid. */

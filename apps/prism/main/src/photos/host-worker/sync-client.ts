@@ -1,3 +1,4 @@
+import { CONNECT_TIMEOUT_MS } from '#hosts/connection/connect-to-host';
 import type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
 import { CatalogSyncRunner } from '#photos/host-worker/catalog-sync-runner';
 import {
@@ -30,7 +31,6 @@ export type { HostSyncClientOptions, HostSyncStatus } from '#photos/host-worker/
 
 const log = debug('host-worker:sync');
 // A look taking over 5 s counts as offline so browsing never waits on a stalled host.
-const DEFAULT_CONNECT_TIMEOUT_MS = 5000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
 const DEFAULT_INITIAL_BACKOFF_MS = 1000;
 const DEFAULT_MAX_BACKOFF_MS = 30_000;
@@ -173,7 +173,7 @@ export class HostSyncClient {
   async #runLoop(): Promise<void> {
     const initialBackoffMs = this.#options.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
     const maxBackoffMs = this.#options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
-    const connectTimeoutMs = this.#options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
+    const connectTimeoutMs = this.#options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     let backoffMs = initialBackoffMs;
     while (!this.#controller.signal.aborted) {
       let client: SyncTransportClient | null = null;

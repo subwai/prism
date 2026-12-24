@@ -5,6 +5,8 @@ export {
   DEFAULT_PAIRING_TTL_MS,
   generatePairingCode,
   getPairingWindowStatus,
+  MAX_PAIRING_TTL_MS,
+  MIN_PAIRING_TTL_MS,
   normalizePairingCode,
   openPairingWindow,
   recordPairingFailure,

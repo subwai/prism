@@ -1,10 +1,9 @@
 import { isDevelopmentRun, prismHostFolderName, prismHostLinuxFolderName } from '#app-folder';
+import { WINDOWS_SERVICE_EXE } from '#supervisor/service-control';
 import { CONTROL_FILE_NAME, defaultDataFolder } from '@prism/host-service/control';
 import { existsSync } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
 import path from 'node:path';
-
-const WINDOWS_SERVICE_EXE = 'PrismHostService.exe';
 
 /** Options for resolving the Prism Host data and control directories watched by the desktop app. */
 export interface ResolveHostDataDirOptions {

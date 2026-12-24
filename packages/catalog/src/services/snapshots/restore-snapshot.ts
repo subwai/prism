@@ -1,8 +1,5 @@
-import {
-  inspectIndexFile,
-  prepareIndexForSwap,
-  removeDatabaseSidecars,
-} from '#database/photo-index/open';
+import { inspectIndexFile, prepareIndexForSwap } from '#database/photo-index/open';
+import { deleteSqliteFiles, deleteSqliteSidecars } from '@prism/shared/sqlite';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rename, stat } from 'node:fs/promises';
@@ -104,7 +101,7 @@ export async function restoreSnapshot(
     };
 
     await beforeSwap?.();
-    removeDatabaseSidecars(targetFile, false);
+    deleteSqliteSidecars(targetFile);
     await rename(tempFile, targetFile);
     swapped = true;
 
@@ -118,7 +115,7 @@ export async function restoreSnapshot(
     return { kind: 'restored', metadata };
   } finally {
     if (!swapped) {
-      removeDatabaseSidecars(tempFile, true);
+      deleteSqliteFiles(tempFile);
     }
   }
 }

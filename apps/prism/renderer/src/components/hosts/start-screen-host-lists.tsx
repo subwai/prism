@@ -1,6 +1,11 @@
-import { DEVICE_ROLE_LABELS, formatHostEndpoint } from '#data/hosts/host-formatting';
+import { formatHostEndpoint } from '#data/hosts/host-formatting';
 import { Badge, Button, Spinner } from '@prism/design-system';
-import { type DiscoveredHost, formatAddressWithPort, type SavedHost } from '@prism/shared';
+import {
+  DEVICE_ROLE_LABELS,
+  type DiscoveredHost,
+  formatAddressWithPort,
+  type SavedHost,
+} from '@prism/shared';
 import { HardDrive, Server, Wifi } from 'lucide-react';
 
 function savedHostSubtitle(host: SavedHost): string {

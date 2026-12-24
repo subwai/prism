@@ -1,3 +1,4 @@
+import { transaction } from '#thumbnails/index-database';
 import type { PackIndex } from '#thumbnails/pack/open';
 import { packFilePath, type PackReadPool, readExact } from '#thumbnails/pack/pack-files';
 import {
@@ -8,7 +9,6 @@ import {
   type PackRecord,
   relocatePackedThumbnail,
   setPackByteLength,
-  transaction,
 } from '#thumbnails/pack/queries';
 import { type FileHandle, open, rm } from 'node:fs/promises';
 

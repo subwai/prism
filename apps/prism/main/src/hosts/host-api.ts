@@ -14,6 +14,7 @@ import type {
 } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
+  CHANGE_FOLDER_TIMEOUT_MS,
   deviceNamePath,
   DeviceResponseSchema,
   deviceRevokePath,
@@ -29,9 +30,8 @@ import {
 } from '@prism/sync';
 import path from 'node:path';
 
-const DEFAULT_MANAGEMENT_TIMEOUT_MS = 10_000;
-/** For a new library folder, which a primary first checks for every file of the library. */
-const CHANGE_FOLDER_TIMEOUT_MS = 30 * 60_000;
+/** How long an owner's request to a host waits, unless the host has to do something long first. */
+export const MANAGEMENT_TIMEOUT_MS = 10_000;
 
 /** Dependencies needed to execute management requests against a paired Prism Host. */
 export interface HostApiDeps {
@@ -49,7 +49,7 @@ function deriveLibraryName(libraryRootPath: string | null, fallbackPath: string)
 
 /** Fetches live status from a paired host and updates remembered metadata and public address. */
 export async function fetchHostStatus(deps: HostApiDeps, hostId: string): Promise<HostStatusInfo> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
   const { body: status } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
       headers: API_VERSION_HEADERS,
@@ -81,7 +81,7 @@ export async function listHostDevices(
   deps: HostApiDeps,
   hostId: string,
 ): Promise<PairedDeviceInfo[]> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
   const { body } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
       headers: API_VERSION_HEADERS,
@@ -99,7 +99,7 @@ export async function openHostPairingWindow(
   deps: HostApiDeps,
   input: OpenPairingWindowInput,
 ): Promise<PairingWindowInfo> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
   const payload =
     input.ttlMs === undefined ? { role: input.role } : { role: input.role, ttlMs: input.ttlMs };
   const { body } = await deps.pool.withClient(input.hostId, (client) =>
@@ -117,7 +117,7 @@ export async function openHostPairingWindow(
 
 /** Closes any active pairing window on `hostId` (owner only). */
 export async function closeHostPairingWindow(deps: HostApiDeps, hostId: string): Promise<void> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
   await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
       headers: API_VERSION_HEADERS,
@@ -133,7 +133,7 @@ export async function renameHostDevice(
   deps: HostApiDeps,
   input: RenamePairedDeviceInput,
 ): Promise<PairedDeviceInfo> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
   const { body } = await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
       body: { name: input.name },
@@ -152,7 +152,7 @@ export async function updateHostDeviceRole(
   deps: HostApiDeps,
   input: UpdatePairedDeviceRoleInput,
 ): Promise<PairedDeviceInfo> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
   const { body } = await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
       body: { role: input.role },
@@ -171,7 +171,7 @@ export async function revokeHostDevice(
   deps: HostApiDeps,
   input: RevokePairedDeviceInput,
 ): Promise<void> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
   await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
       headers: API_VERSION_HEADERS,
@@ -189,7 +189,7 @@ export async function browseHostFolders(
   hostId: string,
   folderPath: string | null,
 ): Promise<HostFolderBrowseResult> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS;
   const requestBody: HostFolderBrowseRequest = { path: folderPath };
   const { body } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({

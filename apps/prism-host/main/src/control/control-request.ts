@@ -3,7 +3,8 @@ import type { ControlFileInfo } from '@prism/host-service/control';
 import { errorMessage } from '@prism/shared';
 import { request as httpRequest } from 'node:http';
 
-const CONTROL_HOST = '127.0.0.1';
+/** The host's control server listens on this computer only. */
+export const CONTROL_HOST = '127.0.0.1';
 
 export interface ControlRequestOptions {
   body?: unknown;

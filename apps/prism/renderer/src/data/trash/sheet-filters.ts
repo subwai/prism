@@ -1,6 +1,7 @@
 import { filterGroup } from '#data/filters';
 import type { SearchToken, TokenGroup } from '@prism/design-system';
 import {
+  compareNames,
   FILTER_FIELDS,
   type FilterChoice,
   FORMAT_LABELS,
@@ -127,8 +128,6 @@ const REASON_LABELS: Record<TrashReason, string> = {
   matches: 'Matches',
 };
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-
 /** The values `rows` have of `field`, and how many rows have each, in the order to offer them. */
 function choicesOf(rows: TrashRow[], field: SheetField): FilterChoice[] {
   const counts = new Map<string, number>();
@@ -142,7 +141,7 @@ function choicesOf(rows: TrashRow[], field: SheetField): FilterChoice[] {
   const offered = field === 'reason' || field === 'folder' ? undefined : offeredFilterValues(field);
   return offered
     ? offered.flatMap((value) => choices.filter((choice) => choice.value === value))
-    : choices.toSorted((left, right) => collator.compare(left.value, right.value));
+    : choices.toSorted((left, right) => compareNames(left.value, right.value));
 }
 
 /** What the sheet's chips can filter `rows` to, and how many rows have each value. */

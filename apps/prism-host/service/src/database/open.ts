@@ -1,15 +1,10 @@
 import { migrateHostDatabase } from '#database/migrate';
-import { openSqlite, WRITER_SETTINGS } from '@prism/shared/sqlite';
+import { openSqlite, openSqliteToWrite } from '@prism/shared/sqlite';
 import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
-import { mkdirSync } from 'node:fs';
-import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
 /** Default SQLite file name inside the host's private SSD data directory. */
 export const HOST_DB_FILE_NAME = 'host.db';
-
-/** How long a write waits for another connection before failing. */
-const BUSY_TIMEOUT_MS = 5000;
 
 /** Host database connection passed into every repository query function. */
 export type HostDatabase = NodeSQLiteDatabase & { $client: DatabaseSync };
@@ -19,18 +14,7 @@ export type HostDatabase = NodeSQLiteDatabase & { $client: DatabaseSync };
  * applies any pending bundled migrations.
  */
 export function openHostDatabase(file: string): HostDatabase {
-  if (file !== ':memory:') {
-    mkdirSync(path.dirname(file), { recursive: true });
-  }
-  const database = openSqlite(file, {
-    busyTimeoutMs: BUSY_TIMEOUT_MS,
-    setUp: (connection) => {
-      // WAL, SQLite's write-ahead log, lets authorization reads run without stalling behind writes.
-      connection.exec(WRITER_SETTINGS);
-      migrateHostDatabase(connection);
-    },
-  });
-  return drizzle({ client: database });
+  return drizzle({ client: openSqliteToWrite(file, { migrate: migrateHostDatabase }) });
 }
 
 /** Runs `write` inside an immediate transaction that holds the write lock from the start. */
@@ -62,7 +46,6 @@ export type CatalogLookupConnection = DatabaseSync;
  */
 export function openCatalogLookup(catalogFile: string): CatalogLookupConnection {
   return openSqlite(catalogFile, {
-    busyTimeoutMs: BUSY_TIMEOUT_MS,
     setUp: (connection) => {
       connection.exec('PRAGMA query_only = ON;');
     },

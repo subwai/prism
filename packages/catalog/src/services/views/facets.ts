@@ -11,6 +11,7 @@ import { kindOf } from '#repositories/queries/codes';
 import type { Scope } from '#repositories/queries/scope';
 import { countStored, type StoredRatings } from '#services/ratings/stored-ratings';
 import {
+  compareNames,
   type FilterChoice,
   FORMAT_LABELS,
   passesRatingFilter,
@@ -24,10 +25,8 @@ import {
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
 // each.
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-
 function sorted(choices: FilterChoice[]) {
-  return choices.toSorted((left, right) => collator.compare(left.value, right.value));
+  return choices.toSorted((left, right) => compareNames(left.value, right.value));
 }
 
 /**

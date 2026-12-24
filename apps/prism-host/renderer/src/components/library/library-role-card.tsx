@@ -1,5 +1,5 @@
+import { ConfirmDialog } from '#components/confirm-dialog';
 import { MakeMirrorDialog } from '#components/library/make-mirror-dialog';
-import { MakePrimaryDialog } from '#components/library/make-primary-dialog';
 import { formatHostRole } from '#format';
 import { useHostChange } from '#use-host-change';
 import { Badge, Button } from '@prism/design-system';
@@ -71,15 +71,22 @@ export function LibraryRoleCard({ api, status }: { api: HostAppAPI; status: Host
         <MakeMirrorDialog api={api} status={status} onClose={() => setIsMakingMirror(false)} />
       )}
       {isConfirming && (
-        <MakePrimaryDialog
+        <ConfirmDialog
           busy={busy}
           error={error}
-          hostName={status.name}
           onCancel={() => setIsConfirming(false)}
           onConfirm={() => {
             makePrimary().catch(() => null);
           }}
-        />
+          title={`Make “${status.name}” the Library’s Primary?`}
+          confirmLabel="Make Primary"
+          busyLabel="Making Primary…"
+          variant="primary"
+        >
+          This host will start writing edits into the library: ratings, renames, moves to Prism’s
+          Trash and added photos, from every paired owner and member. It will be the only host that
+          writes into the library. Open the library again in Prism to start editing it.
+        </ConfirmDialog>
       )}
     </section>
   );
