@@ -1,4 +1,4 @@
-import type { DnsRecord } from '#hosts/discovery/dns-sd-codec';
+import type { DnsRecord } from '#discovery/dns-sd-codec';
 import type { DiscoveredHost } from '@prism/shared';
 
 const DEFAULT_TTL_SECONDS = 120;
@@ -7,6 +7,7 @@ interface ServiceEntry {
   apiVersion: number | null;
   displayName: string;
   expiresAtMs: number;
+  fingerprint: string | null;
   hostId: string;
   lastSeenMs: number;
   port: number | null;
@@ -77,6 +78,7 @@ function touchService(
     apiVersion: null,
     displayName: label,
     expiresAtMs,
+    fingerprint: null,
     hostId: label,
     lastSeenMs: options.nowMs,
     port: null,
@@ -158,6 +160,7 @@ function applyServiceRecord(
       if (displayName && displayName.length > 0) {
         entry.displayName = displayName;
       }
+      entry.fingerprint = record.entries.fp ?? entry.fingerprint;
       entry.apiVersion =
         parseOptionalInt(record.entries.apiVersion ?? record.entries.v) ?? entry.apiVersion;
       break;
@@ -229,6 +232,7 @@ export function listActiveHosts(cache: MdnsRecordCache, nowMs: number): Discover
         address,
         apiVersion: service.apiVersion,
         displayName: service.displayName,
+        fingerprint: service.fingerprint,
         hostId: service.hostId,
         lastSeenMs: service.lastSeenMs,
         paired: false,
@@ -260,6 +264,7 @@ export function sameHostList(
       first.hostId !== second.hostId ||
       first.displayName !== second.displayName ||
       first.address !== second.address ||
+      first.fingerprint !== second.fingerprint ||
       first.port !== second.port ||
       first.apiVersion !== second.apiVersion ||
       first.paired !== second.paired

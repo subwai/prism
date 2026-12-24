@@ -15,6 +15,7 @@ import {
   encodeDnsName,
   parseMdnsQueryQuestions,
 } from '#discovery/dns-wire';
+import { MdnsHostBrowser } from '@prism/sync';
 import { describe, expect, it } from 'vitest';
 
 const SAMPLE_SERVICE: MdnsServiceRecord = {
@@ -176,4 +177,17 @@ describe('mDNS DNS-SD packet formatting and query matching', () => {
     const responsePacket = buildQueryPacket(PRISM_MDNS_SERVICE_TYPE, DNS_TYPE.PTR, true);
     expect(parseMdnsQueryQuestions(responsePacket)).toEqual([]);
   });
+});
+
+it('announces a host so that another host or a Mac finds its address and key', () => {
+  const browser = new MdnsHostBrowser();
+  browser.handlePacket(buildMdnsAnnouncementPacket(SAMPLE_SERVICE), '192.168.1.42');
+  expect(browser.list()).toMatchObject([
+    {
+      address: '192.168.1.42',
+      fingerprint: SAMPLE_SERVICE.spkiFingerprint,
+      hostId: 'host-abc-123',
+      port: 8443,
+    },
+  ]);
 });

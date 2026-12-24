@@ -81,6 +81,8 @@ export interface DiscoveredHost {
   address: string;
   /** TCP port advertised by the host. */
   port: number;
+  /** The public-key fingerprint the host says it has (`sha256:<hex>`); only connecting proves it. */
+  fingerprint: string | null;
   /** Host API version advertised in the TXT record, if present. */
   apiVersion: number | null;
   /** Whether this computer is already paired with this host. */

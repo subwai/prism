@@ -2,6 +2,7 @@ export * from '#auth';
 export * from '#blocks';
 export * from '#client';
 export * from '#clock';
+export * from '#discovery';
 export * from '#merge';
 export * from '#mirroring';
 export * from '#notes';

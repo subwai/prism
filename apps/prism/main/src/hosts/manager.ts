@@ -1,7 +1,6 @@
 import { HostConnectionPool } from '#hosts/connection/connection-pool';
 import { HostWakeSender, type HostWakeSenderOptions } from '#hosts/connection/wake-on-lan';
 import { saveDiscoveredAddresses } from '#hosts/discovery/discovered-addresses';
-import { MdnsHostBrowser } from '#hosts/discovery/mdns-browser';
 import {
   browseHostFolders,
   closeHostPairingWindow,
@@ -42,7 +41,7 @@ import {
   type UpdatePairedDeviceRoleInput,
   type WakeHostResult,
 } from '@prism/shared';
-import type { StreamRequestOptions, SyncStreamResponse } from '@prism/sync';
+import { MdnsHostBrowser, type StreamRequestOptions, type SyncStreamResponse } from '@prism/sync';
 
 /** Options for creating a `HostManager`. */
 export interface HostManagerOptions {

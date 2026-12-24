@@ -21,6 +21,7 @@ import {
 } from '#discovery/remote/port-mapper';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
+import type { HostFinder } from '#mirror/take-over/tell-old-primary';
 import { countActiveOwners } from '#repositories/paired-devices';
 import {
   authorizeHostRequest,
@@ -58,6 +59,8 @@ export interface PrismHostOptions {
   heartbeatIntervalMs?: number;
   /** Bind address for the HTTP/2 mTLS server. Defaults to `'::'` (falling back to `'0.0.0.0'`). */
   host?: string;
+  /** Optional custom finder of hosts on the local network (for tests, which must not use it). */
+  hostFinder?: HostFinder;
   /** Force in-process catalog mode instead of spawning `catalog-thread.js` (useful in tests). */
   inProcessCatalog?: boolean;
   /** Sleep-prevention policy (`'off' | 'active' | 'always'`). Defaults to persisted setting or `'active'`. */

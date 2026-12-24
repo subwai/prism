@@ -9,6 +9,7 @@ const DISCOVERED_NAS: DiscoveredHost = {
   address: '192.168.1.42',
   apiVersion: 1,
   displayName: 'Home NAS',
+  fingerprint: null,
   hostId: 'host-nas',
   lastSeenMs: 1_700_000_000_000,
   paired: false,
