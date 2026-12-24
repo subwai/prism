@@ -87,6 +87,24 @@ test('sends nothing to a host that only announces the old primary’s key', asyn
   expect(findMirrorSource(db)).toEqual({ hostKey: oldPrimaryKey, origin: OLD_ORIGIN });
 });
 
+test('leaves alone the new source of a host that is made a mirror during a try', async () => {
+  const oldPrimary = await startReplacedPrimary();
+  const { db, host } = makePromotedMirror(oldPrimary.key);
+  const newSource = { hostKey: `sha256:${'c'.repeat(64)}`, origin: 'https://127.0.0.1:2' };
+  const hostFinder = findsHost(oldPrimary.key, oldPrimary.port);
+  const { list } = hostFinder;
+  hostFinder.list = () => {
+    saveMirrorSource(db, newSource);
+    return list();
+  };
+
+  const telling = tellOldPrimary({ db, host, hostFinder });
+  onTestFinished(() => telling?.close());
+  await vi.waitFor(() => expect(hostFinder.stop).toHaveBeenCalled(), { interval: 5 });
+  expect(oldPrimary.heard).toHaveBeenCalledOnce();
+  expect(findMirrorSource(db)).toEqual(newSource);
+});
+
 test('looks for no host when there is no old primary to tell', () => {
   const { db, host } = makePromotedMirror('sha256:unused');
   deleteMirrorSource(db);

@@ -1,12 +1,11 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import type { HostDatabase } from '#database/open';
-import { connectToSource } from '#mirror/primary/connect-to-source';
+import { connectToPrimary } from '#mirror/primary/connect-to-source';
 import { describeUnreachablePrimary, findAnsweringOrigin } from '#mirror/primary/find-primary';
 import {
   deleteMirrorSource,
   findMirrorSource,
   type MirrorSource,
-  saveMirrorSource,
 } from '#repositories/mirror-source';
 import { listPrimaryRecords } from '#repositories/primary-records';
 import { debug, errorMessage, formatAddressWithPort, RepeatingRun } from '@prism/shared';
@@ -16,6 +15,7 @@ import {
   MdnsHostBrowser,
   OPERATION_API_PATHS,
   type PrimaryRecordsResponse,
+  type SyncTransportClient,
 } from '@prism/sync';
 import { object } from 'valibot';
 
@@ -42,21 +42,26 @@ export function tellOldPrimary(options: {
 }): { close: () => Promise<void> } | null {
   const { db, host, tryIntervalMs = TRY_INTERVAL_MS } = options;
   // Only a promoted mirror still has it: one the primary was moved to forgets it.
-  if (!findMirrorSource(db)) {
+  const oldPrimary = findMirrorSource(db);
+  if (!oldPrimary) {
     return null;
   }
+  // Not once the old primary has heard, or this host was made a mirror of another host, which can
+  // happen during a try.
+  const isStillToTell = () => findMirrorSource(db)?.hostKey === oldPrimary.hostKey;
   const hostFinder = options.hostFinder ?? new MdnsHostBrowser();
   const run = new RepeatingRun(
     async (signal) => {
-      const oldPrimary = findMirrorSource(db);
-      // Gone once the old primary has heard.
-      if (oldPrimary) {
-        const origin = await findOldPrimary(oldPrimary, host, hostFinder);
-        saveMirrorSource(db, { ...oldPrimary, origin });
-        await sendPrimaryRecords(db, host, signal);
-        deleteMirrorSource(db);
-        hostFinder.stop();
+      if (!isStillToTell()) {
+        return;
       }
+      const origin = await findOldPrimary(oldPrimary, host, hostFinder);
+      const client = await connectToPrimary({ ...oldPrimary, origin }, host);
+      await sendPrimaryRecords(db, client, signal);
+      if (isStillToTell()) {
+        deleteMirrorSource(db);
+      }
+      hostFinder.stop();
     },
     (error) => log('the old primary hasn’t heard yet: %s', errorMessage(error)),
   );
@@ -99,13 +104,15 @@ async function findOldPrimary(
   return origin;
 }
 
-/** Sends the old primary every signed record. Throws unless it then is no longer a primary. */
+/**
+ * Sends the old primary every signed record over `client`, and closes that. Throws unless it then is
+ * no longer a primary.
+ */
 async function sendPrimaryRecords(
   db: HostDatabase,
-  host: LoadedHostIdentity,
+  client: SyncTransportClient,
   signal: AbortSignal,
 ): Promise<void> {
-  const client = await connectToSource(db, host);
   try {
     const records = listPrimaryRecords(db, MAX_PRIMARY_RECORDS).map(({ signed }) => signed);
     const { body } = await client.requestJson({
