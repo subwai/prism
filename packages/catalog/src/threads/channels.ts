@@ -1,4 +1,4 @@
-import { type HostRole, openHost } from '#threads/host';
+import { type CatalogThreadRole, openHost } from '#threads/host';
 import type { WorkerRequest } from '@prism/shared';
 import { Worker } from 'node:worker_threads';
 
@@ -10,13 +10,16 @@ export interface Channel {
 }
 
 /** Starts a host of the catalog, as `role` says, which answers through `receive`. */
-export type Connect = (role: HostRole, receive: (message: unknown) => void) => Channel;
+export type Connect = (role: CatalogThreadRole, receive: (message: unknown) => void) => Channel;
 
 /**
  * A host of the catalog on this thread, answering each call after the current task, as tests
  * run it: they run the sources as they are rather than bundled, which a thread cannot.
  */
-export function inProcessHost(role: HostRole, receive: (message: unknown) => void): Channel {
+export function inProcessHost(
+  role: CatalogThreadRole,
+  receive: (message: unknown) => void,
+): Channel {
   const host = openHost(role, (event) => receive({ event, kind: 'event' }), inProcessHost);
   return {
     close: () => host.close(),

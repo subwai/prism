@@ -71,7 +71,7 @@ every file ID is returned as an exact unsigned decimal string instead of a numbe
 
 ### Volume and root-folder identity
 
-A read-only Prism Host may not write a library ID file into the photo library. To tell a real
+A read-only Prism Host may not write anything into the photo library. To tell a real
 library apart from an unmounted drive or a new empty folder at the same path, it records two
 identifiers from the disk itself: the volume's identifier (which disk partition it sits on) and
 the root folder's own file ID (which folder on that disk it is).

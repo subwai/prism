@@ -1,10 +1,8 @@
-import type { SavedHost } from '@prism/shared';
+import { MAX_PORT, type SavedHost } from '@prism/shared';
 import { isIPv6 } from 'node:net';
 
 // Where to connect to a paired host, as `https://` origins. Main and the host worker each keep a
 // connection of their own, and both try a host's addresses in the order given here.
-
-const MAX_PORT = 65_535;
 
 /** Where a host on this network announces it can be reached now, over mDNS. */
 export interface LiveHostEndpoint {

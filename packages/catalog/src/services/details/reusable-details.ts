@@ -6,10 +6,9 @@ import {
   dropRemovedDetailsOf,
   removedDetailsOf,
 } from '#repositories/removed-details';
-import { LIBRARY_FOLDER_ID, type PhotoExif } from '@prism/shared';
+import { DAY_MS, LIBRARY_FOLDER_ID, type PhotoExif } from '@prism/shared';
 import { entryIdOfFile } from '@prism/shared/entry-files';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 // The details of rows removed this long ago, such as of photos deleted since, are dropped.
 const REMOVED_KEPT_MS = 180 * DAY_MS;
 

@@ -36,7 +36,6 @@ export {
   type RouterPortMapperOptions,
 } from '#discovery/remote/port-mapper';
 export {
-  ClosePairingWindowResponseSchema,
   OpenPairingWindowRequestSchema,
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,

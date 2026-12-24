@@ -62,6 +62,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   pnpm --config.enable-global-virtual-store=false install --frozen-lockfile --no-runtime --cpu current
 COPY --from=prune /repo/out/full/ ./
 COPY --from=prune /repo/LICENSE ./
+COPY --from=prune /repo/scripts/build-rust-addon.ts ./scripts/build-rust-addon.ts
 COPY --from=prune /repo/apps/prism-host/packaging/stage-host.ts ./apps/prism-host/packaging/stage-host.ts
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \

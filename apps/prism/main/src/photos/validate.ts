@@ -3,6 +3,7 @@ import {
   FILTER_FIELDS,
   type FilterField,
   isInsideLibrary,
+  MAX_FILTER_VALUES,
   MAX_SEARCH_LENGTH,
   MAX_VIEW_ROWS,
   offeredFilterValues,
@@ -17,6 +18,7 @@ import {
   type ViewPreferences,
   type ViewSpec,
 } from '@prism/shared';
+import { MAX_PATH_TEXT } from '@prism/sync';
 import path from 'node:path';
 import {
   array,
@@ -43,8 +45,6 @@ import {
 
 // `tuple` checks an array of a fixed length, whose places stand for fields.
 
-// Values a view's filter may choose of each field.
-const MAX_FILTER_VALUES = 256;
 // Folders the tree may remember opening or closing, more than any tree has on screen.
 const MAX_OPENED_FOLDERS = 65_536;
 const INVALID_VIEW = 'Invalid view.';
@@ -149,14 +149,12 @@ const FOLDER_IDS = pipe(
 
 // Files added to a host library at once, more than anyone picks in one go.
 const MAX_ADDED_FILES = 10_000;
-// The longest path any of the systems Prism runs on allows.
-const MAX_PATH_LENGTH = 32_768;
 
 /** A file on this computer, by its full path. */
 const FILE_PATH = pipe(
   string(),
   nonEmpty(),
-  maxLength(MAX_PATH_LENGTH),
+  maxLength(MAX_PATH_TEXT),
   checkThat((value) => path.isAbsolute(value) && !value.includes('\0'), 'Expected a full path.'),
 );
 

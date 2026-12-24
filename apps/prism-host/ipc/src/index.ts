@@ -6,10 +6,10 @@ import type {
   HostControlStatus,
   HostLogEntry,
   MakeMirrorAtHostRequest,
-  MirrorStatus,
   PersistedHostSettings,
 } from '@prism/host-service/control';
-import type { DeviceRole, HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
+import type { DeviceRole, MirrorStatus } from '@prism/shared';
+import type { HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
 
 export type {
   HostControlStatus,
@@ -18,7 +18,6 @@ export type {
   HostLogLevel,
   KeepAwakeMode,
   MakeMirrorAtHostRequest,
-  MirrorStatus,
   PersistedHostSettings,
   RemoteReachability,
 } from '@prism/host-service/control';

@@ -5,8 +5,8 @@ import { HostEventBroadcaster } from '#library/event-broadcaster';
 import { insertHostIdentity } from '#repositories/host-identity';
 import { insertPairedDevice } from '#repositories/paired-devices';
 import { handleHostRequest, type HostRouteContext } from '#server/routes/router';
+import type { DeviceRole } from '@prism/shared';
 import {
-  type DeviceRole,
   generateDeviceIdentity,
   parseProtocolMessage,
   type SyncHeaders,

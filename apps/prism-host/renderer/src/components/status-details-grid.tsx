@@ -1,6 +1,7 @@
-import { formatBytes, formatKeepAwakeLabel, formatStoredThumbnails } from '#format';
+import { formatKeepAwakeLabel, formatStoredThumbnails } from '#format';
 import { Badge, Button, cn } from '@prism/design-system';
 import type { HostControlStatus } from '@prism/host-ipc';
+import { formatBytes } from '@prism/shared';
 import { Activity, FolderOpen, HardDrive, Moon, Users, Zap } from 'lucide-react';
 
 function ActivityProgressRow({

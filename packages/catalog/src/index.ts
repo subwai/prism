@@ -1,13 +1,12 @@
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 
-export { threadHost } from '#threads/channels';
+export { runCatalogThread } from '#threads/run-catalog-thread';
 export type { CatalogActivity } from '#threads/busy-change';
 export { Catalog, type CatalogOptions } from '#threads/client';
 export {
   type CatalogFiles,
   type CatalogStore,
   isReadOnly,
-  isStandalone,
   type OutboxFile,
   type OutboxState,
   STANDALONE_ROOT,
@@ -40,7 +39,12 @@ export {
   type SyncRemovedRow,
   TOMBSTONE_RETENTION_MS,
 } from '#repositories/removed-rows';
-export { type CatalogAPI, type CatalogEvent, type HostRole, openHost } from '#threads/host';
+export {
+  type CatalogAPI,
+  type CatalogEvent,
+  type CatalogThreadRole,
+  openHost,
+} from '#threads/host';
 export {
   INDEX_FILE_NAME,
   type IndexFileInspection,

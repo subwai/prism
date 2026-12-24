@@ -1,5 +1,4 @@
 import { countFileSystemCalls } from '#disk/__tests__/file-system-call-counter';
-import { LIBRARY_ID_FILE } from '#disk/library-identity';
 import {
   type FolderReader,
   type FolderReadPart,
@@ -8,7 +7,7 @@ import {
 } from '#disk/read-folder';
 import { entriesIn, folder } from '#library/__tests__/launches';
 import { PhotoLibrary } from '#library/library';
-import { PRISM_TRASH } from '@prism/media';
+import { LIBRARY_ID_FILE, PRISM_TRASH } from '@prism/media';
 import type { PhotoEntry } from '@prism/shared';
 import { mkdir, symlink, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';

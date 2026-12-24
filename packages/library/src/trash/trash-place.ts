@@ -1,7 +1,9 @@
-import { hasLibraryIdFile } from '#disk/library-identity';
+import { isThere } from '#disk/is-there';
 import { folderLocation } from '#disk/share/folder-location';
 import { libraryTrashOf, type PrismTrashFolder, shareTopTrashOf } from '#disk/trash/prism-trash';
 import type { PhotoLibrary } from '#library/library';
+import { LIBRARY_ID_FILE } from '@prism/media';
+import path from 'node:path';
 
 /**
  * Where a library's runs to the Trash go:
@@ -24,7 +26,7 @@ export type TrashPlace =
 export async function findTrashPlace(
   library: Pick<PhotoLibrary, 'isOnHost' | 'root'>,
 ): Promise<TrashPlace> {
-  if (library.isOnHost || (await hasLibraryIdFile(library.root))) {
+  if (library.isOnHost || (await isThere(path.join(library.root, LIBRARY_ID_FILE)))) {
     return { kind: 'library', ...libraryTrashOf(library.root) };
   }
   if ((await folderLocation(library.root)) === 'network') {

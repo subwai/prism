@@ -1,3 +1,4 @@
+import type { CatalogPoint } from '#photos/host-worker/catalog-point';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { copyPathOf } from '#photos/host-worker/pinned-originals/copies-folder';
 import {
@@ -28,7 +29,6 @@ import {
   sumOfCounts,
 } from '#photos/host-worker/pinned-originals/pinned-counts';
 import type {
-  CatalogPoint,
   FoldersCounted,
   PinnedProgress,
 } from '#photos/host-worker/pinned-originals/pinned-progress';

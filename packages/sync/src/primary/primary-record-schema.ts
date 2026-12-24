@@ -49,7 +49,6 @@ const HostFingerprintSchema = pipe(
  *   last operations, after confirming the list by typing it out. The log's epoch goes up.
  */
 export const PRIMARY_CHANGE_REASONS = ['first-primary', 'handover', 'emergency-promotion'] as const;
-export type PrimaryChangeReason = (typeof PRIMARY_CHANGE_REASONS)[number];
 
 /** The operation-log entry the new primary's log carries on from. */
 const LogPointSchema = strictObject({

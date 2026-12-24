@@ -1,4 +1,4 @@
-import { debug, errorMessage } from '@prism/shared';
+import { debug, errorMessage, MAX_PORT } from '@prism/shared';
 import { isNotFound } from '@prism/shared/fs-errors';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,7 +38,7 @@ export const KeepAwakeModeSchema = picklist(['off', 'active', 'always']);
 export type KeepAwakeMode = InferOutput<typeof KeepAwakeModeSchema>;
 
 const HostNameSchema = pipe(string(), trim(), nonEmpty(), maxLength(MAX_HOST_NAME_LENGTH));
-const HostPortSchema = pipe(number(), safeInteger(), minValue(0), maxValue(65_535));
+const HostPortSchema = pipe(number(), safeInteger(), minValue(0), maxValue(MAX_PORT));
 
 /** Validated schema for partial settings stored in `host-settings.json` or sent to the control API. */
 export const PersistedHostSettingsSchema = object({

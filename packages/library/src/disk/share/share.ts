@@ -1,4 +1,4 @@
-import { checkLibraryIdentity, type ExpectedLibraryIdentity } from '#disk/library-identity';
+import { checkLibraryIdentity, type VolumeIdentity } from '#disk/library-identity';
 import { ShareOfflineError } from '#disk/share/share-offline-error';
 import { JoinableRun, Listeners } from '@prism/shared';
 import { isNotFoundOrNotAFolder, isOfflineError } from '@prism/shared/fs-errors';
@@ -36,10 +36,10 @@ export interface ShareCheckOptions {
   /** Where the volume holding `root` is mounted, or `null` for a folder on the system's own disk. */
   mountPoint?: string | null;
   /**
-   * Optional identity guard for a host: checks either the library ID file or the disk volume and
-   * root folder ID so a missing drive or wrong folder counts as offline rather than empty or gone.
+   * Optional identity guard for a host: checks the disk volume and root folder ID so a missing
+   * drive or wrong folder counts as offline rather than empty or gone.
    */
-  identity?: ExpectedLibraryIdentity;
+  identity?: VolumeIdentity;
 }
 
 /** Looks at the disk to find the library folder's state now. */
@@ -130,11 +130,11 @@ async function statDevice(file: string): Promise<StatResult> {
 /**
  * Creates the check of `root`'s state, on the volume mounted at `mountPoint` if any; see
  * `shareStateFrom`. When `identity` is given, the check also verifies the library's identity so a
- * missing folder, wrong volume, or missing/mismatched library ID file counts as offline rather
- * than empty or gone. A check that hangs, as on a share mounted but not answering, counts as
- * offline after `CHECK_TIMEOUT_MS`. No other check starts until it settles, because each one holds
- * one of the threads of libuv, the library Node runs file calls on, until the system gives up on
- * it, and the thumbnail reads need those threads too.
+ * missing folder, wrong volume or replaced root folder counts as offline rather than empty or gone.
+ * A check that hangs, as on a share mounted but not answering, counts as offline after
+ * `CHECK_TIMEOUT_MS`. No other check starts until it settles, because each one holds one of the
+ * threads of libuv, the library Node runs file calls on, until the system gives up on it, and the
+ * thumbnail reads need those threads too.
  */
 export function createShareCheck(root: string, options: ShareCheckOptions = {}): ShareCheck {
   const mountPoint = options.mountPoint === undefined ? mountPointOf(root) : options.mountPoint;

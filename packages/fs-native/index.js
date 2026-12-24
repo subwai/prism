@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 
-/** The addon `scripts/build.ts` builds for this system. */
+/** The addon `scripts/build-rust-addon.ts` builds for this system. */
 const FILES = {
   darwin: 'fs-native.darwin-universal.node',
   linux: `fs-native.linux-${process.arch}-gnu.node`,

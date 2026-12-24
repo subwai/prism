@@ -4,7 +4,7 @@ import {
   NonNegativeInt,
   PositiveInt,
 } from '#protocol/primitives';
-import { JOB_KINDS, type JobKind } from '@prism/shared';
+import { JOB_KINDS, type JobKind, PREVIEW_FORMATS, type PreviewFormat } from '@prism/shared';
 import {
   array,
   boolean,
@@ -146,9 +146,6 @@ export const ThumbnailFrameHeaderSchema = variant('kind', [
 ]);
 export type ThumbnailFrameHeader = InferOutput<typeof ThumbnailFrameHeaderSchema>;
 
-export const PREVIEW_FORMATS = ['webp', 'jpeg'] as const;
-export type PreviewFormat = (typeof PREVIEW_FORMATS)[number];
-
 const PreviewDimensionSchema = pipe(
   PositiveInt,
   minValue(MIN_PREVIEW_DIMENSION_PX),
@@ -161,7 +158,6 @@ export const PreviewRequestSchema = object({
   maxDimensionPx: PreviewDimensionSchema,
   thumbnailKey: optional(NonEmptyShortText),
 });
-export type PreviewRequest = InferOutput<typeof PreviewRequestSchema>;
 
 /** Returns the versioned Host API path for a screen-sized preview of `entry`. */
 export function buildPreviewPath(

@@ -68,11 +68,6 @@ export type CatalogConnections =
       outbox: ConnectedOutbox;
     };
 
-/** Whether `files` refers to a standalone per-host catalog file. */
-export function isStandalone(files: CatalogStore): files is StandaloneCatalogFiles {
-  return files.kind === 'standalone';
-}
-
 /** Whether `files` must be opened read-only (such as a host catalog from a newer build). */
 export function isReadOnly(files: CatalogStore): boolean {
   return files.kind === 'standalone' && files.readOnly === true;

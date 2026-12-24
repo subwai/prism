@@ -1,17 +1,11 @@
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import type { PhotoLibrary } from '@prism/library';
-import {
-  entryThumbnailKey,
-  generatePreview,
-  mediaKind,
-  type PreviewFormat,
-  type ScreenPreview,
-} from '@prism/media';
+import { entryThumbnailKey, generatePreview, mediaKind, type ScreenPreview } from '@prism/media';
+import { PREVIEW_FORMATS, type PreviewFormat } from '@prism/shared';
 import {
   DEFAULT_PREVIEW_DIMENSION_PX,
   MAX_PREVIEW_DIMENSION_PX,
   MIN_PREVIEW_DIMENSION_PX,
-  PREVIEW_FORMATS,
 } from '@prism/sync';
 import { LRUCache } from 'lru-cache';
 

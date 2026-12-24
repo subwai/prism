@@ -1,4 +1,5 @@
 import { authorizeRequestDevice } from '#auth/devices';
+import { requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
@@ -61,13 +62,12 @@ async function answerUpload(
     response.sendError(503, 'The library’s folder can’t be reached right now.');
     return;
   }
+  if (!requireMethod(request, response, ['GET', 'POST'])) {
+    return;
+  }
   const { staging } = primary.uploads;
   if (request.method === 'GET') {
     response.sendJson(200, await staging.state(upload), API_VERSION_HEADERS);
-    return;
-  }
-  if (request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
     return;
   }
   const offset = readOffset(request);

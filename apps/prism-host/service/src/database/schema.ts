@@ -1,4 +1,4 @@
-import type { DeviceRole, HostRole } from '@prism/sync';
+import type { DeviceRole, HostRole } from '@prism/shared';
 import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Columns are listed in the order the tables hold them, which is the order migrations make them.

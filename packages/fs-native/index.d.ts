@@ -23,7 +23,7 @@ export interface DirectoryEntry {
 /**
  * Stable volume identifier paired with the root folder's own file ID.
  *
- * A read-only Prism Host cannot write a library ID file into the library folder, so it saves this
+ * A read-only Prism Host cannot write anything into the library folder, so it saves this
  * pair in its own data to tell a real empty library apart from an unmounted drive or replaced
  * mount point.
  */

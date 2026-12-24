@@ -1,7 +1,6 @@
 import {
   finishClientPake,
   generateDeviceIdentity,
-  isCertificateExpired,
   openPairingWindow,
   respondHostPake,
   startClientPake,
@@ -30,9 +29,6 @@ describe('HTTP/2 loopback mTLS authentication and PAKE pairing', () => {
       notBefore: new Date('2020-01-01T00:00:00Z'),
     });
     const stranger = generateDeviceIdentity({ commonName: 'stranger' });
-
-    expect(isCertificateExpired(expiredHost.certificatePem)).toBe(true);
-    expect(isCertificateExpired(expiredClient.certificatePem)).toBe(true);
 
     const server = await Http2SyncServer.listen({
       authorize: ({ peerFingerprint }) => peerFingerprint === expiredClient.fingerprint,

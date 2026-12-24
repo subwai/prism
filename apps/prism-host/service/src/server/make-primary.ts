@@ -2,12 +2,8 @@ import { keepFirstPrimaryRecord, readNewestPrimaryRecord } from '#auth/primary-r
 import { runHostTransaction } from '#database/open';
 import { updateHostRole } from '#repositories/host-identity';
 import type { HostRoleContext } from '#server/host-role-context';
-import {
-  hashPrimaryRecord,
-  type HostRole,
-  type SignedPrimaryRecord,
-  signFirstPrimaryRecord,
-} from '@prism/sync';
+import type { HostRole } from '@prism/shared';
+import { hashPrimaryRecord, type SignedPrimaryRecord, signFirstPrimaryRecord } from '@prism/sync';
 
 // Making this host its library's first primary. An owner's device asks for it over the network,
 // and Prism Host's own window through the control API.

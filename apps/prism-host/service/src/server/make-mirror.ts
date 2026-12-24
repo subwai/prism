@@ -1,6 +1,6 @@
 import { becomeMirror, type BecomeMirrorOptions } from '#mirror/become-mirror';
 import type { HostRoleContext } from '#server/host-role-context';
-import type { HostRole } from '@prism/sync';
+import type { HostRole } from '@prism/shared';
 
 /** Which primary to mirror, and where to put the copy. */
 export type WantedMirror = Pick<

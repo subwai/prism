@@ -20,7 +20,8 @@ import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#databas
 import { insertHostIdentity } from '#repositories/host-identity';
 import { insertPairedDevice } from '#repositories/paired-devices';
 import { idleHostActivity } from '#server/routes/status';
-import { type DeviceRole, generateDeviceIdentity, type HostRole } from '@prism/sync';
+import type { DeviceRole, HostRole } from '@prism/shared';
+import { generateDeviceIdentity } from '@prism/sync';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 

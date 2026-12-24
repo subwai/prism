@@ -77,9 +77,3 @@ export function entryAt(db: CatalogDatabase, library: number, id: string): Photo
   );
   return row ? entryOf(row) : null;
 }
-
-/** The entries numbered `numbers`, in that order, leaving out any that are gone. */
-export function entriesInOrder(db: CatalogDatabase, numbers: number[]): PhotoEntry[] {
-  const found = entriesByNumber(db, numbers);
-  return numbers.flatMap((entry) => found.get(entry) ?? []);
-}

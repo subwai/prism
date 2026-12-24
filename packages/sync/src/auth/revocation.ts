@@ -1,5 +1,5 @@
 import { fingerprintsEqual } from '#auth/pinning';
-import type { DeviceRole } from '#protocol';
+import type { DeviceRole } from '@prism/shared';
 
 /** Minimal paired-device record needed to enforce pinning, roles, and revocations. */
 export interface AuthorizedDeviceRecord {

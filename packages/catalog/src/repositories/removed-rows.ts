@@ -1,10 +1,11 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { removedRows } from '#database/photo-index/schema';
 import { type ChangesPage, isOnPage } from '#repositories/queries/changes-page';
+import { DAY_MS } from '@prism/shared';
 import { eq, sql } from 'drizzle-orm';
 
 /** How long tombstones stay in `removed_rows` so offline clients can catch up without a snapshot. */
-export const TOMBSTONE_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+export const TOMBSTONE_RETENTION_MS = 90 * DAY_MS;
 
 /** The synced entity types that record tombstones when deleted. */
 export type RemovedEntityKind =
@@ -58,20 +59,6 @@ export function deleteRemovedRowsBefore(db: CatalogDatabase, cutoffMs: number): 
     DELETE FROM ${removedRows} INDEXED BY removed_rows_removed_at
     WHERE ${removedRows.removedAt} < ${cutoffMs}`);
   return Number(changes);
-}
-
-/** Whether `removed_rows` has any tombstone for `library` stamped with `changeNumber`. */
-export function hasRemovedRowsAtChange(
-  db: CatalogDatabase,
-  library: number,
-  changeNumber: number,
-): boolean {
-  const row = db.get<{ found: number }>(sql`
-    SELECT 1 AS found
-    FROM ${removedRows} INDEXED BY removed_rows_change
-    WHERE ${removedRows.library} = ${library} AND ${removedRows.changeNumber} = ${changeNumber}
-    LIMIT 1`);
-  return row?.found === 1;
 }
 
 /** Deletes all tombstones belonging to `library`. */

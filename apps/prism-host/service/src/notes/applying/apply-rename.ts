@@ -5,7 +5,7 @@ import { targetOf } from '#notes/applying/file-changes';
 import { joinEntryId, placeOf } from '@prism/shared';
 import {
   chooseFreeName,
-  normalizeLibraryPath,
+  matchKeyOf,
   type Note,
   type NoteEdit,
   type OperationTarget,
@@ -123,10 +123,4 @@ async function findRenameDone(
   }
   const target = await targetAt({ library }, to);
   return target ? renamed({ from: path, target, to }) : null;
-}
-
-/** A name as the disk compares it: one Unicode form, and case ignored. */
-function matchKeyOf(name: string): string {
-  const parsed = normalizeLibraryPath(name);
-  return parsed.kind === 'valid' ? parsed.value.matchKey : name.toLocaleLowerCase();
 }

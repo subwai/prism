@@ -3,6 +3,7 @@ import {
   type DeviceRole,
   type DiscoveredHost,
   formatAddressWithPort,
+  formatBytes,
   type HostAddresses,
   type HostDiskSpace,
   type HostRole,
@@ -10,9 +11,6 @@ import {
   type SavedHost,
   splitInlinePort,
 } from '@prism/shared';
-
-const BYTES_PER_UNIT = 1000;
-const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
 
 /** Plain-English labels for paired device roles on a Prism Host. */
 export const DEVICE_ROLE_LABELS: Record<DeviceRole, string> = {
@@ -67,24 +65,6 @@ export function hostAddressRows(addresses: HostAddresses): { label: string; valu
     rows.push({ label: 'Learned public address', value: addresses.public });
   }
   return rows;
-}
-
-/** Formats byte counts using decimal units (matching macOS Finder and Prism's size displays). */
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) {
-    return '0 B';
-  }
-  let value = bytes;
-  let unit = 0;
-  while (value >= BYTES_PER_UNIT && unit < SIZE_UNITS.length - 1) {
-    value /= BYTES_PER_UNIT;
-    unit += 1;
-  }
-  let decimals = 1;
-  if (unit === 0 || value >= 100) {
-    decimals = 0;
-  }
-  return `${value.toFixed(decimals)} ${SIZE_UNITS[unit] ?? 'B'}`;
 }
 
 /** Formats free and total library disk space reported by a Prism Host. */

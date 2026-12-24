@@ -1,8 +1,9 @@
-import { isThere } from '#mirror/files/file-state';
 import { moveEntry } from '#mirror/files/move-entry';
 import type { Mirror } from '#mirror/mirror';
 import { keptFolder } from '#mirror/mirror-folder';
 import { findKeptDays } from '#repositories/kept-files-setting';
+import { isThere } from '@prism/library';
+import { DAY_MS } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import { isNotFound } from '@prism/shared/fs-errors';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
@@ -11,8 +12,6 @@ import path from 'node:path';
 // The files a mirror replaced or deleted, kept on its own disk for a while, since syncing copies
 // mistakes too. Each is in a folder of its own, named for its day and time, at the library path it
 // had: `kept/2026-12-23/141530-x7Gq2a/Trips/beach.jpg`.
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Moves the file or folder at `libraryPath`, if there is one, out of the library. */
 export async function removeFromLibrary(mirror: Mirror, libraryPath: string): Promise<void> {

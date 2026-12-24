@@ -14,11 +14,11 @@ import {
   type HostControlStatus,
   type HostLogEntry,
   type MakeMirrorAtHostRequest,
-  type MirrorStatus,
   type PersistedHostSettings,
   readControlFile,
 } from '@prism/host-service/control';
-import type { DeviceRole, HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
+import type { DeviceRole, MirrorStatus } from '@prism/shared';
+import type { HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
 
 export { HostControlApiError } from '#control/control-errors';
 export { ControlEventStream } from '#control/control-event-stream';

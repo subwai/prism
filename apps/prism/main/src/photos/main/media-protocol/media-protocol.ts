@@ -11,7 +11,6 @@ import { mainThumbnailCache } from '#photos/main/thumbnail-directory';
 import { rendererOrigin } from '#renderer-url';
 import { markUsed, type ThumbnailCache, thumbnailFile } from '@prism/media';
 import { needsConversion } from '@prism/shared';
-import type { PreviewFormat } from '@prism/sync';
 import { protocol } from 'electron';
 import { LRUCache } from 'lru-cache';
 
@@ -22,33 +21,6 @@ const THUMBNAIL_KEY_PATTERN = /^[a-f\d]{64}$/u;
 /** The URL that shows `entryId` of `session`, valid while the session is open. */
 export function originalURL(sessionId: string, entryId: string): string {
   return `media://original/${sessionId}/${encodeURIComponent(entryId)}`;
-}
-
-/** Options for building a screen-sized preview `media://preview/` URL for a host session. */
-export interface PreviewUrlOptions {
-  format?: PreviewFormat;
-  maxDimensionPx?: number;
-  thumbnailKey?: string;
-}
-
-/** The URL that streams a screen-sized preview of `entryId` from a host session. */
-export function previewURL(
-  sessionId: string,
-  entryId: string,
-  options: PreviewUrlOptions = {},
-): string {
-  const query = new URLSearchParams();
-  if (options.maxDimensionPx !== undefined) {
-    query.set('maxDimensionPx', String(options.maxDimensionPx));
-  }
-  if (options.format !== undefined) {
-    query.set('format', options.format);
-  }
-  if (options.thumbnailKey !== undefined) {
-    query.set('thumbnailKey', options.thumbnailKey);
-  }
-  const suffix = query.size > 0 ? `?${query.toString()}` : '';
-  return `media://preview/${sessionId}/${encodeURIComponent(entryId)}${suffix}`;
 }
 
 /** Injectable dependencies for testing `handleMediaRequest` outside Electron. */

@@ -103,7 +103,7 @@ export async function openPrimaryLibrary(
     hostDb,
     hostIdentity: TEST_PRIMARY_IDENTITY,
     // As a host set up on this folder checks it, which also tells the library it is on a host.
-    identityCheck: { kind: 'volume', ...(await readVolumeIdentity(root)) },
+    identityCheck: await readVolumeIdentity(root),
     inProcessCatalog: true,
     libraryId: 'test-library',
     libraryRootPath: root,

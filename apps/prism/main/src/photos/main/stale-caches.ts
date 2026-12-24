@@ -1,5 +1,6 @@
 import { THUMBNAIL_DIRECTORY_NAME, THUMBNAIL_INDEX_NAME } from '#photos/main/thumbnail-directory';
 import { INDEX_FILE_NAME } from '@prism/catalog';
+import { DAY_MS } from '@prism/shared';
 import { app } from 'electron';
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +9,6 @@ import path from 'node:path';
 
 // `stat` reads what the disk records of a file: its size, its times and its number on the disk.
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 // Caches of other versions that nothing has written to for this long are removed.
 const UNUSED_MS = 30 * DAY_MS;
 // The app can stay open for weeks, so it looks again this often.

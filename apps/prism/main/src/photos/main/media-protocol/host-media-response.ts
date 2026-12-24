@@ -1,12 +1,11 @@
 import type { OriginalPlace } from '#photos/host-config';
+import { PREVIEW_FORMATS, type PreviewFormat } from '@prism/shared';
 import {
   buildOriginalPath,
   buildPreviewPath,
   DEFAULT_PREVIEW_DIMENSION_PX,
   MAX_PREVIEW_DIMENSION_PX,
   MIN_PREVIEW_DIMENSION_PX,
-  PREVIEW_FORMATS,
-  type PreviewFormat,
   PRISM_HEADERS,
   readSingleHeader,
   type StreamRequestOptions,

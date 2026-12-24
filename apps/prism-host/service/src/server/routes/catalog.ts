@@ -1,5 +1,5 @@
 import { catchUpResultToWireResponse } from '#server/routes/change-page-wire';
-import { requireLibraryRuntime } from '#server/routes/guards';
+import { requireLibraryRuntime, requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import {
   buildSnapshotResponseHeaders,
@@ -24,8 +24,7 @@ export async function handleSnapshotMetaRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'GET') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['GET'])) {
     return;
   }
   const runtime = requireLibraryRuntime(context, response);
@@ -41,8 +40,7 @@ export async function handleSnapshotDownloadRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['GET', 'HEAD'])) {
     return;
   }
   const runtime = requireLibraryRuntime(context, response);
@@ -109,8 +107,7 @@ export async function handleCatalogChangesRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['POST'])) {
     return;
   }
   const runtime = requireLibraryRuntime(context, response);
@@ -145,8 +142,7 @@ export async function handleEntryNumbersRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['POST'])) {
     return;
   }
   const runtime = requireLibraryRuntime(context, response);

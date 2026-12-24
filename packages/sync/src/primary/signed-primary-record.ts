@@ -4,7 +4,7 @@
 // owner: someone at the host itself may make it the primary, and the host then signs the record.
 
 import { fingerprintsEqual, fingerprintSpkiDer } from '#auth/pinning';
-import { isTextSignatureValid, signText } from '#auth/signed-text';
+import { hashText, isTextSignatureValid, signText } from '#auth/signed-text';
 import type { DeviceIdentity } from '#auth/x509';
 import type { ExpectedSigner } from '#notes/signed-note';
 import {
@@ -13,16 +13,10 @@ import {
   PrimaryRecordSchema,
   READABLE_PRIMARY_RECORD_FORMATS,
 } from '#primary/primary-record-schema';
-import {
-  Base64Field,
-  parseJsonText,
-  parseProtocolMessage,
-  PositiveInt,
-} from '#protocol/primitives';
-import { createHash } from 'node:crypto';
+import { Base64Field, parseJsonText, parseProtocolMessage } from '#protocol/primitives';
+import { readVersionedRecord } from '#protocol/read-versioned-record';
 import {
   type InferOutput,
-  looseObject,
   maxLength,
   nonEmpty,
   pipe,
@@ -53,10 +47,7 @@ export type SignedPrimaryRecord = InferOutput<typeof SignedPrimaryRecordSchema>;
 
 /** Returns a record's hash, `sha256:<hex>`, from its exact text. The next record names it. */
 export function hashPrimaryRecord(recordText: string): string {
-  const digest = createHash('sha256')
-    .update(`${RECORD_CONTEXT}${recordText}`, 'utf8')
-    .digest('hex');
-  return `sha256:${digest}`;
+  return hashText(RECORD_CONTEXT, recordText);
 }
 
 /** Signs a record with an owner device's paired key. Throws if the record isn't valid. */
@@ -175,9 +166,6 @@ export type ReadPrimaryRecordResult =
   /** The record names a different device than the owner whose key signed it. */
   | { kind: 'wrong-device'; recordDeviceId: string };
 
-/** Only the version, read first so a newer record is reported as unknown rather than malformed. */
-const FormatVersionSchema = looseObject({ formatVersion: PositiveInt });
-
 /**
  * Checks a received record: its shape, that a current owner's pinned key signed it unchanged,
  * its format version and its fields, in that order. Never throws.
@@ -227,18 +215,11 @@ function isFirstRecordOfHost(result: ReadPrimaryRecordResult, hostKey: string): 
 }
 
 function readPrimaryRecordText(recordText: string): ReadPrimaryRecordResult {
-  const value = parseJsonText(recordText);
-  const version = safeParse(FormatVersionSchema, value);
-  if (!version.success) {
-    return { issues: version.issues.map((issue) => issue.message), kind: 'malformed' };
-  }
-  const { formatVersion } = version.output;
-  if (!READABLE_PRIMARY_RECORD_FORMATS.includes(formatVersion)) {
-    return { formatVersion, kind: 'unknown-version' };
-  }
-  const record = safeParse(PrimaryRecordSchema, value);
-  if (!record.success) {
-    return { issues: record.issues.map((issue) => issue.message), kind: 'malformed' };
-  }
-  return { hash: hashPrimaryRecord(recordText), kind: 'valid', record: record.output };
+  const result = readVersionedRecord(parseJsonText(recordText), {
+    readableFormats: READABLE_PRIMARY_RECORD_FORMATS,
+    schema: PrimaryRecordSchema,
+  });
+  return result.kind === 'valid'
+    ? { hash: hashPrimaryRecord(recordText), kind: 'valid', record: result.value }
+    : result;
 }

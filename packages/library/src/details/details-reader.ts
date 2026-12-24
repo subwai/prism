@@ -38,9 +38,9 @@ interface LastAsk {
 
 /**
  * The photo's file as its folder's read listed it, or `null` if that read could not look at it.
- * The catalog finds details it kept of the same file by these values.
+ * The catalog finds details it kept, or was handed over, of the same file by these values.
  */
-function fileAsListed(root: string, photo: UnreadPhoto): PhotoFile | null {
+export function fileAsListed(root: string, photo: UnreadPhoto): PhotoFile | null {
   const { id, size, modifiedMs } = photo;
   if (size === null || modifiedMs === null) {
     return null;

@@ -2,7 +2,7 @@ import type { WantedFile } from '#photos/host-worker/pinned-originals/folder-pla
 import {
   API_VERSION_HEADERS,
   buildOriginalPath,
-  PRISM_HEADERS,
+  buildOriginalRangeHeaders,
   type SyncTransportClient,
   SyncTransportError,
 } from '@prism/sync';
@@ -42,8 +42,10 @@ export async function downloadOriginal(options: DownloadOptions): Promise<Downlo
   const response = await client.openStream({
     headers: {
       ...API_VERSION_HEADERS,
-      [PRISM_HEADERS.expectedModifiedMs]: String(file.modifiedMs),
-      [PRISM_HEADERS.expectedSize]: String(file.size),
+      ...buildOriginalRangeHeaders({
+        expectedModifiedMs: file.modifiedMs,
+        expectedSize: file.size,
+      }),
     },
     method: 'GET',
     path: buildOriginalPath(file.entry),

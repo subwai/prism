@@ -1,9 +1,9 @@
-import { isSameVersion } from '#mirror/files/file-state';
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import { type DirectoryEntry, listDirectory } from '@prism/fs-native';
 import { LIBRARY_FOLDER_ID, nameOf } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
+import { isSameFileVersion } from '@prism/sync';
 
 /** What the check needs to know of a file or folder the catalog lists. */
 export type ListedEntry = Pick<HostCatalogEntryRecord, 'id' | 'kind' | 'modifiedMs' | 'size'>;
@@ -54,7 +54,7 @@ function isListedFile(found: DirectoryEntry | undefined, listed: ListedEntry): b
     // The library's own disk couldn't say either, so being there is all there is to check.
     return true;
   }
-  return isSameVersion(
+  return isSameFileVersion(
     { modifiedTimeMs: found.mtimeMs, sizeBytes: found.size },
     { modifiedTimeMs: listed.modifiedMs, sizeBytes: listed.size },
   );

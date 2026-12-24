@@ -91,25 +91,3 @@ export function checkWindowsSegment(segment: string): WindowsPathIssue[] {
 
   return issues;
 }
-
-/**
- * Checks every segment of a POSIX library-relative path for names Windows cannot hold. Backslashes
- * are not treated as separators here so a literal `\` inside a macOS/Linux filename is flagged.
- */
-export function checkWindowsPath(relativePath: string): WindowsPathIssue[] {
-  if (relativePath === '' || relativePath === '.') {
-    return [];
-  }
-  const issues: WindowsPathIssue[] = [];
-  for (const segment of relativePath.split('/')) {
-    if (segment.length > 0) {
-      issues.push(...checkWindowsSegment(segment));
-    }
-  }
-  return issues;
-}
-
-/** Whether every segment of a POSIX library-relative path is valid on Windows. */
-export function isWindowsSafePath(relativePath: string): boolean {
-  return checkWindowsPath(relativePath).length === 0;
-}

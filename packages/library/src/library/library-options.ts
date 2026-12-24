@@ -1,4 +1,4 @@
-import type { ExpectedLibraryIdentity } from '#disk/library-identity';
+import type { VolumeIdentity } from '#disk/library-identity';
 import type { DirectoryReaderOption } from '#disk/read-folder';
 import { SafeWriter } from '#disk/safe-write/safe-writer';
 import { createShareCheck, Share } from '#disk/share/share';
@@ -19,11 +19,10 @@ export interface LibraryOptions {
   /** Whether the folder can be reached, or its volume, such as a share, is offline. */
   share?: Share;
   /**
-   * Optional "missing is not empty" guard for Prism Host: checks either a `.prism-library.json`
-   * file or a saved volume and root-folder identity. Leave unset for plain desktop folders and
-   * SMB shares, which write nothing to the library.
+   * Optional "missing is not empty" guard for Prism Host: checks the volume and root-folder
+   * identity it saved. Leave unset for plain desktop folders and SMB shares.
    */
-  identityCheck?: ExpectedLibraryIdentity;
+  identityCheck?: VolumeIdentity;
   /**
    * How folders are read from disk: `'node'` (default, `readdir` + `stat`), `'native'`
    * (`@prism/fs-native`'s `listDirectory`, avoiding per-file `stat` opens on local disks), or a

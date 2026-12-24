@@ -3,7 +3,7 @@ import { changedAt, details, entry, openCatalog, openDatabase } from '#__tests__
 import { migrateIndex } from '#database/migrate';
 import { openIndexToWrite } from '#database/photo-index/open';
 import { entryNumberOf } from '#repositories/entries/entries';
-import { entriesInOrder } from '#repositories/entries/photo-entries';
+import { entriesByNumber } from '#repositories/entries/photo-entries';
 import { nameFold, nameKey, parentKey } from '#repositories/queries/codes';
 import type { PhotoFile } from '#services/details/reusable-details';
 import { removeLibrary } from '#services/writes/remove-library';
@@ -34,7 +34,7 @@ function removedCount(database: DatabaseSync) {
 
 function exifAt(catalog: ReturnType<typeof openCatalog>, id: string) {
   const number = entryNumberOf(catalog.db, catalog.library, id);
-  return number === undefined ? undefined : entriesInOrder(catalog.db, [number])[0]?.exif;
+  return number === undefined ? undefined : entriesByNumber(catalog.db, [number]).get(number)?.exif;
 }
 
 test('a photo moved where the app did not see it takes back the details its old row left', () => {

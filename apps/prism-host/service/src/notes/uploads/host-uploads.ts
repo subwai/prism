@@ -2,13 +2,13 @@ import type { HostDatabase } from '#database/open';
 import { type FilingLibrary, UploadFiler } from '#notes/uploads/upload-filer';
 import { UploadStaging } from '#notes/uploads/upload-staging';
 import { PRISM_UPLOADS } from '@prism/media';
-import { debug, errorMessage } from '@prism/shared';
+import { debug, errorMessage, HOUR_MS } from '@prism/shared';
 import path from 'node:path';
 
 const log = debug('host:uploads');
 
 /** How often staging is swept for uploads left too long: hourly, as they are kept for a day. */
-const SWEEP_INTERVAL_MS = 60 * 60 * 1000;
+const SWEEP_INTERVAL_MS = HOUR_MS;
 
 /**
  * The uploads of a primary host's library: where they are staged, in `.prism-uploads` at the

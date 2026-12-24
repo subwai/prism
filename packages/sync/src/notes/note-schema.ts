@@ -1,7 +1,7 @@
 import { hashTrashPlan } from '#notes/trash-plan-hash';
 import { FolderPathSchema, LibraryPathSchema, NameSchema } from '#paths/path-schemas';
 import { NonEmptyShortText, NonNegativeInt, PositiveInt, RatingSchema } from '#protocol/primitives';
-import { FILTER_FIELDS, VIEW_DEPTHS } from '@prism/shared';
+import { FILTER_FIELDS, MAX_FILTER_VALUES, MAX_SEARCH_LENGTH, VIEW_DEPTHS } from '@prism/shared';
 import {
   array,
   check,
@@ -36,8 +36,6 @@ export const READABLE_NOTE_FORMATS: readonly number[] = [NOTE_FORMAT_VERSION];
  */
 export const MAX_TRASH_PLAN_ENTRIES = 200_000;
 
-const MAX_SEARCH_TEXT = 1024;
-const MAX_FILTER_VALUES = 256;
 const MAX_TRASH_DECISIONS = 10_000;
 
 /** A note's ID: 128 random bits as 32 lowercase hex characters. */
@@ -146,7 +144,7 @@ const TrashScopeSchema = strictObject({
   depth: picklist(VIEW_DEPTHS),
   filter: record(picklist(FILTER_FIELDS), FilterValuesSchema),
   folderPath: FolderPathSchema,
-  search: pipe(string(), maxLength(MAX_SEARCH_TEXT)),
+  search: pipe(string(), maxLength(MAX_SEARCH_LENGTH)),
 });
 export type TrashScope = InferOutput<typeof TrashScopeSchema>;
 

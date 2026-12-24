@@ -1,6 +1,5 @@
 import {
   classifyPairingError,
-  formatBytes,
   formatDiskSpace,
   formatHostActionError,
   formatHostEndpoint,
@@ -43,7 +42,6 @@ describe('host address and status formatting', () => {
   });
 
   test('formats disk space, pairing countdowns, and fingerprints', () => {
-    expect(formatBytes(0)).toBe('0 B');
     expect(formatDiskSpace({ freeBytes: 1_400_000_000_000, totalBytes: 18_100_000_000_000 })).toBe(
       '1.4 TB free of 18.1 TB',
     );

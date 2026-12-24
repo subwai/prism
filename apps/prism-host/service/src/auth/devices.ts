@@ -11,11 +11,10 @@ import {
   revokePairedDevice,
   updatePairedDeviceRole,
 } from '#repositories/paired-devices';
-import { formatShortFingerprint } from '@prism/shared';
+import { type DeviceRole, formatShortFingerprint } from '@prism/shared';
 import {
   authorizePairedDevice,
   canRevokeDevice,
-  type DeviceRole,
   type PairedDevice,
   type PairingWindowState,
 } from '@prism/sync';

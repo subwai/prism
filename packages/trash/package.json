@@ -15,7 +15,7 @@
     }
   },
   "scripts": {
-    "build": "node scripts/build.ts",
+    "build": "node ../../scripts/build-rust-addon.ts",
     "check": "tsc",
     "lint": "oxlint",
     "test": "vitest run",

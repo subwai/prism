@@ -1,4 +1,5 @@
-import type { DeviceRole, PairedDevice, SyncServerRequest, SyncServerResponse } from '@prism/sync';
+import type { DeviceRole } from '@prism/shared';
+import type { PairedDevice, SyncServerRequest, SyncServerResponse } from '@prism/sync';
 
 const DEVICE_ACTION_PATTERN =
   /^\/api\/v1\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;

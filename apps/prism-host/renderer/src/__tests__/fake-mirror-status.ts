@@ -1,5 +1,3 @@
-import type { MirrorStatus } from '@prism/sync';
-
 /** A mirror that has every file, and that nothing stopped. */
 export const FINISHED_MIRROR: MirrorStatus = {
   caughtUpAtMs: null,
@@ -11,3 +9,4 @@ export const FINISHED_MIRROR: MirrorStatus = {
   primaryKey: null,
   problem: null,
 };
+import type { MirrorStatus } from '@prism/shared';

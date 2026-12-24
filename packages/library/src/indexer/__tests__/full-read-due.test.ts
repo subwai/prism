@@ -1,7 +1,7 @@
 import { fullReadDue } from '#indexer/full-read-due';
+import { DAY_MS } from '@prism/shared';
 import { expect, test } from 'vitest';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = 100 * DAY_MS;
 
 test('a launch reads every folder in full once the last full read is over a week old, or none was', () => {

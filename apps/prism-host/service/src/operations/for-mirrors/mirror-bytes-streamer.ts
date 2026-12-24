@@ -1,15 +1,16 @@
+import { findFileToSend, isVersionAskedFor } from '#library/file-to-send';
 import type { ByteRateLimiter } from '#operations/for-mirrors/byte-rate-limiter';
 import type { PhotoLibrary } from '@prism/library';
 import {
   API_VERSION_HEADERS,
   type ByteSlice,
   type FileBytesRequest,
+  isSameModifiedTime,
   PRISM_HEADERS,
   type SyncServerRequest,
   type SyncServerResponse,
 } from '@prism/sync';
-import type { Stats } from 'node:fs';
-import { open, stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 
 /**
@@ -20,9 +21,6 @@ const MIRROR_CHUNK_BYTES = 8 * 1024 * 1024;
 
 /** Buffer size per disk read inside a chunk, keeping memory bounded regardless of file size. */
 const READ_SLICE_BYTES = 256 * 1024;
-
-/** Tolerance for filesystem / JSON float timestamp precision differences (ms). */
-const MODIFIED_MS_TOLERANCE = 2;
 
 let nextJobId = 0;
 
@@ -40,31 +38,17 @@ export async function streamMirrorFileBytes(options: {
 }): Promise<void> {
   const { body, library, rateLimiter, request, response } = options;
 
-  if ((await library.share.check()) !== 'online') {
-    response.sendError(503, library.share.offlineReason ?? 'The library volume is offline.');
+  const found = await findFileToSend(library, body.path, response);
+  if (!found) {
     return;
   }
+  const { path: filePath, stats: fileStat } = found;
 
-  let filePath: string;
-  let fileStat: Stats;
-  try {
-    filePath = await library.resolve(body.path);
-    fileStat = await stat(filePath);
-  } catch (error) {
-    if (await library.share.failedOffline(error)) {
-      response.sendError(503, library.share.offlineReason ?? 'The library volume is offline.');
-      return;
-    }
-    response.sendError(404, 'File not found.');
-    return;
-  }
-
-  if (!fileStat.isFile()) {
-    response.sendError(404, 'Path is not a file.');
-    return;
-  }
-
-  if (!matchesPreconditions(body, fileStat, response)) {
+  const asked = {
+    modifiedTimeMs: body.expectedModifiedTimeMs ?? null,
+    sizeBytes: body.expectedSizeBytes ?? null,
+  };
+  if (!isVersionAskedFor(asked, fileStat, response)) {
     return;
   }
 
@@ -94,25 +78,6 @@ export async function streamMirrorFileBytes(options: {
     'content-length': String(totalBytes),
     'content-type': 'application/octet-stream',
   });
-}
-
-function matchesPreconditions(
-  body: FileBytesRequest,
-  fileStat: Stats,
-  response: SyncServerResponse,
-): boolean {
-  if (body.expectedSizeBytes !== undefined && body.expectedSizeBytes !== fileStat.size) {
-    response.sendError(412, 'File size changed on the host.');
-    return false;
-  }
-  if (
-    body.expectedModifiedTimeMs !== undefined &&
-    Math.abs(body.expectedModifiedTimeMs - fileStat.mtimeMs) > MODIFIED_MS_TOLERANCE
-  ) {
-    response.sendError(412, 'File modified time changed on the host.');
-    return false;
-  }
-  return true;
 }
 
 function measureRequestedBytes(ranges: readonly ByteSlice[], fileSize: number): number | null {
@@ -200,10 +165,7 @@ async function readChunkFromDisk(options: {
       remaining -= bytesRead;
     }
     const after = await handle.stat();
-    if (
-      after.size !== expected.size ||
-      Math.abs(after.mtimeMs - expected.mtimeMs) > MODIFIED_MS_TOLERANCE
-    ) {
+    if (after.size !== expected.size || !isSameModifiedTime(after.mtimeMs, expected.mtimeMs)) {
       throw new Error('File changed on disk while streaming bytes to mirror.');
     }
     return pieces;

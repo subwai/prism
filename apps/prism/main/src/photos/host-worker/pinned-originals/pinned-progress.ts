@@ -1,3 +1,4 @@
+import type { CatalogPoint } from '#photos/host-worker/catalog-point';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import {
   countsOfOneCopy,
@@ -16,12 +17,6 @@ import {
   pinnedFolderHolding,
 } from '@prism/shared';
 
-/** Where the catalog is: its epoch and its last change number. */
-export interface CatalogPoint {
-  epoch: string;
-  changeNumber: number;
-}
-
 /** Whether a pinned folder was renamed or removed on the host, leaving its pin on nothing. */
 export async function hasLostPins(
   catalogStore: HostCatalogStore,
@@ -30,12 +25,6 @@ export async function hasLostPins(
   const pins = pinned.filter((folder) => folder !== LIBRARY_FOLDER_ID);
   const found = await catalogStore.withCatalog((reader) => reader.call('catalogEntriesAt', pins));
   return found.length < pins.length;
-}
-
-/** Where the catalog in `catalogStore` is now. */
-export async function catalogPointOf(catalogStore: HostCatalogStore): Promise<CatalogPoint> {
-  const meta = await catalogStore.withCatalog((reader) => reader.call('catalogMeta'));
-  return { changeNumber: meta?.changeNumber ?? 0, epoch: meta?.epoch ?? '' };
 }
 
 /** What a count of folders found: how the totals change, and the folders' new counts. */

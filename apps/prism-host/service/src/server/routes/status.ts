@@ -5,6 +5,7 @@ import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { countActivePairedDevices } from '#repositories/paired-devices';
+import { requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import { IDLE_ACTIVITY } from '@prism/shared';
 import {
@@ -112,8 +113,7 @@ export async function handleStatusRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'GET') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['GET'])) {
     return;
   }
   const identity = context.getHostIdentity();
@@ -149,8 +149,7 @@ export function handleActivityRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): void {
-  if (request.method !== 'GET') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['GET'])) {
     return;
   }
   const runtime = context.getLibraryRuntime();
@@ -166,8 +165,7 @@ export async function handleEventsRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'GET') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['GET'])) {
     return;
   }
   const sink = response.openEventStream(API_VERSION_HEADERS);

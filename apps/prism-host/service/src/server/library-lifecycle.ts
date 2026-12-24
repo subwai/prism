@@ -25,7 +25,7 @@ import type { PrismHostOptions } from '#server/host-server-helpers';
 import type { KeepAwakeController } from '#server/keep-awake';
 import { movePrimaryLibrary } from '#server/move-primary-library';
 import type { HostSettings } from '#settings';
-import { type ExpectedLibraryIdentity, readVolumeIdentity } from '@prism/library';
+import { readVolumeIdentity, type VolumeIdentity } from '@prism/library';
 import type { Http2SyncServer } from '@prism/sync';
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -54,12 +54,11 @@ export interface PrismHostDependencies {
 }
 
 /** Builds the read-only volume identity guard from persisted `host_identity` fields, if set. */
-function volumeIdentityCheckOf(identity: LoadedHostIdentity): ExpectedLibraryIdentity | undefined {
+function volumeIdentityCheckOf(identity: LoadedHostIdentity): VolumeIdentity | undefined {
   if (!identity.libraryVolumeId || !identity.libraryRootFileId) {
     return undefined;
   }
   return {
-    kind: 'volume',
     rootFileId: identity.libraryRootFileId,
     volumeId: identity.libraryVolumeId,
   };

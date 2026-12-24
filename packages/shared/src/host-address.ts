@@ -3,8 +3,8 @@
 /** Default TCP port Prism Host listens on when no port is specified. */
 export const DEFAULT_HOST_PORT = 8443;
 
-const MIN_PORT = 1;
-const MAX_PORT = 65_535;
+export const MIN_PORT = 1;
+export const MAX_PORT = 65_535;
 
 /** Result of validating an address and port entered by the user. */
 export type ParsedHostAddress =

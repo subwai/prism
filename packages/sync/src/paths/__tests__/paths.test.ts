@@ -1,10 +1,7 @@
 import {
-  checkWindowsPath,
   checkWindowsSegment,
-  detectPathCollision,
-  findPathCollisions,
-  isWindowsSafePath,
   LIBRARY_ROOT_PATH,
+  matchKeyOf,
   normalizeLibraryPath,
   requireLibraryPath,
 } from '#paths';
@@ -89,57 +86,10 @@ describe('normalizeLibraryPath', () => {
   });
 });
 
-describe('collision detection', () => {
-  it('detects case-only collisions', () => {
-    const collisions = findPathCollisions(['Trips/Beach.jpg', 'Trips/beach.jpg', 'Trips/sun.jpg']);
-    expect(collisions).toEqual([
-      {
-        kind: 'case',
-        matchKey: 'trips/beach.jpg',
-        paths: ['Trips/Beach.jpg', 'Trips/beach.jpg'],
-      },
-    ]);
-    expect(detectPathCollision('Trips/Beach.jpg', 'Trips/beach.jpg')).toBe('case');
-  });
-
-  it('detects Unicode normalization collisions (NFC vs NFD)', () => {
-    const nfc = 'Trips/Caf\u00E9.jpg';
-    const nfd = 'Trips/Cafe\u0301.jpg';
-    expect(nfc).not.toBe(nfd);
-
-    const collisions = findPathCollisions([nfc, nfd]);
-    expect(collisions).toEqual([
-      {
-        kind: 'unicode',
-        matchKey: 'trips/caf\u00E9.jpg',
-        paths: [nfc, nfd].toSorted(),
-      },
-    ]);
-    expect(detectPathCollision(nfc, nfd)).toBe('unicode');
-  });
-
-  it('detects combined case and Unicode collisions', () => {
-    const nfcUpper = 'Trips/CAF\u00C9.jpg';
-    const nfdLower = 'Trips/cafe\u0301.jpg';
-    expect(detectPathCollision(nfcUpper, nfdLower)).toBe('case-and-unicode');
-  });
-
-  it('detects colliding parent folder prefixes even when filenames differ', () => {
-    const collisions = findPathCollisions(['Photos/a.jpg', 'photos/b.jpg']);
-    expect(collisions).toEqual([
-      {
-        kind: 'case',
-        matchKey: 'photos',
-        paths: ['Photos', 'photos'],
-      },
-    ]);
-    expect(detectPathCollision('Photos/a.jpg', 'photos/b.jpg')).toBe('case');
-  });
-
-  it('returns no collision for identical paths or distinct names', () => {
-    expect(findPathCollisions(['Trips/a.jpg', 'Trips/a.jpg', 'Trips/b.jpg'])).toEqual([]);
-    expect(detectPathCollision('Trips/a.jpg', 'Trips/a.jpg')).toBeNull();
-    expect(detectPathCollision('Trips/a.jpg', 'Trips/b.jpg')).toBeNull();
+describe('names compared as disks do', () => {
+  it('sets the Unicode form and case aside', () => {
+    expect(matchKeyOf('CAF\u00C9.jpg')).toBe(matchKeyOf('cafe\u0301.jpg'));
+    expect(matchKeyOf('Beach.jpg')).not.toBe(matchKeyOf('Beach 2.jpg'));
   });
 });
 
@@ -167,32 +117,30 @@ describe('Windows filename compatibility checks', () => {
   });
 
   it('flags illegal characters, control characters, and trailing dots or spaces', () => {
-    expect(checkWindowsPath('2025/photo:1.jpg')).toMatchObject([
+    expect(checkWindowsSegment('photo:1.jpg')).toMatchObject([
       { kind: 'illegal-character', segment: 'photo:1.jpg' },
     ]);
-    expect(checkWindowsPath('2025/what?.jpg')).toMatchObject([
+    expect(checkWindowsSegment('what?.jpg')).toMatchObject([
       { kind: 'illegal-character', segment: 'what?.jpg' },
     ]);
-    expect(checkWindowsPath('2025/a<b|c>d.jpg')).toMatchObject([
+    expect(checkWindowsSegment('a<b|c>d.jpg')).toMatchObject([
       { kind: 'illegal-character', segment: 'a<b|c>d.jpg' },
     ]);
-    expect(checkWindowsPath(String.raw`2025/back\slash.jpg`)).toMatchObject([
+    expect(checkWindowsSegment(String.raw`back\slash.jpg`)).toMatchObject([
       { kind: 'illegal-character', segment: String.raw`back\slash.jpg` },
     ]);
-    expect(checkWindowsPath('2025/line\nbreak.jpg')).toMatchObject([
+    expect(checkWindowsSegment('line\nbreak.jpg')).toMatchObject([
       { kind: 'control-character', segment: 'line\nbreak.jpg' },
     ]);
-    expect(checkWindowsPath('2025/trailing./photo.jpg')).toMatchObject([
+    expect(checkWindowsSegment('trailing.')).toMatchObject([
       { kind: 'trailing-dot-or-space', segment: 'trailing.' },
     ]);
-    expect(checkWindowsPath('2025/trailing ')).toMatchObject([
+    expect(checkWindowsSegment('trailing ')).toMatchObject([
       { kind: 'trailing-dot-or-space', segment: 'trailing ' },
     ]);
   });
 
-  it('accepts normal cross-platform library paths', () => {
-    expect(isWindowsSafePath('2025/Summer Trip/IMG_0412.jpg')).toBe(true);
-    expect(isWindowsSafePath('.')).toBe(true);
-    expect(isWindowsSafePath('2025/CON/photo.jpg')).toBe(false);
+  it('accepts a normal name', () => {
+    expect(checkWindowsSegment('Summer Trip 0412.jpg')).toEqual([]);
   });
 });

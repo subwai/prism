@@ -56,3 +56,7 @@ export type ThumbnailResult =
  * already cached are not sent, as the window loads those itself.
  */
 export type ThumbnailUpdate = ThumbnailResult & { entryId: string };
+
+/** The image formats a host can send a screen-sized preview of a photo in. */
+export const PREVIEW_FORMATS = ['webp', 'jpeg'] as const;
+export type PreviewFormat = (typeof PREVIEW_FORMATS)[number];

@@ -1,9 +1,8 @@
 import { Button, TextField } from '@prism/design-system';
 import type { HostControlStatus, PersistedHostSettings } from '@prism/host-ipc';
+import { MAX_PORT } from '@prism/shared';
 import { Save } from 'lucide-react';
 import { useState } from 'react';
-
-const MAX_PORT = 65_535;
 
 /** The name and port typed, or an error to show if either can't be used. */
 function readHostIdentity(name: string, port: string): { name: string; port: number } {

@@ -1,3 +1,4 @@
+import { catalogPointOf } from '#photos/host-worker/catalog-point';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
 import { copiesFolderBeside } from '#photos/host-worker/pinned-originals/copies-folder';
@@ -10,11 +11,7 @@ import {
   moveRenamedCopies,
   type PassContext,
 } from '#photos/host-worker/pinned-originals/pass-steps';
-import {
-  catalogPointOf,
-  hasLostPins,
-  PinnedProgress,
-} from '#photos/host-worker/pinned-originals/pinned-progress';
+import { hasLostPins, PinnedProgress } from '#photos/host-worker/pinned-originals/pinned-progress';
 import {
   readSavedPins,
   savedPinsFileBeside,

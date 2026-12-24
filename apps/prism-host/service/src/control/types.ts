@@ -1,7 +1,8 @@
 import type { RemoteReachability } from '#discovery/remote/port-mapper';
 import type { StoredThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { HostSettings } from '#settings';
-import type { DeviceRole, DiskSpace, HostActivity, HostRole, PairedDevice } from '@prism/sync';
+import type { DeviceRole, HostRole } from '@prism/shared';
+import { type DiskSpace, type HostActivity, type PairedDevice, PortSchema } from '@prism/sync';
 import {
   type InferOutput,
   maxLength,
@@ -54,7 +55,7 @@ export const ControlFileSchema = object({
   /** OS process ID of the running Prism Host process. */
   pid: pipe(number(), safeInteger(), minValue(1)),
   /** Ephemeral loopback TCP port bound on `127.0.0.1`. */
-  port: pipe(number(), safeInteger(), minValue(1), maxValue(65_535)),
+  port: PortSchema,
   /** Host startup timestamp in milliseconds since Unix epoch. */
   startedAtMs: pipe(number(), safeInteger(), minValue(0)),
   /** Random 256-bit hex bearer token required in `Authorization: Bearer <token>`. */

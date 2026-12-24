@@ -1,9 +1,9 @@
 import type { ClockStamp } from '#clock';
 import { checkTrashPlan, chooseFreeName, decideEdit } from '#merge';
 import { type FileIdentity, hashTrashPlan, type NoteEdit } from '#notes';
+import { DAY_MS } from '@prism/shared';
 import { describe, expect, it } from 'vitest';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const NOON = Date.UTC(2026, 11, 10, 12);
 
 function stamp(deviceId: string, wallTimeMs: number, counter = 0): ClockStamp {

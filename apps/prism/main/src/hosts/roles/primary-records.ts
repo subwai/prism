@@ -1,9 +1,8 @@
 import type { HostApiDeps } from '#hosts/host-api';
-import type { SavedHost } from '@prism/shared';
+import type { HostRole, SavedHost } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
   type HOST_MANAGEMENT_PATHS,
-  type HostRole,
   HostRoleSchema,
   OPERATION_API_PATHS,
   type PrimaryRecordRequest,

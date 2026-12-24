@@ -1,6 +1,5 @@
-import { isThere } from '#mirror/files/file-state';
 import { isOnRoundingDisk } from '#mirror/files/rounded-times';
-import { folderLocation } from '@prism/library';
+import { folderLocation, isThere } from '@prism/library';
 import { PRISM_MIRROR } from '@prism/media';
 import { mkdir, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';

@@ -201,6 +201,8 @@ export function isTrashPlanView({
  * window cuts what the URL holds to it, as a long paste could hold more.
  */
 export const MAX_SEARCH_LENGTH = 1024;
+/** The most values a view's filter may choose of one field. */
+export const MAX_FILTER_VALUES = 256;
 
 /** The most rows one `viewRows` call returns. */
 export const MAX_VIEW_ROWS = 1024;

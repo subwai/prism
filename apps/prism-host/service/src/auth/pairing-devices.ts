@@ -7,7 +7,7 @@ import {
   type PairedDeviceRecord,
   updatePairedDeviceAfterPairingAgain,
 } from '#repositories/paired-devices';
-import type { DeviceRole } from '@prism/sync';
+import type { DeviceRole } from '@prism/shared';
 
 /**
  * What pairing a device means for the devices the host already has:

@@ -74,6 +74,7 @@ export async function showMirror(
         caughtUpAtMs: null,
         firstMissingFiles: [],
         keptDays: 30,
+        lastApplied: null,
         primaryKey: PRIMARY.fingerprint,
         ...mirror,
       },

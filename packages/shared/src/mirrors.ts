@@ -26,6 +26,8 @@ export interface MirrorStatus {
   hasCompared: boolean;
   /** How many days the mirror keeps a file it replaced or deleted. */
   keptDays: number;
+  /** The last entry of the primary's log this mirror applied, or `null` before the first. */
+  lastApplied: { hash: string; sequence: number } | null;
   /** How many files are still to be copied from the primary. */
   missingFiles: number;
   /** The public-key fingerprint of the host it copies, which may not be the primary any more. */

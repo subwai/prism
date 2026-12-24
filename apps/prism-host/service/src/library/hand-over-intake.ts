@@ -1,6 +1,5 @@
-import { fileAsListed } from '#library/listed-photo-file';
 import type { AdoptedPhoto, HandOverAdoption, PhotoFile, UnreadPhoto } from '@prism/catalog';
-import type { PhotoLibrary } from '@prism/library';
+import { fileAsListed, type PhotoLibrary } from '@prism/library';
 import {
   entryThumbnailKey,
   openPackedThumbnailStore,

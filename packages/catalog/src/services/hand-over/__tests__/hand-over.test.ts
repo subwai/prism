@@ -1,6 +1,6 @@
 import { changedAt, details, entry, openCatalog, type TestCatalog } from '#__tests__/fixtures';
 import { entryNumberOf } from '#repositories/entries/entries';
-import { entriesInOrder } from '#repositories/entries/photo-entries';
+import { entriesByNumber } from '#repositories/entries/photo-entries';
 import { countHandedOverFiles } from '#repositories/handed-over-files';
 import type { PhotoFile } from '#services/details/reusable-details';
 import { countLeftToHandOver, readHandOverPage } from '#services/hand-over/export-pages';
@@ -10,10 +10,9 @@ import {
   keepHandOverPage,
   pruneHandOvers,
 } from '#services/hand-over/keep-pages';
+import { DAY_MS } from '@prism/shared';
 import { DETAILS_FORMAT_VERSION, MODIFIED_TIME_TOLERANCE_MS } from '@prism/sync';
 import { expect, test } from 'vitest';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** A photo or video listed with `inode`, as a read of its folder found it. */
 function listed(id: string, inode: string, modifiedMs = 1000, size = 50) {
@@ -28,7 +27,7 @@ function asListed(id: string, overrides: Partial<PhotoFile> = {}): PhotoFile {
 
 function entryAt(catalog: TestCatalog, id: string) {
   const number = entryNumberOf(catalog.db, catalog.library, id);
-  return number === undefined ? undefined : entriesInOrder(catalog.db, [number])[0];
+  return number === undefined ? undefined : entriesByNumber(catalog.db, [number]).get(number);
 }
 
 function exifAt(catalog: TestCatalog, id: string) {

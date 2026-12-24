@@ -1,3 +1,4 @@
+import { findFileToSend, isVersionAskedFor } from '#library/file-to-send';
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import type { PhotoLibrary } from '@prism/library';
 import { mediaType } from '@prism/media';
@@ -14,13 +15,10 @@ import {
   type SyncServerResponse,
 } from '@prism/sync';
 import { createReadStream, type Stats } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 
 /** Chunk size for streaming original photos and videos off disk without buffering whole files. */
 const ORIGINAL_STREAM_HIGH_WATER_MARK = 64 * 1024;
-/** Tolerance for filesystem / JSON float timestamp precision differences (ms). */
-const MODIFIED_MS_TOLERANCE = 2;
 
 function sendRangeNotSatisfiable(response: SyncServerResponse, totalBytes: number): void {
   response.sendJson(
@@ -48,18 +46,11 @@ function validateOriginalHeaders(
     }
     return null;
   }
-  if (parsedHeaders.expectedSize !== null && parsedHeaders.expectedSize !== fileStat.size) {
-    response.sendError(412, 'Original file size changed on the host.');
-    return null;
-  }
-  if (
-    parsedHeaders.expectedModifiedMs !== null &&
-    Math.abs(parsedHeaders.expectedModifiedMs - fileStat.mtimeMs) > MODIFIED_MS_TOLERANCE
-  ) {
-    response.sendError(412, 'Original file modified time changed on the host.');
-    return null;
-  }
-  return parsedHeaders;
+  const asked = {
+    modifiedTimeMs: parsedHeaders.expectedModifiedMs,
+    sizeBytes: parsedHeaders.expectedSize,
+  };
+  return isVersionAskedFor(asked, fileStat, response) ? parsedHeaders : null;
 }
 
 /**
@@ -75,30 +66,11 @@ export async function streamOriginalEntry(options: {
 }): Promise<void> {
   const { entry, library, request, response } = options;
 
-  // Verify volume identity before reading disk so an unmounted drive or swapped folder returns 503.
-  if ((await library.share.check()) !== 'online') {
-    response.sendError(503, library.share.offlineReason ?? 'The library volume is offline.');
+  const found = await findFileToSend(library, entry.id, response);
+  if (!found) {
     return;
   }
-
-  let filePath: string;
-  let fileStat: Stats;
-  try {
-    filePath = await library.resolve(entry.id);
-    fileStat = await stat(filePath);
-  } catch (error) {
-    if (await library.share.failedOffline(error)) {
-      response.sendError(503, library.share.offlineReason ?? 'The library volume is offline.');
-      return;
-    }
-    response.sendError(404, 'Original file not found.');
-    return;
-  }
-
-  if (!fileStat.isFile()) {
-    response.sendError(404, 'Original entry is not a file.');
-    return;
-  }
+  const { path: filePath, stats: fileStat } = found;
 
   const parsedHeaders = validateOriginalHeaders(request, fileStat, response);
   if (!parsedHeaders) {

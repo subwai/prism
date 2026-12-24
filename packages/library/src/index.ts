@@ -1,17 +1,6 @@
-export type { DetailsReader } from '#details/details-reader';
-export {
-  checkLibraryIdentity,
-  type ExpectedLibraryIdentity,
-  LIBRARY_ID_FILE,
-  LIBRARY_ID_VERSION,
-  type LibraryIdentityResult,
-  type LibraryIdRecord,
-  parseLibraryIdRecord,
-  readLibraryIdFile,
-  readVolumeIdentity,
-  type VolumeIdentity,
-  writeLibraryIdFile,
-} from '#disk/library-identity';
+export { type DetailsReader, fileAsListed } from '#details/details-reader';
+export { readVolumeIdentity, type VolumeIdentity } from '#disk/library-identity';
+export { isThere } from '#disk/is-there';
 export { putLibraryCopyNote, removeLibraryCopyNote } from '#disk/library-copy-note';
 export {
   type DirectoryReaderOption,

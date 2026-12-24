@@ -1,8 +1,9 @@
-import { type Rating, RATINGS } from '@prism/shared';
+import { MAX_PORT, MIN_PORT, type Rating, RATINGS } from '@prism/shared';
 import {
   type GenericSchema,
   type InferOutput,
   maxLength,
+  maxValue,
   minValue,
   nonEmpty,
   nullable,
@@ -37,11 +38,13 @@ export const HOST_API_PATHS = {
 } as const;
 
 export const MAX_SHORT_TEXT = 512;
-const MAX_PATH_TEXT = 32_768;
+/** The longest path any of the systems Prism runs on allows. */
+export const MAX_PATH_TEXT = 32_768;
 const MAX_BASE64_KEY = 4096;
 
 export const NonNegativeInt = pipe(number(), safeInteger(), minValue(0));
 export const PositiveInt = pipe(number(), safeInteger(), minValue(1));
+export const PortSchema = pipe(number(), safeInteger(), minValue(MIN_PORT), maxValue(MAX_PORT));
 export const FiniteNumber = number();
 export const NonEmptyShortText = pipe(string(), nonEmpty(), maxLength(MAX_SHORT_TEXT));
 export const PathText = pipe(string(), nonEmpty(), maxLength(MAX_PATH_TEXT));
