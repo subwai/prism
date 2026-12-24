@@ -36,11 +36,6 @@ export interface PackedThumbnailStats {
   packCount: number;
 }
 
-/** Runs `write` in one transaction that acquires SQLite's write lock up front. */
-export function transaction(db: PackIndex, write: () => void): void {
-  db.transaction(write, { behavior: 'immediate' });
-}
-
 /** Finds where thumbnail `key` sits in its pack file, or `undefined` if absent. */
 export function findPackedThumbnail(db: PackIndex, key: string): PackedEntry | undefined {
   return db

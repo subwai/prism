@@ -9,7 +9,9 @@ import {
   APP_NAME,
   DEBUG_ARGUMENT,
   DEVELOPMENT_ARGUMENT,
+  MAC_TITLE_BAR,
   RENDERER_ORIGIN_ARGUMENT,
+  WINDOWS_TITLE_BAR,
 } from '@prism/shared';
 import { app, BrowserWindow, type BrowserWindowConstructorOptions, nativeTheme } from 'electron';
 import path from 'node:path';
@@ -17,35 +19,14 @@ import path from 'node:path';
 const WINDOW_HEIGHT = 780;
 const WINDOW_WIDTH = 1180;
 const MIN_WINDOW_WIDTH = 740;
-// The theme's `titlebar`, the height of the title bar the page draws.
-const TITLE_BAR_HEIGHT = 52;
-// Where native macOS windows put them, which centres them in the title bar.
-const TRAFFIC_LIGHT_INSET = 19;
 // Windows' minimize, maximize and close buttons, side by side.
 const WINDOW_CONTROLS_WIDTH = 138;
 
-// macOS draws the traffic lights over the renderer, which paints its own title bar.
-const MAC_FRAME = {
-  ...MAC_BACKGROUND,
-  titleBarStyle: 'hidden',
-  // oxlint-disable-next-line id-length -- Electron's Point shape.
-  trafficLightPosition: { x: TRAFFIC_LIGHT_INSET, y: TRAFFIC_LIGHT_INSET },
-  visualEffectState: 'followWindow',
-} as const satisfies BrowserWindowConstructorOptions;
-
-// Windows draws its minimize, maximize and close buttons over the renderer's title bar, which
-// has no menu bar: the renderer's menu button opens the menu instead.
+// There is no menu bar on Windows: the renderer's menu button opens the menu instead.
 const WINDOWS_FRAME = {
   // The buttons take room from the toolbar, so the narrowest window is wider by as much.
   minWidth: MIN_WINDOW_WIDTH + WINDOW_CONTROLS_WIDTH,
-  titleBarOverlay: {
-    // Clear, so the page's own title bar shows behind the buttons.
-    color: '#00000000',
-    height: TITLE_BAR_HEIGHT,
-    // The theme's `label`.
-    symbolColor: '#ffffffd9',
-  },
-  titleBarStyle: 'hidden',
+  ...WINDOWS_TITLE_BAR,
 } as const satisfies BrowserWindowConstructorOptions;
 
 /**
@@ -101,7 +82,7 @@ export function createWindow(): void {
     },
     width: WINDOW_WIDTH,
     ...saved?.bounds,
-    ...(process.platform === 'darwin' && MAC_FRAME),
+    ...(process.platform === 'darwin' && { ...MAC_BACKGROUND, ...MAC_TITLE_BAR }),
     ...(process.platform === 'win32' && WINDOWS_FRAME),
   });
   // Maximizing or filling the screen shows the window, which tests keep hidden.

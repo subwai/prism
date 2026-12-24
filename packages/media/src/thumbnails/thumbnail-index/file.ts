@@ -1,15 +1,6 @@
 /// <reference types="vite/client" />
-import {
-  applyMigrations,
-  NewerDatabaseError,
-  openSqlite,
-  readMigrations,
-  WRITER_SETTINGS,
-} from '@prism/shared/sqlite';
-import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
-import { mkdirSync, rmSync } from 'node:fs';
-import path from 'node:path';
-import type { DatabaseSync } from 'node:sqlite';
+import { type IndexDatabase, openIndexDatabase } from '#thumbnails/index-database';
+import { deleteSqliteFiles, NewerDatabaseError, readMigrations } from '@prism/shared/sqlite';
 
 /**
  * Every library worker and the main process share the file. Their writes are a few rows at a
@@ -26,20 +17,16 @@ const MIGRATIONS = readMigrations(
   }),
 );
 
-/** The thumbnail index's connection, as `queries.ts` queries it, and the SQLite file under it. */
-export type ThumbnailIndex = NodeSQLiteDatabase & { $client: DatabaseSync };
+/** The thumbnail index's connection. */
+export type ThumbnailIndex = IndexDatabase;
 
 /** Opens the index's file and brings its tables up to date. */
 function connect(file: string) {
-  const database = openSqlite(file, {
+  return openIndexDatabase(file, {
     busyTimeoutMs: BUSY_TIMEOUT_MS,
-    setUp: (connection) => {
-      // WAL, SQLite's write-ahead log, lets the workers and the main process read while one writes.
-      connection.exec(WRITER_SETTINGS);
-      applyMigrations({ database: connection, databaseName: 'thumbnail index', known: MIGRATIONS });
-    },
+    databaseName: 'thumbnail index',
+    migrations: MIGRATIONS,
   });
-  return drizzle({ client: database });
 }
 
 /**
@@ -50,14 +37,11 @@ function connect(file: string) {
  */
 export function openThumbnailIndex(file: string): ThumbnailIndex {
   try {
-    mkdirSync(path.dirname(file), { recursive: true });
     return connect(file);
   } catch (error) {
     // A newer build's index is that build's to keep.
     if (!(error instanceof NewerDatabaseError)) {
-      for (const suffix of ['', '-wal', '-shm']) {
-        rmSync(`${file}${suffix}`, { force: true });
-      }
+      deleteSqliteFiles(file);
     }
   }
   try {

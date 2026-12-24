@@ -20,7 +20,7 @@ export type {
   WorkerPortHandoff,
 } from '#api';
 export { debug, enableDebug } from '#debug';
-export { DAY_MS, HOUR_MS } from '#durations';
+export { DAY_MS, HOUR_MS, MINUTE_MS } from '#durations';
 export {
   depthOf,
   joinEntryId,
@@ -40,7 +40,8 @@ export type { EntryMenuAction, EntryMenuOptions, MenuPosition } from '#entry-men
 export { errorMessage, mainProcessErrorMessage } from '#errors';
 export type { FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
 export { formatBytes } from '#format-bytes';
-export { cachedThumbnailURL, PREVIEW_FORMATS } from '#thumbnails';
+export { parsePositiveInteger } from '#positive-integers';
+export { cachedThumbnailURL, isPreviewFormat, PREVIEW_FORMATS } from '#thumbnails';
 export type {
   PreviewFormat,
   ThumbnailStillImage,
@@ -76,6 +77,7 @@ export type {
   HostStatusInfo,
   HostStatusResult,
 } from '#host-status';
+export { DEVICE_ROLE_LABELS, DEVICE_ROLE_OPTIONS } from '#device-role-labels';
 export { DEVICE_ROLES, formatShortFingerprint, HOST_ROLES } from '#hosts';
 export type {
   DeviceRole,
@@ -102,7 +104,9 @@ export type {
   WakeHostResult,
 } from '#hosts';
 export { PHOTO_CHANNELS } from '#photo-channels';
-export { isEntryKind } from '#entry-kinds';
+export { isEntryKind, isPhotoOrVideo } from '#entry-kinds';
+export { compareNames } from '#compare-names';
+export { MAC_TITLE_BAR, WINDOWS_TITLE_BAR } from '#title-bar';
 export type { FolderCover, FolderSummary, OpenedFolders } from '#folders';
 export {
   writeCoverSet,

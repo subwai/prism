@@ -1,9 +1,9 @@
 import { ErrorText } from '#components/error-text';
-import { DEVICE_ROLE_OPTIONS, formatCountdown } from '#format';
+import { formatCountdown } from '#format';
 import { useHostChange } from '#use-host-change';
 import { Badge, Button, ChoiceToggle } from '@prism/design-system';
 import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
-import type { DeviceRole } from '@prism/shared';
+import { DEVICE_ROLE_OPTIONS, type DeviceRole } from '@prism/shared';
 import { Check, Copy, KeyRound, X } from 'lucide-react';
 import { useState } from 'react';
 

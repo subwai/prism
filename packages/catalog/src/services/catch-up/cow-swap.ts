@@ -5,7 +5,6 @@ import {
   inspectIndexFile,
   openIndexToWrite,
   prepareIndexForSwap,
-  removeDatabaseSidecars,
 } from '#database/photo-index/open';
 import { firstLibrary } from '#repositories/libraries';
 import {
@@ -24,6 +23,7 @@ import {
   DEFAULT_MIN_ENTRIES_FOR_SNAPSHOT_RATIO,
   type SnapshotRequiredReason,
 } from '#services/catch-up/types';
+import { deleteSqliteFiles, deleteSqliteSidecars } from '@prism/shared/sqlite';
 import { randomUUID } from 'node:crypto';
 import { copyFile, constants as fsConstants, rename } from 'node:fs/promises';
 import path from 'node:path';
@@ -274,14 +274,14 @@ export async function applyCatchUpToFile(
     closeDatabase();
     prepareIndexForSwap(cloneFile);
     await beforeSwap?.();
-    removeDatabaseSidecars(targetFile, false);
+    deleteSqliteSidecars(targetFile);
     await rename(cloneFile, targetFile);
     swapped = true;
     return { kind: 'applied', result, strategy };
   } finally {
     closeDatabase();
     if (cloned && !swapped) {
-      removeDatabaseSidecars(cloneFile, true);
+      deleteSqliteFiles(cloneFile);
     }
   }
 }

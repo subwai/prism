@@ -1,8 +1,8 @@
 import type { StandaloneCatalogFiles } from '#database/connections';
 import { checkIndexMigrations, migrateIndex, type MigrationCheck } from '#database/migrate';
 import { checkpointWal, openDatabase, switchToDeleteJournal } from '#database/open-database';
-import { NewerDatabaseError } from '@prism/shared/sqlite';
-import { mkdirSync, rmSync } from 'node:fs';
+import { deleteSqliteFiles, deleteSqliteSidecars, NewerDatabaseError } from '@prism/shared/sqlite';
+import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -64,14 +64,6 @@ function isDamaged(error: unknown) {
   return typeof code === 'number' && DAMAGED_FILE_CODES.has(code % 256);
 }
 
-/** Removes `file` and its WAL/SHM sidecars if present. */
-export function removeDatabaseSidecars(file: string, includeMain = false): void {
-  const suffixes = includeMain ? ['', '-wal', '-shm'] : ['-wal', '-shm'];
-  for (const suffix of suffixes) {
-    rmSync(`${file}${suffix}`, { force: true });
-  }
-}
-
 /** Warns that the catalog lives in memory this session, because its file could not be opened. */
 function fallBackToMemory(error: unknown) {
   process.emitWarning(`The photo index is kept in memory: ${String(error)}`);
@@ -93,7 +85,7 @@ export function prepareIndex(file: string, options?: OpenIndexOptions): string {
     if (!isDamaged(error)) {
       return fallBackToMemory(error);
     }
-    removeDatabaseSidecars(file, true);
+    deleteSqliteFiles(file);
   }
   try {
     return checkOpens(file);
@@ -141,7 +133,7 @@ export function prepareHostCatalog(file: string, upgrading?: () => void): Prepar
     if (!isDamaged(error)) {
       throw error;
     }
-    removeDatabaseSidecars(file, true);
+    deleteSqliteFiles(file);
   }
   checkOpens(file);
   return { files: { file, kind: 'standalone' }, kind: 'ready' };
@@ -227,5 +219,5 @@ export function prepareIndexForSwap(
   } finally {
     database.close();
   }
-  removeDatabaseSidecars(file, false);
+  deleteSqliteSidecars(file);
 }

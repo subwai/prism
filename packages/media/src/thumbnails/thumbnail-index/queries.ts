@@ -14,11 +14,6 @@ export interface IndexedThumbnail {
   usedMs: number;
 }
 
-/** Runs `write` in one transaction, which takes the write lock from the start. */
-export function transaction(db: ThumbnailIndex, write: () => void): void {
-  db.transaction(write, { behavior: 'immediate' });
-}
-
 /** Notes thumbnail `key`, as made or found now, keeping the later of its times of use. */
 export function recordThumbnail(db: ThumbnailIndex, thumbnail: IndexedThumbnail): void {
   db.insert(thumbnails)

@@ -2,6 +2,8 @@ import { KEPT_DAYS_CHOICES } from '@prism/shared';
 import {
   checkWindowsSegment,
   DeviceRoleSchema,
+  MAX_PAIRING_TTL_MS,
+  MIN_PAIRING_TTL_MS,
   NameSchema,
   NonEmptyShortText,
   NonNegativeInt,
@@ -25,16 +27,13 @@ import {
   startsWith,
 } from 'valibot';
 
-/** Minimum and maximum pairing window duration (30 seconds to 30 minutes). */
-const MIN_PAIRING_WINDOW_TTL_MS = 30_000;
-const MAX_PAIRING_WINDOW_TTL_MS = 30 * 60_000;
 const MAX_PRIMARY_ORIGINS = 8;
 
 const PairingTtlSchema = pipe(
   number(),
   safeInteger(),
-  minValue(MIN_PAIRING_WINDOW_TTL_MS),
-  maxValue(MAX_PAIRING_WINDOW_TTL_MS),
+  minValue(MIN_PAIRING_TTL_MS),
+  maxValue(MAX_PAIRING_TTL_MS),
 );
 
 export const OpenPairingWindowRequestSchema = object({

@@ -1,11 +1,7 @@
 import { ChooseLibraryFolderDialog } from '#components/hosts/choose-library-folder-dialog';
 import { HostDetailsPanel } from '#components/hosts/details/host-details-panel';
 import { PairHostDialog } from '#components/hosts/pairing/pair-host-dialog';
-import {
-  DEVICE_ROLE_LABELS,
-  type PairingTarget,
-  pairingTargetForSavedHost,
-} from '#data/hosts/host-formatting';
+import { type PairingTarget, pairingTargetForSavedHost } from '#data/hosts/host-formatting';
 import { loadLocalDevice } from '#data/hosts/host-requests';
 import { useSavedHosts } from '#data/hosts/host-stores';
 import { primariesToMirror } from '#data/hosts/mirror-choices';
@@ -18,7 +14,7 @@ import {
   EmptyState,
   LoadingState,
 } from '@prism/design-system';
-import type { SavedHost, SetHostLibraryRootResult } from '@prism/shared';
+import { DEVICE_ROLE_LABELS, type SavedHost, type SetHostLibraryRootResult } from '@prism/shared';
 import { Plus, Server } from 'lucide-react';
 import { startTransition, useId, useMemo, useState } from 'react';
 import { useFetcher } from 'react-router';

@@ -1,8 +1,13 @@
 import { useMinuteClock } from '#data/clocks';
-import { DEVICE_ROLE_LABELS, DEVICE_ROLE_OPTIONS } from '#data/hosts/host-formatting';
 import { timeAgo } from '#data/time-ago';
 import { Badge, Button, Select, Spinner, TextField } from '@prism/design-system';
-import { type DeviceRole, formatShortFingerprint, type PairedDeviceInfo } from '@prism/shared';
+import {
+  DEVICE_ROLE_LABELS,
+  DEVICE_ROLE_OPTIONS,
+  type DeviceRole,
+  formatShortFingerprint,
+  type PairedDeviceInfo,
+} from '@prism/shared';
 import { Laptop, Pencil, ShieldOff } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 

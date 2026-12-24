@@ -11,6 +11,7 @@ export {
   type ReadFolderOptions,
 } from '#disk/read-folder';
 export { writeRatingIntoFile } from '#disk/rating-file';
+export { ENTRY_GONE } from '#disk/refusal-messages';
 export { flushFile } from '#disk/safe-write/flush-file';
 export { readFreeBytes } from '#disk/safe-write/free-space';
 export { MINIMUM_FREE_BYTES } from '#disk/safe-write/safe-writer';

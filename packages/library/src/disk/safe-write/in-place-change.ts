@@ -69,7 +69,7 @@ export type InPlaceOutcome =
     };
 
 /** One second, by which a write moves the modified time forward if the system didn't. */
-const ONE_SECOND_MS = 1000;
+export const ONE_SECOND_MS = 1000;
 
 /** Up to `length` bytes of `locked` from `position`, as the disk holds them now. */
 async function readBytes(locked: LockedFile, position: number, length: number): Promise<Buffer> {

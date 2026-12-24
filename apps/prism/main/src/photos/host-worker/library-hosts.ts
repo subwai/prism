@@ -1,3 +1,4 @@
+import { CONNECT_TIMEOUT_MS } from '#hosts/connection/connect-to-host';
 import type { HostWorkerConfig, OriginalPlace, OtherHost } from '#photos/host-config';
 import { isSameFile } from '#photos/host-worker/same-file';
 import type { HostSyncClient } from '#photos/host-worker/sync-client';
@@ -21,7 +22,6 @@ import {
 
 const log = debug('host-worker:other-hosts');
 
-const CONNECT_TIMEOUT_MS = 5000;
 const REQUEST_TIMEOUT_MS = 15_000;
 /** How long to wait before trying the other hosts again, once none of them answered. */
 const RETRY_MS = 30_000;

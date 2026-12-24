@@ -22,7 +22,8 @@ export interface HandOverAdoption {
   leftThumbnails: string[];
 }
 
-const NOTHING_ADOPTED: HandOverAdoption = { adopted: [], leftThumbnails: [] };
+/** What adopting comes to when none of the photos were handed over. */
+export const NOTHING_ADOPTED: HandOverAdoption = { adopted: [], leftThumbnails: [] };
 
 /**
  * What the writer's thread answers of hand-overs from another connection's catalog of the same

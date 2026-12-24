@@ -1,4 +1,4 @@
-import type { HostApiDeps } from '#hosts/host-api';
+import { type HostApiDeps, MANAGEMENT_TIMEOUT_MS } from '#hosts/host-api';
 import type { HostRole, SavedHost } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
@@ -14,7 +14,6 @@ import { object } from 'valibot';
 // What making, moving and replacing a library's primary share: each signs the library's next
 // primary record on this Mac, and sends it to the host it concerns.
 
-const DEFAULT_TIMEOUT_MS = 10_000;
 /** The host opens its library again for its new role before it answers. */
 const NEW_ROLE_TIMEOUT_MS = 60_000;
 
@@ -37,7 +36,7 @@ export async function fetchNewestRecord(
       method: 'GET',
       path: OPERATION_API_PATHS.primaryRecords,
       schema: PrimaryRecordsResponseSchema,
-      timeoutMs: deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+      timeoutMs: deps.timeoutMs ?? MANAGEMENT_TIMEOUT_MS,
     }),
   );
   const newest = body.records.at(-1);

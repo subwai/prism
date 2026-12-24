@@ -1,5 +1,4 @@
 import {
-  DEVICE_ROLES,
   type DeviceRole,
   type DiscoveredHost,
   formatAddressWithPort,
@@ -11,19 +10,6 @@ import {
   type SavedHost,
   splitInlinePort,
 } from '@prism/shared';
-
-/** Plain-English labels for paired device roles on a Prism Host. */
-export const DEVICE_ROLE_LABELS: Record<DeviceRole, string> = {
-  member: 'Member',
-  owner: 'Owner',
-  viewer: 'Viewer',
-};
-
-/** The device roles, to choose from in a menu. */
-export const DEVICE_ROLE_OPTIONS = DEVICE_ROLES.map((role) => ({
-  label: DEVICE_ROLE_LABELS[role],
-  value: role,
-}));
 
 /** Short descriptions of what each device role may do on a Prism Host. */
 export const DEVICE_ROLE_DESCRIPTIONS: Record<DeviceRole, string> = {

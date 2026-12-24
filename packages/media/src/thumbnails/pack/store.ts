@@ -1,3 +1,4 @@
+import { transaction } from '#thumbnails/index-database';
 import { type CompactionResult, type CompactOptions, compactPacks } from '#thumbnails/pack/compact';
 import {
   deletePackIndex,
@@ -25,7 +26,6 @@ import {
   recordPackedThumbnail,
   sealPack,
   setPackByteLength,
-  transaction,
 } from '#thumbnails/pack/queries';
 import { OneAfterAnother } from '@prism/shared';
 import { isNotFound } from '@prism/shared/fs-errors';

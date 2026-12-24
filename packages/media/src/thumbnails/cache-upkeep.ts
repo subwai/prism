@@ -1,10 +1,10 @@
 import { clearedDirectory, moveIntoSubfolder, type ThumbnailCache } from '#thumbnails/cache';
+import { transaction } from '#thumbnails/index-database';
 import {
   type IndexedThumbnail,
   isRebuilt,
   markRebuilt,
   recordFound,
-  transaction,
 } from '#thumbnails/thumbnail-index/queries';
 import { readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';

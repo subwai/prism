@@ -1,5 +1,6 @@
 import type { ThumbnailCache } from '#thumbnails/cache';
-import { recordThumbnail, touchThumbnail, transaction } from '#thumbnails/thumbnail-index/queries';
+import { transaction } from '#thumbnails/index-database';
+import { recordThumbnail, touchThumbnail } from '#thumbnails/thumbnail-index/queries';
 
 /**
  * When each thumbnail was last used, which pruning reads to keep the ones in use. Uses are

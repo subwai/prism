@@ -1,4 +1,4 @@
-import type { PhotoEntry, PhotoExif, ViewMode } from '@prism/shared';
+import { compareNames, type PhotoEntry, type PhotoExif, type ViewMode } from '@prism/shared';
 
 export { type SortOrder, VIEW_MODES, type ViewMode } from '@prism/shared';
 
@@ -30,19 +30,12 @@ export function screenful(tile: number, { width = 1, height = 1, rows = true } =
   return rows ? columns * Math.ceil((globalThis.innerHeight * height) / tile) : columns;
 }
 
-/** Photos and videos: what the viewer shows and a slideshow steps through. */
-export function isMedia(entry: PhotoEntry) {
-  return entry.kind === 'image' || entry.kind === 'video';
-}
-
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-
 /** `entries` by name, folders first, as a view sorted by name shows them. */
 export function byName(entries: PhotoEntry[]): PhotoEntry[] {
   return entries.toSorted(
     (left, right) =>
       Number(right.kind === 'directory') - Number(left.kind === 'directory') ||
-      collator.compare(left.name, right.name),
+      compareNames(left.name, right.name),
   );
 }
 

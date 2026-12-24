@@ -1,10 +1,10 @@
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '@prism/shared';
+
 // The rate photos' details are read at is their count over this long, so the time left follows
 // how fast reading goes now, not a moment's burst or stall.
-const RATE_WINDOW_MS = 5 * 60_000;
+const RATE_WINDOW_MS = 5 * MINUTE_MS;
 // Until reading has been seen for this long, there is too little to go on for a time left.
 const LEAST_SPAN_MS = 30_000;
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
 
 /** How many photos had their details read, as reported at `ms`. */
 export interface DetailsSample {
@@ -42,5 +42,5 @@ export function timeLeft(ms: number): string {
   if (ms < 48 * HOUR_MS) {
     return `about ${Math.round(ms / HOUR_MS)} h left`;
   }
-  return `about ${Math.round(ms / (24 * HOUR_MS))} days left`;
+  return `about ${Math.round(ms / DAY_MS)} days left`;
 }

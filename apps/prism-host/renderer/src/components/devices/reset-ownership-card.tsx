@@ -1,4 +1,4 @@
-import { ResetOwnershipDialog } from '#components/devices/reset-ownership-dialog';
+import { ConfirmDialog } from '#components/confirm-dialog';
 import { useHostChange } from '#use-host-change';
 import { Button } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
@@ -38,12 +38,19 @@ export function ResetOwnershipCard({ api }: { api: HostAppAPI }) {
         Reset Ownership…
       </Button>
       {isConfirming && (
-        <ResetOwnershipDialog
+        <ConfirmDialog
           busy={busy}
           error={error}
           onCancel={() => setIsConfirming(false)}
           onConfirm={resetOwnership}
-        />
+          title="Reset Host Ownership?"
+          confirmLabel="Reset Ownership"
+          busyLabel="Resetting…"
+          variant="danger"
+        >
+          This revokes every active owner device on this Prism Host and opens a fresh one-time setup
+          code so a new owner can pair. Member and viewer devices keep their access until revoked.
+        </ConfirmDialog>
       )}
     </section>
   );

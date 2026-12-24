@@ -14,6 +14,7 @@ import { Listeners, type LocalDeviceInfo, OneAfterAnother, type SavedHost } from
 import { fingerprintCertificate, generateDeviceIdentity } from '@prism/sync';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { safeParse } from 'valibot';
 
 /** This computer's persisted Ed25519 TLS identity used for mTLS and PAKE pairing. */
@@ -177,6 +178,15 @@ export class HostStore {
     this.savedHostsListeners.tell(this.hostsCache.map((host) => cloneSavedHost(host)));
   }
 
+  /** Saves `updated` in place of `existing`, if anything in it changed, and returns it. */
+  private async replaceHostLocked(existing: SavedHost, updated: SavedHost): Promise<SavedHost> {
+    if (!isDeepStrictEqual(cloneSavedHost(updated), cloneSavedHost(existing))) {
+      const hosts = await this.loadSavedHostsLocked();
+      await this.persistHostsLocked(hosts.map((host) => (host === existing ? updated : host)));
+    }
+    return cloneSavedHost(updated);
+  }
+
   /** Lists all saved paired hosts. */
   async listSavedHosts(): Promise<SavedHost[]> {
     if (this.hostsCache !== null) {
@@ -231,18 +241,7 @@ export class HostStore {
         },
         port: patch.port ?? existing.port,
       };
-      const unchanged =
-        updated.port === existing.port &&
-        updated.addresses.local === existing.addresses.local &&
-        updated.addresses.public === existing.addresses.public &&
-        updated.addresses.custom === existing.addresses.custom;
-      if (unchanged) {
-        return cloneSavedHost(existing);
-      }
-      await this.persistHostsLocked(
-        current.map((host) => (host.hostId === hostId ? updated : host)),
-      );
-      return cloneSavedHost(updated);
+      return await this.replaceHostLocked(existing, updated);
     });
   }
 
@@ -267,21 +266,7 @@ export class HostStore {
         libraryName: patch.libraryName === undefined ? existing.libraryName : patch.libraryName,
         role: patch.role ?? existing.role,
       });
-      const unchanged =
-        updated.displayName === existing.displayName &&
-        updated.hostRole === existing.hostRole &&
-        updated.lanMacAddress === existing.lanMacAddress &&
-        updated.lastConnectedMs === existing.lastConnectedMs &&
-        updated.libraryId === existing.libraryId &&
-        updated.libraryName === existing.libraryName &&
-        updated.role === existing.role;
-      if (unchanged) {
-        return cloneSavedHost(existing);
-      }
-      await this.persistHostsLocked(
-        current.map((host) => (host.hostId === hostId ? updated : host)),
-      );
-      return cloneSavedHost(updated);
+      return await this.replaceHostLocked(existing, updated);
     });
   }
 

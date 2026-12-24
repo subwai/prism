@@ -1,3 +1,4 @@
+import { isPhotoOrVideo } from '#entry-kinds';
 import type { PhotoEntry } from '#photos';
 
 /** The stars an entry can be rated, from one to five. */
@@ -29,7 +30,7 @@ export function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry 
  * in, so the app keeps theirs.
  */
 export function keepsRatingInFile(entry: Pick<PhotoEntry, 'kind'>): boolean {
-  return entry.kind === 'image' || entry.kind === 'video';
+  return isPhotoOrVideo(entry);
 }
 
 /**

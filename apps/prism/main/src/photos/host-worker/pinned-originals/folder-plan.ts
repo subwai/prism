@@ -1,6 +1,6 @@
 import { isSameFile } from '#photos/host-worker/same-file';
 import type { NumberedCatalogEntry } from '@prism/catalog';
-import { nameOf, type PinnedCounts } from '@prism/shared';
+import { isPhotoOrVideo, nameOf, type PinnedCounts } from '@prism/shared';
 
 /** Something in a folder of copies, as listed on this Mac's disk. */
 export interface LocalItem {
@@ -55,8 +55,7 @@ function withoutFoldedTwins(listed: NumberedCatalogEntry[]): NumberedCatalogEntr
 
 /** The photo or video `entry` as a file to keep, or `null` if it isn't one, or isn't read yet. */
 function wantedFileOf(entry: NumberedCatalogEntry): WantedFile | null {
-  const isMedia = entry.kind === 'image' || entry.kind === 'video';
-  if (!isMedia || entry.size === null || entry.modifiedMs === null) {
+  if (!isPhotoOrVideo(entry) || entry.size === null || entry.modifiedMs === null) {
     return null;
   }
   return { entry: entry.entry, id: entry.id, modifiedMs: entry.modifiedMs, size: entry.size };

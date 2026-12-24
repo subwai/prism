@@ -7,3 +7,8 @@ const ENTRY_KINDS: readonly PhotoEntry['kind'][] = ['directory', 'image', 'video
 export function isEntryKind(value: unknown): value is PhotoEntry['kind'] {
   return ENTRY_KINDS.some((kind) => kind === value);
 }
+
+/** Whether `entry` is a photo or a video, which the viewer shows and a slideshow steps through. */
+export function isPhotoOrVideo(entry: Pick<PhotoEntry, 'kind'>): boolean {
+  return entry.kind === 'image' || entry.kind === 'video';
+}

@@ -1,3 +1,4 @@
+import { HostAddressesSchema } from '#hosts/address-schema';
 import { DEVICE_ROLES, HOST_ROLES, type SavedHost } from '@prism/shared';
 import { isNotFound } from '@prism/shared/fs-errors';
 import {
@@ -45,12 +46,6 @@ export const StoredIdentitySchema = object({
   fingerprint: NonEmptyShortText,
   privateKeyPem: PemSchema,
   publicKeyDerBase64: PemSchema,
-});
-
-const HostAddressesSchema = object({
-  custom: NullableShortTextSchema,
-  local: NullableShortTextSchema,
-  public: NullableShortTextSchema,
 });
 
 // Hosts saved before Prism remembered the host's role have none, until it is seen again.

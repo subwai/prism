@@ -28,6 +28,11 @@ export const MIN_PREVIEW_DIMENSION_PX = 256;
 export const DEFAULT_PREVIEW_DIMENSION_PX = 2560;
 export const MAX_PREVIEW_DIMENSION_PX = 4096;
 
+/** The nearest size to `dimensionPx` that a host makes previews in. */
+export function clampPreviewDimension(dimensionPx: number): number {
+  return Math.min(MAX_PREVIEW_DIMENSION_PX, Math.max(MIN_PREVIEW_DIMENSION_PX, dimensionPx));
+}
+
 const JobCountsSchema = object({
   running: NonNegativeInt,
   waiting: NonNegativeInt,

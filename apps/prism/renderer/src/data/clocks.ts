@@ -1,7 +1,7 @@
+import { MINUTE_MS } from '@prism/shared';
 import { useSyncExternalStore } from 'react';
 
 const SECOND_MS = 1000;
-const MINUTE_MS = 60_000;
 
 /** Calls `listener` once a second. */
 function everySecond(listener: () => void) {

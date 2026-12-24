@@ -17,6 +17,15 @@ export interface HostCatalogEntryRecord {
   size: number | null;
 }
 
+/** What every lookup selects of an entry `e` in its folder `f`: a `HostCatalogEntryRecord`. */
+const ENTRY_COLUMNS = `
+  e.entry AS entry,
+  CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
+  e.inode AS inode,
+  e.kind AS kind,
+  e.modified_ms AS modifiedMs,
+  e.size AS size`;
+
 /**
  * Looks up a single entry by its numeric `entry` primary key, joining `folders` by primary key so
  * the query resolves in two B-tree rowid lookups without touching the writer.
@@ -27,13 +36,7 @@ export function findCatalogEntryByNumber(
 ): HostCatalogEntryRecord | null {
   const row = connection
     .prepare(
-      `SELECT
-         e.entry AS entry,
-         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
-         e.inode AS inode,
-         e.kind AS kind,
-         e.modified_ms AS modifiedMs,
-         e.size AS size
+      `SELECT ${ENTRY_COLUMNS}
        FROM entries e
        JOIN folders f ON f.folder = e.parent
        WHERE e.entry = ?`,
@@ -64,13 +67,7 @@ export function findCatalogEntriesByNumbers(
     const placeholders = batch.map(() => '?').join(', ');
     const rows = connection
       .prepare(
-        `SELECT
-           e.entry AS entry,
-           CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
-           e.inode AS inode,
-           e.kind AS kind,
-           e.modified_ms AS modifiedMs,
-           e.size AS size
+        `SELECT ${ENTRY_COLUMNS}
          FROM entries e
          JOIN folders f ON f.folder = e.parent
          WHERE e.entry IN (${placeholders})`,
@@ -105,12 +102,7 @@ export function readMediaEntriesPage(
     .prepare(
       `SELECT
          e.change_number AS changeNumber,
-         e.entry AS entry,
-         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
-         e.inode AS inode,
-         e.kind AS kind,
-         e.modified_ms AS modifiedMs,
-         e.size AS size
+         ${ENTRY_COLUMNS}
        FROM entries e INDEXED BY entries_change
        JOIN folders f ON f.folder = e.parent
        WHERE e.library = ${HOST_LIBRARY} AND e.kind IN (1, 2)
@@ -141,13 +133,7 @@ export function findCatalogFilesOfSize(
 ): HostCatalogEntryRecord[] {
   return connection
     .prepare(
-      `SELECT
-         e.entry AS entry,
-         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
-         e.inode AS inode,
-         e.kind AS kind,
-         e.modified_ms AS modifiedMs,
-         e.size AS size
+      `SELECT ${ENTRY_COLUMNS}
        FROM entries e INDEXED BY entries_size
        JOIN folders f ON f.folder = e.parent
        WHERE e.library = ${HOST_LIBRARY} AND e.size = ? AND e.kind <> 0 AND e.entry > ?
@@ -164,13 +150,7 @@ export function listCatalogEntriesAfter(
 ): HostCatalogEntryRecord[] {
   return connection
     .prepare(
-      `SELECT
-         e.entry AS entry,
-         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
-         e.inode AS inode,
-         e.kind AS kind,
-         e.modified_ms AS modifiedMs,
-         e.size AS size
+      `SELECT ${ENTRY_COLUMNS}
        FROM entries e
        CROSS JOIN folders f ON f.folder = e.parent
        WHERE e.entry > ?
@@ -190,13 +170,7 @@ export function findCatalogEntryInFolder(
 ): HostCatalogEntryRecord | null {
   const row = connection
     .prepare(
-      `SELECT
-         e.entry AS entry,
-         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
-         e.inode AS inode,
-         e.kind AS kind,
-         e.modified_ms AS modifiedMs,
-         e.size AS size
+      `SELECT ${ENTRY_COLUMNS}
        FROM folders f INDEXED BY folders_path
        JOIN entries e INDEXED BY entries_name ON e.parent = f.folder AND e.name = ?
        WHERE f.library = ${HOST_LIBRARY} AND f.path = ?`,
@@ -215,13 +189,7 @@ export function listCatalogEntriesInFolder(
 ): HostCatalogEntryRecord[] {
   return connection
     .prepare(
-      `SELECT
-         e.entry AS entry,
-         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
-         e.inode AS inode,
-         e.kind AS kind,
-         e.modified_ms AS modifiedMs,
-         e.size AS size
+      `SELECT ${ENTRY_COLUMNS}
        FROM folders f INDEXED BY folders_path
        JOIN entries e INDEXED BY entries_name ON e.parent = f.folder
        WHERE f.library = ${HOST_LIBRARY} AND f.path = ?`,

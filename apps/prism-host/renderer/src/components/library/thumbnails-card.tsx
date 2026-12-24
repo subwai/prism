@@ -1,5 +1,5 @@
+import { ConfirmDialog } from '#components/confirm-dialog';
 import { ErrorText } from '#components/error-text';
-import { ClearThumbnailsDialog } from '#components/library/clear-thumbnails-dialog';
 import { ToggleRow } from '#components/toggle-row';
 import { formatStoredThumbnails } from '#format';
 import { useHostChange } from '#use-host-change';
@@ -54,10 +54,9 @@ export function ThumbnailsCard({ api, status }: ThumbnailsCardProps) {
       />
       {error && !isConfirmingClear && <ErrorText>{error}</ErrorText>}
       {isConfirmingClear && (
-        <ClearThumbnailsDialog
+        <ConfirmDialog
           busy={busy}
           error={error}
-          makesAllThumbnails={settings.makeAllThumbnails}
           onCancel={() => {
             clearError();
             setIsConfirmingClear(false);
@@ -65,7 +64,17 @@ export function ThumbnailsCard({ api, status }: ThumbnailsCardProps) {
           onConfirm={() => {
             clearThumbnails().catch(() => null);
           }}
-        />
+          title="Clear Thumbnails?"
+          confirmLabel="Clear Thumbnails"
+          busyLabel="Clearing…"
+          variant="danger"
+        >
+          This deletes the thumbnails stored on this host. Your photos aren’t touched, and the
+          devices you browse from keep their own copies.{' '}
+          {settings.makeAllThumbnails
+            ? 'The host starts making them all again at once.'
+            : 'The host makes a thumbnail again when someone views the photo.'}
+        </ConfirmDialog>
       )}
     </section>
   );

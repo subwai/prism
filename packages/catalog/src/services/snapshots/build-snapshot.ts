@@ -1,10 +1,7 @@
 import { type CatalogDatabase, catalogDatabase } from '#database/catalog-database';
-import {
-  inspectIndexFile,
-  openIndexForSnapshot,
-  removeDatabaseSidecars,
-} from '#database/photo-index/open';
+import { inspectIndexFile, openIndexForSnapshot } from '#database/photo-index/open';
 import { ensureCatalogMeta, vacuumInto } from '#repositories/catalog-meta';
+import { deleteSqliteFiles } from '@prism/shared/sqlite';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
@@ -93,7 +90,7 @@ export async function buildSnapshot(
       schemaVersion: inspection.meta.schemaVersion,
     };
   } finally {
-    removeDatabaseSidecars(rawFile, true);
+    deleteSqliteFiles(rawFile);
     if (!renamed) {
       await rm(compressedTempFile, { force: true });
     }

@@ -60,3 +60,8 @@ export type ThumbnailUpdate = ThumbnailResult & { entryId: string };
 /** The image formats a host can send a screen-sized preview of a photo in. */
 export const PREVIEW_FORMATS = ['webp', 'jpeg'] as const;
 export type PreviewFormat = (typeof PREVIEW_FORMATS)[number];
+
+/** Whether `text`, as a URL gives it, names a format a preview can have. */
+export function isPreviewFormat(text: string): text is PreviewFormat {
+  return PREVIEW_FORMATS.some((format) => format === text);
+}

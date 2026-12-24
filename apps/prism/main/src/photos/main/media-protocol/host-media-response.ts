@@ -1,11 +1,10 @@
 import type { OriginalPlace } from '#photos/host-config';
-import { PREVIEW_FORMATS, type PreviewFormat } from '@prism/shared';
+import { isPreviewFormat, parsePositiveInteger } from '@prism/shared';
 import {
   buildOriginalPath,
   buildPreviewPath,
+  clampPreviewDimension,
   DEFAULT_PREVIEW_DIMENSION_PX,
-  MAX_PREVIEW_DIMENSION_PX,
-  MIN_PREVIEW_DIMENSION_PX,
   PRISM_HEADERS,
   readSingleHeader,
   type StreamRequestOptions,
@@ -35,8 +34,6 @@ const FORWARDED_RESPONSE_HEADERS = [
   'last-modified',
 ] as const;
 
-const POSITIVE_INT_PATTERN = /^[1-9]\d*$/u;
-
 /** Function that opens a multiplexed HTTP/2 stream to `hostId`. */
 export type HostMediaStreamOpener = (
   hostId: string,
@@ -53,27 +50,10 @@ export interface HostMediaResponseOptions {
   url: URL;
 }
 
-function parsePositiveInt(raw: string | null): number | null {
-  if (!raw || !POSITIVE_INT_PATTERN.test(raw)) {
-    return null;
-  }
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value > 0 ? value : null;
-}
-
-function parsePreviewFormat(raw: string | null): PreviewFormat | undefined {
-  if (!raw) {
-    return undefined;
-  }
-  return (PREVIEW_FORMATS as readonly string[]).includes(raw) ? (raw as PreviewFormat) : undefined;
-}
-
-function clampPreviewDimension(raw: string | null): number {
-  const parsed = parsePositiveInt(raw);
-  if (parsed === null) {
-    return DEFAULT_PREVIEW_DIMENSION_PX;
-  }
-  return Math.min(MAX_PREVIEW_DIMENSION_PX, Math.max(MIN_PREVIEW_DIMENSION_PX, parsed));
+/** The size of the preview to ask the host for, for the size the window's URL asks for. */
+function previewDimension(raw: string | null): number {
+  const dimensionPx = parsePositiveInteger(raw ?? '');
+  return dimensionPx === null ? DEFAULT_PREVIEW_DIMENSION_PX : clampPreviewDimension(dimensionPx);
 }
 
 /** Builds the versioned Host API path for an original or screen-sized preview request. */
@@ -83,13 +63,13 @@ function buildHostMediaPath(entryNumber: number, mode: 'original' | 'preview', u
   if (!wantsPreview) {
     return buildOriginalPath(entryNumber);
   }
-  const maxDimensionPx = clampPreviewDimension(
+  const maxDimensionPx = previewDimension(
     url.searchParams.get('maxDimensionPx') ?? url.searchParams.get('max'),
   );
-  const format = parsePreviewFormat(url.searchParams.get('format'));
+  const format = url.searchParams.get('format') ?? '';
   const thumbnailKey = url.searchParams.get('thumbnailKey') ?? undefined;
   return buildPreviewPath(entryNumber, {
-    format,
+    format: isPreviewFormat(format) ? format : undefined,
     maxDimensionPx,
     thumbnailKey: thumbnailKey && thumbnailKey.length > 0 ? thumbnailKey : undefined,
   });

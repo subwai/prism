@@ -1,4 +1,11 @@
-import { openSqlite, WRITER_SETTINGS } from '#sqlite/open-sqlite';
+import {
+  deleteSqliteFiles,
+  deleteSqliteSidecars,
+  openSqlite,
+  openSqliteToWrite,
+  WRITER_SETTINGS,
+} from '#sqlite/open-sqlite';
+import { copyFileSync, existsSync, readdirSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -32,4 +39,26 @@ test('closes the connection again if setting it up fails', () => {
     }),
   ).toThrow('set-up failed');
   expect(opened?.isOpen).toBe(false);
+});
+
+test('opens a database to write to in a folder it makes, and deletes all its files', async () => {
+  const file = path.join(path.dirname(await scratchFile()), 'new-folder', 'test.db');
+  const database = openSqliteToWrite(file, {
+    migrate: (connection) => connection.exec('CREATE TABLE notes (note TEXT)'),
+  });
+  onTestFinished(() => database.close());
+  expect(database.prepare('PRAGMA journal_mode').get()).toEqual({ journal_mode: 'wal' });
+  // Copied while open, as closing the database removes the files beside it.
+  const copy = path.join(path.dirname(file), 'copy.db');
+  for (const suffix of ['', '-wal', '-shm']) {
+    copyFileSync(`${file}${suffix}`, `${copy}${suffix}`);
+  }
+
+  deleteSqliteSidecars(copy);
+  expect(readdirSync(path.dirname(file)).filter((name) => name.startsWith('copy'))).toEqual([
+    'copy.db',
+  ]);
+
+  deleteSqliteFiles(copy);
+  expect(existsSync(copy)).toBe(false);
 });

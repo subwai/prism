@@ -6,6 +6,9 @@ const PAIRING_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 
 /** Default duration (5 minutes) a pairing or setup window stays open. */
 export const DEFAULT_PAIRING_TTL_MS = 5 * 60 * 1000;
+/** The shortest and longest a pairing window can be asked to stay open. */
+export const MIN_PAIRING_TTL_MS = 30 * 1000;
+export const MAX_PAIRING_TTL_MS = 30 * 60 * 1000;
 /** Default failed attempts before a pairing window locks out to block online guessing. */
 export const DEFAULT_MAX_PAIRING_ATTEMPTS = 5;
 

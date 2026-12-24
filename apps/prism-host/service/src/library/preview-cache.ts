@@ -1,19 +1,14 @@
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import type { PhotoLibrary } from '@prism/library';
 import { entryThumbnailKey, generatePreview, mediaKind, type ScreenPreview } from '@prism/media';
-import { PREVIEW_FORMATS, type PreviewFormat } from '@prism/shared';
-import {
-  DEFAULT_PREVIEW_DIMENSION_PX,
-  MAX_PREVIEW_DIMENSION_PX,
-  MIN_PREVIEW_DIMENSION_PX,
-} from '@prism/sync';
+import { isPreviewFormat, parsePositiveInteger, type PreviewFormat } from '@prism/shared';
+import { clampPreviewDimension, DEFAULT_PREVIEW_DIMENSION_PX } from '@prism/sync';
 import { LRUCache } from 'lru-cache';
 
 /** Soft memory cap for the bounded in-memory preview LRU cache (32 MiB). */
 const DEFAULT_MAX_PREVIEW_CACHE_BYTES = 32 * 1024 * 1024;
 /** Upper bound on cached preview entries regardless of byte size. */
 const DEFAULT_MAX_PREVIEW_CACHE_ITEMS = 128;
-const POSITIVE_INT_PATTERN = /^[1-9]\d*$/u;
 
 /** Parsed and clamped query parameters for a screen-sized preview request. */
 export interface ParsedPreviewParams {
@@ -37,32 +32,26 @@ export function parsePreviewQueryParams(
   const rawFormat = query.get('format');
   let format: PreviewFormat = 'webp';
   if (rawFormat !== null && rawFormat.length > 0) {
-    if (!(PREVIEW_FORMATS as readonly string[]).includes(rawFormat)) {
+    if (!isPreviewFormat(rawFormat)) {
       return {
         kind: 'invalid',
         message: `Unsupported preview format "${rawFormat}"; expected webp or jpeg.`,
       };
     }
-    format = rawFormat as PreviewFormat;
+    format = rawFormat;
   }
 
   const rawDimension = query.get('maxDimensionPx') ?? query.get('maxDimension');
   let maxDimensionPx = DEFAULT_PREVIEW_DIMENSION_PX;
   if (rawDimension !== null && rawDimension.length > 0) {
-    if (!POSITIVE_INT_PATTERN.test(rawDimension)) {
+    const dimensionPx = parsePositiveInteger(rawDimension);
+    if (dimensionPx === null) {
       return {
         kind: 'invalid',
         message: `Invalid maxDimensionPx "${rawDimension}"; expected a positive integer.`,
       };
     }
-    const parsed = Number(rawDimension);
-    if (!Number.isSafeInteger(parsed)) {
-      return {
-        kind: 'invalid',
-        message: `Invalid maxDimensionPx "${rawDimension}"; expected a safe integer.`,
-      };
-    }
-    maxDimensionPx = Math.min(MAX_PREVIEW_DIMENSION_PX, Math.max(MIN_PREVIEW_DIMENSION_PX, parsed));
+    maxDimensionPx = clampPreviewDimension(dimensionPx);
   }
 
   return { kind: 'ok', params: { format, maxDimensionPx } };
