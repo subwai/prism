@@ -1,5 +1,6 @@
 import { type CatalogDatabase, preparedOnce, prepareStatement } from '#database/catalog-database';
 import { entries, folders } from '#database/photo-index/schema';
+import { type ChangesPage, isOnPage } from '#repositories/queries/changes-page';
 import { KIND_CODES } from '#repositories/queries/codes';
 import { matchAll } from '#repositories/queries/sql-helpers';
 import { eq, sql } from 'drizzle-orm';
@@ -35,24 +36,12 @@ export interface SyncEntryRow {
   detailsOnly: number;
 }
 
-/**
- * Reads up to `limit` entries of `library` changed after `sinceChangeNumber` (and up to
- * `upToChangeNumber`) through `entries_change`, resuming after `after` if given.
- */
+/** Reads one page of the changed entries of `library`, through `entries_change`. */
 export function changedEntriesSince(
   db: CatalogDatabase,
   library: number,
-  options: {
-    sinceChangeNumber: number;
-    upToChangeNumber: number;
-    after?: { changeNumber: number; entry: number };
-    limit: number;
-  },
+  page: ChangesPage<{ entry: number }>,
 ): SyncEntryRow[] {
-  const { after, limit, sinceChangeNumber, upToChangeNumber } = options;
-  const lower = after
-    ? sql`(${entries.changeNumber}, ${entries.entry}) > (${after.changeNumber}, ${after.entry})`
-    : sql`${entries.changeNumber} > ${sinceChangeNumber}`;
   return db.all<SyncEntryRow>(sql`
     SELECT ${entries.entry} AS entry, ${entries.parent} AS parent, ${entries.name} AS name,
       ${entries.nameKey} AS nameKey, ${entries.nameFold} AS nameFold, ${entries.kind} AS kind,
@@ -67,10 +56,9 @@ export function changedEntriesSince(
       ${entries.detailsOnly} AS detailsOnly
     FROM ${entries} INDEXED BY entries_change
     WHERE ${entries.library} = ${library}
-      AND ${lower}
-      AND ${entries.changeNumber} <= ${upToChangeNumber}
+      AND ${isOnPage(entries, ['entry'], page)}
     ORDER BY ${entries.changeNumber}, ${entries.entry}
-    LIMIT ${limit}`);
+    LIMIT ${page.limit}`);
 }
 
 /**

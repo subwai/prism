@@ -11,7 +11,7 @@ import {
   upsertSyncedEntry,
 } from '#repositories/entries/sync-entries';
 import { type SyncEntryTagRow, upsertSyncedEntryTag } from '#repositories/entry-tags';
-import { type SyncFolderRatingRow, upsertSyncedFolderRating } from '#repositories/folder-ratings';
+import { replaceFolderRating, type SyncFolderRatingRow } from '#repositories/folder-ratings';
 import { pathOfFolder, type SyncFolderRow, upsertSyncedFolder } from '#repositories/folders';
 import {
   type SyncIndexedFolderRow,
@@ -112,7 +112,7 @@ function applyOperation(
       break;
     }
     case 'folderRating': {
-      upsertSyncedFolderRating(db, library, op.row);
+      replaceFolderRating(db, library, op.row);
       progress.onlyDetails = false;
       break;
     }

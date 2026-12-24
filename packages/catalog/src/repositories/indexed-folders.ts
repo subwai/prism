@@ -1,8 +1,9 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { indexedFolders } from '#database/photo-index/schema';
-import { pathRangeInside } from '#repositories/queries/entry-ids';
+import { type ChangesPage, isOnPage } from '#repositories/queries/changes-page';
+import { isInside } from '#repositories/queries/entry-ids';
 import { excluded, matchAll } from '#repositories/queries/sql-helpers';
-import { eq, gte, lt, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
+import { eq, type SQL, sql, type SQLWrapper } from 'drizzle-orm';
 
 /** A folder's own times and inode, which move as entries come into or leave it. */
 export interface FolderTimes {
@@ -41,6 +42,19 @@ const indexedColumns = {
   readMs: indexedFolders.readMs,
 };
 
+/** The mark of the folder at `directoryId`. */
+function atFolder(library: number, directoryId: string): SQL {
+  return matchAll(eq(indexedFolders.library, library), eq(indexedFolders.directoryId, directoryId));
+}
+
+/** The marks of every folder inside `directoryId`, however deep. */
+function insideFolder(library: number, directoryId: string): SQL {
+  return matchAll(
+    eq(indexedFolders.library, library),
+    isInside(indexedFolders.directoryId, directoryId),
+  );
+}
+
 /** A row of the folder's kept times and read time as a `LastFolderRead`. */
 export function lastFolderReadOf(row: LastFolderReadRow): LastFolderRead {
   const { changedMs, folderId, inode, modifiedMs, readMs } = row;
@@ -72,9 +86,7 @@ export function isIndexed(db: CatalogDatabase, library: number, directoryId: str
   const [row] = db
     .select({ directoryId: indexedFolders.directoryId })
     .from(indexedFolders)
-    .where(
-      matchAll(eq(indexedFolders.library, library), eq(indexedFolders.directoryId, directoryId)),
-    )
+    .where(atFolder(library, directoryId))
     .all();
   return row !== undefined;
 }
@@ -98,8 +110,7 @@ export function keepFolderTimes(
     .set({ changedMs, inode, modifiedMs })
     .where(
       matchAll(
-        eq(indexedFolders.library, library),
-        eq(indexedFolders.directoryId, directoryId),
+        atFolder(library, directoryId),
         sql`${kept} IS NOT (${modifiedMs}, ${changedMs}, ${inode})`,
       ),
     )
@@ -108,12 +119,7 @@ export function keepFolderTimes(
 
 /** Notes when the last clean read of `directoryId` began, never stamping `change_number`. */
 export function markRead(db: CatalogDatabase, library: number, directoryId: string, at: number) {
-  db.update(indexedFolders)
-    .set({ readMs: at })
-    .where(
-      matchAll(eq(indexedFolders.library, library), eq(indexedFolders.directoryId, directoryId)),
-    )
-    .run();
+  db.update(indexedFolders).set({ readMs: at }).where(atFolder(library, directoryId)).run();
 }
 
 /** What the catalog keeps of the last read of `directoryId`; see `LastFolderRead`. */
@@ -125,9 +131,7 @@ export function lastFolderRead(
   const [row] = db
     .select(indexedColumns)
     .from(indexedFolders)
-    .where(
-      matchAll(eq(indexedFolders.library, library), eq(indexedFolders.directoryId, directoryId)),
-    )
+    .where(atFolder(library, directoryId))
     .all();
   return lastFolderReadOf({
     changedMs: row?.changedMs ?? null,
@@ -144,21 +148,9 @@ export function unmarkIndexedInside(
   library: number,
   directoryId: string,
 ): void {
-  const { start, end } = pathRangeInside(directoryId);
-  const inLibrary = eq(indexedFolders.library, library);
-  db.delete(indexedFolders)
-    .where(matchAll(inLibrary, eq(indexedFolders.directoryId, directoryId)))
-    .run();
+  db.delete(indexedFolders).where(atFolder(library, directoryId)).run();
   // Separate range query so SQLite searches the index instead of scanning.
-  db.delete(indexedFolders)
-    .where(
-      matchAll(
-        inLibrary,
-        gte(indexedFolders.directoryId, start),
-        lt(indexedFolders.directoryId, end),
-      ),
-    )
-    .run();
+  db.delete(indexedFolders).where(insideFolder(library, directoryId)).run();
 }
 
 /** Moves indexed marks of `from` and its descendants to `to`, firing tombstones for old paths. */
@@ -169,19 +161,11 @@ export function moveIndexed(
   to: string,
   changeNumber = 0,
 ): void {
-  const { start, end } = pathRangeInside(from);
-  const inLibrary = eq(indexedFolders.library, library);
   const selectWhere = (condition: SQL) =>
     db.select(indexedColumns).from(indexedFolders).where(condition).all();
   const rows = [
-    ...selectWhere(matchAll(inLibrary, eq(indexedFolders.directoryId, from))),
-    ...selectWhere(
-      matchAll(
-        inLibrary,
-        gte(indexedFolders.directoryId, start),
-        lt(indexedFolders.directoryId, end),
-      ),
-    ),
+    ...selectWhere(atFolder(library, from)),
+    ...selectWhere(insideFolder(library, from)),
   ];
   if (rows.length === 0) {
     return;
@@ -217,30 +201,23 @@ export function deleteIndexedFoldersOfLibrary(db: CatalogDatabase, library: numb
   db.delete(indexedFolders).where(eq(indexedFolders.library, library)).run();
 }
 
-/** Reads up to `limit` indexed folders changed in `(sinceChangeNumber, upToChangeNumber]`. */
+/**
+ * Reads one page of the folders of `library` newly marked as read to the end, through
+ * `indexed_folders_change`.
+ */
 export function changedIndexedFoldersSince(
   db: CatalogDatabase,
   library: number,
-  options: {
-    sinceChangeNumber: number;
-    upToChangeNumber: number;
-    after?: { changeNumber: number; directoryId: string };
-    limit: number;
-  },
+  page: ChangesPage<{ directoryId: string }>,
 ): SyncIndexedFolderRow[] {
-  const { after, limit, sinceChangeNumber, upToChangeNumber } = options;
-  const lower = after
-    ? sql`(${indexedFolders.changeNumber}, ${indexedFolders.directoryId}) > (${after.changeNumber}, ${after.directoryId})`
-    : sql`${indexedFolders.changeNumber} > ${sinceChangeNumber}`;
   return db.all<SyncIndexedFolderRow>(sql`
     SELECT ${indexedFolders.directoryId} AS directoryId,
       ${indexedFolders.changeNumber} AS changeNumber
     FROM ${indexedFolders} INDEXED BY indexed_folders_change
     WHERE ${indexedFolders.library} = ${library}
-      AND ${lower}
-      AND ${indexedFolders.changeNumber} <= ${upToChangeNumber}
+      AND ${isOnPage(indexedFolders, ['directoryId'], page)}
     ORDER BY ${indexedFolders.changeNumber}, ${indexedFolders.directoryId}
-    LIMIT ${limit}`);
+    LIMIT ${page.limit}`);
 }
 
 const upsertSyncedIndexedQuery = preparedOnce((db) =>

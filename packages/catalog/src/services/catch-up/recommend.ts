@@ -1,7 +1,11 @@
 import type { CatalogDatabase } from '#database/catalog-database';
-import { CATALOG_SYNC_SCHEMA_VERSION, readCatalogMeta } from '#repositories/catalog-meta';
 import { countEntries } from '#repositories/entries/entries';
 import { countStructuralEntryChangesSince } from '#repositories/entries/sync-entries';
+import {
+  type ClientPosition,
+  readMetaOrEmpty,
+  reasonForSnapshot,
+} from '#services/catch-up/client-position';
 import {
   CATCH_UP_SNAPSHOT_RATIO,
   type CatchUpRecommendation,
@@ -9,9 +13,7 @@ import {
 } from '#services/catch-up/types';
 
 /** Options for checking whether a client should catch up incrementally or take a fresh snapshot. */
-export interface RecommendCatchUpOptions {
-  sinceChangeNumber: number;
-  expectedEpoch?: string;
+export interface RecommendCatchUpOptions extends ClientPosition {
   /** Max ratio of structural (non-details-only) entry changes to total entries (default 0.1). */
   snapshotRatio?: number;
   /** Minimum library entry count before the ratio check triggers a snapshot (default 100). */
@@ -29,37 +31,21 @@ export function recommendCatchUp(
   options: RecommendCatchUpOptions,
 ): CatchUpRecommendation {
   const {
-    expectedEpoch,
     minEntriesForRatio = DEFAULT_MIN_ENTRIES_FOR_SNAPSHOT_RATIO,
     sinceChangeNumber,
     snapshotRatio = CATCH_UP_SNAPSHOT_RATIO,
   } = options;
-  const meta = readCatalogMeta(db) ?? {
-    changeNumber: 0,
-    epoch: '',
-    minRetainedChangeNumber: 0,
-    schemaVersion: CATALOG_SYNC_SCHEMA_VERSION,
-  };
+  const meta = readMetaOrEmpty(db);
   const totalEntries = countEntries(db, library);
 
-  if (expectedEpoch !== undefined && expectedEpoch !== meta.epoch) {
+  const reason = reasonForSnapshot(meta, options);
+  if (reason) {
     return {
       currentChangeNumber: meta.changeNumber,
       epoch: meta.epoch,
       kind: 'snapshot',
       minRetainedChangeNumber: meta.minRetainedChangeNumber,
-      reason: 'epochChanged',
-      totalEntries,
-    };
-  }
-
-  if (sinceChangeNumber < meta.minRetainedChangeNumber) {
-    return {
-      currentChangeNumber: meta.changeNumber,
-      epoch: meta.epoch,
-      kind: 'snapshot',
-      minRetainedChangeNumber: meta.minRetainedChangeNumber,
-      reason: 'tombstonesPruned',
+      reason,
       totalEntries,
     };
   }

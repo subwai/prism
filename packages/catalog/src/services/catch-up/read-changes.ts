@@ -1,5 +1,4 @@
 import type { CatalogDatabase } from '#database/catalog-database';
-import { CATALOG_SYNC_SCHEMA_VERSION, readCatalogMeta } from '#repositories/catalog-meta';
 import { countEntries } from '#repositories/entries/entries';
 import { changedEntriesSince, type SyncEntryRow } from '#repositories/entries/sync-entries';
 import { changedEntryTagsSince, type SyncEntryTagRow } from '#repositories/entry-tags';
@@ -12,17 +11,18 @@ import {
 import { changedLibrarySummarySince } from '#repositories/libraries';
 import { removedRowsSince, type SyncRemovedRow } from '#repositories/removed-rows';
 import {
+  type ClientPosition,
+  readMetaOrEmpty,
+  reasonForSnapshot,
+} from '#services/catch-up/client-position';
+import {
   CATCH_UP_PAGE_SIZE,
   type CatchUpCursor,
   type CatchUpPageResult,
 } from '#services/catch-up/types';
 
 /** Options for reading one paged slice of host changes since a client's change number. */
-export interface ReadChangesOptions {
-  /** The client's last applied change number. */
-  sinceChangeNumber: number;
-  /** The epoch the client expects; mismatch immediately returns `requiresSnapshot`. */
-  expectedEpoch?: string;
+export interface ReadChangesOptions extends ClientPosition {
   /** Upper bound change number frozen from the first page of a multi-page catch-up. */
   upToChangeNumber?: number;
   /** Resume cursor returned by the previous page. */
@@ -39,17 +39,6 @@ const SECTION_ORDER: readonly CatchUpCursor['section'][] = [
   'indexedFolders',
   'removedRows',
 ];
-
-function readMetaOrEmpty(db: CatalogDatabase) {
-  return (
-    readCatalogMeta(db) ?? {
-      changeNumber: 0,
-      epoch: '',
-      minRetainedChangeNumber: 0,
-      schemaVersion: CATALOG_SYNC_SCHEMA_VERSION,
-    }
-  );
-}
 
 interface PageAccumulator {
   entries: SyncEntryRow[];
@@ -184,33 +173,16 @@ export function readChangesSince(
   library: number,
   options: ReadChangesOptions,
 ): CatchUpPageResult {
-  const {
-    cursor,
-    expectedEpoch,
-    limit = CATCH_UP_PAGE_SIZE,
-    sinceChangeNumber,
-    upToChangeNumber,
-  } = options;
+  const { cursor, limit = CATCH_UP_PAGE_SIZE, sinceChangeNumber, upToChangeNumber } = options;
   const meta = readMetaOrEmpty(db);
-
-  if (expectedEpoch !== undefined && expectedEpoch !== meta.epoch) {
+  const reason = reasonForSnapshot(meta, options);
+  if (reason) {
     return {
       currentChangeNumber: meta.changeNumber,
       epoch: meta.epoch,
       kind: 'requiresSnapshot',
       minRetainedChangeNumber: meta.minRetainedChangeNumber,
-      reason: 'epochChanged',
-      schemaVersion: meta.schemaVersion,
-    };
-  }
-
-  if (sinceChangeNumber < meta.minRetainedChangeNumber) {
-    return {
-      currentChangeNumber: meta.changeNumber,
-      epoch: meta.epoch,
-      kind: 'requiresSnapshot',
-      minRetainedChangeNumber: meta.minRetainedChangeNumber,
-      reason: 'tombstonesPruned',
+      reason,
       schemaVersion: meta.schemaVersion,
     };
   }

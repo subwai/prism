@@ -2,7 +2,7 @@ import type { CatalogDatabase } from '#database/catalog-database';
 import { adds } from '#database/outbox/schema';
 import { entries, folders } from '#database/photo-index/schema';
 import type { HostChange } from '#repositories/outbox/notes';
-import { pathRangeInside } from '#repositories/queries/entry-ids';
+import { isInside } from '#repositories/queries/entry-ids';
 import { isWholeLibrary, type Scope } from '#repositories/queries/scope';
 import { isPending, isSettled } from '#repositories/queries/settled';
 import { isIn } from '#repositories/queries/sql-helpers';
@@ -91,8 +91,7 @@ export function pendingAddsIn(db: CatalogDatabase, library: number, scope: Scope
   if (!scope.recursive) {
     return into;
   }
-  const { start, end } = pathRangeInside(scope.directoryId);
-  return [...into, ...read(sql`${adds.folderPath} >= ${start} AND ${adds.folderPath} < ${end}`)];
+  return [...into, ...read(isInside(adds.folderPath, scope.directoryId))];
 }
 
 /** The pending adds numbered `numbers`, in no order. */

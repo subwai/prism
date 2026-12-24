@@ -2,7 +2,7 @@ import type { CatalogDatabase } from '#database/catalog-database';
 import { entries } from '#database/photo-index/schema';
 import { kindOf } from '#repositories/queries/codes';
 import { atId, parentPath } from '#repositories/queries/entry-ids';
-import { isIn } from '#repositories/queries/sql-helpers';
+import { isIn, selectionOf } from '#repositories/queries/sql-helpers';
 import { isRating, joinEntryId, type PhotoEntry, type PhotoExif } from '@prism/shared';
 import { sql } from 'drizzle-orm';
 
@@ -24,11 +24,7 @@ const entryColumns = {
   size: entries.size,
 };
 
-/** `entryColumns`, for a query that names its index, which Drizzle's builder cannot. */
-const entrySelection = sql.join(
-  Object.entries(entryColumns).map(([name, column]) => sql`${column} AS ${sql.identifier(name)}`),
-  sql`, `,
-);
+const entrySelection = selectionOf(entryColumns);
 
 type EntryColumns = Pick<
   typeof entries.$inferSelect,
