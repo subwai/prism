@@ -3,7 +3,7 @@ import { entries } from '#database/photo-index/schema';
 import { DETAILS_CODES } from '#repositories/queries/codes';
 import { parentPath } from '#repositories/queries/entry-ids';
 import { joinEntryId } from '@prism/shared';
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
 
@@ -25,6 +25,14 @@ interface DetailsRow extends Omit<DetailsToHandOver, 'id' | 'inode'> {
   inode: string | null;
 }
 
+/** Whether an entry of `kind` in `library` is numbered after `after` and has its details read. */
+function hasDetailsAfter(library: number, { after, kind }: { after: number; kind: number }): SQL {
+  return sql`${entries.library} = ${library} AND ${entries.kind} = ${kind}
+    AND ${entries.entry} > ${after}
+    AND ${entries.exifRead} = ${DETAILS_CODES.read} AND ${entries.exif} IS NOT NULL
+    AND ${entries.size} IS NOT NULL AND ${entries.modifiedMs} IS NOT NULL`;
+}
+
 /**
  * Up to `limit` entries of `kind` in `library` whose details were read, numbered after `after`,
  * in order of number. Read through `entries_kind`, one kind at a time, so each page is a range
@@ -41,10 +49,7 @@ export function detailsReadAfter(
         ${entries.size} AS size, ${entries.modifiedMs} AS modifiedMs, ${entries.inode} AS inode,
         ${entries.exif} AS exif
       FROM ${entries} INDEXED BY entries_kind
-      WHERE ${entries.library} = ${library} AND ${entries.kind} = ${page.kind}
-        AND ${entries.entry} > ${page.after}
-        AND ${entries.exifRead} = ${DETAILS_CODES.read} AND ${entries.exif} IS NOT NULL
-        AND ${entries.size} IS NOT NULL AND ${entries.modifiedMs} IS NOT NULL
+      WHERE ${hasDetailsAfter(library, page)}
       ORDER BY ${entries.entry} LIMIT ${page.limit}`)
     .map((row) => detailsToHandOver(row));
 }
@@ -57,10 +62,7 @@ export function countDetailsReadAfter(
 ): number {
   const row = db.get<{ count: number }>(sql`
     SELECT count(*) AS count FROM ${entries} INDEXED BY entries_kind
-    WHERE ${entries.library} = ${library} AND ${entries.kind} = ${from.kind}
-      AND ${entries.entry} > ${from.after}
-      AND ${entries.exifRead} = ${DETAILS_CODES.read} AND ${entries.exif} IS NOT NULL
-      AND ${entries.size} IS NOT NULL AND ${entries.modifiedMs} IS NOT NULL`);
+    WHERE ${hasDetailsAfter(library, from)}`);
   return row?.count ?? 0;
 }
 

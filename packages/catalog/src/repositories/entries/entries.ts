@@ -9,7 +9,7 @@ import {
   parentPath,
 } from '#repositories/queries/entry-ids';
 import { inScope, readFrom, type Scope } from '#repositories/queries/scope';
-import { isIn, matchAll } from '#repositories/queries/sql-helpers';
+import { isIn, matchAll, selectionOf } from '#repositories/queries/sql-helpers';
 import { joinEntryId, type PhotoEntry, placeOf } from '@prism/shared';
 import { count, eq, sql } from 'drizzle-orm';
 
@@ -44,11 +44,7 @@ const knownColumns = {
   size: entries.size,
 };
 
-/** `knownColumns`, for a query that names its index, which Drizzle's builder cannot. */
-const knownSelection = sql.join(
-  Object.entries(knownColumns).map(([name, column]) => sql`${column} AS ${sql.identifier(name)}`),
-  sql`, `,
-);
+const knownSelection = selectionOf(knownColumns);
 
 function catalogEntryOf({
   parentId,

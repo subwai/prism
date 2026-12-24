@@ -1,7 +1,16 @@
 import { entries, folders } from '#database/photo-index/schema';
 import { matchAll } from '#repositories/queries/sql-helpers';
 import { ID_SEPARATOR, placeOf } from '@prism/shared';
-import { eq, type Placeholder, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import {
+  type Column,
+  eq,
+  gte,
+  lt,
+  type Placeholder,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from 'drizzle-orm';
 
 /**
  * How the catalog finds an entry from its ID. An ID is a path inside the library's folder, with
@@ -18,8 +27,17 @@ const AFTER_SEPARATOR = String.fromCodePoint((ID_SEPARATOR.codePointAt(0) ?? 0) 
  * name and a `/` up to its name and the character after it. Every ID inside the folder sorts
  * in that range, as each starts with the folder's ID and a `/`.
  */
-export function pathRangeInside(folderId: string): { start: string; end: string } {
+function pathRangeInside(folderId: string): { start: string; end: string } {
   return { end: `${folderId}${AFTER_SEPARATOR}`, start: `${folderId}${ID_SEPARATOR}` };
+}
+
+/**
+ * Whether the ID in `column` is inside `folderId`, however deep, as a range the column's index can
+ * search. Not for the library's own folder: the IDs at its top have no `./` before them.
+ */
+export function isInside(column: Column, folderId: string): SQL {
+  const { start, end } = pathRangeInside(folderId);
+  return matchAll(gte(column, start), lt(column, end));
 }
 
 /**
@@ -54,12 +72,10 @@ export function folderAt(library: number | Placeholder, folderId: string | Place
  * searches of `folders_path`, as SQLite would scan every folder rather than search for either.
  */
 export function folderAndInside(library: number, folderId: string): SQL {
-  const { start, end } = pathRangeInside(folderId);
   return sql`(SELECT ${folders.folder} FROM ${folders}
       WHERE ${folders.library} = ${library} AND ${folders.path} = ${folderId}
     UNION ALL SELECT ${folders.folder} FROM ${folders}
-      WHERE ${folders.library} = ${library} AND ${folders.path} >= ${start}
-        AND ${folders.path} < ${end})`;
+      WHERE ${folders.library} = ${library} AND ${isInside(folders.path, folderId)})`;
 }
 
 /** The path of the folder an entry is in, which is its parent's ID. */

@@ -1,6 +1,7 @@
 import { type CatalogDatabase, preparedOnce, prepareStatement } from '#database/catalog-database';
 import { entries, entryTags } from '#database/photo-index/schema';
 import type { ValueCount } from '#repositories/entries/filters';
+import { type ChangesPage, isOnPage } from '#repositories/queries/changes-page';
 import { inScope, isWholeLibrary, readFrom, type Scope } from '#repositories/queries/scope';
 import { isIn, matchAll, parseNumbers } from '#repositories/queries/sql-helpers';
 import { count, eq, gt, inArray, lte, sql } from 'drizzle-orm';
@@ -123,33 +124,20 @@ export interface SyncEntryTagRow {
   changeNumber: number;
 }
 
-/**
- * Reads up to `limit` entry tags of `library` added after `sinceChangeNumber` (and up to
- * `upToChangeNumber`) through `entry_tags_change`, resuming after `after` if given.
- */
+/** Reads one page of the entry tags added in `library`, through `entry_tags_change`. */
 export function changedEntryTagsSince(
   db: CatalogDatabase,
   library: number,
-  options: {
-    sinceChangeNumber: number;
-    upToChangeNumber: number;
-    after?: { changeNumber: number; entry: number; tag: string };
-    limit: number;
-  },
+  page: ChangesPage<{ entry: number; tag: string }>,
 ): SyncEntryTagRow[] {
-  const { after, limit, sinceChangeNumber, upToChangeNumber } = options;
-  const lower = after
-    ? sql`(${entryTags.changeNumber}, ${entryTags.entry}, ${entryTags.tag}) > (${after.changeNumber}, ${after.entry}, ${after.tag})`
-    : sql`${entryTags.changeNumber} > ${sinceChangeNumber}`;
   return db.all<SyncEntryTagRow>(sql`
     SELECT ${entryTags.entry} AS entry, ${entryTags.tag} AS tag,
       ${entryTags.changeNumber} AS changeNumber
     FROM ${entryTags} INDEXED BY entry_tags_change
     WHERE ${entryTags.library} = ${library}
-      AND ${lower}
-      AND ${entryTags.changeNumber} <= ${upToChangeNumber}
+      AND ${isOnPage(entryTags, ['entry', 'tag'], page)}
     ORDER BY ${entryTags.changeNumber}, ${entryTags.entry}, ${entryTags.tag}
-    LIMIT ${limit}`);
+    LIMIT ${page.limit}`);
 }
 
 const replaceSyncedTagStatement = preparedOnce((db) =>

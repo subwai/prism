@@ -1,9 +1,10 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { folderRatings } from '#database/photo-index/schema';
-import { pathRangeInside } from '#repositories/queries/entry-ids';
+import { type ChangesPage, isOnPage } from '#repositories/queries/changes-page';
+import { isInside } from '#repositories/queries/entry-ids';
 import { excluded, isIn, matchAll } from '#repositories/queries/sql-helpers';
 import type { Rating } from '@prism/shared';
-import { eq, gte, lt, or, type SQL, sql } from 'drizzle-orm';
+import { eq, or, type SQL, sql } from 'drizzle-orm';
 
 /** A folder rating kept in a standalone catalog, by library-relative path. */
 export interface EmbeddedFolderRating {
@@ -24,13 +25,7 @@ function atOrInside(folder: string): SQL {
   if (folder === '.') {
     return sql`1`;
   }
-  const { start, end } = pathRangeInside(folder);
-  return (
-    or(
-      eq(folderRatings.path, folder),
-      matchAll(gte(folderRatings.path, start), lt(folderRatings.path, end)),
-    ) ?? sql`0`
-  );
+  return or(eq(folderRatings.path, folder), isInside(folderRatings.path, folder)) ?? sql`0`;
 }
 
 /** All folder ratings stored for `library`. */
@@ -118,7 +113,7 @@ export function moveFolderRatings(
     })
     .from(folderRatings)
     .where(matchAll(eq(folderRatings.library, library), atOrInside(from)))
-    .all();
+    .all() as Omit<SyncFolderRatingRow, 'changeNumber'>[];
   if (rows.length === 0) {
     return false;
   }
@@ -126,24 +121,8 @@ export function moveFolderRatings(
     .where(matchAll(eq(folderRatings.library, library), atOrInside(from)))
     .run();
   for (const row of rows) {
-    const nextPath = `${to}${row.path.slice(from.length)}`;
-    db.insert(folderRatings)
-      .values({
-        changeNumber,
-        library,
-        path: nextPath,
-        ratedMs: row.ratedMs,
-        rating: row.rating,
-      })
-      .onConflictDoUpdate({
-        set: {
-          changeNumber: excluded(folderRatings.changeNumber),
-          ratedMs: excluded(folderRatings.ratedMs),
-          rating: excluded(folderRatings.rating),
-        },
-        target: [folderRatings.library, folderRatings.path],
-      })
-      .run();
+    const path = `${to}${row.path.slice(from.length)}`;
+    replaceFolderRating(db, library, { ...row, changeNumber, path });
   }
   return true;
 }
@@ -153,36 +132,23 @@ export function deleteFolderRatingsOfLibrary(db: CatalogDatabase, library: numbe
   db.delete(folderRatings).where(eq(folderRatings.library, library)).run();
 }
 
-/**
- * Reads up to `limit` folder ratings changed after `sinceChangeNumber` (and up to
- * `upToChangeNumber`) through `folder_ratings_change`, resuming after `after` if given.
- */
+/** Reads one page of the changed folder ratings of `library`, through `folder_ratings_change`. */
 export function changedFolderRatingsSince(
   db: CatalogDatabase,
   library: number,
-  options: {
-    sinceChangeNumber: number;
-    upToChangeNumber: number;
-    after?: { changeNumber: number; path: string };
-    limit: number;
-  },
+  page: ChangesPage<{ path: string }>,
 ): SyncFolderRatingRow[] {
-  const { after, limit, sinceChangeNumber, upToChangeNumber } = options;
-  const lower = after
-    ? sql`(${folderRatings.changeNumber}, ${folderRatings.path}) > (${after.changeNumber}, ${after.path})`
-    : sql`${folderRatings.changeNumber} > ${sinceChangeNumber}`;
   return db.all<SyncFolderRatingRow>(sql`
     SELECT ${folderRatings.path} AS path, ${folderRatings.rating} AS rating,
       ${folderRatings.ratedMs} AS ratedMs, ${folderRatings.changeNumber} AS changeNumber
     FROM ${folderRatings} INDEXED BY folder_ratings_change
     WHERE ${folderRatings.library} = ${library}
-      AND ${lower}
-      AND ${folderRatings.changeNumber} <= ${upToChangeNumber}
+      AND ${isOnPage(folderRatings, ['path'], page)}
     ORDER BY ${folderRatings.changeNumber}, ${folderRatings.path}
-    LIMIT ${limit}`);
+    LIMIT ${page.limit}`);
 }
 
-const upsertSyncedRatingQuery = preparedOnce((db) =>
+const replaceRatingQuery = preparedOnce((db) =>
   db
     .insert(folderRatings)
     .values({
@@ -203,19 +169,13 @@ const upsertSyncedRatingQuery = preparedOnce((db) =>
     .prepare(),
 );
 
-/** Writes a synced folder rating row during client catch-up. */
-export function upsertSyncedFolderRating(
+/** Writes a folder rating with the change number it has, in place of any kept at its path. */
+export function replaceFolderRating(
   db: CatalogDatabase,
   library: number,
   row: SyncFolderRatingRow,
 ): void {
-  upsertSyncedRatingQuery(db).run({
-    changeNumber: row.changeNumber,
-    library,
-    path: row.path,
-    ratedMs: row.ratedMs,
-    rating: row.rating,
-  });
+  replaceRatingQuery(db).run({ ...row, library });
 }
 
 const byRatingBeforeChange = matchAll(

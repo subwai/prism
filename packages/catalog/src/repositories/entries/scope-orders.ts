@@ -1,6 +1,6 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { entries, folders } from '#database/photo-index/schema';
-import { pathRangeInside } from '#repositories/queries/entry-ids';
+import { isInside } from '#repositories/queries/entry-ids';
 import {
   inScope,
   isWholeLibrary,
@@ -61,11 +61,9 @@ function foldersOf(library: number, { directoryId }: Scope): SQL {
   // its folder's path, which leaves out folders elsewhere whose names fold alike.
   const key = sql`(SELECT tree.key FROM ${folders} AS tree
     WHERE tree.library = ${library} AND tree.path = ${directoryId})`;
-  const { start, end } = pathRangeInside(directoryId);
   return sql`${folders.library} = ${library}
     AND ${folders.key} >= ${key} AND ${folders.key} < ${key} || char(2)
-    AND (${folders.path} = ${directoryId}
-      OR (${folders.path} >= ${start} AND ${folders.path} < ${end}))`;
+    AND (${folders.path} = ${directoryId} OR ${isInside(folders.path, directoryId)})`;
 }
 
 /**

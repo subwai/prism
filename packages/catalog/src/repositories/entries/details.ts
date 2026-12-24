@@ -3,7 +3,7 @@ import { entries } from '#database/photo-index/schema';
 import { DETAILS_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
 import { atPlaceholderId, parentPath } from '#repositories/queries/entry-ids';
 import { inScope, readFrom, type Scope } from '#repositories/queries/scope';
-import { isIn, matchAll } from '#repositories/queries/sql-helpers';
+import { isIn, matchAll, selectionOf } from '#repositories/queries/sql-helpers';
 import { joinEntryId, type PhotoExif, placeOf } from '@prism/shared';
 import { eq, gt, inArray, lte, ne, sql } from 'drizzle-orm';
 
@@ -233,9 +233,7 @@ export function unreadAfter(
 ): UnreadPhoto[] {
   return db
     .all<UnreadRow>(sql`
-      SELECT ${entries.entry} AS entry, ${parentPath} AS parentId, ${entries.name} AS name,
-        ${entries.size} AS size, ${entries.modifiedMs} AS modifiedMs, ${entries.inode} AS inode
-      FROM ${entries} INDEXED BY entries_unread
+      SELECT ${selectionOf(unreadColumns)} FROM ${entries} INDEXED BY entries_unread
       WHERE ${matchAll(eq(entries.library, library), isUnread, gt(entries.entry, after))}
       ORDER BY ${entries.entry} LIMIT ${limit}`)
     .map((row) => unreadPhoto(row));

@@ -1,5 +1,6 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { removedRows } from '#database/photo-index/schema';
+import { type ChangesPage, isOnPage } from '#repositories/queries/changes-page';
 import { eq, sql } from 'drizzle-orm';
 
 /** How long tombstones stay in `removed_rows` so offline clients can catch up without a snapshot. */
@@ -22,34 +23,21 @@ export interface SyncRemovedRow {
   removedAt: number;
 }
 
-/**
- * Reads up to `limit` tombstones recorded after `sinceChangeNumber` (and up to `upToChangeNumber`)
- * through `removed_rows_change`, resuming after `after` if given.
- */
+/** Reads one page of the tombstones recorded in `library`, through `removed_rows_change`. */
 export function removedRowsSince(
   db: CatalogDatabase,
   library: number,
-  options: {
-    sinceChangeNumber: number;
-    upToChangeNumber: number;
-    after?: { changeNumber: number; id: number };
-    limit: number;
-  },
+  page: ChangesPage<{ id: number }>,
 ): SyncRemovedRow[] {
-  const { after, limit, sinceChangeNumber, upToChangeNumber } = options;
-  const lower = after
-    ? sql`(${removedRows.changeNumber}, ${removedRows.id}) > (${after.changeNumber}, ${after.id})`
-    : sql`${removedRows.changeNumber} > ${sinceChangeNumber}`;
   return db.all<SyncRemovedRow>(sql`
     SELECT ${removedRows.id} AS id, ${removedRows.entityKind} AS entityKind,
       ${removedRows.entityKey} AS entityKey, ${removedRows.changeNumber} AS changeNumber,
       ${removedRows.removedAt} AS removedAt
     FROM ${removedRows} INDEXED BY removed_rows_change
     WHERE ${removedRows.library} = ${library}
-      AND ${lower}
-      AND ${removedRows.changeNumber} <= ${upToChangeNumber}
+      AND ${isOnPage(removedRows, ['id'], page)}
     ORDER BY ${removedRows.changeNumber}, ${removedRows.id}
-    LIMIT ${limit}`);
+    LIMIT ${page.limit}`);
 }
 
 /**

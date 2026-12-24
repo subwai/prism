@@ -3,6 +3,37 @@ import { DETAILS_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
 import type { DetailsProgress } from '@prism/shared';
 import { sql } from 'drizzle-orm';
 
+/** How many photos a library has, by how reading their details went. */
+interface DetailsCounts {
+  photos: number;
+  /** Those whose details are still to read. */
+  unread: number;
+  /** Those whose details could not be read. */
+  unreadable: number;
+}
+
+/**
+ * How far reading details has got. Photos that could not be read count as read, as they are done
+ * with until their files change.
+ */
+function progressOf(counts: DetailsCounts | undefined): DetailsProgress {
+  const { photos, unread, unreadable } = counts ?? { photos: 0, unread: 0, unreadable: 0 };
+  return { photos, read: photos - unread, unreadable };
+}
+
+/**
+ * The SQL that counts a library's `DetailsCounts` afresh, through `entries_kind`, `entries_unread`
+ * and `entries_unreadable`, which each hold what they count. Videos count with photos, as their
+ * ratings are read with the photos' details.
+ */
+function countsQuery(library: number): string {
+  const photo = `library = ${Math.trunc(library)} AND kind IN (${KINDS_WITH_DETAILS.join(', ')})`;
+  return `SELECT
+    (SELECT count(*) FROM entries WHERE ${photo}) AS photos,
+    (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unread}) AS unread,
+    (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unreadable}) AS unreadable`;
+}
+
 /**
  * Counts the library's photos, those with their details still to read, and those whose details
  * could not be read, into a table of the connection's own, which triggers of its own then keep
@@ -14,11 +45,9 @@ import { sql } from 'drizzle-orm';
  * thread forgetting every photo's details, after which this counts again.
  */
 export function keepDetailsCount(db: CatalogDatabase, library: number): void {
-  // Triggers take no parameters, so the library's number and the kinds with details are written
-  // in. Videos count with photos, as their ratings are read with the photos' details.
+  // Triggers take no parameters, so the library's number and the kinds with details go in as text.
   const number = Math.trunc(library);
   const kinds = KINDS_WITH_DETAILS.join(', ');
-  const photo = `library = ${number} AND kind IN (${kinds})`;
   const ours = (row: 'old' | 'new') => `(${row}.library = ${number} AND ${row}.kind IN (${kinds}))`;
   const reads = (row: 'old' | 'new', code: number) =>
     `(${ours(row)} AND ${row}.exif_read = ${code})`;
@@ -49,27 +78,17 @@ export function keepDetailsCount(db: CatalogDatabase, library: number): void {
           unreadable = unreadable - ${unreadable('old')} + ${unreadable('new')};
       END`,
     'DELETE FROM details_count',
-    // Through `entries_kind`, `entries_unread` and `entries_unreadable`, which each hold what they
-    // count.
-    `INSERT INTO details_count SELECT
-      (SELECT count(*) FROM entries WHERE ${photo}),
-      (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unread}),
-      (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unreadable})`,
+    `INSERT INTO details_count ${countsQuery(library)}`,
   ]) {
     db.run(sql.raw(statement));
   }
 }
 
-/**
- * How many of the library's photos have their details read, as `keepDetailsCount` keeps it.
- * Those that could not be read count as read, as they are done with until their files change.
- */
+/** How many of the library's photos have their details read, as `keepDetailsCount` keeps it. */
 export function detailsCount(db: CatalogDatabase): DetailsProgress {
-  const row = db.get<{ photos: number; unread: number; unreadable: number }>(
-    sql`SELECT photos, unread, unreadable FROM details_count`,
+  return progressOf(
+    db.get<DetailsCounts>(sql`SELECT photos, unread, unreadable FROM details_count`),
   );
-  const photos = row?.photos ?? 0;
-  return { photos, read: photos - (row?.unread ?? 0), unreadable: row?.unreadable ?? 0 };
 }
 
 /**
@@ -77,15 +96,6 @@ export function detailsCount(db: CatalogDatabase): DetailsProgress {
  * used when a standalone catalog is opened read-only because of a newer schema.
  */
 export function countDetailsReadOnly(db: CatalogDatabase, library: number): DetailsProgress {
-  const number = Math.trunc(library);
-  const kinds = KINDS_WITH_DETAILS.join(', ');
-  const photo = `library = ${number} AND kind IN (${kinds})`;
-  const row = db.get<{ photos: number; unread: number; unreadable: number }>(
-    sql.raw(`SELECT
-      (SELECT count(*) FROM entries WHERE ${photo}) AS photos,
-      (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unread}) AS unread,
-      (SELECT count(*) FROM entries WHERE ${photo} AND exif_read = ${DETAILS_CODES.unreadable}) AS unreadable`),
-  );
-  const photos = row?.photos ?? 0;
-  return { photos, read: photos - (row?.unread ?? 0), unreadable: row?.unreadable ?? 0 };
+  const query = sql.raw(countsQuery(library));
+  return progressOf(db.get<DetailsCounts>(query));
 }

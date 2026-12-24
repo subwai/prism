@@ -5,9 +5,10 @@ import {
   lastFolderReadOf,
   type LastFolderReadRow,
 } from '#repositories/indexed-folders';
+import { type ChangesPage, isOnPage } from '#repositories/queries/changes-page';
 import { parentKey } from '#repositories/queries/codes';
-import { folderAndInside, pathRangeInside } from '#repositories/queries/entry-ids';
-import { and, eq, gte, isNotNull, lt, sql } from 'drizzle-orm';
+import { folderAndInside, isInside } from '#repositories/queries/entry-ids';
+import { and, eq, isNotNull, sql } from 'drizzle-orm';
 
 const atPlaceholderPath = and(
   eq(folders.library, sql.placeholder('library')),
@@ -86,26 +87,23 @@ export function moveFolders(
     key: sql`${parentKey(to)} || substr(${folders.key}, length(${fromKey}) + 1)`,
     path: sql`${to} || substr(${folders.path}, length(${from}) + 1)`,
   };
-  const { start, end } = pathRangeInside(from);
   db.update(folders)
     .set(moved)
     .where(and(eq(folders.library, library), eq(folders.path, from)))
     .run();
   db.update(folders)
     .set(moved)
-    .where(and(eq(folders.library, library), gte(folders.path, start), lt(folders.path, end)))
+    .where(and(eq(folders.library, library), isInside(folders.path, from)))
     .run();
 }
 
 /** The folders the catalog has rows for inside `directoryId`, however deep. */
 export function foldersInside(db: CatalogDatabase, library: number, directoryId: string): string[] {
-  const { start, end } = pathRangeInside(directoryId);
-  // IDs at the top of the library have no `./` before them.
-  const range = directoryId === '.' ? [] : [gte(folders.path, start), lt(folders.path, end)];
+  const inside = directoryId === '.' ? undefined : isInside(folders.path, directoryId);
   return db
     .select({ path: folders.path })
     .from(folders)
-    .where(and(eq(folders.library, library), ...range, isNotNull(folders.entry)))
+    .where(and(eq(folders.library, library), inside, isNotNull(folders.entry)))
     .all()
     .map((row) => row.path);
 }
@@ -122,10 +120,7 @@ export function lastReadsOfFoldersInside(
   library: number,
   directoryId: string,
 ): LastFolderRead[] {
-  const { start, end } = pathRangeInside(directoryId);
-  // IDs at the top of the library have no `./` before them.
-  const range =
-    directoryId === '.' ? sql`` : sql`AND ${folders.path} >= ${start} AND ${folders.path} < ${end}`;
+  const inside = directoryId === '.' ? sql`` : sql`AND ${isInside(folders.path, directoryId)}`;
   return db
     .all<LastFolderReadRow>(
       sql`SELECT ${folders.path} AS folderId, ${indexedFolders.modifiedMs} AS modifiedMs,
@@ -135,7 +130,7 @@ export function lastReadsOfFoldersInside(
         LEFT JOIN ${indexedFolders} INDEXED BY sqlite_autoindex_indexed_folders_1
           ON ${indexedFolders.library} = ${folders.library}
           AND ${indexedFolders.directoryId} = ${folders.path}
-        WHERE ${folders.library} = ${library} ${range} AND ${folders.entry} IS NOT NULL`,
+        WHERE ${folders.library} = ${library} ${inside} AND ${folders.entry} IS NOT NULL`,
     )
     .map((row) => lastFolderReadOf(row));
 }
@@ -154,33 +149,20 @@ export interface SyncFolderRow {
   changeNumber: number;
 }
 
-/**
- * Reads up to `limit` folders of `library` changed after `sinceChangeNumber` (and up to
- * `upToChangeNumber`) through `folders_change`, resuming after `after` if given.
- */
+/** Reads one page of the changed folders of `library`, through `folders_change`. */
 export function changedFoldersSince(
   db: CatalogDatabase,
   library: number,
-  options: {
-    sinceChangeNumber: number;
-    upToChangeNumber: number;
-    after?: { changeNumber: number; folder: number };
-    limit: number;
-  },
+  page: ChangesPage<{ folder: number }>,
 ): SyncFolderRow[] {
-  const { after, limit, sinceChangeNumber, upToChangeNumber } = options;
-  const lower = after
-    ? sql`(${folders.changeNumber}, ${folders.folder}) > (${after.changeNumber}, ${after.folder})`
-    : sql`${folders.changeNumber} > ${sinceChangeNumber}`;
   return db.all<SyncFolderRow>(sql`
     SELECT ${folders.folder} AS folder, ${folders.path} AS path, ${folders.key} AS key,
       ${folders.entry} AS entry, ${folders.changeNumber} AS changeNumber
     FROM ${folders} INDEXED BY folders_change
     WHERE ${folders.library} = ${library}
-      AND ${lower}
-      AND ${folders.changeNumber} <= ${upToChangeNumber}
+      AND ${isOnPage(folders, ['folder'], page)}
     ORDER BY ${folders.changeNumber}, ${folders.folder}
-    LIMIT ${limit}`);
+    LIMIT ${page.limit}`);
 }
 
 const replaceSyncedFolderStatement = preparedOnce((db) =>
