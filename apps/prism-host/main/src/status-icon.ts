@@ -66,6 +66,13 @@ export class StatusIcon {
     }
   }
 
+  /** Replaces the menu while the app waits for the host to stop, so nothing in it can be chosen. */
+  showQuitting(): void {
+    const label = 'Prism Host — Quitting…';
+    this.#icon.setToolTip(label);
+    this.#icon.setContextMenu(Menu.buildFromTemplate([{ enabled: false, label }]));
+  }
+
   destroy(): void {
     this.#icon.destroy();
   }

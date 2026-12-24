@@ -19,6 +19,9 @@ menu bar), the on-demand settings window, and IPC handlers, building into `out/h
   `@prism/host-service/control`.
 - **Keep idle memory bounded:** create the settings `BrowserWindow` on demand and let closing it
   destroy the window while the status icon stays running. Keep the log buffer capped at 500 entries.
+- **Leave the macOS Dock only once another app is active:** Prism Host is in the Dock while its
+  window is open. Leaving it also removes the app's menus, so doing that while Prism Host is still
+  the active app makes the menu bar jump.
 - **Respect external services and private key boundaries:** only shut down the host process when
   the desktop app itself spawned it (standalone/dev mode or explicit `--data-dir`). When an OS service
   is installed (the Windows `PrismHost` service or macOS `com.subwai.prism.host` LaunchAgent),

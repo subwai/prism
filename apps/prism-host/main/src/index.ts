@@ -44,10 +44,13 @@ async function startApp(): Promise<void> {
   });
 
   let quitting = false;
-  const statusIcon = new StatusIcon(supervisor.getState(), {
-    onOpenWindow: () => {
+  const openWindow = (): void => {
+    if (!quitting) {
       windowController.openOrFocus();
-    },
+    }
+  };
+  const statusIcon = new StatusIcon(supervisor.getState(), {
+    onOpenWindow: openWindow,
     onQuit: () => {
       app.quit();
     },
@@ -67,22 +70,19 @@ async function startApp(): Promise<void> {
   });
   const unregisterIpc = registerIpcHandlers({ supervisor, windowController });
 
-  app.on('second-instance', () => {
-    windowController.openOrFocus();
-  });
-  app.on('activate', () => {
-    windowController.openOrFocus();
-  });
+  app.on('second-instance', openWindow);
+  app.on('activate', openWindow);
 
   app.on('before-quit', (event) => {
+    // Always wait for the host to stop, even if asked to quit again: `app.exit` below ends the app.
+    event.preventDefault();
     if (quitting) {
       return;
     }
     quitting = true;
-    event.preventDefault();
     unsubscribeStatusIcon();
     unregisterIpc();
-    statusIcon.destroy();
+    statusIcon.showQuitting();
     windowController.close();
     supervisor
       .disposeForQuit()
@@ -90,6 +90,8 @@ async function startApp(): Promise<void> {
         process.stderr.write(`Prism Host shutdown error: ${errorMessage(error)}\n`);
       })
       .finally(() => {
+        // Last, so the other menu bar icons move over once, as the app goes.
+        statusIcon.destroy();
         app.exit(0);
       });
   });
