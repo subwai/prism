@@ -109,6 +109,10 @@ export async function handleMovePrimaryRoute(
     response.sendError(409, 'This host isn’t the library’s primary.');
     return;
   }
+  if (primary.notes.applier.isPaused) {
+    response.sendError(409, 'This host is checking a new folder for the library. Try again later.');
+    return;
+  }
   const result = stepDown(context.db, {
     hostKey: identity.spkiFingerprint,
     libraryId: identity.libraryId ?? '',

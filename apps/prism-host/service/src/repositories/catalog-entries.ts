@@ -206,6 +206,30 @@ export function findCatalogEntryInFolder(
 }
 
 /**
+ * The files and folders directly in the folder whose ID is `folderId` (`.` for the library's own),
+ * through the `folders_path` and `entries_name` indexes.
+ */
+export function listCatalogEntriesInFolder(
+  connection: CatalogLookupConnection,
+  folderId: string,
+): HostCatalogEntryRecord[] {
+  return connection
+    .prepare(
+      `SELECT
+         e.entry AS entry,
+         CASE WHEN f.path = '.' THEN e.name ELSE f.path || '/' || e.name END AS id,
+         e.inode AS inode,
+         e.kind AS kind,
+         e.modified_ms AS modifiedMs,
+         e.size AS size
+       FROM folders f INDEXED BY folders_path
+       JOIN entries e INDEXED BY entries_name ON e.parent = f.folder
+       WHERE f.library = ${HOST_LIBRARY} AND f.path = ?`,
+    )
+    .all(folderId) as unknown as HostCatalogEntryRecord[];
+}
+
+/**
  * How many entries the catalog holds inside the folder `folderId`, at any depth, counting at most
  * `limit`. Its folders are found through `folders_path`, as the paths inside `a/b` sort from
  * `a/b/` up to `a/b0`, and their entries through `entries_name`, so the count reads at most

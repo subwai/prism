@@ -5,6 +5,7 @@ import {
   findCatalogEntryInFolder,
   findCatalogFilesOfSize,
   listCatalogEntriesAfter,
+  listCatalogEntriesInFolder,
   readMediaEntriesPage,
 } from '#repositories/catalog-entries';
 import { Catalog, prepareHostCatalog, STANDALONE_ROOT } from '@prism/catalog';
@@ -87,6 +88,10 @@ test('finds files by size and entries by path through their named indexes', asyn
   );
   expect(byPath).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
   expect(byPath).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name/u);
+
+  const [inFolder = ''] = plansOf(lookup, () => listCatalogEntriesInFolder(lookup, 'Trips/2026'));
+  expect(inFolder).toMatch(/SEARCH f USING (?:COVERING )?INDEX folders_path/u);
+  expect(inFolder).toMatch(/SEARCH e USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);
 });
 
 test('counts what a folder holds through its named indexes, never the whole library', async () => {

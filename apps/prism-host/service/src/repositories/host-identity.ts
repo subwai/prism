@@ -59,15 +59,17 @@ export function insertHostIdentity(db: HostDatabase, record: HostIdentityRecord)
     .run();
 }
 
+/** The folder a library is in: its path, and the IDs of the folder and its disk. */
+export interface LibraryRoot {
+  libraryRootFileId?: string | null;
+  libraryRootPath: string;
+  libraryVolumeId?: string | null;
+}
+
 /** Updates the host's configured library folder path, library ID, and read-only volume identity. */
 export function updateHostLibraryRoot(
   db: HostDatabase,
-  options: {
-    libraryId: string;
-    libraryRootFileId?: string | null;
-    libraryRootPath: string;
-    libraryVolumeId?: string | null;
-  },
+  options: LibraryRoot & { libraryId: string },
 ): void {
   db.update(hostIdentity)
     .set({

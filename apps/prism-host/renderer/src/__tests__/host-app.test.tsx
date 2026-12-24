@@ -100,6 +100,24 @@ describe('HostApp', () => {
     await expect.element(screen.getByText(String.raw`D:\Photos\Archive`)).toBeVisible();
   });
 
+  test('says why the library can’t move to a folder, and stays open to choose another', async () => {
+    const { api } = createFakeHostApi();
+    const reason = 'Its new folder has to hold the whole library. “Trips/beach.jpg” isn’t there.';
+    vi.mocked(api.setLibraryRoot).mockRejectedValue(
+      new Error(
+        `Error invoking remote method 'host-app:set-library-root': HostControlApiError: ${reason}`,
+      ),
+    );
+    const screen = await render(<HostApp api={api} />);
+
+    await screen.getByRole('tab', { name: 'Settings' }).click();
+    await screen.getByRole('button', { name: 'Choose Folder…' }).click();
+    const dialog = screen.getByRole('dialog');
+    await dialog.getByRole('option', { name: 'Archive' }).click();
+    await dialog.getByRole('button', { name: 'Use This Folder' }).click();
+    await expect.element(dialog.getByText(reason, { exact: true })).toBeVisible();
+  });
+
   test('makes all thumbnails when told to, and clears the stored ones after asking', async () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);

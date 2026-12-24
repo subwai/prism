@@ -166,7 +166,12 @@ function libraryRoleControls(
     },
   };
   return {
-    configureLibraryRoot: (folderPath) => configureHostLibraryRoot({ ...context, folderPath }),
+    configureLibraryRoot: (folderPath) =>
+      configureHostLibraryRoot({
+        ...context,
+        folderPath,
+        getLibraryRuntime: callbacks.getLibrary,
+      }),
     makeMirror: ({ code, location, primaryOrigin }) =>
       makeMirror(context, {
         code,

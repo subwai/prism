@@ -78,6 +78,7 @@ export interface HostLibraryRuntimeOptions {
 export interface OpenedHostLibraryResources {
   catalogFile: string;
   events: HostEventBroadcaster;
+  identityCheck: ExpectedLibraryIdentity | undefined;
   initialMeta: CatalogMeta | null;
   library: PhotoLibrary;
   libraryId: string;
@@ -235,6 +236,7 @@ export async function openHostLibraryResources(
       catalogFile,
       detailsPass,
       events: options.events,
+      identityCheck: options.identityCheck,
       initialMeta,
       library: openedLibrary,
       libraryId: options.libraryId,
