@@ -171,6 +171,11 @@ export class HostLibraryRuntime {
     }
   }
 
+  /** Has every connected device ask for its role again, after an owner changed one. */
+  askDevicesToCheckRoles(): void {
+    this.#events.repeatLibraryStatus({ libraryId: this.libraryId, online: this.isOnline });
+  }
+
   /** Waits for the initial folder check, queued catalog writes, and background details pass. */
   async waitUntilReady(): Promise<void> {
     await this.#initialCheckDone;

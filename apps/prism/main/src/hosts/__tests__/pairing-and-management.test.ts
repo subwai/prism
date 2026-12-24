@@ -101,6 +101,21 @@ describe('PAKE pairing, connection pool, and host management', () => {
       role: 'member',
     });
     expect(updatedRole.role).toBe('member');
+    // The host's status says the role this Mac has now, so Library Hosts and the next opening do too.
+    await manager.getStatus('host-test-1');
+    await expect(manager.store.getSavedHost('host-test-1')).resolves.toMatchObject({
+      role: 'member',
+    });
+    // An older host doesn't say this Mac's role, and the one Prism knows stays.
+    await manager.rememberRoles('host-test-1', { hostRole: 'primary' });
+    await expect(manager.store.getSavedHost('host-test-1')).resolves.toMatchObject({
+      hostRole: 'primary',
+      role: 'member',
+    });
+    await manager.rememberRoles('host-test-1', { deviceRole: 'viewer', hostRole: 'primary' });
+    await expect(manager.store.getSavedHost('host-test-1')).resolves.toMatchObject({
+      role: 'viewer',
+    });
 
     // Confirm every call reused the exact same HTTP/2 connection instance.
     expect(await manager.pool.getClient('host-test-1')).toBe(firstClient);

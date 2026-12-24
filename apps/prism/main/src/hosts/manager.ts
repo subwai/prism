@@ -23,7 +23,6 @@ import {
   type DiscoveredHost,
   type EditsForOwner,
   type HostFolderBrowseResult,
-  type HostRole,
   type HostStatusResult,
   Listeners,
   type LocalDeviceInfo,
@@ -41,7 +40,12 @@ import {
   type UpdatePairedDeviceRoleInput,
   type WakeHostResult,
 } from '@prism/shared';
-import { MdnsHostBrowser, type StreamRequestOptions, type SyncStreamResponse } from '@prism/sync';
+import {
+  type EditingRoles,
+  MdnsHostBrowser,
+  type StreamRequestOptions,
+  type SyncStreamResponse,
+} from '@prism/sync';
 
 /** Options for creating a `HostManager`. */
 export interface HostManagerOptions {
@@ -268,9 +272,9 @@ export class HostManager {
     return decideHostEdit(this.apiDeps(), input);
   }
 
-  /** Remembers the role `hostId` holds for its library, as a host worker saw it on connecting. */
-  async rememberHostRole(hostId: string, hostRole: HostRole): Promise<void> {
-    await this.store.updateHostMetadata(hostId, { hostRole });
+  /** Remembers the roles a host worker heard from `hostId`; an older host leaves out this Mac's. */
+  async rememberRoles(hostId: string, { deviceRole, hostRole }: EditingRoles): Promise<void> {
+    await this.store.updateHostMetadata(hostId, { hostRole, role: deviceRole });
   }
 
   /**

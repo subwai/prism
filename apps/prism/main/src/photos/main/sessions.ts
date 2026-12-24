@@ -4,13 +4,8 @@ import { PhotoBackendClient } from '#photos/main/client';
 import { HostBackendClient } from '#photos/main/host-client';
 import { thumbnailDirectory } from '#photos/main/thumbnail-directory';
 import type { Command } from '@prism/keybindings';
-import {
-  type AddFilesResult,
-  COMMAND_CHANNEL,
-  type HostRole,
-  Listeners,
-  type SavedHost,
-} from '@prism/shared';
+import { type AddFilesResult, COMMAND_CHANNEL, Listeners, type SavedHost } from '@prism/shared';
+import type { EditingRoles } from '@prism/sync';
 import { type MessagePortMain, webContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 
@@ -133,8 +128,8 @@ export interface OpenHostLibraryOptions {
   otherHosts: SavedHost[];
   prismVersion: string;
   upgrading: () => void;
-  /** Told the role the host holds, on each connection and when it changes. */
-  hostRoleSeen: (hostRole: HostRole) => void;
+  /** Told the roles of the host and this computer, on each connection and when one changes. */
+  rolesHeard: (roles: EditingRoles) => void;
 }
 
 /**
@@ -145,7 +140,7 @@ export function openHostLibrary(
   owner: number,
   options: OpenHostLibraryOptions,
 ): { client: HostBackendClient; session: HostSession } {
-  const { host, identityFile, libraryId, otherHosts, prismVersion, upgrading, hostRoleSeen } =
+  const { host, identityFile, libraryId, otherHosts, prismVersion, upgrading, rolesHeard } =
     options;
   const config: HostWorkerConfig = {
     addresses: { ...host.addresses },
@@ -163,7 +158,7 @@ export function openHostLibrary(
     port: host.port,
     prismVersion,
   };
-  const client = new HostBackendClient(config, { hostRoleSeen, upgrading });
+  const client = new HostBackendClient(config, { rolesHeard, upgrading });
   const session = openHostSession(owner, {
     addFiles: (folderId, sourcePaths) => client.addFiles(folderId, sourcePaths),
     client,

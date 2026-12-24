@@ -8,6 +8,7 @@ import {
   nullable,
   number,
   object,
+  optional,
   picklist,
   pipe,
   safeInteger,
@@ -68,6 +69,8 @@ export const HostCapabilitiesSchema = object({
   /** Ordered list of catalog migrations applied on the host. */
   catalogMigrations: pipe(array(ShortStringSchema), maxLength(MAX_MIGRATIONS)),
   changeFormats: VersionListSchema,
+  /** The role of the device that asked. Left out while pairing, and by older hosts. */
+  deviceRole: optional(DeviceRoleSchema),
   hostRole: HostRoleSchema,
   /** Library identity from the root library ID file, or `null` before an owner picks a folder. */
   libraryId: nullable(ShortStringSchema),
@@ -77,6 +80,9 @@ export const HostCapabilitiesSchema = object({
   snapshotFormats: VersionListSchema,
 });
 export type HostCapabilities = InferOutput<typeof HostCapabilitiesSchema>;
+
+/** The roles that decide whether a device may edit: its own on the host, and the host's. */
+export type EditingRoles = Pick<HostCapabilities, 'deviceRole' | 'hostRole'>;
 
 /** Capabilities a Prism client publishes when checking compatibility with a host. */
 export const ClientCapabilitiesSchema = object({

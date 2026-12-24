@@ -192,19 +192,15 @@ function HostStatusDetails({
 
 /**
  * Starts loading what the panel shows of `host`: its status and devices, how its copy is
- * doing if it is a mirror, and for an owner what waits on it for an owner. Each request turns its
- * failure into data, for Suspense to show; a host that isn't a mirror only fails that one request.
+ * doing if it is a mirror, and what waits on it for an owner. Each request turns its failure into
+ * data, for Suspense to show; a host that isn't a mirror only fails that one request. So does a host
+ * this Mac doesn't own, which it asks anyway: the status may say that this Mac is an owner now.
  */
 function loadHostDetails(host: SavedHost) {
-  const nothingWaits: EditsForOwnerResult = {
-    kind: 'loaded',
-    waiting: { edits: [], failedDevices: [] },
-  };
   return {
     devices: loadPairedDevices(host.hostId),
     mirror: loadMirrorStatus(host.hostId),
-    ownerEdits:
-      host.role === 'owner' ? loadEditsForOwner(host.hostId) : Promise.resolve(nothingWaits),
+    ownerEdits: loadEditsForOwner(host.hostId),
     status: loadHostStatus(host.hostId),
   };
 }

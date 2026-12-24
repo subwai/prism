@@ -94,10 +94,10 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   let thumbnails: HostThumbnailStreamer | null = null;
   // What the host said it supports when last reached; the outbox sync sends notes only to a primary.
   let hostCapabilities: HostCapabilities | null = null;
-  // Why this Mac can't edit now: the host's role can change while the library is open.
+  // Why this Mac can't edit now: its role and the host's can change while the library is open.
   const readOnlyReason = () =>
     hostReadOnlyReason({
-      deviceRole: config.deviceRole,
+      deviceRole: hostCapabilities?.deviceRole ?? config.deviceRole,
       hostRole: hostCapabilities?.hostRole ?? config.hostRole,
     });
 
@@ -172,8 +172,9 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     outbox.connected();
     pinnedOriginals.hostOnline();
     activity.changed();
-    // Main remembers the host's role, so the library opens with the right edit rights next time.
-    port.postMessage({ hostRole: capabilities.hostRole, kind: 'hostRole' } satisfies WorkerMessage);
+    // Main remembers the roles, so the library opens with the right edit rights next time.
+    const { deviceRole, hostRole } = capabilities;
+    port.postMessage({ kind: 'roles', roles: { deviceRole, hostRole } } satisfies WorkerMessage);
   });
 
   syncClient.onActivityChange(activity.changed);

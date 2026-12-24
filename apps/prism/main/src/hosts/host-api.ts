@@ -64,6 +64,7 @@ export async function fetchHostStatus(deps: HostApiDeps, hostId: string): Promis
     lanMacAddress: status.lanMacAddress ?? undefined,
     lastConnectedMs: Date.now(),
     libraryId: status.libraryId,
+    role: status.capabilities.deviceRole,
   });
 
   if (status.publicAddress !== null) {

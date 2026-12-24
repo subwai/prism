@@ -176,6 +176,14 @@ export class HostEventBroadcaster {
       return;
     }
     this.#onLibraryStatus?.(status);
+    this.repeatLibraryStatus(status);
+  }
+
+  /**
+   * Sends connected devices the library's status again though it hasn't changed, which has them ask
+   * for their role and the host's.
+   */
+  repeatLibraryStatus(status: { libraryId: string; online: boolean }): void {
     this.#broadcast({
       kind: 'library-status',
       libraryId: status.libraryId,

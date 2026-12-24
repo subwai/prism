@@ -91,3 +91,23 @@ test('a refresh keeps the details in place until the new ones have loaded', asyn
   expect(refreshButton.querySelector('.animate-spin')).toBeNull();
   expect(refreshButton.closest('[inert]')).toBeNull();
 });
+
+test('a Mac made an owner sees what waits for one, once the host says so', async () => {
+  const member: SavedHost = { ...HOST, hostRole: 'primary', role: 'member' };
+  const hosts = fakeHosts({
+    ownerEdits: {
+      'host-win': { edits: [], failedDevices: [{ detail: 'Disk is full.', deviceId: 'laptop' }] },
+    },
+    saved: [member],
+  });
+  // Main saves the role it reads from the host's status, just before it answers.
+  hosts.getStatus.mockImplementation(() => {
+    hosts.pushSaved([{ ...member, role: 'owner' }]);
+    return Promise.resolve({ kind: 'online', status: { ...STATUS, role: 'primary' } });
+  });
+  const { screen } = await renderInLibrary(<LibraryHostsDialog onClose={() => null} />, {
+    hosts,
+  });
+
+  await expect.element(screen.getByText(/Disk is full/u)).toBeVisible();
+});

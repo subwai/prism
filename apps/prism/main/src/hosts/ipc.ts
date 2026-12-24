@@ -26,8 +26,8 @@ import {
   parseUpdatePairedDeviceRoleInput,
 } from '#hosts/validate';
 import { isRendererURL } from '#renderer-url';
-import { HOST_CHANNELS, type HostRole } from '@prism/shared';
-import type { StreamRequestOptions, SyncStreamResponse } from '@prism/sync';
+import { HOST_CHANNELS } from '@prism/shared';
+import type { EditingRoles, StreamRequestOptions, SyncStreamResponse } from '@prism/sync';
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 
@@ -237,11 +237,11 @@ export function getHostLaunchInfo(hostId: string): Promise<HostLaunchInfo> {
 }
 
 /**
- * Remembers the role `hostId` holds for its library, as a host worker saw it, so the library
- * opens with the right edit rights next time.
+ * Remembers the roles that `hostId` and this computer on it have, as a host worker heard them, so
+ * the library opens with the right edit rights next time.
  */
-export function rememberHostRole(hostId: string, hostRole: HostRole): Promise<void> {
-  return activeManager ? activeManager.rememberHostRole(hostId, hostRole) : Promise.resolve();
+export function rememberRoles(hostId: string, roles: EditingRoles): Promise<void> {
+  return activeManager ? activeManager.rememberRoles(hostId, roles) : Promise.resolve();
 }
 
 /** Opens a multiplexed HTTP/2 media stream through the active `HostManager`'s connection pool. */

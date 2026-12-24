@@ -12,6 +12,7 @@ import {
 import type { HostLogBuffer } from '#control/log-buffer';
 import type { ControlPairingWindow } from '#control/types';
 import type { HostDatabase } from '#database/open';
+import type { HostLibraryRuntime } from '#library/host-library';
 import type { DeviceRole } from '@prism/sync';
 
 // What an owner can change about who may use the host, whether they ask over the network or at the
@@ -20,6 +21,7 @@ import type { DeviceRole } from '@prism/sync';
 /** What an owner's change works with. */
 export interface OwnerActionContext {
   db: HostDatabase;
+  getLibraryRuntime: () => HostLibraryRuntime | null;
   logBuffer?: HostLogBuffer;
   nowMs: () => number;
   onHostStateChanged: () => void;
@@ -69,7 +71,10 @@ export function renameDevice(
   return outcome;
 }
 
-/** Gives a paired device another role, unless that leaves the host without an owner. */
+/**
+ * Gives a paired device another role, unless that leaves the host without an owner. Its Prism hears
+ * of it at once if it has the library open.
+ */
 export function changeDeviceRole(
   context: OwnerActionContext,
   change: { deviceId: string; role: DeviceRole },
@@ -79,6 +84,7 @@ export function changeDeviceRole(
     const { name, role } = outcome.device;
     context.logBuffer?.info('auth', `Changed role of "${name}" to ${role}.`);
     context.onHostStateChanged();
+    context.getLibraryRuntime()?.askDevicesToCheckRoles();
   }
   return outcome;
 }

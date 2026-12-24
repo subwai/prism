@@ -6,6 +6,7 @@ import { type Activity, IDLE_ACTIVITY } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
   checkVersionCompatibility,
+  type EditingRoles,
   HOST_API_PATHS,
   type HostActivity,
   type HostCapabilities,
@@ -47,6 +48,11 @@ export function isSameStatus(left: HostSyncStatus, right: HostSyncStatus): boole
   const leftReason = 'reason' in left ? left.reason : undefined;
   const rightReason = 'reason' in right ? right.reason : undefined;
   return left.kind === right.kind && leftReason === rightReason;
+}
+
+/** Whether the host and this Mac have the roles in `after` that they had before. */
+export function hasSameRoles(before: EditingRoles | null, after: EditingRoles): boolean {
+  return before?.deviceRole === after.deviceRole && before?.hostRole === after.hostRole;
 }
 
 /** Options for creating a `HostSyncClient`. */

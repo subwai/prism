@@ -134,6 +134,7 @@ export {
   SNAPSHOT_FORMAT_VERSION,
   type ClientCapabilities,
   type DeviceRole,
+  type EditingRoles,
   type HostCapabilities,
   type HostRole,
   type VersionCompatibility,

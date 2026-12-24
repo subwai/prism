@@ -4,6 +4,7 @@ import {
   type ClientTlsIdentity,
   connectToHostOrigins,
   defaultHostConnector,
+  hasSameRoles,
   type HostClientConnector,
   type HostSyncClientOptions,
   type HostSyncStatus,
@@ -17,10 +18,10 @@ import {
 } from '#photos/host-worker/sync-connection';
 import { type Activity, debug, errorMessage, Listeners } from '@prism/shared';
 import type {
+  EditingRoles,
   HostActivity,
   HostCapabilities,
   HostEvent,
-  HostRole,
   SyncTransportClient,
 } from '@prism/sync';
 
@@ -36,8 +37,8 @@ const DEFAULT_MAX_BACKOFF_MS = 30_000;
 
 /**
  * Owns `host-worker`'s dedicated HTTP/2 connection to Prism Host: version negotiation, asking for
- * a catalog sync when there is something new, live NDJSON push events, the host's role, and gentle
- * offline backoff with zero retry storms.
+ * a catalog sync when there is something new, live NDJSON push events, this Mac's role and the
+ * host's, and gentle offline backoff with zero retry storms.
  */
 export class HostSyncClient {
   readonly #options: HostSyncClientOptions;
@@ -51,7 +52,7 @@ export class HostSyncClient {
 
   #identityPromise: Promise<ClientTlsIdentity> | null = null;
   #client: SyncTransportClient | null = null;
-  #hostRole: HostRole | null = null;
+  #roles: EditingRoles | null = null;
   #hostActivity: HostActivity | null = null;
   #hostLibraryOffline = false;
   #status: HostSyncStatus = { kind: 'connecting' };
@@ -93,7 +94,7 @@ export class HostSyncClient {
   onActivityChange = (listener: () => void): (() => void) => this.#activityListeners.add(listener);
   onStatusChange = (listener: (status: HostSyncStatus) => void): (() => void) =>
     this.#statusListeners.add(listener);
-  /** Calls `listener` on each connection, and when the host takes on another role meanwhile. */
+  /** Calls `listener` on each connection, and when the host or this Mac gets another role. */
   onOnline = (listener: (capabilities: HostCapabilities) => void): (() => void) =>
     this.#onlineListeners.add(listener);
 
@@ -252,7 +253,7 @@ export class HostSyncClient {
         if (event.libraryId === this.#options.config.libraryId) {
           this.#hostLibraryOffline = !event.online;
           this.#activityListeners.tell();
-          this.#checkHostRole();
+          this.#checkRoles();
         }
         break;
       }
@@ -275,25 +276,25 @@ export class HostSyncClient {
   }
 
   #tellOnline(capabilities: HostCapabilities): void {
-    this.#hostRole = capabilities.hostRole;
+    this.#roles = capabilities;
     this.#onlineListeners.tell(capabilities);
   }
 
   /**
-   * Asks the host for its role again. A host that becomes the primary, or stops being it, opens its
-   * library again and then sends the library's status, while this connection stays open.
+   * Asks for the host's role and this Mac's again. After either may have changed, the host sends the
+   * library's status, while this connection stays open.
    */
-  #checkHostRole(): void {
+  #checkRoles(): void {
     const client = this.#client;
     if (!client) {
       return;
     }
     this.#readCapabilities(client)
       .then((capabilities) => {
-        if (client === this.#client && capabilities.hostRole !== this.#hostRole) {
+        if (client === this.#client && !hasSameRoles(this.#roles, capabilities)) {
           this.#tellOnline(capabilities);
         }
       })
-      .catch((error: unknown) => log('reading the host’s role failed: %s', errorMessage(error)));
+      .catch((error: unknown) => log('reading the roles failed: %s', errorMessage(error)));
   }
 }
