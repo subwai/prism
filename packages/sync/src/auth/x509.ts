@@ -1,4 +1,5 @@
 /* oxlint-disable no-bitwise -- ASN.1 DER length and serial-number bit masking use bit operations. */
+import { parseIpv4Octets } from '@prism/shared';
 import { createHash, generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto';
 
 /** A device or host's long-lived TLS identity: ECDSA P-256 keypair, self-signed cert, and SPKI pin. */
@@ -117,25 +118,6 @@ function encodeName(commonName: string): Buffer {
   return derSequence([derSet([attr])]);
 }
 
-function encodeIpv4Bytes(address: string): Buffer | null {
-  const parts = address.split('.');
-  if (parts.length !== 4) {
-    return null;
-  }
-  const octets: number[] = [];
-  for (const part of parts) {
-    if (!/^\d{1,3}$/u.test(part)) {
-      return null;
-    }
-    const num = Number(part);
-    if (num < 0 || num > 255) {
-      return null;
-    }
-    octets.push(num);
-  }
-  return Buffer.from(octets);
-}
-
 function encodeExtension(oid: readonly number[], value: Uint8Array, critical = false): Buffer {
   const fields: Uint8Array[] = [derOid(oid)];
   if (critical) {
@@ -164,9 +146,9 @@ function buildExtensions(dnsNames: readonly string[], ipAddresses: readonly stri
     sanEntries.push(derTag(0x82, Buffer.from(dnsName, 'ascii')));
   }
   for (const ipAddress of ipAddresses) {
-    const ipv4 = encodeIpv4Bytes(ipAddress);
+    const ipv4 = parseIpv4Octets(ipAddress);
     if (ipv4) {
-      sanEntries.push(derTag(0x87, ipv4));
+      sanEntries.push(derTag(0x87, Buffer.from(ipv4)));
     } else if (ipAddress === '::1') {
       const loopback = Buffer.alloc(16);
       loopback[15] = 1;

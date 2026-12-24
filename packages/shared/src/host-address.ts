@@ -108,17 +108,3 @@ export function parseHostOrigin(
     ? { kind: 'valid', origin: `https://${formatAddressWithPort(parsed.address, parsed.port)}` }
     : parsed;
 }
-
-/** Parses a strict dotted-quad IPv4 address into its four numbers, or `null` if it isn't one. */
-export function parseIpv4Octets(address: string): [number, number, number, number] | null {
-  const parts = address.trim().split('.');
-  if (parts.length !== 4 || !parts.every((part) => /^(?:0|[1-9]\d{0,2})$/u.test(part))) {
-    return null;
-  }
-  const octets = parts.map(Number);
-  if (octets.some((octet) => octet > 255)) {
-    return null;
-  }
-  const [first = 0, second = 0, third = 0, fourth = 0] = octets;
-  return [first, second, third, fourth];
-}

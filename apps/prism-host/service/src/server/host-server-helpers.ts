@@ -7,13 +7,13 @@ import {
 import { DEFAULT_HOST_BIND } from '#config';
 import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostDatabase } from '#database/open';
+import { collectLocalNetworkAddresses } from '#discovery/local-network';
+import { type HostAdvertiser, MdnsAdvertiser } from '#discovery/mdns-advertiser';
 import {
   buildLocalHostname,
   buildServiceInstanceLabel,
   type MdnsServiceRecord,
-} from '#discovery/dns-packet';
-import { collectLocalNetworkAddresses } from '#discovery/local-network';
-import { type HostAdvertiser, MdnsAdvertiser } from '#discovery/mdns-advertiser';
+} from '#discovery/mdns-announcement';
 import {
   type HostPortMapper,
   type RemoteReachability,

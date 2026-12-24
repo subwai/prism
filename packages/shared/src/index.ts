@@ -57,9 +57,9 @@ export {
   parseHostAddressInput,
   parseHostOrigin,
   parseHostPort,
-  parseIpv4Octets,
   splitInlinePort,
 } from '#host-address';
+export { parseIpv4Octets, parseIpv6Bytes } from '#ip-addresses';
 export { HOST_CHANNELS } from '#host-channels';
 export type {
   HostCapabilitiesInfo,

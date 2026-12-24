@@ -1,11 +1,6 @@
-import {
-  MDNS_MULTICAST_ADDRESS,
-  MDNS_PORT,
-  type MdnsServiceRecord,
-  PRISM_MDNS_SERVICE_TYPE,
-} from '#discovery/dns-packet';
-import { decodeDnsName, DNS_TYPE, encodeDnsName } from '#discovery/dns-wire';
 import { MdnsAdvertiser } from '#discovery/mdns-advertiser';
+import type { MdnsServiceRecord } from '#discovery/mdns-announcement';
+import { decodeDnsResponse, encodePtrQuery } from '@prism/sync';
 import type { Socket } from 'node:dgram';
 import { describe, expect, it } from 'vitest';
 
@@ -125,46 +120,17 @@ function createFakeUdpSocket(): FakeUdpSocket {
   return socket;
 }
 
-function buildPtrQuery(name: string): Buffer {
-  const header = Buffer.alloc(12);
-  // QDCOUNT = 1
-  header.writeUInt16BE(1, 4);
-  const encodedName = encodeDnsName(name);
-  const tail = Buffer.alloc(4);
-  tail.writeUInt16BE(DNS_TYPE.PTR, 0);
-  // IN class
-  tail.writeUInt16BE(1, 2);
-  return Buffer.concat([header, encodedName, tail]);
-}
-
-function parseAnswers(packet: Uint8Array): { ipv4: string[]; ipv6Count: number; ttls: number[] } {
-  const view = new DataView(packet.buffer, packet.byteOffset, packet.byteLength);
-  const answerCount = view.getUint16(6);
-  const ipv4: string[] = [];
-  const ttls: number[] = [];
-  let ipv6Count = 0;
-  let offset = 12;
-
-  for (let index = 0; index < answerCount; index += 1) {
-    const decoded = decodeDnsName(packet, offset);
-    if (!decoded) {
-      break;
-    }
-    const base = decoded.nextOffset;
-    const type = view.getUint16(base);
-    const ttl = view.getUint32(base + 4);
-    const rdLength = view.getUint16(base + 8);
-    const rdata = packet.subarray(base + 10, base + 10 + rdLength);
-    ttls.push(ttl);
-    if (type === DNS_TYPE.IPV4 && rdLength === 4) {
-      ipv4.push([...rdata].join('.'));
-    } else if (type === DNS_TYPE.AAAA) {
-      ipv6Count += 1;
-    }
-    offset = base + 10 + rdLength;
-  }
-
-  return { ipv4, ipv6Count, ttls };
+function readAnswers(packet: Buffer | undefined): {
+  ipv4: string[];
+  ipv6Count: number;
+  ttls: number[];
+} {
+  const records = (packet && decodeDnsResponse(packet)) ?? [];
+  return {
+    ipv4: records.filter((record) => record.kind === 'a').map((record) => record.address),
+    ipv6Count: records.filter((record) => record.kind === 'aaaa').length,
+    ttls: records.map((record) => record.ttl),
+  };
 }
 
 async function flushMicrotasks(): Promise<void> {
@@ -191,9 +157,9 @@ describe('MdnsAdvertiser', () => {
       '172.26.48.1',
       '192.168.1.100',
     ]);
-    expect(socket.sent.every((entry) => entry.address === MDNS_MULTICAST_ADDRESS)).toBe(true);
-    expect(socket.sent.every((entry) => entry.port === MDNS_PORT)).toBe(true);
-    expect(socket.sent.map((entry) => parseAnswers(entry.packet))).toMatchObject([
+    expect(socket.sent.every((entry) => entry.address === '224.0.0.251')).toBe(true);
+    expect(socket.sent.every((entry) => entry.port === 5353)).toBe(true);
+    expect(socket.sent.map((entry) => readAnswers(entry.packet))).toMatchObject([
       { ipv4: ['172.26.48.1'], ipv6Count: 0 },
       { ipv4: ['192.168.1.100'], ipv6Count: 0 },
     ]);
@@ -201,7 +167,8 @@ describe('MdnsAdvertiser', () => {
     await advertiser.stop();
     expect(socket.closed).toBe(true);
     expect(socket.sent).toHaveLength(4);
-    const goodbyeTtls = socket.sent.slice(2).flatMap((entry) => parseAnswers(entry.packet).ttls);
+    const goodbyeTtls = socket.sent.slice(2).flatMap((entry) => readAnswers(entry.packet).ttls);
+    expect(goodbyeTtls.length).toBeGreaterThan(0);
     expect(goodbyeTtls.every((ttl) => ttl === 0)).toBe(true);
   });
 
@@ -227,9 +194,7 @@ describe('MdnsAdvertiser', () => {
     expect(socket.memberships).toContain('192.168.1.105');
     expect(socket.sent).toHaveLength(1);
     expect(socket.sent[0]?.multicastInterface).toBe('192.168.1.105');
-    expect(parseAnswers(socket.sent[0]?.packet ?? new Uint8Array()).ipv4).toEqual([
-      '192.168.1.105',
-    ]);
+    expect(readAnswers(socket.sent[0]?.packet).ipv4).toEqual(['192.168.1.105']);
 
     await advertiser.stop();
   });
@@ -247,7 +212,7 @@ describe('MdnsAdvertiser', () => {
     await flushMicrotasks();
     socket.sent.length = 0;
 
-    const query = buildPtrQuery(PRISM_MDNS_SERVICE_TYPE);
+    const query = encodePtrQuery();
 
     // Burst of queries within 1000 ms produces only a single multicast response.
     socket.emitMessage(query);
@@ -284,7 +249,8 @@ describe('MdnsAdvertiser', () => {
     now = 12_510;
     await advertiser.stop();
     expect(socket.sent).toHaveLength(5);
-    const goodbyeTtls = parseAnswers(socket.sent[4]?.packet ?? new Uint8Array()).ttls;
+    const goodbyeTtls = readAnswers(socket.sent[4]?.packet).ttls;
+    expect(goodbyeTtls.length).toBeGreaterThan(0);
     expect(goodbyeTtls.every((ttl) => ttl === 0)).toBe(true);
   });
 });
