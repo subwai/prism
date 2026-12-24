@@ -7,6 +7,7 @@ import {
   writeNewPhotoWithRating,
   writeVideoRating,
 } from '#ratings';
+import { validationOf } from './photo-validation.ts';
 import {
   canTagPhoto,
   TagsError,
@@ -75,7 +76,7 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
 );
 
 // The formats `@prism/file-tags` writes itself. ExifTool checks each one's work.
-test.each(['gif', 'png', 'webp'])(
+test.each(['gif', 'png', 'tiff', 'webp'])(
   'the tags file-tags writes into a %s photo are what ExifTool and Prism read',
   async (format) => {
     const file = await photo(`photo.${format}`);
@@ -98,7 +99,8 @@ test.each(['gif', 'png', 'webp'])(
       LikeCount: 340,
       Rating: 4,
       Subject: ['beach', 'Tom & Ann', '海辺'],
-      Validate: 'OK',
+      // Nothing new: ExifTool warns of the JPEG compression sharp gives a TIFF, for one.
+      Validate: await validationOf(file),
     });
     const siteCounts = { countedMs: Date.parse('2026-12-05T14:03:00Z'), likeCount: 340 };
     await expect(readExif(newFile)).resolves.toMatchObject({ rating: 4, siteCounts });

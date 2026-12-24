@@ -3,6 +3,7 @@ import { gifFormat } from '#photos/gif';
 import type { NewPhotoMetadata, PhotoFormat } from '#photos/photo-format';
 import { pngFormat } from '#photos/png';
 import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
+import { tiffFormat } from '#photos/tiff/tiff';
 import { webpFormat } from '#photos/webp/webp';
 import { checkWrittenTags, type FileTags, refuseInvalidChanges, type TagChanges } from '#tags';
 import { refuse } from '#tags-error';
@@ -20,6 +21,8 @@ import path from 'node:path';
 const PHOTO_FORMATS = new Map<string, PhotoFormat>([
   ['.gif', gifFormat],
   ['.png', pngFormat],
+  ['.tif', tiffFormat],
+  ['.tiff', tiffFormat],
   ['.webp', webpFormat],
 ]);
 
