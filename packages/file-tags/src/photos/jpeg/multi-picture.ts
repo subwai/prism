@@ -1,6 +1,6 @@
-import { growthBefore, type Replacement } from '#file-replacements';
+import { movedPositionOf, type Replacement } from '#file-replacements';
 import { APP2, type JpegLayout, type JpegSegment, readContent } from '#photos/jpeg/segments';
-import { findTagValue, readFirstDirectory, readLong } from '#photos/tiff-ifd';
+import { findEntry, placeOutsideEntry, readFirstDirectoryIn } from '#photos/tiff-ifd';
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
 
@@ -25,40 +25,41 @@ async function listEdits(
   { segment, scanStart, edits }: { segment: JpegSegment; scanStart: number; edits: Replacement[] },
 ): Promise<Replacement[]> {
   const bytes = await readContent(file, segment, MPF_NAME.length);
-  const directory = readFirstDirectory(bytes);
+  const directory = readFirstDirectoryIn(bytes);
   if (directory === null) {
     return refuse('The JPEG’s list of images can’t be read.');
   }
-  const list = findTagValue(bytes, directory, IMAGE_LIST);
-  if (list === null) {
+  const { order } = directory;
+  const entry = findEntry(directory, IMAGE_LIST);
+  if (entry === null) {
     // Each further image has a segment like this too, which only describes itself.
     return [];
   }
-  if (list.position + list.length > bytes.length) {
+  const list = placeOutsideEntry(entry, order);
+  if (list === null || list.position + list.length > bytes.length) {
     return refuse('The JPEG’s list of images can’t be read.');
   }
-  const { isLittleEndian } = directory;
-  const listStart = segment.contentStart + MPF_NAME.length;
   const images = Buffer.from(bytes.subarray(list.position, list.position + list.length));
-  const add = (at: number, growth: number) => {
-    const value = readLong(images, at, isLittleEndian) + growth;
-    if (value < 0 || value > MAX_LONG) {
+  const write = (value: number, at: number) => {
+    if (value > MAX_LONG) {
       refuse('The JPEG’s list of images can’t be read.');
     }
-    return isLittleEndian ? images.writeUInt32LE(value, at) : images.writeUInt32BE(value, at);
+    order.writeLong(images, value, at);
   };
-  // Every edit is before the image data, so all of it moves what comes after.
-  const growth = growthBefore(edits, scanStart);
+  const listStart = segment.contentStart + MPF_NAME.length;
+  const newListStart = movedPositionOf({ length: 0, position: listStart }, edits);
   for (let image = 0; image + LISTED_IMAGE_BYTES <= images.length; image += LISTED_IMAGE_BYTES) {
-    const start = readLong(images, image + START_AT, isLittleEndian);
-    const size = readLong(images, image + SIZE_AT, isLittleEndian);
+    const start = order.readLong(images, image + START_AT);
+    const size = order.readLong(images, image + SIZE_AT);
     if (start === 0 && size > 0) {
-      add(image + SIZE_AT, growth);
+      // The first image starts the file, so its size is also where it ends.
+      write(movedPositionOf({ length: 0, position: size }, edits), image + SIZE_AT);
     } else if (start > 0) {
-      if (listStart + start < scanStart) {
+      const position = listStart + start;
+      if (position < scanStart) {
         refuse('The JPEG lists an image that isn’t after its own.');
       }
-      add(image + START_AT, growth - growthBefore(edits, listStart));
+      write(movedPositionOf({ length: size, position }, edits) - newListStart, image + START_AT);
     }
   }
   return [{ bytes: images, length: images.length, position: listStart + list.position }];

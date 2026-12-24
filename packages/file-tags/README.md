@@ -8,11 +8,10 @@ modules, and runs in Node as it is, which strips the types.
 ## What it is for
 
 Every photo and video should carry its own rating, keywords and site counts, inside the file, so
-they stay with it wherever it is copied and any program can read them. The goal is to do that for
-every format Prism shows, with no sidecar file, a second file beside the photo that holds its
-tags. Still missing:
-
-- photos: GIF, WebP, HEIC, HEIF, AVIF and TIFF take nothing.
+they stay with it wherever it is copied and any program can read them. This package does that for
+every format Prism shows, with no sidecar file, a second file beside the photo that holds its tags.
+It refuses a file laid out in a way it can't change safely; [A photo's tags](#a-photos-tags) says
+which photos those are.
 
 **Programs outside this repository use it too.** They write tags that Prism then reads, so some of
 what it exports, such as writing keywords and site counts, has no caller here. That code is in
@@ -68,8 +67,8 @@ Everything is exported from `src/index.ts`.
   goes with a rating, so `TagChanges` doesn't allow one on its own, and a call that gives one
   anyway, from JavaScript or through a cast, is refused.
 - `keywords` replaces the keywords, or takes them out with `[]`. Each is kept once whatever its
-  case. A WebM or MKV file can't hold a keyword with a comma, a NUL character or half of a
-  surrogate pair, such as an emoji cut in two: one is refused, along with the rest of the call.
+  case. A WebM or MKV file can't hold a keyword with a NUL character or half of a surrogate pair,
+  such as an emoji cut in two: one is refused, along with the rest of the call.
 - `siteCounts` is what the site a file came from counted of it:
   `{ likeCount?, dislikeCount?, viewCount?, approvalPercent?, countedAt }`. It replaces the whole
   set, so a count left out is taken out of the file, and `null` takes them all out. Ratings and
@@ -115,13 +114,16 @@ person's rating takes `RATING_SOURCE` out. The site counts are SimpleTags of the
 `SITE_LIKE_COUNT`, `SITE_DISLIKE_COUNT`, `SITE_VIEW_COUNT` and `SITE_APPROVAL_PERCENT`, written as
 in XMP, and `SITE_COUNTED_AT` in Matroska's date form, UTC `2026-12-05 14:03:00`.
 
-The keywords are in the same `Tag`, in one SimpleTag, `KEYWORDS`, separated by commas:
-`beach,sea`. Matroska's tagging specification allows that list, but recommends a SimpleTag for
-each keyword. The list is written because other programs lose keywords kept apart: of several
-SimpleTags with one name, ffmpeg keeps only the last, so copying a video with it would drop the
-others, and ExifTool shows only the first unless asked for duplicates. Both forms are read, and
-`keywords` replaces all of them. The list can't say that a comma belongs to a keyword, so "Paris,
-France" would be read as two, here and in other programs; that is why such a keyword is refused.
+The keywords are in the same `Tag`, each in a SimpleTag of its own named `KEYWORDS`, as
+Matroska's tagging specification recommends, so a keyword can hold a comma. The specification also
+allows one `KEYWORDS` with all of them, separated by commas, as other programs write. So several
+`KEYWORDS` are read as one keyword each, and a single one as a list, split at its commas. A lone
+keyword with a comma, such as "Paris, France", is written twice, or it would be read as a list of
+two; it is read back once. `keywords` replaces every `KEYWORDS` there is, in either form.
+
+Some programs show only one of several SimpleTags with the same name: ffmpeg the last, so a copy
+it makes of the video keeps only that keyword, and ExifTool the first, unless asked for duplicates
+with `-a`.
 
 ## How a write keeps the video safe
 
@@ -148,15 +150,23 @@ caller knows what else goes with the file, such as Finder's tags and its creatio
 may be writing it. A photo it can't change safely is refused with a `TagsError`, which leaves
 nothing at `newFile`. It doesn't flush the new file to disk.
 
-| Photo | Where its XMP is kept                                                     | What is refused                                                                         |
-| ----- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| JPEG  | An APP1 segment, right after EXIF or else JFIF if it is the first         | See [What a JPEG needs](#what-a-jpeg-needs)                                             |
-| PNG   | An uncompressed `iTXt` chunk, `XML:com.adobe.xmp`, right after the header | EXIF, XMP or IPTC kept as text (`Raw profile type …`), and a wrong checksum on metadata |
+| Photo            | Where its XMP is kept                                                                                                                   | What is refused                                                                                                                                                                                      |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GIF              | An application extension, `XMP DataXMP`, right after the colour table, or after the block that makes an animation repeat                | A GIF that ends before its trailer, a block of an unknown kind, and XMP without the trailer that lets readers skip it                                                                                |
+| HEIC, HEIF, AVIF | An item of type `mime`, in an `mdat` box of its own right after `meta`                                                                  | See [below](#what-is-refused-in-heic-heif-and-avif)                                                                                                                                                  |
+| JPEG             | An APP1 segment, right after EXIF or else JFIF if it is the first                                                                       | See [What a JPEG needs](#what-a-jpeg-needs)                                                                                                                                                          |
+| PNG              | An uncompressed `iTXt` chunk, `XML:com.adobe.xmp`, right after the header                                                               | EXIF, XMP or IPTC kept as text (`Raw profile type …`), and a wrong checksum on metadata                                                                                                              |
+| TIFF             | Tag 700 of the first page's directory: where the old packet was if it fits, or else at the end of the file, after a new first directory | BigTIFF, a file that would pass 4 GB, cameras' raw files (DNG, CR2, NEF, ARW and others), over 1,000 pages, damaged or circular directories, tags out of order, and new keywords where IPTC has some |
+| WebP             | An `XMP ` chunk after the image and EXIF; a simple file is given the `VP8X` chunk that metadata needs                                   | Chunks that don't fit the length in the header, and a colour profile, animation or transparency without a `VP8X` chunk                                                                               |
 
 The tags are the same XMP properties as a video's, and `dc:subject` for keywords. A new rating or
 new keywords also take out the ones Windows keeps in EXIF (`Rating`, `RatingPercent` and
 `XPKeywords`), which some apps would show instead. `readPhotoTags` reads only XMP, so a rating or
 keywords another program keeps only in EXIF or IPTC are not among what it gives.
+
+A photo with two XMP packets is refused, whatever its kind. A GIF's blocks don't say how long they
+are, so finding out that one has no XMP takes reading it to its end, 64 KB at a time; one tagged
+here takes one read.
 
 How it keeps the photo safe:
 
@@ -165,6 +175,14 @@ How it keeps the photo safe:
   and the image data is never held in memory.
 - **EXIF keeps its length.** A tag is taken out by moving the entries after it up, so nothing any
   offset points at moves, cameras' own notes included.
+- **What moves is found again.** HEIC, HEIF and AVIF photos give places in the file, in their `iloc`
+  box. New XMP moves everything after it, so the box is written anew, with each place worked out
+  from the same list of replacements the new photo is made from. An item that a change would cut
+  into is refused.
+- **A TIFF only grows at its end.** Its image data and pages are found by their place in the file,
+  so none of them move. What a new first directory replaces stays in the file, with nothing
+  pointing at it. Text such as the camera's name is copied beside the new directory, as some
+  readers look for it only there.
 - **The new photo is read back** before the call resolves, and removed if its tags aren't right.
 
 ### What a JPEG needs
@@ -197,6 +215,22 @@ Extended XMP, the rest of a packet too long for one segment, such as a depth map
   Samsung's phones;
 - data after the image that counts from the start of the file in other ways: Samsung's older sound
   recordings, and AFCP, an old format of news agencies.
+
+### What is refused in HEIC, HEIF and AVIF
+
+- **Anything else that may give a place in the file:** a `moov` box, as image sequences have; a
+  `uuid` box, such as a C2PA signature; the `sefd` box Samsung's phones add, which may say where a
+  motion photo's video is; and any box this package doesn't know. A motion photo's video in an
+  `mpvd` box is copied, still at the end of the file, from where phones find it.
+- **XMP or EXIF it can't be sure of:** compressed, encrypted, sharing its bytes with another item, or
+  two XMP packets of one photo. XMP that describes another image, such as a depth map, is left as
+  it is and isn't read as the photo's; XMP that doesn't say what it describes is refused.
+- **Items it can't place:** made from other items (construction method 2), kept in another file, with
+  no lengths, or past the end of the file; more than one `meta` box; and a photo over 4 GB.
+
+The first of these are refused only when new XMP is written: the tags of such a photo are still
+read. Reading takes one read of the file if the XMP is near the start, as this package puts it, and
+two if it is farther in.
 
 ## A JPEG's rating in place
 
@@ -250,13 +284,14 @@ A folder per kind of file, holding the general mechanism that reads its format, 
 nothing of ratings, and the module on top that finds and edits its tags. What more than one kind
 shares stays at the top of `src/`.
 
-| Folder             | What it holds                                                                                                             |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `src/`             | The entry point, `index.ts`, and what the kinds share: XMP packets, site counts, stars, windowed reads, `TagsError`.      |
-| `src/photos/`      | What every kind of photo shares, a module or folder for each kind, EXIF's TIFF directories, and a JPEG's rating in place. |
-| `src/photos/jpeg/` | A JPEG's segments, a module for each kind of metadata in them, and what keeps pointers past the image right.              |
-| `src/quicktime/`   | ISO-BMFF boxes, Windows' Xtra box, and where an MP4, MOV or M4V keeps its tags and how an edit is written.                |
-| `src/matroska/`    | EBML elements, and where a WebM or MKV keeps its tags, where a new Tags goes, and how an edit is written.                 |
+| Folder             | What it holds                                                                                                                        |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/`             | The entry point, `index.ts`, and what the kinds share: XMP packets, site counts, stars, windowed reads, ISO-BMFF boxes, `TagsError`. |
+| `src/photos/`      | What every kind of photo shares, a module or folder for each kind, EXIF's TIFF directories, and a JPEG's rating in place.            |
+| `src/photos/heif/` | HEIC, HEIF and AVIF: the items a photo lists, where they are, and how new XMP is added.                                              |
+| `src/photos/jpeg/` | A JPEG's segments, a module for each kind of metadata in them, and what keeps pointers past the image right.                         |
+| `src/quicktime/`   | Windows' Xtra box, and where an MP4, MOV or M4V keeps its tags and how an edit is written.                                           |
+| `src/matroska/`    | EBML elements, and where a WebM or MKV keeps its tags, where a new Tags goes, and how an edit is written.                            |
 
 A new kind of video gets a folder of its own; a format two kinds share moves to the top. A new kind
 of photo is a `PhotoFormat`: a module, or a folder in `src/photos/` if it needs several, that finds

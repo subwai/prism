@@ -1,4 +1,4 @@
-import { growthBefore, type Replacement } from '#file-replacements';
+import { movedPositionOf, type Replacement } from '#file-replacements';
 import { readMakerNotes } from '#photos/jpeg/exif';
 import type { JpegLayout } from '#photos/jpeg/segments';
 import { refuse } from '#tags-error';
@@ -48,11 +48,11 @@ async function isVideo(file: WindowedFile, position: number): Promise<boolean> {
 
 /**
  * What keeps the start of a motion photo's video right, in the part of Samsung's data at
- * `position` that takes `length` bytes, once the video is `growth` bytes further on.
+ * `position` that takes `length` bytes, once `edits` move the video.
  */
 async function videoPointerEdits(
   file: WindowedFile,
-  { position, length, growth }: { position: number; length: number; growth: number },
+  { position, length, edits }: { position: number; length: number; edits: Replacement[] },
 ): Promise<Replacement[]> {
   const header = await file.read(position, PART_HEADER_BYTES);
   if (header.length < PART_HEADER_BYTES) {
@@ -68,16 +68,19 @@ async function videoPointerEdits(
   const isPointer =
     pointer.length === VIDEO_POINTER_BYTES &&
     pointer.toString('latin1', 0, 4) === VIDEO_POINTER_MARK;
-  if (!isPointer || !(await isVideo(file, pointer.readUInt32BE(4)))) {
+  const video = isPointer
+    ? { length: pointer.readUInt32BE(8), position: pointer.readUInt32BE(4) }
+    : null;
+  if (video === null || !(await isVideo(file, video.position))) {
     refuse('The JPEG’s Samsung data says where its video is in a way that isn’t known.');
   }
   const start = Buffer.alloc(4);
-  start.writeUInt32BE(pointer.readUInt32BE(4) + growth);
+  start.writeUInt32BE(movedPositionOf(video, edits));
   return [{ bytes: start, length: start.length, position: pointerAt + 4 }];
 }
 
-/** What keeps Samsung's data at the end of the file right, once it is `growth` bytes further on. */
-async function samsungEdits(file: WindowedFile, growth: number): Promise<Replacement[]> {
+/** What keeps Samsung's data at the end of the file right, once `edits` move it. */
+async function samsungEdits(file: WindowedFile, edits: Replacement[]): Promise<Replacement[]> {
   const directoryEnd = file.size - PART_HEADER_BYTES;
   const directoryLength = (await file.read(directoryEnd, 4)).readUInt32LE();
   const start = directoryEnd - directoryLength;
@@ -92,7 +95,7 @@ async function samsungEdits(file: WindowedFile, growth: number): Promise<Replace
   ) {
     refuse('The JPEG’s Samsung data can’t be read.');
   }
-  const edits: Replacement[] = [];
+  const pointerEdits: Replacement[] = [];
   for (let index = 0; index < count; index += 1) {
     const entry = 12 + index * SAMSUNG_ENTRY_BYTES;
     // Each part is found by how far before the directory it starts.
@@ -102,10 +105,10 @@ async function samsungEdits(file: WindowedFile, growth: number): Promise<Replace
       if (position < 0) {
         refuse('The JPEG’s Samsung data can’t be read.');
       }
-      edits.push(...(await videoPointerEdits(file, { growth, length, position })));
+      pointerEdits.push(...(await videoPointerEdits(file, { edits, length, position })));
     }
   }
-  return edits;
+  return pointerEdits;
 }
 
 /** Where the image that starts at `scanStart` ends, or the end of the file if it is cut short. */
@@ -154,7 +157,7 @@ export async function afterImageEdits(
   }
   if (text.endsWith(SAMSUNG_END)) {
     // Only Samsung's phones write it, and their cameras' notes point at nothing there.
-    return samsungEdits(file, growthBefore(edits, layout.scanStart));
+    return samsungEdits(file, edits);
   }
   await refusePointersInMakerNotes(file, layout);
   return [];

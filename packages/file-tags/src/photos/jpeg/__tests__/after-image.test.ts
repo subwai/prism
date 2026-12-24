@@ -101,7 +101,7 @@ test('a list of images that can’t be right is refused', async () => {
   for (const list of [
     unreadable,
     cutShort,
-    imageList(true, 100, 4),
+    imageList(true, 1, 4),
     imageList(true, 1, 2 ** 32 - 1),
   ]) {
     const photo = jpegOf(list, SHORT_XMP);

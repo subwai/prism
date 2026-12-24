@@ -1,8 +1,12 @@
 import { copyWithReplacements } from '#file-replacements';
+import { gifFormat } from '#photos/gif';
+import { heifFormat } from '#photos/heif/heif';
 import { jpegFormat } from '#photos/jpeg/jpeg-format';
 import type { NewPhotoMetadata, PhotoFormat } from '#photos/photo-format';
 import { pngFormat } from '#photos/png';
 import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
+import { tiffFormat } from '#photos/tiff/tiff';
+import { webpFormat } from '#photos/webp/webp';
 import { checkWrittenTags, type FileTags, refuseInvalidChanges, type TagChanges } from '#tags';
 import { refuse } from '#tags-error';
 import { WindowedFile } from '#windowed-file';
@@ -17,9 +21,16 @@ import path from 'node:path';
 
 /** The kinds of photo whose tags are read and written, by extension. */
 const PHOTO_FORMATS = new Map<string, PhotoFormat>([
+  ['.avif', heifFormat],
+  ['.gif', gifFormat],
+  ['.heic', heifFormat],
+  ['.heif', heifFormat],
   ['.jpeg', jpegFormat],
   ['.jpg', jpegFormat],
   ['.png', pngFormat],
+  ['.tif', tiffFormat],
+  ['.tiff', tiffFormat],
+  ['.webp', webpFormat],
 ]);
 
 /** Whether this package reads and writes the tags of `photo`, by its extension. */

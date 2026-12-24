@@ -24,13 +24,14 @@ function fileWith(tags: Buffer, room = 300) {
   };
 }
 
-test('keywords are added as one comma-separated KEYWORDS, keeping the file’s other tags', async () => {
+test('keywords are added as a KEYWORDS each, keeping the file’s other tags', async () => {
   const { before, file, read, write } = fileWith(tagsOf({ TITLE: 'Holiday' }));
   await write({ keywords: ['beach', 'sea'] });
-  // The very bytes: the Tag as it was, with one more SimpleTag at its end.
+  // The very bytes: the Tag as it was, with two more SimpleTags at its end.
   const expected = tagsOf([
     ['TITLE', 'Holiday'],
-    ['KEYWORDS', 'beach,sea'],
+    ['KEYWORDS', 'beach'],
+    ['KEYWORDS', 'sea'],
   ]);
   expect(file.bytes.includes(expected)).toBe(true);
   expect(file.size).toBe(before.length);
@@ -39,7 +40,10 @@ test('keywords are added as one comma-separated KEYWORDS, keeping the file’s o
 });
 
 test('keywords are replaced by shorter and longer ones, and taken out', async () => {
-  const { before, file, read, write } = fileWith(tagsOf({ KEYWORDS: 'beach,sea', TITLE: 'Bay' }));
+  const { before, file, read, write } = fileWith(
+    tagsOf({ KEYWORDS: 'beach,sea', TITLE: 'Bay' }),
+    1000,
+  );
   const long = Array.from({ length: 20 }, (_unused, index) => `holiday ${index}`);
   for (const keywords of [['sun'], long, ['夏の海', 'été', '🏖️ & <sand>'], []]) {
     await write({ keywords });
@@ -62,16 +66,33 @@ test('keywords, a rating and site counts go in with one write', async () => {
   });
 });
 
-test('keywords other programs write are read from lists and from repeated tags', async () => {
+test('a lone keyword with a comma is written twice, and read once', async () => {
+  const { file, read, write } = fileWith(tagsOf({ TITLE: 'Bay' }));
+  await write({ keywords: ['Paris, France'] });
+  const expected = tagsOf([
+    ['TITLE', 'Bay'],
+    ['KEYWORDS', 'Paris, France'],
+    ['KEYWORDS', 'Paris, France'],
+  ]);
+  expect(file.bytes.includes(expected)).toBe(true);
+  expect((await read()).keywords).toEqual(['Paris, France']);
+});
+
+test('a single KEYWORDS, as other programs write, is a list split at commas', async () => {
+  const { read } = fileWith(tagsOf({ KEYWORDS: 'beach, sea,, Sun ,sun' }));
+  expect((await read()).keywords).toEqual(['beach', 'sea', 'Sun']);
+});
+
+test('several KEYWORDS are one keyword each, never split', async () => {
   const { read } = fileWith(
     tagsOf([
-      ['KEYWORDS', 'beach, sea,, Sun '],
+      ['KEYWORDS', 'Paris, France'],
       ['TITLE', 'Bay'],
-      ['KEYWORDS', 'sun'],
-      ['KEYWORDS', 'family'],
+      ['KEYWORDS', 'beach'],
+      ['KEYWORDS', 'Beach'],
     ]),
   );
-  expect((await read()).keywords).toEqual(['beach', 'sea', 'Sun', 'family']);
+  expect((await read()).keywords).toEqual(['Paris, France', 'beach']);
 });
 
 test('keywords replace every repeated tag, even when the first already matches', async () => {
