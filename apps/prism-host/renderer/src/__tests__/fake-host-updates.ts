@@ -8,6 +8,7 @@ export function createFakeHostUpdates() {
   let ready = false;
 
   const updates: HostAppAPI['updates'] = {
+    defer: vi.fn(() => Promise.resolve()),
     install: vi.fn(() => Promise.resolve()),
     onNotice: (listener) => {
       noticeListeners.add(listener);

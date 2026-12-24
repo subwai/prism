@@ -51,6 +51,7 @@ const api: HostAppAPI = {
   updateDeviceRole: (input) => ipcRenderer.invoke(HOST_APP_CHANNELS.updateDeviceRole, input),
   updateSettings: (patch) => ipcRenderer.invoke(HOST_APP_CHANNELS.updateSettings, patch),
   updates: {
+    defer: () => ipcRenderer.invoke(HOST_APP_CHANNELS.deferUpdate),
     install: () => ipcRenderer.invoke(HOST_APP_CHANNELS.installUpdate),
     onNotice: (listener) => {
       let stopped = false;

@@ -38,6 +38,7 @@ export function createHostUpdateNoticeStore(updates: HostAppAPI['updates']) {
     putOffUpdate() {
       putOff = true;
       ready.show(false);
+      updates.defer().catch(() => null);
     },
     /** Whether an update has downloaded and waits for a restart, until the user puts it off. */
     ready,

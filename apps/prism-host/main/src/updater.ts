@@ -194,11 +194,12 @@ export function createHostAutoUpdater(options: CreateHostAutoUpdaterOptions): Ho
  * handlers, and wires notices and ready events to the settings window.
  */
 export function startHostAutoUpdater(options: {
+  onDefer?: () => void;
   onRequestInstall: () => void;
   onStateChange: (state: UpdateState) => void;
   windowController: SettingsWindowController;
 }): HostAutoUpdater {
-  const { onRequestInstall, onStateChange, windowController } = options;
+  const { onDefer, onRequestInstall, onStateChange, windowController } = options;
   // The updater package is CommonJS; use its default export from this ESM entry.
   const { autoUpdater } = electronUpdater;
 
@@ -229,6 +230,9 @@ export function startHostAutoUpdater(options: {
 
   ipcMain.handle(HOST_APP_CHANNELS.isUpdateReady, () => controller.getState() === 'ready');
   ipcMain.handle(HOST_APP_CHANNELS.getUpdateNotice, () => controller.consumeActiveNotice());
+  ipcMain.handle(HOST_APP_CHANNELS.deferUpdate, () => {
+    onDefer?.();
+  });
   ipcMain.handle(HOST_APP_CHANNELS.installUpdate, () => {
     controller.requestInstall();
   });

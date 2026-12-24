@@ -1,11 +1,12 @@
 import { prismHostFolderName } from '#app-folder';
 import { setHostApplicationMenu } from '#app-menu';
 import { resolveHostDirectories } from '#data-dir';
+import { IdleAutoRestart } from '#idle-auto-restart';
 import { readStartOnLogin, registerIpcHandlers } from '#ipc';
 import { StatusIcon } from '#status-icon/status-icon';
 import { HostSupervisor } from '#supervisor/host-supervisor';
 import { syncMacLaunchAgentAfterUpdate } from '#supervisor/mac-service-sync';
-import { createHostServiceController } from '#supervisor/service-control';
+import { createHostServiceController, isWindowsProcessElevated } from '#supervisor/service-control';
 import { type HostAutoUpdater, startHostAutoUpdater } from '#updater';
 import { SettingsWindowController } from '#window';
 import type { UpdateState } from '@prism/host-ipc';
@@ -82,6 +83,13 @@ async function startApp(): Promise<void> {
     },
   });
 
+  const idleAutoRestart = new IdleAutoRestart({
+    canAutoRestartUnattended: () =>
+      process.platform === 'win32' ? isWindowsProcessElevated() : true,
+    initialState: supervisor.getState(),
+    onTrigger: installUpdate,
+  });
+
   const syncMenus = (updateState: UpdateState): void => {
     statusIcon.setUpdateState(updateState);
     setHostApplicationMenu({
@@ -89,10 +97,14 @@ async function startApp(): Promise<void> {
       onInstallUpdate: installUpdate,
       updateState,
     });
+    idleAutoRestart.setUpdateState(updateState);
   };
   syncMenus('idle');
 
   updater = startHostAutoUpdater({
+    onDefer: () => {
+      idleAutoRestart.defer();
+    },
     onRequestInstall: () => {
       installingUpdate = true;
       app.quit();
@@ -103,6 +115,7 @@ async function startApp(): Promise<void> {
 
   const unsubscribeSupervisor = supervisor.subscribe((state) => {
     statusIcon.update(state);
+    idleAutoRestart.setHostState(state);
     if (
       !syncedLaunchAgentAfterUpdate &&
       quitState === 'running' &&
@@ -141,6 +154,7 @@ async function startApp(): Promise<void> {
     quitState = 'shutting-down';
     unsubscribeSupervisor();
     unregisterIpc();
+    idleAutoRestart.dispose();
     updater?.dispose();
     statusIcon.showQuitting();
     windowController.close();

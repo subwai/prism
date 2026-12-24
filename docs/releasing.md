@@ -129,6 +129,10 @@ window is focused), and shows the same restart toast in its window. On macOS, re
 an update also refreshes and restarts the user's launchd agent if it is still running the
 previous version; on Windows, **Restart to Update** runs the NSIS installer silently with UAC
 elevation (`elevate.exe`) and `--force-run` so both the service and tray app update and reopen.
+Once an update is ready, Prism Host also restarts automatically after one minute with no connected
+clients (and no active pairing window or snapshot build), unless the user chose **Later** for that
+launch; on Windows, unattended auto-restart runs only when the app is already elevated so it never
+exits into an unanswered UAC prompt.
 
 The repository is public, so installed apps read its releases without a token. Never embed the
 CI publishing token in the app.

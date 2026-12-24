@@ -207,6 +207,7 @@ describe('HostApp', () => {
     sendUpdateReady();
     await expect.element(screen.getByText('An update is ready.')).toBeVisible();
     await screen.getByRole('button', { name: 'Later' }).click();
+    expect(api.updates.defer).toHaveBeenCalledOnce();
     await expect.element(screen.getByText('An update is ready.')).not.toBeInTheDocument();
   });
 });

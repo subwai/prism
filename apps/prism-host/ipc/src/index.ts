@@ -66,6 +66,7 @@ export const HOST_APP_CHANNELS = {
   clearThumbnails: 'host-app:clear-thumbnails',
   closePairingWindow: 'host-app:close-pairing-window',
   copyText: 'host-app:copy-text',
+  deferUpdate: 'host-app:defer-update',
   getMirrorStatus: 'host-app:get-mirror-status',
   getState: 'host-app:get-state',
   getUpdateNotice: 'host-app:get-update-notice',
@@ -125,6 +126,8 @@ export interface HostAppAPI {
     role: DeviceRole;
   }) => Promise<{ device: PairedDevice }>;
   updates: {
+    /** Puts off installing a downloaded update (including automatic idle restart) for this launch. */
+    defer: () => Promise<void>;
     /** Quits, installs the downloaded update and opens Prism Host again. */
     install: () => Promise<void>;
     /** Subscribes to what checks for updates find; replays a recent notice if one is active. */
