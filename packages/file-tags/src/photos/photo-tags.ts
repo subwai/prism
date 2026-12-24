@@ -1,4 +1,5 @@
 import { copyWithReplacements } from '#file-replacements';
+import { jpegFormat } from '#photos/jpeg/jpeg-format';
 import type { NewPhotoMetadata, PhotoFormat } from '#photos/photo-format';
 import { pngFormat } from '#photos/png';
 import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
@@ -15,7 +16,11 @@ import path from 'node:path';
 // caller knows what else goes with a file, such as Finder's tags, and who else is writing it.
 
 /** The kinds of photo whose tags are read and written, by extension. */
-const PHOTO_FORMATS = new Map<string, PhotoFormat>([['.png', pngFormat]]);
+const PHOTO_FORMATS = new Map<string, PhotoFormat>([
+  ['.jpeg', jpegFormat],
+  ['.jpg', jpegFormat],
+  ['.png', pngFormat],
+]);
 
 /** Whether this package reads and writes the tags of `photo`, by its extension. */
 export function canTagPhoto(photo: string): boolean {
@@ -57,7 +62,7 @@ function exifTagsReplacedBy({ keywords, rating }: TagChanges): Set<number> {
 }
 
 /** What the metadata of a photo whose XMP is `packet` becomes with `changes`. */
-function metadataWith(packet: string | null, changes: TagChanges): NewPhotoMetadata {
+export function metadataWith(packet: string | null, changes: TagChanges): NewPhotoMetadata {
   const start = packet ?? emptyPacket();
   const edited = withXmpTags(start, changes);
   return {

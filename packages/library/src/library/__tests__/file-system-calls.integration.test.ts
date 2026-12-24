@@ -72,8 +72,7 @@ async function makeLibrary(root: string) {
         Array.from({ length: PHOTOS_PER_FOLDER }, (_unused, index) =>
           writeFile(
             path.join(subfolder, `${index}.jpg`),
-            // Give `top-0/sub-1/1.jpg` XMP padding up front so the in-place rating test doesn't
-            // have to cold-boot ExifTool first just to add an XMP segment.
+            // Give `top-0/sub-1/1.jpg` XMP padding up front, so its first rating is in place.
             top === 0 && sub === 1 && index === 1 ? xmpPhoto : photo,
           ),
         ),
@@ -191,14 +190,13 @@ test('rating a photo with no XMP copies it once, and swaps the copy in', async (
     rateEntry({ carryThumbnail: thumbnailCarrierOf(cache), entryId: photo, library, stars: 3 }),
   );
   // Looked at before and after, as any rating is, and its details read. The safe writer checks
-  // the disk has room, copies it, checks the copy's time and flushes it, checks the photo is
-  // unchanged just before the rename, and atomically renames the copy over it. Trying in place
-  // first and reading file IDs go through `@prism/fs-native`, and ExifTool's reads and writes are
-  // its own, all outside Node's `fs`.
+  // the disk has room, has `@prism/file-tags` open it and its new copy, checks the copy's time and
+  // flushes it, checks the photo is unchanged just before the rename, and atomically renames the
+  // copy over it. Trying in place first and reading file IDs go through `@prism/fs-native`,
+  // outside Node's `fs`.
   expect(calls).toEqual({
-    copyFile: 1,
     lstat: 2,
-    open: 2,
+    open: 4,
     realpath: 3,
     rename: 1,
     stat: 5,

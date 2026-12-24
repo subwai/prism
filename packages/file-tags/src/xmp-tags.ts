@@ -27,6 +27,12 @@ export function readXmpTags(packet: string | null): FileTags {
   };
 }
 
+/** Whether `packet` keeps any of the tags this package writes. */
+export function holdsXmpTags(packet: string): boolean {
+  const { isRatedBySite, keywords, rating, siteCounts } = readXmpTags(packet);
+  return isRatedBySite || keywords.length > 0 || rating !== undefined || siteCounts !== undefined;
+}
+
 /** `packet` with `rating` set, and marked as a site's or not; `undefined` leaves it as it is. */
 export function withXmpRating(packet: string, { rating, source }: TagChanges): string {
   if (rating === undefined) {

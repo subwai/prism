@@ -16,8 +16,27 @@ export const EXIF_RATING_PERCENT = 0x47_49;
 /** The tag Windows keeps keywords in. */
 export const EXIF_KEYWORDS = 0x9c_9e;
 
-/** The first directory of TIFF data, which in a photo's EXIF describes the main image. */
-interface Directory {
+/** The tag that says where the EXIF directory is, and in that one, the camera's own notes. */
+const EXIF_DIRECTORY = 0x87_69;
+const MAKER_NOTE = 0x92_7c;
+
+/**
+ * How many bytes one value of each type takes, by the type's number: BYTE, ASCII, SHORT, LONG,
+ * RATIONAL, their signed kinds, UNDEFINED, FLOAT, DOUBLE and IFD.
+ */
+const TYPE_BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+/** The most bytes of values an entry holds itself; longer ones are elsewhere. */
+const INLINE_BYTES = 4;
+
+/** The value of a tag, by where it is in the TIFF data. */
+export interface TagValue {
+  position: number;
+  /** How many bytes it takes. */
+  length: number;
+}
+
+/** A directory of TIFF data. The first one in a photo's EXIF describes the main image. */
+export interface Directory {
   /** Where its first entry starts. */
   entriesStart: number;
   /** The number of the tag each entry holds, in order. */
@@ -25,31 +44,85 @@ interface Directory {
   isLittleEndian: boolean;
 }
 
+/** The whole number in the four bytes at `position`. */
+export function readLong(bytes: Buffer, position: number, isLittleEndian: boolean): number {
+  return isLittleEndian ? bytes.readUInt32LE(position) : bytes.readUInt32BE(position);
+}
+
+function readShort(bytes: Buffer, position: number, isLittleEndian: boolean): number {
+  return isLittleEndian ? bytes.readUInt16LE(position) : bytes.readUInt16BE(position);
+}
+
+/** The directory at `position` of the TIFF data `bytes`, or `null` if it doesn't fit there. */
+function readDirectory(bytes: Buffer, position: number, isLittleEndian: boolean): Directory | null {
+  const entriesStart = position + 2;
+  if (entriesStart > bytes.length) {
+    return null;
+  }
+  const count = readShort(bytes, position, isLittleEndian);
+  if (entriesStart + count * ENTRY_BYTES > bytes.length) {
+    return null;
+  }
+  const tags = Array.from({ length: count }, (_unused, index) =>
+    readShort(bytes, entriesStart + index * ENTRY_BYTES, isLittleEndian),
+  );
+  return { entriesStart, isLittleEndian, tags };
+}
+
 /** The first directory of the TIFF data `bytes`, or `null` if `bytes` isn't laid out as TIFF. */
-function readFirstDirectory(bytes: Buffer): Directory | null {
+export function readFirstDirectory(bytes: Buffer): Directory | null {
   const order = bytes.toString('latin1', 0, 2);
   if (bytes.length < 8 || (order !== 'II' && order !== 'MM')) {
     return null;
   }
   const isLittleEndian = order === 'II';
-  const readShort = (at: number) =>
-    isLittleEndian ? bytes.readUInt16LE(at) : bytes.readUInt16BE(at);
-  if (readShort(2) !== 42) {
+  if (readShort(bytes, 2, isLittleEndian) !== 42) {
     return null;
   }
-  const directory = isLittleEndian ? bytes.readUInt32LE(4) : bytes.readUInt32BE(4);
-  if (directory + 2 > bytes.length) {
+  return readDirectory(bytes, readLong(bytes, 4, isLittleEndian), isLittleEndian);
+}
+
+/**
+ * Where the value of `tag` is, or `null` if `directory`, one of the TIFF data `bytes`, has none.
+ * It may be outside `bytes`: some cameras keep a value after the image instead.
+ */
+export function findTagValue(bytes: Buffer, directory: Directory, tag: number): TagValue | null {
+  const { entriesStart, isLittleEndian, tags } = directory;
+  const index = tags.indexOf(tag);
+  if (index === -1) {
     return null;
   }
-  const count = readShort(directory);
-  const entriesStart = directory + 2;
-  if (entriesStart + count * ENTRY_BYTES > bytes.length) {
+  const entry = entriesStart + index * ENTRY_BYTES;
+  const type = readShort(bytes, entry + 2, isLittleEndian);
+  const length = readLong(bytes, entry + 4, isLittleEndian) * (TYPE_BYTES[type] ?? 1);
+  const inline = entry + 8;
+  const position = length <= INLINE_BYTES ? inline : readLong(bytes, inline, isLittleEndian);
+  return { length, position };
+}
+
+/**
+ * The camera's own notes in the EXIF `bytes`, or `null` if it has none. They are empty if they
+ * are kept outside the EXIF, as a few Leicas do. Refuses EXIF that can't be read.
+ */
+export function readMakerNote(bytes: Buffer): Buffer | null {
+  const first = readFirstDirectory(bytes);
+  if (first === null) {
+    return refuse('The photo’s EXIF can’t be read.');
+  }
+  const pointer = findTagValue(bytes, first, EXIF_DIRECTORY);
+  if (pointer === null) {
     return null;
   }
-  const tags = Array.from({ length: count }, (_unused, index) =>
-    readShort(entriesStart + index * ENTRY_BYTES),
-  );
-  return { entriesStart, isLittleEndian, tags };
+  const { isLittleEndian } = first;
+  const directory =
+    pointer.position + pointer.length > bytes.length
+      ? null
+      : readDirectory(bytes, readLong(bytes, pointer.position, isLittleEndian), isLittleEndian);
+  if (directory === null) {
+    return refuse('The photo’s EXIF can’t be read.');
+  }
+  const note = findTagValue(bytes, directory, MAKER_NOTE);
+  return note && bytes.subarray(note.position, note.position + note.length);
 }
 
 /**

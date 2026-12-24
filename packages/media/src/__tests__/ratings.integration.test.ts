@@ -1,6 +1,7 @@
 import { readExif } from '#exif';
 import { closeExifTool, ratingsExifTool } from '#exiftool';
 import {
+  type NewRatedPhoto,
   ratingFrom,
   readXmpOfPhoto,
   rewritePhotoWithRating,
@@ -49,6 +50,12 @@ async function ratingsRead(file: string) {
   return { details: (await readExif(file)).rating, exifTool: await ratingExifToolReads(file) };
 }
 
+/** Rates a copy of `photo` at `newFile` with ExifTool, as is done for a photo file-tags refuses. */
+async function rewriteWithExifTool({ newFile, photo: original, rating }: NewRatedPhoto) {
+  await copyFile(original, newFile);
+  await rewritePhotoWithRating(newFile, rating);
+}
+
 /** A packet as Lightroom writes one, its rating an attribute, with room for edits. */
 const LIGHTROOM_PACKET = `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -75,7 +82,7 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
 );
 
 // The formats `@prism/file-tags` writes itself. ExifTool checks each one's work.
-test.each(['png'])(
+test.each(['jpeg', 'png'])(
   'the tags file-tags writes into a %s photo are what ExifTool and Prism read',
   async (format) => {
     const file = await photo(`photo.${format}`);
@@ -119,10 +126,15 @@ test('a photo that isn’t what its name says is rated with ExifTool instead', a
   await expect(ratingExifToolReads(newFile)).resolves.toBe(2);
 });
 
-test('a JPEG rated once is rated in place after, as both readers read it', async () => {
-  const file = await photo('photo.jpeg');
-  // ExifTool leaves room in the XMP it writes, as most apps do.
-  await rewritePhotoWithRating(file, 3);
+test.each([
+  ['file-tags', writeNewPhotoWithRating],
+  ['ExifTool', rewriteWithExifTool],
+])('a JPEG %s rated in a new file is rated in place after', async (_writer, writeNewPhoto) => {
+  const original = await photo('photo.jpeg');
+  const file = path.join(path.dirname(original), 'rated.jpeg');
+  // Both leave room in the XMP they write, as most apps do.
+  await writeNewPhoto({ newFile: file, photo: original, rating: 3 });
+  await expect(ratingsRead(file)).resolves.toEqual({ details: 3, exifTool: 3 });
   const { ino, size } = await stat(file);
   for (const rating of [5, null, 1] as const) {
     await expect(writePhotoRating(file, rating)).resolves.toMatchObject({ kind: 'in-place' });
@@ -154,18 +166,54 @@ test('a JPEG Lightroom rated is rated in place, without the site’s mark', asyn
   expect((await stat(file)).size).toBe(size);
 });
 
-test('a JPEG Windows rated in EXIF is rated in a new file, which takes the EXIF rating out', async () => {
+test('a JPEG Windows rated in EXIF is rated in place, which takes the EXIF rating out', async () => {
   const file = await photo('photo.jpeg');
   await ratingsExifTool().write(
     file,
     {},
     { writeArgs: ['-EXIF:Rating=2', '-XMP-xmp:Rating=2', '-overwrite_original'] },
   );
-  await expect(writePhotoRating(file, 5)).resolves.toMatchObject({ kind: 'not-in-place' });
-  await rewritePhotoWithRating(file, 5);
+  await expect(writePhotoRating(file, 5)).resolves.toMatchObject({ kind: 'in-place' });
   await expect(ratingsRead(file)).resolves.toEqual({ details: 5, exifTool: 5 });
-  const exif = await ratingsExifTool().readRaw(file, { readArgs: ['-EXIF:Rating'] });
+  const exif = await ratingsExifTool().readRaw(file, {
+    readArgs: ['-validate', '-warning', '-EXIF:Rating'],
+  });
+  expect(exif).toMatchObject({ Validate: 'OK' });
   expect(exif).not.toHaveProperty('Rating');
+});
+
+test('new keywords in a JPEG replace those in EXIF and IPTC, and its other details stay', async () => {
+  const file = await photo('photo.jpeg');
+  await ratingsExifTool().write(
+    file,
+    {},
+    {
+      writeArgs: [
+        '-EXIF:Make=Canon',
+        '-EXIF:XPKeywords=old one',
+        '-IPTC:City=Lund',
+        '-IPTC:Keywords=old two',
+        '-IPTC:Keywords=old three',
+        '-Photoshop:IPTCDigest=new',
+        '-overwrite_original',
+      ],
+    },
+  );
+  await expect(readExif(file)).resolves.toMatchObject({
+    tags: ['old one', 'old two', 'old three'],
+  });
+  const newFile = path.join(path.dirname(file), 'new.jpeg');
+  await writeNewPhotoWithTags({ changes: { keywords: ['new'] }, newFile, photo: file });
+  await expect(readExif(newFile)).resolves.toEqual({ camera: 'Canon', tags: ['new'] });
+  const read = await ratingsExifTool().readRaw(newFile, {
+    readArgs: ['-validate', '-warning', '-a', '-City', '-IPTCDigest', '-CurrentIPTCDigest'],
+  });
+  expect(read).toMatchObject({ City: 'Lund', Validate: 'OK' });
+  // Adobe's programs would otherwise take the IPTC to be newer than the XMP.
+  expect(read).toHaveProperty(
+    'IPTCDigest',
+    (read as { CurrentIPTCDigest?: unknown }).CurrentIPTCDigest,
+  );
 });
 
 test.each([
