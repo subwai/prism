@@ -12,7 +12,7 @@ they stay with it wherever it is copied and any program can read them. The goal 
 every format Prism shows, with no sidecar file, a second file beside the photo that holds its
 tags. Still missing:
 
-- photos: JPEG takes only a rating, and GIF, WebP, HEIC, HEIF, AVIF and TIFF take nothing.
+- photos: JPEG takes only a rating, and GIF, WebP, HEIC, HEIF and AVIF take nothing.
 
 **Programs outside this repository use it too.** They write tags that Prism then reads, so some of
 what it exports, such as writing keywords and site counts, has no caller here. That code is in
@@ -148,9 +148,10 @@ what else goes with the file, such as Finder's tags and its creation time, and w
 writing it. A photo it can't change safely is refused with a `TagsError`, which leaves nothing at
 `newFile`. It doesn't flush the new file to disk.
 
-| Photo | Where its XMP is kept                                                     | What is refused                                                                         |
-| ----- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| PNG   | An uncompressed `iTXt` chunk, `XML:com.adobe.xmp`, right after the header | EXIF, XMP or IPTC kept as text (`Raw profile type …`), and a wrong checksum on metadata |
+| Photo | Where its XMP is kept                                                                                                                   | What is refused                                                                                                                                                                                      |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PNG   | An uncompressed `iTXt` chunk, `XML:com.adobe.xmp`, right after the header                                                               | EXIF, XMP or IPTC kept as text (`Raw profile type …`), and a wrong checksum on metadata                                                                                                              |
+| TIFF  | Tag 700 of the first page's directory: where the old packet was if it fits, or else at the end of the file, after a new first directory | BigTIFF, a file that would pass 4 GB, cameras' raw files (DNG, CR2, NEF, ARW and others), over 1,000 pages, damaged or circular directories, tags out of order, and new keywords where IPTC has some |
 
 The tags are the same XMP properties as a video's, and `dc:subject` for keywords. A new rating or
 new keywords also take out the ones Windows keeps in EXIF (`Rating`, `RatingPercent` and
@@ -164,6 +165,10 @@ How it keeps the photo safe:
   and the image data is never held in memory.
 - **EXIF keeps its length.** A tag is taken out by moving the entries after it up, so nothing any
   offset points at moves, cameras' own notes included.
+- **A TIFF only grows at its end.** Its image data and pages are found by their place in the file,
+  so none of them move. What a new first directory replaces stays in the file, with nothing
+  pointing at it. Text such as the camera's name is copied beside the new directory, as some
+  readers look for it only there.
 - **The new photo is read back** before the call resolves, and removed if its tags aren't right.
 
 ## A JPEG's rating in place

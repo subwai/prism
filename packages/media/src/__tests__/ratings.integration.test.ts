@@ -14,6 +14,7 @@ import {
   writeNewPhotoWithTags,
   writePhotoRating,
 } from '@prism/file-tags';
+import { createHash } from 'node:crypto';
 import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -49,6 +50,14 @@ async function ratingsRead(file: string) {
   return { details: (await readExif(file)).rating, exifTool: await ratingExifToolReads(file) };
 }
 
+/** What ExifTool finds wrong with how the photo is laid out: `OK`, or how many warnings. */
+async function validationOf(file: string) {
+  const { Validate } = (await ratingsExifTool().readRaw(file, {
+    readArgs: ['-validate', '-warning', '-a'],
+  })) as { Validate?: unknown };
+  return Validate;
+}
+
 /** A packet as Lightroom writes one, its rating an attribute, with room for edits. */
 const LIGHTROOM_PACKET = `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -75,7 +84,7 @@ test.each(['jpeg', 'png', 'tiff', 'webp', 'avif', 'gif'])(
 );
 
 // The formats `@prism/file-tags` writes itself. ExifTool checks each one's work.
-test.each(['png'])(
+test.each(['png', 'tiff'])(
   'the tags file-tags writes into a %s photo are what ExifTool and Prism read',
   async (format) => {
     const file = await photo(`photo.${format}`);
@@ -98,7 +107,8 @@ test.each(['png'])(
       LikeCount: 340,
       Rating: 4,
       Subject: ['beach', 'Tom & Ann', '海辺'],
-      Validate: 'OK',
+      // Nothing new: ExifTool warns of the JPEG compression sharp gives a TIFF, for one.
+      Validate: await validationOf(file),
     });
     const siteCounts = { countedMs: Date.parse('2026-12-05T14:03:00Z'), likeCount: 340 };
     await expect(readExif(newFile)).resolves.toMatchObject({ rating: 4, siteCounts });
@@ -107,6 +117,57 @@ test.each(['png'])(
       [file, newFile].map((each) => sharp(each).raw().toBuffer()),
     );
     expect(after?.equals(before ?? Buffer.alloc(0))).toBe(true);
+  },
+);
+
+/** Three pages of noise, which compresses badly, so the file is hundreds of KB. */
+async function noisyPages() {
+  const noise = { mean: 128, sigma: 30, type: 'gaussian' } as const;
+  const create = { background: 'gray', channels: 3, height: 300, noise, width: 400 } as const;
+  const pages = await Promise.all([1, 2, 3].map(() => sharp({ create }).png().toBuffer()));
+  return sharp(pages, { join: { animated: true } });
+}
+
+/** A checksum of the pixels of each page of the TIFF `file`. */
+async function pagesOf(file: string) {
+  const { pages = 1 } = await sharp(file).metadata();
+  return Promise.all(
+    Array.from({ length: pages }, async (_unused, page) => {
+      const pixels = await sharp(file, { page }).raw().toBuffer();
+      return createHash('sha256').update(pixels).digest('hex');
+    }),
+  );
+}
+
+test.each(['none', 'lzw', 'deflate', 'jpeg'] as const)(
+  'every page of a TIFF compressed with %s decodes the same after its tags are written',
+  async (compression) => {
+    const file = path.join(await folder(), 'pages.tif');
+    await (await noisyPages()).tiff({ compression }).toFile(file);
+    // ExifTool puts the camera's name near the start, far from where new directories go.
+    await ratingsExifTool().write(
+      file,
+      { Make: 'Canon', Model: 'Canon EOS R5' },
+      { writeArgs: ['-overwrite_original'] },
+    );
+    const before = { pages: await pagesOf(file), validation: await validationOf(file) };
+    expect(before.pages).toHaveLength(3);
+    const rated = `${file}-rated.tif`;
+    await writeNewPhotoWithTags({ changes: { rating: 3 }, newFile: rated, photo: file });
+    // Too long for the room the first write left, so this one adds another directory.
+    const keywords = Array.from({ length: 200 }, (_unused, index) => `keyword ${index}`);
+    const tagged = `${file}-tagged.tif`;
+    await writeNewPhotoWithTags({ changes: { keywords }, newFile: tagged, photo: rated });
+    for (const written of [rated, tagged]) {
+      expect({ pages: await pagesOf(written), validation: await validationOf(written) }).toEqual(
+        before,
+      );
+    }
+    await expect(readExif(tagged)).resolves.toEqual({
+      camera: 'Canon EOS R5',
+      rating: 3,
+      tags: keywords,
+    });
   },
 );
 
