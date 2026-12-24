@@ -94,6 +94,7 @@ function openHostLibraryForIdentity(params: {
     events,
     ffmpeg: options.ffmpeg,
     hostDb: db,
+    hostFinder: options.hostFinder,
     hostIdentity: identity,
     identityCheck: volumeIdentityCheckOf(identity),
     inProcessCatalog: options.inProcessCatalog,

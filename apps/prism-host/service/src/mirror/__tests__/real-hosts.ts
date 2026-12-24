@@ -15,6 +15,9 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { onTestFinished } from 'vitest';
 
+/** Finds no hosts, so tests stay off the local network. */
+const findsNoHosts = { list: () => [], start: () => null, stop: () => null };
+
 /** Starts a real host that a mirror or a primary can be, and closes it with the test. */
 export async function startHost(
   dataDir: string,
@@ -25,6 +28,7 @@ export async function startHost(
     dataDir,
     heartbeatIntervalMs: 0,
     host: '127.0.0.1',
+    hostFinder: findsNoHosts,
     inProcessCatalog: true,
     mirrorCheckIntervalMs: 50,
     port: 0,

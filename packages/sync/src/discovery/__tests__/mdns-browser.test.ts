@@ -4,14 +4,10 @@ import {
   encodeDnsResponse,
   encodePtrQuery,
   PRISM_MDNS_SERVICE_TYPE,
-} from '#hosts/discovery/dns-sd-codec';
-import { MdnsHostBrowser } from '#hosts/discovery/mdns-browser';
-import { HostManager } from '#hosts/manager';
-import type { DiscoveredHost, SavedHost } from '@prism/shared';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { describe, expect, onTestFinished, test } from 'vitest';
+} from '#discovery/dns-sd-codec';
+import { MdnsHostBrowser } from '#discovery/mdns-browser';
+import type { DiscoveredHost } from '@prism/shared';
+import { describe, expect, test } from 'vitest';
 
 function hostAnnouncementPacket(options: {
   address?: string;
@@ -30,6 +26,7 @@ function hostAnnouncementPacket(options: {
     { kind: 'srv', name: serviceName, port: options.port, target: options.targetHost, ttl },
     {
       entries: Object.fromEntries([
+        ['fp', `sha256:${options.hostId}`],
         ['id', options.hostId],
         ['name', options.displayName],
         ['v', options.apiVersion ?? '1'],
@@ -150,6 +147,7 @@ describe('MdnsHostBrowser', () => {
         address: '192.168.1.42',
         apiVersion: 1,
         displayName: 'Studio Mac',
+        fingerprint: 'sha256:host-studio',
         hostId: 'host-studio',
         lastSeenMs: 10_000,
         paired: false,
@@ -188,53 +186,5 @@ describe('MdnsHostBrowser', () => {
       }),
     );
     expect(browser.list()).toEqual([]);
-  });
-
-  test('HostManager annotates paired status and refreshes local address from mDNS', async () => {
-    const dir = await mkdtemp(path.join(tmpdir(), 'prism-host-mdns-'));
-    onTestFinished(() => rm(dir, { force: true, recursive: true }));
-
-    const browser = new MdnsHostBrowser({ now: () => 50_000 });
-    const manager = new HostManager({
-      dataDirectory: dir,
-      mdnsBrowser: browser,
-      prismVersion: '0.20.2',
-    });
-    onTestFinished(() => manager.close());
-
-    const savedHost: SavedHost = {
-      addresses: { custom: null, local: '192.168.1.10', public: null },
-      displayName: 'Home NAS',
-      fingerprint: 'sha256:2222222222222222222222222222222222222222222222222222222222222222',
-      hostId: 'host-nas',
-      hostRole: null,
-      lastConnectedMs: 40_000,
-      libraryId: 'lib-1',
-      libraryName: 'Photos',
-      pairedAtMs: 40_000,
-      port: 8443,
-      role: 'owner',
-    };
-    await manager.store.upsertSavedHost(savedHost);
-
-    browser.handlePacket(
-      hostAnnouncementPacket({
-        address: '192.168.1.77',
-        displayName: 'Home NAS',
-        hostId: 'host-nas',
-        instanceName: 'home-nas',
-        port: 8444,
-        targetHost: 'home-nas.local',
-      }),
-    );
-
-    const discovered = await manager.discoveredHosts();
-    expect(discovered).toHaveLength(1);
-    expect(discovered[0]?.paired).toBe(true);
-
-    await manager.flush();
-    const updated = await manager.store.getSavedHost('host-nas');
-    expect(updated?.addresses.local).toBe('192.168.1.77');
-    expect(updated?.port).toBe(8444);
   });
 });

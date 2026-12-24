@@ -2250,10 +2250,18 @@ sequenceDiagram
 - The record is an `emergency-promotion`, which raises the log's epoch: the old primary may have
   logged entries past 1,204 that the new one never saw, so the same numbers can mean other changes.
 - Nobody can tell the old primary while it is gone, so it still takes itself for the primary when it
-  is back. The new primary keeps trying the address it used to copy from, and the old one stops as
-  soon as it reads the records, which it believes because an owner signed them. Until then, at most
-  about 30 seconds if it is back at that address, it would take edits, which stay on it. If it comes
-  back at another address, it isn't told.
+  is back. The new primary keeps trying to reach it, and the old one stops as soon as it reads the
+  records, which it believes because an owner signed them. Until then, usually under a minute, it
+  would take edits, which stay on it.
+- Each try starts with the address the new primary used to copy from. The old computer may have been
+  given another one while it was off, so the new primary also listens for hosts that announce
+  themselves on the local network (mDNS), and tries the one that announces the old primary's key. It
+  sends the records only once the host there has proved it holds that key.
+- An old primary that comes back at another address isn't told while the new one can't hear it
+  announce itself: when it is in another home or on another part of the network, when its announcing
+  is switched off, or when either host can't use mDNS, as in a Docker container without the host's
+  network. It then goes on taking edits until it is back at the address the new primary knows, or on
+  its local network.
 - Its files stay as they are, for an owner to copy what's missing from. It can then become a mirror,
   as after a move.
 - Another mirror that got further than the new primary holds entries the new log lacks. Once an

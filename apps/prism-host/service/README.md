@@ -212,6 +212,7 @@ HTTP/2 + mTLS API.
   when an owner sends it a signed record that says so (`POST /api/v1/library/primary`, as for a
   library's first primary). It then keeps sending the owners' records to the old primary
   (`POST /api/v1/operations/primary-records`), which stops writing once it is back and reads them.
+  It finds an old primary that is back at another address by listening for its announcements.
 
 - **A mirror's folder:** a mirror replaces and deletes files in its copy of the library, so it only
   takes an empty folder on the host's own disks, never one that already holds photos, except the old

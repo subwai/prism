@@ -1,4 +1,4 @@
-import { MdnsHostBrowser } from '#hosts/discovery/mdns-browser';
+import { MdnsHostBrowser } from '#discovery/mdns-browser';
 import type { Socket } from 'node:dgram';
 import { describe, expect, test } from 'vitest';
 

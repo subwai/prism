@@ -1,8 +1,4 @@
-import {
-  decodeDnsPacket,
-  encodePtrQuery,
-  PRISM_MDNS_SERVICE_TYPE,
-} from '#hosts/discovery/dns-sd-codec';
+import { decodeDnsPacket, encodePtrQuery, PRISM_MDNS_SERVICE_TYPE } from '#discovery/dns-sd-codec';
 import {
   applyDnsRecords,
   listActiveHosts,
@@ -10,7 +6,7 @@ import {
   normalizeDnsName,
   pruneExpiredRecords,
   sameHostList,
-} from '#hosts/discovery/mdns-records';
+} from '#discovery/mdns-records';
 import { debug, type DiscoveredHost, Listeners } from '@prism/shared';
 import { createSocket, type Socket } from 'node:dgram';
 import { networkInterfaces } from 'node:os';

@@ -3,7 +3,7 @@ import type { CatalogLookupConnection, HostDatabase } from '#database/open';
 import type { HostDetailsPass } from '#library/details-pass';
 import { filingLibraryOf } from '#library/filing-library';
 import { notesLibraryOf } from '#library/notes-library';
-import { tellOldPrimary } from '#mirror/take-over/tell-old-primary';
+import { type HostFinder, tellOldPrimary } from '#mirror/take-over/tell-old-primary';
 import { HostNotes } from '#notes/host-notes';
 import { HostUploads } from '#notes/uploads/host-uploads';
 import { OperationLogger } from '#operations/operation-logger';
@@ -30,6 +30,8 @@ export interface HostPrimarySources {
   db: HostDatabase;
   /** This host, whose key a primary record names to make it the primary. */
   host: LoadedHostIdentity;
+  /** Finds the primary this host replaced, should its address change; tests pass their own. */
+  hostFinder?: HostFinder;
   library: PhotoLibrary;
   lookupDb: CatalogLookupConnection;
   detailsPass: HostDetailsPass;
@@ -82,6 +84,7 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
   const tellingOldPrimary = tellOldPrimary({
     db,
     host,
+    hostFinder: sources.hostFinder,
     tryIntervalMs: sources.tryOldPrimaryIntervalMs,
   });
   return { notes, operations, outsideChanges, tellingOldPrimary, uploads };

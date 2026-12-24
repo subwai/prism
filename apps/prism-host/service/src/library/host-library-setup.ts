@@ -15,6 +15,7 @@ import { HostPreviewCache } from '#library/preview-cache';
 import { HostThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { MirrorProblem } from '#mirror/mirror-problem';
 import type { MirrorPuller } from '#mirror/mirror-puller';
+import type { HostFinder } from '#mirror/take-over/tell-old-primary';
 import { SnapshotManager } from '#snapshots/snapshot-manager';
 import {
   Catalog,
@@ -49,6 +50,8 @@ export interface HostLibraryRuntimeOptions {
   ffmpeg?: VideoStillOptions;
   /** The host's own database, which keeps the hashes of library files uploads were checked against. */
   hostDb: HostDatabase;
+  /** Finds hosts on the local network; tests pass one that doesn't use it. */
+  hostFinder?: HostFinder;
   /** This host's keys, and what it is for the library: only a primary takes uploads. */
   hostIdentity: LoadedHostIdentity;
   identityCheck?: ExpectedLibraryIdentity;
@@ -204,6 +207,7 @@ export async function openHostLibraryResources(
             db: options.hostDb,
             detailsPass,
             host: options.hostIdentity,
+            hostFinder: options.hostFinder,
             library: openedLibrary,
             lookupDb,
             nowMs,
