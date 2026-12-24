@@ -150,6 +150,10 @@ caller knows what else goes with the file, such as Finder's tags and its creatio
 may be writing it. A photo it can't change safely is refused with a `TagsError`, which leaves
 nothing at `newFile`. It doesn't flush the new file to disk.
 
+What kind of photo it is comes from how the file starts, not from its extension, as sites often
+serve a WebP or a PNG under a name that ends in `.jpg`. The extension still has to be one of a
+photo below, so that cameras' raw files, many of which start as a TIFF does, are left alone.
+
 | Photo            | Where its XMP is kept                                                                                                                   | What is refused                                                                                                                                                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GIF              | An application extension, `XMP DataXMP`, right after the colour table, or after the block that makes an animation repeat                | A GIF that ends before its trailer, a block of an unknown kind, and XMP without the trailer that lets readers skip it                                                                                |

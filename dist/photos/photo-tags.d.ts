@@ -1,4 +1,4 @@
-import type { NewPhotoMetadata } from '#photos/photo-format';
+import { type NewPhotoMetadata } from '#photos/photo-format';
 import { type FileTags, type TagChanges } from '#tags';
 /** Whether this package reads and writes the tags of `photo`, by its extension. */
 export declare function canTagPhoto(photo: string): boolean;
@@ -11,7 +11,7 @@ export declare function readPhotoTags(photo: string): Promise<FileTags>;
 export declare function metadataWith(packet: string | null, changes: TagChanges): NewPhotoMetadata;
 /** A photo to write anew with other tags. */
 export interface NewPhoto {
-    /** The photo as it is, which is only read. Its extension says what kind it is. */
+    /** The photo as it is, which is only read. Its extension must be a photo's, of any kind. */
     photo: string;
     /** Where the new photo goes, which must not exist yet. Its name can be anything. */
     newFile: string;

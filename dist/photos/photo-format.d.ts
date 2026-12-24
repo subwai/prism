@@ -12,8 +12,15 @@ export interface NewPhotoMetadata {
     /** Whether its keywords are replaced, so those kept outside XMP and EXIF, as IPTC, go too. */
     replacesKeywords: boolean;
 }
-/** One kind of photo. Both functions refuse, with a `TagsError`, one they don't understand. */
+/** How much of a photo's start says what kind it is. */
+export declare const PHOTO_START_BYTES = 12;
+/**
+ * One kind of photo. `readXmp` and `planNewPhoto` refuse, with a `TagsError`, a photo they don't
+ * understand.
+ */
 export interface PhotoFormat {
+    /** Whether a file whose first `PHOTO_START_BYTES` are `start` is of this kind. */
+    startsAs: (start: Buffer) => boolean;
     /** The photo's XMP packet, or `null` if it has none. It reads as little of the photo as it can. */
     readXmp: (file: WindowedFile) => Promise<string | null>;
     /** What to replace in the photo for a new one with `metadata`. It writes nothing. */

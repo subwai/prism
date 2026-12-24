@@ -28,6 +28,8 @@ export declare const APP1 = 225;
 export declare const APP2 = 226;
 /** APP13, which holds Photoshop's data, IPTC among it. */
 export declare const APP13 = 237;
+/** Whether a file that starts with `start` is a JPEG: with the marker "start of image". */
+export declare function startsAsJpeg(start: Buffer): boolean;
 /**
  * The segments of the JPEG `file` before its image data. Refuses a file that isn't a JPEG, or
  * whose segments don't fit in it. It reads only the start of each segment, a few bytes, which

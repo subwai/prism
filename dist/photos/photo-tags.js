@@ -2,6 +2,7 @@ import { copyWithReplacements } from '#file-replacements';
 import { gifFormat } from '#photos/gif';
 import { heifFormat } from '#photos/heif/heif';
 import { jpegFormat } from '#photos/jpeg/jpeg-format';
+import { PHOTO_START_BYTES } from '#photos/photo-format';
 import { pngFormat } from '#photos/png';
 import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
 import { tiffFormat } from '#photos/tiff/tiff';
@@ -16,29 +17,46 @@ import path from 'node:path';
 // A photo's tags are in its XMP. Most kinds of photo have no room in them for a longer packet, so
 // a change makes a new photo beside the old one, which the caller puts in its place: only the
 // caller knows what else goes with a file, such as Finder's tags, and who else is writing it.
-/** The kinds of photo whose tags are read and written, by extension. */
-const PHOTO_FORMATS = new Map([
-    ['.avif', heifFormat],
-    ['.gif', gifFormat],
-    ['.heic', heifFormat],
-    ['.heif', heifFormat],
-    ['.jpeg', jpegFormat],
-    ['.jpg', jpegFormat],
-    ['.png', pngFormat],
-    ['.tif', tiffFormat],
-    ['.tiff', tiffFormat],
-    ['.webp', webpFormat],
+/** The kinds of photo whose tags are read and written. */
+const PHOTO_FORMATS = [
+    gifFormat,
+    heifFormat,
+    jpegFormat,
+    pngFormat,
+    tiffFormat,
+    webpFormat,
+];
+/** The extensions those photos have. */
+const PHOTO_EXTENSIONS = new Set([
+    '.avif',
+    '.gif',
+    '.heic',
+    '.heif',
+    '.jpeg',
+    '.jpg',
+    '.png',
+    '.tif',
+    '.tiff',
+    '.webp',
 ]);
 /** Whether this package reads and writes the tags of `photo`, by its extension. */
 export function canTagPhoto(photo) {
-    return PHOTO_FORMATS.has(path.extname(photo).toLowerCase());
+    return PHOTO_EXTENSIONS.has(path.extname(photo).toLowerCase());
 }
-function formatOf(photo) {
-    const format = PHOTO_FORMATS.get(path.extname(photo).toLowerCase());
-    if (!format) {
+/** Refuses a file whose name isn't a photo's, such as a camera's raw file, which may be a TIFF. */
+function refuseOtherExtensions(photo) {
+    if (!canTagPhoto(photo)) {
         refuse(`Tags can’t be kept in a ${path.extname(photo) || 'file without an extension'}.`);
     }
-    return format;
+}
+/**
+ * What kind of photo `file` is, by how it starts rather than by its extension: sites often serve a
+ * WebP or a PNG under a name that ends in `.jpg`, and it is saved with that name.
+ */
+async function formatOf(file) {
+    const start = await file.read(0, PHOTO_START_BYTES);
+    return (PHOTO_FORMATS.find((format) => format.startsAs(start)) ??
+        refuse('It isn’t a kind of photo that tags can be kept in.'));
 }
 async function windowedFileOf(handle) {
     return new WindowedFile(handle, (await handle.stat()).size);
@@ -48,10 +66,12 @@ async function windowedFileOf(handle) {
  * or IPTC are not among them.
  */
 export async function readPhotoTags(photo) {
-    const format = formatOf(photo);
+    refuseOtherExtensions(photo);
     const handle = await open(photo, 'r');
     try {
-        return readXmpTags(await format.readXmp(await windowedFileOf(handle)));
+        const file = await windowedFileOf(handle);
+        const format = await formatOf(file);
+        return readXmpTags(await format.readXmp(file));
     }
     finally {
         await handle.close();
@@ -77,8 +97,8 @@ export function metadataWith(packet, changes) {
 }
 /** Writes the photo open as `source` to the new file open as `target`, and checks its tags. */
 async function writeAndCheck(source, target, photo) {
-    const format = formatOf(photo.photo);
     const file = await windowedFileOf(source);
+    const format = await formatOf(file);
     const metadata = metadataWith(await format.readXmp(file), photo.changes);
     const replacements = await format.planNewPhoto(file, metadata);
     await copyWithReplacements({ replacements, size: file.size, source, target });
@@ -93,7 +113,7 @@ async function writeAndCheck(source, target, photo) {
  * photo it can't change safely, leaving nothing at `newFile`. It doesn't flush the new file.
  */
 export async function writeNewPhotoWithTags(newPhoto) {
-    formatOf(newPhoto.photo);
+    refuseOtherExtensions(newPhoto.photo);
     refuseInvalidChanges(newPhoto.changes);
     const source = await open(newPhoto.photo, 'r');
     try {

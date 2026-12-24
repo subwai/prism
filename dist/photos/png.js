@@ -52,9 +52,13 @@ async function readChunk(file, position) {
     }
     return chunk;
 }
+/** Whether a file that starts with `start` is a PNG. */
+function startsAsPng(start) {
+    return start.subarray(0, SIGNATURE.length).equals(SIGNATURE);
+}
 /** The PNG's chunks but for its image data, in order. Refuses a file not laid out as a PNG. */
 async function readChunks(file) {
-    if (!(await file.read(0, SIGNATURE.length)).equals(SIGNATURE)) {
+    if (!startsAsPng(await file.read(0, SIGNATURE.length))) {
         refuse('It isn’t a PNG.');
     }
     const first = await readChunk(file, SIGNATURE.length);
@@ -201,4 +205,4 @@ async function planNewPhoto(file, { exifTagsToRemove, packet }) {
     ];
 }
 /** PNG photos. */
-export const pngFormat = { planNewPhoto, readXmp };
+export const pngFormat = { planNewPhoto, readXmp, startsAs: startsAsPng };

@@ -52,4 +52,9 @@ async function planNewPhoto(file, { exifTagsToRemove, packet }) {
     return packet === null ? exif : [...exif, ...(await xmpReplacements(file, photo, packet))];
 }
 /** HEIC, HEIF and AVIF photos. */
-export const heifFormat = { planNewPhoto, readXmp };
+export const heifFormat = {
+    planNewPhoto,
+    readXmp,
+    // A video may start this way too, but has no `meta` box that lists a photo's items.
+    startsAs: (start) => start.toString('latin1', 4, 8) === 'ftyp',
+};

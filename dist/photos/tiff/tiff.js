@@ -1,5 +1,5 @@
 import { xmpTextOf } from '#photos/photo-format';
-import { directoryLength, directoryOf, entryPointingAt, EXIF_KEYWORDS, findEntry, placeOutsideEntry, withoutTags, } from '#photos/tiff-ifd';
+import { directoryLength, directoryOf, entryPointingAt, EXIF_KEYWORDS, findEntry, placeOutsideEntry, readTiffHeader, withoutTags, } from '#photos/tiff-ifd';
 import { refuseRawImages, refuseRawSignature } from '#photos/tiff/camera-raw';
 import { readFirstDirectory, readLaterDirectories, readValue, } from '#photos/tiff/tiff-directories';
 import { refuse } from '#tags-error';
@@ -178,4 +178,8 @@ async function planNewPhoto(file, { exifTagsToRemove, packet, replacesKeywords }
     return appendedDirectory(file, directory, entries);
 }
 /** TIFF photos, of any number of pages. */
-export const tiffFormat = { planNewPhoto, readXmp };
+export const tiffFormat = {
+    planNewPhoto,
+    readXmp,
+    startsAs: (start) => readTiffHeader(start) !== null,
+};

@@ -3,7 +3,7 @@ import { afterImageEdits } from '#photos/jpeg/after-image';
 import { exifEdits } from '#photos/jpeg/exif';
 import { iptcKeywordEdits } from '#photos/jpeg/iptc';
 import { multiPictureEdits } from '#photos/jpeg/multi-picture';
-import { readJpegLayout } from '#photos/jpeg/segments';
+import { readJpegLayout, startsAsJpeg } from '#photos/jpeg/segments';
 import { findXmp, xmpEdits } from '#photos/jpeg/xmp';
 import { refuse } from '#tags-error';
 /** The most metadata read into memory at once, far more than any real photo has. */
@@ -48,4 +48,4 @@ async function planNewPhoto(file, metadata) {
     ];
 }
 /** JPEG photos. */
-export const jpegFormat = { planNewPhoto, readXmp };
+export const jpegFormat = { planNewPhoto, readXmp, startsAs: startsAsJpeg };

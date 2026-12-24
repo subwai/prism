@@ -26,14 +26,17 @@ function standsAlone(marker) {
 function hasLength(marker) {
     return marker >= FIRST_SEGMENT_MARKER && marker !== 0xd8 && marker !== 0xd9;
 }
+/** Whether a file that starts with `start` is a JPEG: with the marker "start of image". */
+export function startsAsJpeg(start) {
+    return start[0] === 0xff && start[1] === 0xd8;
+}
 /**
  * The segments of the JPEG `file` before its image data. Refuses a file that isn't a JPEG, or
  * whose segments don't fit in it. It reads only the start of each segment, a few bytes, which
  * the file's windows hold many of at once.
  */
 export async function readJpegLayout(file) {
-    const start = await file.read(0, 2);
-    if (start.length < 2 || start[0] !== 0xff || start[1] !== 0xd8) {
+    if (!startsAsJpeg(await file.read(0, 2))) {
         refuse('It isn’t a JPEG.');
     }
     const segments = [];
