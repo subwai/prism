@@ -56,6 +56,7 @@ export {
   parseHostAddressInput,
   parseHostOrigin,
   parseHostPort,
+  parseIpv4Octets,
   splitInlinePort,
 } from '#host-address';
 export { HOST_CHANNELS } from '#host-channels';
@@ -187,6 +188,7 @@ export {
   type Rating,
   type RatingFilter,
   keepsRatingInFile,
+  withRating,
 } from '#ratings';
 export {
   emptyFilter,

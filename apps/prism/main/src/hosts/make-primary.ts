@@ -1,7 +1,7 @@
-import { HOST_MANAGEMENT_PATHS, type HostApiDeps } from '#hosts/host-api';
+import type { HostApiDeps } from '#hosts/host-api';
 import { sendPrimaryRecord } from '#hosts/primary-records';
 import { getRecordSigner } from '#hosts/record-signer';
-import { signFirstPrimaryRecord } from '@prism/sync';
+import { HOST_MANAGEMENT_PATHS, signFirstPrimaryRecord } from '@prism/sync';
 
 /**
  * Makes `hostId` its library's primary, the one host that writes edits into the library, and

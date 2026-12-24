@@ -1,5 +1,4 @@
 import { lstatExactly, statExactly } from '#disk/exact-stats';
-import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import type { FolderTimes } from '@prism/catalog';
 import { type DirectoryEntry, listDirectory } from '@prism/fs-native';
 import {
@@ -18,6 +17,7 @@ import {
   type ReadError,
 } from '@prism/shared';
 import { entryIdOfRelativePath, fileOfEntry } from '@prism/shared/entry-files';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import pLimit from 'p-limit';

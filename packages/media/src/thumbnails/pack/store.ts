@@ -6,7 +6,6 @@ import {
   packIndexFile,
 } from '#thumbnails/pack/open';
 import {
-  isMissing,
   openPackForWrite,
   packFilePath,
   PackReadPool,
@@ -29,6 +28,7 @@ import {
   transaction,
 } from '#thumbnails/pack/queries';
 import { OneAfterAnother } from '@prism/shared';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { type FileHandle, open, rm } from 'node:fs/promises';
 
 /**
@@ -86,7 +86,7 @@ export class PackedThumbnailStore {
     try {
       return await this.#reads.readSlice(entry.packId, entry.offset, entry.length);
     } catch (error) {
-      if (!isMissing(error) || this.#closed) {
+      if (!isNotFound(error) || this.#closed) {
         throw error;
       }
       const moved = findPackedThumbnail(this.#db, key);

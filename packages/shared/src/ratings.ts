@@ -17,6 +17,12 @@ export function toggleRating(current: Rating | undefined, chosen: Rating): Ratin
   return current === chosen ? null : chosen;
 }
 
+/** `entry` rated `stars`, or with `null` unrated. */
+export function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry {
+  const { rating: _old, ...rest } = entry;
+  return stars === null ? rest : { ...rest, rating: stars };
+}
+
 /**
  * Whether `entry` keeps its rating in its own file, as XMP's `xmp:Rating`, which Lightroom,
  * Bridge and Windows Explorer read too. Photos and videos do. Folders have no file to keep it

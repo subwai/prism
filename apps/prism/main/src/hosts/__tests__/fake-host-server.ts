@@ -1,6 +1,5 @@
 import { handleDeviceRoute } from '#hosts/__tests__/fake-device-routes';
 import { handlePrimaryMoveRoute } from '#hosts/__tests__/fake-primary-move-routes';
-import { HOST_MANAGEMENT_PATHS } from '#hosts/host-api';
 import {
   CHANGE_FORMAT_VERSION,
   consumePairingWindow,
@@ -9,6 +8,7 @@ import {
   generateDeviceIdentity,
   HOST_API_PATHS,
   HOST_API_VERSION,
+  HOST_MANAGEMENT_PATHS,
   type HostCapabilities,
   type HostPakeState,
   type HostRole,

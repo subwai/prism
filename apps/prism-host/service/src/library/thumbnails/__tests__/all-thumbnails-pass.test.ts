@@ -1,8 +1,7 @@
 import { AllThumbnailsPass } from '#library/thumbnails/all-thumbnails-pass';
-import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import type { ThumbnailMaker, WantedThumbnail } from '#library/thumbnails/thumbnail-maker';
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
-import type { PackedThumbnailStore } from '@prism/media';
+import { entryThumbnailKey, type PackedThumbnailStore } from '@prism/media';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 /** A pass over a catalog of photos, whose maker stores a thumbnail as soon as it is asked for. */

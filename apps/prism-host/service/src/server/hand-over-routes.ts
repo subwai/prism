@@ -2,11 +2,10 @@ import { authorizeRequestDevice } from '#auth/devices';
 import type { HostLibraryRuntime } from '#library/host-library';
 import type { HostRouteContext } from '#server/routes';
 import {
+  API_VERSION_HEADERS,
   HandOverPageSchema,
   type HandOverState,
-  HOST_API_VERSION,
   MAX_HAND_OVER_PAGE_BYTES,
-  PRISM_HEADERS,
   READABLE_DETAILS_FORMATS,
   type SyncServerRequest,
   type SyncServerResponse,
@@ -17,8 +16,6 @@ import {
 // `GET /api/v1/hand-over` says how far the last one got, and `POST /api/v1/hand-over/pages`
 // sends the next page. Only an owner hands a catalog over. It writes nothing into the library,
 // so a read-only host takes one too.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /** The runtime of the library a hand-over goes to, or `null` after answering why there is none. */
 function libraryForHandOver(

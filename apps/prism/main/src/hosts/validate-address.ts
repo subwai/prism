@@ -1,9 +1,8 @@
+import { parseExplicitPort } from '#photos/host-origins';
 import { isIPv4, isIPv6 } from 'node:net';
 
 const MAX_HOSTNAME_LENGTH = 253;
 const MAX_LABEL_LENGTH = 63;
-const MIN_PORT = 1;
-const MAX_PORT = 65_535;
 const DNS_LABEL_PATTERN = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/u;
 const FORBIDDEN_ADDRESS_CHARS = /[\s/?#@\\]/u;
 
@@ -15,14 +14,6 @@ function hasControlCharacters(value: string): boolean {
     }
   }
   return false;
-}
-
-function parseExplicitPort(rawPort: string): number | null {
-  if (!/^[1-9]\d{0,4}$/u.test(rawPort)) {
-    return null;
-  }
-  const port = Number(rawPort);
-  return port >= MIN_PORT && port <= MAX_PORT ? port : null;
 }
 
 function isValidDnsHostname(host: string): boolean {

@@ -2,7 +2,6 @@ import type { HostWorkerConfig, OriginalPlace, OtherHost } from '#photos/host-co
 import { isSameFile } from '#photos/host-worker/same-file';
 import type { HostSyncClient } from '#photos/host-worker/sync-client';
 import {
-  API_VERSION_HEADERS,
   type ClientTlsIdentity,
   connectToHostOrigins,
   defaultHostConnector,
@@ -13,7 +12,12 @@ import {
 } from '#photos/host-worker/sync-connection';
 import type { NumberedCatalogEntry } from '@prism/catalog';
 import { debug, errorMessage, Listeners } from '@prism/shared';
-import { EntryNumbersResponseSchema, HOST_API_PATHS, type SyncTransportClient } from '@prism/sync';
+import {
+  API_VERSION_HEADERS,
+  EntryNumbersResponseSchema,
+  HOST_API_PATHS,
+  type SyncTransportClient,
+} from '@prism/sync';
 
 const log = debug('host-worker:other-hosts');
 

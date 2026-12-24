@@ -9,11 +9,11 @@ import type {
 } from '#control/types';
 import type { ChangePrimaryAddressResult } from '#mirror/change-primary-address';
 import type { HostNotes } from '#notes/host-notes';
-import type { MakeMirrorAtHostRequest, MirrorStatus } from '#server/api-schemas';
+import type { MakeMirrorAtHostRequest } from '#server/api-schemas';
 import type { MakeMirrorResult } from '#server/make-mirror';
 import type { MakePrimaryAtHostResult } from '#server/make-primary';
 import type { PersistedHostSettings } from '#settings';
-import type { DeviceRole } from '@prism/sync';
+import type { DeviceRole, MirrorStatus } from '@prism/sync';
 
 /** Result of configuring the library root folder via the local control API. */
 export type ConfigureLibraryRootResult =

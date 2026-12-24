@@ -1,5 +1,6 @@
 import type { PackIndex } from '#thumbnails/pack/open';
 import { listPacks, type PackRecord } from '#thumbnails/pack/queries';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { LRUCache } from 'lru-cache';
 import { type FileHandle, open, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -18,11 +19,6 @@ interface OpenPackHandle {
   closed: Promise<void> | undefined;
   /** Callbacks notified once active reads drain to zero and the handle closes. */
   idleWaiters: (() => void)[];
-}
-
-/** Whether `error` reports a missing file or folder (`ENOENT`). */
-export function isMissing(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }
 
 /** Full path of pack file `packId` inside `directory`. */
@@ -45,7 +41,7 @@ export async function openPackForWrite(directory: string, packId: number): Promi
   try {
     return await open(file, 'r+');
   } catch (error) {
-    if (!isMissing(error)) {
+    if (!isNotFound(error)) {
       throw error;
     }
     return open(file, 'w+');

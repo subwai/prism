@@ -8,12 +8,11 @@ import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { findNewestPrimaryRecord } from '#repositories/primary-records';
 import type { HostRouteContext } from '#server/routes';
 import {
+  API_VERSION_HEADERS,
   FileBytesRequestSchema,
   GonePathsRequestSchema,
-  HOST_API_VERSION,
   LibraryEntriesRequestSchema,
   OperationPageRequestSchema,
-  PRISM_HEADERS,
   type SyncServerRequest,
   type SyncServerResponse,
 } from '@prism/sync';
@@ -22,8 +21,6 @@ import {
 // Only a primary keeps a log, and the last primary still gives its log out after an owner moved the
 // role, so the mirror taking over can finish. Any paired device may read it, as it names only what
 // the catalog already shows.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /** The device sending `request`, a `POST`, on a host that has a log, or answers why not. */
 function requireLog(

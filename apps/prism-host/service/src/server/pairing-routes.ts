@@ -4,17 +4,14 @@ import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import type { HostRouteContext } from '#server/routes';
 import { buildHostCapabilities } from '#server/status-routes';
 import {
-  HOST_API_VERSION,
+  API_VERSION_HEADERS,
   PairingFinishRequestSchema,
   PairingStartRequestSchema,
-  PRISM_HEADERS,
   type SyncServerRequest,
   type SyncServerResponse,
 } from '@prism/sync';
 
 // Pairing a device, the only routes a device may use before it is paired.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /** `POST /api/v1/pairing/start`: begins pairing the device that knows the window's code. */
 export async function handlePairingStartRoute(

@@ -2,13 +2,14 @@ import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import type { PhotoLibrary } from '@prism/library';
 import { mediaType } from '@prism/media';
 import {
+  API_VERSION_HEADERS,
   clampByteRange,
   formatContentRangeHeader,
-  HOST_API_VERSION,
+  matchesIfNoneMatch,
   type OriginalRangeHeaderValues,
   parseOriginalRangeHeaders,
   PRISM_HEADERS,
-  type SyncHeaders,
+  readSingleHeader,
   type SyncServerRequest,
   type SyncServerResponse,
 } from '@prism/sync';
@@ -21,23 +22,12 @@ const ORIGINAL_STREAM_HIGH_WATER_MARK = 64 * 1024;
 /** Tolerance for filesystem / JSON float timestamp precision differences (ms). */
 const MODIFIED_MS_TOLERANCE = 2;
 
-function readSingleHeader(headers: SyncHeaders, name: string): string | null {
-  const value = headers[name] ?? headers[name.toLowerCase()];
-  if (typeof value === 'string') {
-    return value.trim();
-  }
-  if (Array.isArray(value) && typeof value[0] === 'string') {
-    return value[0].trim();
-  }
-  return null;
-}
-
 function sendRangeNotSatisfiable(response: SyncServerResponse, totalBytes: number): void {
   response.sendJson(
     416,
     { error: 'Range not satisfiable.' },
     {
-      [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
+      ...API_VERSION_HEADERS,
       'accept-ranges': 'bytes',
       'content-range': `bytes */${totalBytes}`,
     },
@@ -70,12 +60,6 @@ function validateOriginalHeaders(
     return null;
   }
   return parsedHeaders;
-}
-
-function matchesIfNoneMatch(headerValue: string, etag: string): boolean {
-  return (
-    headerValue === '*' || headerValue.split(',').some((candidate) => candidate.trim() === etag)
-  );
 }
 
 /**
@@ -123,7 +107,7 @@ export async function streamOriginalEntry(options: {
 
   const etag = `"${fileStat.size}-${Math.trunc(fileStat.mtimeMs)}"`;
   const baseHeaders: Record<string, string> = {
-    [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
+    ...API_VERSION_HEADERS,
     [PRISM_HEADERS.fileModifiedMs]: String(fileStat.mtimeMs),
     [PRISM_HEADERS.fileSize]: String(fileStat.size),
     'accept-ranges': 'bytes',
@@ -132,8 +116,7 @@ export async function streamOriginalEntry(options: {
     'last-modified': fileStat.mtime.toUTCString(),
   };
 
-  const ifNoneMatch = readSingleHeader(request.headers, 'if-none-match');
-  if (!parsedHeaders.range && ifNoneMatch && matchesIfNoneMatch(ifNoneMatch, etag)) {
+  if (!parsedHeaders.range && matchesIfNoneMatch(request.headers, etag)) {
     await response.sendStream(304, Readable.from([]), baseHeaders);
     return;
   }

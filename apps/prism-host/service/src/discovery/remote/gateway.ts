@@ -1,5 +1,6 @@
+import { formatIpv4Octets } from '#discovery/remote/ip-addresses';
 /* oxlint-disable no-bitwise -- Linux /proc/net/route flags and hex gateway fields use bit masks. */
-import { formatIpv4Octets, parseIpv4Octets } from '#discovery/remote/ip-addresses';
+import { parseIpv4Octets } from '@prism/shared';
 import { execFile as execFileCallback } from 'node:child_process';
 import { readFile as readFilePromise } from 'node:fs/promises';
 import { endianness as osEndianness } from 'node:os';

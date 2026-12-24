@@ -1,4 +1,4 @@
-import { isNotFoundOrNotAFolder } from '@prism/library';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import type { FileState } from '@prism/sync';
 import type { Stats } from 'node:fs';
 import { lstat, utimes } from 'node:fs/promises';

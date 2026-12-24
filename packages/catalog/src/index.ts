@@ -19,7 +19,7 @@ export type { OutboxNote } from '#repositories/outbox/notes';
 export type { SetAsideNote } from '#repositories/outbox/set-aside-notes';
 export type { OutboxSummary } from '#services/outbox/note-results';
 export type { AddedFile, NoteSigner, OutboxEdit } from '#services/outbox/write-notes';
-export { knownIndexMigrations, type MigrationCheck, NewerIndexError } from '#database/migrate';
+export { knownIndexMigrations, type MigrationCheck } from '#database/migrate';
 export type { CatalogMeta } from '#repositories/catalog-meta';
 export type { UnreadableFile, UnreadPhoto } from '#repositories/entries/details';
 export type { SyncEntryRow } from '#repositories/entries/sync-entries';

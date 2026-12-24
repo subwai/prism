@@ -1,10 +1,10 @@
 import { lstatExactly } from '#disk/exact-stats';
-import { isNotFoundOrNotAFolder } from '#disk/fs-errors';
 import { entryKindOf, metadataOf } from '#disk/read-folder';
 import { requireString } from '#library/input-checks';
 import type { FileStats } from '@prism/media';
 import { isInsideLibrary, nameOf, type PhotoEntry } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 

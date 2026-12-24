@@ -1,24 +1,20 @@
 import {
+  API_VERSION_HEADERS,
   buildSnapshotDownloadHeaders,
+  hashSnapshotFile,
   HOST_API_PATHS,
-  HOST_API_VERSION,
   parseSnapshotResponseHeaders,
-  PRISM_HEADERS,
   type SnapshotMetadata,
   SnapshotMetadataSchema,
   type SyncStreamResponse,
   type SyncTransportClient,
   SyncTransportError,
 } from '@prism/sync';
-import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createWriteStream } from 'node:fs';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
 
-const API_VERSION_HEADERS = {
-  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
-};
 const HTTP_OK = 200;
 const HTTP_PARTIAL_CONTENT = 206;
 const HTTP_PRECONDITION_FAILED = 412;
@@ -82,12 +78,6 @@ async function readPartialRecord(stateFile: string): Promise<PartialSnapshotReco
 
 async function fileSizeOrZero(filePath: string): Promise<number> {
   return (await stat(filePath).catch(() => null))?.size ?? 0;
-}
-
-async function hashFileSha256(filePath: string): Promise<string> {
-  const hash = createHash('sha256');
-  await pipeline(createReadStream(filePath), hash);
-  return hash.digest('hex');
 }
 
 async function removePartialFiles(partFile: string, stateFile: string): Promise<void> {
@@ -192,7 +182,7 @@ async function writeAndVerifySnapshotStream(params: {
   }
 
   const expectedSha = parsedHeaders?.sha256 ?? meta.sha256;
-  const actualSha = await hashFileSha256(partFile);
+  const actualSha = await hashSnapshotFile(partFile);
   if (actualSha !== expectedSha) {
     await removePartialFiles(partFile, stateFile);
     throw new SyncTransportError(
@@ -226,7 +216,7 @@ async function attemptSnapshotDownload(params: {
   let offset = await determineResumeOffset(partFile, stateFile, meta);
 
   if (offset > 0 && offset === meta.compressedBytes) {
-    if ((await hashFileSha256(partFile)) === meta.sha256) {
+    if ((await hashSnapshotFile(partFile)) === meta.sha256) {
       return {
         cleanup: () => removePartialFiles(partFile, stateFile),
         metadata: meta,

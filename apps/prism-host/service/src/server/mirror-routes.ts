@@ -1,4 +1,3 @@
-import { authorizeRequestDevice } from '#auth/devices';
 import { changePrimaryAddress } from '#mirror/change-primary-address';
 import type { MirrorPuller } from '#mirror/mirror-puller';
 import { readMirrorStatus } from '#mirror/mirror-status';
@@ -10,31 +9,11 @@ import {
 } from '#server/api-schemas';
 import { followPrimary } from '#server/follow-primary';
 import { makeMirror } from '#server/make-mirror';
+import { requireOwner } from '#server/route-guards';
 import type { HostRouteContext } from '#server/routes';
-import {
-  HOST_API_VERSION,
-  PRISM_HEADERS,
-  type SyncServerRequest,
-  type SyncServerResponse,
-} from '@prism/sync';
+import { API_VERSION_HEADERS, type SyncServerRequest, type SyncServerResponse } from '@prism/sync';
 
 // Making a host a mirror of the library's primary, and how the mirror is doing.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
-
-/** Whether an owner's device sent `request`, or answers why not. */
-function requireOwner(
-  context: HostRouteContext,
-  request: SyncServerRequest,
-  response: SyncServerResponse,
-): boolean {
-  const authorization = authorizeRequestDevice(context.db, request.peerFingerprint, 'owner');
-  if (authorization.kind !== 'authorized') {
-    response.sendError(403, 'Owner permissions are required for this action.');
-    return false;
-  }
-  return true;
-}
 
 /**
  * `/api/v1/library/mirror`: `GET` says how this mirror is doing, and `POST` (owner-only) makes

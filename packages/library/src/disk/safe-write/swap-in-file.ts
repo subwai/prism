@@ -12,7 +12,7 @@ import { rename, rm } from 'node:fs/promises';
 // A change that alters a file's length is written to a hidden temp file beside the original,
 // flushed to disk with the original's creation time and extended attributes, and then atomically
 // renamed over the original. The filesystem guarantees the original is either untouched or
-// replaced whole, with no apply journal or aside folder needed.
+// replaced whole, so a crash leaves nothing to undo.
 
 /** A change that writes a file anew and atomically replaces the original with it. */
 export interface NewFileSwap {

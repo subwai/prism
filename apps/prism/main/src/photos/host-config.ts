@@ -6,7 +6,6 @@ import {
   READABLE_NOTE_FORMATS,
   SNAPSHOT_FORMAT_VERSION,
 } from '@prism/sync';
-import { isIPv6 } from 'node:net';
 import {
   array,
   literal,
@@ -170,70 +169,6 @@ export function parseHostWorkerConfig(value: unknown): HostWorkerConfig {
     throw new Error(result.issues[0].message);
   }
   return result.output;
-}
-
-const BRACKETED_HOST_PORT = /^\[(?<host>[^\]]+)\](?::(?<port>\d+))?$/u;
-const DIGITS_ONLY = /^\d+$/u;
-const MAX_PORT = 65_535;
-
-function parseExplicitPort(raw: string): number | null {
-  if (!DIGITS_ONLY.test(raw)) {
-    return null;
-  }
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= 1 && value <= MAX_PORT ? value : null;
-}
-
-/**
- * Formats an IPv4 address, IPv6 literal, or hostname (with optional explicit `:port`, including
- * bracketed `[ipv6]:port`) into an `https://` origin, falling back to `defaultPort`.
- */
-function formatHostOrigin(address: string, defaultPort: number): string {
-  const trimmed = address.trim();
-  if (trimmed.startsWith('[')) {
-    const match = BRACKETED_HOST_PORT.exec(trimmed);
-    if (match?.groups?.host) {
-      const explicitPort =
-        match.groups.port === undefined ? null : parseExplicitPort(match.groups.port);
-      return `https://[${match.groups.host}]:${explicitPort ?? defaultPort}`;
-    }
-  }
-  if (isIPv6(trimmed)) {
-    return `https://[${trimmed}]:${defaultPort}`;
-  }
-  const firstColon = trimmed.indexOf(':');
-  if (firstColon > 0 && firstColon === trimmed.lastIndexOf(':')) {
-    const host = trimmed.slice(0, firstColon);
-    const explicitPort = parseExplicitPort(trimmed.slice(firstColon + 1));
-    if (explicitPort !== null) {
-      return `https://${host}:${explicitPort}`;
-    }
-  }
-  return `https://${trimmed}:${defaultPort}`;
-}
-
-/** Candidate origins for a host in priority order: local network, custom hostname, public IP. */
-export function hostCandidateOrigins(addresses: HostAddresses, port: number): string[] {
-  const raw = [addresses.local, addresses.custom, addresses.public];
-  const seen = new Set<string>();
-  const origins: string[] = [];
-  for (const address of raw) {
-    if (!address) {
-      continue;
-    }
-    const normalized = address.trim();
-    if (normalized.length === 0) {
-      continue;
-    }
-    const origin = formatHostOrigin(normalized, port);
-    const dedupeKey = origin.toLowerCase();
-    if (seen.has(dedupeKey)) {
-      continue;
-    }
-    seen.add(dedupeKey);
-    origins.push(origin);
-  }
-  return origins;
 }
 
 /** Capabilities advertised by this desktop build during host compatibility checks. */

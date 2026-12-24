@@ -2,18 +2,22 @@ import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { ReadableHost } from '#photos/host-worker/library-hosts';
 import {
   collectScreenThumbnailCandidates,
-  keyForNumberedEntry,
   type PrioritizedThumbnailCandidate,
 } from '#photos/host-worker/screen-candidates';
 import { readyThumbnail } from '#photos/worker/on-screen/cached-thumbnails';
 import { LatestScreenContents } from '#photos/worker/on-screen/screen-contents';
 import type { NumberedCatalogEntry } from '@prism/catalog';
-import { hasThumbnail, mediaKind, storeThumbnailBytes, type ThumbnailCache } from '@prism/media';
+import {
+  entryThumbnailKey,
+  hasThumbnail,
+  mediaKind,
+  storeThumbnailBytes,
+  type ThumbnailCache,
+} from '@prism/media';
 import { debug, type ScreenContents, type ThumbnailUpdate } from '@prism/shared';
 import {
+  API_VERSION_HEADERS,
   HOST_API_PATHS,
-  HOST_API_VERSION,
-  PRISM_HEADERS,
   readBinaryFrames,
   ThumbnailFrameHeaderSchema,
   type ThumbnailStreamItem,
@@ -69,7 +73,7 @@ export class HostThumbnailStreamer {
       return null;
     }
     const entry = await this.#options.catalogStore.findEntry(entryId);
-    const key = entry ? keyForNumberedEntry(entry) : null;
+    const key = entry ? entryThumbnailKey(entry) : null;
     if (!key) {
       return null;
     }
@@ -165,7 +169,7 @@ export class HostThumbnailStreamer {
         break;
       }
       const entry = byId.get(candidate.entryId);
-      const key = entry ? keyForNumberedEntry(entry) : null;
+      const key = entry ? entryThumbnailKey(entry) : null;
       if (!entry || !key || this.#missing.has(key)) {
         continue;
       }
@@ -215,7 +219,7 @@ export class HostThumbnailStreamer {
     const response = await host.client.openStream({
       body,
       headers: {
-        [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
+        ...API_VERSION_HEADERS,
         'content-length': String(body.byteLength),
         'content-type': 'application/json; charset=utf-8',
       },

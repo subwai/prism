@@ -5,7 +5,6 @@ import type { HostLogBuffer } from '#control/log-buffer';
 import type { HostDatabase } from '#database/open';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
-import { HOST_MANAGEMENT_PATHS } from '#server/api-schemas';
 import {
   handleCatalogChangesRoute,
   handleEntryNumbersRoute,
@@ -59,10 +58,12 @@ import { handleUploadRoute } from '#server/upload-routes';
 import {
   HOST_API_PATHS,
   HOST_API_VERSION,
+  HOST_MANAGEMENT_PATHS,
   NOTE_API_PATHS,
   OPERATION_API_PATHS,
   PRISM_HEADERS,
   ProtocolValidationError,
+  readSingleHeader,
   type SyncServerRequest,
   type SyncServerResponse,
   SyncTransportError,
@@ -118,17 +119,6 @@ export function authorizeHostRequest(
   }
   context.recordDeviceSeen(authorization.device.deviceId);
   return true;
-}
-
-function readRequestedApiVersion(request: SyncServerRequest): string | null {
-  const header = request.headers[PRISM_HEADERS.apiVersion];
-  if (typeof header === 'string') {
-    return header.trim();
-  }
-  if (Array.isArray(header) && typeof header[0] === 'string') {
-    return header[0].trim();
-  }
-  return null;
 }
 
 const EXACT_ROUTES: Readonly<
@@ -206,7 +196,7 @@ export async function handleHostRequest(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  const requestedApiVersion = readRequestedApiVersion(request);
+  const requestedApiVersion = readSingleHeader(request.headers, PRISM_HEADERS.apiVersion);
   if (requestedApiVersion !== null && requestedApiVersion !== String(HOST_API_VERSION)) {
     const parsedVersion = Number(requestedApiVersion);
     const guidance =

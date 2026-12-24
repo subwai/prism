@@ -1,22 +1,9 @@
 /* oxlint-disable no-bitwise -- IPv4 subnet masks and IPv6 prefix checks use bit masks. */
+import { parseIpv4Octets } from '@prism/shared';
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os';
 
 /** Reachability category of an IPv4 address reported by a router or interface. */
 export type Ipv4AddressKind = 'public' | 'cgnat' | 'private' | 'invalid';
-
-/** Parses a strict dotted-quad IPv4 string into its four octets, or `null` if invalid. */
-export function parseIpv4Octets(address: string): [number, number, number, number] | null {
-  const parts = address.trim().split('.');
-  if (parts.length !== 4 || !parts.every((part) => /^(?:0|[1-9]\d{0,2})$/u.test(part))) {
-    return null;
-  }
-  const nums = parts.map(Number);
-  if (nums.some((octet) => octet > 255)) {
-    return null;
-  }
-  const [o0 = 0, o1 = 0, o2 = 0, o3 = 0] = nums;
-  return [o0, o1, o2, o3];
-}
 
 /** Formats four IPv4 octets as a dotted-quad string. */
 export function formatIpv4Octets(octets: readonly [number, number, number, number]): string {

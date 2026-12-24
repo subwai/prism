@@ -1,9 +1,9 @@
-import { fetchHostStatus, HOST_MANAGEMENT_PATHS, type HostApiDeps } from '#hosts/host-api';
+import { fetchHostStatus, type HostApiDeps } from '#hosts/host-api';
 import { fetchMirrorStatus, updateMirrorPrimaryAddress } from '#hosts/mirrors';
 import { fetchNewestRecord, requireSavedHost, sendPrimaryRecord } from '#hosts/primary-records';
 import { getRecordSigner } from '#hosts/record-signer';
 import type { MirrorAndPrimary } from '@prism/shared';
-import { signHandoverRecord } from '@prism/sync';
+import { HOST_MANAGEMENT_PATHS, signHandoverRecord } from '@prism/sync';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 // Moving the primary to its mirror. The old primary alone decides, and the mirror then takes over

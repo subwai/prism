@@ -74,5 +74,13 @@
         "functions": false
       }
     ]
-  }
+  },
+  "overrides": [
+    {
+      // The rule is for a browser window's `postMessage`. Processes and threads send each other
+      // messages with Electron's and Node's, which take no origin.
+      "files": ["apps/prism/main/**", "packages/catalog/src/threads/**"],
+      "rules": { "unicorn/require-post-message-target-origin": "off" }
+    }
+  ]
 }

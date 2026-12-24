@@ -1,17 +1,11 @@
 import type { HostApiDeps } from '#hosts/host-api';
 import type { DecideEditInput, EditsForOwner } from '@prism/shared';
-import {
-  HOST_API_VERSION,
-  NOTE_API_PATHS,
-  NotesForOwnerResponseSchema,
-  PRISM_HEADERS,
-} from '@prism/sync';
+import { API_VERSION_HEADERS, NOTE_API_PATHS, NotesForOwnerResponseSchema } from '@prism/sync';
 import { object } from 'valibot';
 
 // An owner's side of the edits that wait on a primary host: the note routes of `@prism/sync`'s
 // `protocol/notes.ts` that only an owner may call, over main's connection to the host.
 
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 /** The edits waiting on `hostId` for an owner. */

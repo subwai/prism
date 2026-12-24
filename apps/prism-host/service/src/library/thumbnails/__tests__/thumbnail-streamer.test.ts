@@ -1,11 +1,10 @@
 import { makeSolidPng } from '#__tests__/test-media';
-import { entryThumbnailKey } from '#library/thumbnails/entry-thumbnail-key';
 import { ThumbnailMaker } from '#library/thumbnails/thumbnail-maker';
 import { createThumbnailStream } from '#library/thumbnails/thumbnail-streamer';
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import { Catalog, prepareHostCatalog, STANDALONE_ROOT } from '@prism/catalog';
 import { PhotoLibrary } from '@prism/library';
-import { openPackedThumbnailStore } from '@prism/media';
+import { entryThumbnailKey, openPackedThumbnailStore } from '@prism/media';
 import { readBinaryFrames, ThumbnailFrameHeaderSchema } from '@prism/sync';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

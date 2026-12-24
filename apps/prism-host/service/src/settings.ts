@@ -1,4 +1,5 @@
 import { debug, errorMessage } from '@prism/shared';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -74,15 +75,6 @@ export interface HostSettings {
   remoteAccess: boolean;
 }
 
-function isFileNotFound(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error as { code?: unknown }).code === 'ENOENT'
-  );
-}
-
 /**
  * Reads and validates `host-settings.json` from `dataDir`. Returns `{}` if the file does not exist
  * or cannot be parsed so a malformed settings file never blocks the host service from starting.
@@ -93,7 +85,7 @@ export function readHostSettings(dataDir: string): PersistedHostSettings {
   try {
     raw = readFileSync(filePath, 'utf8');
   } catch (error) {
-    if (!isFileNotFound(error)) {
+    if (!isNotFound(error)) {
       log('failed to read %s: %s', filePath, errorMessage(error));
     }
     return {};

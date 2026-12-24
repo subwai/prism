@@ -13,93 +13,29 @@ import type {
   UpdatePairedDeviceRoleInput,
 } from '@prism/shared';
 import {
-  DeviceRoleSchema,
+  API_VERSION_HEADERS,
+  deviceNamePath,
+  DeviceResponseSchema,
+  deviceRevokePath,
+  deviceRolePath,
   HOST_API_PATHS,
-  HOST_API_VERSION,
+  HOST_MANAGEMENT_PATHS,
   type HostFolderBrowseRequest,
   HostFolderBrowseResponseSchema,
   HostStatusSchema,
-  PairedDeviceSchema,
-  PRISM_HEADERS,
+  LibraryRootResponseSchema,
+  ListDevicesResponseSchema,
+  OpenPairingWindowResponseSchema,
 } from '@prism/sync';
 import path from 'node:path';
-import {
-  array,
-  maxLength,
-  minValue,
-  nonEmpty,
-  nullable,
-  number,
-  object,
-  optional,
-  pipe,
-  safeInteger,
-  string,
-} from 'valibot';
 
 const DEFAULT_MANAGEMENT_TIMEOUT_MS = 10_000;
-const MAX_PAIRED_DEVICES = 1024;
-const MAX_SHORT_TEXT = 512;
-const MAX_PATH_TEXT = 32_768;
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
-
-const ShortTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_SHORT_TEXT));
-const PathTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_PATH_TEXT));
-const NonNegativeIntSchema = pipe(number(), safeInteger(), minValue(0));
-const PositiveIntSchema = pipe(number(), safeInteger(), minValue(1));
-
-/** Versioned management paths on Prism Host beyond the core routes in `@prism/sync`. */
-export const HOST_MANAGEMENT_PATHS = {
-  devices: '/api/v1/devices',
-  libraryMirror: '/api/v1/library/mirror',
-  libraryMirrorApproval: '/api/v1/library/mirror/approval',
-  libraryMirrorPrimary: '/api/v1/library/mirror/primary',
-  libraryMirrorPrimaryAddress: '/api/v1/library/mirror/primary-address',
-  libraryPrimary: '/api/v1/library/primary',
-  libraryPrimaryMove: '/api/v1/library/primary/move',
-  libraryRoot: '/api/v1/library/root',
-  pairingWindow: '/api/v1/pairing/window',
-} as const;
-
-const PairedDevicesListResponseSchema = object({
-  devices: pipe(array(PairedDeviceSchema), maxLength(MAX_PAIRED_DEVICES)),
-});
-
-const DeviceResponseSchema = object({
-  device: PairedDeviceSchema,
-});
-
-const PairingWindowResponseSchema = object({
-  code: ShortTextSchema,
-  expiresAtMs: NonNegativeIntSchema,
-  maxAttempts: PositiveIntSchema,
-  role: DeviceRoleSchema,
-});
-
-const SetLibraryRootResponseSchema = object({
-  libraryId: nullable(ShortTextSchema),
-  libraryName: optional(ShortTextSchema),
-  libraryRootPath: nullable(PathTextSchema),
-});
 
 /** Dependencies needed to execute management requests against a paired Prism Host. */
 export interface HostApiDeps {
   pool: HostConnectionPool;
   store: HostStore;
   timeoutMs?: number;
-}
-
-function deviceNamePath(deviceId: string): string {
-  return `${HOST_MANAGEMENT_PATHS.devices}/${encodeURIComponent(deviceId)}/name`;
-}
-
-function deviceRolePath(deviceId: string): string {
-  return `${HOST_MANAGEMENT_PATHS.devices}/${encodeURIComponent(deviceId)}/role`;
-}
-
-function deviceRevokePath(deviceId: string): string {
-  return `${HOST_MANAGEMENT_PATHS.devices}/${encodeURIComponent(deviceId)}/revoke`;
 }
 
 function deriveLibraryName(libraryRootPath: string | null, fallbackPath: string): string {
@@ -148,7 +84,7 @@ export async function listHostDevices(
       headers: API_VERSION_HEADERS,
       method: 'GET',
       path: HOST_MANAGEMENT_PATHS.devices,
-      schema: PairedDevicesListResponseSchema,
+      schema: ListDevicesResponseSchema,
       timeoutMs,
     }),
   );
@@ -169,7 +105,7 @@ export async function openHostPairingWindow(
       headers: API_VERSION_HEADERS,
       method: 'POST',
       path: HOST_MANAGEMENT_PATHS.pairingWindow,
-      schema: PairingWindowResponseSchema,
+      schema: OpenPairingWindowResponseSchema,
       timeoutMs,
     }),
   );
@@ -277,7 +213,7 @@ export async function setHostLibraryRoot(
       headers: API_VERSION_HEADERS,
       method: 'PUT',
       path: HOST_MANAGEMENT_PATHS.libraryRoot,
-      schema: SetLibraryRootResponseSchema,
+      schema: LibraryRootResponseSchema,
       timeoutMs,
     }),
   );
@@ -285,7 +221,7 @@ export async function setHostLibraryRoot(
     throw new Error('Host did not return a library ID after setting the library root.');
   }
 
-  const libraryName = body.libraryName ?? deriveLibraryName(body.libraryRootPath, input.path);
+  const libraryName = deriveLibraryName(body.libraryRootPath, input.path);
   await deps.store.updateHostMetadata(input.hostId, {
     lastConnectedMs: Date.now(),
     libraryId: body.libraryId,

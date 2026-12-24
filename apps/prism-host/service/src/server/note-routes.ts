@@ -5,13 +5,12 @@ import { deleteNoteResultsThrough, listNoteResultsAfter } from '#repositories/no
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import type { HostRouteContext } from '#server/routes';
 import {
+  API_VERSION_HEADERS,
   type DeviceRole,
-  HOST_API_VERSION,
   MAX_NOTES_REQUEST_BYTES,
   NoteDecisionRequestSchema,
   NoteResultsRequestSchema,
   type NoteResultsResponse,
-  PRISM_HEADERS,
   SendNotesRequestSchema,
   type SendNotesResponse,
   type SyncServerRequest,
@@ -21,8 +20,6 @@ import {
 // The note routes of `@prism/sync`'s `protocol/notes.ts`. Only a primary host takes notes, and
 // only from an owner's or a member's device: a viewer's notes are refused. The routes for the
 // notes that wait for an owner, and for turning writing back on, are an owner's alone.
-
-const API_VERSION_HEADERS = { [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION) };
 
 /** The most results one answer carries; a device asks again for the rest. */
 const MAX_RESULTS_PER_ANSWER = 1000;

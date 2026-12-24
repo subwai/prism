@@ -1,17 +1,16 @@
 import { pairAndConfigureLibrary } from '#__tests__/test-media';
-import {
-  HOST_MANAGEMENT_PATHS,
-  MirrorStatusSchema,
-  OpenPairingWindowResponseSchema,
-  type PrismHost,
-  startPrismHost,
-} from '#index';
+import { type PrismHost, startPrismHost } from '#index';
 import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import type { TestDevice } from '#notes/__tests__/test-notes';
 import { signOwnersFirstRecord } from '#operations/__tests__/test-operations';
 import { pairClientOverHttp2 } from '#server/__tests__/helpers';
-import { Http2SyncClient } from '@prism/sync';
+import {
+  HOST_MANAGEMENT_PATHS,
+  Http2SyncClient,
+  MirrorStatusSchema,
+  OpenPairingWindowResponseSchema,
+} from '@prism/sync';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { onTestFinished } from 'vitest';

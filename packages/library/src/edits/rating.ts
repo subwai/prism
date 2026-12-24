@@ -10,6 +10,7 @@ import {
   parentIdOf,
   type PhotoEntry,
   type Rating,
+  withRating,
 } from '@prism/shared';
 
 /**
@@ -35,12 +36,6 @@ export interface RatingRequest {
  * serves one library, so this is the module's.
  */
 const ratingsInTurn = new OneAfterAnotherPerKey<string>();
-
-/** `entry` rated `stars`, or with `null` unrated. */
-function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry {
-  const { rating: _old, ...rest } = entry;
-  return stars === null ? rest : { ...rest, rating: stars };
-}
 
 /** A rated entry plus the exact byte ranges written in its file (`null` for folders or whole rewrites). */
 export interface RatedEntry {

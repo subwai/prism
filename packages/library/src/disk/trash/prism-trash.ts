@@ -1,8 +1,8 @@
-import { isNameTaken, isNotAllowed, isNotFound, isReadOnly } from '#disk/fs-errors';
 import { MANIFEST, readManifest, saveManifest } from '#disk/trash/batch-manifest';
 import { moveWithoutReplacing } from '@prism/fs-native';
 import { isIgnored, mediaKind, PRISM_TRASH } from '@prism/media';
 import { errorMessage, type PrismTrashBatchInfo, type TrashCounts } from '@prism/shared';
+import { isNameTaken, isNotAllowed, isNotFound, isReadOnly } from '@prism/shared/fs-errors';
 import {
   access,
   constants,

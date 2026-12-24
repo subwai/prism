@@ -7,6 +7,7 @@ import { countActivePairedDevices } from '#repositories/paired-devices';
 import type { HostRouteContext } from '#server/routes';
 import { IDLE_ACTIVITY } from '@prism/shared';
 import {
+  API_VERSION_HEADERS,
   CHANGE_FORMAT_VERSION,
   checkVersionCompatibility,
   ClientCapabilitiesSchema,
@@ -15,20 +16,11 @@ import {
   type HostCapabilities,
   type HostEvent,
   type HostStatus,
-  PRISM_HEADERS,
   READABLE_NOTE_FORMATS,
   SNAPSHOT_FORMAT_VERSION,
   type SyncServerRequest,
   type SyncServerResponse,
 } from '@prism/sync';
-
-const API_VERSION_HEADERS = {
-  [PRISM_HEADERS.apiVersion]: String(HOST_API_VERSION),
-};
-
-function sendJson(response: SyncServerResponse, status: number, body: unknown): void {
-  response.sendJson(status, body, API_VERSION_HEADERS);
-}
 
 export function idleHostActivity(connectedClients: number, nowMs: number): HostActivity {
   return {
@@ -83,15 +75,19 @@ export async function handleCapabilitiesRoute(
     runtime,
   );
   if (request.method === 'GET') {
-    sendJson(response, 200, capabilities);
+    response.sendJson(200, capabilities, API_VERSION_HEADERS);
     return;
   }
   if (request.method === 'POST') {
     const clientCapabilities = await request.readJson(ClientCapabilitiesSchema);
-    sendJson(response, 200, {
-      capabilities,
-      compatibility: checkVersionCompatibility(clientCapabilities, capabilities),
-    });
+    response.sendJson(
+      200,
+      {
+        capabilities,
+        compatibility: checkVersionCompatibility(clientCapabilities, capabilities),
+      },
+      API_VERSION_HEADERS,
+    );
     return;
   }
   response.sendError(405, 'Method not allowed.');
@@ -131,7 +127,7 @@ export async function handleStatusRoute(
     publicAddress: context.getPublicAddress(),
     role: identity.role,
   };
-  sendJson(response, 200, status);
+  response.sendJson(200, status, API_VERSION_HEADERS);
 }
 
 /** Handles `GET /api/v1/activity`. */
@@ -148,7 +144,7 @@ export function handleActivityRoute(
   const activity = runtime
     ? runtime.currentActivity()
     : idleHostActivity(context.events.connectedClients, context.nowMs());
-  sendJson(response, 200, activity);
+  response.sendJson(200, activity, API_VERSION_HEADERS);
 }
 
 /** Handles `GET /api/v1/events` as a live NDJSON push stream. */

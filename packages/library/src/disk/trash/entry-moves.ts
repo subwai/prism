@@ -1,5 +1,5 @@
-import { isNotFound } from '#disk/fs-errors';
 import { moveWithoutReplacing } from '@prism/fs-native';
+import { isNotFound } from '@prism/shared/fs-errors';
 import { lstat, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 

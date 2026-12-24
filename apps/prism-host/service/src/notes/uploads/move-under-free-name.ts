@@ -1,6 +1,6 @@
 import { moveWithoutReplacing } from '@prism/fs-native';
-import { isNameTaken } from '@prism/library';
 import { isIgnored } from '@prism/media';
+import { isNameTaken } from '@prism/shared/fs-errors';
 import { chooseFreeName, normalizeLibraryPath } from '@prism/sync';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';

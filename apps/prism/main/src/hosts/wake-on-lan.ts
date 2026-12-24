@@ -1,5 +1,5 @@
 /* oxlint-disable no-bitwise -- IPv4 subnet broadcast calculation uses bit masks. */
-import { errorMessage, type SavedHost, type WakeHostResult } from '@prism/shared';
+import { errorMessage, parseIpv4Octets, type SavedHost, type WakeHostResult } from '@prism/shared';
 import { buildWakeOnLanPacket, normalizeMacAddress, WAKE_ON_LAN_PORT } from '@prism/sync';
 import { createSocket } from 'node:dgram';
 import { type NetworkInterfaceInfo, networkInterfaces } from 'node:os';
@@ -39,19 +39,6 @@ export interface SendWakeOnLanOptions {
   macAddress: string;
   port?: number;
   targets?: readonly string[];
-}
-
-function parseIpv4Octets(address: string): [number, number, number, number] | null {
-  const parts = address.trim().split('.');
-  if (parts.length !== 4 || !parts.every((part) => /^(?:0|[1-9]\d{0,2})$/u.test(part))) {
-    return null;
-  }
-  const nums = parts.map(Number);
-  if (nums.some((octet) => octet > 255)) {
-    return null;
-  }
-  const [o0 = 0, o1 = 0, o2 = 0, o3 = 0] = nums;
-  return [o0, o1, o2, o3];
 }
 
 /**

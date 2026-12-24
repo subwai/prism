@@ -1,7 +1,7 @@
-import { isNotFoundOrNotAFolder, isOfflineError } from '#disk/fs-errors';
 import { checkLibraryIdentity, type ExpectedLibraryIdentity } from '#disk/library-identity';
 import { ShareOfflineError } from '#disk/share/share-offline-error';
 import { JoinableRun, Listeners } from '@prism/shared';
+import { isNotFoundOrNotAFolder, isOfflineError } from '@prism/shared/fs-errors';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';

@@ -17,8 +17,11 @@ fits into the app is in [docs/architecture.md](../../docs/architecture.md).
   window may import it as freely as the main process and the workers do.
 - **Node-only entry points** hold what needs Node. The window never imports them, so its bundle
   never pulls in Node's modules. Add one to `exports` in `package.json` for anything that does.
-  - **`@prism/shared/sqlite`** opens SQLite files the way every database in the app needs,
-    so the catalog and the thumbnail index open theirs with it rather than on their own.
+  - **`@prism/shared/sqlite`** opens SQLite files and applies their migrations the way every
+    database in the app needs, so the catalog, the thumbnail indexes and the host's database use
+    it rather than doing so on their own.
+  - **`@prism/shared/fs-errors`** says what a failed file-system call means, such as that a file
+    is missing, so no code compares error codes itself.
   - **`@prism/shared/entry-files`** turns an entry ID into the path of its file on this system,
     and a path from the disk into an ID. It is the one place an ID meets the system's separator:
     IDs join names with `/` everywhere, and the main entry's ID steps take them apart.

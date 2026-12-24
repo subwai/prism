@@ -2,8 +2,8 @@ import type { HostDatabase } from '#database/open';
 import { type FileEnds, haveSameEnds, readFileEnds } from '#notes/uploads/file-ends';
 import { readFileContents } from '#operations/read-file-contents';
 import { findFileContents, saveFileContents } from '#repositories/file-contents';
-import { isNotFoundOrNotAFolder } from '@prism/library';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import type { UploadName } from '@prism/sync';
 import { stat } from 'node:fs/promises';
 
