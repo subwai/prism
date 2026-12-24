@@ -1,35 +1,18 @@
 import {
   hostPreviewURL,
   isHostLibrary,
-  isReadOnlyLibrary,
-  readOnlyReason,
   SCREEN_PREVIEW_MAX_DIMENSION_PX,
   shouldUseHostPreview,
 } from '#data/hosts/host-media-urls';
 import { describe, expect, test } from 'vitest';
 
 describe('host media URLs and capabilities', () => {
-  test('identifies host libraries and read-only status', () => {
+  test('identifies host libraries', () => {
     const folderRoot = { source: { kind: 'folder' as const, root: '/Users/test/Photos' } };
-    const hostRoot = {
-      readOnlyReason: 'This host shares the library for viewing.',
-      source: { hostId: 'host-1', kind: 'host' as const, libraryId: 'lib-1' },
-    };
+    const hostRoot = { source: { hostId: 'host-1', kind: 'host' as const, libraryId: 'lib-1' } };
     expect(isHostLibrary({})).toBe(false);
     expect(isHostLibrary(folderRoot)).toBe(false);
     expect(isHostLibrary(hostRoot)).toBe(true);
-    expect(isReadOnlyLibrary({})).toBe(false);
-    expect(isReadOnlyLibrary(hostRoot)).toBe(true);
-    expect(isReadOnlyLibrary({ updateRequired: 'Update Prism to write to this catalog.' })).toBe(
-      true,
-    );
-    expect(readOnlyReason(hostRoot)).toBe('This host shares the library for viewing.');
-    expect(
-      readOnlyReason({
-        readOnlyReason: hostRoot.readOnlyReason,
-        updateRequired: 'Update Prism to open this newer catalog for writing.',
-      }),
-    ).toBe('Update Prism to open this newer catalog for writing.');
   });
 
   test('builds screen-sized preview URLs with encoded paths and revision cache-busting', () => {

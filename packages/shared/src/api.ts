@@ -1,7 +1,8 @@
+import type { MenuPosition } from '#entry-menu';
 import type { HandOverAPI } from '#hand-over';
 import type { HostsAPI } from '#hosts';
 import type { OutboxAPI } from '#outbox';
-import type { MenuPosition, PhotosAPI } from '#photos';
+import type { PhotosAPI } from '#photos';
 import type { PinnedOriginalsAPI } from '#pinned-originals';
 import type { TrashAPI } from '#trash';
 import type { Command } from '@prism/keybindings';

@@ -5,12 +5,12 @@ import path from 'node:path';
 
 // A mirror's folder, and that of a primary another host replaced, look like any folder of photos
 // to a Mac that opens them over the network or on the host itself. Edits made there never reach the
-// library. So Prism Host leaves a note in such a folder, and Prism warns whoever opens it. It is
-// only a warning: nothing stops the edits.
+// library. So Prism Host leaves a note in such a folder, and Prism opens it read-only. The note binds
+// only Prism: other programs, and the share itself, work as ever.
 
 /** What the note says to someone who finds the file. Prism itself only looks whether it is there. */
-const NOTE_TEXT = `Prism Host keeps this folder as a copy of a photo library.
-Changes made here don't reach the library, and Prism Host may undo them.
+const NOTE_TEXT = `Prism Host keeps this folder as a copy of a photo library, so Prism opens it read-only.
+Changes other programs make here don't reach the library, and Prism Host may undo them.
 
 If Prism Host no longer uses this folder, delete this file.
 `;

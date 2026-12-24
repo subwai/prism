@@ -58,7 +58,7 @@ export const PRISM_MIRROR = '.prism-mirror';
 
 /**
  * The file Prism Host leaves at the root of a folder that is only a copy of a library: a mirror's,
- * or an old primary's. Prism warns whoever opens a folder that holds it.
+ * or an old primary's. Prism opens a folder that holds it read-only.
  */
 export const LIBRARY_COPY_NOTE = '.prism-library-copy.txt';
 

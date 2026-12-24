@@ -1,4 +1,5 @@
 import type { Activity } from '#activity';
+import type { EntryMenuAction, EntryMenuOptions } from '#entry-menu';
 import type { FileInfoResult } from '#file-info';
 import type { FolderSummary, OpenedFolders } from '#folders';
 import type { LibrarySource } from '#hosts';
@@ -154,15 +155,6 @@ export function findStaleEntryIds(changed: FolderChange[]): string[] {
   return changed.filter((change) => change.contentChanged || !change.entry).map(({ id }) => id);
 }
 
-/** The right-click menu actions the window carries out itself. The main process does the rest. */
-export type EntryMenuAction = 'rename';
-
-/** Where in the window to open a menu, in CSS pixels from its top left corner. */
-export interface MenuPosition {
-  left: number;
-  top: number;
-}
-
 /** The renamed entry and the changes it makes to folders' contents, or why renaming failed. */
 export type RenameResult =
   | { kind: 'renamed'; entry: PhotoEntry; changes: FolderChange[] }
@@ -281,10 +273,9 @@ export interface PhotosAPI {
   onBackgroundWorkPaused: (listener: (paused: boolean) => void) => () => void;
   /**
    * Opens the system's right-click menu for an entry, with actions such as revealing it in
-   * Finder. It opens at `position` if given, as for a menu opened from the keyboard, or else at
-   * the pointer. Resolves once the menu closes, with the action left for the window, if any.
+   * Finder. Resolves once the menu closes, with the action left for the window, if any.
    */
-  showEntryMenu: (entryId: string, position?: MenuPosition) => Promise<EntryMenuAction | null>;
+  showEntryMenu: (entryId: string, options: EntryMenuOptions) => Promise<EntryMenuAction | null>;
   /** Renames an entry within its folder. A name already taken is an error, never a replacement. */
   renameEntry: (entryId: string, name: string) => Promise<RenameResult>;
   /**

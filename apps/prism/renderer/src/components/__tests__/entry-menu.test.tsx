@@ -15,7 +15,9 @@ describe('right-click menu', () => {
     const { api, screen } = await renderApp();
     const option = screen.getByRole('option', { name: 'portrait.jpg' });
     await option.click({ button: 'right' });
-    await expect.poll(() => api.showEntryMenu.mock.calls).toEqual([['portrait.jpg', undefined]]);
+    await expect
+      .poll(() => api.showEntryMenu.mock.calls)
+      .toEqual([['portrait.jpg', { isReadOnly: false, position: undefined }]]);
     await expect.element(option).toHaveAttribute('aria-selected', 'true');
   });
 
@@ -26,7 +28,7 @@ describe('right-click menu', () => {
     await userEvent.keyboard('{Shift>}{F10}{/Shift}');
     await expect
       .poll(() => api.showEntryMenu.mock.calls)
-      .toEqual([['portrait.jpg', below(option.element())]]);
+      .toEqual([['portrait.jpg', { isReadOnly: false, position: below(option.element()) }]]);
   });
 
   test('scrolls the selection back into view to open it below it', async () => {
@@ -48,7 +50,7 @@ describe('right-click menu', () => {
     await userEvent.keyboard('{Shift>}{F10}{/Shift}');
     await expect.poll(() => api.showEntryMenu.mock.calls).toHaveLength(1);
     expect(inView()).toBe(true);
-    expect(api.showEntryMenu.mock.calls[0]?.[1]).toEqual(below(option.element()));
+    expect(api.showEntryMenu.mock.calls[0]?.[1].position).toEqual(below(option.element()));
   });
 
   test('opens from the keyboard in the sidebar, below the folder', async () => {
@@ -59,7 +61,15 @@ describe('right-click menu', () => {
     await userEvent.keyboard('{Shift>}{F10}{/Shift}');
     await expect
       .poll(() => api.showEntryMenu.mock.calls)
-      .toEqual([['.', { left: expect.any(Number), top: expect.any(Number) }]]);
+      .toEqual([
+        [
+          '.',
+          {
+            isReadOnly: false,
+            position: { left: expect.any(Number), top: expect.any(Number) },
+          },
+        ],
+      ]);
   });
 });
 

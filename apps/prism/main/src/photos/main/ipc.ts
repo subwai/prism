@@ -1,6 +1,6 @@
 import { closeHosts, hostsWritten } from '#hosts';
 import { addPhotosFromDialog } from '#photos/main/add-photos';
-import { popUpEntryMenu } from '#photos/main/entry-menu';
+import { type MenuEntry, popUpEntryMenu } from '#photos/main/entry-menu';
 import { originalURL, registerMediaProtocol } from '#photos/main/media-protocol/media-protocol';
 import { openLibrary } from '#photos/main/open-library';
 import { currentFolder, rememberCurrentFolder } from '#photos/main/remembered/current-folder';
@@ -26,7 +26,7 @@ import {
   requireString,
 } from '#photos/validate';
 import { isRendererURL } from '#renderer-url';
-import { type MenuPosition, PHOTO_CHANNELS } from '@prism/shared';
+import { type EntryMenuOptions, LIBRARY_FOLDER_ID, PHOTO_CHANNELS } from '@prism/shared';
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { realpath } from 'node:fs/promises';
 
@@ -176,7 +176,7 @@ export function registerPhotosAPI(): void {
   });
   ipcMain.handle(
     PHOTO_CHANNELS.showEntryMenu,
-    (event, entryId: string, position?: MenuPosition) => {
+    (event, entryId: string, { isReadOnly, position }: EntryMenuOptions) => {
       const session = sessionOf(ownerOf(event));
       if (!session) {
         throw new Error(NO_FOLDER);
@@ -185,20 +185,12 @@ export function registerPhotosAPI(): void {
       if (!window || typeof entryId !== 'string') {
         return null;
       }
-      // The open folder itself, whose ID is '.', is renamed by opening its parent instead.
-      const isLibraryFolder = entryId === '.';
-      switch (session.kind) {
-        case 'folder': {
-          const locate = () => session.client.call('resolve', entryId);
-          const entry = { kind: 'on-disk', locate, renamable: !isLibraryFolder } as const;
-          return popUpEntryMenu(window, { entry, position });
-        }
-        case 'host': {
-          const renamable = session.isEditable && !isLibraryFolder;
-          return popUpEntryMenu(window, { entry: { kind: 'on-host', renamable }, position });
-        }
-        // No default
-      }
+      const canRename = entryId !== LIBRARY_FOLDER_ID;
+      const entry: MenuEntry =
+        session.kind === 'folder'
+          ? { kind: 'on-disk', locate: () => session.client.call('resolve', entryId) }
+          : { kind: 'on-host' };
+      return popUpEntryMenu(window, { canRename, entry, isReadOnly, position });
     },
   );
   ipcMain.handle(PHOTO_CHANNELS.pauseBackgroundWork, (event, paused: unknown) => {

@@ -9,21 +9,6 @@ export function isHostLibrary(root: Pick<PhotoRoot, 'source'>): boolean {
 }
 
 /**
- * Whether edits (rating, renaming, moving to Trash) are blocked for `root`, such as a Prism Host
- * that isn't the library's primary, or a catalog migrated by a newer Prism build.
- */
-export function isReadOnlyLibrary(
-  root: Pick<PhotoRoot, 'readOnlyReason' | 'updateRequired'>,
-): boolean {
-  return Boolean(root.readOnlyReason || root.updateRequired);
-}
-
-/** Plain-English explanation shown when a user hovers or encounters a disabled edit control. */
-export function readOnlyReason(root: Pick<PhotoRoot, 'readOnlyReason' | 'updateRequired'>): string {
-  return root.updateRequired ?? root.readOnlyReason ?? 'This library is open read-only.';
-}
-
-/**
  * Builds the `media://preview/` URL that streams a screen-sized (~2560 px) preview of `entryId`
  * from a Prism Host session. Appends `v=<revision>` after a file changes so Chromium does not keep
  * showing the previous bytes.

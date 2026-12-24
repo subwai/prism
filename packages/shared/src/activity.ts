@@ -107,6 +107,10 @@ export interface OutboxActivity {
   wait: OutboxWait | null;
 }
 
+/** Why Prism takes no edits in a folder that is only a copy of a library. */
+export const LIBRARY_COPY_REASON =
+  'Prism Host keeps this folder as a copy, so it’s read-only. To make changes, open the library from its primary host.';
+
 /**
  * What a library's worker and its catalog are busy with now, which the status bar shows. The
  * worker counts it from the work it already schedules, and sends it when it changes, at most a
@@ -130,8 +134,8 @@ export interface Activity {
   forgettingDetails: ForgetProgress | null;
   /**
    * Whether Prism Host keeps the open folder only as a copy of a library, such as a mirror's or an
-   * old primary's, so edits made in it don't reach the library. Never so for a library opened from
-   * a host, which says itself whether it takes edits.
+   * old primary's, so it is read-only. Never so for a library opened from a host, which says itself
+   * whether it takes edits.
    */
   isLibraryCopy: boolean;
   /**

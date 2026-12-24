@@ -54,8 +54,6 @@ export interface HostSession {
   addFiles?: (folderId: string, sourcePaths: string[]) => Promise<AddFilesResult>;
   /** The copy this computer keeps of an original, if its folder is pinned; see `PinnedCopy`. */
   pinnedCopy?: (entryId: string) => Promise<PinnedCopy | null>;
-  /** Whether this computer may edit the library; see `hostEditingOf`. */
-  isEditable: boolean;
 }
 
 /** Open library session for one window: either a local/SMB folder or a paired Prism Host. */
@@ -70,7 +68,6 @@ export interface OpenHostSessionOptions {
   locateOriginal: HostSession['locateOriginal'];
   addFiles?: HostSession['addFiles'];
   pinnedCopy?: HostSession['pinnedCopy'];
-  isEditable?: boolean;
 }
 
 /** The library each window has open, by its web contents' ID. */
@@ -175,7 +172,6 @@ export function openHostLibrary(
     addFiles: (folderId, sourcePaths) => client.addFiles(folderId, sourcePaths),
     client,
     hostId: host.hostId,
-    isEditable: config.editing.kind === 'allowed',
     libraryId,
     locateOriginal: (entryId) => client.locateOriginal(entryId),
     pinnedCopy: (entryId) => client.pinnedCopy(entryId),
@@ -190,7 +186,6 @@ export function openHostSession(owner: number, options: OpenHostSessionOptions):
     client: options.client ?? null,
     hostId: options.hostId,
     id: options.id ?? randomUUID(),
-    isEditable: options.isEditable ?? false,
     kind: 'host',
     libraryId: options.libraryId,
     locateOriginal: options.locateOriginal,

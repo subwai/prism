@@ -2208,16 +2208,22 @@ host it copies, so Prism can tell which mirrors still copy another host than the
 Neither changes a file until the owners' signed records name the new primary. Once the old primary
 is a mirror with every file, the primary can move back to it the same way.
 
-**Warning Macs that open a copy directly.** A Mac can also have the library's folder open as a plain
+**A copy opened directly is read-only.** A Mac can also have the library's folder open as a plain
 folder, usually over a network share, and that way knows nothing of hosts. Once another host is the
 primary, its edits there would never reach the library. So whenever a host opens its library, it
 leaves the copy note in the folder if it is a mirror or a primary that was replaced, and takes the
-note out if it is the primary. A host that only shares a library writes nothing. Prism looks for the
-note after each of its checks that the folder is there, every 3 seconds, which costs one more file
-lookup, and shows a warning above the photos within seconds, even in a window that is already open.
-The share otherwise works as ever: the note blocks no edits, since the two connections never get in
-each other's way. Prism looks only in the folder that was opened, so opening a folder inside the
-copy, or one that holds it, shows no warning.
+note out if it is the primary. A host that only shares a library writes nothing. Prism takes no
+edits in a folder that holds the note:
+
+- It looks for the note after each of its checks that the folder is there, every 3 seconds, which
+  costs one more file lookup. The window then grays its editing out, or brings it back, within
+  seconds, and the sidebar's Read-only badge says why when pointed at.
+- The worker looks again before each edit, and refuses it if the note is there, so none slips in
+  before the window has heard.
+
+Only Prism heeds the note. The host never locks the folder or changes the share, so other programs
+can still write there. Prism looks only in the folder that was opened, so a folder inside the copy,
+or one that holds it, still takes edits.
 
 **Replacing a primary that is gone.** When the primary is broken or lost, an owner can still make a
 mirror the primary from its settings in Library Hosts. What the mirror never got is then lost with

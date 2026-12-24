@@ -32,7 +32,7 @@ interface OwnersHost {
   host: PrismHost;
 }
 
-/** Waits until `folder` has the note that warns whoever opens a copy of a library, or lost it. */
+/** Waits until `folder` has the note that it is only a copy of the library, or lost it. */
 async function waitForCopyNote(folder: string, isThere: boolean) {
   await vi.waitFor(() => {
     expect(existsSync(path.join(folder, LIBRARY_COPY_NOTE))).toBe(isThere);

@@ -60,8 +60,9 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   safety flags (whether the library has no backup and whether the folder has ever been a primary)
   so a reinstalled host cannot lose them.
 - **Copy note:** A text file (`.prism-library-copy.txt`) Prism Host leaves in a folder that is only a
-  copy of a library, so edits made in it don't reach the library. This package puts it there, takes
-  it out, and looks for it after each check of the share. It only leads to a warning.
+  copy of a library, so edits made in it wouldn't reach the library. This package puts it there,
+  takes it out, and looks for it after each check of the share. The share connection makes its edits
+  through a guard in `edits/` that refuses them while the note is there.
 - **Safe writer:** Every write into an original photo or video goes through `disk/safe-write/`,
   which the share connection and Prism Host share. A change that keeps the file's length is written
   in place, through one handle opened under the narrow write lock, after checking the file's size,

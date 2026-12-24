@@ -8,7 +8,7 @@ const log = debug('host:library');
 
 /**
  * Leaves a note in the library's folder if this host keeps only a copy there, as a mirror or as a
- * primary another host replaced, so Prism warns a Mac that opens the folder directly. Takes the
+ * primary another host replaced, so a Mac that opens the folder directly gets it read-only. Takes the
  * note out again on the primary. Any other host only shares the library, and leaves its folder
  * alone.
  *

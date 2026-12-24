@@ -9,6 +9,7 @@ import {
   putBackText,
 } from '#data/trash/prism-trash';
 import { useLibrary } from '#hooks/use-library';
+import { useReadOnlyReason } from '#hooks/use-read-only-reason';
 import {
   Button,
   Dialog,
@@ -46,12 +47,13 @@ function BatchContents({ batchId }: { batchId: string }) {
 /** One batch: when its run was, what of, what it holds, and Put Back or delete it. */
 function BatchRow({
   batch,
-  busy,
+  disabled,
   onPutBack,
   onDelete,
 }: {
   batch: PrismTrashBatchInfo;
-  busy: boolean;
+  /** Whether it can't be put back or deleted now. */
+  disabled: boolean;
   onPutBack: () => void;
   onDelete: () => void;
 }) {
@@ -65,10 +67,10 @@ function BatchRow({
           <BatchContents batchId={batch.id} />
         </span>
       </span>
-      <Button disabled={busy || batch.trashedAt === null} onClick={onPutBack}>
+      <Button disabled={disabled || batch.trashedAt === null} onClick={onPutBack}>
         Put Back
       </Button>
-      <Button disabled={busy} onClick={onDelete}>
+      <Button disabled={disabled} onClick={onDelete}>
         Delete Permanently…
       </Button>
     </li>
@@ -142,6 +144,7 @@ export function PrismTrashView() {
   const fetcher = useFetcher<PrismTrashActionResult>({ key: 'prism-trash' });
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   const busy = fetcher.state !== 'idle';
+  const isReadOnly = useReadOnlyReason() !== null;
   const toast = fetcher.state === 'idle' && fetcher.data ? resultText(fetcher.data) : null;
   function submit(intent: PrismTrashActionResult['intent'], batchId = '') {
     fetcher.submit({ batchId, intent }, { action: '/library', method: 'post' }).catch(() => null);
@@ -154,7 +157,7 @@ export function PrismTrashView() {
           {trash ? `Prism’s Trash on ${trash.share}` : 'Prism’s Trash'}
         </h1>
         {batches.length > 0 && (
-          <Button disabled={busy} onClick={() => setDeleting({ kind: 'all' })}>
+          <Button disabled={busy || isReadOnly} onClick={() => setDeleting({ kind: 'all' })}>
             Empty Trash…
           </Button>
         )}
@@ -175,7 +178,7 @@ export function PrismTrashView() {
             <BatchRow
               key={batch.id}
               batch={batch}
-              busy={busy}
+              disabled={busy || isReadOnly}
               onPutBack={() => submit('put-back-trash-batch', batch.id)}
               onDelete={() => setDeleting({ batch, kind: 'batch' })}
             />

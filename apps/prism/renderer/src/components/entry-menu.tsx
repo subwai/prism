@@ -1,6 +1,6 @@
 import { RenameDialog } from '#components/rename-dialog';
-import { isReadOnlyLibrary } from '#data/hosts/host-media-urls';
 import { useLibrary, usePendingEdits } from '#hooks/use-library';
+import { useReadOnlyReason } from '#hooks/use-read-only-reason';
 import type { MenuPosition, PhotoEntry } from '@prism/shared';
 import { createContext, type MouseEvent, type ReactNode, use, useState } from 'react';
 
@@ -48,18 +48,19 @@ export function useRenameEntry() {
 /** Provides `useEntryMenu`, and carries out what the menu leaves to the window: renaming. */
 export function EntryMenu({ children }: { children: ReactNode }) {
   const library = useLibrary();
+  const isReadOnly = useReadOnlyReason() !== null;
   // Keyed per rename, so each one starts with a fresh form.
   const [renaming, setRenaming] = useState<{ entry: PhotoEntry; key: number } | null>(null);
   const { failures } = usePendingEdits();
   const rename = (entry: PhotoEntry) => {
     // The open folder itself is renamed from its parent instead, and read-only libraries do not rename.
-    if (entry.id !== library.root.id && !isReadOnlyLibrary(library.root)) {
+    if (entry.id !== library.root.id && !isReadOnly) {
       setRenaming((previous) => ({ entry, key: (previous?.key ?? 0) + 1 }));
     }
   };
   const open = (entry: PhotoEntry, position?: MenuPosition) => {
     library.api
-      .showEntryMenu(entry.id, position)
+      .showEntryMenu(entry.id, { isReadOnly, position })
       .then((action) => {
         if (action === 'rename') {
           rename(entry);

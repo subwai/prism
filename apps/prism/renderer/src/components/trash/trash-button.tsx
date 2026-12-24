@@ -1,7 +1,7 @@
-import { isReadOnlyLibrary } from '#data/hosts/host-media-urls';
 import { defaultTrashLocation, trashButtonLabel } from '#data/trash/location-labels';
 import { trashLocationQuery } from '#data/trash/prism-trash';
 import { useLibrary } from '#hooks/use-library';
+import { useReadOnlyReason } from '#hooks/use-read-only-reason';
 import { IconButton } from '@prism/design-system';
 import { useQuery } from '@tanstack/react-query';
 import { Trash2, TriangleAlert } from 'lucide-react';
@@ -12,7 +12,7 @@ import { Trash2, TriangleAlert } from 'lucide-react';
  */
 export function TrashButton({ onClick }: { onClick: () => void }) {
   const library = useLibrary();
-  const readOnly = isReadOnlyLibrary(library.root);
+  const readOnly = useReadOnlyReason() !== null;
   const { data: trashLocation = defaultTrashLocation(library.root.location) } = useQuery({
     ...trashLocationQuery(library),
     enabled: !readOnly,

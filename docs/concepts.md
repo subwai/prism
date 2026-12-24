@@ -188,5 +188,5 @@ code itself.
   so a mistake on the primary can be undone.
 - **Copy note (`.prism-library-copy.txt`):** A small text file Prism Host leaves in a library folder
   that is only a copy: a mirror's, or an old primary's. Edits made straight in that folder, as over a
-  network share, never reach the library, so Prism shows a warning while it is open. It is only a
-  warning, and stops nothing.
+  network share, would never reach the library, so Prism opens it read-only and says why. The note
+  binds only Prism: other programs, and the share itself, work as ever.

@@ -77,7 +77,7 @@ export function useShareOffline(): boolean {
 
 /**
  * Whether the open folder is only a copy of a library that Prism Host keeps, as its worker last
- * reported, so edits made in it don't reach the library.
+ * reported, so it is read-only.
  */
 export function useIsLibraryCopy(): boolean {
   return useSyncExternalStore(

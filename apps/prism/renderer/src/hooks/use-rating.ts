@@ -1,6 +1,6 @@
 import { type Rating, RATINGS, toggleRating } from '#data/edits/ratings';
-import { isReadOnlyLibrary, readOnlyReason } from '#data/hosts/host-media-urls';
-import { useLibrary, useShownEntry } from '#hooks/use-library';
+import { useShownEntry } from '#hooks/use-library';
+import { useReadOnlyReason } from '#hooks/use-read-only-reason';
 import type { Command } from '@prism/keybindings';
 import type { PhotoEntry, RateResult } from '@prism/shared';
 import { useState } from 'react';
@@ -17,8 +17,8 @@ const NONE: PhotoEntry = { id: '', kind: 'file', name: '', parentId: '' };
  * are blocked instead of failing on the worker.
  */
 export function useRating(entry: PhotoEntry | null | undefined) {
-  const library = useLibrary();
-  const readOnly = isReadOnlyLibrary(library.root);
+  const readOnlyReason = useReadOnlyReason();
+  const readOnly = readOnlyReason !== null;
   const fetcher = useFetcher<RateResult>({ key: `rate:${entry?.id ?? ''}` });
   const [readOnlyNoticeFor, setReadOnlyNoticeFor] = useState<string | null>(null);
   const shown = useShownEntry(entry ?? NONE);
@@ -49,7 +49,7 @@ export function useRating(entry: PhotoEntry | null | undefined) {
     commands[`rate${stars}`] = () => choose(stars);
   }
   const readOnlyError =
-    readOnly && entry && readOnlyNoticeFor === entry.id ? readOnlyReason(library.root) : undefined;
+    readOnlyReason && entry && readOnlyNoticeFor === entry.id ? readOnlyReason : undefined;
   return {
     choose,
     clear,

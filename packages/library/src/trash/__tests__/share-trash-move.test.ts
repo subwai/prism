@@ -1,3 +1,4 @@
+import { putLibraryCopyNote } from '#disk/library-copy-note';
 import { Share, type ShareState } from '#disk/share/share';
 import type * as batchManifest from '#disk/trash/batch-manifest';
 import type * as prismTrash from '#disk/trash/prism-trash';
@@ -109,6 +110,16 @@ test('with no library ID file, the share’s Trash stays where it is', async () 
 
   expect(await filesIn(shareTrash)).toEqual(before);
   expect(await exists(path.join(root, '.prism-trash'))).toBe(false);
+});
+
+test('a folder that is only a copy of a library is left as it is', async () => {
+  const { library, root, shareTrash } = await libraryWithShareTrash({ hasIdFile: true });
+  await putLibraryCopyNote(root);
+  const before = await filesIn(shareTrash);
+
+  await expect(moveShareTrashIntoLibrary(library)).resolves.toEqual({ kind: 'not needed' });
+
+  expect(await filesIn(shareTrash)).toEqual(before);
 });
 
 test('an offline share pauses the move, which goes on once it is back, losing nothing', async () => {
