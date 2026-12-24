@@ -1,4 +1,11 @@
 import { canTagPhoto, readPhotoTags, TagsError, writeNewPhotoWithTags } from '#index';
+import { gifFormat } from '#photos/gif';
+import { heifFormat } from '#photos/heif/heif';
+import { jpegFormat } from '#photos/jpeg/jpeg-format';
+import { PHOTO_START_BYTES, type PhotoFormat } from '#photos/photo-format';
+import { pngFormat } from '#photos/png';
+import { tiffFormat } from '#photos/tiff/tiff';
+import { webpFormat } from '#photos/webp/webp';
 import { bytesOf, fileOf } from '../../__tests__/files.ts';
 import { packetWith } from './photo-changes.ts';
 import { chunk, pngOf, xmpChunk } from './png-files.ts';
@@ -82,6 +89,29 @@ test('a refused photo leaves no new file, and a file already there is never writ
   expect((await bytesOf(broken)).toString()).toBe('not a PNG');
 });
 
+test('what a photo is comes from its contents, not from its extension', async () => {
+  const misnamed = await fileOf('photo.jpg', pngOf([]));
+  const newFile = `${misnamed}-new.webp`;
+  await writeNewPhotoWithTags({ changes: { rating: 5 }, newFile, photo: misnamed });
+  await expect(readPhotoTags(newFile)).resolves.toMatchObject({ rating: 5 });
+});
+
+test.each<[string, PhotoFormat, Buffer]>([
+  ['GIF', gifFormat, Buffer.from('GIF89a\0\0\0\0\0\0')],
+  ['HEIC', heifFormat, Buffer.from('\0\0\0\u0018ftypheic')],
+  ['JPEG', jpegFormat, Buffer.from('ffd8ffe000104a4649460001', 'hex')],
+  ['PNG', pngFormat, pngOf([]).subarray(0, 12)],
+  ['little-endian TIFF', tiffFormat, Buffer.from('II*\0\b\0\0\0\0\0\0\0')],
+  ['big-endian TIFF', tiffFormat, Buffer.from('MM\0*\0\0\0\b\0\0\0\0')],
+  ['WebP', webpFormat, Buffer.from('RIFF\0\0\0\0WEBP')],
+])('a %s is recognised by its start, and by its own format only', (_kind, expected, start) => {
+  const formats = [gifFormat, heifFormat, jpegFormat, pngFormat, tiffFormat, webpFormat];
+  expect(start).toHaveLength(PHOTO_START_BYTES);
+  expect(formats.filter((format) => format.startsAs(start))).toEqual([expected]);
+  // A file cut short, or empty, is of no kind rather than an error.
+  expect(formats.some((format) => format.startsAs(Buffer.alloc(0)))).toBe(false);
+});
+
 test('impossible changes and other formats are refused', async () => {
   const { newFile, photo } = await photoOf();
   await expect(
@@ -97,4 +127,6 @@ test('impossible changes and other formats are refused', async () => {
   expect(canTagPhoto('photo.PNG')).toBe(true);
   expect(canTagPhoto('photo.bmp')).toBe(false);
   await expect(readPhotoTags('photo.bmp')).rejects.toThrow(TagsError);
+  const text = await fileOf('photo.jpg', Buffer.from('not a photo'));
+  await expect(readPhotoTags(text)).rejects.toThrow('isn’t a kind of photo');
 });

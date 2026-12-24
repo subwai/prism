@@ -1,6 +1,6 @@
 import { holdsJpegDetails } from '#jpeg-segments';
 import { mediaKind, mediaType } from '#kinds';
-import { ratingFrom, readsXmpWithExifr, readXmpOfPhoto, type XmpOfPhoto } from '#ratings';
+import { ratingFrom, readXmpOfPhoto, type XmpOfPhoto } from '#ratings';
 import { readFirstBytes } from '#read-first-bytes';
 import { siteCountsFrom, siteCountsInXmp, withSiteCounts } from '#site-counts';
 import { readFileTags, TagsError } from '@prism/file-tags';
@@ -147,8 +147,27 @@ function xmpPacketOf(reader: Exifr): string | undefined {
   return typeof packet === 'string' ? packet : undefined;
 }
 
+/**
+ * The kinds of photo exifr reads XMP from, as it names them. It tells a photo's kind from its
+ * contents, so a WebP or HEIC photo whose name ends in `.jpg` isn't taken for a JPEG.
+ */
+const KINDS_WITH_XMP = new Set(['jpeg', 'png', 'tiff']);
+
+/** What exifr read of a photo. */
+interface ExifrResult {
+  exif: PhotoExif;
+  /** Whether that includes the photo's XMP. If not, its rating and site counts are still to read. */
+  includesXmp: boolean;
+}
+
+/** Whether `reader` reads XMP from the kind of photo it was given. This reads exifr's internals. */
+function readsXmp(reader: Exifr): boolean {
+  const { fileParser } = reader as Exifr & { fileParser?: { constructor: { type?: string } } };
+  return KINDS_WITH_XMP.has(fileParser?.constructor.type ?? '');
+}
+
 /** What exifr reads of the photo `file`, from its path or from bytes already read; see `readExif`. */
-async function parseExif(file: string | Buffer): Promise<PhotoExif> {
+async function parseExif(file: string | Buffer): Promise<ExifrResult> {
   // `exifr.parse` leaves the file open when a file fails to parse, and the background reads
   // go through every photo of a library, so the reader is closed here whatever happens. Its
   // types leave out the file it reads, and declare the class as an instance.
@@ -160,12 +179,13 @@ async function parseExif(file: string | Buffer): Promise<PhotoExif> {
   try {
     await reader.read(file);
     const exif = exifFrom((await reader.parse()) as Fields | undefined);
-    return withSiteCounts(exif, siteCountsInXmp(xmpPacketOf(reader)));
+    const counted = withSiteCounts(exif, siteCountsInXmp(xmpPacketOf(reader)));
+    return { exif: counted, includesXmp: readsXmp(reader) };
   } catch (error) {
     if (error instanceof Error && 'code' in error) {
       throw error;
     }
-    return {};
+    return { exif: {}, includesXmp: readsXmp(reader) };
   } finally {
     await reader.file?.close?.();
   }
@@ -178,7 +198,7 @@ async function parseExif(file: string | Buffer): Promise<PhotoExif> {
  * waits for the file to close: five calls one after another, each a trip across a network share.
  * Any other photo, and a JPEG whose details run past its first bytes, is read by exifr from its path.
  */
-async function exifOf(file: string): Promise<PhotoExif> {
+async function exifOf(file: string): Promise<ExifrResult> {
   if (mediaType(file) !== 'image/jpeg') {
     return parseExif(file);
   }
@@ -206,9 +226,12 @@ async function videoExif(file: string): Promise<PhotoExif> {
   }
 }
 
-/** Adds to `exif` the rating and site counts in the XMP of the formats exifr reads no XMP from. */
-async function completePhotoExif(file: string, exif: PhotoExif): Promise<PhotoExif> {
-  if (readsXmpWithExifr(file)) {
+/** The photo's details, with the rating and site counts in its XMP if exifr didn't read it. */
+async function completePhotoExif(
+  file: string,
+  { exif, includesXmp }: ExifrResult,
+): Promise<PhotoExif> {
+  if (includesXmp) {
     return exif;
   }
   // That failing, as ExifTool does without Perl, leaves the rest of the details as they are.
@@ -222,8 +245,7 @@ async function completePhotoExif(file: string, exif: PhotoExif): Promise<PhotoEx
  * as `readExif` so single-pass reads never touch the photo twice when exifr reads its XMP.
  */
 export async function readPhotoExifFromBytes(file: string, bytes: Buffer): Promise<PhotoExif> {
-  const exif = await parseExif(bytes);
-  return completePhotoExif(file, exif);
+  return completePhotoExif(file, await parseExif(bytes));
 }
 
 /**
@@ -235,6 +257,5 @@ export async function readExif(file: string): Promise<PhotoExif> {
   if (mediaKind(file) === 'video') {
     return videoExif(file);
   }
-  const exif = await exifOf(file);
-  return completePhotoExif(file, exif);
+  return completePhotoExif(file, await exifOf(file));
 }

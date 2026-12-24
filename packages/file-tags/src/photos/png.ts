@@ -72,9 +72,14 @@ async function readChunk(file: WindowedFile, position: number): Promise<Chunk> {
   return chunk;
 }
 
+/** Whether a file that starts with `start` is a PNG. */
+function startsAsPng(start: Buffer): boolean {
+  return start.subarray(0, SIGNATURE.length).equals(SIGNATURE);
+}
+
 /** The PNG's chunks but for its image data, in order. Refuses a file not laid out as a PNG. */
 async function readChunks(file: WindowedFile): Promise<Chunk[]> {
-  if (!(await file.read(0, SIGNATURE.length)).equals(SIGNATURE)) {
+  if (!startsAsPng(await file.read(0, SIGNATURE.length))) {
     refuse('It isn’t a PNG.');
   }
   const first = await readChunk(file, SIGNATURE.length);
@@ -245,4 +250,4 @@ async function planNewPhoto(
 }
 
 /** PNG photos. */
-export const pngFormat: PhotoFormat = { planNewPhoto, readXmp };
+export const pngFormat: PhotoFormat = { planNewPhoto, readXmp, startsAs: startsAsPng };

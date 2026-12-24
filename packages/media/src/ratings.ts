@@ -16,23 +16,13 @@ import { isRating, type Rating } from '@prism/shared';
 import type { WriteTags } from 'exiftool-vendored';
 import { constants } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
-import path from 'node:path';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
-
-// exifr reads XMP from these photos' files with the rest of their details. It reads none from the
-// others, such as HEIC, GIF and WebP, whose XMP `readXmpOfPhoto` reads.
-const READ_WITH_EXIFR = new Set(['.jpeg', '.jpg', '.png', '.tif', '.tiff']);
 
 /** A rating as XMP holds it, or as Windows writes it in EXIF: anything else is no rating. */
 export function ratingFrom(value: unknown): Rating | undefined {
   const stars = typeof value === 'string' ? Number(value) : value;
   return isRating(stars) ? stars : undefined;
-}
-
-/** Whether the photo `file`'s XMP comes with the rest of its details, or is read by `readXmpOfPhoto`. */
-export function readsXmpWithExifr(file: string): boolean {
-  return READ_WITH_EXIFR.has(path.extname(file).toLowerCase());
 }
 
 /** What of a photo's XMP is read apart from the rest of its details. */

@@ -83,14 +83,25 @@ function colourTableBytes(flags: number): number {
   return hasTable ? 3 * 2 ** ((flags & 0x07) + 1) : 0;
 }
 
+/** The version of GIF a file that starts with `start` says it is, such as `GIF89a`. */
+function versionIn(start: Buffer): string {
+  return start.toString('latin1', 0, VERSION_89A.length);
+}
+
+/** Whether a file that starts with `start` is a GIF. */
+function startsAsGif(start: Buffer): boolean {
+  const version = versionIn(start);
+  return version === VERSION_87A || version === VERSION_89A;
+}
+
 /** The version of the GIF, and where its first block starts. Refuses a file that isn't a GIF. */
 async function readHeader(file: WindowedFile): Promise<{ version: string; end: number }> {
   const header = await file.read(0, HEADER_BYTES);
-  const version = header.toString('latin1', 0, VERSION_89A.length);
-  if (header.length < HEADER_BYTES || (version !== VERSION_87A && version !== VERSION_89A)) {
+  if (header.length < HEADER_BYTES || !startsAsGif(header)) {
     refuse('It isn’t a GIF.');
   }
-  return { end: HEADER_BYTES + colourTableBytes(header.readUInt8(HEADER_FLAGS_AT)), version };
+  const end = HEADER_BYTES + colourTableBytes(header.readUInt8(HEADER_FLAGS_AT));
+  return { end, version: versionIn(header) };
 }
 
 /** Where the sub-blocks that start at `position` end, after the empty one that ends them. */
@@ -237,4 +248,4 @@ async function planNewPhoto(
 }
 
 /** GIF photos. */
-export const gifFormat: PhotoFormat = { planNewPhoto, readXmp };
+export const gifFormat: PhotoFormat = { planNewPhoto, readXmp, startsAs: startsAsGif };

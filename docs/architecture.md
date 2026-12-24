@@ -1254,7 +1254,7 @@ date there are no counts. `@prism/file-tags` holds the format, and one reader fo
   whatever their namespace, so the packet is taken whole from exifr's XMP parser, and
   `readXmpSiteCounts` finds the namespace by its URI, whatever prefix the file gives it. Photos
   whose XMP exifr doesn't read, such as HEIC, AVIF and WebP, give them with their rating, in one
-  read by `@prism/file-tags` or ExifTool.
+  read by `@prism/file-tags` or ExifTool. What a photo is comes from its contents, not its name.
 
 So the counts come with the details read the app already makes of each file, at no extra read.
 They go into the details' JSON with when they were counted, for the window, and the likes, views
