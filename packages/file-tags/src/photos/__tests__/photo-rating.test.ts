@@ -1,4 +1,4 @@
-import { planPhotoRating, writePhotoRating } from '#index';
+import { planPhotoRating, writePhotoRating } from '#photos/photo-rating';
 import { EXIF_RATING, EXIF_RATING_PERCENT, readFirstDirectoryTags } from '#photos/tiff-ifd';
 import { RATING, RATING_PERCENT, readValue } from '#xmp-packet';
 import { bytesOf, copyOfFixture, fileOf } from '../../__tests__/files.ts';

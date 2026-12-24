@@ -2,7 +2,7 @@ import { readExif } from '#exif';
 import { closeExifTool, windowExifTool } from '#exiftool';
 import { type NewRatedPhoto, writeNewPhotoWithRating } from '#ratings';
 import { photo, rateWithExifTool, ratingsRead } from './photos-to-rate.ts';
-import { writeNewPhotoWithTags, writePhotoRating } from '@prism/file-tags';
+import { writeNewPhoto, writePhotoRating } from '@prism/file-tags/internals';
 import { copyFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, expect, test } from 'vitest';
@@ -29,11 +29,11 @@ ${' '.repeat(200)}
 test.each([
   ['file-tags', writeNewPhotoWithRating],
   ['ExifTool', rewriteWithExifTool],
-])('a JPEG %s rated in a new file is rated in place after', async (_writer, writeNewPhoto) => {
+])('a JPEG %s rated in a new file is rated in place after', async (_writer, writeRating) => {
   const original = await photo('photo.jpeg');
   const file = path.join(path.dirname(original), 'rated.jpeg');
   // Both leave room in the XMP they write, as most apps do.
-  await writeNewPhoto({ newFile: file, photo: original, rating: 3 });
+  await writeRating({ newFile: file, photo: original, rating: 3 });
   await expect(ratingsRead(file)).resolves.toEqual({ details: 3, exifTool: 3 });
   const { ino, size } = await stat(file);
   for (const rating of [5, null, 1] as const) {
@@ -99,7 +99,7 @@ test('new keywords in a JPEG replace those in EXIF and IPTC, and its other detai
     tags: ['old one', 'old two', 'old three'],
   });
   const newFile = path.join(path.dirname(file), 'new.jpeg');
-  await writeNewPhotoWithTags({ changes: { keywords: ['new'] }, newFile, photo: file });
+  await writeNewPhoto({ changes: { keywords: ['new'] }, newFile, photo: file });
   await expect(readExif(newFile)).resolves.toEqual({ camera: 'Canon', tags: ['new'] });
   const read = await windowExifTool().readRaw(newFile, {
     readArgs: ['-validate', '-warning', '-a', '-City', '-IPTCDigest', '-CurrentIPTCDigest'],

@@ -1,7 +1,7 @@
 import { readExif } from '#exif';
 import { closeExifTool, windowExifTool } from '#exiftool';
 import { validationOf } from './photo-validation.ts';
-import { writeNewPhotoWithTags } from '@prism/file-tags';
+import { writeNewPhoto } from '@prism/file-tags/internals';
 import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -46,11 +46,11 @@ test.each(['none', 'lzw', 'deflate', 'jpeg'] as const)(
     const before = { pages: await pagesOf(file), validation: await validationOf(file) };
     expect(before.pages).toHaveLength(3);
     const rated = `${file}-rated.tif`;
-    await writeNewPhotoWithTags({ changes: { rating: 3 }, newFile: rated, photo: file });
+    await writeNewPhoto({ changes: { rating: 3 }, newFile: rated, photo: file });
     // Too long for the room the first write left, so this one adds another directory.
     const keywords = Array.from({ length: 200 }, (_unused, index) => `keyword ${index}`);
     const tagged = `${file}-tagged.tif`;
-    await writeNewPhotoWithTags({ changes: { keywords }, newFile: tagged, photo: rated });
+    await writeNewPhoto({ changes: { keywords }, newFile: tagged, photo: rated });
     for (const written of [rated, tagged]) {
       expect({ pages: await pagesOf(written), validation: await validationOf(written) }).toEqual(
         before,

@@ -17,6 +17,7 @@ const installableManifest = {
   ...manifest,
   // Only for working on the package, and with versions that only this repository can look up.
   devDependencies: undefined,
+  // Not `internals`, which is Prism's own.
   exports: './dist/index.js',
   imports: { '#*': './dist/*.js' },
   scripts: undefined,

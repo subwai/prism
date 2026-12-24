@@ -1,10 +1,10 @@
 import { keepsLength, type Replacement } from '#file-replacements';
+import { metadataWith } from '#photos/format-tags';
 import { planMetadataEdits, readJpegStart } from '#photos/jpeg/jpeg-format';
-import { metadataWith } from '#photos/photo-tags';
+import { moveModifiedTimeForward } from '#photos/modified-time';
 import type { Stars } from '#stars';
 import { refuse, TagsError } from '#tags-error';
 import { type PositionedFile, WindowedFile } from '#windowed-file';
-import type { Stats } from 'node:fs';
 import { type FileHandle, open } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -74,9 +74,6 @@ const IN_PLACE_PHOTOS = new Set(['.jpeg', '.jpg']);
 
 const ONLY_JPEGS = 'Only a JPEG’s rating is written in place.';
 
-/** One second, by which a write moves the modified time forward if the system didn't. */
-const ONE_SECOND_MS = 1000;
-
 function notInPlace(reason: string): PhotoRatingWrite {
   return { kind: 'not-in-place', reason };
 }
@@ -95,18 +92,6 @@ function differingRange(before: Buffer, after: Buffer): { start: number; end: nu
     end -= 1;
   }
   return { end, start };
-}
-
-/**
- * Moves the photo's modified time forward if the write didn't, as on a disk that keeps it to the
- * second, or for a photo whose time was ahead of the clock. Whatever looks for changed files by
- * their size and modified time would otherwise miss the new rating.
- */
-async function moveModifiedTimeForward(handle: FileHandle, before: Stats) {
-  const after = await handle.stat();
-  if (after.mtimeMs <= before.mtimeMs) {
-    await handle.utimes(after.atime, new Date(before.mtimeMs + ONE_SECOND_MS));
-  }
 }
 
 /**

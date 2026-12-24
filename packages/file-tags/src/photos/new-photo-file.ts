@@ -1,32 +1,31 @@
-import { type FileHandle, open, rm } from 'node:fs/promises';
+import { type FileHandle, open } from 'node:fs/promises';
 
 /** Where a new photo comes from and goes to. */
-interface NewPhotoFiles {
+export interface NewPhotoFiles {
   /** The photo as it is, which is only read. */
   photo: string;
-  /** Where the new photo goes, which must not exist yet. */
+  /** Where the new photo goes: a file that is already there, whatever it holds. */
   newFile: string;
 }
 
-/**
- * Makes the new photo at `newFile` with `write`, which is given `photo` open to read and the new
- * file open to write, and gives it the permissions of `photo`. If that fails, no new file is left.
- */
-export async function writeNewPhotoFile(
+/** A photo and its new file, both open. */
+export interface OpenNewPhoto {
+  source: FileHandle;
+  /** The new file, open to read and write, and empty. */
+  target: FileHandle;
+}
+
+/** Empties the new file and fills it with `write`, which is given both files open. */
+export async function fillNewPhotoFile(
   { newFile, photo }: NewPhotoFiles,
-  write: (source: FileHandle, target: FileHandle) => Promise<void>,
+  write: (files: OpenNewPhoto) => Promise<void>,
 ): Promise<void> {
   const source = await open(photo, 'r');
   try {
-    // `wx+` fails if the file exists, so nothing is ever written over.
-    const target = await open(newFile, 'wx+');
+    const target = await open(newFile, 'r+');
     try {
-      await write(source, target);
-      // A copy has its original's permissions, whatever the program's own defaults are.
-      await target.chmod((await source.stat()).mode);
-    } catch (error) {
-      await rm(newFile, { force: true });
-      throw error;
+      await target.truncate(0);
+      await write({ source, target });
     } finally {
       await target.close();
     }

@@ -11,7 +11,7 @@ import {
   type SpawnedPrismHost,
   startSpawnedHost,
 } from '#support/prism-host';
-import { readPhotoTags } from '@prism/file-tags';
+import { readTags } from '@prism/file-tags';
 import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -94,7 +94,7 @@ describe('editing through a primary host', () => {
           .getByRole('button', { name: '4 stars' })
           .click();
         await expect
-          .poll(() => readPhotoTags(path.join(library.libraryDir, 'landscape.jpg')), WRITE_TIMEOUT)
+          .poll(() => readTags(path.join(library.libraryDir, 'landscape.jpg')), WRITE_TIMEOUT)
           .toMatchObject({ rating: 4 });
 
         // A rename shows at once, and the host renames the file.

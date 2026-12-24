@@ -1248,7 +1248,7 @@ Whatever saved a file from a site may write what the site counted of it into the
 dislikes, views and share of votes that were likes, and when they were counted. Without a valid
 date there are no counts. `@prism/file-tags` holds the format, and one reader for each place:
 
-- **Videos:** `readFileTags` reads them with the rating and keywords, from the same XMP packet or
+- **Videos:** `readTags` reads them with the rating and keywords, from the same XMP packet or
   Matroska Tag.
 - **Photos:** they are in XMP under their own namespace. exifr merges XMP's properties by name,
   whatever their namespace, so the packet is taken whole from exifr's XMP parser, and

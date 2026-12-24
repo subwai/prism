@@ -3,7 +3,7 @@ import { mediaKind, mediaType } from '#kinds';
 import { ratingFrom, readXmpOfPhoto, type XmpOfPhoto } from '#ratings';
 import { readFirstBytes } from '#read-first-bytes';
 import { siteCountsFrom, siteCountsInXmp, withSiteCounts } from '#site-counts';
-import { readFileTags, TagsError } from '@prism/file-tags';
+import { readTags, TagsError } from '@prism/file-tags';
 import type { PhotoExif } from '@prism/shared';
 import exifr, { type Exifr } from 'exifr';
 
@@ -215,7 +215,7 @@ async function exifOf(file: string): Promise<ExifrResult> {
  */
 async function videoExif(file: string): Promise<PhotoExif> {
   try {
-    const tags = await readFileTags(file);
+    const tags = await readTags(file);
     const exif = exifFrom({ Keywords: tags.keywords, Rating: tags.rating });
     return withSiteCounts(exif, siteCountsFrom(tags.siteCounts));
   } catch (error) {

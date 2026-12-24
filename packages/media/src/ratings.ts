@@ -1,16 +1,13 @@
 import { detailsExifTool, exifToolProgram } from '#exiftool';
 import { mediaKind } from '#kinds';
+import { readTags, type SiteCounts, TagsError, writeTags } from '@prism/file-tags';
 import {
   type ByteRange,
   type PositionedFile,
-  readPhotoTags,
   readXmpSiteCounts,
-  type SiteCounts,
-  TagsError,
-  writeFileTags,
-  writeFileTagsToOpenFile,
-  writeNewPhotoWithFallback,
-} from '@prism/file-tags';
+  writeNewPhoto,
+  writeOpenVideoTags,
+} from '@prism/file-tags/internals';
 import { isRating, type Rating } from '@prism/shared';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
@@ -59,12 +56,12 @@ async function readXmpWithExifTool(file: string): Promise<XmpOfPhoto> {
 /**
  * The rating and site counts the photo `file` keeps in XMP, read in one go: by `@prism/file-tags`,
  * or by ExifTool for a photo that refuses. The background reads go through every photo of a
- * library, so this uses ExifTool processes that keep running, not `readPhotoTagsWithFallback`,
+ * library, so this uses ExifTool processes that keep running, not `readTags`,
  * which starts ExifTool again for each photo and has it read the whole file.
  */
 export async function readXmpOfPhoto(file: string): Promise<XmpOfPhoto> {
   try {
-    return await readPhotoTags(file);
+    return await readTags(file);
   } catch (error) {
     if (!(error instanceof TagsError)) {
       throw error;
@@ -82,7 +79,7 @@ export async function writeVideoRating(file: string, rating: Rating | null): Pro
   if (mediaKind(file) !== 'video') {
     throw new Error('Only a video’s rating is written here.');
   }
-  await writeFileTags(file, { rating });
+  await writeTags(file, { rating });
 }
 
 /**
@@ -103,7 +100,7 @@ export function writeVideoRatingToOpenFile({
   if (mediaKind(name) !== 'video') {
     throw new Error('Only a video’s rating is written here.');
   }
-  return writeFileTagsToOpenFile({ changes: { rating }, file, name, size });
+  return writeOpenVideoTags({ changes: { rating }, file, name, size });
 }
 
 /** A photo to write anew with another rating. */
@@ -126,7 +123,7 @@ export async function writeNewPhotoWithRating({
   photo,
   rating,
 }: NewRatedPhoto): Promise<void> {
-  await writeNewPhotoWithFallback({
+  await writeNewPhoto({
     changes: { rating },
     exifTool: await exifToolProgram(),
     newFile,

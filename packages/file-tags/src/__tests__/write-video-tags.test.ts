@@ -1,13 +1,8 @@
-import {
-  readFileTags,
-  readFileTagsFromOpenFile,
-  type SiteCounts,
-  type TagChanges,
-  TagsError,
-  writeFileTags,
-  writeFileTagsToOpenFile,
-} from '#index';
 import { parseBoxes } from '#iso-bmff';
+import type { SiteCounts } from '#site-counts';
+import type { TagChanges } from '#tags';
+import { TagsError } from '#tags-error';
+import { readOpenVideoTags, readVideoTags, writeOpenVideoTags, writeVideoTags } from '#video-tags';
 import { bytesOf, changedBytes, copyOfFixture, memoryFixture } from './files.ts';
 import { expect, test } from 'vitest';
 
@@ -15,16 +10,16 @@ async function openMemory(name: string) {
   const { file, openFile } = await memoryFixture(name);
   return {
     bytes: () => Buffer.from(file.bytes),
-    read: () => readFileTagsFromOpenFile(openFile()),
+    read: () => readOpenVideoTags(openFile()),
     snapshot: () => ({ bytes: Buffer.from(file.bytes), writes: file.writes }),
-    write: (changes: TagChanges) => writeFileTagsToOpenFile({ ...openFile(), changes }),
+    write: (changes: TagChanges) => writeOpenVideoTags({ ...openFile(), changes }),
   };
 }
 
 test('a rating and keywords go in with one edit on disk, copying moov once', async () => {
   const file = await copyOfFixture('clip.mp4');
   const before = await bytesOf(file);
-  await writeFileTags(file, { keywords: ['beach', 'sea'], rating: 4, source: 'site' });
+  await writeVideoTags(file, { keywords: ['beach', 'sea'], rating: 4, source: 'site' });
   const after = await bytesOf(file);
   // The old `moov` becomes a `free` box, and one new `moov` and one XMP box are added.
   expect(parseBoxes(after).map(({ type }) => type)).toEqual([
@@ -36,7 +31,7 @@ test('a rating and keywords go in with one edit on disk, copying moov once', asy
     'moov',
   ]);
   expect(changedBytes(before, after)).toBeLessThanOrEqual(4);
-  await expect(readFileTags(file)).resolves.toEqual({
+  await expect(readVideoTags(file)).resolves.toEqual({
     isRatedBySite: true,
     keywords: ['beach', 'sea'],
     rating: 4,

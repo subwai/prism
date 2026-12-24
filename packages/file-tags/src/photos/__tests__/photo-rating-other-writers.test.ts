@@ -1,5 +1,5 @@
-import { planPhotoRating, TagsError, writePhotoRating } from '#index';
-import { writePhotoRatingInPlace } from '#photos/photo-rating';
+import { planPhotoRating, writePhotoRating, writePhotoRatingInPlace } from '#photos/photo-rating';
+import { TagsError } from '#tags-error';
 import { RATING, readValue } from '#xmp-packet';
 import { bytesOf, copyOfFixture, MemoryFile } from '../../__tests__/files.ts';
 import {

@@ -1,4 +1,5 @@
-import { type SiteCounts as CountsInFile, readXmpSiteCounts } from '@prism/file-tags';
+import type { SiteCounts as CountsInFile } from '@prism/file-tags';
+import { readXmpSiteCounts } from '@prism/file-tags/internals';
 import type { PhotoExif, SiteCounts } from '@prism/shared';
 
 // What the site a file was saved from counted of it, such as its likes and views. Whatever saved
