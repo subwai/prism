@@ -4,13 +4,13 @@ import type { KeptFileContents } from '#repositories/file-contents';
 import {
   BLOCK_HASH_LENGTH_BYTES,
   BLOCK_SIZE_BYTES,
-  BLOCK_TABLE_MIN_FILE_SIZE_BYTES,
   BlockHasher,
   type BlockHashTable,
   contentHashOfTable,
   countBlocks,
   encodeBlockHashTable,
   type FilePatch,
+  hasBlockHashTable,
   type PatchRange,
 } from '@prism/sync';
 import { createHash } from 'node:crypto';
@@ -28,33 +28,20 @@ export interface FileContentsWithPatch {
   patch: FilePatch;
 }
 
-/** Optional block sizing overrides for tests; production always uses the 4 MiB / 16 MiB defaults. */
-interface BlockSizingOptions {
-  blockSizeBytes?: number;
-  blockTableMinBytes?: number;
-}
-
 /**
  * Reads the file at `file` whole, once, and returns its content hash, with its block-hash table
  * if it is over 16 MiB. Returns `null` if the file isn't as `expected` any more, before or after
  * the read, since then the hash may not be of the bytes a log entry names. Throws if `signal`
  * aborts.
  */
-export function readFileContents(
-  options: BlockSizingOptions & {
-    file: string;
-    expected: SeenFile;
-    signal: AbortSignal;
-  },
-): Promise<KeptFileContents | null> {
-  const blockSizeBytes = options.blockSizeBytes ?? BLOCK_SIZE_BYTES;
-  const blockTableMinBytes = options.blockTableMinBytes ?? BLOCK_TABLE_MIN_FILE_SIZE_BYTES;
+export function readFileContents(options: {
+  file: string;
+  expected: SeenFile;
+  signal: AbortSignal;
+}): Promise<KeptFileContents | null> {
   return withExpectedOpenFile(options, async (handle) => {
-    const { contentHash, table } = await hashWholeFile(handle, options.signal, blockSizeBytes);
-    return toKeptContents(options.expected, contentHash, table, {
-      blockSizeBytes,
-      blockTableMinBytes,
-    });
+    const { contentHash, table } = await hashWholeFile(handle, options.signal);
+    return toKeptContents(options.expected, contentHash, table);
   });
 }
 
@@ -63,28 +50,21 @@ export function readFileContents(
  * hashes each normalized patch span, returning both the kept contents and the `FilePatch`. Used
  * when Prism knows the exact byte ranges it wrote, but no previous block table was kept yet.
  */
-export function readFileContentsWithPatch(
-  options: BlockSizingOptions & {
-    expected: SeenFile;
-    file: string;
-    signal: AbortSignal;
-    sizeBeforeBytes: number;
-    spans: readonly ChangedByteRange[];
-  },
-): Promise<FileContentsWithPatch | null> {
-  const blockSizeBytes = options.blockSizeBytes ?? BLOCK_SIZE_BYTES;
-  const blockTableMinBytes = options.blockTableMinBytes ?? BLOCK_TABLE_MIN_FILE_SIZE_BYTES;
+export function readFileContentsWithPatch(options: {
+  expected: SeenFile;
+  file: string;
+  signal: AbortSignal;
+  sizeBeforeBytes: number;
+  spans: readonly ChangedByteRange[];
+}): Promise<FileContentsWithPatch | null> {
   return withExpectedOpenFile(options, async (handle) => {
-    const { contentHash, table } = await hashWholeFile(handle, options.signal, blockSizeBytes);
+    const { contentHash, table } = await hashWholeFile(handle, options.signal);
     const ranges = await hashPatchSpans(handle, options.spans, options.signal);
     if (!ranges) {
       return null;
     }
     return {
-      contents: toKeptContents(options.expected, contentHash, table, {
-        blockSizeBytes,
-        blockTableMinBytes,
-      }),
+      contents: toKeptContents(options.expected, contentHash, table),
       patch: {
         ranges,
         sizeAfterBytes: options.expected.sizeBytes,
@@ -99,36 +79,28 @@ export function readFileContentsWithPatch(
  * any truncated tail block), and hashes each span for the `FilePatch`. Avoids reading a large
  * video whole when Prism only edited a few kilobytes of tags.
  */
-export function readUpdatedFileBlocks(
-  options: BlockSizingOptions & {
-    beforeTable: BlockHashTable;
-    expected: SeenFile;
-    file: string;
-    signal: AbortSignal;
-    spans: readonly ChangedByteRange[];
-  },
-): Promise<FileContentsWithPatch | null> {
+export function readUpdatedFileBlocks(options: {
+  beforeTable: BlockHashTable;
+  expected: SeenFile;
+  file: string;
+  signal: AbortSignal;
+  spans: readonly ChangedByteRange[];
+}): Promise<FileContentsWithPatch | null> {
   const { beforeTable, expected, signal, spans } = options;
-  const blockSizeBytes = options.blockSizeBytes ?? BLOCK_SIZE_BYTES;
-  const blockTableMinBytes = options.blockTableMinBytes ?? BLOCK_TABLE_MIN_FILE_SIZE_BYTES;
   return withExpectedOpenFile(options, async (handle) => {
-    const totalAfter =
-      blockSizeBytes === BLOCK_SIZE_BYTES
-        ? countBlocks(expected.sizeBytes)
-        : Math.ceil(expected.sizeBytes / blockSizeBytes);
+    const totalAfter = countBlocks(expected.sizeBytes);
     const nextHashes = Buffer.alloc(totalAfter * BLOCK_HASH_LENGTH_BYTES);
     const copyBytes = Math.min(beforeTable.blockHashes.length, nextHashes.length);
     nextHashes.set(beforeTable.blockHashes.subarray(0, copyBytes), 0);
 
     const blocksToRead = affectedBlockIndexes({
-      blockSizeBytes,
       sizeAfterBytes: expected.sizeBytes,
       sizeBeforeBytes: beforeTable.fileSizeBytes,
       spans,
     });
     for (const index of blocksToRead) {
-      const offset = index * blockSizeBytes;
-      const length = Math.min(blockSizeBytes, expected.sizeBytes - offset);
+      const offset = index * BLOCK_SIZE_BYTES;
+      const length = Math.min(BLOCK_SIZE_BYTES, expected.sizeBytes - offset);
       // oxlint-disable-next-line no-await-in-loop -- sequential reads on one handle
       const digest = await hashSlice(handle, { length, offset, signal });
       if (!digest) {
@@ -143,10 +115,7 @@ export function readUpdatedFileBlocks(
     }
     const table: BlockHashTable = { blockHashes: nextHashes, fileSizeBytes: expected.sizeBytes };
     return {
-      contents: toKeptContents(expected, contentHashOfTable(table), table, {
-        blockSizeBytes,
-        blockTableMinBytes,
-      }),
+      contents: toKeptContents(expected, contentHashOfTable(table), table),
       patch: {
         ranges,
         sizeAfterBytes: expected.sizeBytes,
@@ -180,43 +149,21 @@ async function withExpectedOpenFile<Value>(
   }
 }
 
-async function hashWholeFile(handle: FileHandle, signal: AbortSignal, blockSizeBytes: number) {
-  if (blockSizeBytes === BLOCK_SIZE_BYTES) {
-    const hasher = new BlockHasher();
-    const buffer = Buffer.alloc(READ_SIZE_BYTES);
-    let position = 0;
-    for (;;) {
-      signal.throwIfAborted();
-      // oxlint-disable-next-line no-await-in-loop -- sequential streaming read
-      const { bytesRead } = await handle.read(buffer, 0, READ_SIZE_BYTES, position);
-      if (bytesRead === 0) {
-        break;
-      }
-      hasher.update(buffer.subarray(0, bytesRead));
-      position += bytesRead;
-    }
-    return hasher.finish();
-  }
-
-  // Custom block sizing is only used by fast small-file tests.
-  const finishedHashes: Buffer[] = [];
-  const buffer = Buffer.alloc(blockSizeBytes);
+async function hashWholeFile(handle: FileHandle, signal: AbortSignal) {
+  const hasher = new BlockHasher();
+  const buffer = Buffer.alloc(READ_SIZE_BYTES);
   let position = 0;
   for (;;) {
     signal.throwIfAborted();
     // oxlint-disable-next-line no-await-in-loop -- sequential streaming read
-    const { bytesRead } = await handle.read(buffer, 0, blockSizeBytes, position);
+    const { bytesRead } = await handle.read(buffer, 0, READ_SIZE_BYTES, position);
     if (bytesRead === 0) {
       break;
     }
-    finishedHashes.push(createHash('sha256').update(buffer.subarray(0, bytesRead)).digest());
+    hasher.update(buffer.subarray(0, bytesRead));
     position += bytesRead;
   }
-  const table: BlockHashTable = {
-    blockHashes: Buffer.concat(finishedHashes),
-    fileSizeBytes: position,
-  };
-  return { contentHash: contentHashOfTable(table), table };
+  return hasher.finish();
 }
 
 async function hashPatchSpans(
@@ -269,15 +216,9 @@ function toKeptContents(
   expected: SeenFile,
   contentHash: string,
   table: BlockHashTable,
-  options: { blockSizeBytes: number; blockTableMinBytes: number },
 ): KeptFileContents {
-  let blockTable: Uint8Array | null = null;
-  if (table.fileSizeBytes > options.blockTableMinBytes) {
-    blockTable =
-      options.blockSizeBytes === BLOCK_SIZE_BYTES ? encodeBlockHashTable(table) : table.blockHashes;
-  }
   return {
-    blockTable,
+    blockTable: hasBlockHashTable(table.fileSizeBytes) ? encodeBlockHashTable(table) : null,
     contentHash,
     modifiedMs: expected.modifiedTimeMs,
     sizeBytes: expected.sizeBytes,

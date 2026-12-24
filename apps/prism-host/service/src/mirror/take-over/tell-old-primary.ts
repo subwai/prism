@@ -1,7 +1,7 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import type { HostDatabase } from '#database/open';
 import { connectToPrimary } from '#mirror/primary/connect-to-source';
-import { describeUnreachablePrimary, findAnsweringOrigin } from '#mirror/primary/find-primary';
+import { describeUnreachablePrimary } from '#mirror/primary/find-primary';
 import {
   deleteMirrorSource,
   findMirrorSource,
@@ -35,14 +35,14 @@ export type HostFinder = Pick<MdnsHostBrowser, 'list' | 'start' | 'stop'>;
  * Returns how to stop trying, or `null` if there is no old primary left to tell.
  */
 export function tellOldPrimary(options: {
-  /** Optional custom transport connector (for tests); defaults to pinned HTTP/2 mTLS. */
+  /** Connects to a candidate origin, proving the pinned host key; defaults to `connectToPrimary`. */
   connectPrimary?: (source: MirrorSource) => Promise<SyncTransportClient>;
   db: HostDatabase;
   host: LoadedHostIdentity;
   hostFinder?: HostFinder;
   tryIntervalMs?: number;
 }): { close: () => Promise<void> } | null {
-  const { connectPrimary, db, host, tryIntervalMs = TRY_INTERVAL_MS } = options;
+  const { db, host, tryIntervalMs = TRY_INTERVAL_MS } = options;
   // Only a promoted mirror still has it: one the primary was moved to forgets it.
   const oldPrimary = findMirrorSource(db);
   if (!oldPrimary) {
@@ -52,17 +52,14 @@ export function tellOldPrimary(options: {
   // happen during a try.
   const isStillToTell = () => findMirrorSource(db)?.hostKey === oldPrimary.hostKey;
   const hostFinder = options.hostFinder ?? new MdnsHostBrowser();
+  const connectPrimary =
+    options.connectPrimary ?? ((source: MirrorSource) => connectToPrimary(source, host));
   const run = new RepeatingRun(
     async (signal) => {
       if (!isStillToTell()) {
         return;
       }
-      const client = connectPrimary
-        ? await connectFirstAnswering(oldPrimary, hostFinder, connectPrimary)
-        : await connectToPrimary(
-            { ...oldPrimary, origin: await findOldPrimary(oldPrimary, host, hostFinder) },
-            host,
-          );
+      const client = await connectOldPrimary({ connectPrimary, hostFinder, oldPrimary });
       await sendPrimaryRecords(db, client, signal);
       if (isStillToTell()) {
         deleteMirrorSource(db);
@@ -85,20 +82,21 @@ export function tellOldPrimary(options: {
   };
 }
 
-function candidateOriginsOf(oldPrimary: MirrorSource, hostFinder: HostFinder): string[] {
+/**
+ * Connects to the first address where the old primary answers with its own key. Anyone on the
+ * network can announce that key, so `connectPrimary` verifies the peer holds it.
+ */
+async function connectOldPrimary(options: {
+  connectPrimary: (source: MirrorSource) => Promise<SyncTransportClient>;
+  hostFinder: HostFinder;
+  oldPrimary: MirrorSource;
+}): Promise<SyncTransportClient> {
+  const { connectPrimary, hostFinder, oldPrimary } = options;
   const announcedOrigins = hostFinder
     .list()
     .filter(({ fingerprint }) => fingerprint === oldPrimary.hostKey)
     .map(({ address, port }) => `https://${formatAddressWithPort(address, port)}`);
-  return [...new Set([oldPrimary.origin, ...announcedOrigins])];
-}
-
-async function connectFirstAnswering(
-  oldPrimary: MirrorSource,
-  hostFinder: HostFinder,
-  connectPrimary: (source: MirrorSource) => Promise<SyncTransportClient>,
-): Promise<SyncTransportClient> {
-  const primaryOrigins = candidateOriginsOf(oldPrimary, hostFinder);
+  const primaryOrigins = [...new Set([oldPrimary.origin, ...announcedOrigins])];
   for (const origin of primaryOrigins) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- tries each candidate origin in order
@@ -108,27 +106,6 @@ async function connectFirstAnswering(
     }
   }
   throw new Error(describeUnreachablePrimary(primaryOrigins));
-}
-
-/**
- * Where the old primary answers now, with its own key. Anyone on the network can announce that key,
- * so an address found that way is only used once the host there has proved it holds the key.
- */
-async function findOldPrimary(
-  oldPrimary: MirrorSource,
-  host: LoadedHostIdentity,
-  hostFinder: HostFinder,
-): Promise<string> {
-  const primaryOrigins = candidateOriginsOf(oldPrimary, hostFinder);
-  const origin = await findAnsweringOrigin({
-    host,
-    primaryKey: oldPrimary.hostKey,
-    primaryOrigins,
-  });
-  if (origin === null) {
-    throw new Error(describeUnreachablePrimary(primaryOrigins));
-  }
-  return origin;
 }
 
 /**
