@@ -28,8 +28,11 @@ const MarkerSchema = strictObject({
   version: literal(MARKER_VERSION),
 });
 
-/** What systems put at the top of a disk on their own, so a disk holding only these is empty. */
-const SYSTEM_NAMES = new Set([
+/**
+ * What systems put at the top of a disk on their own, so a disk holding only these is empty. They
+ * are no part of a library, and some can't even be read.
+ */
+export const SYSTEM_NAMES = new Set([
   '$RECYCLE.BIN',
   '.DS_Store',
   '.Spotlight-V100',

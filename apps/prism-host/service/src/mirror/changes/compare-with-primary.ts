@@ -8,7 +8,7 @@ import { countLeftoverFiles, removeLeftovers } from '#mirror/changes/leftovers';
 import { isThere } from '#mirror/files/file-state';
 import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
-import type { MirrorProblem } from '#mirror/mirror-problem';
+import type { MassChangeKind, MirrorProblem } from '#mirror/mirror-problem';
 import {
   findMirrorProgress,
   forgetComparison,
@@ -31,25 +31,34 @@ import { mkdir } from 'node:fs/promises';
  * primary no longer has, then lists the files it lacks or has another version of, to be copied.
  * This is how a new mirror starts, and how any mirror catches up on what isn't in the log.
  *
- * Returns the problem if it would delete or replace more files than an owner has to confirm;
- * `isApproved` says one did.
+ * Returns the problem if it would delete or replace more files than an owner has to confirm, or
+ * can't count them.
  */
 export async function compareWithPrimary(
   mirror: Mirror,
-  options: { client: SyncTransportClient; isApproved: boolean; signal: AbortSignal },
+  options: {
+    /** The problem an owner approved after the last comparison, or `null` if none. */
+    approvedKind: MirrorProblem['kind'] | null;
+    client: SyncTransportClient;
+    signal: AbortSignal;
+  },
 ): Promise<MirrorProblem | null> {
   const throughSequence = findMirrorProgress(mirror.db).lastApplied?.sequence ?? 0;
-  const isTooMany = (fileCount: number) =>
-    !options.isApproved && fileCount > MASS_CHANGE_FILE_LIMIT;
+  // An owner who confirmed one kind hasn't seen how many files the other is about.
+  const needsApproval = (kind: MassChangeKind, fileCount: number) =>
+    options.approvedKind !== kind && fileCount > MASS_CHANGE_FILE_LIMIT;
   // Counted first, so that a mass delete is noticed before the first file goes.
-  const leftoverCount = await countLeftoverFiles(mirror, options);
-  if (isTooMany(leftoverCount)) {
-    return { fileCount: leftoverCount, kind: 'mass-delete', throughSequence };
+  const leftovers = await countLeftoverFiles(mirror, options);
+  if (leftovers.kind === 'unreadable-folder') {
+    return leftovers;
+  }
+  if (needsApproval('mass-delete', leftovers.fileCount)) {
+    return { fileCount: leftovers.fileCount, kind: 'mass-delete', throughSequence };
   }
   // Before listing what is missing, which then covers a file deleted under its name's old spelling.
   await removeLeftovers(mirror, options);
   const { logEnd, replacedCount } = await listMissingFiles(mirror, options);
-  if (isTooMany(replacedCount)) {
+  if (needsApproval('mass-rewrite', replacedCount)) {
     return { fileCount: replacedCount, kind: 'mass-rewrite', throughSequence };
   }
   saveComparison(mirror.db, { comparedAtMs: mirror.nowMs(), logEnd });

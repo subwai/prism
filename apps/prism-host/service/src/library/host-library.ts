@@ -244,9 +244,7 @@ export class HostLibraryRuntime {
     this.#events.notifyLibraryStatus({ libraryId: this.libraryId, online: this.isOnline });
     this.library.share.watch(this.library.signal).catch(() => null);
     watchFolder({
-      report: (changes) => {
-        this.#handleWatcherChanges(changes);
-      },
+      report: (changes) => this.#handleWatcherChanges(changes),
       root: this.library.root,
       share: this.library.share,
       signal: this.library.signal,
@@ -262,17 +260,18 @@ export class HostLibraryRuntime {
         this.#hasCheckedFolders = this.isOnline;
         this.detailsPass.wake();
         this.changeNotifier.scheduleCheck(true);
-        this.snapshots.rebuildIfChanged().catch((error: unknown) => {
-          if (!this.#closed) {
-            log('initial snapshot build failed: %s', errorMessage(error));
-          }
-        });
+        this.snapshots
+          .rebuildIfChanged()
+          .catch((error: unknown) => this.#logFailure('initial snapshot build', error));
       })
-      .catch((error: unknown) => {
-        if (!this.#closed) {
-          log('initial folder check failed: %s', errorMessage(error));
-        }
-      });
+      .catch((error: unknown) => this.#logFailure('initial folder check', error));
+  }
+
+  /** Logs that `work` failed, unless closing the library is what cut it off. */
+  #logFailure(work: string, error: unknown): void {
+    if (!this.#closed) {
+      log('%s failed: %s', work, errorMessage(error));
+    }
   }
 
   #handleWatcherChanges(changes: PathChanges): void {
@@ -296,10 +295,6 @@ export class HostLibraryRuntime {
         this.detailsPass.wake();
         this.changeNotifier.scheduleCheck(true);
       })
-      .catch((error: unknown) => {
-        if (!this.#closed) {
-          log('watcher change handling failed: %s', errorMessage(error));
-        }
-      });
+      .catch((error: unknown) => this.#logFailure('watcher change handling', error));
   }
 }

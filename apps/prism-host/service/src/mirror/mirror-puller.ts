@@ -26,7 +26,7 @@ const CHECK_INTERVAL_MS = 30_000;
 /** How often to compare all the primary holds, for changes that never reached its log. */
 const COMPARE_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** How soon to compare again while an owner hasn't confirmed, as the files may be back by then. */
+/** How soon to compare again after one stopped, as the files may be back by then. */
 const COMPARE_AGAIN_MS = 6 * 60 * 60 * 1000;
 
 export interface MirrorPullerOptions {
@@ -60,7 +60,7 @@ export class MirrorPuller {
   /** Where copying carries on, or `null` to start from the newest file. */
   #place: MissingFilePlace | null = null;
   #hasClearedIncoming = false;
-  /** The comparison waiting for an owner, or that one approved and is still to be done. */
+  /** The comparison that stopped, or that an owner approved and is still to be done. */
   #pausedComparison: { atMs: number; isApproved: boolean; problem: MirrorProblem } | null = null;
 
   constructor(options: MirrorPullerOptions) {
@@ -210,15 +210,15 @@ export class MirrorPuller {
     return this.#compare(client, signal);
   }
 
-  /** Compares with the primary, unless that found too much to delete or replace a while ago. */
+  /** Compares with the primary, unless that stopped a short while ago and nobody approved it. */
   async #compare(client: SyncTransportClient, signal: AbortSignal): Promise<MirrorProblem | null> {
     const { mirror } = this.#options;
     const paused = this.#pausedComparison;
     if (paused && !paused.isApproved && mirror.nowMs() - paused.atMs < COMPARE_AGAIN_MS) {
       return paused.problem;
     }
-    const isApproved = paused?.isApproved ?? false;
-    const problem = await compareWithPrimary(mirror, { client, isApproved, signal });
+    const approvedKind = paused?.isApproved ? paused.problem.kind : null;
+    const problem = await compareWithPrimary(mirror, { approvedKind, client, signal });
     this.#pausedComparison = problem && { atMs: mirror.nowMs(), isApproved: false, problem };
     this.#place = null;
     return problem;

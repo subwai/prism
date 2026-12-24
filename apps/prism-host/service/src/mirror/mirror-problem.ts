@@ -1,3 +1,6 @@
+/** A change to so many files that an owner has to confirm it. */
+export type MassChangeKind = 'mass-delete' | 'mass-rewrite';
+
 /** Why a mirror isn't following its primary. Each check finds it again until it is settled. */
 export type MirrorProblem =
   /** The mirror's folder isn't there, such as when its disk is unplugged. */
@@ -17,11 +20,16 @@ export type MirrorProblem =
   /** The log is damaged, or isn't the one this mirror followed. */
   | { kind: 'broken-log' }
   /**
+   * The primary no longer has the folder at `path`, a library path, and this host can't read it,
+   * so nobody knows how many files would go with it.
+   */
+  | { kind: 'unreadable-folder'; path: string }
+  /**
    * So many files were deleted, or rewritten from outside Prism, within a day or since the last
    * comparison, that an owner has to confirm it. They approve the log through `throughSequence`,
    * the newest entry it had, or the last one applied when a comparison found the files.
    */
-  | { fileCount: number; kind: 'mass-delete' | 'mass-rewrite'; throughSequence: number };
+  | { fileCount: number; kind: MassChangeKind; throughSequence: number };
 
 /** Says what stopped the mirror, and what to do about it, for the host's log and its owners. */
 export function describeMirrorProblem(problem: MirrorProblem): string {
@@ -49,6 +57,9 @@ export function describeMirrorProblem(problem: MirrorProblem): string {
     }
     case 'broken-log': {
       return 'The mirror stopped, as the primary’s list of changes doesn’t fit the one it followed.';
+    }
+    case 'unreadable-folder': {
+      return `The mirror stopped before deleting the folder “${problem.path}”, which the primary no longer has, as it can’t read what is in it. Let Prism Host read that folder, or delete it yourself. The mirror looks again within 6 hours.`;
     }
     case 'mass-delete': {
       return `The mirror stopped before deleting ${problem.fileCount} files the primary no longer has. An owner has to confirm it.`;

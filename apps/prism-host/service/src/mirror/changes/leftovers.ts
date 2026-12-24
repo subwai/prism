@@ -1,5 +1,6 @@
 import { removeFromLibrary } from '#mirror/files/kept-files';
 import type { Mirror } from '#mirror/mirror';
+import { SYSTEM_NAMES } from '#mirror/mirror-folder';
 import { isIgnored, PRISM_TRASH } from '@prism/media';
 import { debug, errorMessage, joinEntryId, LIBRARY_FOLDER_ID } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
@@ -29,15 +30,28 @@ interface CopiedEntry {
   path: string;
 }
 
+export type LeftoverCount =
+  | { fileCount: number; kind: 'counted' }
+  /** The folder at `path` would go, but can't be read, so nobody knows how many files that is. */
+  | { kind: 'unreadable-folder'; path: string };
+
 /** How many files the leftovers are, counting every file in a folder that is left over whole. */
-export async function countLeftoverFiles(mirror: Mirror, primary: Primary): Promise<number> {
+export async function countLeftoverFiles(mirror: Mirror, primary: Primary): Promise<LeftoverCount> {
   let fileCount = 0;
   for await (const leftovers of findLeftovers(mirror, primary)) {
     for (const { isFolder, path } of leftovers) {
-      fileCount += isFolder ? await countFilesInside(mirror, path) : 1;
+      if (!isFolder) {
+        fileCount += 1;
+        continue;
+      }
+      const inside = await countFilesInside(mirror, path);
+      if (inside.kind === 'unreadable-folder') {
+        return inside;
+      }
+      fileCount += inside.fileCount;
     }
   }
-  return fileCount;
+  return { fileCount, kind: 'counted' };
 }
 
 /** Takes the leftovers out of the library; they are kept for a while like any deleted file. */
@@ -100,12 +114,19 @@ async function askWhichAreGone(
   return gone;
 }
 
-async function countFilesInside(mirror: Mirror, folder: string): Promise<number> {
+async function countFilesInside(mirror: Mirror, folder: string): Promise<LeftoverCount> {
   let fileCount = 0;
   const foldersToList = [folder];
   for (let next = foldersToList.pop(); next !== undefined; next = foldersToList.pop()) {
-    // oxlint-disable-next-line no-await-in-loop -- one folder at a time keeps memory bounded
-    for (const { isFolder, path } of await listFolder(mirror, next)) {
+    let entries: CopiedEntry[];
+    try {
+      // oxlint-disable-next-line no-await-in-loop -- one folder at a time keeps memory bounded
+      entries = await readFolder(mirror, next);
+    } catch (error) {
+      log('couldn’t count the files in %s: %s', next, errorMessage(error));
+      return { kind: 'unreadable-folder', path: next };
+    }
+    for (const { isFolder, path } of entries) {
       if (isFolder) {
         foldersToList.push(path);
       } else {
@@ -113,25 +134,31 @@ async function countFilesInside(mirror: Mirror, folder: string): Promise<number>
       }
     }
   }
-  return fileCount;
+  return { fileCount, kind: 'counted' };
 }
 
-/**
- * The files and folders in a folder of the mirror's copy, without the names no library shows, such
- * as the mirror's own folder. Prism's Trash is one of those too, but the mirror copies what the
- * log moves there.
- */
+/** What `readFolder` finds, or nothing if the folder can't be read. */
 async function listFolder(mirror: Mirror, folder: string): Promise<CopiedEntry[]> {
   try {
-    const found = await readdir(fileOfEntry(mirror.folder, folder), { withFileTypes: true });
-    return found
-      .filter((entry) => entry.isFile() || entry.isDirectory())
-      .filter(({ name }) => name === PRISM_TRASH || !isIgnored(name))
-      .map((entry) => ({ isFolder: entry.isDirectory(), path: joinEntryId(folder, entry.name) }))
-      .filter(({ path }) => is(LibraryPathSchema, path));
+    return await readFolder(mirror, folder);
   } catch (error) {
     // One folder that can't be read mustn't stop the mirror; what it holds stays.
     log('couldn’t list %s: %s', folder, errorMessage(error));
     return [];
   }
+}
+
+/**
+ * The files and folders in a folder of the mirror's copy, without the names no library shows, such
+ * as the mirror's own folder. Prism's Trash is one of those too, but the mirror copies what the
+ * log moves there. What the system keeps at the top of a disk isn't the library's either.
+ */
+async function readFolder(mirror: Mirror, folder: string): Promise<CopiedEntry[]> {
+  const found = await readdir(fileOfEntry(mirror.folder, folder), { withFileTypes: true });
+  return found
+    .filter((entry) => entry.isFile() || entry.isDirectory())
+    .filter(({ name }) => name === PRISM_TRASH || !isIgnored(name))
+    .filter(({ name }) => folder !== LIBRARY_FOLDER_ID || !SYSTEM_NAMES.has(name))
+    .map((entry) => ({ isFolder: entry.isDirectory(), path: joinEntryId(folder, entry.name) }))
+    .filter(({ path }) => is(LibraryPathSchema, path));
 }
