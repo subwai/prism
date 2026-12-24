@@ -2,11 +2,11 @@ import { makeTestMirror, NOW_MS, readKeptFiles, readLibrary } from '#mirror/__te
 import { cleanUpFormerMirror } from '#mirror/files/clean-up-former-mirror';
 import { deleteExpiredKeptFiles, removeFromLibrary } from '#mirror/files/kept-files';
 import { saveKeptDays } from '#repositories/kept-files-setting';
+import { DAY_MS } from '@prism/shared';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const { signal } = new AbortController();
 
 test('keeps a removed file for its whole time, then deletes it', async () => {

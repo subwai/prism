@@ -1,7 +1,7 @@
 import { details, entry, openCatalog, openView } from '#__tests__/fixtures';
 import { folders } from '#database/photo-index/schema';
 import { catalogEntriesAt, entryNumberOf } from '#repositories/entries/entries';
-import { entriesInOrder } from '#repositories/entries/photo-entries';
+import { entriesByNumber } from '#repositories/entries/photo-entries';
 import { photosTagged } from '#repositories/entry-tags';
 import { isIndexed, lastFolderRead } from '#repositories/indexed-folders';
 import { parentKey } from '#repositories/queries/codes';
@@ -54,7 +54,8 @@ test('moves a folder and everything inside it in place, every entry keeping its 
     expect(keys.find((row) => row.path === id)?.key).toBe(parentKey(id));
   }
   // Its details and tags, kept by its number, stay with it.
-  const [photo] = entriesInOrder(db, [numbers[1] ?? 0]);
+  const number = numbers[1] ?? 0;
+  const photo = entriesByNumber(db, [number]).get(number);
   expect(photo).toMatchObject({ exif: { tags: ['Beach'] }, id: 'Holidays/Roma/a.jpg' });
   expect(photosTagged(db, library, ['Beach'])).toEqual([numbers[1]]);
   // So does what its reads found: the walk at launch need not read it again.

@@ -5,7 +5,7 @@ import { pairDevice } from '#notes/__tests__/test-notes';
 import { keepTestPrimaryRecord } from '#operations/__tests__/test-operations';
 import { Share, type ShareState } from '@prism/library';
 import { LIBRARY_COPY_NOTE } from '@prism/media';
-import type { HostRole } from '@prism/sync';
+import type { HostRole } from '@prism/shared';
 import { readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setImmediate as nextTurn } from 'node:timers/promises';

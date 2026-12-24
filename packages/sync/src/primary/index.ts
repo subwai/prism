@@ -8,7 +8,6 @@ export {
   type LogPoint,
   PRIMARY_CHANGE_REASONS,
   PRIMARY_RECORD_FORMAT_VERSION,
-  type PrimaryChangeReason,
   type PrimaryRecord,
   PrimaryRecordHashSchema,
   PrimaryRecordSchema,

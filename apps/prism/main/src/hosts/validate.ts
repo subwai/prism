@@ -5,6 +5,8 @@ import {
   KEPT_DAYS_CHOICES,
   type KeptDaysInput,
   type MakeMirrorInput,
+  MAX_PORT,
+  MIN_PORT,
   type MirrorAndPrimary,
   type OpenPairingWindowInput,
   type PairHostInput,
@@ -14,6 +16,7 @@ import {
   type UpdateHostAddressesInput,
   type UpdatePairedDeviceRoleInput,
 } from '@prism/shared';
+import { MAX_PATH_TEXT, MAX_SHORT_TEXT } from '@prism/sync';
 import {
   boolean,
   check,
@@ -36,11 +39,7 @@ import {
   trim,
 } from 'valibot';
 
-const MAX_SHORT_TEXT = 512;
-const MAX_PATH_LENGTH = 32_768;
 const MAX_PAIRING_CODE_LENGTH = 64;
-const MIN_PORT = 1;
-const MAX_PORT = 65_535;
 const MIN_PAIRING_TTL_MS = 30_000;
 const MAX_PAIRING_TTL_MS = 30 * 60 * 1000;
 
@@ -108,7 +107,7 @@ const RoleSchema = picklist(DEVICE_ROLES, 'Expected a device role of owner, memb
 const HostPathSchema = pipe(
   string('Expected a folder path.'),
   nonEmpty('Expected a folder path.'),
-  maxLength(MAX_PATH_LENGTH, 'Folder path is too long.'),
+  maxLength(MAX_PATH_TEXT, 'Folder path is too long.'),
 );
 
 const NullableHostPathSchema = nullable(HostPathSchema);

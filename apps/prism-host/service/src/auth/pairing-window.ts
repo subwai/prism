@@ -1,6 +1,6 @@
+import type { DeviceRole } from '@prism/shared';
 import {
   closePairingWindow,
-  type DeviceRole,
   getPairingWindowStatus,
   type HostPakeState,
   openPairingWindow,

@@ -52,12 +52,10 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   scheduler job. Each batch moves in a few steps that each leave a state the next try can finish
   from, so a crash, a quit or an offline share only pauses it. The steps are written out at the
   top of the batch move in `disk/trash/`.
-- **Library ID file:** A small versioned JSON file (`.prism-library.json`) placed at a library's
-  root only when an owner explicitly sets up a writing host. Opening a plain folder or SMB share
-  never creates it, a host never recreates it automatically if it disappears, and folder listings
-  and watchers ignore it so it never shows up in the gallery. It carries the library's ID plus
-  safety flags (whether the library has no backup and whether the folder has ever been a primary)
-  so a reinstalled host cannot lose them.
+- **Library ID file:** A file (`.prism-library.json`) at a library's root that says the library
+  keeps its own Trash, for the share connection as for a host. Prism only looks whether it is
+  there: it never writes, reads or removes one, and folder listings and watchers ignore it, so it
+  never shows up in the gallery.
 - **Copy note:** A text file (`.prism-library-copy.txt`) Prism Host leaves in a folder that is only a
   copy of a library, so edits made in it wouldn't reach the library. This package puts it there,
   takes it out, and looks for it after each check of the share. The share connection makes its edits
@@ -77,9 +75,9 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   in `disk/` that read it exactly.
 - **Missing is not empty (identity checks):** An unmounted drive, a drive letter that arrives late
   after a reboot, or an empty mount-point folder left behind must look offline to a host, never
-  like an empty library whose photos were deleted. A writing host checks the library ID file; a
-  read-only host cannot write into the library at all, so it checks the disk volume's identifier
-  and the root folder's own file ID saved in its private data instead. Whenever that check fails,
+  like an empty library whose photos were deleted. So a host checks the disk volume's identifier
+  and the root folder's own file ID, which it saved in its private data as it was set up. That
+  writes nothing into the library, which a read-only host may not do. Whenever the check fails,
   the library pauses as offline and removes nothing from the catalog.
 - **Native directory listing:** Desktop SMB shares list folders with Node's standard folder and
   file-status calls. On a host's own local disk, opening two million files one by one lets Windows

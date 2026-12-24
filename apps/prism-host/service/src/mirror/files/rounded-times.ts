@@ -1,9 +1,9 @@
 import { hasEverBeenPrimary } from '#auth/primary-records';
-import { isSameVersion, lookAt, setModifiedTime } from '#mirror/files/file-state';
+import { lookAt, setModifiedTime } from '#mirror/files/file-state';
 import type { Mirror } from '#mirror/mirror';
 import { findMirrorProgress } from '#repositories/mirror-progress';
 import { debug, errorMessage } from '@prism/shared';
-import type { FileState } from '@prism/sync';
+import { type FileState, isSameFileVersion } from '@prism/sync';
 
 // Some disks round the time a file was changed: exFAT to a hundredth of a second, a Mac's older
 // format to a second, FAT to two. So a copy of the library that someone carried over on such a disk
@@ -36,7 +36,7 @@ export async function undoRounding(file: string, onPrimary: FileState): Promise<
   if (!found?.isFile() || found.size !== onPrimary.sizeBytes) {
     return;
   }
-  const isExact = isSameVersion(
+  const isExact = isSameFileVersion(
     { modifiedTimeMs: found.mtimeMs, sizeBytes: found.size },
     onPrimary,
   );
@@ -58,7 +58,7 @@ export async function isOnRoundingDisk(file: string): Promise<boolean> {
   await setModifiedTime(file, UNROUNDED_TIME_MS);
   const found = await lookAt(file);
   const sizeBytes = found?.size ?? 0;
-  return !isSameVersion(
+  return !isSameFileVersion(
     { modifiedTimeMs: found?.mtimeMs ?? 0, sizeBytes },
     { modifiedTimeMs: UNROUNDED_TIME_MS, sizeBytes },
   );

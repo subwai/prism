@@ -33,11 +33,11 @@
       ],
     },
     "packages/fs-native": {
-      // `scripts/build.ts` runs its `napi` command through the shell.
+      // `scripts/build-rust-addon.ts` runs its `napi` command through the shell.
       "ignoreDependencies": ["@napi-rs/cli"],
     },
     "packages/trash": {
-      // `scripts/build.ts` runs its `napi` command through the shell.
+      // `scripts/build-rust-addon.ts` runs its `napi` command through the shell.
       "ignoreDependencies": ["@napi-rs/cli"],
     },
     "packages/windows-imaging": {

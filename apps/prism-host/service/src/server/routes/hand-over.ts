@@ -1,5 +1,6 @@
 import { authorizeRequestDevice } from '#auth/devices';
 import type { HostLibraryRuntime } from '#library/host-library';
+import { requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
@@ -46,8 +47,7 @@ export async function handleHandOverRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'GET') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['GET'])) {
     return;
   }
   const runtime = libraryForHandOver(context, request, response);
@@ -65,8 +65,7 @@ export async function handleHandOverPagesRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['POST'])) {
     return;
   }
   const runtime = libraryForHandOver(context, request, response);

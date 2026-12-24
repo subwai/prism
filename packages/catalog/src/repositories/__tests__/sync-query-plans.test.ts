@@ -12,7 +12,6 @@ import { changedFoldersSince } from '#repositories/folders';
 import { changedIndexedFoldersSince } from '#repositories/indexed-folders';
 import {
   deleteRemovedRowsBefore,
-  hasRemovedRowsAtChange,
   maxPrunableChangeNumber,
   removedRowsSince,
 } from '#repositories/removed-rows';
@@ -103,7 +102,6 @@ test('all catch-up range queries use their named change-number indexes with no t
           sinceChangeNumber: 0,
           upToChangeNumber: 100,
         });
-        hasRemovedRowsAtChange(db, 1, 5);
       },
     },
     {

@@ -2,7 +2,7 @@ import { entry, spec } from '#__tests__/fixtures';
 import { prepareHostCatalog } from '#database/photo-index/open';
 import { type Connect, inProcessHost } from '#threads/channels';
 import { Catalog } from '#threads/client';
-import type { HostRole } from '#threads/host';
+import type { CatalogThreadRole } from '#threads/host';
 import { defaultTrashChoices } from '@prism/shared';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -21,7 +21,7 @@ async function standaloneFiles() {
 
 test('Catalog with views: false never spawns a views host while supporting reads and writes', async () => {
   const files = await standaloneFiles();
-  const roles: HostRole['role'][] = [];
+  const roles: CatalogThreadRole['role'][] = [];
   const trackingConnect: Connect = (role, receive) => {
     roles.push(role.role);
     return inProcessHost(role, receive);

@@ -1,7 +1,7 @@
 import { moveWithoutReplacing } from '@prism/fs-native';
 import { isIgnored } from '@prism/media';
 import { isNameTaken } from '@prism/shared/fs-errors';
-import { chooseFreeName, normalizeLibraryPath } from '@prism/sync';
+import { chooseFreeName, matchKeyOf } from '@prism/sync';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -10,12 +10,6 @@ import path from 'node:path';
 // ignoring case and Unicode form, so `IMG_1.JPG` counts as taken by `img_1.jpg`. The move itself
 // fails rather than replace anything, so a name another writer takes at the last moment only
 // sends it on to the next free one.
-
-/** The name `name` is compared by: its Unicode form and case set aside. */
-function matchKeyOf(name: string): string {
-  const parsed = normalizeLibraryPath(name);
-  return parsed.kind === 'valid' ? parsed.value.matchKey : name.toLowerCase();
-}
 
 /**
  * Moves `file` into `folder` under `desiredName` or the first free name like it, never over

@@ -5,7 +5,6 @@ import {
   updateMissingFiles,
 } from '#mirror/changes/apply-change';
 import { countLeftoverFiles, removeLeftovers } from '#mirror/changes/leftovers';
-import { isThere } from '#mirror/files/file-state';
 import { undoRounding } from '#mirror/files/rounded-times';
 import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
@@ -16,6 +15,7 @@ import {
   saveComparison,
 } from '#repositories/mirror-progress';
 import { deleteAllMissingFiles } from '#repositories/missing-files';
+import { isThere } from '@prism/library';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import {
   type AppliedLogPoint,

@@ -12,7 +12,7 @@ import type { MakeMirrorResult } from '#server/make-mirror';
 import type { MakePrimaryAtHostResult } from '#server/make-primary';
 import type { MakeMirrorAtHostRequest } from '#server/routes/api-schemas';
 import type { PersistedHostSettings } from '#settings';
-import type { DeviceRole, MirrorStatus } from '@prism/sync';
+import type { DeviceRole, MirrorStatus } from '@prism/shared';
 
 /** Result of configuring the library root folder via the local control API. */
 export type ConfigureLibraryRootResult =

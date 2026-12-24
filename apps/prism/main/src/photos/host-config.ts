@@ -1,37 +1,25 @@
-import type { AddFilesResult, HostAddresses, PhotoBackend } from '@prism/shared';
+import type {
+  AddFilesResult,
+  DeviceRole,
+  HostAddresses,
+  HostRole,
+  PhotoBackend,
+} from '@prism/shared';
 import {
   CHANGE_FORMAT_VERSION,
   type ClientCapabilities,
-  type DeviceRole,
   DeviceRoleSchema,
   HOST_API_VERSION,
-  type HostRole,
   HostRoleSchema,
+  NonEmptyShortText,
+  PathText,
+  PortSchema,
   READABLE_NOTE_FORMATS,
   SNAPSHOT_FORMAT_VERSION,
 } from '@prism/sync';
-import {
-  array,
-  maxLength,
-  maxValue,
-  minValue,
-  nonEmpty,
-  nullable,
-  number,
-  object,
-  pipe,
-  safeInteger,
-  safeParse,
-  string,
-} from 'valibot';
+import { array, nullable, object, safeParse } from 'valibot';
 
-const MAX_SHORT_TEXT = 512;
-const MAX_PATH_TEXT = 32_768;
-
-const ShortTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_SHORT_TEXT));
-const NullableShortTextSchema = nullable(ShortTextSchema);
-const PathTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_PATH_TEXT));
-const PortSchema = pipe(number(), safeInteger(), minValue(1), maxValue(65_535));
+const NullableShortTextSchema = nullable(NonEmptyShortText);
 
 const HostAddressesSchema = object({
   custom: NullableShortTextSchema,
@@ -99,27 +87,27 @@ export interface HostWorkerConfig {
 
 const OtherHostSchema = object({
   addresses: HostAddressesSchema,
-  displayName: ShortTextSchema,
-  fingerprint: ShortTextSchema,
-  hostId: ShortTextSchema,
+  displayName: NonEmptyShortText,
+  fingerprint: NonEmptyShortText,
+  hostId: NonEmptyShortText,
   port: PortSchema,
 });
 
 const HostWorkerConfigSchema = object({
   addresses: HostAddressesSchema,
-  cacheDirectory: PathTextSchema,
-  catalogFile: PathTextSchema,
+  cacheDirectory: PathText,
+  catalogFile: PathText,
   deviceRole: DeviceRoleSchema,
-  displayName: ShortTextSchema,
-  fingerprint: ShortTextSchema,
-  hostId: ShortTextSchema,
+  displayName: NonEmptyShortText,
+  fingerprint: NonEmptyShortText,
+  hostId: NonEmptyShortText,
   hostRole: nullable(HostRoleSchema),
-  identityFile: PathTextSchema,
-  libraryId: ShortTextSchema,
-  libraryName: ShortTextSchema,
+  identityFile: PathText,
+  libraryId: NonEmptyShortText,
+  libraryName: NonEmptyShortText,
   otherHosts: array(OtherHostSchema),
   port: PortSchema,
-  prismVersion: ShortTextSchema,
+  prismVersion: NonEmptyShortText,
 });
 
 /**

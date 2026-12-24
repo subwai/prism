@@ -6,6 +6,7 @@ import { streamMirrorFileBytes } from '#operations/for-mirrors/mirror-bytes-stre
 import { readOperationPage } from '#operations/for-mirrors/operation-page';
 import type { PairedDeviceRecord } from '#repositories/paired-devices';
 import { findNewestPrimaryRecord } from '#repositories/primary-records';
+import { requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import {
   API_VERSION_HEADERS,
@@ -28,8 +29,7 @@ function requireLog(
   exchange: { request: SyncServerRequest; response: SyncServerResponse },
 ): PairedDeviceRecord | null {
   const { request, response } = exchange;
-  if (request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['POST'])) {
     return null;
   }
   const authorization = authorizeRequestDevice(context.db, request.peerFingerprint, 'viewer');

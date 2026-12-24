@@ -1,6 +1,5 @@
-import { formatBytes } from '#data/hosts/host-formatting';
 import type { StatusDetail } from '@prism/design-system';
-import type { OutboxActivity, OutboxWait } from '@prism/shared';
+import { formatBytes, type OutboxActivity, type OutboxWait } from '@prism/shared';
 
 /** Why the next edit waits, in a few words for the activity panel. */
 function describeOutboxWait(wait: OutboxWait): string {

@@ -2,10 +2,10 @@ import type { HostDatabase } from '#database/open';
 import { receiveNotes } from '#notes/receiving/note-intake';
 import { listNoteResultsAfter } from '#repositories/note-results';
 import { insertPairedDevice } from '#repositories/paired-devices';
+import type { DeviceRole } from '@prism/shared';
 import {
   createOpId,
   type DeviceIdentity,
-  type DeviceRole,
   type FileIdentity,
   generateDeviceIdentity,
   type HybridTime,

@@ -1,6 +1,6 @@
 import { appendHashed, type HashedLength, hashFileStart } from '#notes/uploads/hashed-append';
 import { flushFile, MINIMUM_FREE_BYTES, readFreeBytes } from '@prism/library';
-import { OneAfterAnotherPerKey } from '@prism/shared';
+import { DAY_MS, OneAfterAnotherPerKey } from '@prism/shared';
 import { isNotFound } from '@prism/shared/fs-errors';
 import { ContentHasher, type UploadName, type UploadState } from '@prism/sync';
 import { LRUCache } from 'lru-cache';
@@ -44,13 +44,13 @@ export interface UploadStagingOptions {
  * A day: a device that lost its connection midway is back within one, or else sends the file
  * again from the start, which it still holds in its outbox.
  */
-const PARTIAL_LIFETIME_MS = 24 * 60 * 60 * 1000;
+const PARTIAL_LIFETIME_MS = DAY_MS;
 
 /**
  * A week: a complete upload waits only for its add note to be applied, which comes with it or
  * shortly after; one that waits longer was given up on, and its device still holds the file.
  */
-const VERIFIED_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+const VERIFIED_LIFETIME_MS = 7 * DAY_MS;
 
 /**
  * How many uploads' hashers are kept between requests. Each is a few hundred bytes; an upload

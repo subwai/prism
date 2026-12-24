@@ -1,4 +1,4 @@
-import type { DeviceRole } from '#protocol';
+import type { DeviceRole } from '@prism/shared';
 import { randomInt } from 'node:crypto';
 
 /** Unambiguous characters (excluding 0/O and 1/I/L) for human-typed one-time pairing codes. */

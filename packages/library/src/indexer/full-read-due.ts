@@ -1,4 +1,5 @@
 import type { FullReads } from '@prism/catalog';
+import { DAY_MS } from '@prism/shared';
 
 /**
  * How long each launch's check of a library reads only the folders that changed before it reads
@@ -6,7 +7,7 @@ import type { FullReads } from '@prism/catalog';
  * and files rewritten in place. A full read that began longer ago than this is too old to take
  * up again.
  */
-const FULL_READ_EVERY_MS = 7 * 24 * 60 * 60 * 1000;
+const FULL_READ_EVERY_MS = 7 * DAY_MS;
 
 /**
  * Which full read a launch's check makes:

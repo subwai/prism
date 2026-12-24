@@ -1,10 +1,4 @@
-import {
-  LIBRARY_ID_FILE,
-  LIBRARY_ID_VERSION,
-  readLibraryIdFile,
-  readVolumeIdentity,
-  writeLibraryIdFile,
-} from '#disk/library-identity';
+import { readVolumeIdentity } from '#disk/library-identity';
 import { entriesIn, folder, listedIn } from '#library/__tests__/launches';
 import { PhotoLibrary } from '#library/library';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
@@ -41,7 +35,7 @@ test('read-only volume identity check treats a replaced folder as offline and re
 
   const library = PhotoLibrary.open(root, {
     directoryReader: 'native',
-    identityCheck: { kind: 'volume', ...volume },
+    identityCheck: volume,
   });
   onTestFinished(() => library.close());
 
@@ -86,7 +80,7 @@ test('read-only volume identity check treats a missing root folder as offline in
   const volume = await readVolumeIdentity(root);
 
   const library = PhotoLibrary.open(root, {
-    identityCheck: { kind: 'volume', ...volume },
+    identityCheck: volume,
   });
   onTestFinished(() => library.close());
 
@@ -113,46 +107,4 @@ test('read-only volume identity check treats a missing root folder as offline in
   await rename(`${root}-real`, root);
   await expect(library.share.check()).resolves.toBe('online');
   await expect(reading).resolves.toMatchObject({ error: null });
-});
-
-test('file identity check treats a missing or mismatched ID file as offline, removes nothing, and never recreates the file', async () => {
-  const root = await makePhotoFolder('file-identity-guard-');
-  const record = {
-    createdAt: '2026-12-10T12:00:00.000Z',
-    everPrimary: true,
-    libraryId: 'lib-primary-1',
-    noBackup: true,
-    version: LIBRARY_ID_VERSION,
-  };
-  await writeLibraryIdFile(root, record);
-
-  const library = PhotoLibrary.open(root, {
-    identityCheck: { kind: 'file', libraryId: record.libraryId },
-  });
-  onTestFinished(() => library.close());
-
-  await library.checkEveryFolder();
-  expect((await listedIn(library, '.')).map(({ id }) => id)).toEqual(['Trips', 'b.jpg']);
-
-  // Remove the library ID file: library must go offline, keep catalog rows, and never recreate it.
-  await rm(path.join(root, LIBRARY_ID_FILE));
-  library.forget();
-  const reading = library.readFolder('.');
-
-  await waitUntilOffline(library);
-  expect(library.share.offlineReason).toContain(LIBRARY_ID_FILE);
-  await expect(readLibraryIdFile(root)).resolves.toBeNull();
-  expect((await listedIn(library, '.')).map(({ id }) => id)).toEqual(['Trips', 'b.jpg']);
-
-  // A different library's ID file at the same path still stays offline.
-  await writeLibraryIdFile(root, { ...record, libraryId: 'lib-wrong-2' });
-  await expect(library.share.check()).resolves.toBe('offline');
-  expect(library.share.offlineReason).toContain('does not match');
-
-  // Restoring the matching ID file brings it back online and finishes the read.
-  await rm(path.join(root, LIBRARY_ID_FILE));
-  await writeLibraryIdFile(root, record);
-  await expect(library.share.check()).resolves.toBe('online');
-  await expect(reading).resolves.toMatchObject({ error: null });
-  expect((await entriesIn(library, '.')).map(({ id }) => id)).toEqual(['Trips', 'b.jpg']);
 });

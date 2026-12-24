@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@prism/host-service": "workspace:*",
+    "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*"
   },
   "devDependencies": {

@@ -44,7 +44,6 @@ export const MAX_NOTES_REQUEST_BYTES = 72 * 1024 * 1024;
 export const SendNotesRequestSchema = strictObject({
   notes: pipe(array(SignedNoteSchema), maxLength(MAX_NOTES_PER_REQUEST)),
 });
-export type SendNotesRequest = InferOutput<typeof SendNotesRequestSchema>;
 
 /** Why the host would not keep a note. The device keeps it, and shows why. */
 export const NOTE_REFUSALS = [
@@ -64,7 +63,6 @@ export const NOTE_REFUSALS = [
    */
   'sequence-taken',
 ] as const;
-export type NoteRefusal = (typeof NOTE_REFUSALS)[number];
 
 /** What the host did with one sent note, in the order they were sent. */
 export const NoteReceiptSchema = variant('kind', [
@@ -191,7 +189,6 @@ export type NoteWait = InferOutput<typeof NoteWaitSchema>;
 export const NoteResultsRequestSchema = strictObject({
   afterSequence: NonNegativeInt,
 });
-export type NoteResultsRequest = InferOutput<typeof NoteResultsRequestSchema>;
 
 export const NoteResultsResponseSchema = strictObject({
   /** In order of sequence, with no gaps. */

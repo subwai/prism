@@ -1,6 +1,6 @@
 import type { HostDatabase } from '#database/open';
 import { hostIdentity } from '#database/schema';
-import type { HostRole } from '@prism/sync';
+import type { HostRole } from '@prism/shared';
 import { eq } from 'drizzle-orm';
 
 const SINGLETON_ID = 1;

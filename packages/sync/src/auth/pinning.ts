@@ -68,12 +68,3 @@ export function verifyPinnedCertificate(
   }
   return { fingerprint: actualFingerprint, kind: 'matched' };
 }
-
-/** Reports whether an X.509 certificate's `validTo` timestamp is before `nowMs`. */
-export function isCertificateExpired(
-  cert: X509Certificate | string | Uint8Array,
-  nowMs: number = Date.now(),
-): boolean {
-  const x509 = toX509(cert);
-  return x509.validToDate.getTime() < nowMs;
-}

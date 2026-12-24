@@ -6,12 +6,12 @@ import {
   streamOf,
 } from '#notes/uploads/__tests__/upload-temp';
 import { UploadStaging } from '#notes/uploads/upload-staging';
+import { HOUR_MS } from '@prism/shared';
 import { readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const SIZE = 300_000;
-const HOUR_MS = 60 * 60 * 1000;
 
 /** A photo's bytes and the name devices upload it under. */
 function makePhoto(seed = 1) {

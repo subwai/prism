@@ -2,7 +2,8 @@ import { createFakeRoleDeps } from '#hosts/roles/__tests__/fake-role-deps';
 import { movePrimary } from '#hosts/roles/move-primary';
 import { promoteMirror } from '#hosts/roles/promote-mirror';
 import { getRecordSigner } from '#hosts/roles/record-signer';
-import { type DeviceRole, PrimaryRecordSchema, signFirstPrimaryRecord } from '@prism/sync';
+import type { DeviceRole } from '@prism/shared';
+import { PrimaryRecordSchema, signFirstPrimaryRecord } from '@prism/sync';
 import { parse } from 'valibot';
 import { expect, test } from 'vitest';
 

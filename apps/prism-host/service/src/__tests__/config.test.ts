@@ -1,6 +1,7 @@
-import { DEFAULT_HOST_BIND, DEFAULT_HOST_PORT, loadHostConfig } from '#config';
+import { DEFAULT_HOST_BIND, loadHostConfig } from '#config';
 import { cleanupTempDirs, makeTrackedTempDir } from '#server/__tests__/helpers';
 import { DEFAULT_KEEP_AWAKE_MODE, writeHostSettings } from '#settings';
+import { DEFAULT_HOST_PORT } from '@prism/shared';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 

@@ -1,3 +1,4 @@
+import { answerLibraryOffline } from '#library/file-to-send';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { streamOriginalEntry } from '#library/original-streamer';
 import {
@@ -8,7 +9,7 @@ import {
 } from '#library/preview-cache';
 import { createThumbnailStream } from '#library/thumbnails/thumbnail-streamer';
 import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
-import { requireLibraryRuntime } from '#server/routes/guards';
+import { requireLibraryRuntime, requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
 import { mediaKind } from '@prism/media';
 import {
@@ -38,8 +39,7 @@ function readEntryRequest(
   if (!request.path.startsWith(prefix)) {
     return { kind: 'otherRoute' };
   }
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['GET', 'HEAD'])) {
     return { kind: 'answered' };
   }
   const suffix = request.path.slice(prefix.length);
@@ -57,8 +57,7 @@ export async function handleThumbnailStreamRoute(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (request.method !== 'POST') {
-    response.sendError(405, 'Method not allowed.');
+  if (!requireMethod(request, response, ['POST'])) {
     return;
   }
   const runtime = requireLibraryRuntime(context, response);
@@ -165,11 +164,8 @@ async function makePreview(
   },
 ): Promise<CachedScreenPreview | null> {
   const { library } = runtime;
-  const answerOffline = () =>
-    response.sendError(503, library.share.offlineReason ?? 'The library volume is offline.');
-
   if (!(await runtime.checkOnline())) {
-    answerOffline();
+    answerLibraryOffline(library, response);
     return null;
   }
   try {
@@ -185,7 +181,7 @@ async function makePreview(
       return null;
     }
     if (await library.share.failedOffline(error)) {
-      answerOffline();
+      answerLibraryOffline(library, response);
     } else {
       response.sendError(404, 'Could not generate preview for this entry.');
     }

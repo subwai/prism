@@ -4,9 +4,7 @@ import type {
   KeepAwakeMode,
   RemoteReachability,
 } from '@prism/host-ipc';
-import type { DeviceRole } from '@prism/sync';
-
-const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const;
+import { type DeviceRole, formatBytes } from '@prism/shared';
 
 /** The roles a device can have, to choose from. */
 export const DEVICE_ROLE_OPTIONS: { label: string; value: DeviceRole }[] = [
@@ -14,24 +12,6 @@ export const DEVICE_ROLE_OPTIONS: { label: string; value: DeviceRole }[] = [
   { label: 'Member', value: 'member' },
   { label: 'Viewer', value: 'viewer' },
 ];
-
-/** Formats a byte count into a human-readable decimal size (e.g. `512.4 GB`). */
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) {
-    return '0 B';
-  }
-  let unitIndex = 0;
-  let value = bytes;
-  while (value >= 1000 && unitIndex < BYTE_UNITS.length - 1) {
-    value /= 1000;
-    unitIndex += 1;
-  }
-  let decimals = 1;
-  if (unitIndex === 0 || value >= 100) {
-    decimals = 0;
-  }
-  return `${value.toFixed(decimals)} ${BYTE_UNITS[unitIndex] ?? 'B'}`;
-}
 
 /** Says how many thumbnails the host has stored, and their size (e.g. `48,000 stored · 1.2 GB`). */
 export function formatStoredThumbnails(stored: HostControlStatus['storedThumbnails']): string {

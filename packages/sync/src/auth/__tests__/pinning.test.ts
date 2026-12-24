@@ -6,7 +6,6 @@ import {
   fingerprintSpkiDer,
   generateDeviceIdentity,
   hasRequiredRole,
-  isCertificateExpired,
   verifyPinnedCertificate,
 } from '#auth';
 import { X509Certificate } from 'node:crypto';
@@ -22,7 +21,6 @@ describe('X.509 self-signed identity and pinned public-key verification', () => 
     expect(x509.verify(x509.publicKey)).toBe(true);
     expect(fingerprintCertificate(x509)).toBe(identity.fingerprint);
     expect(fingerprintSpkiDer(identity.publicKeyDer)).toBe(identity.fingerprint);
-    expect(isCertificateExpired(x509)).toBe(false);
     expect(verifyPinnedCertificate(x509, identity.fingerprint)).toEqual({
       fingerprint: identity.fingerprint,
       kind: 'matched',
@@ -37,7 +35,7 @@ describe('X.509 self-signed identity and pinned public-key verification', () => 
     });
     const x509 = new X509Certificate(expiredIdentity.certificatePem);
 
-    expect(isCertificateExpired(x509)).toBe(true);
+    expect(x509.validToDate.getTime()).toBeLessThan(Date.now());
     expect(verifyPinnedCertificate(x509, expiredIdentity.fingerprint)).toEqual({
       fingerprint: expiredIdentity.fingerprint,
       kind: 'matched',
@@ -48,7 +46,6 @@ describe('X.509 self-signed identity and pinned public-key verification', () => 
     const expected = generateDeviceIdentity({ commonName: 'real-host' });
     const impostor = generateDeviceIdentity({ commonName: 'impostor-host' });
 
-    expect(isCertificateExpired(impostor.certificatePem)).toBe(false);
     expect(verifyPinnedCertificate(impostor.certificatePem, expected.fingerprint)).toMatchObject({
       actualFingerprint: impostor.fingerprint,
       kind: 'mismatch',

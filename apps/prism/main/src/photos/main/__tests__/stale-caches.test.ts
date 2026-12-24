@@ -1,12 +1,11 @@
 import { removeStaleCaches } from '#photos/main/stale-caches';
 import { THUMBNAIL_DIRECTORY_NAME, THUMBNAIL_INDEX_NAME } from '#photos/main/thumbnail-directory';
 import { INDEX_FILE_NAME } from '@prism/catalog';
+import { DAY_MS } from '@prism/shared';
 import { mkdir, mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, onTestFinished, test } from 'vitest';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 test('caches of other versions go once nothing has used them for a month', async () => {
   const directory = await mkdtemp(path.join(tmpdir(), 'stale-caches-'));

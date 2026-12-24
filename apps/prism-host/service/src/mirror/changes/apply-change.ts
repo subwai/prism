@@ -1,5 +1,5 @@
 import type { HostDatabase } from '#database/open';
-import { isInState, isSameVersion, isThere } from '#mirror/files/file-state';
+import { isInState } from '#mirror/files/file-state';
 import { removeFromLibrary } from '#mirror/files/kept-files';
 import { moveEntry } from '#mirror/files/move-entry';
 import { patchFile } from '#mirror/files/patch-file';
@@ -11,9 +11,16 @@ import {
   moveMissingFiles,
   saveMissingFile,
 } from '#repositories/missing-files';
+import { isThere } from '@prism/library';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import { isNameTaken } from '@prism/shared/fs-errors';
-import type { FileState, OperationChange, OperationTarget, SyncTransportClient } from '@prism/sync';
+import {
+  type FileState,
+  isSameFileVersion,
+  type OperationChange,
+  type OperationTarget,
+  type SyncTransportClient,
+} from '@prism/sync';
 import { mkdir } from 'node:fs/promises';
 
 // Applying one entry of the primary's log takes two steps: first the change to the library's
@@ -155,7 +162,7 @@ async function moveFile(
 ): Promise<MissingFilesUpdate> {
   const missing = findMissingFile(mirror.db, from);
   const source = fileOfEntry(mirror.folder, from);
-  const isAtSource = missing ? isSameVersion(missing, file) : await isInState(source, file);
+  const isAtSource = missing ? isSameFileVersion(missing, file) : await isInState(source, file);
   if (!isAtSource) {
     return needFile(mirror, { file, path: to });
   }

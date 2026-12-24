@@ -1,4 +1,5 @@
 export { readControlFile } from '#control/control-file';
+export { defaultDataFolder } from '#control/default-data-folder';
 export {
   CONTROL_FILE_NAME,
   controlDeviceNamePath,
@@ -29,7 +30,6 @@ export {
   SetLibraryRootRequestSchema,
   UpdateDeviceRoleRequestSchema,
 } from '#server/routes/api-schemas';
-export type { MirrorStatus } from '@prism/sync';
 export {
   type HostSettings,
   type KeepAwakeMode,

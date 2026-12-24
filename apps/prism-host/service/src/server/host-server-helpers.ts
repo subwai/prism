@@ -32,7 +32,8 @@ import type { KeepAwakeMode } from '#settings';
 import { HOST_PRISM_VERSION } from '#version';
 import type { SystemSleepGuard } from '@prism/fs-native';
 import type { VideoStillOptions } from '@prism/media';
-import { type DeviceRole, Http2SyncServer } from '@prism/sync';
+import type { DeviceRole } from '@prism/shared';
+import { Http2SyncServer } from '@prism/sync';
 
 export interface PrismHostOptions {
   /** Optional custom sleep-guard factory (for tests); defaults to `preventSystemSleep`. */

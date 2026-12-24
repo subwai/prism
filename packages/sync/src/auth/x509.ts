@@ -1,5 +1,5 @@
 /* oxlint-disable no-bitwise -- ASN.1 DER length and serial-number bit masking use bit operations. */
-import { parseIpv4Octets } from '@prism/shared';
+import { DAY_MS, parseIpv4Octets } from '@prism/shared';
 import { createHash, generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto';
 
 /** A device or host's long-lived TLS identity: ECDSA P-256 keypair, self-signed cert, and SPKI pin. */
@@ -31,8 +31,7 @@ export interface SelfSignedCertOptions extends GenerateIdentityOptions {
   publicKey: KeyObject;
 }
 
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-const HUNDRED_YEARS_MS = 100 * 365 * ONE_DAY_MS;
+const HUNDRED_YEARS_MS = 100 * 365 * DAY_MS;
 
 // RFC 5758 ecdsa-with-SHA256 AlgorithmIdentifier: SEQUENCE { OID 1.2.840.10045.4.3.2 }, no params.
 // Electron links BoringSSL, which does not support Ed25519 TLS certificates, so device and host
@@ -175,7 +174,7 @@ function derToPem(der: Uint8Array, label: string): string {
 /** Builds a self-signed X.509 v3 certificate in PEM format for an ECDSA P-256 or Ed25519 keypair. */
 export function createSelfSignedCertificatePem(options: SelfSignedCertOptions): string {
   const now = Date.now();
-  const notBefore = options.notBefore ?? new Date(now - ONE_DAY_MS);
+  const notBefore = options.notBefore ?? new Date(now - DAY_MS);
   const notAfter = options.notAfter ?? new Date(now + HUNDRED_YEARS_MS);
   const dnsNames = options.sanDnsNames ?? ['localhost'];
   const ipAddresses = options.sanIpAddresses ?? ['127.0.0.1', '::1'];

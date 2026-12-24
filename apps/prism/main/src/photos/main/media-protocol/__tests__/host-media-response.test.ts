@@ -1,9 +1,5 @@
 import type { HostMediaStreamOpener } from '#photos/main/media-protocol/host-media-response';
-import {
-  handleMediaRequest,
-  originalURL,
-  previewURL,
-} from '#photos/main/media-protocol/media-protocol';
+import { handleMediaRequest, originalURL } from '#photos/main/media-protocol/media-protocol';
 import {
   closeSession,
   openHostSession,
@@ -213,7 +209,7 @@ describe('Host session and media: protocol streaming', () => {
 
     const preview = await handleMediaRequest(
       new Request(
-        previewURL(session.id, 'Trips/clip.mp4', { format: 'webp', maxDimensionPx: 1280 }),
+        `media://preview/${session.id}/${encodeURIComponent('Trips/clip.mp4')}?maxDimensionPx=1280&format=webp`,
       ),
       fixture.deps,
     );

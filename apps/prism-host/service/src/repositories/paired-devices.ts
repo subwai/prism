@@ -1,6 +1,6 @@
 import type { HostDatabase } from '#database/open';
 import { pairedDevices } from '#database/schema';
-import type { DeviceRole } from '@prism/sync';
+import type { DeviceRole } from '@prism/shared';
 import { and, asc, count, eq, isNotNull, isNull, or } from 'drizzle-orm';
 
 /** Stored paired-device row from `paired_devices`. */

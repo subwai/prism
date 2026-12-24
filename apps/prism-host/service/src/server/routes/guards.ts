@@ -5,7 +5,20 @@ import type { HostRouteContext } from '#server/routes/router';
 import type { SyncServerRequest, SyncServerResponse } from '@prism/sync';
 
 // What many routes need before they start. Each answers the request itself when it is missing, and
-// returns `null`, so the route only has to stop.
+// returns `null` or `false`, so the route only has to stop.
+
+/** Whether `request` uses one of `methods`, the only ones the route has; answers `405` if not. */
+export function requireMethod(
+  request: SyncServerRequest,
+  response: SyncServerResponse,
+  methods: readonly string[],
+): boolean {
+  if (!methods.includes(request.method)) {
+    response.sendError(405, 'Method not allowed.');
+    return false;
+  }
+  return true;
+}
 
 /** The owner's device that sent `request`, or `null` after answering that only an owner may. */
 export function requireOwner(

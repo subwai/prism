@@ -1,6 +1,10 @@
-import { formatBytes } from '#data/hosts/host-formatting';
 import type { StatusDetail } from '@prism/design-system';
-import type { PinnedCounts, PinnedOriginalsActivity, PinnedWait } from '@prism/shared';
+import {
+  formatBytes,
+  type PinnedCounts,
+  type PinnedOriginalsActivity,
+  type PinnedWait,
+} from '@prism/shared';
 
 const LABEL = 'Originals on this Mac';
 

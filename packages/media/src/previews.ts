@@ -1,6 +1,6 @@
 import { heifThumbnail } from '#heif';
 import { type DecodeSlot, DECODING, type StillImageReader } from '#thumbnails/generate-thumbnail';
-import { isHeif } from '@prism/shared';
+import { isHeif, type PreviewFormat } from '@prism/shared';
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
@@ -12,9 +12,6 @@ export const PREVIEW_QUALITY = 82;
 
 /** WebP compression effort (0–6) for on-demand remote previews. */
 const PREVIEW_EFFORT = 4;
-
-/** Encoded image format supported for screen-sized previews. */
-export type PreviewFormat = 'webp' | 'jpeg';
 
 /** Options controlling preview dimensions and encoding. */
 export interface PreviewOptions {

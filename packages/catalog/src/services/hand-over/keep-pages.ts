@@ -10,9 +10,9 @@ import {
   type HandedOverRow,
   keepHandedOverFile,
 } from '#repositories/handed-over-files';
+import { DAY_MS } from '@prism/shared';
 import { READABLE_DETAILS_FORMATS } from '@prism/sync';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * Handed-over files still waiting this long after their hand-over's last page are dropped: their
  * folders were never read here, or the files changed, so they would be read anyway.

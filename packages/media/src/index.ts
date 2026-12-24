@@ -69,7 +69,6 @@ export {
   generatePreviewFromBuffer,
   PREVIEW_MAX_EDGE,
   PREVIEW_QUALITY,
-  type PreviewFormat,
   type PreviewOptions,
   type ScreenPreview,
 } from '#previews';

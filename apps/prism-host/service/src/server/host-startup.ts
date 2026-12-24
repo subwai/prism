@@ -23,6 +23,7 @@ import {
 } from '#server/library-lifecycle';
 import { logRemoteReachabilityChange } from '#server/log-remote-reachability';
 import { idleHostActivity } from '#server/routes/status';
+import { DEFAULT_HOST_PORT } from '@prism/shared';
 import type { HostActivity, Http2SyncServer } from '@prism/sync';
 import path from 'node:path';
 
@@ -115,7 +116,7 @@ export async function openHostStartupDependencies(
     server = await listenHostHttp2Server({
       bindHost: options.host ?? DEFAULT_HOST_BIND,
       identity,
-      port: options.port ?? 8443,
+      port: options.port ?? DEFAULT_HOST_PORT,
       routeContext,
     });
 

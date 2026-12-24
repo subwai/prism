@@ -27,6 +27,7 @@ const NEW_MIRROR: MirrorStatus = {
   firstMissingFiles: [],
   hasCompared: false,
   keptDays: 30,
+  lastApplied: null,
   missingFiles: 0,
   primaryKey: null,
   problem: null,

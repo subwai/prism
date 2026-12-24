@@ -18,11 +18,8 @@ export {
   type CatalogChangesRequest,
   type CatalogChangesResponse,
   type CatalogEntryChange,
-  type CatalogEntryTagChange,
   type CatalogFolderChange,
   type CatalogFolderRatingChange,
-  type CatalogIndexedFolderChange,
-  type CatalogLibrarySummary,
   type CatalogRemovedRow,
   type EntryNumbersResponse,
   type SnapshotMetadata,
@@ -82,7 +79,6 @@ export {
   ListDevicesResponseSchema,
   MirrorStatusSchema,
   OpenPairingWindowResponseSchema,
-  type MirrorStatus,
 } from '#protocol/management';
 export {
   buildOriginalPath,
@@ -93,7 +89,6 @@ export {
   MAX_PREVIEW_DIMENSION_PX,
   MAX_THUMBNAIL_STREAM_ITEMS,
   MIN_PREVIEW_DIMENSION_PX,
-  PREVIEW_FORMATS,
   PreviewRequestSchema,
   THUMBNAIL_STREAM_PRIORITIES,
   ThumbnailFrameHeaderSchema,
@@ -101,8 +96,6 @@ export {
   ThumbnailStreamRequestSchema,
   type HostActivity,
   type HostEvent,
-  type PreviewFormat,
-  type PreviewRequest,
   type ThumbnailFrameHeader,
   type ThumbnailStreamItem,
   type ThumbnailStreamPriority,
@@ -111,11 +104,14 @@ export {
 export { hashSnapshotFile } from '#protocol/snapshot-hash';
 export {
   HOST_API_PATHS,
+  MAX_PATH_TEXT,
+  MAX_SHORT_TEXT,
   NonEmptyShortText,
   NonNegativeInt,
   parseJsonText,
   parseProtocolMessage,
   PathText,
+  PortSchema,
   ProtocolValidationError,
   safeParseProtocolMessage,
 } from '#protocol/primitives';
@@ -125,18 +121,14 @@ export {
   DETAILS_FORMAT_VERSION,
   READABLE_DETAILS_FORMATS,
   ClientCapabilitiesSchema,
-  DEVICE_ROLES,
   DeviceRoleSchema,
   HOST_API_VERSION,
-  HOST_ROLES,
   HostCapabilitiesSchema,
   HostRoleSchema,
   SNAPSHOT_FORMAT_VERSION,
   type ClientCapabilities,
-  type DeviceRole,
   type EditingRoles,
   type HostCapabilities,
-  type HostRole,
   type VersionCompatibility,
   type VersionMismatchArea,
 } from '#protocol/versions';
@@ -180,12 +172,9 @@ export {
   SET_ASIDE_REASONS,
   type NoteOutcome,
   type NoteReceipt,
-  type NoteRefusal,
   type NoteResult,
-  type NoteResultsRequest,
   type NoteResultsResponse,
   type NoteWait,
-  type SendNotesRequest,
   type SendNotesResponse,
   type SetAsideReason,
 } from '#protocol/notes';
@@ -222,3 +211,4 @@ export {
   normalizeMacAddress,
   WAKE_ON_LAN_PORT,
 } from '#protocol/wake-on-lan';
+export { isSameFileVersion, isSameModifiedTime } from '#protocol/file-version';

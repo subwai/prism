@@ -1,3 +1,4 @@
+import type { CatalogPoint } from '#photos/host-worker/catalog-point';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import {
   type AffectedTreeFolders,
@@ -85,12 +86,6 @@ async function downloadAndRestore(
   } finally {
     await downloaded.cleanup();
   }
-}
-
-/** Which catalog a set of changes starts from: the catalog's epoch, and its last change. */
-interface CatalogPoint {
-  changeNumber: number;
-  epoch: string;
 }
 
 /** Whether the host's snapshot holds changes the local catalog lacks. */

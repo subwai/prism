@@ -30,7 +30,6 @@ export {
   fingerprintPublicKey,
   fingerprintsEqual,
   fingerprintSpkiDer,
-  isCertificateExpired,
   verifyPinnedCertificate,
   type PinVerificationResult,
 } from '#auth/pinning';

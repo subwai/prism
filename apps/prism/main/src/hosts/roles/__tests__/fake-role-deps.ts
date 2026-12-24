@@ -6,17 +6,14 @@ import type {
   HostStore,
   StoredDeviceIdentity,
 } from '#hosts/store';
-import type { SavedHost } from '@prism/shared';
+import type { DeviceRole, HostRole, MirrorStatus, SavedHost } from '@prism/shared';
 import {
   CHANGE_FORMAT_VERSION,
-  type DeviceRole,
   generateDeviceIdentity,
   HOST_API_PATHS,
   HOST_API_VERSION,
   HOST_MANAGEMENT_PATHS,
-  type HostRole,
   type HostStatus,
-  type MirrorStatus,
   OPERATION_API_PATHS,
   type SignedPrimaryRecord,
   SNAPSHOT_FORMAT_VERSION,

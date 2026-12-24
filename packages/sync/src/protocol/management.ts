@@ -1,10 +1,11 @@
 import { PairedDeviceSchema } from '#protocol/host';
 import { NonEmptyShortText, NonNegativeInt, PathText, PositiveInt } from '#protocol/primitives';
 import { DeviceRoleSchema } from '#protocol/versions';
+import type { MirrorStatus } from '@prism/shared';
 import {
   array,
   boolean,
-  type InferOutput,
+  type GenericSchema,
   maxLength,
   nullable,
   object,
@@ -76,32 +77,19 @@ export const LibraryRootResponseSchema = object({
   libraryRootPath: nullable(PathText),
 });
 
-/** What stopped a mirror. */
 const MirrorProblemSchema = object({
-  /** For a mass change, what to approve it with; `null` for any other problem. */
   approvableThroughSequence: nullable(NonNegativeInt),
-  /** Whether nothing answers at the primary's address, so that it may have a new one. */
   isPrimaryUnreachable: boolean(),
-  /** What is wrong and what to do about it, to show as it is. */
   message: string(),
 });
 
-export const MirrorStatusSchema = object({
-  /** When the mirror last had every change the primary had made, or `null` before the first time. */
+export const MirrorStatusSchema: GenericSchema<unknown, MirrorStatus> = object({
   caughtUpAtMs: nullable(NonNegativeInt),
-  /** The library paths of a few of the missing files. */
   firstMissingFiles: array(PathText),
-  /** Whether the mirror knows which files it lacks; until then `missingFiles` isn't all of them. */
   hasCompared: boolean(),
-  /** How many days the mirror keeps a file it replaced or deleted. */
   keptDays: PositiveInt,
-  /** The last entry of the primary's log this mirror applied, or `null` before the first. */
   lastApplied: nullable(object({ hash: NonEmptyShortText, sequence: PositiveInt })),
-  /** How many files are still to be copied from the primary. */
   missingFiles: NonNegativeInt,
-  /** The public-key fingerprint of the host it copies, which may not be the primary any more. */
   primaryKey: nullable(NonEmptyShortText),
-  /** What stopped the mirror, or `null` if nothing did. */
   problem: nullable(MirrorProblemSchema),
 });
-export type MirrorStatus = InferOutput<typeof MirrorStatusSchema>;

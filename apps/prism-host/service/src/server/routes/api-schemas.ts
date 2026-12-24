@@ -42,10 +42,6 @@ export const OpenPairingWindowRequestSchema = object({
   ttlMs: optional(PairingTtlSchema),
 });
 
-export const ClosePairingWindowResponseSchema = object({
-  closed: boolean(),
-});
-
 export const RenameDeviceRequestSchema = object({
   name: NonEmptyShortText,
 });

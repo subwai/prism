@@ -13,7 +13,7 @@ import type { HostLogBuffer } from '#control/log-buffer';
 import type { ControlPairingWindow } from '#control/types';
 import type { HostDatabase } from '#database/open';
 import type { HostLibraryRuntime } from '#library/host-library';
-import type { DeviceRole } from '@prism/sync';
+import type { DeviceRole } from '@prism/shared';
 
 // What an owner can change about who may use the host, whether they ask over the network or at the
 // host itself. Each change is logged, and shown at once wherever the host's state is on screen.

@@ -10,6 +10,7 @@ import type {
   KeptDaysInput,
   MakeMirrorInput,
   MirrorAndPrimary,
+  MirrorStatus,
   SavedHost,
 } from '@prism/shared';
 import {
@@ -17,7 +18,6 @@ import {
   checkWindowsSegment,
   HOST_MANAGEMENT_PATHS,
   HostRoleSchema,
-  type MirrorStatus,
   MirrorStatusSchema,
 } from '@prism/sync';
 import { object } from 'valibot';

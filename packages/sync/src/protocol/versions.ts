@@ -1,3 +1,4 @@
+import { DEVICE_ROLES, HOST_ROLES } from '@prism/shared';
 import {
   array,
   type InferOutput,
@@ -30,14 +31,6 @@ export const CHANGE_FORMAT_VERSION = 1;
 export const DETAILS_FORMAT_VERSION = 1;
 /** The details formats this build adopts from a hand-over; others are read from the files. */
 export const READABLE_DETAILS_FORMATS: readonly number[] = [DETAILS_FORMAT_VERSION];
-
-/** Roles a paired device may hold on a Prism Host. */
-export const DEVICE_ROLES = ['owner', 'member', 'viewer'] as const;
-export type DeviceRole = (typeof DEVICE_ROLES)[number];
-
-/** Roles a Prism Host itself may hold for a library. */
-export const HOST_ROLES = ['primary', 'mirror', 'read-only'] as const;
-export type HostRole = (typeof HOST_ROLES)[number];
 
 const MAX_SUPPORTED_VERSIONS = 64;
 const MAX_MIGRATIONS = 4096;

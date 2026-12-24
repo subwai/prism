@@ -1,5 +1,5 @@
 import { isDevelopmentRun, prismHostFolderName, prismHostLinuxFolderName } from '#app-folder';
-import { CONTROL_FILE_NAME } from '@prism/host-service/control';
+import { CONTROL_FILE_NAME, defaultDataFolder } from '@prism/host-service/control';
 import { existsSync } from 'node:fs';
 import { homedir as osHomedir } from 'node:os';
 import path from 'node:path';
@@ -49,22 +49,6 @@ function parseCliFlagValue(argv: readonly string[], flag: string): string | unde
     }
   }
   return undefined;
-}
-
-function defaultHostDataDir(
-  platform: NodeJS.Platform,
-  env: NodeJS.ProcessEnv,
-  homedir: string,
-): string {
-  if (platform === 'darwin') {
-    return path.join(homedir, 'Library', 'Application Support', prismHostFolderName(env));
-  }
-  if (platform === 'win32') {
-    const localAppData = env.LOCALAPPDATA ?? path.join(homedir, 'AppData', 'Local');
-    return path.join(localAppData, prismHostFolderName(env));
-  }
-  const xdgDataHome = env.XDG_DATA_HOME ?? path.join(homedir, '.local', 'share');
-  return path.join(xdgDataHome, prismHostLinuxFolderName(env));
 }
 
 function findWindowsServiceDirectories(options: {
@@ -149,7 +133,14 @@ export function resolveHostDirectories(
     }
   }
 
-  const dataDir = path.resolve(defaultHostDataDir(platform, env, homedir));
+  const dataDir = path.resolve(
+    defaultDataFolder({
+      env,
+      homedir,
+      names: { linux: prismHostLinuxFolderName(env), macAndWindows: prismHostFolderName(env) },
+      platform,
+    }),
+  );
   return {
     controlDir: path.resolve(explicitControlDir ?? dataDir),
     dataDir,

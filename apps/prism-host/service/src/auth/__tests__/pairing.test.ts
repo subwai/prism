@@ -15,9 +15,9 @@ import {
 } from '#auth/pairing-window';
 import { closeHostDatabase, openHostDatabase } from '#database/open';
 import { insertPairedDevice, listPairedDevices } from '#repositories/paired-devices';
+import type { DeviceRole } from '@prism/shared';
 import {
   type DeviceIdentity,
-  type DeviceRole,
   finishClientPake,
   generateDeviceIdentity,
   startClientPake,

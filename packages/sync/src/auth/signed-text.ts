@@ -1,8 +1,15 @@
-// Signs and checks JSON text with a device's paired key. Notes and primary-number records both
-// travel as their exact text plus a signature, so the signature covers the very bytes signed;
+// Signs, checks and hashes JSON text with a device's paired key. Notes and primary-number records
+// both travel as their exact text plus a signature, so the signature covers the very bytes signed;
 // re-encoding an object could order or space it differently and break the signature.
 
-import { createPrivateKey, createPublicKey, type KeyObject, sign, verify } from 'node:crypto';
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  type KeyObject,
+  sign,
+  verify,
+} from 'node:crypto';
 
 /**
  * Signs `text` with a private key. `context` is put in front of the text first, so a signature
@@ -48,11 +55,20 @@ export function isTextSignatureValid(options: {
   }
 }
 
+/**
+ * Returns the hash of `context` + `text`, as `sha256:<hex>`. `context` keeps the hash of one kind
+ * of record from ever equalling another kind's with the same text.
+ */
+export function hashText(context: string, text: string): string {
+  return `sha256:${createHash('sha256').update(signedBytes(context, text)).digest('hex')}`;
+}
+
 /** Ed25519 hashes internally and takes no digest name; ECDSA P-256 keys sign a SHA-256 hash. */
 function digestFor(key: KeyObject): string | null {
   return key.asymmetricKeyType === 'ed25519' ? null : 'sha256';
 }
 
+/** `context` is put in front, so what is made for one kind of record never fits another. */
 function signedBytes(context: string, text: string): Buffer {
   return Buffer.from(`${context}${text}`, 'utf8');
 }

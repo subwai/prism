@@ -59,7 +59,7 @@ export type HostMessage = WorkerResponse | { kind: 'event'; event: HostEvent };
  * views' orders, which the reader starts (unless `views` is `false`, as on Prism Host), or all of
  * them, sharing their connections, for files kept in memory, which only one connection reaches.
  */
-export type HostRole = { files: CatalogStore; root: string } & (
+export type CatalogThreadRole = { files: CatalogStore; root: string } & (
   | { role: 'writer' }
   | { role: 'reader'; library: number; views?: boolean }
   | { role: 'views'; library: number }
@@ -118,7 +118,7 @@ export interface CatalogHost {
  * before any later message arrives.
  */
 function hostAll(
-  { files, root, views: enableViews = true }: Extract<HostRole, { role: 'all' }>,
+  { files, root, views: enableViews = true }: Extract<CatalogThreadRole, { role: 'all' }>,
   emit: (event: HostEvent) => void,
 ): CatalogHost {
   const connections = writerConnections(files);
@@ -175,7 +175,12 @@ function hostAll(
  * view is made.
  */
 function hostReader(
-  { files, library, root, views: enableViews = true }: Extract<HostRole, { role: 'reader' }>,
+  {
+    files,
+    library,
+    root,
+    views: enableViews = true,
+  }: Extract<CatalogThreadRole, { role: 'reader' }>,
   emit: (event: HostEvent) => void,
   connect: Connect,
 ): CatalogHost {
@@ -220,7 +225,7 @@ function hostReader(
  * `connect` starts the hosts it starts in turn.
  */
 export function openHost(
-  role: HostRole,
+  role: CatalogThreadRole,
   emit: (event: HostEvent) => void,
   connect: Connect,
 ): CatalogHost {

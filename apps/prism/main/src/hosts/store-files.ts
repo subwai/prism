@@ -1,6 +1,13 @@
 import { DEVICE_ROLES, HOST_ROLES, type SavedHost } from '@prism/shared';
 import { isNotFound } from '@prism/shared/fs-errors';
-import { MacAddressSchema, normalizeMacAddress } from '@prism/sync';
+import {
+  MacAddressSchema,
+  MAX_SHORT_TEXT,
+  NonEmptyShortText,
+  NonNegativeInt,
+  normalizeMacAddress,
+  PortSchema,
+} from '@prism/sync';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
@@ -10,16 +17,12 @@ import {
   type GenericSchema,
   literal,
   maxLength,
-  maxValue,
-  minValue,
   nonEmpty,
   nullable,
-  number,
   object,
   optional,
   picklist,
   pipe,
-  safeInteger,
   string,
   transform,
 } from 'valibot';
@@ -29,21 +32,17 @@ export const SAVED_HOSTS_FILE = 'saved-hosts.json';
 export const SAVED_HOSTS_VERSION = 1;
 
 const MAX_HOSTS = 256;
-const MAX_TEXT_LENGTH = 512;
 const MAX_PEM_LENGTH = 16_384;
 const PRIVATE_FILE_MODE = 0o600;
 
-const ShortTextSchema = pipe(string(), nonEmpty(), maxLength(MAX_TEXT_LENGTH));
-const NullableShortTextSchema = nullable(ShortTextSchema);
-const PortSchema = pipe(number(), safeInteger(), minValue(1), maxValue(65_535));
-const NonNegativeIntSchema = pipe(number(), safeInteger(), minValue(0));
+const NullableShortTextSchema = nullable(NonEmptyShortText);
 const PemSchema = pipe(string(), nonEmpty(), maxLength(MAX_PEM_LENGTH));
 
 export const StoredIdentitySchema = object({
   certificatePem: PemSchema,
-  deviceId: ShortTextSchema,
-  deviceName: ShortTextSchema,
-  fingerprint: ShortTextSchema,
+  deviceId: NonEmptyShortText,
+  deviceName: NonEmptyShortText,
+  fingerprint: NonEmptyShortText,
   privateKeyPem: PemSchema,
   publicKeyDerBase64: PemSchema,
 });
@@ -66,15 +65,15 @@ const SavedLanMacAddressSchema = optional(
 
 const SavedHostSchema: GenericSchema<unknown, SavedHost> = object({
   addresses: HostAddressesSchema,
-  displayName: ShortTextSchema,
-  fingerprint: ShortTextSchema,
-  hostId: ShortTextSchema,
+  displayName: NonEmptyShortText,
+  fingerprint: NonEmptyShortText,
+  hostId: NonEmptyShortText,
   hostRole: SavedHostRoleSchema,
   lanMacAddress: SavedLanMacAddressSchema,
-  lastConnectedMs: nullable(NonNegativeIntSchema),
+  lastConnectedMs: nullable(NonNegativeInt),
   libraryId: NullableShortTextSchema,
   libraryName: NullableShortTextSchema,
-  pairedAtMs: NonNegativeIntSchema,
+  pairedAtMs: NonNegativeInt,
   port: PortSchema,
   role: picklist(DEVICE_ROLES),
 });
@@ -91,7 +90,7 @@ export const SavedHostsFileSchema = object({
 export function defaultDeviceName(options: { isDevelopmentBuild: boolean }): string {
   const computerName = hostname().trim() || 'Prism Desktop';
   const name = options.isDevelopmentBuild ? `${computerName} (dev)` : computerName;
-  return name.slice(0, MAX_TEXT_LENGTH);
+  return name.slice(0, MAX_SHORT_TEXT);
 }
 
 /** Validates and normalizes an optional LAN MAC address before persisting it. */

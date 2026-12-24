@@ -20,6 +20,7 @@ export type {
   WorkerPortHandoff,
 } from '#api';
 export { debug, enableDebug } from '#debug';
+export { DAY_MS, HOUR_MS } from '#durations';
 export {
   depthOf,
   joinEntryId,
@@ -38,8 +39,14 @@ export {
 export type { EntryMenuAction, EntryMenuOptions, MenuPosition } from '#entry-menu';
 export { errorMessage, mainProcessErrorMessage } from '#errors';
 export type { FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
-export { cachedThumbnailURL } from '#thumbnails';
-export type { ThumbnailStillImage, ThumbnailUpdate, ThumbnailResult } from '#thumbnails';
+export { formatBytes } from '#format-bytes';
+export { cachedThumbnailURL, PREVIEW_FORMATS } from '#thumbnails';
+export type {
+  PreviewFormat,
+  ThumbnailStillImage,
+  ThumbnailUpdate,
+  ThumbnailResult,
+} from '#thumbnails';
 export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
 export { findStaleEntryIds } from '#photos';
 export { HAND_OVER_CHANNELS } from '#hand-over';
@@ -53,6 +60,8 @@ export type {
 export {
   DEFAULT_HOST_PORT,
   formatAddressWithPort,
+  MAX_PORT,
+  MIN_PORT,
   type ParsedHostAddress,
   parseHostAddressInput,
   parseHostOrigin,
@@ -200,6 +209,7 @@ export {
   EXIF_FIELDS,
   FILTER_FIELDS,
   FORMAT_LABELS,
+  MAX_FILTER_VALUES,
   MAX_SEARCH_LENGTH,
   MAX_VIEW_ROWS,
   needsDetails,

@@ -1,17 +1,16 @@
 import { handleDeviceRoute } from '#hosts/__tests__/fake-device-routes';
 import { handlePrimaryMoveRoute } from '#hosts/__tests__/fake-primary-move-routes';
+import type { DeviceRole, HostRole } from '@prism/shared';
 import {
   CHANGE_FORMAT_VERSION,
   consumePairingWindow,
   type DeviceIdentity,
-  type DeviceRole,
   generateDeviceIdentity,
   HOST_API_PATHS,
   HOST_API_VERSION,
   HOST_MANAGEMENT_PATHS,
   type HostCapabilities,
   type HostPakeState,
-  type HostRole,
   type HostStatus,
   Http2SyncServer,
   openPairingWindow,

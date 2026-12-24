@@ -1,15 +1,15 @@
+import { defaultDataFolder } from '#control/default-data-folder';
 import {
   DEFAULT_KEEP_AWAKE_MODE,
   type KeepAwakeMode,
   KeepAwakeModeSchema,
   readHostSettings,
 } from '#settings';
+import { DEFAULT_HOST_PORT, MAX_PORT } from '@prism/shared';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { safeParse } from 'valibot';
 
-/** Default TCP port for Prism Host HTTP/2 + mTLS connections. */
-export const DEFAULT_HOST_PORT = 8443;
 /** Default dual-stack bind address for Prism Host (accepts both IPv6 and IPv4 where supported). */
 export const DEFAULT_HOST_BIND = '::';
 
@@ -51,22 +51,19 @@ interface ParsedCliOverrides {
   remoteAccess?: boolean;
 }
 
-/** Returns the default SSD data directory for Prism Host on the current operating system. */
-function defaultHostDataDir(env: NodeJS.ProcessEnv = process.env): string {
-  if (process.platform === 'darwin') {
-    return path.join(homedir(), 'Library', 'Application Support', 'Prism Host');
-  }
-  if (process.platform === 'win32') {
-    const localAppData = env.LOCALAPPDATA ?? path.join(homedir(), 'AppData', 'Local');
-    return path.join(localAppData, 'Prism Host');
-  }
-  const xdgDataHome = env.XDG_DATA_HOME ?? path.join(homedir(), '.local', 'share');
-  return path.join(xdgDataHome, 'prism-host');
+/** Returns the default data directory for Prism Host, which should be on an SSD. */
+function defaultHostDataDir(env: NodeJS.ProcessEnv): string {
+  return defaultDataFolder({
+    env,
+    homedir: homedir(),
+    names: { linux: 'prism-host', macAndWindows: 'Prism Host' },
+    platform: process.platform,
+  });
 }
 
 function parsePort(rawValue: string): number {
   const parsed = Number(rawValue);
-  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65_535) {
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > MAX_PORT) {
     throw new Error(`Invalid port "${rawValue}": expected an integer between 0 and 65535.`);
   }
   return parsed;

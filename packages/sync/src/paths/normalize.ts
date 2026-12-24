@@ -126,3 +126,9 @@ export function requireLibraryPath(
     // No default
   }
 }
+
+/** The form two names are compared in, as disks do: one Unicode form, and case set aside. */
+export function matchKeyOf(name: string): string {
+  const parsed = normalizeLibraryPath(name);
+  return parsed.kind === 'valid' ? parsed.value.matchKey : name.toLowerCase();
+}

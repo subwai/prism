@@ -4,7 +4,7 @@ import { findKeptDays } from '#repositories/kept-files-setting';
 import { findMirrorProgress } from '#repositories/mirror-progress';
 import { findMirrorSource } from '#repositories/mirror-source';
 import { countMissingFiles, listFirstMissingPaths } from '#repositories/missing-files';
-import type { MirrorStatus } from '@prism/sync';
+import type { MirrorStatus } from '@prism/shared';
 
 /** How many missing files to name, so an owner can tell what kind they are. */
 const NAMED_MISSING_FILES = 5;

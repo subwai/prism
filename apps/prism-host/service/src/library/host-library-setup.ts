@@ -24,7 +24,7 @@ import {
   prepareHostCatalog,
   STANDALONE_ROOT,
 } from '@prism/catalog';
-import { type ExpectedLibraryIdentity, PhotoLibrary } from '@prism/library';
+import { PhotoLibrary, type VolumeIdentity } from '@prism/library';
 import {
   openPackedThumbnailStore,
   type PackedThumbnailStore,
@@ -54,7 +54,7 @@ export interface HostLibraryRuntimeOptions {
   hostFinder?: HostFinder;
   /** This host's keys, and what it is for the library: only a primary takes uploads. */
   hostIdentity: LoadedHostIdentity;
-  identityCheck?: ExpectedLibraryIdentity;
+  identityCheck?: VolumeIdentity;
   inProcessCatalog?: boolean;
   libraryId: string;
   libraryRootPath: string;
@@ -78,7 +78,7 @@ export interface HostLibraryRuntimeOptions {
 export interface OpenedHostLibraryResources {
   catalogFile: string;
   events: HostEventBroadcaster;
-  identityCheck: ExpectedLibraryIdentity | undefined;
+  identityCheck: VolumeIdentity | undefined;
   initialMeta: CatalogMeta | null;
   library: PhotoLibrary;
   libraryId: string;

@@ -9,7 +9,7 @@ Prism Host and the desktop app's main process and host worker.
 
 | Folder        | What it is for                                                                         |
 | ------------- | -------------------------------------------------------------------------------------- |
-| `paths/`      | Cross-platform library-relative path normalization, collisions, and Windows checks.    |
+| `paths/`      | Cross-platform library-relative path normalization and Windows checks.                 |
 | `protocol/`   | The Host API's paths, schemas, headers and compatibility checks, for both ends to use. |
 | `auth/`       | Self-signed certificates, pinned public keys, PAKE pairing, windows, revocations.      |
 | `discovery/`  | mDNS on the local network: finding hosts, and the packets and sockets announcing uses. |

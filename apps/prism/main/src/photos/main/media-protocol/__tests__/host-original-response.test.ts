@@ -1,9 +1,5 @@
 import type { HostMediaStreamOpener } from '#photos/main/media-protocol/host-media-response';
-import {
-  handleMediaRequest,
-  originalURL,
-  previewURL,
-} from '#photos/main/media-protocol/media-protocol';
+import { handleMediaRequest, originalURL } from '#photos/main/media-protocol/media-protocol';
 import { closeSession, openHostSession } from '#photos/main/sessions';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -58,7 +54,9 @@ describe('pinned originals', () => {
     );
     expect(await original.text()).toBe('kept-on-this-mac');
     const preview = await handleMediaRequest(
-      new Request(previewURL(session.id, 'Trips/IMG_1.jpg', { maxDimensionPx: 2560 })),
+      new Request(
+        `media://preview/${session.id}/${encodeURIComponent('Trips/IMG_1.jpg')}?maxDimensionPx=2560`,
+      ),
       host.deps,
     );
     expect(await preview.text()).toBe('kept-on-this-mac');

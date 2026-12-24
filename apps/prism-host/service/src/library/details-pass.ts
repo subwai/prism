@@ -1,7 +1,6 @@
 import type { HandOverIntake } from '#library/hand-over-intake';
-import { fileAsListed } from '#library/listed-photo-file';
 import type { Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
-import { type PhotoLibrary, type Priority, ShareOfflineError } from '@prism/library';
+import { fileAsListed, type PhotoLibrary, type Priority, ShareOfflineError } from '@prism/library';
 import { readExif } from '@prism/media';
 import { debug, errorMessage, runAFewAtATime } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';

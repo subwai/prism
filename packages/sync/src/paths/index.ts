@@ -1,11 +1,6 @@
 export {
-  detectPathCollision,
-  findPathCollisions,
-  type PathCollision,
-  type PathCollisionKind,
-} from '#paths/collisions';
-export {
   LIBRARY_ROOT_PATH,
+  matchKeyOf,
   normalizeLibraryPath,
   requireLibraryPath,
   type NormalizedLibraryPath,
@@ -15,9 +10,7 @@ export {
 } from '#paths/normalize';
 export { FolderPathSchema, LibraryPathSchema, NameSchema } from '#paths/path-schemas';
 export {
-  checkWindowsPath,
   checkWindowsSegment,
-  isWindowsSafePath,
   type WindowsPathIssue,
   type WindowsPathIssueKind,
 } from '#paths/windows';

@@ -140,13 +140,11 @@ export const CatalogEntryTagChangeSchema = object({
   entry: PositiveInt,
   tag: NonEmptyShortText,
 });
-export type CatalogEntryTagChange = InferOutput<typeof CatalogEntryTagChangeSchema>;
 
 export const CatalogIndexedFolderChangeSchema = object({
   changeNumber: PositiveInt,
   directoryId: PathText,
 });
-export type CatalogIndexedFolderChange = InferOutput<typeof CatalogIndexedFolderChangeSchema>;
 
 export const CatalogLibrarySummarySchema = object({
   changeNumber: PositiveInt,
@@ -154,7 +152,6 @@ export const CatalogLibrarySummarySchema = object({
   hasEntries: nullable(boolean()),
   hasSubfolders: nullable(boolean()),
 });
-export type CatalogLibrarySummary = InferOutput<typeof CatalogLibrarySummarySchema>;
 
 export const CatalogRemovedRowSchema = object({
   changeNumber: PositiveInt,

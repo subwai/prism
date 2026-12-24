@@ -1,8 +1,8 @@
+import type { HostRole } from '@prism/shared';
 import {
   type DnsRecord,
   encodeDnsResponse,
   HOST_API_VERSION,
-  type HostRole,
   PRISM_MDNS_SERVICE_TYPE,
   truncateDnsLabel,
 } from '@prism/sync';

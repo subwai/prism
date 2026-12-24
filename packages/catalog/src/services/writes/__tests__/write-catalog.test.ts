@@ -2,7 +2,7 @@ import { changedAt, details, entry, openCatalog } from '#__tests__/fixtures';
 import { entries } from '#database/photo-index/schema';
 import { countUnread, forgetDetailsBetween } from '#repositories/entries/details';
 import { catalogEntriesAt, entryNumberOf } from '#repositories/entries/entries';
-import { entriesInOrder } from '#repositories/entries/photo-entries';
+import { entriesByNumber } from '#repositories/entries/photo-entries';
 import { photosTagged } from '#repositories/entry-tags';
 import { isIndexed, lastFolderRead } from '#repositories/indexed-folders';
 import { fullReads } from '#repositories/libraries';
@@ -10,6 +10,11 @@ import { detailsQueue, nextUnread } from '#services/details/details-queue';
 import { listSubfolders } from '#services/tree/tree-listing';
 import type { CatalogWrite } from '#services/writes/write-catalog';
 import { expect, test } from 'vitest';
+
+/** The photo or video numbered `number`, as the window reads it. */
+function photoNumbered(catalog: ReturnType<typeof openCatalog>, number: number | undefined) {
+  return number === undefined ? undefined : entriesByNumber(catalog.db, [number]).get(number);
+}
 
 test('a write says whether it changed any row, which one of what the catalog has does not', () => {
   const catalog = openCatalog();
@@ -111,8 +116,7 @@ test('a file read again after it changed drops its details and tags', () => {
   // Listed again as it was: the details stay.
   expect(catalog.write([{ entries: [entry('a.jpg')], kind: 'list' }]).newlyUnread).toEqual([]);
   expect(
-    entriesInOrder(catalog.db, photosTagged(catalog.db, catalog.library, ['Beach']))[0]?.exif
-      ?.camera,
+    photoNumbered(catalog, photosTagged(catalog.db, catalog.library, ['Beach'])[0])?.exif?.camera,
   ).toBe('Canon');
 
   const changed = entry('a.jpg', {
@@ -121,7 +125,7 @@ test('a file read again after it changed drops its details and tags', () => {
   const { newlyUnread } = catalog.write([{ entries: [changed], kind: 'list' }]);
   expect(newlyUnread).toHaveLength(1);
   // The entry says its inode, which names its thumbnail for the window.
-  expect(entriesInOrder(catalog.db, newlyUnread)[0]?.metadata?.inode).toBe('42');
+  expect(photoNumbered(catalog, newlyUnread[0])?.metadata?.inode).toBe('42');
   expect(photosTagged(catalog.db, catalog.library, ['Beach'])).toEqual([]);
   expect(catalogEntriesAt(catalog.db, catalog.library, ['a.jpg'])).toEqual([
     { id: 'a.jpg', inode: '42', kind: 'image', modifiedMs: 2000, size: 50 },
@@ -154,9 +158,7 @@ test('a photo’s site counts are kept in columns of their own, until its file c
   ];
   expect(counts()).toEqual(stored);
   // The details keep when they were counted, for the window.
-  const [first] = entriesInOrder(catalog.db, [
-    entryNumberOf(catalog.db, catalog.library, 'a.jpg') ?? 0,
-  ]);
+  const first = photoNumbered(catalog, entryNumberOf(catalog.db, catalog.library, 'a.jpg'));
   expect(first?.exif?.siteCounts).toEqual(siteCounts);
 
   catalog.write([{ entries: [entry('a.jpg'), entry('b.jpg')], kind: 'list' }]);
@@ -191,9 +193,9 @@ test('a photo whose details could not be read is done with until its file change
   expect(next().map(({ id }) => id)).toEqual(['b.jpg']);
   expect(countUnread(catalog.db, catalog.library, everything)).toBe(1);
   // It shows as a photo with no details, rather than one waiting for them.
-  expect(
-    entriesInOrder(catalog.db, [entryNumberOf(catalog.db, catalog.library, 'a.jpg') ?? 0])[0]?.exif,
-  ).toEqual({});
+  expect(photoNumbered(catalog, entryNumberOf(catalog.db, catalog.library, 'a.jpg'))?.exif).toEqual(
+    {},
+  );
 
   // Listed as it was, it stays done with; changed, it is tried again.
   expect(catalog.write([{ entries: [entry('a.jpg')], kind: 'list' }]).newlyUnread).toEqual([]);
