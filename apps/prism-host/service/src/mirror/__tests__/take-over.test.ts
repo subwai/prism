@@ -7,7 +7,7 @@ import {
   readLibrary,
 } from '#mirror/__tests__/test-mirror';
 import type { Mirror } from '#mirror/mirror';
-import { signHandoverRecord } from '#operations/__tests__/test-operations';
+import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations';
 import { appendOperation } from '#operations/operation-log';
 import { updateHostRole } from '#repositories/host-identity';
 import { findMirrorSource, saveMirrorSource } from '#repositories/mirror-source';
@@ -28,7 +28,7 @@ async function makeMirrorOfStoppedPrimary(hostKey: string) {
   if (first) {
     const { logEnd } = primary;
     primary.records.push(
-      signHandoverRecord({ continuesAfter: logEnd, hostKey, owner, previous: first }),
+      signOwnersHandoverRecord({ continuesAfter: logEnd, hostKey, owner, previous: first }),
     );
   }
   return { mirror, primary };

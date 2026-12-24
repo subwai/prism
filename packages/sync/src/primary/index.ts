@@ -17,8 +17,10 @@ export {
   hashPrimaryRecord,
   readSignedPrimaryRecord,
   type ReadPrimaryRecordResult,
+  type RecordSigner,
   type SignedPrimaryRecord,
   SignedPrimaryRecordSchema,
   signFirstPrimaryRecord,
+  signHandoverRecord,
   signPrimaryRecord,
 } from '#primary/signed-primary-record';

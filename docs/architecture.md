@@ -2160,7 +2160,9 @@ the files are back.
 
 **Moving the primary to a mirror.** An owner's device signs the next primary record, a `handover`
 that names the mirror and the last log entry the mirror says it applied, once the mirror has every
-file. It sends the record to the primary, which alone decides:
+file. The device has to be an owner of both hosts: the mirror takes the record only from an owner
+paired with it, so Prism has the mirror check that first, and that it can reach the primary, before
+anything stops. It then sends the record to the primary, which alone decides:
 
 ```mermaid
 sequenceDiagram
@@ -2181,7 +2183,8 @@ sequenceDiagram
 - Otherwise it keeps the record and becomes read-only in one transaction, with no wait between the
   checks and that, so no edit slips in. It never writes again, even after a restart.
 - The mirror reads the record on its next check and becomes the primary in one transaction. Its log
-  carries on from the old one's last entry, so other mirrors would see one unbroken log.
+  carries on from the old one's last entry, so other mirrors would see one unbroken log. Prism has
+  it look at once, and waits up to 30 seconds for it to take over.
 
 So the two hosts never write at the same time, and nothing is left half done if the owner's device,
 or either host, goes away in between: until the mirror is back, the library has no primary and takes
@@ -2238,11 +2241,12 @@ primary in the background. The pieces live in `apps/prism/main/src/photos/host-w
 **Who may edit.** A library opens editable only if this Mac is an owner or a member of the host,
 and the host was the library's primary when the Mac last reached it. A host starts out only
 sharing its library; an owner makes it the primary from that host's settings in Library Hosts, or
-someone at the host does in Prism Host's settings, once, while it isn't a primary or a mirror, and the host opens its library again as a primary's,
-which takes notes and uploads. Moving the primary to another host is a later step. Main remembers the host's
+someone at the host does in Prism Host's settings, once, while it isn't a primary or a mirror, and
+the host opens its library again as a primary's, which takes notes and uploads. An owner can later
+move the primary to a mirror from the mirror's settings in Library Hosts. Main remembers the host's
 role on the saved host, from pairing, from the host's status and from each connection the worker
 makes, so the library opens at once with the right rights, without asking the network. Otherwise
-the window shows why it is read-only.
+the window shows why it is read-only. A window that is already open keeps the rights it opened with.
 
 **Edits become notes.** A rating, a rename or a run to the Trash becomes one note, naming the file
 or folder where this Mac shows it, with the size and modified time its catalog has. A Trash run is

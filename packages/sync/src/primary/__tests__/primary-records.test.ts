@@ -8,6 +8,7 @@ import {
   type PrimaryRecord,
   readSignedPrimaryRecord,
   signFirstPrimaryRecord,
+  signHandoverRecord,
   signPrimaryRecord,
 } from '#primary';
 import { describe, expect, it } from 'vitest';
@@ -99,6 +100,22 @@ describe('signed primary-number records', () => {
       expect(readSignedPrimaryRecord({ owners, signedRecord: signed }).kind).toBe('not-an-owner');
     },
   );
+
+  it('signs the record that moves the primary to a mirror, after the newest one', () => {
+    const first = checked(FIRST_RECORD);
+    const wanted = nextRecord(first, 'handover');
+    const signed = signHandoverRecord({
+      confirmedAtMs: wanted.confirmedAtMs,
+      continuesAfter: wanted.continuesAfter,
+      hostKey: HOST_B,
+      previous: signPrimaryRecord({ identity: owner, record: FIRST_RECORD }),
+      signer: { deviceId: OWNER_ID, identity: owner },
+    });
+    expect(readSignedPrimaryRecord({ owners, signedRecord: signed })).toMatchObject({
+      kind: 'valid',
+      record: wanted,
+    });
+  });
 
   it('refuses a record changed after signing', () => {
     const signed = signPrimaryRecord({ identity: owner, record: FIRST_RECORD });

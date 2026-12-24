@@ -17,6 +17,7 @@ export const hosts: HostsAPI = {
   makeMirror: (input) => ipcRenderer.invoke(HOST_CHANNELS.makeMirror, input),
   makePrimary: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.makePrimary, hostId),
   mirrorStatus: (hostId) => ipcRenderer.invoke(HOST_CHANNELS.mirrorStatus, hostId),
+  movePrimary: (input) => ipcRenderer.invoke(HOST_CHANNELS.movePrimary, input),
   onDiscoveredHostsChange: (listener) =>
     listenOnChannel<DiscoveredHost[]>(HOST_CHANNELS.discoveredChanged, listener),
   onSavedHostsChange: (listener) =>

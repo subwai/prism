@@ -3,7 +3,10 @@ import { readNewestPrimaryRecord } from '#auth/primary-records';
 import { type HostDatabase, openHostDatabase } from '#database/open';
 import { TEST_HOST_KEY } from '#notes/__tests__/primary-library';
 import { makeNote, pairDevice, sendNotes } from '#notes/__tests__/test-notes';
-import { keepTestPrimaryRecord, signHandoverRecord } from '#operations/__tests__/test-operations';
+import {
+  keepTestPrimaryRecord,
+  signOwnersHandoverRecord,
+} from '#operations/__tests__/test-operations';
 import { appendOperation } from '#operations/operation-log';
 import { stepDown } from '#operations/step-down';
 import { addChangesToLog } from '#operations/waiting-changes';
@@ -22,7 +25,7 @@ function makePrimary() {
   const mirror = pairDevice(db, 'mirror', 'viewer');
   const previous = keepTestPrimaryRecord(db, { hostKey: TEST_HOST_KEY, owner });
   logFolder(db, 'Trips');
-  const move: Parameters<typeof signHandoverRecord>[0] = {
+  const move: Parameters<typeof signOwnersHandoverRecord>[0] = {
     continuesAfter: logEndOf(db),
     hostKey: mirror.identity.fingerprint,
     owner,
@@ -33,7 +36,7 @@ function makePrimary() {
       hostKey: TEST_HOST_KEY,
       libraryId: 'test-library',
       outsideChangesWaiting,
-      signedRecord: signHandoverRecord({ ...move, ...change }),
+      signedRecord: signOwnersHandoverRecord({ ...move, ...change }),
       signer: { deviceId: 'owner-mac', publicKeyFingerprint: owner.identity.fingerprint },
     });
   return { db, mirror, owner, stepDownFor };

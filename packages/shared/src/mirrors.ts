@@ -54,8 +54,8 @@ export function describeMirrorProgress(mirror: {
   return `${missingFiles.toLocaleString()} ${noun} still to copy.`;
 }
 
-/** Which primary to give a mirror the current addresses of. */
-export interface UpdatePrimaryAddressInput {
+/** A mirror and its primary, for what an owner asks of the two together. */
+export interface MirrorAndPrimary {
   /** The mirror. */
   hostId: string;
   /** Its primary, as this computer knows it. */

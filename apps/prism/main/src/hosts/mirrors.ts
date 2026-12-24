@@ -9,12 +9,21 @@ import {
 import type {
   ApproveMassChangeInput,
   MakeMirrorInput,
-  MirrorStatus,
+  MirrorAndPrimary,
   SavedHost,
-  UpdatePrimaryAddressInput,
 } from '@prism/shared';
 import { checkWindowsSegment, HOST_API_VERSION, HostRoleSchema, PRISM_HEADERS } from '@prism/sync';
-import { boolean, minValue, nullable, number, object, pipe, safeInteger, string } from 'valibot';
+import {
+  boolean,
+  type InferOutput,
+  minValue,
+  nullable,
+  number,
+  object,
+  pipe,
+  safeInteger,
+  string,
+} from 'valibot';
 
 // An owner's side of a mirror host: making a host one, and seeing how its copy is doing.
 
@@ -30,8 +39,12 @@ const MirrorProblemSchema = object({
   isPrimaryUnreachable: boolean(),
   message: string(),
 });
+const LogEntrySchema = object({ hash: string(), sequence: NonNegativeInt });
+/** How a mirror is doing, as its host says; the window shows all but `lastApplied`. */
 const MirrorStatusSchema = object({
   hasCompared: boolean(),
+  /** The last entry of the primary's log the mirror applied. */
+  lastApplied: nullable(LogEntrySchema),
   missingFiles: NonNegativeInt,
   problem: nullable(MirrorProblemSchema),
 });
@@ -88,7 +101,7 @@ async function findPrimary(deps: HostApiDeps, hostId: string): Promise<SavedHost
 /** Tells a mirror every address this computer knows its primary by, for it to try. */
 export async function updateMirrorPrimaryAddress(
   deps: HostApiDeps,
-  input: UpdatePrimaryAddressInput,
+  input: MirrorAndPrimary,
 ): Promise<void> {
   const primary = await findPrimary(deps, input.primaryHostId);
   await deps.pool.withClient(input.hostId, (client) =>
@@ -110,7 +123,10 @@ function mirrorFolderName(libraryName: string | null): string {
 }
 
 /** How `hostId`, a mirror, is doing. */
-export async function fetchMirrorStatus(deps: HostApiDeps, hostId: string): Promise<MirrorStatus> {
+export async function fetchMirrorStatus(
+  deps: HostApiDeps,
+  hostId: string,
+): Promise<InferOutput<typeof MirrorStatusSchema>> {
   const { body } = await deps.pool.withClient(hostId, (client) =>
     client.requestJson({
       headers: API_VERSION_HEADERS,

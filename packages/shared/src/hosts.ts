@@ -2,8 +2,8 @@ import type { HostStatusResult } from '#host-status';
 import type {
   ApproveMassChangeInput,
   MakeMirrorInput,
+  MirrorAndPrimary,
   MirrorStatus,
-  UpdatePrimaryAddressInput,
 } from '#mirrors';
 import type { DecideEditInput, EditsForOwner } from '#owner-edits';
 
@@ -261,10 +261,12 @@ export interface HostsAPI {
   makePrimary: (hostId: string) => Promise<void>;
   /** Makes a host a mirror of a primary's library, with its own copy (owner only). */
   makeMirror: (input: MakeMirrorInput) => Promise<void>;
+  /** Moves the primary to its mirror, and waits for that to take over (owner of both only). */
+  movePrimary: (input: MirrorAndPrimary) => Promise<void>;
   /** How a mirror's copy of the library is doing. */
   mirrorStatus: (hostId: string) => Promise<MirrorStatus>;
   /** Tells a mirror where its primary is now, after the primary's address changed (owner only). */
-  updatePrimaryAddress: (input: UpdatePrimaryAddressInput) => Promise<void>;
+  updatePrimaryAddress: (input: MirrorAndPrimary) => Promise<void>;
   /** Lets a mirror apply the mass change it stopped at (owner only). */
   approveMassChange: (input: ApproveMassChangeInput) => Promise<void>;
   /** The edits waiting on a primary host for an owner (owner only). */

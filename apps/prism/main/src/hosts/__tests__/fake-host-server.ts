@@ -1,4 +1,5 @@
 import { handleDeviceRoute } from '#hosts/__tests__/fake-device-routes';
+import { handlePrimaryMoveRoute } from '#hosts/__tests__/fake-primary-move-routes';
 import { HOST_MANAGEMENT_PATHS } from '#hosts/host-api';
 import {
   CHANGE_FORMAT_VERSION,
@@ -10,6 +11,7 @@ import {
   HOST_API_VERSION,
   type HostCapabilities,
   type HostPakeState,
+  type HostRole,
   type HostStatus,
   Http2SyncServer,
   openPairingWindow,
@@ -20,6 +22,7 @@ import {
   type PairingStartResponse,
   type PairingWindowState,
   respondHostPake,
+  type SignedPrimaryRecord,
   SNAPSHOT_FORMAT_VERSION,
   type SyncServerRequest,
   type SyncServerResponse,
@@ -43,14 +46,19 @@ export interface FakeHost {
   authorizedFingerprints: Set<string>;
   devices: Map<string, PairedDevice>;
   finishCalls: number;
+  hostRole: HostRole;
   identity: DeviceIdentity;
   libraryRoot: string | null;
   /** What it was asked to mirror; it refuses the location `/taken`. */
   mirrorRequest: Record<string, unknown> | null;
+  /** What it answers when asked how its copy is doing. */
+  mirrorStatus: Record<string, unknown> | null;
   /** Where it was told its primary is now. */
   newPrimaryOrigins: unknown;
   pairingWindow: PairingWindowState | null;
   port: number;
+  /** Who the library's primary is, as it knows it; the newest is last. */
+  primaryRecords: SignedPrimaryRecord[];
   server: Http2SyncServer;
 }
 
@@ -157,7 +165,10 @@ async function handleManagementRequest(
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  if (await handleDeviceRoute(runtime.fakeHost, request, response)) {
+  if (
+    (await handleDeviceRoute(runtime.fakeHost, request, response)) ||
+    (await handlePrimaryMoveRoute(runtime.fakeHost, request, response))
+  ) {
     return;
   }
   const { fakeHost } = runtime;
@@ -180,7 +191,7 @@ async function handleManagementRequest(
         pairedDeviceCount: fakeHost.devices.size,
         pairingOpen: fakeHost.pairingWindow?.status === 'open',
         publicAddress: runtime.options.publicAddress ?? null,
-        role: 'read-only',
+        role: fakeHost.hostRole,
       } satisfies HostStatus);
     },
     [`GET ${HOST_MANAGEMENT_PATHS.devices}`]: () => {
@@ -216,11 +227,6 @@ async function handleManagementRequest(
       fakeHost.mirrorRequest = body;
       response.sendJson(200, { hostRole: 'mirror' });
     },
-    [`PUT ${HOST_MANAGEMENT_PATHS.libraryMirrorPrimaryAddress}`]: async () => {
-      const body = (await request.readJson()) as { primaryOrigins: string[] };
-      fakeHost.newPrimaryOrigins = body.primaryOrigins;
-      response.sendJson(200, {});
-    },
     [`PUT ${HOST_MANAGEMENT_PATHS.libraryRoot}`]: async () => {
       const body = (await request.readJson()) as { path: string };
       fakeHost.libraryRoot = body.path;
@@ -239,12 +245,15 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
     authorizedFingerprints: new Set(),
     devices: new Map(),
     finishCalls: 0,
+    hostRole: 'read-only',
     identity,
     libraryRoot: null,
     mirrorRequest: null,
+    mirrorStatus: null,
     newPrimaryOrigins: null,
     pairingWindow: openPairingWindow({ role: options.roleForPairing ?? 'owner' }),
     port: 0,
+    primaryRecords: [],
     server: null as unknown as Http2SyncServer,
   };
   const runtime: HostRuntime = {
@@ -253,7 +262,7 @@ export async function startFakeHost(options: FakeHostOptions = {}): Promise<Fake
       catalogEpoch: 'epoch-1',
       catalogMigrations: ['0001_initial'],
       changeFormats: [CHANGE_FORMAT_VERSION],
-      hostRole: 'read-only',
+      hostRole: fakeHost.hostRole,
       libraryId: runtime.libraryId,
       noteFormats: [],
       prismVersion: '0.20.2',

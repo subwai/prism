@@ -13,6 +13,7 @@ export const HOST_CHANNELS = {
   makeMirror: 'hosts:make-mirror',
   makePrimary: 'hosts:make-primary',
   mirrorStatus: 'hosts:mirror-status',
+  movePrimary: 'hosts:move-primary',
   openPairingWindow: 'hosts:open-pairing-window',
   pair: 'hosts:pair',
   removeSavedHost: 'hosts:remove-saved-host',
