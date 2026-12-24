@@ -14,6 +14,16 @@ const ENTRY_BYTES = 12;
 /** What follows a directory's entries: where the next directory is, or 0. */
 const NEXT_DIRECTORY_BYTES = 4;
 
+/**
+ * The size of one value of each type, by the type's number, as TIFF 6.0 and ExifTool give them:
+ * BYTE, ASCII, SHORT, LONG, RATIONAL, their signed kinds, UNDEFINED, FLOAT, DOUBLE and IFD.
+ */
+const TYPE_BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
+/** Values that take no more than this are in the entry itself. */
+const BYTES_IN_ENTRY = 4;
+/** Where in an entry the values, or where they are, start. */
+const VALUE_IN_ENTRY = 8;
+
 /** The tags Windows keeps a rating in: the stars, and the percentage. */
 export const EXIF_RATING = 0x47_46;
 export const EXIF_RATING_PERCENT = 0x47_49;
@@ -91,6 +101,46 @@ export function readEntries(bytes: Buffer, order: ByteOrder): DirectoryEntry[] {
   });
 }
 
+/** The one entry of a directory for `tag`, or `null` if it has none. */
+export function findEntry(
+  { entries }: { entries: DirectoryEntry[] },
+  tag: number,
+): DirectoryEntry | null {
+  const [entry, second] = entries.filter((each) => each.tag === tag);
+  if (second) {
+    refuse('The photo has the same tag twice.');
+  }
+  return entry ?? null;
+}
+
+/** How many bytes the values of `entry` take, refused if their type is unknown. */
+function valueLength({ count, type }: DirectoryEntry): number {
+  const typeBytes = TYPE_BYTES[type] ?? 0;
+  if (typeBytes === 0) {
+    refuse('The photo has a tag of an unknown type.');
+  }
+  return typeBytes * count;
+}
+
+/** Where the values of an entry are, counted from the start of the TIFF data. */
+export interface ValuePlace {
+  position: number;
+  length: number;
+}
+
+/** Where the values of `entry` are if they are outside it, or `null` if it holds them itself. */
+export function placeOutsideEntry(entry: DirectoryEntry, order: ByteOrder): ValuePlace | null {
+  const length = valueLength(entry);
+  return length <= BYTES_IN_ENTRY
+    ? null
+    : { length, position: order.readLong(entry.bytes, VALUE_IN_ENTRY) };
+}
+
+/** The bytes of the values `entry` holds itself. */
+export function valueInEntry(entry: DirectoryEntry): Buffer {
+  return entry.bytes.subarray(VALUE_IN_ENTRY, VALUE_IN_ENTRY + valueLength(entry));
+}
+
 /** Where the directory after `directory` is, or 0 if there is none. */
 export function nextDirectoryOf(directory: Buffer, order: ByteOrder): number {
   return order.readLong(directory, directory.length - NEXT_DIRECTORY_BYTES);
@@ -142,22 +192,20 @@ export function withoutTags(
   return Buffer.concat([shorter], directory.length);
 }
 
-/** The first directory of TIFF data, which in a photo's EXIF describes the main image. */
-interface FirstDirectory {
+/** A directory of TIFF data that is all in memory, as a photo's EXIF is. */
+export interface DirectoryInMemory {
   order: ByteOrder;
   /** Where it starts, at its count. */
   start: number;
-  /** The number of the tag each entry holds, in order. */
-  tags: number[];
+  entries: DirectoryEntry[];
 }
 
-/** The first directory of the TIFF data `bytes`, or `null` if `bytes` isn't laid out as TIFF. */
-function readFirstDirectory(bytes: Buffer): FirstDirectory | null {
-  const header = readTiffHeader(bytes);
-  if (header === null) {
-    return null;
-  }
-  const { firstDirectory: start, order } = header;
+/** The directory at `start` of the TIFF data `bytes`, or `null` if its entries don't fit there. */
+export function readDirectoryIn(
+  bytes: Buffer,
+  start: number,
+  order: ByteOrder,
+): DirectoryInMemory | null {
   if (start + COUNT_BYTES > bytes.length) {
     return null;
   }
@@ -165,8 +213,16 @@ function readFirstDirectory(bytes: Buffer): FirstDirectory | null {
   if (start + COUNT_BYTES + count * ENTRY_BYTES > bytes.length) {
     return null;
   }
-  const tags = readEntries(bytes.subarray(start), order).map(({ tag }) => tag);
-  return { order, start, tags };
+  return { entries: readEntries(bytes.subarray(start), order), order, start };
+}
+
+/**
+ * The first directory of the TIFF data `bytes`, which in a photo's EXIF describes the main image,
+ * or `null` if `bytes` isn't laid out as TIFF.
+ */
+export function readFirstDirectoryIn(bytes: Buffer): DirectoryInMemory | null {
+  const header = readTiffHeader(bytes);
+  return header && readDirectoryIn(bytes, header.firstDirectory, header.order);
 }
 
 /**
@@ -174,8 +230,8 @@ function readFirstDirectory(bytes: Buffer): FirstDirectory | null {
  * isn't laid out as TIFF.
  */
 export function readFirstDirectoryTags(bytes: Buffer): Set<number> | null {
-  const directory = readFirstDirectory(bytes);
-  return directory && new Set(directory.tags);
+  const directory = readFirstDirectoryIn(bytes);
+  return directory && new Set(directory.entries.map(({ tag }) => tag));
 }
 
 /**
@@ -189,15 +245,15 @@ export function withoutFirstDirectoryTags(
   if (removed.size === 0) {
     return null;
   }
-  const directory = readFirstDirectory(bytes);
+  const directory = readFirstDirectoryIn(bytes);
   if (directory === null) {
     return refuse('The photo’s EXIF can’t be read.');
   }
-  const { order, start, tags } = directory;
-  if (!tags.some((tag) => removed.has(tag))) {
+  const { entries, order, start } = directory;
+  if (!entries.some(({ tag }) => removed.has(tag))) {
     return null;
   }
-  const end = start + directoryLength(tags.length);
+  const end = start + directoryLength(entries.length);
   if (end > bytes.length) {
     return refuse('The photo’s EXIF is cut short.');
   }

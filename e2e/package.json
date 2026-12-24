@@ -14,6 +14,7 @@
     "test:ui": "vitest watch --ui"
   },
   "devDependencies": {
+    "@prism/file-tags": "workspace:*",
     "@prism/main": "workspace:*",
     "@prism/preload": "workspace:*",
     "@prism/renderer": "workspace:*",

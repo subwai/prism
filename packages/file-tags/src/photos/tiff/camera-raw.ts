@@ -1,10 +1,5 @@
-import { TIFF_HEADER_BYTES } from '#photos/tiff-ifd';
-import {
-  findEntry,
-  readDirectory,
-  readValue,
-  type TiffDirectory,
-} from '#photos/tiff/tiff-directories';
+import { findEntry, TIFF_HEADER_BYTES } from '#photos/tiff-ifd';
+import { readDirectory, readValue, type TiffDirectory } from '#photos/tiff/tiff-directories';
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
 

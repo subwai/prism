@@ -1751,30 +1751,31 @@ power cut or a dropped share partway through could leave it cut short:
 
 - **In place, where it fits.** `@prism/file-tags` works out how a JPEG's rating fits into the
   whitespace its XMP packet leaves for edits, which most apps and ExifTool leave, and the safe
-  writer writes it. It changes only the bytes that differ, usually one, keeps the file's length,
-  file ID, Finder tags and creation date, and moves its modified time forward. Everything is read
-  and written through one open handle, and the bytes about to change are checked just before the
-  write, so another writer's change is never written over and a file swapped in meanwhile is left
-  whole: the edit is lost, never the photo. Two writers rating one photo at once change the same
-  byte, which leaves one of the two ratings. The write returns the bytes it changed, for mirrors'
-  patches.
-- **Through a new file, otherwise.** Any other photo, and a JPEG with no XMP, no room left in it,
-  XMP split over several segments, or a rating Windows wrote in EXIF, gets a new file under a hidden
-  name beside it. `@prism/file-tags` writes it for the formats its README lists: a copy of the photo
-  byte for byte but for its metadata, with the rating in XMP and the ratings Windows writes in EXIF
-  and XMP taken out, so no app finds an old one. For any other format, and a photo laid out in a way
-  the package refuses, [ExifTool](https://exiftool.org), through `exiftool-vendored`, does the same
-  to a copy. Either way the rating is read back, and the safe writer swaps the new file in. Before
-  the swap it takes the photo's creation time and extended attributes, where Finder keeps its tags,
-  through `@prism/fs-native`, so only its file ID differs; Linux can't set a creation time, so there
-  a swapped photo has a new one. ExifTool leaves room in the XMP it writes, so a JPEG's next rating
-  is in place.
+  writer writes it, along with taking out a rating Windows wrote in EXIF, which keeps its length
+  too. It changes only the bytes that differ, usually one, keeps the file's length, file ID, Finder
+  tags and creation date, and moves its modified time forward. Everything is read and written
+  through one open handle, and the bytes about to change are checked just before the write, so
+  another writer's change is never written over and a file swapped in meanwhile is left whole: the
+  edit is lost, never the photo. Two writers rating one photo at once change the same byte, which
+  leaves one of the two ratings. The write returns the bytes it changed, for mirrors' patches.
+- **Through a new file, otherwise.** Any other photo, and a JPEG with no XMP or no room left in it,
+  gets a new file under a hidden name beside it. `@prism/file-tags` writes it, for every format of
+  photo Prism shows: a copy of the photo byte for byte but for its metadata, with the rating in XMP
+  and the ratings Windows writes in EXIF and XMP taken out, so no app finds an old one. For a photo
+  laid out in a way the package refuses, [ExifTool](https://exiftool.org), through
+  `exiftool-vendored`, does the same to a copy. Either way the rating is read back, and the safe
+  writer swaps the new file in. Before the swap it takes the photo's creation time and extended
+  attributes, where Finder keeps its tags, through `@prism/fs-native`, so only its file ID differs;
+  Linux can't set a creation time, so there a swapped photo has a new one. Both leave room in a
+  JPEG's XMP, so its next rating is in place. Writing the new file of a 10 MB JPEG took about 3 ms
+  with `@prism/file-tags` and 21–25 ms with ExifTool, its process already running (a Mac's SSD,
+  before the flush, load average 4 to 5).
 
 ExifTool is a Perl script, with a build of its own on Windows; both are unpacked from the app's
-archive, and the main bundle leaves the package external so it finds them. A photo's rating is
-read with the rest of its details: by exifr for JPEG, PNG and TIFF. For the formats
-exifr reads no XMP from, such as HEIC, AVIF and WebP, `@prism/file-tags` reads it if it knows the
-format, and ExifTool if not.
+archive, and the main bundle leaves the package external so it finds them. A photo's rating is read
+with the rest of its details: by exifr for JPEG, PNG and TIFF. For the formats exifr reads no XMP
+from, such as HEIC, AVIF and WebP, `@prism/file-tags` reads it, and ExifTool for a photo the package
+refuses.
 
 A video's rating and keywords are read and written by `@prism/file-tags`, a package of plain
 TypeScript that depends on nothing else in the repository, so it can be copied and reused as it
@@ -2003,7 +2004,8 @@ taking in 1,000 rating notes took 82 ms. Applying them took 106 s for photos wit
 rating in their XMP, each rewritten whole by ExifTool and swapped in (about 108 ms each), and
 about 50 s for photos rated in place, 49 ms each, which is the safe writer's pace of 20 writes a
 second; the host's own steps, the checks, catalog write and result, add under a millisecond a
-note. A Trash note of 500 photos took 221 ms, planning its scope again, checking it, moving the
+note. `@prism/file-tags` has since taken over most such JPEGs; the 108 ms hasn't been measured
+again. A Trash note of 500 photos took 221 ms, planning its scope again, checking it, moving the
 photos into Prism's Trash and writing the catalog. On the host's spinning parity disks the writes
 and moves cost more, while the pace keeps a run to about one disk's worth.
 

@@ -3,9 +3,11 @@ import {
   type DirectoryEntry,
   directoryLength,
   nextDirectoryOf,
+  placeOutsideEntry,
   readEntries,
   readTiffHeader,
   TIFF_HEADER_BYTES,
+  valueInEntry,
 } from '#photos/tiff-ifd';
 import { refuse } from '#tags-error';
 import type { WindowedFile } from '#windowed-file';
@@ -18,13 +20,6 @@ import type { WindowedFile } from '#windowed-file';
 const MAX_PAGES = 1000;
 /** The most of a value read into memory at once, far more than any real metadata. */
 const MAX_VALUE_BYTES = 64 * 1024 * 1024;
-
-/** The size of one value of each type, by the type's number, as TIFF 6.0 and ExifTool give them. */
-const TYPE_BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4];
-/** Values that take no more than this are in the entry itself. */
-const BYTES_IN_ENTRY = 4;
-/** Where in an entry the values, or where they are, start. */
-const VALUE_IN_ENTRY = 8;
 
 /** A directory of a TIFF file. */
 export interface TiffDirectory {
@@ -97,38 +92,6 @@ export async function readLaterDirectories(
   return later;
 }
 
-/** The one entry of `directory` for `tag`, or `null` if it has none. */
-export function findEntry(directory: TiffDirectory, tag: number): DirectoryEntry | null {
-  const [entry, second] = directory.entries.filter((each) => each.tag === tag);
-  if (second) {
-    refuse('The TIFF has the same tag twice.');
-  }
-  return entry ?? null;
-}
-
-/** How many bytes the values of `entry` take, refused if their type is unknown. */
-function valueLength({ count, type }: DirectoryEntry): number {
-  const typeBytes = TYPE_BYTES[type] ?? 0;
-  if (typeBytes === 0) {
-    refuse('The TIFF has a tag of an unknown type.');
-  }
-  return typeBytes * count;
-}
-
-/** Where the values of an entry are in the file. */
-export interface ValuePlace {
-  position: number;
-  length: number;
-}
-
-/** Where the values of `entry` are if they are outside it, or `null` if it holds them itself. */
-export function placeOutsideEntry(entry: DirectoryEntry, order: ByteOrder): ValuePlace | null {
-  const length = valueLength(entry);
-  return length <= BYTES_IN_ENTRY
-    ? null
-    : { length, position: order.readLong(entry.bytes, VALUE_IN_ENTRY) };
-}
-
 /** The bytes of the values of `entry`, refused if they are too many or outside the file. */
 export async function readValue(
   file: WindowedFile,
@@ -137,7 +100,7 @@ export async function readValue(
 ): Promise<Buffer> {
   const place = placeOutsideEntry(entry, order);
   if (place === null) {
-    return entry.bytes.subarray(VALUE_IN_ENTRY, VALUE_IN_ENTRY + valueLength(entry));
+    return valueInEntry(entry);
   }
   const { length, position } = place;
   if (length > MAX_VALUE_BYTES) {

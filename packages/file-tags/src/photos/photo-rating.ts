@@ -1,22 +1,26 @@
-import { findJpegRatingPacket, type PacketInFile } from '#photos/jpeg-xmp';
+import { keepsLength, type Replacement } from '#file-replacements';
+import { planMetadataEdits, readJpegStart } from '#photos/jpeg/jpeg-format';
+import { metadataWith } from '#photos/photo-tags';
 import type { Stars } from '#stars';
 import { refuse, TagsError } from '#tags-error';
 import { type PositionedFile, WindowedFile } from '#windowed-file';
-import { encodePacket } from '#xmp-encoding';
-import { RATING, RATING_PERCENT, withValue } from '#xmp-packet';
 import type { Stats } from 'node:fs';
 import { type FileHandle, open } from 'node:fs/promises';
 import path from 'node:path';
 
 // A photo's rating is written into the XMP packet a JPEG keeps in an APP1 segment, in the
 // whitespace the packet leaves for edits, so the file keeps its length and only the bytes that
-// differ are written. Everything goes through one open handle: if another writer swaps a new
-// file in under the same name meanwhile, the write lands in the old file, which is a lost edit
-// rather than a damaged photo. Two writers that rate the same photo at once write the same few
+// differ are written. A rating Windows keeps in EXIF is taken out at the same length too, which
+// changes one more run of bytes. What to change is worked out as for a new photo, in
+// `jpeg/jpeg-format.ts`, and written in place if all of it keeps its length.
+//
+// Everything goes through one open handle: if another writer swaps a new file in under the same
+// name meanwhile, the write lands in the old file, which is a lost edit rather than a damaged
+// photo. Two writers that rate the same photo at once write the same few
 // bytes at the same place, so the photo is left with one of the two ratings, never a mix.
 //
 // Whatever can't be edited that way is left as it is and reported, so the caller can write a new
-// file instead: a photo that isn't a JPEG, no XMP, no room in it, or a rating EXIF holds too.
+// file instead: a photo that isn't a JPEG, or one with no XMP or no room in it.
 //
 // `planPhotoRating` only works out which bytes would change, for a caller that checks and writes
 // them itself, such as one that keeps the old bytes in a journal first.
@@ -77,34 +81,6 @@ function notInPlace(reason: string): PhotoRatingWrite {
   return { kind: 'not-in-place', reason };
 }
 
-/**
- * `packet` with `rating` as `xmp:Rating`, or with `null` without one. `MicrosoftPhoto:Rating`,
- * the percentage that marks a site's rating, goes, as a person's rating isn't a site's.
- */
-function withRating(packet: string, rating: Stars | null): string {
-  return withValue(withValue(packet, RATING, rating), RATING_PERCENT, null);
-}
-
-/** The packet with the new rating, or why it can't be made. */
-type PacketEdit = { kind: 'edited'; bytes: Buffer } | { kind: 'not-in-place'; reason: string };
-
-/** `packet` with `rating`, as many bytes as it was, or why it can't be made. */
-function editPacket(packet: PacketInFile, rating: Stars | null): PacketEdit {
-  let edited: string;
-  try {
-    edited = withRating(packet.text, rating);
-  } catch (error) {
-    if (error instanceof TagsError) {
-      return { kind: 'not-in-place', reason: error.message };
-    }
-    throw error;
-  }
-  const bytes = encodePacket(edited, packet.bytes.length);
-  return bytes === null
-    ? { kind: 'not-in-place', reason: 'Its XMP has no room left for the rating.' }
-    : { bytes, kind: 'edited' };
-}
-
 /** The one run of bytes from the first that differs to the last, or `null` if none differ. */
 function differingRange(before: Buffer, after: Buffer): { start: number; end: number } | null {
   let start = 0;
@@ -144,7 +120,7 @@ async function applyPlannedChanges(
   for (const change of changes) {
     const now = await file.readFromDisk(change.position, change.before.length);
     if (!now.equals(change.before)) {
-      refuse('The photo’s XMP changed while its rating was being written.');
+      refuse('The photo’s tags changed while its rating was being written.');
     }
   }
   for (const change of changes) {
@@ -157,18 +133,40 @@ async function applyPlannedChanges(
   return changes.map(({ after, position }) => ({ length: after.length, position }));
 }
 
-/** The one run of bytes that differs between `packet` and `edited`. */
-function changeBetween(packet: PacketInFile, edited: Buffer): ByteChange[] {
-  const changed = differingRange(packet.bytes, edited);
+/**
+ * The one run of bytes `replacement`, which keeps its length, changes in `file`, if any. The bytes
+ * there now come from the same read as the ones it was worked out from; see `readJpegStart`.
+ */
+async function changeOf(
+  file: WindowedFile,
+  { bytes, length, position }: Replacement,
+): Promise<ByteChange[]> {
+  const before = await file.read(position, length);
+  const changed = differingRange(before, bytes);
   return changed === null
     ? []
     : [
         {
-          after: edited.subarray(changed.start, changed.end),
-          before: packet.bytes.subarray(changed.start, changed.end),
-          position: packet.position + changed.start,
+          after: bytes.subarray(changed.start, changed.end),
+          before: before.subarray(changed.start, changed.end),
+          position: position + changed.start,
         },
       ];
+}
+
+/** Works out what `rating` changes in the JPEG `file`, which is refused if it can't be read. */
+async function planJpegRating(file: WindowedFile, rating: Stars | null): Promise<PhotoRatingPlan> {
+  const start = await readJpegStart(file);
+  const metadata = metadataWith(start.xmp?.packet ?? null, { rating });
+  const edits = await planMetadataEdits(file, start, metadata);
+  if (!keepsLength(edits)) {
+    return { kind: 'not-in-place', reason: 'Its XMP has no room for the rating.' };
+  }
+  const changes: ByteChange[] = [];
+  for (const edit of edits) {
+    changes.push(...(await changeOf(file, edit)));
+  }
+  return { changes, kind: 'in-place' };
 }
 
 /** What `planPhotoRating` works out for. */
@@ -197,33 +195,22 @@ export async function planPhotoRating({
   if (!IN_PLACE_PHOTOS.has(path.extname(name).toLowerCase())) {
     return { kind: 'not-in-place', reason: ONLY_JPEGS };
   }
-  const search = await findJpegRatingPacket(new WindowedFile(file, size));
-  switch (search.kind) {
-    case 'not-in-place': {
-      return { kind: 'not-in-place', reason: search.reason };
+  try {
+    return await planJpegRating(new WindowedFile(file, size), rating);
+  } catch (error) {
+    if (error instanceof TagsError) {
+      return { kind: 'not-in-place', reason: error.message };
     }
-    case 'no-packet': {
-      // With no XMP there is no rating to take out, as long as EXIF holds none either.
-      return rating === null
-        ? { changes: [], kind: 'in-place' }
-        : { kind: 'not-in-place', reason: 'It has no XMP to keep a rating in.' };
-    }
-    default: {
-      const edit = editPacket(search.packet, rating);
-      if (edit.kind === 'not-in-place') {
-        return edit;
-      }
-      return { changes: changeBetween(search.packet, edit.bytes), kind: 'in-place' };
-    }
+    throw error;
   }
 }
 
 /**
  * Writes `rating` into the JPEG open as `handle`, or with `null` takes it out, changing only
- * bytes of its XMP packet and keeping its length. Everything is read and written through
+ * bytes of its XMP and EXIF and keeping its length. Everything is read and written through
  * `handle`. Resolves with the bytes it changed, or with why it can't write in place, having
  * changed nothing. Rejects with a `TagsError`, having changed nothing, if another writer changed
- * the packet while this one was reading it.
+ * them while this one was reading them.
  */
 export async function writePhotoRatingInPlace(
   handle: FileHandle,

@@ -8,11 +8,10 @@ modules, and runs in Node as it is, which strips the types.
 ## What it is for
 
 Every photo and video should carry its own rating, keywords and site counts, inside the file, so
-they stay with it wherever it is copied and any program can read them. The goal is to do that for
-every format Prism shows, with no sidecar file, a second file beside the photo that holds its
-tags. Still missing:
-
-- photos: JPEG takes only a rating.
+they stay with it wherever it is copied and any program can read them. This package does that for
+every format Prism shows, with no sidecar file, a second file beside the photo that holds its tags.
+It refuses a file laid out in a way it can't change safely; [A photo's tags](#a-photos-tags) says
+which photos those are.
 
 **Programs outside this repository use it too.** They write tags that Prism then reads, so some of
 what it exports, such as writing keywords and site counts, has no caller here. That code is in
@@ -145,16 +144,17 @@ with `-a`.
 
 ## A photo's tags
 
-A photo has no room for a longer XMP packet, so `writeNewPhotoWithTags` never touches the photo: it
-writes a new one at `newFile`, and the caller puts it in the photo's place. Only the caller knows
-what else goes with the file, such as Finder's tags and its creation time, and who else may be
-writing it. A photo it can't change safely is refused with a `TagsError`, which leaves nothing at
-`newFile`. It doesn't flush the new file to disk.
+Most photos have no room for a longer XMP packet, so `writeNewPhotoWithTags` never touches the
+photo: it writes a new one at `newFile`, and the caller puts it in the photo's place. Only the
+caller knows what else goes with the file, such as Finder's tags and its creation time, and who else
+may be writing it. A photo it can't change safely is refused with a `TagsError`, which leaves
+nothing at `newFile`. It doesn't flush the new file to disk.
 
 | Photo            | Where its XMP is kept                                                                                                                   | What is refused                                                                                                                                                                                      |
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GIF              | An application extension, `XMP DataXMP`, right after the colour table, or after the block that makes an animation repeat                | A GIF that ends before its trailer, a block of an unknown kind, and XMP without the trailer that lets readers skip it                                                                                |
 | HEIC, HEIF, AVIF | An item of type `mime`, in an `mdat` box of its own right after `meta`                                                                  | See [below](#what-is-refused-in-heic-heif-and-avif)                                                                                                                                                  |
+| JPEG             | An APP1 segment, right after EXIF or else JFIF if it is the first                                                                       | See [What a JPEG needs](#what-a-jpeg-needs)                                                                                                                                                          |
 | PNG              | An uncompressed `iTXt` chunk, `XML:com.adobe.xmp`, right after the header                                                               | EXIF, XMP or IPTC kept as text (`Raw profile type …`), and a wrong checksum on metadata                                                                                                              |
 | TIFF             | Tag 700 of the first page's directory: where the old packet was if it fits, or else at the end of the file, after a new first directory | BigTIFF, a file that would pass 4 GB, cameras' raw files (DNG, CR2, NEF, ARW and others), over 1,000 pages, damaged or circular directories, tags out of order, and new keywords where IPTC has some |
 | WebP             | An `XMP ` chunk after the image and EXIF; a simple file is given the `VP8X` chunk that metadata needs                                   | Chunks that don't fit the length in the header, and a colour profile, animation or transparency without a `VP8X` chunk                                                                               |
@@ -185,6 +185,37 @@ How it keeps the photo safe:
   readers look for it only there.
 - **The new photo is read back** before the call resolves, and removed if its tags aren't right.
 
+### What a JPEG needs
+
+New XMP gets 2 KB of whitespace for later edits, or as much as fits in its segment, so the next
+rating is written [in place](#a-jpegs-rating-in-place). XMP that already has room for the change is
+written over at its own length, so nothing in the photo moves. New keywords also take out the ones
+in IPTC, and its checksum, by which Adobe's programs tell whether IPTC is newer than XMP, is made
+right again if it was right before.
+
+New metadata moves the image and whatever comes after it, so what points there is made right too:
+
+- **Further images,** such as a preview or an HDR photo's map: the list of them in the
+  Multi-Picture Format counts from inside the metadata. ExifTool leaves it as it was, so the
+  images are lost.
+- **Motion photos:** Google's count from the end of the file, which doesn't change. Samsung's newer
+  ones count from its start, and are made right.
+
+Extended XMP, the rest of a packet too long for one segment, such as a depth map, stays as it is.
+
+**Refused,** for ExifTool to try:
+
+- a file whose segments don't add up;
+- two XMP packets, a packet too long for one segment, and extended XMP that holds tags or misses a
+  piece;
+- EXIF with the wrong name or that can't be read, and Photoshop data or IPTC that can't be read, if
+  tags have to come out of them;
+- a photo with a camera's own notes and data after its image, as the notes may point there in a way
+  only ExifTool knows for each camera. Apple's, Google's and Fujifilm's notes don't, nor do those of
+  Samsung's phones;
+- data after the image that counts from the start of the file in other ways: Samsung's older sound
+  recordings, and AFCP, an old format of news agencies.
+
 ### What is refused in HEIC, HEIF and AVIF
 
 - **Anything else that may give a place in the file:** a `moov` box, as image sequences have; a
@@ -205,7 +236,8 @@ two if it is farther in.
 
 `writePhotoRating(file, rating)` writes `xmp:Rating`, 1 to 5, or with `null` takes it out, into
 the XMP packet a JPEG keeps in an APP1 segment, and takes out `MicrosoftPhoto:Rating`, the mark of
-a site's rating. It resolves with one of:
+a site's rating, and the ratings Windows keeps in EXIF. What to change is worked out as for a new
+photo; it is written in place if all of it keeps its length. It resolves with one of:
 
 - `{ kind: 'in-place', changedRanges }`: the rating is in the photo, and `changedRanges` says
   exactly which bytes changed, as `{ position, length }`, none if it was there already. Nothing
@@ -214,13 +246,12 @@ a site's rating. It resolves with one of:
   caller writes a new file instead.
 
 **Written in place:** a `.jpg` or `.jpeg` file laid out as a JPEG, with one XMP packet in one
-APP1 segment, whose new text fits in the whitespace before the packet's end, and whose EXIF holds
-no rating. Taking out a rating from a JPEG with no XMP and no EXIF rating needs no change.
+APP1 segment, whose new text fits in the whitespace before the packet's end. Taking out a rating
+from a JPEG with no XMP and no EXIF rating needs no change.
 
-**Not written in place:** any other format; a JPEG with no XMP, no room left in it, XMP split
-over extended segments or in two packets, a packet marked `end="r"` or not valid UTF-8, a rating
-in EXIF (`Rating` or `RatingPercent`, which Windows writes and some apps read first), or EXIF that
-can't be read; and a file whose segments don't add up.
+**Not written in place:** any other format; a JPEG with no XMP, no room left in it, two packets, a
+packet marked `end="r"` or not valid UTF-8, tags in extended XMP, or EXIF that can't be read; and
+a file whose segments don't add up.
 
 `planPhotoRating` works out the same change without writing anything, for a writer that checks
 and writes the bytes itself, such as one that records the old bytes in a journal first. It reads
@@ -233,18 +264,19 @@ How it keeps the photo safe:
 
 - **Same length.** The packet's whitespace before its end grows or shrinks where it starts, so
   only the bytes from the first change to there move, and a rating changed from one digit to
-  another changes one byte. Two writers rating the same photo at once write the same byte, which
+  another changes one byte. A rating in EXIF is taken out by moving the entries after it up, a
+  second run of bytes, once. Two writers rating the same photo at once write the same byte, which
   leaves one of their ratings.
-- **One open handle.** It finds the packet, checks just before writing that the disk still holds
-  the packet as read, writes, and reads the bytes back, all through one handle. If another writer
-  changed the packet meanwhile, it rejects with a `TagsError` and writes nothing. If another app
-  swapped a new file in under the same name, the write lands in the old file, which is still
-  open: the edit is lost, and the new file is left whole.
+- **One open handle.** It reads everything before the image at once, checks just before writing that
+  the disk still holds the bytes about to change, writes, and reads them back, all through one
+  handle. If another writer changed them meanwhile, it rejects with a `TagsError` and writes
+  nothing. If another app swapped a new file in under the same name, the write lands in the old
+  file, which is still open: the edit is lost, and the new file is left whole.
 - **The modified time moves forward,** set a second past the old one where the system didn't move
   it, as on a disk that keeps it to the second, so whatever finds changed files by their times
   sees the change. A rating already there writes nothing and keeps the time.
-- **It reads little.** The segment headers, the EXIF's first directory and the XMP, in 64 KB
-  windows: one or two reads for most photos, never the image data.
+- **It reads little:** what comes before the image, in one or two reads for most photos, never the
+  image data.
 
 ## Layout
 
@@ -255,8 +287,9 @@ shares stays at the top of `src/`.
 | Folder             | What it holds                                                                                                                        |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/`             | The entry point, `index.ts`, and what the kinds share: XMP packets, site counts, stars, windowed reads, ISO-BMFF boxes, `TagsError`. |
-| `src/photos/`      | What every kind of photo shares, a module for each kind, EXIF's TIFF directories, and a JPEG's rating in place.                      |
+| `src/photos/`      | What every kind of photo shares, a module or folder for each kind, EXIF's TIFF directories, and a JPEG's rating in place.            |
 | `src/photos/heif/` | HEIC, HEIF and AVIF: the items a photo lists, where they are, and how new XMP is added.                                              |
+| `src/photos/jpeg/` | A JPEG's segments, a module for each kind of metadata in them, and what keeps pointers past the image right.                         |
 | `src/quicktime/`   | Windows' Xtra box, and where an MP4, MOV or M4V keeps its tags and how an edit is written.                                           |
 | `src/matroska/`    | EBML elements, and where a WebM or MKV keeps its tags, where a new Tags goes, and how an edit is written.                            |
 

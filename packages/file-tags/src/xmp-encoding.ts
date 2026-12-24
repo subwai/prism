@@ -57,6 +57,17 @@ export function encodePacket(packet: string, length: number): Buffer | null {
   return Buffer.from(`${body}${fitted}${tail}`);
 }
 
+/** Whether `packet` is marked `end="r"`, as not to be edited where it is. */
+export function isReadOnlyPacket(packet: string): boolean {
+  return /<\?xpacket\s+end\s*=\s*["']r["']/u.test(packet);
+}
+
+/** `packet` marked as one that can be edited where it is, if it was marked otherwise. */
+export function asWritablePacket(packet: string): string {
+  const { body, room, tail } = splitAtEnd(packet);
+  return isReadOnlyPacket(tail) ? `${body}${room}<?xpacket end='w'?>` : packet;
+}
+
 /** `packet` as UTF-8, with 2 KB of whitespace before its end, so later edits fit in place. */
 export function encodePacketWithRoom(packet: string): Buffer {
   const { body, tail } = splitAtEnd(packet);

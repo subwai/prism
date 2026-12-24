@@ -7,12 +7,12 @@ import {
   directoryOf,
   entryPointingAt,
   EXIF_KEYWORDS,
+  findEntry,
+  placeOutsideEntry,
   withoutTags,
 } from '#photos/tiff-ifd';
 import { refuseRawImages, refuseRawSignature } from '#photos/tiff/camera-raw';
 import {
-  findEntry,
-  placeOutsideEntry,
   readFirstDirectory,
   readLaterDirectories,
   readValue,

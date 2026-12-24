@@ -15,6 +15,11 @@ export interface Replacement {
   bytes: Buffer;
 }
 
+/** Whether each of `replacements` is as long as what it replaces, so nothing in the file moves. */
+export function keepsLength(replacements: Replacement[]): boolean {
+  return replacements.every(({ bytes, length }) => bytes.length === length);
+}
+
 /** How much is copied at once. */
 const COPY_BYTES = 1024 * 1024;
 

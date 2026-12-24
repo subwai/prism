@@ -1,6 +1,7 @@
 import { copyWithReplacements } from '#file-replacements';
 import { gifFormat } from '#photos/gif';
 import { heifFormat } from '#photos/heif/heif';
+import { jpegFormat } from '#photos/jpeg/jpeg-format';
 import type { NewPhotoMetadata, PhotoFormat } from '#photos/photo-format';
 import { pngFormat } from '#photos/png';
 import { EXIF_KEYWORDS, EXIF_RATING, EXIF_RATING_PERCENT } from '#photos/tiff-ifd';
@@ -24,6 +25,8 @@ const PHOTO_FORMATS = new Map<string, PhotoFormat>([
   ['.gif', gifFormat],
   ['.heic', heifFormat],
   ['.heif', heifFormat],
+  ['.jpeg', jpegFormat],
+  ['.jpg', jpegFormat],
   ['.png', pngFormat],
   ['.tif', tiffFormat],
   ['.tiff', tiffFormat],
@@ -70,7 +73,7 @@ function exifTagsReplacedBy({ keywords, rating }: TagChanges): Set<number> {
 }
 
 /** What the metadata of a photo whose XMP is `packet` becomes with `changes`. */
-function metadataWith(packet: string | null, changes: TagChanges): NewPhotoMetadata {
+export function metadataWith(packet: string | null, changes: TagChanges): NewPhotoMetadata {
   const start = packet ?? emptyPacket();
   const edited = withXmpTags(start, changes);
   return {
