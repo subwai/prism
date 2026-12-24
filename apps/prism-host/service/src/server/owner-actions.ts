@@ -19,7 +19,7 @@ import type { DeviceRole } from '@prism/shared';
 // host itself. Each change is logged, and shown at once wherever the host's state is on screen.
 
 /** What an owner's change works with. */
-export interface OwnerActionContext {
+interface OwnerActionContext {
   db: HostDatabase;
   getLibraryRuntime: () => HostLibraryRuntime | null;
   logBuffer?: HostLogBuffer;

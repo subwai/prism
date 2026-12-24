@@ -19,12 +19,11 @@ export async function changePrimaryAddress(options: {
   logBuffer?: HostLogBuffer;
   /** Where the primary may answer, `https://host:port`, in the order to try. */
   primaryOrigins: readonly string[];
-  /** What follows the primary, or `null` if this host isn't a mirror. */
-  puller: MirrorPuller | null;
+  puller: MirrorPuller;
 }): Promise<ChangePrimaryAddressResult> {
   const { db, host, logBuffer, primaryOrigins, puller } = options;
   const primary = findMirrorSource(db);
-  if (!puller || !primary) {
+  if (!primary) {
     return { kind: 'error', message: 'This host isn’t a mirror.', status: 409 };
   }
   const origin = await findAnsweringOrigin({ host, primaryKey: primary.hostKey, primaryOrigins });

@@ -166,6 +166,7 @@ export async function openHostStartupDependencies(
         options,
         pairingState,
         portMapper,
+        routeContext,
         server,
         settings,
         startedAtMs,

@@ -237,7 +237,11 @@ export function createHostRouteContext(params: {
     db: params.db,
     events: params.events,
     getHostIdentity: () => params.getHost()?.identity ?? fallbackIdentity,
-    getLibraryRuntime: () => params.getHost()?.library ?? params.initialLibrary,
+    getLibraryRuntime: () => {
+      // A running host has no library while it opens another, as the first one is closed by then.
+      const host = params.getHost();
+      return host ? host.library : params.initialLibrary;
+    },
     getPublicAddress: () =>
       params.getHost()?.publicAddress ?? params.getPortMapper()?.publicAddress ?? null,
     logBuffer: params.logBuffer,

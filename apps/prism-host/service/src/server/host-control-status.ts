@@ -1,20 +1,12 @@
 import { listHostPairedDevices } from '#auth/devices';
-import type { LoadedHostIdentity } from '#auth/identity';
 import { isPairingWindowOpen, type PairingState } from '#auth/pairing-window';
 import type { ControlPairingWindow, HostControlStatus } from '#control/types';
 import { collectLocalNetworkAddresses } from '#discovery/local-network';
 import { isLibraryFolderOnline, readHostDiskSpace } from '#disk/path-safety';
-import type { HostLibraryRuntime } from '#library/host-library';
 import type { PrismHostDependencies } from '#server/library-lifecycle';
 import { idleHostActivity } from '#server/routes/status';
 import { HOST_PRISM_VERSION } from '#version';
 import type { DiskSpace } from '@prism/sync';
-
-/** Where the status comes from while the host runs, as an owner can change both. */
-interface LiveHost {
-  getIdentity: () => LoadedHostIdentity;
-  getLibrary: () => HostLibraryRuntime | null;
-}
 
 /**
  * The host's status, as its own window and command line show it. It is read many times a minute as
@@ -22,19 +14,18 @@ interface LiveHost {
  */
 export class HostControlStatusReader {
   readonly #deps: PrismHostDependencies;
-  readonly #host: LiveHost;
   #diskSpace: DiskSpace | null = null;
   #libraryOnline = false;
 
-  constructor(deps: PrismHostDependencies, host: LiveHost) {
+  constructor(deps: PrismHostDependencies) {
     this.#deps = deps;
-    this.#host = host;
   }
 
   /** The status now, after looking at the disk. */
   async readFresh(): Promise<HostControlStatus> {
-    const { libraryRootPath } = this.#host.getIdentity();
-    const library = this.#host.getLibrary();
+    const { routeContext } = this.#deps;
+    const { libraryRootPath } = routeContext.getHostIdentity();
+    const library = routeContext.getLibraryRuntime();
     const [libraryOnline, diskSpace] = await Promise.all([
       library ? library.checkOnline() : isLibraryFolderOnline(libraryRootPath),
       readHostDiskSpace(libraryRootPath ?? this.#deps.options.dataDir),
@@ -47,8 +38,8 @@ export class HostControlStatusReader {
   /** The status now, without looking at the disk. */
   read(): HostControlStatus {
     const deps = this.#deps;
-    const identity = this.#host.getIdentity();
-    const library = this.#host.getLibrary();
+    const identity = deps.routeContext.getHostIdentity();
+    const library = deps.routeContext.getLibraryRuntime();
     const nowMs = deps.nowMs();
     const network = collectLocalNetworkAddresses();
     return {

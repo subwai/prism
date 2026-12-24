@@ -1,32 +1,14 @@
-import {
-  changeHostPairedDeviceRole,
-  listHostPairedDevices,
-  renameHostPairedDevice,
-  resetHostOwnership,
-  revokeHostPairedDevice,
-} from '#auth/devices';
-import type { LoadedHostIdentity } from '#auth/identity';
-import {
-  closeHostPairingWindow,
-  createPairingState,
-  openHostPairingWindow,
-} from '#auth/pairing-window';
+import { listHostPairedDevices, resetHostOwnership } from '#auth/devices';
 import { ControlEventBroadcaster } from '#control/control-events';
 import type { ControlRouteContext } from '#control/control-route-context';
 import { handleControlRequest } from '#control/control-routes';
 import { HostLogBuffer } from '#control/log-buffer';
 import type { HostControlStatus } from '#control/types';
-import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#database/open';
-import { insertHostIdentity } from '#repositories/host-identity';
-import { insertPairedDevice } from '#repositories/paired-devices';
+import { createFakeRouteHarness } from '#server/__tests__/fake-route';
 import { idleHostActivity } from '#server/routes/status';
-import type { DeviceRole, HostRole } from '@prism/shared';
-import { generateDeviceIdentity } from '@prism/sync';
+import type { DeviceRole } from '@prism/shared';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
-
-const SHARED_HOST_CERT = generateDeviceIdentity({ commonName: 'Test Host' });
-const SHARED_PUBLIC_KEY_DER_BASE64 = Buffer.from(SHARED_HOST_CERT.publicKeyDer).toString('base64');
 
 export interface FakeControlCallResult {
   json: unknown;
@@ -73,95 +55,42 @@ export function makeFakeControlStatus(
   };
 }
 
-/** Creates an in-memory `ControlRouteContext` backed by `:memory:` `host.db` with zero servers. */
+/**
+ * Creates an in-memory `ControlRouteContext` with zero servers. It adds what only the control
+ * server's routes use to the context that the network's routes are tested with.
+ */
 export function createFakeControlHarness(
-  overrides: Partial<ControlRouteContext> & {
-    heartbeatIntervalMs?: number;
-    name?: string;
-    nowMs?: () => number;
-    role?: HostRole;
-  } = {},
+  overrides: Partial<ControlRouteContext> & { name?: string } = {},
 ) {
-  const db: HostDatabase = openHostDatabase(':memory:');
   const nowMs = overrides.nowMs ?? (() => 1_700_000_000_000);
-  const displayName = overrides.name ?? 'Test Host';
-  const identityRecord = {
-    certificatePem: SHARED_HOST_CERT.certificatePem,
-    hostId: 'host-test',
-    libraryId: null,
-    libraryRootFileId: null,
-    libraryRootPath: null,
-    libraryVolumeId: null,
-    name: displayName,
-    privateKeyPem: SHARED_HOST_CERT.privateKeyPem,
-    role: overrides.role ?? 'read-only',
-    spkiFingerprint: SHARED_HOST_CERT.fingerprint,
-  };
-  insertHostIdentity(db, identityRecord);
-  const identity: LoadedHostIdentity = {
-    ...identityRecord,
-    publicKeyDer: SHARED_HOST_CERT.publicKeyDer,
-    publicKeyDerBase64: SHARED_PUBLIC_KEY_DER_BASE64,
-  };
-  const pairingState = createPairingState();
   const logBuffer = new HostLogBuffer({ nowMs });
-  let currentRole: HostRole = overrides.role ?? 'read-only';
+  const { name, ...contextOverrides } = overrides;
+  const routes = createFakeRouteHarness({ logBuffer, name, nowMs });
+  const { db, identity } = routes;
+  const { pairingState } = routes.context;
   let shutdownCount = 0;
-  let pairedCount = 0;
-  const getStatus = (): HostControlStatus =>
-    makeFakeControlStatus({
+  const getStatus = (): HostControlStatus => {
+    const host = routes.context.getHostIdentity();
+    return makeFakeControlStatus({
       devices: listHostPairedDevices(db),
-      fingerprint: identity.spkiFingerprint,
-      hostId: identity.hostId,
-      name: identity.name,
-      pairingWindow: pairingState.activeWindow
-        ? {
-            code: pairingState.activeWindow.formattedCode,
-            expiresAtMs: pairingState.activeWindow.expiresAtMs,
-            maxAttempts: pairingState.activeWindow.maxAttempts,
-            role: pairingState.activeWindow.role,
-          }
-        : null,
-      role: currentRole,
+      fingerprint: host.spkiFingerprint,
+      hostId: host.hostId,
+      name: host.name,
+      role: host.role,
     });
-
-  const events = new ControlEventBroadcaster({
+  };
+  const controlEvents = new ControlEventBroadcaster({
     getStatus,
-    heartbeatIntervalMs: overrides.heartbeatIntervalMs ?? 0,
+    heartbeatIntervalMs: 0,
     logBuffer,
     nowMs,
   });
 
   const context: ControlRouteContext = {
-    approveMassChange: () => false,
-    changePrimaryAddress: () =>
-      Promise.resolve({ kind: 'error', message: 'This host isn’t a mirror.', status: 409 }),
-    clearThumbnails: () => Promise.resolve(false),
-    closePairingWindow: () => closeHostPairingWindow(pairingState, nowMs()),
-    configureLibraryRoot: (folderPath) =>
-      Promise.resolve({ kind: 'ok', libraryId: 'lib-1', libraryRootPath: folderPath }),
-    events,
+    ...routes.context,
+    controlEvents,
     getFreshStatus: () => Promise.resolve(getStatus()),
-    getMirrorStatus: () => null,
     logBuffer,
-    makeMirror: () =>
-      Promise.resolve({ kind: 'error', message: 'Not implemented in fake.', status: 409 }),
-    makePrimary: () => {
-      if (currentRole === 'primary') {
-        return Promise.resolve({ kind: 'refused', reason: 'Already primary.' });
-      }
-      currentRole = 'primary';
-      return Promise.resolve({ hostRole: 'primary', kind: 'ok' });
-    },
-    openPairingWindow: ({ role, ttlMs }) => {
-      const { expiresAtMs, formattedCode, maxAttempts } = openHostPairingWindow(pairingState, {
-        nowMs: nowMs(),
-        role,
-        ttlMs,
-      });
-      return { code: formattedCode, expiresAtMs, maxAttempts, role };
-    },
-    renameDevice: ({ deviceId, name }) => renameHostPairedDevice(db, { deviceId, name }),
     requestShutdown: () => {
       shutdownCount += 1;
     },
@@ -172,48 +101,27 @@ export function createFakeControlHarness(
       });
       return { code: window.formattedCode, expiresAtMs: window.expiresAtMs, revokedOwnerCount };
     },
-    revokeDevice: (deviceId) =>
-      revokeHostPairedDevice(db, { actorRole: 'owner', deviceId, nowMs: nowMs() }),
-    updateDeviceRole: ({ deviceId, role }) =>
-      changeHostPairedDeviceRole(db, { actorRole: 'owner', deviceId, role }),
     updateSettings: (patch) =>
       Promise.resolve({
         restartRequired: false,
         settings: { ...getStatus().settings, ...patch },
       }),
-    ...overrides,
+    ...contextOverrides,
   };
 
   return {
     call: (options: { body?: string | object; method: string; path: string }) =>
       callControlRoute(context, options),
     close: () => {
-      events.close();
-      closeHostDatabase(db);
+      controlEvents.close();
+      routes.close();
     },
     context,
     db,
-    events,
     identity,
     logBuffer,
-    pairDevice: (deviceId: string, role: DeviceRole, name = deviceId) => {
-      const fingerprint = `sha256:${deviceId
-        .replaceAll(/[^a-f0-9]/giu, 'b')
-        .padEnd(64, '0')
-        .slice(0, 64)}`;
-      const pairedAtMs = nowMs() + pairedCount;
-      pairedCount += 1;
-      insertPairedDevice(db, {
-        deviceId,
-        lastSeenAtMs: null,
-        name,
-        pairedAtMs,
-        publicKeyFingerprint: fingerprint,
-        revokedAtMs: null,
-        role,
-      });
-      return fingerprint;
-    },
+    pairDevice: (deviceId: string, role: DeviceRole, deviceName = deviceId) =>
+      routes.pairDevice({ deviceId, name: deviceName, role }),
     pairingState,
     shutdownCount: () => shutdownCount,
   };

@@ -86,6 +86,17 @@ describe('HostControlServer auth, control.json lifecycle, and routes', () => {
       });
       expect(oversizedRes.status).toBe(413);
       expect(
+        (
+          await sendControlHttp({
+            body: '{"path":',
+            method: 'POST',
+            path: HOST_CONTROL_PATHS.foldersBrowse,
+            port,
+            token,
+          })
+        ).status,
+      ).toBe(400);
+      expect(
         (await sendControlHttp({ method: 'GET', path: '/control/nope', port, token })).status,
       ).toBe(404);
       expect(

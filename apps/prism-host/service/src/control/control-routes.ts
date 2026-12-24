@@ -1,223 +1,97 @@
-import type { DeviceMutationResult } from '#auth/devices';
-import type { ControlRouteContext } from '#control/control-route-context';
+import type {
+  ControlRequest,
+  ControlResponse,
+  ControlRouteContext,
+} from '#control/control-route-context';
+import { readControlJson, sendControlError, sendControlJson } from '#control/http-io';
 import {
-  readControlJsonBody,
-  requireMethod,
-  sendControlError,
-  sendControlJson,
-} from '#control/http-io';
-import {
-  handleFoldersBrowseRoute,
-  handleLibraryRootRoute,
   handleMakePrimaryRoute,
-  handleMassChangeApprovalRoute,
   handleMirrorRoute,
   handlePrimaryAddressRoute,
 } from '#control/library-routes';
 import { ControlResetOwnershipRequestSchema, HOST_CONTROL_PATHS } from '#control/types';
+import { answerBadRequest, requireMethod } from '#server/routes/guards';
 import {
-  OpenPairingWindowRequestSchema,
-  RenameDeviceRequestSchema,
-  UpdateDeviceRoleRequestSchema,
-} from '#server/routes/api-schemas';
+  handleBrowseFoldersRoute,
+  handleDeviceChangeRoute,
+  handleLibraryRootRoute,
+  handlePairingWindowRoute,
+} from '#server/routes/management';
+import { handleMassChangeApprovalRoute } from '#server/routes/mirror';
 import { PersistedHostSettingsSchema } from '#settings';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { optional } from 'valibot';
 
-const CONTROL_DEVICE_ACTION_PATTERN =
-  /^\/control\/devices\/(?<deviceId>[^/]+)\/(?<action>name|role|revoke)$/u;
-
-async function handlePairingWindowControlRoute(
+type ControlRoute = (
   context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (req.method === 'POST') {
-    const body = await readControlJsonBody(req, OpenPairingWindowRequestSchema);
-    if (body.kind !== 'ok') {
-      sendControlError(res, body.status, body.message);
-      return;
-    }
-    const opened = context.openPairingWindow({
-      role: body.value.role,
-      ttlMs: body.value.ttlMs,
-    });
-    sendControlJson(res, 201, opened);
-    return;
-  }
-  if (req.method === 'DELETE') {
-    const closed = context.closePairingWindow();
-    sendControlJson(res, 200, { closed });
-    return;
-  }
-  sendControlError(res, 405, 'Method not allowed.');
-}
-
-function sendDeviceMutation(res: ServerResponse, outcome: DeviceMutationResult): void {
-  if (outcome.kind !== 'ok') {
-    sendControlError(res, outcome.status, outcome.message);
-    return;
-  }
-  sendControlJson(res, 200, { device: outcome.device });
-}
-
-async function handleDeviceActionControlRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-  pathname: string,
-): Promise<boolean> {
-  const match = CONTROL_DEVICE_ACTION_PATTERN.exec(pathname);
-  if (!match?.groups?.deviceId || !match.groups.action) {
-    return false;
-  }
-
-  let deviceId: string;
-  try {
-    deviceId = decodeURIComponent(match.groups.deviceId);
-  } catch {
-    sendControlError(res, 400, 'Malformed device ID in request path.');
-    return true;
-  }
-
-  const action = match.groups.action as 'name' | 'revoke' | 'role';
-  if (action === 'name' && req.method === 'PUT') {
-    const body = await readControlJsonBody(req, RenameDeviceRequestSchema);
-    if (body.kind !== 'ok') {
-      sendControlError(res, body.status, body.message);
-      return true;
-    }
-    sendDeviceMutation(res, context.renameDevice({ deviceId, name: body.value.name }));
-    return true;
-  }
-
-  if (action === 'role' && req.method === 'PUT') {
-    const body = await readControlJsonBody(req, UpdateDeviceRoleRequestSchema);
-    if (body.kind !== 'ok') {
-      sendControlError(res, body.status, body.message);
-      return true;
-    }
-    sendDeviceMutation(res, context.updateDeviceRole({ deviceId, role: body.value.role }));
-    return true;
-  }
-
-  if (action === 'revoke' && req.method === 'POST') {
-    sendDeviceMutation(res, context.revokeDevice(deviceId));
-    return true;
-  }
-
-  sendControlError(res, 405, 'Method not allowed.');
-  return true;
-}
-
-type ExactControlHandler = (
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
+  request: ControlRequest,
+  response: ControlResponse,
 ) => Promise<void> | void;
 
-async function handleStatusRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (requireMethod(req, res, 'GET')) {
-    sendControlJson(res, 200, await context.getFreshStatus());
+const handleStatusRoute: ControlRoute = async (context, request, response) => {
+  if (requireMethod(request, response, ['GET'])) {
+    response.sendJson(200, await context.getFreshStatus());
   }
-}
+};
 
-function handleLogsRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): void {
-  if (requireMethod(req, res, 'GET')) {
-    sendControlJson(res, 200, { entries: context.logBuffer.entries() });
+const handleLogsRoute: ControlRoute = (context, request, response) => {
+  if (requireMethod(request, response, ['GET'])) {
+    response.sendJson(200, { entries: context.logBuffer.entries() });
   }
-}
+};
 
-async function handleEventsRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (requireMethod(req, res, 'GET')) {
-    context.events.attach(req, res, await context.getFreshStatus());
+const handleEventsRoute: ControlRoute = async (context, request, response) => {
+  if (requireMethod(request, response, ['GET'])) {
+    context.controlEvents.attach(request.raw, response.raw, await context.getFreshStatus());
   }
-}
+};
 
-async function handleResetOwnershipRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (!requireMethod(req, res, 'POST')) {
+const handleResetOwnershipRoute: ControlRoute = async (context, request, response) => {
+  if (requireMethod(request, response, ['POST'])) {
+    const { ttlMs } = await request.readJson(optional(ControlResetOwnershipRequestSchema, {}));
+    response.sendJson(200, context.resetOwnership(ttlMs));
+  }
+};
+
+const handleSettingsRoute: ControlRoute = async (context, request, response) => {
+  if (requireMethod(request, response, ['PUT'])) {
+    const patch = await request.readJson(PersistedHostSettingsSchema);
+    response.sendJson(200, await context.updateSettings(patch));
+  }
+};
+
+const handleThumbnailsRoute: ControlRoute = async (context, request, response) => {
+  if (!requireMethod(request, response, ['DELETE'])) {
     return;
   }
-  const body = await readControlJsonBody(req, ControlResetOwnershipRequestSchema, {
-    allowEmpty: true,
-  });
-  if (body.kind !== 'ok') {
-    sendControlError(res, body.status, body.message);
+  const library = context.getLibraryRuntime();
+  if (!library) {
+    response.sendError(409, 'No library is open, so there are no thumbnails to clear.');
     return;
   }
-  sendControlJson(res, 200, context.resetOwnership(body.value.ttlMs));
-}
+  await library.thumbnails.clear();
+  context.logBuffer.info('library', 'Cleared the stored thumbnails.');
+  context.onHostStateChanged();
+  response.sendJson(200, { cleared: true });
+};
 
-async function handleSettingsRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (!requireMethod(req, res, 'PUT')) {
-    return;
+const handleShutdownRoute: ControlRoute = (context, request, response) => {
+  if (requireMethod(request, response, ['POST'])) {
+    response.raw.once('finish', () => context.requestShutdown());
+    response.sendJson(202, { shuttingDown: true });
   }
-  const body = await readControlJsonBody(req, PersistedHostSettingsSchema);
-  if (body.kind !== 'ok') {
-    sendControlError(res, body.status, body.message);
-    return;
-  }
-  sendControlJson(res, 200, await context.updateSettings(body.value));
-}
+};
 
-async function handleThumbnailsRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): Promise<void> {
-  if (!requireMethod(req, res, 'DELETE')) {
-    return;
-  }
-  if (!(await context.clearThumbnails())) {
-    sendControlError(res, 409, 'No library is open, so there are no thumbnails to clear.');
-    return;
-  }
-  sendControlJson(res, 200, { cleared: true });
-}
-
-function handleShutdownRoute(
-  context: ControlRouteContext,
-  req: IncomingMessage,
-  res: ServerResponse,
-): void {
-  if (!requireMethod(req, res, 'POST')) {
-    return;
-  }
-  res.once('finish', () => {
-    context.requestShutdown();
-  });
-  sendControlJson(res, 202, { shuttingDown: true });
-}
-
-const EXACT_CONTROL_ROUTES: Readonly<Record<string, ExactControlHandler>> = {
+const CONTROL_ROUTES: Readonly<Record<string, ControlRoute>> = {
   [HOST_CONTROL_PATHS.events]: handleEventsRoute,
-  [HOST_CONTROL_PATHS.foldersBrowse]: handleFoldersBrowseRoute,
+  [HOST_CONTROL_PATHS.foldersBrowse]: handleBrowseFoldersRoute,
   [HOST_CONTROL_PATHS.libraryMirror]: handleMirrorRoute,
   [HOST_CONTROL_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
   [HOST_CONTROL_PATHS.libraryMirrorPrimaryAddress]: handlePrimaryAddressRoute,
   [HOST_CONTROL_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_CONTROL_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_CONTROL_PATHS.logs]: handleLogsRoute,
-  [HOST_CONTROL_PATHS.pairingWindow]: handlePairingWindowControlRoute,
+  [HOST_CONTROL_PATHS.pairingWindow]: handlePairingWindowRoute,
   [HOST_CONTROL_PATHS.resetOwnership]: handleResetOwnershipRoute,
   [HOST_CONTROL_PATHS.settings]: handleSettingsRoute,
   [HOST_CONTROL_PATHS.shutdown]: handleShutdownRoute,
@@ -225,20 +99,39 @@ const EXACT_CONTROL_ROUTES: Readonly<Record<string, ExactControlHandler>> = {
   [HOST_CONTROL_PATHS.thumbnails]: handleThumbnailsRoute,
 };
 
-/** Dispatches one authenticated loopback control API request. */
+function findControlRoute(pathname: string): ControlRoute | undefined {
+  return pathname.startsWith(`${HOST_CONTROL_PATHS.devices}/`)
+    ? handleDeviceChangeRoute
+    : CONTROL_ROUTES[pathname];
+}
+
+/** Answers one request to the control server, which has checked its token. */
 export async function handleControlRequest(
   context: ControlRouteContext,
   req: IncomingMessage,
   res: ServerResponse,
 ): Promise<void> {
   const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
-  const exactHandler = EXACT_CONTROL_ROUTES[pathname];
-  if (exactHandler) {
-    await exactHandler(context, req, res);
+  const request: ControlRequest = {
+    method: req.method ?? '',
+    path: pathname,
+    raw: req,
+    readJson: (schema) => readControlJson(req, schema),
+  };
+  const response: ControlResponse = {
+    raw: res,
+    sendError: (status, message) => sendControlError(res, status, message),
+    // The headers some routes give name the network API's version, which this server has none of.
+    sendJson: (status, body) => sendControlJson(res, status, body),
+  };
+  const route = findControlRoute(pathname);
+  if (!route) {
+    response.sendError(404, 'Not found.');
     return;
   }
-  if (await handleDeviceActionControlRoute(context, req, res, pathname)) {
-    return;
+  try {
+    await route(context, request, response);
+  } catch (error) {
+    answerBadRequest(response, error);
   }
-  sendControlError(res, 404, 'Not found.');
 }

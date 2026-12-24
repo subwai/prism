@@ -1,16 +1,11 @@
 import { becomeMirror, type BecomeMirrorOptions } from '#mirror/become-mirror';
-import type { HostRoleContext } from '#server/host-role-context';
-import type { HostRole } from '@prism/shared';
+import type { HostRoleContext, NewRoleResult } from '#server/host-role-context';
 
 /** Which primary to mirror, and where to put the copy. */
 export type WantedMirror = Pick<
   BecomeMirrorOptions,
   'code' | 'folderName' | 'isExistingCopy' | 'location' | 'primaryKey' | 'primaryOrigins'
 >;
-
-export type MakeMirrorResult =
-  | { hostRole: HostRole; kind: 'ok' }
-  | { kind: 'error'; message: string; status: number };
 
 /**
  * Makes this read-only host a mirror of a library's primary, and opens its library again as a
@@ -20,7 +15,7 @@ export type MakeMirrorResult =
 export async function makeMirror(
   context: HostRoleContext,
   wanted: WantedMirror,
-): Promise<MakeMirrorResult> {
+): Promise<NewRoleResult> {
   const host = context.getHostIdentity();
   if (host.role !== 'read-only') {
     const message = `This host is already the library’s ${host.role}.`;
