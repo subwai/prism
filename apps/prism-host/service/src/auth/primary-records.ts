@@ -243,3 +243,10 @@ export function wasPrimary(
     !fingerprintsEqual(record.primaryHostKey, host.spkiFingerprint)
   );
 }
+
+/** Whether this host is or was the library's primary, by any record it keeps. */
+export function hasEverBeenPrimary(db: HostDatabase, hostKey: string): boolean {
+  return listPrimaryRecords(db, MAX_PRIMARY_RECORDS).some((kept) =>
+    fingerprintsEqual(readKeptRecord(kept).primaryHostKey, hostKey),
+  );
+}

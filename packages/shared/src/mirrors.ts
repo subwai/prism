@@ -7,7 +7,12 @@ export interface MakeMirrorInput {
   hostId: string;
   /** The primary whose library it copies, which this computer is paired with as an owner too. */
   primaryHostId: string;
-  /** The folder on the mirror's disks to make the copy's folder in. */
+  /**
+   * Whether `location` is itself a copy of the library, made by hand, and the owner confirmed that
+   * the mirror may change it.
+   */
+  isExistingCopy: boolean;
+  /** The folder on the mirror's disks to make the copy's folder in, or the copy itself. */
   location: string;
 }
 
@@ -94,4 +99,9 @@ export interface ApproveMassChangeInput {
   hostId: string;
   /** The problem's `approvableThroughSequence`. */
   throughSequence: number;
+}
+
+/** What a mirror does to a folder someone says is a copy of the library, for them to confirm. */
+export function describeTakingOverCopy(folderPath: string): string {
+  return `The mirror will change “${folderPath}” to match the primary, and copies only the files that differ. Files the primary doesn’t have are taken out of the folder, and after a while they are gone for good. If that is more than 500 files, the mirror stops and asks first.`;
 }

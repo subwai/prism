@@ -173,10 +173,11 @@ function libraryRoleControls(
         folderPath,
         getLibraryRuntime: callbacks.getLibrary,
       }),
-    makeMirror: ({ code, location, primaryOrigin }) =>
+    makeMirror: ({ code, isExistingCopy, location, primaryOrigin }) =>
       makeMirror(context, {
         code,
         folderName: MIRROR_FOLDER_NAME,
+        isExistingCopy,
         location,
         primaryKey: null,
         primaryOrigins: [primaryOrigin],

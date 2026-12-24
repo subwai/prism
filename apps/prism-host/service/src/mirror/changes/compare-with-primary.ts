@@ -6,6 +6,7 @@ import {
 } from '#mirror/changes/apply-change';
 import { countLeftoverFiles, removeLeftovers } from '#mirror/changes/leftovers';
 import { isThere } from '#mirror/files/file-state';
+import { undoRounding } from '#mirror/files/rounded-times';
 import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
 import type { MassChangeKind, MirrorProblem } from '#mirror/mirror-problem';
@@ -40,6 +41,8 @@ export async function compareWithPrimary(
     /** The problem an owner approved after the last comparison, or `null` if none. */
     approvedKind: MirrorProblem['kind'] | null;
     client: SyncTransportClient;
+    /** Whether someone copied the files here by hand, over a disk that may round their times. */
+    mayHaveRoundedTimes: boolean;
     signal: AbortSignal;
   },
 ): Promise<MirrorProblem | null> {
@@ -72,7 +75,7 @@ export async function compareWithPrimary(
  */
 async function listMissingFiles(
   mirror: Mirror,
-  options: { client: SyncTransportClient; signal: AbortSignal },
+  options: { client: SyncTransportClient; mayHaveRoundedTimes: boolean; signal: AbortSignal },
 ): Promise<{ logEnd: AppliedLogPoint | null; replacedCount: number }> {
   const firstPage = await requestEntries(options, null);
   const loggedSequence = firstPage.logEnd?.sequence ?? 0;
@@ -89,6 +92,7 @@ async function listMissingFiles(
     // oxlint-disable-next-line no-await-in-loop -- one page at a time keeps memory bounded
     const { replaced, updates } = await findUpdates(mirror, {
       entries: page.entries,
+      mayHaveRoundedTimes: options.mayHaveRoundedTimes,
       signal: options.signal,
     });
     replacedCount += replaced;
@@ -126,19 +130,27 @@ async function requestEntries(
  */
 async function findUpdates(
   mirror: Mirror,
-  { entries, signal }: { entries: readonly LibraryEntry[]; signal: AbortSignal },
+  options: {
+    entries: readonly LibraryEntry[];
+    mayHaveRoundedTimes: boolean;
+    signal: AbortSignal;
+  },
 ): Promise<{ replaced: number; updates: MissingFilesUpdate[] }> {
   if (!(await isMirrorFolder(mirror.folder, mirror.identity))) {
     throw new Error('The mirror’s folder isn’t there.');
   }
   const updates: MissingFilesUpdate[] = [];
   let replaced = 0;
-  for (const entry of entries) {
-    signal.throwIfAborted();
+  for (const entry of options.entries) {
+    options.signal.throwIfAborted();
     switch (entry.kind) {
       case 'file': {
         const { modifiedTimeMs, path, sizeBytes } = entry;
         const file = { contentHash: null, modifiedTimeMs, sizeBytes };
+        if (options.mayHaveRoundedTimes) {
+          // oxlint-disable-next-line no-await-in-loop -- looks at one file at a time
+          await undoRounding(fileOfEntry(mirror.folder, path), file);
+        }
         // oxlint-disable-next-line no-await-in-loop -- looks at one file at a time
         const update = await needFile(mirror, { file, path });
         updates.push(update);

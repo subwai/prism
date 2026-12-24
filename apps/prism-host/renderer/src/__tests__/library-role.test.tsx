@@ -92,10 +92,31 @@ describe('the host’s role for its library', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(api.makeMirror).toHaveBeenLastCalledWith({
       code: 'ABCD-EFGH',
+      isExistingCopy: false,
       location: String.raw`D:\Photos\Archive`,
       primaryOrigin: 'https://192.168.1.20:8443',
     });
     await expect.element(card.getByText('Mirror host')).toBeVisible();
+  });
+
+  test('says what happens to a folder that is already a copy before it takes it', async () => {
+    const { api, updateStatus } = createFakeHostApi();
+    updateStatus((current) => ({ ...current, role: 'read-only' }));
+    const screen = await render(<HostApp api={api} />);
+
+    await screen.getByRole('tab', { name: 'Settings' }).click();
+    await screen.getByRole('button', { name: 'Make Mirror…' }).click();
+    await screen.getByRole('option', { name: 'Archive' }).click();
+    await screen.getByRole('checkbox', { name: /already a copy of the library/u }).click();
+    await screen.getByRole('button', { name: 'Continue' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Connect to the Primary' });
+    await expect.element(dialog.getByText(/change “D:\\Photos\\Archive” to match/u)).toBeVisible();
+    await dialog.getByLabelText('Primary’s address').fill('192.168.1.20');
+    await dialog.getByLabelText('Pairing code').fill('ABCD-EFGH');
+    await dialog.getByRole('button', { name: 'Make Mirror' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(api.makeMirror).toHaveBeenCalledWith(expect.objectContaining({ isExistingCopy: true }));
   });
 
   test('tells a mirror that can’t reach its primary the new address', async () => {

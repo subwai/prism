@@ -154,6 +154,7 @@ export {
   DEFAULT_KEPT_DAYS,
   describeKeptDays,
   describeMirrorProgress,
+  describeTakingOverCopy,
   KEPT_DAYS_CHOICES,
 } from '#mirrors';
 export type { DecideEditInput, EditForOwner, EditsForOwner, OwnerDecision } from '#owner-edits';

@@ -5,7 +5,7 @@ import type { HostRole } from '@prism/sync';
 /** Which primary to mirror, and where to put the copy. */
 export type WantedMirror = Pick<
   BecomeMirrorOptions,
-  'code' | 'folderName' | 'location' | 'primaryKey' | 'primaryOrigins'
+  'code' | 'folderName' | 'isExistingCopy' | 'location' | 'primaryKey' | 'primaryOrigins'
 >;
 
 export type MakeMirrorResult =

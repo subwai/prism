@@ -1,5 +1,6 @@
 import { FolderPickerDialog } from '@prism/design-system';
 import { mainProcessErrorMessage } from '@prism/shared';
+import type { ComponentProps } from 'react';
 
 /**
  * Lets an owner browse a paired Prism Host's own disks and pick a folder there, which `onChoose`
@@ -9,6 +10,7 @@ export function HostFolderPickerDialog({
   hostId,
   title,
   description,
+  checkbox,
   confirmLabel,
   onChoose,
   onClose,
@@ -16,6 +18,7 @@ export function HostFolderPickerDialog({
   hostId: string;
   title: string;
   description: string;
+  checkbox?: ComponentProps<typeof FolderPickerDialog>['checkbox'];
   confirmLabel: string;
   onChoose: (folderPath: string) => Promise<void>;
   onClose: () => void;
@@ -24,6 +27,7 @@ export function HostFolderPickerDialog({
     <FolderPickerDialog
       title={title}
       description={description}
+      checkbox={checkbox}
       confirmLabel={confirmLabel}
       isMac={globalThis.app.platform === 'darwin'}
       source={{

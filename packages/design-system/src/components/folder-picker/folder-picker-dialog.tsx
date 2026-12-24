@@ -1,6 +1,7 @@
 import { LoadingState } from '#components/feedback/loading-state';
 import { type FolderSource, loadFolderListing } from '#components/folder-picker/folder-listing';
 import { FolderPicker, type PickerLocation } from '#components/folder-picker/folder-picker';
+import type { PickerChoice } from '#components/folder-picker/picker-checkbox';
 import { pathToLookInside } from '#components/folder-picker/typed-path';
 import { Dialog, DialogTitle } from '#components/window/dialog';
 import { Suspense, useId, useState } from 'react';
@@ -13,6 +14,7 @@ import { Suspense, useId, useState } from 'react';
 export function FolderPickerDialog({
   title,
   description,
+  checkbox,
   confirmLabel,
   source,
   initialFolderPath = null,
@@ -23,6 +25,8 @@ export function FolderPickerDialog({
   title: string;
   /** Says what the folder will be used for, when the title doesn't. */
   description?: string;
+  /** A choice about the folder, shown below the folders. */
+  checkbox?: PickerChoice;
   /** The button that uses the folder, such as "Use This Folder". */
   confirmLabel: string;
   source: FolderSource;
@@ -61,6 +65,7 @@ export function FolderPickerDialog({
         </div>
         <Suspense fallback={<LoadingState label="Reading folders…" />}>
           <FolderPicker
+            checkbox={checkbox}
             confirmLabel={confirmLabel}
             isMac={isMac}
             location={location}

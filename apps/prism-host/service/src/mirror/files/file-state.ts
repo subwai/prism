@@ -13,7 +13,7 @@ const TOLERANCE_MS = 2;
 type FileVersion = Pick<FileState, 'modifiedTimeMs' | 'sizeBytes'>;
 
 /** What is at `file`, or `null` if nothing is. */
-async function lookAt(file: string): Promise<Stats | null> {
+export async function lookAt(file: string): Promise<Stats | null> {
   try {
     return await lstat(file);
   } catch (error) {

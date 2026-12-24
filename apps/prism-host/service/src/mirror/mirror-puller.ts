@@ -4,6 +4,7 @@ import { approveMassChange, followLog } from '#mirror/changes/follow-log';
 import { copyMissingFiles } from '#mirror/files/copy-missing-files';
 import { clearIncomingFiles } from '#mirror/files/download-file';
 import { deleteExpiredKeptFiles } from '#mirror/files/kept-files';
+import { mayHaveRoundedTimes } from '#mirror/files/rounded-times';
 import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
 import type { MirrorProblem } from '#mirror/mirror-problem';
@@ -218,7 +219,12 @@ export class MirrorPuller {
       return paused.problem;
     }
     const approvedKind = paused?.isApproved ? paused.problem.kind : null;
-    const problem = await compareWithPrimary(mirror, { approvedKind, client, signal });
+    const problem = await compareWithPrimary(mirror, {
+      approvedKind,
+      client,
+      mayHaveRoundedTimes: mayHaveRoundedTimes(mirror, this.#options.hostKey),
+      signal,
+    });
     this.#pausedComparison = problem && { atMs: mirror.nowMs(), isApproved: false, problem };
     this.#place = null;
     return problem;
