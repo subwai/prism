@@ -71,7 +71,7 @@ describe('isHostActivityBusy', () => {
       [onlineIdle({ connectedClients: 1 }), true],
       [onlineIdle({ connectedClients: 1, offline: true }), true],
       [withJob('details', 1, 0), true],
-      [withJob('hash', 1, 0, true), true],
+      [withJob('mirror', 1, 0, true), true],
       [withJob('folder', 0, 2), true],
       [withJob('folder', 0, 2, true), false],
     ];

@@ -10,8 +10,6 @@ import { lstat, utimes } from 'node:fs/promises';
  */
 const TOLERANCE_MS = 2;
 
-type FileVersion = Pick<FileState, 'modifiedTimeMs' | 'sizeBytes'>;
-
 /** What is at `file`, or `null` if nothing is. */
 export async function lookAt(file: string): Promise<Stats | null> {
   try {
@@ -40,7 +38,7 @@ export async function isInState(file: string, state: FileState): Promise<boolean
 }
 
 /** Whether two states are of one version of a file, by its size and modified time. */
-export function isSameVersion(first: FileVersion, second: FileVersion): boolean {
+export function isSameVersion(first: FileState, second: FileState): boolean {
   return (
     first.sizeBytes === second.sizeBytes &&
     Math.abs(first.modifiedTimeMs - second.modifiedTimeMs) <= TOLERANCE_MS

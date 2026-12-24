@@ -1,7 +1,6 @@
 import type { CatalogLookupConnection } from '#database/open';
 import type { FoundEntry, NotesLibrary, TrashedFile } from '#notes/applying/notes-library';
 import type { HostUploads } from '#notes/uploads/host-uploads';
-import type { ChangedByteRange } from '#operations/pending-change';
 import { countCatalogFilesInside } from '#repositories/catalog-entries';
 import {
   batchFoldersIn,
@@ -23,7 +22,7 @@ import {
   type ViewSpec,
 } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
-import type { TrashScope } from '@prism/sync';
+import type { ByteSlice, TrashScope } from '@prism/sync';
 import { lstat, readdir } from 'node:fs/promises';
 // Named so, as `path` names a library path throughout this module.
 import nodePath from 'node:path';
@@ -72,7 +71,7 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       if (isInPrismTrash(path)) {
         const file = fileOfEntry(library.root, path);
         const written = await writeRatingIntoFile({ file, stars: rating, writer: library.writer });
-        return toChangedByteRanges(written.changedRanges);
+        return toByteSlices(written.changedRanges);
       }
       const { changedRanges } = await rateEntryWithRanges({
         carryThumbnail: async ({ from, to }) => {
@@ -85,7 +84,7 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
         library,
         stars: rating,
       });
-      return toChangedByteRanges(changedRanges);
+      return toByteSlices(changedRanges);
     },
     rename: async (path, newName) => {
       await renameEntry(library, path, newName);
@@ -137,7 +136,7 @@ async function findFilesInTrash(root: string, path: string): Promise<TrashedFile
 }
 
 /** Converts `@prism/file-tags` byte ranges (`position`) to operation-log ranges (`offset`). */
-function toChangedByteRanges(ranges: readonly ByteRange[] | null): ChangedByteRange[] | null {
+function toByteSlices(ranges: readonly ByteRange[] | null): ByteSlice[] | null {
   return ranges ? ranges.map(({ length, position }) => ({ length, offset: position })) : null;
 }
 

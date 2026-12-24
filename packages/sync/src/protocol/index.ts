@@ -151,10 +151,10 @@ export {
   type HandOverPage,
   type HandOverState,
 } from '#protocol/hand-over';
+export { ContentHasher, CONTENT_HASH_ALGORITHM } from '#protocol/content-hasher';
 export {
   buildUploadPath,
   CatalogChangePointSchema,
-  CONTENT_HASH_ALGORITHM,
   FiledAddSchema,
   isCheckableContentHash,
   parseUploadPath,
@@ -190,7 +190,6 @@ export {
   type SetAsideReason,
 } from '#protocol/notes';
 export {
-  ByteSliceSchema,
   FileBytesRequestSchema,
   PrimaryRecordRequestSchema,
   MAX_OPERATION_PAGE_TEXT,
@@ -206,7 +205,7 @@ export {
   OperationPageRequestSchema,
   OperationPageResponseSchema,
   PrimaryRecordsResponseSchema,
-  type ByteSlice,
+  type AppliedLogPoint,
   type FileBytesRequest,
   type LibraryEntriesRequest,
   type LibraryEntriesResponse,

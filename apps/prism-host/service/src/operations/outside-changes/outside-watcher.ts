@@ -1,18 +1,16 @@
 import type { CatalogLookupConnection } from '#database/open';
-import type {
-  OutsideChangeQueue,
-  OutsidePendingChange,
-} from '#operations/outside-changes/outside-change-queue';
-import type { SeenFile } from '#operations/pending-change';
+import type { OutsideChange } from '#operations/outside-changes/coalesce-outside-change';
+import type { OutsideChangeQueue } from '#operations/outside-changes/outside-change-queue';
 import { countCatalogFilesInside, findCatalogEntryInFolder } from '#repositories/catalog-entries';
 import type { PhotoLibrary } from '@prism/library';
 import { isIgnored } from '@prism/media';
 import { type FolderChange, joinEntryId, nameOf } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
+import type { FileState } from '@prism/sync';
 import { lstat, readdir } from 'node:fs/promises';
 
 /** What the catalog held at a watched path right before `describeChanges` ran. */
-type WatchedEntryBefore = { fileCount: number; kind: 'folder' } | { file: SeenFile; kind: 'file' };
+type WatchedEntryBefore = { fileCount: number; kind: 'folder' } | { file: FileState; kind: 'file' };
 
 /** Whether a library path should never be logged as an outside change (root or ignored segment). */
 function isSkippedLibraryPath(id: string): boolean {
@@ -79,16 +77,16 @@ async function snapshotWatchedEntries(options: {
 
 /**
  * Turns the `FolderChange[]` returned by `library.describeChanges` (compared against the
- * pre-update `before` snapshot) into outside pending changes for the operation log. Prism's own
+ * pre-update `before` snapshot) into changes for the operation log. Prism's own
  * edits already updated the catalog before the watcher ran, so `describeChanges` omits them.
  */
 async function outsideChangesFromDescribed(options: {
   before: ReadonlyMap<string, WatchedEntryBefore>;
   described: readonly FolderChange[];
   root: string;
-}): Promise<OutsidePendingChange[]> {
+}): Promise<OutsideChange[]> {
   const { before, described, root } = options;
-  const result: OutsidePendingChange[] = [];
+  const result: OutsideChange[] = [];
 
   for (const change of described) {
     if (isSkippedLibraryPath(change.id)) {
@@ -107,7 +105,7 @@ async function outsideChangesFromDescribed(options: {
     if (change.entry.kind === 'directory') {
       if (previous?.kind === 'file') {
         result.push({
-          kind: 'deleted',
+          kind: 'delete',
           path: change.id,
           target: { file: previous.file, kind: 'file' },
         });
@@ -124,60 +122,60 @@ async function outsideChangesFromDescribed(options: {
     if (!change.entry.metadata) {
       continue;
     }
-    const after: SeenFile = {
+    const after: FileState = {
       modifiedTimeMs: change.entry.metadata.modifiedMs,
       sizeBytes: change.entry.metadata.size,
     };
     if (!previous) {
-      result.push({ file: after, kind: 'file-added', path: change.id });
+      result.push({ file: after, kind: 'add-file', path: change.id });
     } else if (previous.kind === 'folder') {
       result.push(
         {
-          kind: 'deleted',
+          kind: 'delete',
           path: change.id,
           target: { fileCount: previous.fileCount, kind: 'folder' },
         },
-        { file: after, kind: 'file-added', path: change.id },
+        { file: after, kind: 'add-file', path: change.id },
       );
     } else if (
       previous.file.sizeBytes !== after.sizeBytes ||
       previous.file.modifiedTimeMs !== after.modifiedTimeMs
     ) {
-      result.push({ after, before: previous.file, kind: 'file-written', path: change.id });
+      result.push({
+        after,
+        before: previous.file,
+        changedRanges: null,
+        kind: 'change-file',
+        path: change.id,
+      });
     }
   }
 
   return result;
 }
 
-function deletedOf(
-  path: string,
-  previous: WatchedEntryBefore | undefined,
-): OutsidePendingChange | null {
+function deletedOf(path: string, previous: WatchedEntryBefore | undefined): OutsideChange | null {
   if (!previous) {
     return null;
   }
   return previous.kind === 'folder'
-    ? { kind: 'deleted', path, target: { fileCount: previous.fileCount, kind: 'folder' } }
-    : { kind: 'deleted', path, target: { file: previous.file, kind: 'file' } };
+    ? { kind: 'delete', path, target: { fileCount: previous.fileCount, kind: 'folder' } }
+    : { kind: 'delete', path, target: { file: previous.file, kind: 'file' } };
 }
 
 /**
- * Walks a newly appeared folder on disk, emitting `file-added` for every file inside it and
- * `folder-added` for any empty folder (matching the operation log schema: non-empty folders arrive
+ * Walks a newly appeared folder on disk, emitting `add-file` for every file inside it and
+ * `add-folder` for any empty folder (matching the operation log schema: non-empty folders arrive
  * with their first file's add). Ignores symlinks and hidden/ignored names.
  */
-async function collectNewFolderChanges(
-  root: string,
-  folderPath: string,
-): Promise<OutsidePendingChange[]> {
+async function collectNewFolderChanges(root: string, folderPath: string): Promise<OutsideChange[]> {
   const entries = await readdir(fileOfEntry(root, folderPath), { withFileTypes: true }).catch(
     () => null,
   );
   if (!entries) {
     return [];
   }
-  const results: OutsidePendingChange[] = [];
+  const results: OutsideChange[] = [];
   for (const dirent of entries) {
     if (dirent.isSymbolicLink() || isIgnored(dirent.name)) {
       continue;
@@ -192,14 +190,14 @@ async function collectNewFolderChanges(
       if (stats?.isFile()) {
         results.push({
           file: { modifiedTimeMs: stats.mtimeMs, sizeBytes: stats.size },
-          kind: 'file-added',
+          kind: 'add-file',
           path: childPath,
         });
       }
     }
   }
   if (results.length === 0) {
-    return [{ kind: 'folder-added', path: folderPath }];
+    return [{ kind: 'add-folder', path: folderPath }];
   }
   return results;
 }

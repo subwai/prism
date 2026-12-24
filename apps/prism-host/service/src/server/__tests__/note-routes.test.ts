@@ -1,5 +1,5 @@
 import type { HostLibraryRuntime } from '#library/host-library';
-import { makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
+import { FAKE_NOTE_LOG, makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
 import { makeNote, pairDevice } from '#notes/__tests__/test-notes';
 import { NoteApplier } from '#notes/note-applier';
 import { updateHostRole } from '#repositories/host-identity';
@@ -29,10 +29,7 @@ describe('note routes', () => {
     const notes = new NoteApplier({
       db: harness.db,
       library,
-      nowMs: () => nowMs,
-      onChangesToLog: () => {
-        // No-op in direct route unit test.
-      },
+      log: FAKE_NOTE_LOG,
     });
 
     try {

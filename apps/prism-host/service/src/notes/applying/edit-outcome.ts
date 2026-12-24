@@ -1,7 +1,6 @@
 import type { FileState } from '#notes/applying/notes-library';
-import type { PendingChange } from '#operations/pending-change';
 import type { EditedValue } from '#repositories/last-edits';
-import type { NoteOutcome, NoteWait, SetAsideReason } from '@prism/sync';
+import type { NoteOutcome, NoteWait, OperationChange, SetAsideReason } from '@prism/sync';
 
 /** What the applier keeps of an applied note, beside its result. */
 export interface EditRecords {
@@ -12,7 +11,7 @@ export interface EditRecords {
   /** A file or folder the note moved, whose kept edits move with it. */
   moved: { from: string; to: string } | null;
   /** What the note changed in the library's files, for the operation log. */
-  fileChanges: PendingChange[];
+  fileChanges: OperationChange[];
 }
 
 /** How applying one note's edit went; see each kind. */
@@ -23,7 +22,7 @@ export type EditOutcome =
    * It can't be applied yet; it is tried again later. `fileChanges` are what it changed before it
    * had to stop, such as a Trash run cut short, logged now since the next try won't redo them.
    */
-  | { kind: 'wait'; wait: NoteWait; fileChanges: PendingChange[] };
+  | { kind: 'wait'; wait: NoteWait; fileChanges: OperationChange[] };
 
 /** Nothing to keep beyond the result. */
 export const NO_RECORDS: EditRecords = {

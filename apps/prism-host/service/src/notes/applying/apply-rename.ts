@@ -2,9 +2,14 @@ import type { ApplyContext } from '#notes/applying/apply-context';
 import { checkFileEdit, checkFolderEdit } from '#notes/applying/edit-checks';
 import { applied, type EditOutcome, setAside } from '#notes/applying/edit-outcome';
 import { targetOf } from '#notes/applying/file-changes';
-import type { PendingTarget } from '#operations/pending-change';
 import { joinEntryId, placeOf } from '@prism/shared';
-import { chooseFreeName, normalizeLibraryPath, type Note, type NoteEdit } from '@prism/sync';
+import {
+  chooseFreeName,
+  normalizeLibraryPath,
+  type Note,
+  type NoteEdit,
+  type OperationTarget,
+} from '@prism/sync';
 
 type RenameFile = Extract<NoteEdit, { kind: 'rename-file' }>;
 type RenameFolder = Extract<NoteEdit, { kind: 'rename-folder' }>;
@@ -94,11 +99,11 @@ async function targetAt({ library }: Pick<ApplyContext, 'library'>, path: string
 }
 
 /** A rename applied: the name's clock and kept edits go with it, and the log gets the move. */
-function renamed(move: { from: string; target: PendingTarget | null; to: string }): EditOutcome {
+function renamed(move: { from: string; target: OperationTarget | null; to: string }): EditOutcome {
   const { from, target, to } = move;
   return applied({
     editedValues: [{ path: to, value: 'name' }],
-    fileChanges: target ? [{ fromPath: from, kind: 'moved', target, toPath: to }] : [],
+    fileChanges: target ? [{ fromPath: from, kind: 'move', target, toPath: to }] : [],
     moved: { from, to },
   });
 }

@@ -2,13 +2,7 @@ import { appendHashed, type HashedLength, hashFileStart } from '#notes/uploads/h
 import { flushFile, MINIMUM_FREE_BYTES, readFreeBytes } from '@prism/library';
 import { OneAfterAnotherPerKey } from '@prism/shared';
 import { isNotFound } from '@prism/shared/fs-errors';
-import {
-  BlockHasher,
-  encodeBlockHashTable,
-  hasBlockHashTable,
-  type UploadName,
-  type UploadState,
-} from '@prism/sync';
+import { ContentHasher, type UploadName, type UploadState } from '@prism/sync';
 import { LRUCache } from 'lru-cache';
 import { mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -67,13 +61,6 @@ const KEPT_HASHERS = 64;
 const PART_SUFFIX = '.part';
 const STAGED_NAME_PATTERN = /^[a-z0-9-]+-[0-9a-f]+-\d+(?:\.part)?$/u;
 
-/** A complete, checked staging file, plus its encoded 4 MiB block-hash table when over 16 MiB. */
-export interface VerifiedUpload {
-  file: string;
-  /** Encoded 4 MiB block-hash table if over 16 MiB, `null` if smaller, `undefined` after restart. */
-  blockTable: Uint8Array | null | undefined;
-}
-
 /** The name of the upload's staging file, without the `.part` it has while still arriving. */
 function stagedNameOf(upload: UploadName): string {
   return `${upload.contentHash.replace(':', '-')}-${upload.sizeBytes}`;
@@ -100,8 +87,6 @@ export class UploadStaging {
   readonly #nowMs: () => number;
   readonly #turns = new OneAfterAnotherPerKey<string>();
   readonly #hashers = new LRUCache<string, HashedLength>({ max: KEPT_HASHERS });
-  /** Encoded block-hash tables kept from verified >16 MiB uploads until the filer saves them. */
-  readonly #verifiedTables = new LRUCache<string, Uint8Array>({ max: KEPT_HASHERS });
 
   constructor({
     folder,
@@ -153,17 +138,11 @@ export class UploadStaging {
   }
 
   /** The complete, checked staging file of `upload`, or `null` if it isn't here. */
-  verifiedFile(upload: UploadName): Promise<VerifiedUpload | null> {
+  verifiedFile(upload: UploadName): Promise<string | null> {
     const name = stagedNameOf(upload);
     return this.#turns.run(name, async () => {
       const file = path.join(this.folder, name);
-      if ((await sizeOrNull(file)) === null) {
-        return null;
-      }
-      return {
-        blockTable: hasBlockHashTable(upload.sizeBytes) ? this.#verifiedTables.get(name) : null,
-        file,
-      };
+      return (await sizeOrNull(file)) === null ? null : file;
     });
   }
 
@@ -238,25 +217,21 @@ export class UploadStaging {
     if (kept && kept.byteCount === byteCount) {
       return kept;
     }
-    const hasher = new BlockHasher();
+    const hasher = new ContentHasher();
     await hashFileStart(hasher, partFile, byteCount);
     return { byteCount, hasher };
   }
 
   /** Checks a complete upload's hash; flushes and renames on match, removes on mismatch. */
-  async #check(name: string, upload: UploadName, hasher: BlockHasher): Promise<UploadState> {
+  async #check(name: string, upload: UploadName, hasher: ContentHasher): Promise<UploadState> {
     this.#hashers.delete(name);
     const partFile = this.#partFile(name);
-    const { contentHash, table } = hasher.finish();
-    if (contentHash !== upload.contentHash) {
+    if (hasher.finish() !== upload.contentHash) {
       await rm(partFile, { force: true });
       return { kind: 'wrong-hash' };
     }
     await flushFile(partFile);
     await rename(partFile, path.join(this.folder, name));
-    if (hasBlockHashTable(table.fileSizeBytes)) {
-      this.#verifiedTables.set(name, encodeBlockHashTable(table));
-    }
     return { kind: 'verified' };
   }
 
@@ -286,7 +261,6 @@ export class UploadStaging {
 
   async #remove(name: string): Promise<void> {
     this.#hashers.delete(name);
-    this.#verifiedTables.delete(name);
     await rm(this.#partFile(name), { force: true });
     await rm(path.join(this.folder, name), { force: true });
   }

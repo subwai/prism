@@ -1,5 +1,4 @@
 import { closeHostDatabase, type HostDatabase, openHostDatabase } from '#database/open';
-import { findFileContents } from '#repositories/file-contents';
 import { findLowestMirrorConfirmation } from '#repositories/mirror-confirmations';
 import { sumMassChangesSince } from '#repositories/mirror-mass-changes';
 import { findMirrorProgress } from '#repositories/mirror-progress';
@@ -15,10 +14,6 @@ import {
   listOperationSizesAfter,
   listOperationTextsAfter,
 } from '#repositories/operations';
-import {
-  findEarliestPendingReadyAt,
-  findNextReadyPendingOperation,
-} from '#repositories/pending-operations';
 import { findNewestPrimaryRecord, listPrimaryRecords } from '#repositories/primary-records';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
@@ -30,7 +25,6 @@ let db: HostDatabase;
 beforeAll(() => {
   db = openHostDatabase(':memory:');
   saveMissingFile(db, {
-    contentHash: null,
     loggedSequence: 1,
     modifiedTimeMs: 0,
     path: 'Trips/a.jpg',
@@ -75,17 +69,14 @@ test('a device’s notes are found through notes_device_sequence', () => {
   }
 });
 
-test('the log’s entries, head, waiting changes and records are read by their primary keys', () => {
+test('the log’s entries, head and records are read by their primary keys', () => {
   const plans = plansOf(() => {
     listOperationTextsAfter(db, { afterSequence: 0, limit: 10 });
     listOperationSizesAfter(db, { afterSequence: 0, limit: 10 });
     findOldestOperationSequence(db);
     findOperationLogHead(db);
-    findNextReadyPendingOperation(db, 1000);
-    findEarliestPendingReadyAt(db);
     findNewestPrimaryRecord(db);
     listPrimaryRecords(db, 10);
-    findFileContents(db, 'Trips/a.jpg');
   });
   // A table walked in order of its integer primary key with a limit, as for the oldest or newest
   // row, reads only that many rows: SQLite shows it as a plain `SCAN`, with no sort.
@@ -94,11 +85,8 @@ test('the log’s entries, head, waiting changes and records are read by their p
     'SEARCH operations USING INTEGER PRIMARY KEY (rowid>?)',
     'SCAN operations',
     'SEARCH operation_log_head USING INTEGER PRIMARY KEY (rowid=?)',
-    'SEARCH pending_operations USING INDEX pending_operations_ready_at (ready_at_ms<?)',
-    'SEARCH pending_operations USING COVERING INDEX pending_operations_ready_at',
     'SCAN primary_records',
     'SCAN primary_records',
-    'SEARCH file_contents USING INDEX sqlite_autoindex_file_contents_1 (path=?)',
   ]);
 });
 

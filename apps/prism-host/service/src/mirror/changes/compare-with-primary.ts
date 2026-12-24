@@ -149,7 +149,7 @@ async function findUpdates(
     switch (entry.kind) {
       case 'file': {
         const { modifiedTimeMs, path, sizeBytes } = entry;
-        const file = { contentHash: null, modifiedTimeMs, sizeBytes };
+        const file = { modifiedTimeMs, sizeBytes };
         if (options.mayHaveRoundedTimes) {
           // oxlint-disable-next-line no-await-in-loop -- looks at one file at a time
           await undoRounding(fileOfEntry(mirror.folder, path), file);

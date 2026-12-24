@@ -3,12 +3,11 @@
 // files (a file added, changed, moved, deleted, sent to Prism's Trash or put back), not which
 // device asked for it: the notes that cause changes stay on the primary.
 //
-// Entries are numbered 1, 2, 3… with no gaps, and each names the hash of the one before it, so a
-// mirror notices at once if an entry is missing, changed or comes from a different log. See
-// `operation-text.ts` for how an entry is hashed.
+// Entries are numbered 1, 2, 3… with no gaps, so a mirror notices at once if one is missing. No entry
+// says anything about a file's bytes: a mirror knows a version of a file by its size and modified
+// time, as every Prism connection does, so logging a change never reads the file.
 
-import { BLOCK_CONTENT_HASH_ALGORITHM } from '#blocks/block-hash-table';
-import { FilePatchSchema } from '#blocks/file-patch';
+import { ChangedRangesSchema, rangesFitSizes } from '#operations/changed-ranges';
 import { LibraryPathSchema } from '#paths/path-schemas';
 import { NonNegativeInt, PositiveInt } from '#protocol/primitives';
 import {
@@ -27,10 +26,10 @@ import {
 } from 'valibot';
 
 /**
- * The operation format this build writes. It covers the entry fields below and the file patch
- * inside them; changing either one means a new version.
+ * The operation format this build writes. Changing any of the entry fields below means a new
+ * version. Version 1, which only development builds wrote, also carried content hashes.
  */
-export const OPERATION_FORMAT_VERSION = 1;
+export const OPERATION_FORMAT_VERSION = 2;
 
 /**
  * Every operation format this build can read. A mirror that meets any other stops pulling there,
@@ -38,51 +37,24 @@ export const OPERATION_FORMAT_VERSION = 1;
  */
 export const READABLE_OPERATION_FORMATS: readonly number[] = [OPERATION_FORMAT_VERSION];
 
-/** An entry's hash, `sha256:<hex>`, as `hashOperation` makes it. */
+/**
+ * An entry's hash, `sha256:<hex>`, as `hashOperation` makes it. A signed primary record names the
+ * log's last entry by it.
+ */
 export const OperationHashSchema = pipe(
   string(),
   regex(/^sha256:[0-9a-f]{64}$/u, 'Operation hash must look like "sha256:<64 hex digits>".'),
 );
 
-/**
- * A file's content hash in the log: the SHA-256 of its 4 MiB block hashes (see `blocks/`). It
- * names the content as a plain SHA-256 would, but after an in-place edit of a large video it is
- * worked out again from the one or two blocks touched, not by reading all of the file.
- */
-const ContentHashSchema = pipe(
-  string(),
-  regex(
-    new RegExp(`^${BLOCK_CONTENT_HASH_ALGORITHM}:[0-9a-f]{64}$`, 'u'),
-    `Content hash must look like "${BLOCK_CONTENT_HASH_ALGORITHM}:<64 hex digits>".`,
-  ),
-);
-
 /** Milliseconds since 1970. A mirror sets its copy's modified time to this. */
 const ModifiedTimeSchema = pipe(number(), finite());
 
-/**
- * A file as the primary left it, which a mirror checks its copy against. Its content hash is
- * `null` when the primary never read the file whole before it changed or went away, such as a
- * file that was in the library before the log began: a mirror then knows its copy by its size
- * and modified time, as every Prism connection recognizes files.
- */
-export const FileStateSchema = strictObject({
-  contentHash: nullable(ContentHashSchema),
+/** One version of a file, as the primary left it. */
+const FileStateSchema = strictObject({
   modifiedTimeMs: ModifiedTimeSchema,
   sizeBytes: NonNegativeInt,
 });
 export type FileState = InferOutput<typeof FileStateSchema>;
-
-/**
- * A file the primary has just written or filed, whose content hash it always knows, since a
- * mirror checks the bytes it pulls against it.
- */
-const HashedFileStateSchema = strictObject({
-  contentHash: ContentHashSchema,
-  modifiedTimeMs: ModifiedTimeSchema,
-  sizeBytes: NonNegativeInt,
-});
-export type HashedFileState = InferOutput<typeof HashedFileStateSchema>;
 
 /**
  * What a move, delete, Trash or Put Back acted on. A folder's operation covers everything in it,
@@ -96,7 +68,7 @@ const TargetSchema = variant('kind', [
 export type OperationTarget = InferOutput<typeof TargetSchema>;
 
 const AddFileSchema = strictObject({
-  file: HashedFileStateSchema,
+  file: FileStateSchema,
   kind: literal('add-file'),
   path: LibraryPathSchema,
 });
@@ -109,12 +81,12 @@ const AddFolderSchema = strictObject({
 
 /** A file's content changed where it is. */
 const ChangeFileSchema = strictObject({
-  after: HashedFileStateSchema,
+  after: FileStateSchema,
   /** The file the change applies to. A mirror whose copy differs pulls the whole file. */
   before: FileStateSchema,
+  /** The only bytes that changed, or `null` to pull the whole file. */
+  changedRanges: nullable(ChangedRangesSchema),
   kind: literal('change-file'),
-  /** The bytes that changed, or `null` to pull the whole file. */
-  patch: nullable(FilePatchSchema),
   path: LibraryPathSchema,
 });
 
@@ -160,24 +132,23 @@ const AnyChangeSchema = variant('kind', [
 ]);
 export type OperationChange = InferOutput<typeof AnyChangeSchema>;
 
-/** Whether a file change's patch goes from its size before to its size after. Others have none. */
-function patchFitsSizes(change: OperationChange): boolean {
-  if (change.kind !== 'change-file' || change.patch === null) {
+/** Whether a file change's ranges lead from its size before to its size after. Others have none. */
+function rangesFitChange(change: InferOutput<typeof AnyChangeSchema>): boolean {
+  if (change.kind !== 'change-file' || change.changedRanges === null) {
     return true;
   }
-  return (
-    change.patch.sizeBeforeBytes === change.before.sizeBytes &&
-    change.patch.sizeAfterBytes === change.after.sizeBytes
-  );
+  const sizes = { afterBytes: change.after.sizeBytes, beforeBytes: change.before.sizeBytes };
+  return rangesFitSizes(change.changedRanges, sizes);
 }
 
 /** What an operation did to the library's files. */
 const OperationChangeSchema = pipe(
   AnyChangeSchema,
-  check(patchFitsSizes, "A change's patch must go from its size before to its size after."),
+  check(rangesFitChange, "A change's ranges must lead from its size before to its size after."),
 );
 
-const EntryFieldsSchema = strictObject({
+/** One entry of the operation log. */
+export const OperationEntrySchema = strictObject({
   change: OperationChangeSchema,
   /**
    * Which run of the log this entry belongs to. It goes up only when an owner promotes a
@@ -186,8 +157,6 @@ const EntryFieldsSchema = strictObject({
    */
   epoch: PositiveInt,
   formatVersion: literal(OPERATION_FORMAT_VERSION),
-  /** The hash of the entry numbered one less, or `null` for the very first entry. */
-  previousHash: nullable(OperationHashSchema),
   /** The primary number of the host that wrote the entry; see `primary/`. */
   primaryNumber: PositiveInt,
   /** When the primary logged the entry, in its wall-clock milliseconds since 1970. */
@@ -201,14 +170,4 @@ const EntryFieldsSchema = strictObject({
   source: picklist(['prism', 'outside']),
 });
 
-/** The first entry has nothing before it, and every later one names the entry before it. */
-function linksToPreviousEntry(entry: InferOutput<typeof EntryFieldsSchema>): boolean {
-  return entry.sequence === 1 ? entry.previousHash === null : entry.previousHash !== null;
-}
-
-/** One entry of the operation log. */
-export const OperationEntrySchema = pipe(
-  EntryFieldsSchema,
-  check(linksToPreviousEntry, 'Only the first entry may have no previous hash.'),
-);
 export type OperationEntry = InferOutput<typeof OperationEntrySchema>;

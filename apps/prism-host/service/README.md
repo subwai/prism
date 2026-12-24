@@ -21,7 +21,7 @@ HTTP/2 + mTLS API.
 | `library/`       | The `@prism/library` runtime, photos' details, thumbnails, previews, range originals, and live NDJSON events.                                                                                                                                                                                                                                               |
 | `snapshots/`     | Scheduled and on-demand zstd catalog snapshots with resumable HTTP `Range` serving.                                                                                                                                                                                                                                                                         |
 | `notes/`         | What a primary host does with devices' notes: `receiving/` checks and keeps them, `applying/` applies each kind, and `uploads/` stages and files adds. The applier, which takes each device's notes in their order, sits at the top.                                                                                                                        |
-| `operations/`    | The primary's operation log: turning applied changes into hash-chained entries in the background, keeping each file's hash, and trimming. `outside-changes/` notices what other programs change, and `for-mirrors/` answers mirrors: pages of entries and of library files, files' bytes, and which files are gone.                                         |
+| `operations/`    | The primary's operation log: a plain, numbered list of what changed, and trimming it. `outside-changes/` notices what other programs change, and `for-mirrors/` answers mirrors: pages of entries and of library files, files' bytes, and which files are gone.                                                                                             |
 | `mirror/`        | What a mirror host does: pairing with the primary, comparing itself with it, following its operation log, copying the files it lacks, and keeping the ones it replaces or deletes. `primary/` finds and pairs with the primary, `changes/` brings the copy in line with it, `files/` copies and keeps files, and `take-over/` makes the mirror the primary. |
 | `server/`        | Starting and stopping the host, and what an owner can have it do, over the network or at the host itself.                                                                                                                                                                                                                                                   |
 | `server/routes/` | The HTTP/2 + mTLS routes, a file per part of the Host API, with their schemas and the checks they share.                                                                                                                                                                                                                                                    |
@@ -181,19 +181,15 @@ HTTP/2 + mTLS API.
   the steps, costs and limits.
 
 - **Operation log on a primary:** every change the primary makes to its files, a file added,
-  rewritten, moved or sent to the Trash, is logged in `host.db` for mirrors to pull and replay.
-  The note applier only records the change as waiting (with the exact byte ranges written when
-  Prism edited the file), in the transaction that ends the note's turn, so logging never slows it;
-  a background logger then hashes the files or changed 4 MiB blocks it needs, builds exact or
-  block-diff patches, and appends the entry, chained to the one before. Each file's hash and block
-  table are kept by path, size and modified time, so a file is read whole at most once while it
-  stays the same. Those reads and mirror byte streams (`POST /api/v1/operations/bytes`, in 8 MiB
-  chunks, throttled to 20 MB/s while live clients read the disks) are background jobs of the
-  library's scheduler. Changes made on disk outside Prism are detected from the folder watcher,
-  coalesced through a 10 s quiet-time buffer (so growing file copies and transient temp files
-  settle before hashing), and logged with `source: 'outside'`. Entries are kept while a mirror
-  still needs them, but never past 90 days or 1 GB. `docs/architecture.md` has the steps, costs
-  and limits.
+  rewritten, moved or sent to the Trash, is logged in `host.db` for mirrors to pull and replay. The
+  note applier writes the entries, with the exact byte ranges Prism's own edits wrote, in the
+  transaction that ends the note's turn. No file is read to log it. The bytes mirrors ask for (`POST
+  /api/v1/operations/bytes`, in 8 MiB chunks, throttled to 20 MB/s while live clients read the
+  disks) are background jobs of the library's scheduler. Changes made on disk outside Prism are
+  detected from the folder watcher, coalesced through a 10 s quiet-time buffer (so growing file
+  copies and transient temp files settle first), and logged with `source: 'outside'`. Entries are
+  kept while a mirror still needs them, but never past 90 days or 1 GB. `docs/architecture.md` has
+  the steps, costs and limits.
 
 - **Becoming a mirror:** an owner makes a read-only host a mirror, once
   (`POST /api/v1/library/mirror`). The request holds a code from the primary's pairing window, the

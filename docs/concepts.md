@@ -141,8 +141,7 @@ code itself.
   putting it in its folder is a rename rather than a copy. Every connection ignores that folder.
 - **Duplicate check:** Before filing an upload, the primary checks whether the library already
   holds the same file: first files of the same size, then their first and last 64 KB, and only then
-  a hash of the whole file, which it keeps so no file is read whole twice. A duplicate is kept once,
-  and the device is told where it already is.
+  a hash of the whole file. A duplicate is kept once, and the device is told where it already is.
 - **Note applier:** The part of a primary host that applies devices' notes to its library: each
   device's notes in the unbroken order the device numbered them, one at a time, by the merge rules,
   writing into originals only through the safe writer. Each note's result names the catalog change
@@ -155,15 +154,14 @@ code itself.
   nobody ever resolves a conflict by hand: the later edit wins, Trash wins over an edit while
   keeping a rating for Put Back, and a name already taken gets " (2)". The rules are part of the
   note format version, so two builds never merge differently.
-- **Operation log:** The primary host's ordered list of every change it made to its library's
-  files: a file added, changed, moved, deleted, sent to the Trash or put back. A _mirror_ host
-  pulls it one way and applies it in order to stay an exact copy. Each entry names the hash of
-  the one before it, so a missing or altered entry is caught before it touches a file. It starts
-  at the primary's signed record and is kept while a mirror still needs it, up to 90 days or 1 GB.
-  See `@prism/sync`'s [README](../packages/sync/README.md) for the format.
-- **Block hashes and patches:** For files over 16 MiB, mostly videos, a host keeps a fingerprint
-  of each 4 MiB piece, so when part of a large file changes only the changed pieces travel to
-  mirrors. Prism's own edits, such as a rating, send just the bytes they wrote.
+- **Operation log:** The primary host's ordered list of every change it made to its library's files:
+  a file added, changed, moved, deleted, sent to the Trash or put back. A _mirror_ host pulls it one
+  way and applies it in order to stay an exact copy. Entries are numbered without gaps, and a mirror
+  that is sent any other than the next compares itself with the primary. For Prism's own edits, such
+  as a rating, an entry names the bytes that changed, so a mirror copies only those; a file changed
+  in another app is copied whole. The log starts at the primary's signed record and is kept while a
+  mirror still needs it, up to 90 days or 1 GB. See `@prism/sync`'s
+  [README](../packages/sync/README.md) for the format.
 - **Primary number:** A count, signed by an owner's device, of which host is the library's
   primary. The first can be signed by the host itself, when it is made the primary in Prism Host. It only ever goes up when an owner moves the role, so an old primary that comes back
   after a switch sees a higher number naming another host and never writes again.

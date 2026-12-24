@@ -34,9 +34,9 @@ export const LIMITS: Record<JobKind, Record<Priority, number>> = {
   // A network share answers many folder reads at once about as fast as one. The background re-check
   // of every folder leaves a few slots for the folders the window asks for.
   folder: { ahead: 16, background: 12, visible: 16 },
-  // A primary host reads a file whole to hash it for its operation log, one at a time: on
-  // spinning disks, one long read beside the details reads keeps both near the disk's pace.
-  hash: { ahead: 1, background: 1, visible: 1 },
+  // A primary host reads the files its mirrors copy one part at a time: on spinning disks, one long
+  // read beside the details reads keeps both near the disk's pace.
+  mirror: { ahead: 1, background: 1, visible: 1 },
   // Thumbnails ahead of the scroll leave half the reads to the tiles scrolled into view. Only
   // Prism Host makes any in the background, when it is set to make them all. Each reads a whole
   // photo, and on 7200 rpm disks more than four reads at once are hardly faster.
@@ -68,7 +68,7 @@ export function withLaunchCheckFirst(limits: typeof LIMITS): typeof LIMITS {
   return {
     ...limits,
     details: { ...limits.details, background: 0 },
-    hash: { ...limits.hash, background: 0 },
+    mirror: { ...limits.mirror, background: 0 },
     thumbnail: { ...limits.thumbnail, ahead: 0, background: 0 },
   };
 }
@@ -76,12 +76,12 @@ export function withLaunchCheckFirst(limits: typeof LIMITS): typeof LIMITS {
 /**
  * Background jobs of a kind wait while foreground work of these kinds is waiting or running.
  * Photos' details are not read in the background while thumbnails or originals the window wants
- * are being made, and files aren't hashed while those or details a view needs are. Nor are
- * thumbnails made in the background while someone waits for one.
+ * are being made, and files aren't read for mirrors while those or details a view needs are. Nor
+ * are thumbnails made in the background while someone waits for one.
  */
 const BACKGROUND_WAITS_FOR: Partial<Record<JobKind, JobKind[]>> = {
   details: ['thumbnail', 'conversion'],
-  hash: ['thumbnail', 'conversion', 'details'],
+  mirror: ['thumbnail', 'conversion', 'details'],
   thumbnail: ['thumbnail', 'conversion'],
 };
 

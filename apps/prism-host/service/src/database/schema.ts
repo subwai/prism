@@ -1,14 +1,5 @@
 import type { DeviceRole, HostRole } from '@prism/sync';
-import {
-  blob,
-  index,
-  integer,
-  primaryKey,
-  real,
-  sqliteTable,
-  text,
-  uniqueIndex,
-} from 'drizzle-orm/sqlite-core';
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 // Columns are listed in the order the tables hold them, which is the order migrations make them.
 /* oxlint-disable sort-keys */
@@ -201,42 +192,23 @@ export const operations = sqliteTable('operations', {
    * trimming reads it without reading the text.
    */
   sizeBytes: integer('size_bytes').notNull(),
-  /** The entry's exact JSON text, which its hash and the next entry's link cover. */
+  /** The entry's exact JSON text. */
   entryText: text('entry_text').notNull(),
-  /** `sha256:<hex>` of the entry text. */
-  entryHash: text('entry_hash').notNull(),
 });
 
 /**
  * The newest entry of the operation log and the log's size, in one row (id 1), so the next entry
- * links to the last even once every entry has been trimmed, and the size cap needs no count.
+ * gets the next number even once every entry has been trimmed, and the size cap needs no count.
  */
 export const operationLogHead = sqliteTable('operation_log_head', {
   /** Always 1, so the table holds one row at most. */
   id: integer('id').primaryKey(),
   lastSequence: integer('last_sequence').notNull(),
+  /** `sha256:<hex>` of the entry's text, by which a primary record names it. */
   lastHash: text('last_hash').notNull(),
   /** The length of every entry text still kept, added up, in UTF-8 bytes. */
   keptBytes: integer('kept_bytes').notNull(),
 });
-
-/**
- * Changes made to the library that are still to be logged, oldest first. A note's changes are
- * written here in the transaction that records its result, so none is lost to a crash, and the
- * logger turns each into an entry once it has hashed the files.
- */
-export const pendingOperations = sqliteTable(
-  'pending_operations',
-  {
-    /** The order the changes were made in, which the log keeps. */
-    id: integer('id').primaryKey({ autoIncrement: true }),
-    /** The change, as `operations/pending-change.ts` writes it. */
-    changeJson: text('change_json').notNull(),
-    /** When the change may be logged: at once for Prism's own, after a quiet time for others. */
-    readyAtMs: integer('ready_at_ms').notNull(),
-  },
-  (table) => [index('pending_operations_ready_at').on(table.readyAtMs)],
-);
 
 /**
  * How far each mirror has pulled the operation log. Asking for the entries after a sequence says
@@ -247,23 +219,6 @@ export const mirrorConfirmations = sqliteTable('mirror_confirmations', {
   deviceId: text('device_id').primaryKey(),
   confirmedSequence: integer('confirmed_sequence').notNull(),
   confirmedAtMs: integer('confirmed_at_ms').notNull(),
-});
-
-/**
- * Each file's content hash as the primary last read it whole, with its 4 MiB block hashes for a
- * file over 16 MiB, so a file is read whole once while it is unchanged, and a later change of a
- * large file shows which blocks differ. A row counts only while its file still has the size and
- * modified time it was read at.
- */
-export const fileContents = sqliteTable('file_contents', {
-  /** The file's library path, with `/` between names. */
-  path: text('path').primaryKey(),
-  sizeBytes: integer('size_bytes').notNull(),
-  modifiedMs: real('modified_ms').notNull(),
-  /** `sha256-4mib-blocks:<hex>`; see `@prism/sync`'s `blocks/`. */
-  contentHash: text('content_hash').notNull(),
-  /** The block-hash table in its binary form, for files over 16 MiB; `NULL` for smaller ones. */
-  blockTable: blob('block_table', { mode: 'buffer' }),
 });
 
 export {

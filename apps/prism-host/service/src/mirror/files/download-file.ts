@@ -8,9 +8,8 @@ import type { MissingFile } from '#repositories/missing-files';
 import { readFreeBytes } from '@prism/library';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import { isBusy } from '@prism/shared/fs-errors';
-import { BlockHasher, type SyncTransportClient } from '@prism/sync';
+import type { SyncTransportClient } from '@prism/sync';
 import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { type FileHandle, mkdir, open, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -21,7 +20,7 @@ export type DownloadResult =
   | 'changed'
   /** The primary couldn't read it. */
   | 'unreadable'
-  /** The bytes that came aren't the file the log names. */
+  /** More bytes came than the file has. */
   | 'damaged'
   /** Another app has the copy it replaces open. What arrived is kept for the next try. */
   | 'in-use'
@@ -36,8 +35,8 @@ interface DownloadOptions {
 
 /**
  * Copies one missing file from the primary into the library. It arrives in the mirror's own
- * folder and is moved into place once it is whole and checked, so the library never holds half a
- * file. A download that was cut off carries on from where it stopped.
+ * folder and is moved into place once it is whole, so the library never holds half a file. A
+ * download that was cut off carries on from where it stopped.
  */
 export async function downloadFile(
   mirror: Mirror,
@@ -92,8 +91,8 @@ interface PartialFile {
 async function openPartialFile(mirror: Mirror, file: MissingFile): Promise<PartialFile> {
   const folder = incomingFolder(mirror.folder);
   await mkdir(folder, { recursive: true });
-  const { contentHash, modifiedTimeMs, sizeBytes } = file;
-  const version = JSON.stringify([file.path, sizeBytes, modifiedTimeMs, contentHash]);
+  const { modifiedTimeMs, sizeBytes } = file;
+  const version = JSON.stringify([file.path, sizeBytes, modifiedTimeMs]);
   const name = createHash('sha256').update(version).digest('hex');
   for (const other of await readdir(folder)) {
     if (other !== name) {
@@ -108,21 +107,20 @@ async function openPartialFile(mirror: Mirror, file: MissingFile): Promise<Parti
 
 /**
  * Deletes what a run of Prism Host before this one had received: a power cut can leave a file
- * with its length but not its bytes, and not every file has a hash to catch that with.
+ * with its length but not its bytes.
  */
 export async function clearIncomingFiles(mirror: Mirror): Promise<void> {
   await rm(incomingFolder(mirror.folder), { force: true, recursive: true });
 }
 
-/** Receives what `partial` still lacks, and checks the whole file against its hash. */
+/**
+ * Receives what `partial` still lacks. The primary only sends bytes of the exact version asked for,
+ * and the encrypted connection lets none be altered on the way, so only the length is checked.
+ */
 async function receiveRest(
   partial: PartialFile,
   { client, file, signal }: DownloadOptions,
 ): Promise<DownloadResult> {
-  const hasher = new BlockHasher();
-  for await (const chunk of createReadStream(partial.path)) {
-    hasher.update(chunk as Buffer);
-  }
   let { sizeBytes } = partial;
   if (sizeBytes < file.sizeBytes) {
     const answer = await requestFileBytes({
@@ -137,7 +135,6 @@ async function receiveRest(
     }
     try {
       for await (const chunk of answer.chunks) {
-        hasher.update(chunk);
         await partial.handle.appendFile(chunk);
         sizeBytes += chunk.length;
       }
@@ -154,8 +151,5 @@ async function receiveRest(
     }
   }
   await partial.handle.sync();
-  const isWhole =
-    sizeBytes === file.sizeBytes &&
-    (file.contentHash === null || hasher.finish().contentHash === file.contentHash);
-  return isWhole ? 'copied' : 'damaged';
+  return sizeBytes === file.sizeBytes ? 'copied' : 'damaged';
 }

@@ -1,4 +1,4 @@
-import { BlockHasher } from '@prism/sync';
+import { ContentHasher } from '@prism/sync';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -23,9 +23,9 @@ export function makeBytes(sizeBytes: number, seed = 1): Buffer {
 
 /** The content hash of `bytes`, as a device would send it. */
 export function hashOfBytes(bytes: Buffer): string {
-  const hasher = new BlockHasher();
+  const hasher = new ContentHasher();
   hasher.update(bytes);
-  return hasher.finish().contentHash;
+  return hasher.finish();
 }
 
 /** A stream of `bytes` in chunks of `chunkSize`, failing after `failAfterChunks` if given. */

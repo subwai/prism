@@ -17,8 +17,6 @@ export type MirrorProblem =
   | { kind: 'untrusted-primary'; reason: string }
   /** The log has an entry this version of Prism Host can't read. */
   | { kind: 'needs-update' }
-  /** The log is damaged, or isn't the one this mirror followed. */
-  | { kind: 'broken-log' }
   /**
    * The primary no longer has the folder at `path`, a library path, and this host can't read it,
    * so nobody knows how many files would go with it.
@@ -53,10 +51,7 @@ export function describeMirrorProblem(problem: MirrorProblem): string {
       return `The mirror stopped, as it can’t be sure which host is the primary. ${problem.reason}`;
     }
     case 'needs-update': {
-      return 'The primary runs a newer version. Update Prism Host on this mirror.';
-    }
-    case 'broken-log': {
-      return 'The mirror stopped, as the primary’s list of changes doesn’t fit the one it followed.';
+      return 'This mirror can’t read the primary’s list of changes, as their versions of Prism Host differ. Update both.';
     }
     case 'unreadable-folder': {
       return `The mirror stopped before deleting the folder “${problem.path}”, which the primary no longer has, as it can’t read what is in it. Let Prism Host read that folder, or delete it yourself. The mirror looks again within 6 hours.`;

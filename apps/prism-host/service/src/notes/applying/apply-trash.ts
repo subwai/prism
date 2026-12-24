@@ -2,9 +2,14 @@ import type { ApplyContext } from '#notes/applying/apply-context';
 import { applied, type EditOutcome, setAside } from '#notes/applying/edit-outcome';
 import { targetOf } from '#notes/applying/file-changes';
 import type { TrashRunResult } from '#notes/applying/notes-library';
-import type { PendingChange, PendingTarget } from '#operations/pending-change';
 import type { TrashEntry, TrashPlan } from '@prism/shared';
-import { checkTrashPlan, MODIFIED_TIME_TOLERANCE_MS, type NoteEdit } from '@prism/sync';
+import {
+  checkTrashPlan,
+  MODIFIED_TIME_TOLERANCE_MS,
+  type NoteEdit,
+  type OperationChange,
+  type OperationTarget,
+} from '@prism/sync';
 
 type Trash = Extract<NoteEdit, { kind: 'trash' }>;
 
@@ -67,8 +72,8 @@ async function runPlan(context: ApplyContext, trash: Trash, plan: TrashPlan): Pr
 async function targetsBefore(
   { library }: ApplyContext,
   paths: readonly string[],
-): Promise<Map<string, PendingTarget>> {
-  const targets = new Map<string, PendingTarget>();
+): Promise<Map<string, OperationTarget>> {
+  const targets = new Map<string, OperationTarget>();
   for (const path of paths) {
     const found = await library.look(path);
     if (found) {
@@ -82,18 +87,18 @@ async function targetsBefore(
 }
 
 /** The run's moves out of folders, then its entries put in the Trash, in the order it made them. */
-function changesOf(run: TrashRunResult, targets: Map<string, PendingTarget>): PendingChange[] {
-  const changes: PendingChange[] = [];
+function changesOf(run: TrashRunResult, targets: Map<string, OperationTarget>): OperationChange[] {
+  const changes: OperationChange[] = [];
   for (const { from, to } of run.movedOut) {
     const target = targets.get(from);
     if (target) {
-      changes.push({ fromPath: from, kind: 'moved', target, toPath: to });
+      changes.push({ fromPath: from, kind: 'move', target, toPath: to });
     }
   }
   for (const { from, trashPath } of run.trashed) {
     const target = targets.get(from);
     if (target) {
-      changes.push({ fromPath: from, kind: 'trashed', target, trashPath });
+      changes.push({ fromPath: from, kind: 'trash', target, trashPath });
     }
   }
   return changes;

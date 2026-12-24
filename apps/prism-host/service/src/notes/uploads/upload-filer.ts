@@ -3,14 +3,12 @@ import { findDuplicate, type LibraryFile } from '#notes/uploads/duplicate-check'
 import { makeFolders } from '#notes/uploads/make-folders';
 import { moveUnderFreeName } from '#notes/uploads/move-under-free-name';
 import { finishUnfinishedFilings } from '#notes/uploads/unfinished-filings';
-import type { UploadStaging, VerifiedUpload } from '#notes/uploads/upload-staging';
-import { saveFileContents } from '#repositories/file-contents';
+import type { UploadStaging } from '#notes/uploads/upload-staging';
 import { deleteUnfinishedFiling, insertUnfinishedFiling } from '#repositories/unfinished-filings';
 import { flushFolder, readFileId } from '@prism/fs-native';
 import { errorMessage, joinEntryId, OneAfterAnother, SteadyPace } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
-import { type FiledAdd, hasBlockHashTable, type UploadName } from '@prism/sync';
-import { stat } from 'node:fs/promises';
+import type { FiledAdd, UploadName } from '@prism/sync';
 
 // Files a complete upload into the library, as an add note asks: once, and never over another
 // file. The steps:
@@ -22,7 +20,7 @@ import { stat } from 'node:fs/promises';
 // 3. Make the add's folder if the library lacks it, record the move, and move the upload in under
 //    its own name or a free one like it. Staging is on the library's disk, so the move is a
 //    rename.
-// 4. Flush the folder, so a power cut can't undo the move, and keep the file's hash.
+// 4. Flush the folder, so a power cut can't undo the move.
 // 5. Write the new file into the catalog, forget the record, and answer with where the catalog
 //    holds it, so the device drops its own copy only once the file is safely in the library and
 //    its catalog shows it.
@@ -84,10 +82,9 @@ export interface UploadFilerOptions {
 }
 
 /**
- * 10 filings a second. One with no duplicate takes about six disk operations (list the folder,
- * make it if need be, move, flush, look at the file for its hash, and the catalog's look), so
- * 10 a second is about half of one spinning disk, and a thousand photos added at once are filed
- * in under two minutes.
+ * 10 filings a second. One with no duplicate takes about five disk operations (list the folder,
+ * make it if need be, move, flush, and the catalog's look), so 10 a second is about half of one
+ * spinning disk, and a thousand photos added at once are filed in under two minutes.
  */
 const FILINGS_PER_SECOND = 10;
 
@@ -119,15 +116,14 @@ export class UploadFiler {
       return { kind: 'library-offline' };
     }
     await finishUnfinishedFilings({ db: this.#db, library: this.#library });
-    const staged = await this.#staging.verifiedFile(add);
-    if (staged === null) {
+    const stagedFile = await this.#staging.verifiedFile(add);
+    if (stagedFile === null) {
       return { kind: 'not-uploaded' };
     }
     const duplicate = await findDuplicate({
-      db: this.#db,
       root: this.#library.root,
       sameSizeFiles: this.#library.filesOfSize(add.sizeBytes),
-      stagedFile: staged.file,
+      stagedFile,
       upload: add,
     });
     if (duplicate) {
@@ -135,10 +131,10 @@ export class UploadFiler {
       const change = await this.#library.currentChange();
       return { change, entry: duplicate.entry, kind: 'already-there', path: duplicate.id };
     }
-    return this.#moveIntoLibrary(add, staged);
+    return this.#moveIntoLibrary(add, stagedFile);
   }
 
-  async #moveIntoLibrary(add: AddToFile, staged: VerifiedUpload): Promise<FilingResult> {
+  async #moveIntoLibrary(add: AddToFile, stagedFile: string): Promise<FilingResult> {
     const { root } = this.#library;
     const refusal = refusalOfPlace(root, add);
     if (refusal) {
@@ -149,22 +145,11 @@ export class UploadFiler {
       return { kind: 'cannot-file-there', reason: `“${folders.id}” is not a folder.` };
     }
     const folder = fileOfEntry(root, add.folderPath);
-    const fileId = await readFileId(staged.file);
+    const fileId = await readFileId(stagedFile);
     insertUnfinishedFiling(this.#db, { fileId, folderPath: add.folderPath });
-    const name = await moveUnderFreeName({ desiredName: add.fileName, file: staged.file, folder });
+    const name = await moveUnderFreeName({ desiredName: add.fileName, file: stagedFile, folder });
     await flushFolder(folder);
     const id = joinEntryId(add.folderPath, name);
-    // Keep the hash (and block table, if over 16 MiB) in the shared `file_contents` cache so the
-    // operation logger logs this add without reading the file back off disk.
-    if (!hasBlockHashTable(add.sizeBytes) || staged.blockTable !== undefined) {
-      const filed = await stat(fileOfEntry(root, id));
-      saveFileContents(this.#db, id, {
-        blockTable: staged.blockTable ?? null,
-        contentHash: add.contentHash,
-        modifiedMs: filed.mtimeMs,
-        sizeBytes: filed.size,
-      });
-    }
     const change = await this.#library.addToCatalog([...folders.newFolderIds, id]);
     deleteUnfinishedFiling(this.#db, fileId);
     const entry = this.#library.entryAt(id);

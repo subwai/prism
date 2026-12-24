@@ -57,13 +57,13 @@ test('photos’ details make way for thumbnails on show, unless a view needs the
   ]);
 });
 
-test('a primary host hashes one file at a time, after thumbnails and details wanted now', () => {
-  const hashing = jobs('hash', 'background', 2);
-  expect(jobsToStart(hashing, [])).toEqual([0]);
-  expect(jobsToStart(hashing, jobs('thumbnail', 'visible', 1))).toEqual([]);
-  expect(jobsToStart(hashing, jobs('details', 'ahead', 1))).toEqual([]);
+test('a primary host reads for one mirror at a time, after thumbnails and details wanted now', () => {
+  const forMirrors = jobs('mirror', 'background', 2);
+  expect(jobsToStart(forMirrors, [])).toEqual([0]);
+  expect(jobsToStart(forMirrors, jobs('thumbnail', 'visible', 1))).toEqual([]);
+  expect(jobsToStart(forMirrors, jobs('details', 'ahead', 1))).toEqual([]);
   // Details read in the background don't hold it up.
-  expect(jobsToStart(hashing, jobs('details', 'background', 8))).toEqual([0]);
+  expect(jobsToStart(forMirrors, jobs('details', 'background', 8))).toEqual([0]);
 });
 
 test('eight photos’ details are read at once in the background, and 16 while a view needs them', () => {

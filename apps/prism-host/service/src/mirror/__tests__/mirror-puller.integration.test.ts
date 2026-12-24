@@ -109,8 +109,8 @@ describe('following the log', () => {
     primary.log({
       after: stateOf(rated),
       before: stateOf(BEACH),
+      changedRanges: null,
       kind: 'change-file',
-      patch: null,
       path: trashPath,
     });
     expect(await checkOnce(mirror, primary)).toBeNull();
@@ -145,8 +145,8 @@ describe('following the log', () => {
     primary.log({
       after: stateOf(cropped),
       before: stateOf(BEACH),
+      changedRanges: null,
       kind: 'change-file',
-      patch: null,
       path: 'beach.jpg',
     });
     primary.log({ kind: 'delete', path: 'forest.jpg', target: targetOf(FOREST) });
@@ -209,20 +209,10 @@ describe('stopping', () => {
     expect(findMirrorProgress(mirror.db).lastApplied?.sequence).toBe(1);
   });
 
-  test('stops where the log can’t be followed', async () => {
-    const mirror = await makeTestMirror();
-    const primary = new FakePrimary();
+  test('stops at an entry of a format it can’t read', async () => {
+    const [mirror, primary] = [await makeTestMirror(), new FakePrimary()];
     primary.addFile('beach.jpg', BEACH);
     await checkOnce(mirror, primary);
-
-    // A log that starts again is one this mirror got further than.
-    const restarted = new FakePrimary();
-    restarted.records = primary.records;
-    expect(await checkOnce(mirror, restarted)).toEqual({ kind: 'broken-log' });
-    restarted.addFile('other.jpg', BEACH);
-    restarted.addFile('another.jpg', BEACH);
-    expect(await checkOnce(mirror, restarted)).toEqual({ kind: 'broken-log' });
-
     primary.addFile('forest.jpg', FOREST);
     primary.entryTexts[1] = JSON.stringify({ formatVersion: 99 });
     expect(await checkOnce(mirror, primary)).toEqual({ kind: 'needs-update' });

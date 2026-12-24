@@ -8,7 +8,6 @@ export interface StoredOperation {
   recordedAtMs: number;
   sizeBytes: number;
   entryText: string;
-  entryHash: string;
 }
 
 /** What trimming reads of an entry: never its text. */

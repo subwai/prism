@@ -15,7 +15,6 @@ export interface MissingFile extends FileState {
 export type MissingFilePlace = Pick<MissingFile, 'loggedSequence' | 'path'>;
 
 const COLUMNS = {
-  contentHash: missingFiles.contentHash,
   loggedSequence: missingFiles.loggedSequence,
   modifiedTimeMs: missingFiles.modifiedMs,
   path: missingFiles.path,
@@ -24,7 +23,6 @@ const COLUMNS = {
 
 export function saveMissingFile(db: HostDatabase, file: MissingFile): void {
   const row = {
-    contentHash: file.contentHash,
     loggedSequence: file.loggedSequence,
     modifiedMs: file.modifiedTimeMs,
     path: file.path,

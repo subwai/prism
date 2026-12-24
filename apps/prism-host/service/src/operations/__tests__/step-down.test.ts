@@ -9,11 +9,10 @@ import { TEST_HOST_KEY } from '#notes/__tests__/primary-library';
 import { makeNote, pairDevice, sendNotes } from '#notes/__tests__/test-notes';
 import {
   keepTestPrimaryRecord,
+  logAddedFolder,
   signOwnersHandoverRecord,
 } from '#operations/__tests__/test-operations';
-import { appendOperation } from '#operations/operation-log';
 import { stepDown } from '#operations/step-down';
-import { addChangesToLog } from '#operations/waiting-changes';
 import { updateHostRole } from '#repositories/host-identity';
 import { findOperationLogHead } from '#repositories/operation-log-head';
 import { revokePairedDevice } from '#repositories/paired-devices';
@@ -29,7 +28,7 @@ function makePrimary() {
   const owner = pairDevice(db, 'owner-mac', 'owner');
   const mirror = pairDevice(db, 'mirror', 'viewer');
   const previous = keepTestPrimaryRecord(db, { hostKey: TEST_HOST_KEY, owner });
-  logFolder(db, 'Trips');
+  logAddedFolder(db, { hostKey: TEST_HOST_KEY, path: 'Trips' });
   const move: Parameters<typeof signOwnersHandoverRecord>[0] = {
     continuesAfter: logEndOf(db),
     hostKey: mirror.identity.fingerprint,
@@ -45,15 +44,6 @@ function makePrimary() {
       signer: { deviceId: 'owner-mac', publicKeyFingerprint: owner.identity.fingerprint },
     });
   return { db, mirror, owner, stepDownFor };
-}
-
-function logFolder(db: HostDatabase, path: string): void {
-  appendOperation(db, {
-    change: { kind: 'add-folder', path },
-    recordedAtMs: 0,
-    source: 'prism',
-    writer: { epoch: 1, primaryNumber: 1 },
-  });
 }
 
 function logEndOf(db: HostDatabase): { hash: string; sequence: number } {
@@ -73,7 +63,7 @@ test('stops writing for good once the mirror an owner names has every change', (
 describe('stays the primary', () => {
   test('when the mirror lacks its newest change', () => {
     const { db, stepDownFor } = makePrimary();
-    logFolder(db, 'Trips/Later');
+    logAddedFolder(db, { hostKey: TEST_HOST_KEY, path: 'Trips/Later' });
     expect(stepDownFor()).toMatchObject({ kind: 'too-early' });
     expect(stepDownFor({ continuesAfter: null })).toMatchObject({ kind: 'too-early' });
     expect(roleOf(db)).toBe('primary');
@@ -90,14 +80,6 @@ describe('stays the primary', () => {
     const withFiling = makePrimary();
     insertUnfinishedFiling(withFiling.db, { fileId: '7', folderPath: 'Trips' });
     expect(withFiling.stepDownFor()).toMatchObject({ kind: 'too-early' });
-
-    const withChange = makePrimary();
-    addChangesToLog(withChange.db, {
-      changes: [{ kind: 'folder-added', path: 'Trips/Later' }],
-      readyAtMs: 0,
-      source: 'outside',
-    });
-    expect(withChange.stepDownFor()).toMatchObject({ kind: 'too-early' });
 
     expect(makePrimary().stepDownFor({}, 1)).toMatchObject({ kind: 'too-early' });
   });

@@ -6,12 +6,10 @@ import { keepEditRecords } from '#notes/applying/edit-records';
 import type { NotesLibrary } from '#notes/applying/notes-library';
 import { findNextNote, finishNoteTurn, waitOfNextNote } from '#notes/device-sequence';
 import { readStoredNote } from '#notes/read-stored-note';
-import type { PendingChange } from '#operations/pending-change';
-import { addChangesToLog } from '#operations/waiting-changes';
 import { insertNoteResult } from '#repositories/note-results';
 import { listDevicesWithNotes, markApplyStarted, type StoredNote } from '#repositories/notes';
 import { debug, errorMessage, JoinableRun } from '@prism/shared';
-import type { Note, NoteWait } from '@prism/sync';
+import type { Note, NoteWait, OperationChange } from '@prism/sync';
 
 const log = debug('host:notes');
 
@@ -24,20 +22,29 @@ const log = debug('host:notes');
 //    rules; see `applying/`. Every write into an original goes through the safe writer. A note
 //    a crash cut off is applied again at the next start, knowing it was interrupted.
 // 4. In one transaction, keep its result for its device, the clocks and file states the merge
-//    rules need later, and end its turn, which deletes the note.
+//    rules need later, log what it changed for mirrors, and end its turn, which deletes the note.
 //
 // Devices take turns, a note each, so one device's long run doesn't hold up another's.
 
 /** How often held notes are looked at again, such as one whose turn failed. */
 const RECHECK_INTERVAL_MS = 10 * 60 * 1000;
 
+/** The operation log, as the applier writes into it what notes changed in the library's files. */
+export interface NoteLog {
+  /**
+   * Logs what was changed outside Prism in the same places first, so the log keeps the order things
+   * happened in. Called just before the transaction that `add` runs in.
+   */
+  addEarlierOutsideChanges: (changes: readonly OperationChange[]) => void;
+  /** Logs `changes`, in the transaction that records the note's result. */
+  add: (changes: readonly OperationChange[]) => void;
+}
+
 /** What a `NoteApplier` works with. */
 export interface NoteApplierOptions {
   db: HostDatabase;
   library: NotesLibrary;
-  nowMs: () => number;
-  /** Hears that applied notes left changes waiting for the operation log. */
-  onChangesToLog: () => void;
+  log: NoteLog;
 }
 
 /** How one note's turn went: it ended with a result, or the note is held, and why. */
@@ -47,8 +54,7 @@ type TurnEnd = { kind: 'ended' } | { kind: 'held'; wait: NoteWait };
 export class NoteApplier {
   readonly #db: HostDatabase;
   readonly #library: NotesLibrary;
-  readonly #nowMs: () => number;
-  readonly #onChangesToLog: () => void;
+  readonly #log: NoteLog;
   readonly #run = new JoinableRun(() => this.#applyWhileWanted());
   /**
    * Why each device's next note was held, by device ID, as its last turn found. Kept in memory:
@@ -63,11 +69,10 @@ export class NoteApplier {
   #isPaused = false;
   #isClosed = false;
 
-  constructor({ db, library, nowMs, onChangesToLog }: NoteApplierOptions) {
+  constructor({ db, library, log: noteLog }: NoteApplierOptions) {
     this.#db = db;
-    this.#onChangesToLog = onChangesToLog;
+    this.#log = noteLog;
     this.#library = library;
-    this.#nowMs = nowMs;
     this.#recheckTimer = setInterval(() => this.wake(), RECHECK_INTERVAL_MS);
     // A host that is stopping doesn't wait for the next look.
     this.#recheckTimer.unref();
@@ -203,16 +208,17 @@ export class NoteApplier {
     switch (outcome.kind) {
       case 'wait': {
         if (outcome.fileChanges.length > 0) {
-          runHostTransaction(this.#db, () => this.#addToLog(outcome.fileChanges));
-          this.#onChangesToLog();
+          this.#log.addEarlierOutsideChanges(outcome.fileChanges);
+          runHostTransaction(this.#db, () => this.#log.add(outcome.fileChanges));
         }
         return { kind: 'held', wait: outcome.wait };
       }
       case 'done': {
         const change = await this.#library.catalogChange();
+        this.#log.addEarlierOutsideChanges(outcome.records.fileChanges);
         runHostTransaction(this.#db, () => {
           keepEditRecords(this.#db, note, outcome.records);
-          this.#addToLog(outcome.records.fileChanges);
+          this.#log.add(outcome.records.fileChanges);
           const result = {
             change,
             opId: note.opId,
@@ -222,20 +228,12 @@ export class NoteApplier {
           insertNoteResult(this.#db, { deviceId: note.deviceId, result });
           finishNoteTurn(this.#db, stored);
         });
-        if (outcome.records.fileChanges.length > 0) {
-          this.#onChangesToLog();
-        }
         return { kind: 'ended' };
       }
       default: {
         return outcome satisfies never;
       }
     }
-  }
-
-  /** Leaves what a note changed in the library's files waiting for the operation log. */
-  #addToLog(changes: PendingChange[]): void {
-    addChangesToLog(this.#db, { changes, readyAtMs: this.#nowMs(), source: 'prism' });
   }
 }
 

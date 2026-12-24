@@ -6,6 +6,12 @@ import {
   listOperationSizesAfter,
   type OperationSize,
 } from '#repositories/operations';
+import { debug, errorMessage } from '@prism/shared';
+
+const log = debug('host:operations');
+
+/** How often a primary trims its log. */
+const TRIM_INTERVAL_MS = 60 * 60 * 1000;
 
 /** How long an entry is kept, whatever the mirrors have: 90 days. */
 const OPERATION_LOG_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
@@ -19,6 +25,24 @@ const OPERATION_LOG_MAX_BYTES = 1024 ** 3;
  * database for long.
  */
 const TRIM_STEP = 1000;
+
+/** Trims a primary's log now and once an hour. Returns how to stop. */
+export function keepLogTrimmed(db: HostDatabase, nowMs: () => number): { close: () => void } {
+  const trim = () => {
+    try {
+      const trimmed = trimOperationLog(db, { nowMs: nowMs() });
+      if (trimmed > 0) {
+        log('trimmed %d operation-log entries', trimmed);
+      }
+    } catch (error) {
+      log('trimming the operation log failed: %s', errorMessage(error));
+    }
+  };
+  trim();
+  const timer = setInterval(trim, TRIM_INTERVAL_MS);
+  timer.unref();
+  return { close: () => clearInterval(timer) };
+}
 
 /** What the log keeps: the caps on its age and size. */
 export interface LogLimits {

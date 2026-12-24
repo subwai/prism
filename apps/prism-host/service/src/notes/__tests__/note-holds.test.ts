@@ -1,5 +1,5 @@
 import { closeHostDatabase, openHostDatabase } from '#database/open';
-import { makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
+import { FAKE_NOTE_LOG, makeFakeNotesLibrary } from '#notes/__tests__/fake-notes-library';
 import {
   makeNote,
   pairDevice,
@@ -29,10 +29,7 @@ function openInMemoryNotes() {
   const notes = new NoteApplier({
     db: hostDb,
     library,
-    nowMs: () => NOW_MS,
-    onChangesToLog: () => {
-      // No-op in direct unit test.
-    },
+    log: FAKE_NOTE_LOG,
   });
   onTestFinished(async () => {
     await notes.close();

@@ -1,7 +1,6 @@
 import { MEDIA, openPrimaryLibrary, TEST_HOST_KEY } from '#notes/__tests__/primary-library';
 import { pairDevice } from '#notes/__tests__/test-notes';
 import { keepTestPrimaryRecord, readLoggedEntries } from '#operations/__tests__/test-operations';
-import { findFileContents } from '#repositories/file-contents';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -49,7 +48,6 @@ describe('logging outside changes on a primary host', () => {
         change: { kind: 'add-file', path: 'Trips/added.jpg' },
         source: 'outside',
       });
-      expect(findFileContents(hostDb, 'Trips/added.jpg')).not.toBeNull();
 
       // 2. Modify an existing photo outside Prism.
       await writeFile(path.join(root, 'Trips/added.jpg'), Buffer.from('rewritten outside prism'));
@@ -67,14 +65,13 @@ describe('logging outside changes on a primary host', () => {
         source: 'outside',
       });
 
-      // 4. Delete the modified photo outside Prism (also cleans up kept file_contents).
+      // 4. Delete the modified photo outside Prism.
       await rm(path.join(root, 'Trips/added.jpg'));
       const afterDelete = await waitForEntries(hostDb, 4);
       expect(afterDelete[3]).toMatchObject({
         change: { kind: 'delete', path: 'Trips/added.jpg', target: { kind: 'file' } },
         source: 'outside',
       });
-      expect(findFileContents(hostDb, 'Trips/added.jpg')).toBeNull();
     },
   );
 });

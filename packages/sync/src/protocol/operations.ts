@@ -1,4 +1,4 @@
-import { MAX_PATCH_RANGES } from '#blocks/file-patch';
+import { ByteSliceSchema, MAX_CHANGED_RANGES } from '#operations/changed-ranges';
 import { OperationHashSchema } from '#operations/operation-schema';
 import { MAX_OPERATION_TEXT_LENGTH } from '#operations/operation-text';
 import { LibraryPathSchema } from '#paths/path-schemas';
@@ -55,7 +55,7 @@ export const MAX_OPERATIONS_PER_PAGE = 1000;
 /**
  * The most entry text one page holds, in characters, past its first entry: 4 MB keeps a page
  * quick to send away from home. Entries are a few hundred bytes, so a page is usually full by
- * count; one with large patches is cut short by size.
+ * count; one with many changed ranges is cut short by size.
  */
 export const MAX_OPERATION_PAGE_TEXT = 4 * 1024 * 1024;
 
@@ -128,6 +128,15 @@ const LibraryEntrySchema = variant('kind', [
 ]);
 export type LibraryEntry = InferOutput<typeof LibraryEntrySchema>;
 
+/** The entry a mirror has got to in the log, and follows it from. */
+const AppliedLogPointSchema = strictObject({
+  epoch: PositiveInt,
+  /** The entry's hash, from `hashOperation`. */
+  hash: OperationHashSchema,
+  sequence: PositiveInt,
+});
+export type AppliedLogPoint = InferOutput<typeof AppliedLogPointSchema>;
+
 export const LibraryEntriesResponseSchema = strictObject({
   entries: pipe(array(LibraryEntrySchema), maxLength(MAX_LIBRARY_ENTRIES_PER_PAGE)),
   /**
@@ -135,9 +144,7 @@ export const LibraryEntriesResponseSchema = strictObject({
    * while the pages are read is logged after the first page's, so a mirror that follows the log
    * from there misses nothing.
    */
-  logEnd: nullable(
-    strictObject({ epoch: PositiveInt, hash: OperationHashSchema, sequence: PositiveInt }),
-  ),
+  logEnd: nullable(AppliedLogPointSchema),
   /** What to ask for the next page with, or `null` on the last. */
   next: nullable(PositiveInt),
 });
@@ -162,16 +169,9 @@ export const PrimaryRecordRequestSchema = strictObject({
 });
 export type PrimaryRecordRequest = InferOutput<typeof PrimaryRecordRequestSchema>;
 
-/** One byte slice to fetch from a file on the primary. */
-export const ByteSliceSchema = strictObject({
-  length: PositiveInt,
-  offset: NonNegativeInt,
-});
-export type ByteSlice = InferOutput<typeof ByteSliceSchema>;
-
 /**
  * Asks the primary to stream one or more byte slices of a library file in order, with nothing
- * between them. For a patch, pass the patch's ranges; for a whole or resumed file, pass one slice.
+ * between them. For a small change, pass its ranges; for a whole or resumed file, pass one slice.
  */
 export const FileBytesRequestSchema = strictObject({
   /** Expected file modified time; host answers 412 if the file moved past the 2 ms tolerance. */
@@ -180,7 +180,7 @@ export const FileBytesRequestSchema = strictObject({
   expectedSizeBytes: optional(NonNegativeInt),
   /** Library path (with `/`, may be inside Prism's Trash). */
   path: LibraryPathSchema,
-  /** Slices to stream in order; at least one, at most `MAX_PATCH_RANGES`. */
-  ranges: pipe(array(ByteSliceSchema), minLength(1), maxLength(MAX_PATCH_RANGES)),
+  /** Slices to stream in order; at least one, at most `MAX_CHANGED_RANGES`. */
+  ranges: pipe(array(ByteSliceSchema), minLength(1), maxLength(MAX_CHANGED_RANGES)),
 });
 export type FileBytesRequest = InferOutput<typeof FileBytesRequestSchema>;

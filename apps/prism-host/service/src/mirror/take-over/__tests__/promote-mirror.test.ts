@@ -73,7 +73,6 @@ function makeMirrorLackingFile() {
   }
   saveCaughtUpTime(db, NOW_MS);
   saveMissingFile(db, {
-    contentHash: null,
     loggedSequence: 2,
     modifiedTimeMs: FOREST.modifiedTimeMs,
     path: 'Trips/forest.jpg',
