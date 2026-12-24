@@ -1,22 +1,16 @@
 import { Thumbnail } from '#components/thumbnail';
 import { decisionChoices } from '#components/trash/sheet/decision-choices';
 import { FilteredValues } from '#components/trash/sheet/filtered-values';
+import { SectionedList } from '#components/trash/sheet/sectioned-list';
 import { DECISION_LABELS, photoEntryOf, reasonLabel } from '#data/trash/plan';
 import type { TrashLine } from '#data/trash/sheet-filters';
 import type { Selection } from '#data/trash/sheet-selection';
 import { ChoiceToggle, cn } from '@prism/design-system';
 import type { PhotoFilter, TrashDecision, TrashRow } from '@prism/shared';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { ChevronRight } from 'lucide-react';
-import { type MouseEvent, useRef } from 'react';
-
-// A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
-// stays light.
-// Overscan is the rows past the edges of the screen that stay mounted, so a scroll finds them
-// ready.
+import type { MouseEvent } from 'react';
 
 const ROW_HEIGHT = 52;
-const HEADING_HEIGHT = 34;
 
 /** How a click chooses rows: alone, or with Command or Shift as well. */
 export interface Click {
@@ -222,55 +216,31 @@ export function TrashList({
   onDecide: (rows: TrashRow[], decision: TrashDecision) => void;
   onCollapse: (folderId: string) => void;
 }) {
-  // TanStack Virtual's virtualizer changes in place, so React Compiler would keep showing
-  // the rows it first rendered.
-  'use no memo';
-  const container = useRef<HTMLDivElement>(null);
-  const virtualizer = useVirtualizer({
-    count: lines.length,
-    estimateSize: (index) => (lines[index]?.kind === 'folder' ? HEADING_HEIGHT : ROW_HEIGHT),
-    getItemKey: (index) => {
-      const line = lines[index];
-      return line?.kind === 'folder' ? `folder:${line.folderId}` : (line?.row.entry.id ?? index);
-    },
-    getScrollElement: () => container.current,
-    overscan: 10,
-  });
   return (
-    <div ref={container} className="min-h-0 flex-1 overflow-y-auto [--folder-cover:--spacing(8)]">
-      <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
-        {virtualizer.getVirtualItems().map((item) => {
-          const line = lines[item.index];
-          if (!line) {
-            return null;
-          }
-          return (
-            <div
-              key={item.key}
-              className="absolute inset-x-0 top-0"
-              style={{ height: item.size, transform: `translateY(${item.start}px)` }}
-            >
-              {line.kind === 'folder' ? (
-                <FolderHeading
-                  line={line}
-                  name={line.folderId === '.' ? folderName : line.folderId}
-                  selected={line.rows.filter((row) => selection.ids.has(row.entry.id)).length}
-                  onCollapse={() => onCollapse(line.folderId)}
-                  onSelect={(selected) => onSelectRows(line.rows, selected)}
-                />
-              ) : (
-                <Row
-                  row={line.row}
-                  filter={filter}
-                  selected={selection.ids.has(line.row.entry.id)}
-                  onSelect={(click) => onSelect(line.row, click)}
-                  onDecide={(decision) => onDecide([line.row], decision)}
-                />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <SectionedList
+      lines={lines}
+      rowHeight={ROW_HEIGHT}
+      isHeading={(line) => line.kind === 'folder'}
+      keyOf={(line) => (line.kind === 'folder' ? `folder:${line.folderId}` : line.row.entry.id)}
+      renderLine={(line) =>
+        line.kind === 'folder' ? (
+          <FolderHeading
+            line={line}
+            name={line.folderId === '.' ? folderName : line.folderId}
+            selected={line.rows.filter((row) => selection.ids.has(row.entry.id)).length}
+            onCollapse={() => onCollapse(line.folderId)}
+            onSelect={(selected) => onSelectRows(line.rows, selected)}
+          />
+        ) : (
+          <Row
+            row={line.row}
+            filter={filter}
+            selected={selection.ids.has(line.row.entry.id)}
+            onSelect={(click) => onSelect(line.row, click)}
+            onDecide={(decision) => onDecide([line.row], decision)}
+          />
+        )
+      }
+    />
   );
 }

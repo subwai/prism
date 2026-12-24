@@ -28,7 +28,9 @@ of, and the few stores that belong to the window rather than a folder, such as w
 process says about updates.
 
 A component reads that state in one of three ways: a query with `useSuspenseQuery`, a store with
-`useSyncExternalStore`, or a promise a loader started, with `use()`.
+`useSyncExternalStore`, or a promise a loader started, with `use()`. A store that only holds what
+the main process or the worker last said is a `FollowedValue` from `@prism/shared`, which listens
+only while something shows it, and the hook beside it in `data/` reads it.
 
 ## Rules
 

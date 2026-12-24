@@ -121,6 +121,7 @@ export type {
 } from '#tree-listing';
 export { IDLE_ACTIVITY, JOB_KINDS, LIBRARY_COPY_REASON } from '#activity';
 export { DelayedCall } from '#mechanisms/delayed-call';
+export { FollowedValue } from '#mechanisms/followed-value';
 export { JoinableQueue } from '#mechanisms/joinable-queue';
 export { JoinableRun } from '#mechanisms/joinable-run';
 export { Listeners } from '#mechanisms/listeners';

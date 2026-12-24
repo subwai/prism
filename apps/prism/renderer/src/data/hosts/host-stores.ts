@@ -1,11 +1,6 @@
-import { type DiscoveredHost, Listeners, type SavedHost } from '@prism/shared';
+import { useFollowedValue } from '#data/use-followed-value';
+import { type DiscoveredHost, FollowedValue, type SavedHost } from '@prism/shared';
 import { useSyncExternalStore } from 'react';
-
-const SECOND_MS = 1000;
-
-// ---------------------------------------------------------------------------
-// Saved hosts store
-// ---------------------------------------------------------------------------
 
 /** Snapshot of paired Prism Hosts saved on this computer. */
 export interface SavedHostsSnapshot {
@@ -14,99 +9,44 @@ export interface SavedHostsSnapshot {
   loaded: boolean;
 }
 
-const EMPTY_SAVED: SavedHostsSnapshot = { hosts: [], loaded: false };
-
-let savedSnapshot: SavedHostsSnapshot = EMPTY_SAVED;
-let savedVersion = 0;
-const savedListeners = new Listeners();
-let stopSaved: (() => void) | undefined;
-
-function setSavedHosts(hosts: SavedHost[]) {
-  savedVersion += 1;
-  savedSnapshot = { hosts, loaded: true };
-  savedListeners.tell();
+function loadedHosts(hosts: SavedHost[]): SavedHostsSnapshot {
+  return { hosts, loaded: true };
 }
 
-function subscribeSavedHosts(listener: () => void) {
-  if (!stopSaved) {
-    savedSnapshot = EMPTY_SAVED;
-    const loadVersion = savedVersion;
-    stopSaved = globalThis.app.hosts.onSavedHostsChange(setSavedHosts);
-    globalThis.app.hosts
-      .savedHosts()
-      .then((hosts) => {
-        // Ignore the initial fetch if a newer live push already arrived or everyone unsubscribed.
-        if (stopSaved && savedVersion === loadVersion) {
-          setSavedHosts(hosts);
-        }
-      })
-      .catch(() => {
-        if (stopSaved && savedVersion === loadVersion) {
-          setSavedHosts([]);
-        }
-      });
-  }
-  const remove = savedListeners.add(listener);
-  return () => {
-    remove();
-    if (savedListeners.size === 0) {
-      stopSaved?.();
-      stopSaved = undefined;
-    }
-  };
-}
+const savedHosts = new FollowedValue<SavedHostsSnapshot>(
+  { hosts: [], loaded: false },
+  (followed) => {
+    followed.show(followed.initial);
+    const { hosts } = globalThis.app;
+    const stop = hosts.onSavedHostsChange((saved) => followed.show(loadedHosts(saved)));
+    // If they can't be read, none show, rather than a list that loads forever.
+    followed.showUnlessNewer(
+      hosts
+        .savedHosts()
+        .catch(() => [])
+        .then(loadedHosts),
+    );
+    return stop;
+  },
+);
 
 /** Paired Prism Hosts saved on this computer, updating live as hosts are paired or edited. */
 export function useSavedHosts(): SavedHostsSnapshot {
-  return useSyncExternalStore(
-    subscribeSavedHosts,
-    () => savedSnapshot,
-    () => EMPTY_SAVED,
-  );
+  return useFollowedValue(savedHosts);
 }
 
-// ---------------------------------------------------------------------------
-// Discovered hosts store (ref-counted mDNS discovery)
-// ---------------------------------------------------------------------------
-
-const EMPTY_DISCOVERED: DiscoveredHost[] = [];
-
-let discoveredSnapshot: DiscoveredHost[] = EMPTY_DISCOVERED;
-let discoveredVersion = 0;
-const discoveredListeners = new Listeners();
-let stopDiscovered: (() => void) | undefined;
-
-function setDiscoveredHosts(hosts: DiscoveredHost[]) {
-  discoveredVersion += 1;
-  discoveredSnapshot = hosts;
-  discoveredListeners.tell();
-}
-
-function subscribeDiscoveredHosts(listener: () => void) {
-  if (!stopDiscovered) {
-    discoveredSnapshot = EMPTY_DISCOVERED;
-    const loadVersion = discoveredVersion;
-    stopDiscovered = globalThis.app.hosts.onDiscoveredHostsChange(setDiscoveredHosts);
-    globalThis.app.hosts.startDiscovery().catch(() => null);
-    globalThis.app.hosts
-      .discoveredHosts()
-      .then((hosts) => {
-        if (stopDiscovered && discoveredVersion === loadVersion) {
-          setDiscoveredHosts(hosts);
-        }
-      })
-      .catch(() => null);
-  }
-  const remove = discoveredListeners.add(listener);
+/** Hosts found on the local network through mDNS, which main looks for only while this follows. */
+const discoveredHosts = new FollowedValue<DiscoveredHost[]>([], (followed) => {
+  followed.show(followed.initial);
+  const { hosts } = globalThis.app;
+  const stop = hosts.onDiscoveredHostsChange(followed.show);
+  hosts.startDiscovery().catch(() => null);
+  followed.showUnlessNewer(hosts.discoveredHosts());
   return () => {
-    remove();
-    if (discoveredListeners.size === 0) {
-      stopDiscovered?.();
-      stopDiscovered = undefined;
-      globalThis.app.hosts.stopDiscovery().catch(() => null);
-    }
+    stop();
+    hosts.stopDiscovery().catch(() => null);
   };
-}
+});
 
 function subscribeNever(): () => void {
   return () => {
@@ -120,26 +60,8 @@ function subscribeNever(): () => void {
  */
 export function useDiscoveredHosts(active = true): DiscoveredHost[] {
   return useSyncExternalStore(
-    active ? subscribeDiscoveredHosts : subscribeNever,
-    () => (active ? discoveredSnapshot : EMPTY_DISCOVERED),
-    () => EMPTY_DISCOVERED,
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Live 1-second clock for pairing window countdowns
-// ---------------------------------------------------------------------------
-
-function subscribeSeconds(listener: () => void) {
-  const timer = setInterval(listener, SECOND_MS);
-  return () => clearInterval(timer);
-}
-
-/** Current time rounded down to the second, ticking while `active` is true. */
-export function useSecondClock(active: boolean): number {
-  return useSyncExternalStore(
-    active ? subscribeSeconds : subscribeNever,
-    () => Math.floor(Date.now() / SECOND_MS) * SECOND_MS,
-    () => 0,
+    active ? discoveredHosts.subscribe : subscribeNever,
+    () => (active ? discoveredHosts.current : discoveredHosts.initial),
+    () => discoveredHosts.initial,
   );
 }

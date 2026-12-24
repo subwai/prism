@@ -1,8 +1,6 @@
 import { type DetailsSample, msLeft, withSample } from '#data/activity/details-estimate';
-import { type Activity, pinnedFolderHolding } from '@prism/shared';
-import { useSyncExternalStore } from 'react';
-
-const MINUTE_MS = 60_000;
+import { useFollowedValue, usePartOfFollowedValue } from '#data/use-followed-value';
+import { type Activity, FollowedValue, pinnedFolderHolding } from '@prism/shared';
 
 /** What the worker last reported it is busy with, and how long reading photos' details has left. */
 export interface ReportedActivity {
@@ -10,26 +8,26 @@ export interface ReportedActivity {
   detailsLeft: number | null;
 }
 
-/** What the library worker last reported; `null` until it reports. */
-let latest: ReportedActivity | null = null;
 /** How many photos had their details read at each recent report, for working out the rate. */
 let samples: DetailsSample[] = [];
-const listeners = new Set<() => void>();
-let stopListening: (() => void) | undefined;
+
+/** What the library worker last reported; `null` until it reports. */
+const reported = new FollowedValue<ReportedActivity | null>(null, ({ initial, show }) => {
+  // What came before may be about another folder. The worker's bridge sends it again.
+  show(initial);
+  samples = [];
+  return globalThis.app.photos.onActivity(receiveActivity);
+});
 
 function receiveActivity(activity: Activity) {
   const { details } = activity;
   if (details) {
     samples = withSample(samples, { ms: Date.now(), read: details.read });
   }
-  latest = { activity, detailsLeft: details && msLeft(samples, details.photos - details.read) };
-  tellListeners();
-}
-
-function tellListeners() {
-  for (const listener of listeners) {
-    listener();
-  }
+  reported.show({
+    activity,
+    detailsLeft: details && msLeft(samples, details.photos - details.read),
+  });
 }
 
 /**
@@ -38,28 +36,14 @@ function tellListeners() {
  * button would flip back for that moment.
  */
 export function showPinnedFolders(folders: string[]) {
+  const latest = reported.current;
   const pinned = latest?.activity.pinned;
   if (latest && pinned) {
-    latest = { ...latest, activity: { ...latest.activity, pinned: { ...pinned, folders } } };
-    tellListeners();
+    reported.show({
+      ...latest,
+      activity: { ...latest.activity, pinned: { ...pinned, folders } },
+    });
   }
-}
-
-function subscribe(listener: () => void) {
-  if (!stopListening) {
-    // What came before may be about another folder. The worker's bridge sends it again.
-    latest = null;
-    samples = [];
-    stopListening = globalThis.app.photos.onActivity(receiveActivity);
-  }
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-    if (listeners.size === 0) {
-      stopListening?.();
-      stopListening = undefined;
-    }
-  };
 }
 
 /**
@@ -68,11 +52,7 @@ function subscribe(listener: () => void) {
  * again only when it changes, not with every change in the work under way.
  */
 export function useShareOffline(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => latest?.activity.offline ?? false,
-    () => false,
-  );
+  return usePartOfFollowedValue(reported, (latest) => latest?.activity.offline ?? false);
 }
 
 /**
@@ -80,10 +60,8 @@ export function useShareOffline(): boolean {
  * Until the worker reports, it is `atOpening`, the reason the library opened with.
  */
 export function useReportedReadOnlyReason(atOpening: string | null): string | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => (latest ? latest.activity.readOnlyReason : atOpening),
-    () => atOpening,
+  return usePartOfFollowedValue(reported, (latest) =>
+    latest ? latest.activity.readOnlyReason : atOpening,
   );
 }
 
@@ -93,17 +71,13 @@ export function useReportedReadOnlyReason(atOpening: string | null): string | nu
  * renders again as it changes. The build prerenders without it.
  */
 export function useActivity(): ReportedActivity | null {
-  return useSyncExternalStore(
-    subscribe,
-    () => latest,
-    () => null,
-  );
+  return useFollowedValue(reported);
 }
 
 /** Whether a folder's originals are kept on this Mac: pinned itself, inside a pinned folder, or not. */
 export type FolderPin = 'pinned' | 'inside-pinned' | 'not-pinned';
 
-function folderPinOf(folderId: string): FolderPin {
+function folderPinOf(latest: ReportedActivity | null, folderId: string): FolderPin {
   const holding = pinnedFolderHolding(latest?.activity.pinned?.folders ?? [], folderId);
   if (holding === null) {
     return 'not-pinned';
@@ -116,28 +90,5 @@ function folderPinOf(folderId: string): FolderPin {
  * It is a plain word, so the toolbar renders again only when it changes, not with every download.
  */
 export function useFolderPin(folderId: string): FolderPin {
-  return useSyncExternalStore(
-    subscribe,
-    () => folderPinOf(folderId),
-    () => 'not-pinned',
-  );
-}
-
-/** Calls `listener` once a minute. */
-function everyMinute(listener: () => void) {
-  const timer = setInterval(listener, MINUTE_MS);
-  return () => clearInterval(timer);
-}
-
-/**
- * The time now, rounded down to the minute, which moves on once a minute. The worker sends only
- * what changes, so without this "checked 5 min ago" would stay stuck while nothing else changes.
- * The build prerenders at 0.
- */
-export function useMinuteClock(): number {
-  return useSyncExternalStore(
-    everyMinute,
-    () => Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS,
-    () => 0,
-  );
+  return usePartOfFollowedValue(reported, (latest) => folderPinOf(latest, folderId));
 }
