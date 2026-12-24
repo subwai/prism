@@ -1,0 +1,55 @@
+name: File Tags Package
+
+# Keeps the `file-tags-package` branch holding `packages/file-tags` compiled to JavaScript, which
+# programs outside this repository install from. See "Installing it elsewhere" in its README.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/file-tags/**
+      - .github/workflows/file-tags-package.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: file-tags-package
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+      - name: Build the package
+        run: |
+          pnpm turbo build:installable -F @prism/file-tags
+          cp LICENSE packages/file-tags/out/installable/
+      # Adds a commit rather than replacing the last one, as each program keeps to the commit it
+      # installed until it updates.
+      - name: Commit it to its branch
+        working-directory: packages/file-tags/out/installable
+        env:
+          BRANCH: file-tags-package
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: |
+          export GIT_DIR="$GITHUB_WORKSPACE/.git" GIT_WORK_TREE="$PWD" GIT_INDEX_FILE="$RUNNER_TEMP/package-index"
+          git add --all --force .
+          tree=$(git write-tree)
+          if git fetch --depth 1 origin "$BRANCH"; then
+            parent=$(git rev-parse FETCH_HEAD)
+            if [ "$tree" = "$(git rev-parse "$parent^{tree}")" ]; then
+              echo "The package hasn't changed."
+              exit 0
+            fi
+          fi
+          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "Build file-tags from $GITHUB_SHA")
+          git push origin "$commit:refs/heads/$BRANCH"

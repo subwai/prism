@@ -1,8 +1,8 @@
 {
-  // Stands alone, with no shared config, so the package can be copied into another repository.
+  // Stands alone, with no shared config, so that other programs can use the package as it is.
   "$schema": "https://json.schemastore.org/tsconfig",
   "include": ["${configDir}/**/*.ts"],
-  "exclude": ["${configDir}/node_modules"],
+  "exclude": ["${configDir}/node_modules", "${configDir}/out"],
   "compilerOptions": {
     "target": "es2024",
     "lib": ["ES2024"],

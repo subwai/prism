@@ -26,6 +26,10 @@
       "dependsOn": ["^transit"],
       "inputs": ["$TURBO_DEFAULT$", "!README.md", "!**/*.md"],
     },
+    // Compiles `@prism/file-tags` for programs that install it. Nothing here needs the result.
+    "build:installable": {
+      "cache": false,
+    },
     // Timings vary from run to run, so none is kept.
     "bench": {
       "dependsOn": ["transit"],
