@@ -182,7 +182,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Native addons, NTFS library tests, Prism Host packaging tests, and Windows NSIS compilation.
+  # Native addons, NTFS library tests, tags in photos and videos, Prism Host packaging tests, and Windows NSIS compilation.
   windows:
     needs: plan
     if: needs.plan.outputs.windows == 'true'
@@ -204,7 +204,7 @@ jobs:
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
-        run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/library -F @prism/shared $AFFECTED
+        run: pnpm turbo test -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash -F @prism/library -F @prism/shared -F @prism/file-tags -F @prism/media $AFFECTED
         shell: bash
       - name: Run Prism Host packaging tests
         run: pnpm turbo test -F @prism/host-packaging $AFFECTED
