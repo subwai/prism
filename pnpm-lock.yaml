@@ -506,6 +506,7 @@ snapshots:
 
 		"e2e": {
 			"devDependencies": {
+				"@prism/file-tags": "workspace:*",
 				"@prism/main": "workspace:*",
 				"@prism/preload": "workspace:*",
 				"@prism/renderer": "workspace:*",
