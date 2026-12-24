@@ -1,14 +1,23 @@
 import { type FileHandle } from 'node:fs/promises';
 /** Where a new photo comes from and goes to. */
-interface NewPhotoFiles {
+export interface NewPhotoFiles {
     /** The photo as it is, which is only read. */
     photo: string;
-    /** Where the new photo goes, which must not exist yet. */
+    /** Where the new photo goes. */
     newFile: string;
 }
+/** A photo and its new file, both open. */
+export interface OpenNewPhoto {
+    source: FileHandle;
+    /** The new file, open to read and write, and empty. */
+    target: FileHandle;
+}
+/** Opens a photo and its new file, has `write` fill the new one, and closes both. */
+export type NewPhotoFileWriter = (files: NewPhotoFiles, write: (opened: OpenNewPhoto) => Promise<void>) => Promise<void>;
 /**
- * Makes the new photo at `newFile` with `write`, which is given `photo` open to read and the new
- * file open to write, and gives it the permissions of `photo`. If that fails, no new file is left.
+ * Makes the new file, which must not exist yet, with the photo's permissions. If `write` fails, no
+ * new file is left.
  */
-export declare function writeNewPhotoFile({ newFile, photo }: NewPhotoFiles, write: (source: FileHandle, target: FileHandle) => Promise<void>): Promise<void>;
-export {};
+export declare const createNewPhotoFile: NewPhotoFileWriter;
+/** Empties the new file, which is there already, and keeps what the system keeps about it. */
+export declare const refillNewPhotoFile: NewPhotoFileWriter;

@@ -21,7 +21,7 @@ const LAYOUTS = new Map([
 const MATROSKA_RATING = 'RATING';
 const MATROSKA_RATING_SOURCE = 'RATING_SOURCE';
 /** Whether this package reads and writes the tags of `file`, by its extension. */
-export function hasTagsInFile(file) {
+export function canTagVideo(file) {
     return LAYOUTS.has(path.extname(file).toLowerCase());
 }
 function layoutOf(file) {
@@ -59,11 +59,11 @@ async function readMatroskaFileTags(file) {
     };
 }
 /** Reads `file`'s tags with a few small reads that never reach its frames. */
-export async function readFileTags(file) {
+export async function readVideoTags(file) {
     layoutOf(file);
     const handle = await open(file, 'r');
     try {
-        return await readFileTagsFromOpenFile({
+        return await readOpenVideoTags({
             file: handle,
             name: file,
             size: (await handle.stat()).size,
@@ -118,7 +118,7 @@ function refuseImpossible(layout, changes) {
     }
 }
 /** Reads the tags of `openFile` through its open handle, without opening a second handle. */
-export function readFileTagsFromOpenFile({ file, name, size }) {
+export function readOpenVideoTags({ file, name, size }) {
     const opened = new WindowedFile(file, size);
     return layoutOf(name) === 'quicktime'
         ? readQuickTimeFileTags(opened)
@@ -129,7 +129,7 @@ export function readFileTagsFromOpenFile({ file, name, size }) {
  * write lock), writing a few KB in place or at its end and reading back through the same handle.
  * Returns the byte ranges written.
  */
-export async function writeFileTagsToOpenFile(openFile) {
+export async function writeOpenVideoTags(openFile) {
     const { changes, file, name, size } = openFile;
     const layout = layoutOf(name);
     refuseImpossible(layout, changes);
@@ -140,11 +140,11 @@ export async function writeFileTagsToOpenFile(openFile) {
     await (layout === 'quicktime'
         ? editQuickTimeTags(opened, quickTimeEdit(changes))
         : editMatroskaTags(opened, matroskaChanges(changes)));
-    checkWrittenTags(await readFileTagsFromOpenFile({ file, name, size: opened.size }), changes);
+    checkWrittenTags(await readOpenVideoTags({ file, name, size: opened.size }), changes);
     return [...opened.writtenRanges];
 }
 /** Makes `changes` to `file`'s tags in place or at its end, then reads them back to check them. */
-export async function writeFileTags(file, changes) {
+export async function writeVideoTags(file, changes) {
     const layout = layoutOf(file);
     refuseImpossible(layout, changes);
     if (!hasAnyChange(changes)) {
@@ -152,7 +152,7 @@ export async function writeFileTags(file, changes) {
     }
     const handle = await open(file, 'r+');
     try {
-        await writeFileTagsToOpenFile({
+        await writeOpenVideoTags({
             changes,
             file: handle,
             name: file,

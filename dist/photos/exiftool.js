@@ -1,14 +1,21 @@
-import { writeNewPhotoFile } from '#photos/new-photo-file';
 import { xmpTextOf } from '#photos/photo-format';
-import { readPhotoTags, refuseOtherExtensions, writeNewPhotoWithTags, } from '#photos/photo-tags';
 import { runProgram } from '#run-program';
-import { checkWrittenTags, refuseInvalidChanges } from '#tags';
+import { checkWrittenTags } from '#tags';
 import { TagsError } from '#tags-error';
 import { emptyPacket, SITE_NAMESPACE } from '#xmp-packet';
 import { readXmpTags, withXmpTags } from '#xmp-tags';
 import { mkdtemp, open, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+// ExifTool, a program that knows far more of the odd files cameras and other programs have made,
+// takes over for a photo this package refuses. The caller says where it is, so nothing has to be
+// installed by those who don't use it.
+//
+// It is given the photo as its standard input, so it tells what kind of photo it is from its
+// contents, as this package does: given a name, it would go by the extension. It then holds the
+// whole photo in memory, unlike this package. It is run directly and not through the
+// `exiftool-vendored` package, which has ExifTool decode `&lt;` and the like in what it writes, and
+// so breaks keywords that hold them.
 /** Tells ExifTool of the namespace site counts are in, which it would otherwise leave out. */
 const CONFIG = `%Image::ExifTool::UserDefined = (
   'Image::ExifTool::XMP::Main' => {
@@ -77,7 +84,7 @@ async function withScratchFolder(use) {
     }
 }
 /** Runs ExifTool, and rejects with a `TagsError` that gives its reason if it can't do it. */
-async function runExifTool(run, { exifTool }) {
+async function runExifTool(run, exifTool) {
     try {
         return await runProgram({ ...run, program: exifTool });
     }
@@ -85,78 +92,35 @@ async function runExifTool(run, { exifTool }) {
         throw new TagsError(error instanceof Error ? error.message : String(error), { cause: error });
     }
 }
-async function readTagsWithExifTool(photo, fallback) {
+/** Reads the photo's tags with ExifTool, whose path or name is `exifTool`. */
+export async function readTagsWithExifTool(photo, exifTool) {
     const input = await open(photo, 'r');
     try {
         // Without `-fast`, which reads less, but then finds no XMP far into a photo given this way, and
         // says so only in a warning.
-        const packet = await runExifTool({ args: ['-b', '-XMP', '-'], input }, fallback);
+        const packet = await runExifTool({ args: ['-b', '-XMP', '-'], input }, exifTool);
         return readXmpTags(packet.length === 0 ? null : xmpTextOf(packet));
     }
     finally {
         await input.close();
     }
 }
-/** Writes a new photo with ExifTool, whose new tags are those `packet` holds. */
-function writeNewPhotoWithExifTool({ changes, newFile, photo }, packet, fallback) {
-    return withScratchFolder(async (folder) => {
-        const files = {
+/**
+ * Has ExifTool write the photo with `changes` made to its tags to the new file `writeNewFile` opens,
+ * and checks its tags.
+ */
+export async function writeTagsWithExifTool({ changes, exifTool, files }, writeNewFile) {
+    await withScratchFolder(async (folder) => {
+        const written = {
             config: path.join(folder, 'config'),
             newTags: path.join(folder, 'new-tags.xmp'),
         };
-        await writeFile(files.config, CONFIG);
-        await writeFile(files.newTags, packet);
-        await writeNewPhotoFile({ newFile, photo }, async (input, output) => {
-            await runExifTool({ args: writeArguments(changes, files), input, output }, fallback);
-            checkWrittenTags(await readTagsWithExifTool(newFile, fallback), changes);
+        await writeFile(written.config, CONFIG);
+        await writeFile(written.newTags, withXmpTags(emptyPacket(), changes));
+        await writeNewFile(files, async ({ source, target }) => {
+            const args = writeArguments(changes, written);
+            await runExifTool({ args, input: source, output: target }, exifTool);
+            checkWrittenTags(await readTagsWithExifTool(files.newFile, exifTool), changes);
         });
     });
-}
-/**
- * Does `withExifTool` for a photo this package has refused. If ExifTool can't do it either, the
- * `TagsError` gives both reasons.
- */
-async function retryWithExifTool(refusal, withExifTool) {
-    try {
-        return await withExifTool();
-    }
-    catch (error) {
-        if (!(error instanceof TagsError)) {
-            throw error;
-        }
-        const message = `${refusal.message} ExifTool couldn’t do it either: ${error.message}`;
-        throw new TagsError(message, { cause: error });
-    }
-}
-/** Reads the photo's tags as `readPhotoTags` does, or with ExifTool if that refuses the photo. */
-export async function readPhotoTagsWithFallback(photo, fallback) {
-    refuseOtherExtensions(photo);
-    try {
-        return await readPhotoTags(photo);
-    }
-    catch (error) {
-        if (!(error instanceof TagsError)) {
-            throw error;
-        }
-        return retryWithExifTool(error, () => readTagsWithExifTool(photo, fallback));
-    }
-}
-/**
- * Writes a new photo as `writeNewPhotoWithTags` does, or with ExifTool if that refuses the photo.
- * Either way the new photo's tags are read back, and nothing is left at `newFile` if it fails.
- */
-export async function writeNewPhotoWithFallback({ exifTool, ...newPhoto }) {
-    // What no photo can take is refused here, as ExifTool couldn't write it either.
-    refuseOtherExtensions(newPhoto.photo);
-    refuseInvalidChanges(newPhoto.changes);
-    const newTags = withXmpTags(emptyPacket(), newPhoto.changes);
-    try {
-        await writeNewPhotoWithTags(newPhoto);
-    }
-    catch (error) {
-        if (!(error instanceof TagsError)) {
-            throw error;
-        }
-        await retryWithExifTool(error, () => writeNewPhotoWithExifTool(newPhoto, newTags, { exifTool }));
-    }
 }
