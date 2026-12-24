@@ -19,6 +19,7 @@ import {
   findCatalogEntryInFolder,
   type HostCatalogEntryRecord,
   listCatalogEntriesAfter,
+  listCatalogEntriesInFolder,
 } from '#repositories/catalog-entries';
 import type { SnapshotManager } from '#snapshots/snapshot-manager';
 import type { CatalogMeta } from '@prism/catalog';
@@ -40,6 +41,8 @@ export class HostLibraryRuntime {
   readonly library: PhotoLibrary;
   readonly libraryId: string;
   readonly libraryRootPath: string;
+  /** The disk and folder it expects at `libraryRootPath`; anything else there counts as offline. */
+  readonly identityCheck: HostLibraryRuntimeOptions['identityCheck'];
   readonly detailsPass: HostDetailsPass;
   readonly migrations: readonly string[];
   readonly previewCache: HostPreviewCache;
@@ -69,6 +72,7 @@ export class HostLibraryRuntime {
     this.library = resources.library;
     this.libraryId = resources.libraryId;
     this.libraryRootPath = resources.libraryRootPath;
+    this.identityCheck = resources.identityCheck;
     this.detailsPass = resources.detailsPass;
     this.migrations = resources.migrations;
     this.previewCache = resources.previewCache;
@@ -146,6 +150,11 @@ export class HostLibraryRuntime {
   /** Up to `limit` of the catalog's files and folders numbered after `after`, in that order. */
   listEntriesAfter(after: number, limit: number): HostCatalogEntryRecord[] {
     return this.#closed ? [] : listCatalogEntriesAfter(this.#lookupDb, { after, limit });
+  }
+
+  /** What is directly in the folder `folderId`. Throws once closed: empty would mislead a check. */
+  listEntriesInFolder(folderId: string): HostCatalogEntryRecord[] {
+    return listCatalogEntriesInFolder(this.#lookupDb, folderId);
   }
 
   /** Builds the current `HostActivity` snapshot for `/api/v1/activity` and `/api/v1/events`. */

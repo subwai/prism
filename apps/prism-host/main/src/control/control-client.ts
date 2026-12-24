@@ -34,6 +34,8 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 5000;
 const CHANGE_ROLE_TIMEOUT_MS = 30_000;
 /** For what has the host connect to its primary, which may be far away or not answer. */
 const REACH_PRIMARY_TIMEOUT_MS = 60_000;
+/** For a new library folder, which a primary first checks for every file of the library. */
+const CHANGE_FOLDER_TIMEOUT_MS = 30 * 60_000;
 
 /** Options for creating a loopback `HostControlClient`. */
 export interface HostControlClientOptions {
@@ -142,6 +144,7 @@ export class HostControlClient {
       body: { path: folderPath },
       method: 'PUT',
       path: HOST_CONTROL_PATHS.libraryRoot,
+      timeoutMs: CHANGE_FOLDER_TIMEOUT_MS,
     });
   }
 

@@ -30,6 +30,8 @@ import {
 import path from 'node:path';
 
 const DEFAULT_MANAGEMENT_TIMEOUT_MS = 10_000;
+/** For a new library folder, which a primary first checks for every file of the library. */
+const CHANGE_FOLDER_TIMEOUT_MS = 30 * 60_000;
 
 /** Dependencies needed to execute management requests against a paired Prism Host. */
 export interface HostApiDeps {
@@ -207,7 +209,7 @@ export async function setHostLibraryRoot(
   deps: HostApiDeps,
   input: SetHostLibraryRootInput,
 ): Promise<SetHostLibraryRootResult> {
-  const timeoutMs = deps.timeoutMs ?? DEFAULT_MANAGEMENT_TIMEOUT_MS;
+  const timeoutMs = deps.timeoutMs ?? CHANGE_FOLDER_TIMEOUT_MS;
   const { body } = await deps.pool.withClient(input.hostId, (client) =>
     client.requestJson({
       body: { path: input.path },

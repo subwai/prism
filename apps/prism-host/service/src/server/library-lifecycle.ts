@@ -4,7 +4,7 @@ import type { ControlEventBroadcaster } from '#control/control-events';
 import type { ConfigureLibraryRootResult } from '#control/control-route-context';
 import type { HostControlServer } from '#control/control-server';
 import type { HostLogBuffer } from '#control/log-buffer';
-import type { HostDatabase } from '#database/open';
+import { type HostDatabase, runHostTransaction } from '#database/open';
 import type { HostAdvertiser } from '#discovery/mdns-advertiser';
 import type { HostPortMapper } from '#discovery/remote/port-mapper';
 import { validateLibraryRootPath } from '#disk/path-safety';
@@ -16,6 +16,7 @@ import {
   THUMBNAILS_DIR_NAME,
 } from '#library/host-library-setup';
 import { describeMirrorProblem } from '#mirror/mirror-problem';
+import { makeMirrorsCompare } from '#operations/make-mirrors-compare';
 import { deleteAllFileContents } from '#repositories/file-contents';
 import {
   updateHostLibraryRoot,
@@ -23,12 +24,14 @@ import {
 } from '#repositories/host-identity';
 import type { PrismHostOptions } from '#server/host-server-helpers';
 import type { KeepAwakeController } from '#server/keep-awake';
+import { movePrimaryLibrary } from '#server/move-primary-library';
 import type { HostSettings } from '#settings';
 import { type ExpectedLibraryIdentity, readVolumeIdentity } from '@prism/library';
 import type { Http2SyncServer } from '@prism/sync';
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 /** Internal handles owned by a running `PrismHost` instance. */
 export interface PrismHostDependencies {
@@ -126,12 +129,16 @@ function openHostLibraryForIdentity(params: {
 /**
  * Validates `folderPath`, persists the library root and volume identity to `host.db`, switches the
  * live library runtime, and notifies host state listeners. Shared by the HTTP/2 and control APIs.
+ *
+ * On a host that only shares its folder, another folder is another library. A primary's library
+ * stays the same one, and moves; see `movePrimaryLibrary`.
  */
 export async function configureHostLibraryRoot(params: {
   allowedBrowseRoots?: readonly string[];
   db: HostDatabase;
   folderPath: string;
   getHostIdentity: () => LoadedHostIdentity;
+  getLibraryRuntime: () => HostLibraryRuntime | null;
   logBuffer?: HostLogBuffer;
   onHostStateChanged: () => void;
   onLibraryConfigured: (updated: LoadedHostIdentity) => Promise<void>;
@@ -149,17 +156,27 @@ export async function configureHostLibraryRoot(params: {
   }
 
   const volume = await readVolumeIdentity(validation.path);
-  const current = params.getHostIdentity();
-  const libraryId =
-    current.libraryRootPath === validation.path && current.libraryId
-      ? current.libraryId
-      : randomUUID();
-  updateHostLibraryRoot(params.db, {
-    libraryId,
+  const newRoot = {
     libraryRootFileId: volume.rootFileId,
     libraryRootPath: validation.path,
     libraryVolumeId: volume.volumeId,
-  });
+  };
+  const current = params.getHostIdentity();
+  if (current.role === 'primary') {
+    const message = await movePrimaryLibrary({
+      db: params.db,
+      host: current,
+      library: params.getLibraryRuntime(),
+      newRoot,
+    });
+    if (message !== null) {
+      return { kind: 'error', message, status: 409 };
+    }
+  } else {
+    const isSamePath = current.libraryRootPath === validation.path;
+    const libraryId = (isSamePath && current.libraryId) || randomUUID();
+    updateHostLibraryRoot(params.db, { ...newRoot, libraryId });
+  }
   const updated = params.refreshHostIdentity();
   await params.onLibraryConfigured(updated);
   params.logBuffer?.info('library', `Configured library folder: ${updated.libraryRootPath}`);
@@ -233,15 +250,24 @@ export function needsNewLibraryRuntime(
 ): boolean {
   return (
     current?.libraryId !== updated.libraryId ||
-    current.libraryRootPath !== updated.libraryRootPath ||
+    !isInFolderOf(current, updated) ||
     (current.primary !== null) !== (updated.role === 'primary') ||
     (current.mirror !== null) !== (updated.role === 'mirror')
   );
 }
 
+/** Whether `library` is open in the folder, on the disk, that `host` now has for it. */
+function isInFolderOf(library: HostLibraryRuntime, host: LoadedHostIdentity): boolean {
+  return (
+    library.libraryRootPath === host.libraryRootPath &&
+    isDeepStrictEqual(library.identityCheck, volumeIdentityCheckOf(host))
+  );
+}
+
 /**
  * Transitions the host from `previous` to a new `HostLibraryRuntime` for `updated`, clearing old
- * catalog/snapshot/thumbnail files and kept file hashes when `libraryId` changes.
+ * catalog/snapshot/thumbnail files and kept file hashes when `libraryId` changes. When a primary's
+ * library moved to another folder instead, its mirrors compare themselves with it.
  */
 export async function switchHostLibraryRuntime(params: {
   db: HostDatabase;
@@ -262,6 +288,9 @@ export async function switchHostLibraryRuntime(params: {
     await clearPreviousLibraryState(options.dataDir);
     // Kept by library path, which another library uses for different files.
     deleteAllFileContents(db);
+  } else if (previous?.primary && !isInFolderOf(previous, updated)) {
+    // Only now, as closing the library put the last changes to its old folder on the waiting list.
+    runHostTransaction(db, () => makeMirrorsCompare(db));
   }
   if (isClosed()) {
     return null;

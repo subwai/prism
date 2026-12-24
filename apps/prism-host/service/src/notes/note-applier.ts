@@ -60,6 +60,7 @@ export class NoteApplier {
   readonly #stopListening: (() => void)[];
   /** Whether something changed since the run under way began, so it runs once more. */
   #isWanted = false;
+  #isPaused = false;
   #isClosed = false;
 
   constructor({ db, library, nowMs, onChangesToLog }: NoteApplierOptions) {
@@ -86,6 +87,23 @@ export class NoteApplier {
     this.#run.run().catch((error: unknown) => {
       log('applying notes failed: %s', errorMessage(error));
     });
+  }
+
+  /** Whether `pause` holds the notes back. */
+  get isPaused(): boolean {
+    return this.#isPaused;
+  }
+
+  /** Applies no more notes until `resume`, and resolves once the one under way is done. */
+  async pause(): Promise<void> {
+    this.#isPaused = true;
+    await this.whenIdle().catch(() => null);
+  }
+
+  /** Applies notes again, with those that arrived meanwhile. */
+  resume(): void {
+    this.#isPaused = false;
+    this.wake();
   }
 
   /** Resolves once no notes are being applied. */
@@ -117,8 +135,12 @@ export class NoteApplier {
     await this.whenIdle().catch(() => null);
   }
 
+  get #isStopped(): boolean {
+    return this.#isPaused || this.#isClosed;
+  }
+
   async #applyWhileWanted(): Promise<void> {
-    while (this.#isWanted && !this.#isClosed) {
+    while (this.#isWanted && !this.#isStopped) {
       this.#isWanted = false;
       await this.#applyEveryDevicesNotes();
     }
@@ -127,10 +149,10 @@ export class NoteApplier {
   /** Applies a note from each device in turn, until every device's next note is held. */
   async #applyEveryDevicesNotes(): Promise<void> {
     let anyEnded = true;
-    while (anyEnded && !this.#isClosed) {
+    while (anyEnded && !this.#isStopped) {
       anyEnded = false;
       for (const deviceId of listDevicesWithNotes(this.#db)) {
-        if (this.#isClosed) {
+        if (this.#isStopped) {
           return;
         }
         const turn = await this.#takeTurnOf(deviceId).catch((error: unknown) =>

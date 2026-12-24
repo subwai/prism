@@ -193,6 +193,7 @@ export async function handleLibraryRootRoute(
     db: context.db,
     folderPath: body.path,
     getHostIdentity: context.getHostIdentity,
+    getLibraryRuntime: context.getLibraryRuntime,
     logBuffer: context.logBuffer,
     onHostStateChanged: context.onHostStateChanged,
     onLibraryConfigured: context.onLibraryConfigured,

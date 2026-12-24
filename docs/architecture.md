@@ -2203,6 +2203,25 @@ or either host, goes away in between: until the mirror is back, the library has 
 no edits. The old primary keeps its files and stays readable, but no longer changes. A file put into
 its folder by hand in the last seconds, before its watcher reports it, isn't carried over.
 
+**Moving a primary's library to another folder.** An owner can put the library on a new disk and
+choose its folder there. It stays the same library, with the same ID, so its devices, mirrors and
+primary records all carry on. But a mirror deletes what its primary no longer has, so a wrong
+folder would cost the mirrors their good copies. A primary therefore takes a folder only if it is
+the library's own, renamed or moved on its disk, or if it holds every file the catalog lists, with
+the same size and modified time. Any other folder, such as an empty one or another library's, is
+refused, and the reason names the first file that is missing. This holds with or without mirrors.
+
+- The check lists each folder of the new place once and opens no file, so 40,000 folders cost
+  40,000 listings. It holds one folder's files in memory at a time.
+- No edit is applied while it runs, as it would only reach the folder the library leaves. Edits
+  that arrive wait, and are applied in the new folder, or in the old one after a refusal. The
+  library can be browsed throughout.
+- After the switch the primary drops its log's entries and skips one number. Each mirror then hears
+  `trimmed` at its next check and compares, instead of up to a week later, and the limit of 500
+  files still applies.
+
+A host that only shares a library takes any folder, as another library with a new ID.
+
 **Following the new primary.** The other mirrors, and the old primary itself, follow the new primary
 once an owner says so in Library Hosts, since each has to pair with it: Prism passes on a code from
 the new primary's pairing window, as when it makes a mirror. A mirror's status names the key of the
