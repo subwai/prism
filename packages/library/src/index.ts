@@ -12,6 +12,7 @@ export {
   type VolumeIdentity,
   writeLibraryIdFile,
 } from '#disk/library-identity';
+export { putLibraryCopyNote, removeLibraryCopyNote } from '#disk/library-copy-note';
 export { isBusy, isNameTaken, isNotFound, isNotFoundOrNotAFolder } from '#disk/fs-errors';
 export {
   type DirectoryReaderOption,

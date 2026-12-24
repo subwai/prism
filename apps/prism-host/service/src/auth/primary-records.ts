@@ -1,3 +1,4 @@
+import type { LoadedHostIdentity } from '#auth/identity';
 import type { HostDatabase } from '#database/open';
 import type { LogWriter } from '#operations/operation-log';
 import { findPairedDeviceByFingerprint } from '#repositories/paired-devices';
@@ -228,4 +229,17 @@ export function findEpochStart(db: HostDatabase, epoch: number): LogPoint | null
 /** A kept record's fields. It passed its checks when it was kept, so its text is a valid record. */
 function readKeptRecord(kept: StoredPrimaryRecord): PrimaryRecord {
   return JSON.parse(kept.signed.recordText) as PrimaryRecord;
+}
+
+/** Whether this host stopped being the primary because an owner moved that to another host. */
+export function wasPrimary(
+  db: HostDatabase,
+  host: Pick<LoadedHostIdentity, 'role' | 'spkiFingerprint'>,
+): boolean {
+  const record = readNewestPrimaryRecord(db);
+  return (
+    host.role === 'read-only' &&
+    record !== null &&
+    !fingerprintsEqual(record.primaryHostKey, host.spkiFingerprint)
+  );
 }

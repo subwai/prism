@@ -76,6 +76,18 @@ export function useShareOffline(): boolean {
 }
 
 /**
+ * Whether the open folder is only a copy of a library that Prism Host keeps, as its worker last
+ * reported, so edits made in it don't reach the library.
+ */
+export function useIsLibraryCopy(): boolean {
+  return useSyncExternalStore(
+    subscribe,
+    () => latest?.activity.isLibraryCopy ?? false,
+    () => false,
+  );
+}
+
+/**
  * What the library worker is busy with, as it last reported, and how long reading photos'
  * details has left at the recent rate. Only the status bar's indicator reads it, so nothing else
  * renders again as it changes. The build prerenders without it.

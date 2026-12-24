@@ -1,5 +1,4 @@
-import type { LoadedHostIdentity } from '#auth/identity';
-import { readNewestPrimaryRecord } from '#auth/primary-records';
+import { wasPrimary } from '#auth/primary-records';
 import { type HostDatabase, runHostTransaction } from '#database/open';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { isOnNetworkShare, markMirrorFolder } from '#mirror/mirror-folder';
@@ -15,7 +14,6 @@ import { type MirrorSource, saveMirrorSource } from '#repositories/mirror-source
 import { deleteOperationLogHead } from '#repositories/operation-log-head';
 import { deleteAllOperations } from '#repositories/operations';
 import { errorMessage } from '@prism/shared';
-import { fingerprintsEqual } from '@prism/sync';
 
 export type FollowNewPrimaryResult = { kind: 'ok'; primaryOrigin: string } | MirrorRefusal;
 
@@ -51,16 +49,6 @@ export async function followNewPrimary(
     becomeMirrorOf(db, source);
   }
   return { kind: 'ok', primaryOrigin: source.origin };
-}
-
-/** Whether this host stopped being the primary because an owner moved that to another host. */
-function wasPrimary(db: HostDatabase, host: LoadedHostIdentity): boolean {
-  const record = readNewestPrimaryRecord(db);
-  return (
-    host.role === 'read-only' &&
-    record !== null &&
-    !fingerprintsEqual(record.primaryHostKey, host.spkiFingerprint)
-  );
 }
 
 /** Marks the library this host was the primary of as a mirror's copy, or says why it can't. */

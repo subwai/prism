@@ -4,7 +4,7 @@ import { Toolbar } from '#components/gallery/toolbar';
 import { useGalleryNavigation } from '#components/gallery/use-gallery-navigation';
 import { Preview } from '#components/preview/preview';
 import { TrashSheet } from '#components/trash/sheet/trash-sheet';
-import { useShareOffline } from '#data/activity/activity-store';
+import { useIsLibraryCopy, useShareOffline } from '#data/activity/activity-store';
 import { VIEW_MODES, type ViewMode } from '#data/entries';
 import { filtersAnything } from '#data/filters';
 import { isHostLibrary } from '#data/hosts/host-media-urls';
@@ -95,6 +95,7 @@ export function GalleryFrame({
   const pageWidth = useLayoutPreference('pageWidth');
   const [size, setSize] = mode === 'reader' ? pageWidth : thumbnailSize;
   const [refreshes, setRefreshes] = useState(0);
+  const isLibraryCopy = useIsLibraryCopy();
   const folder = trail.at(-1) ?? trail[0];
   function refresh() {
     setRefreshes((previous) => previous + 1);
@@ -135,6 +136,11 @@ export function GalleryFrame({
       {library.root.updateRequired && (
         <Banner icon={<TriangleAlert size={14} aria-hidden />}>
           {library.root.updateRequired}
+        </Banner>
+      )}
+      {isLibraryCopy && (
+        <Banner icon={<TriangleAlert size={14} aria-hidden />}>
+          Prism Host keeps this folder as a copy. Changes you make here don’t reach your library.
         </Banner>
       )}
       <ScanProblems

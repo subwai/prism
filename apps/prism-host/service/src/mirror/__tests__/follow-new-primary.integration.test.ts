@@ -9,12 +9,14 @@ import { makeTestFolder } from '#mirror/__tests__/test-mirror';
 import { MEDIA } from '#notes/__tests__/primary-library';
 import { identityOf, makeNote } from '#notes/__tests__/test-notes';
 import { signOwnersHandoverRecord } from '#operations/__tests__/test-operations';
+import { LIBRARY_COPY_NOTE } from '@prism/media';
 import {
   type Http2SyncClient,
   NOTE_API_PATHS,
   SendNotesResponseSchema,
   type SignedPrimaryRecord,
 } from '@prism/sync';
+import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
@@ -28,6 +30,13 @@ const WAIT = { interval: 20, timeout: 15_000 };
 interface OwnersHost {
   client: Http2SyncClient;
   host: PrismHost;
+}
+
+/** Waits until `folder` has the note that warns whoever opens a copy of a library, or lost it. */
+async function waitForCopyNote(folder: string, isThere: boolean) {
+  await vi.waitFor(() => {
+    expect(existsSync(path.join(folder, LIBRARY_COPY_NOTE))).toBe(isThere);
+  }, WAIT);
 }
 
 /** Asks `follower`, over `path`, to pair with `primary` and copy its library. */
@@ -98,7 +107,10 @@ test(
       await to.host.library?.waitUntilReady();
       return record;
     };
+    await waitForCopyNote(newLibrary, true);
     const move = await movePrimary(oldPrimary, newPrimary, oldPrimary.record);
+    await waitForCopyNote(newLibrary, false);
+    await waitForCopyNote(oldPrimary.library, true);
 
     // The other mirror sees that it copies a host that is no longer the primary.
     await vi.waitFor(async () => {
