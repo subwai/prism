@@ -19,6 +19,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
   });
   let now = activityOf({
     catalog: IDLE_CATALOG,
+    isLibraryCopy: false,
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
     offline: false,
@@ -32,6 +33,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
   );
   now = activityOf({
     catalog: { ...IDLE_CATALOG, unsavedEntries: 10 },
+    isLibraryCopy: false,
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
     offline: false,
@@ -41,6 +43,7 @@ test('activity is sent a while after it changes, once, and not while it stays th
   reports.changed();
   now = activityOf({
     catalog: { ...IDLE_CATALOG, unsavedEntries: 20 },
+    isLibraryCopy: false,
     jobs: IDLE_ACTIVITY.jobs,
     lastCheck: null,
     offline: false,

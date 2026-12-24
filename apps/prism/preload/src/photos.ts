@@ -68,7 +68,7 @@ export const photos: PhotosMainAPI = {
   rememberViewPreferences: (preferences) =>
     ipcRenderer.invoke(PHOTO_CHANNELS.rememberViewPreferences, preferences),
   restoreLibrary: () => ipcRenderer.invoke(PHOTO_CHANNELS.restoreLibrary),
-  showEntryMenu: (entryId, position) =>
-    ipcRenderer.invoke(PHOTO_CHANNELS.showEntryMenu, entryId, position),
+  showEntryMenu: (entryId, options) =>
+    ipcRenderer.invoke(PHOTO_CHANNELS.showEntryMenu, entryId, options),
   viewPreferences: () => ipcRenderer.invoke(PHOTO_CHANNELS.viewPreferences),
 };

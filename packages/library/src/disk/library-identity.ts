@@ -1,3 +1,4 @@
+import { isThere } from '#disk/is-there';
 import { moveWithoutReplacing, type VolumeIdentity, volumeIdentity } from '@prism/fs-native';
 import { LIBRARY_ID_FILE } from '@prism/media';
 import { errorMessage } from '@prism/shared';
@@ -136,20 +137,9 @@ export async function readLibraryIdFile(root: string): Promise<LibraryIdRecord |
   return parseLibraryIdRecord(parsed);
 }
 
-/**
- * Whether a library ID file is at `root`, whatever it holds. Rejects when the disk can't say, as
- * an offline share can't, rather than answering no: a missing answer is not a missing file.
- */
-export async function hasLibraryIdFile(root: string): Promise<boolean> {
-  try {
-    await lstat(path.join(root, LIBRARY_ID_FILE));
-    return true;
-  } catch (error) {
-    if (isNotFoundOrNotAFolder(error)) {
-      return false;
-    }
-    throw error;
-  }
+/** Whether a library ID file is at `root`, whatever it holds. Rejects when the disk can't say. */
+export function hasLibraryIdFile(root: string): Promise<boolean> {
+  return isThere(path.join(root, LIBRARY_ID_FILE));
 }
 
 /**

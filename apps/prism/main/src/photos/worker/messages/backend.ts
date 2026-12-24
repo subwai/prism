@@ -16,6 +16,7 @@ import type { LibraryViews } from '#photos/worker/views/library-views';
 import { trashPlans } from '#photos/worker/views/view-trash-plans';
 import {
   ALWAYS_VISIBLE,
+  editUnlessCopy,
   fileInfoOf,
   type PhotoLibrary,
   rateEntry,
@@ -169,7 +170,9 @@ export class WorkerBackend implements PhotoBackend {
 
   rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
     const carryThumbnail = thumbnailCarrierOf(this.#cache);
-    return rateEntry({ carryThumbnail, entryId, library: this.#library, stars: rating });
+    return editUnlessCopy(this.#library.root, () =>
+      rateEntry({ carryThumbnail, entryId, library: this.#library, stars: rating }),
+    );
   }
 
   readFileInfo(entryId: string): Promise<FileInfoGroup[]> {
@@ -200,7 +203,7 @@ export class WorkerBackend implements PhotoBackend {
   }
 
   rename(entryId: string, name: string): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
-    return renameEntry(this.#library, entryId, name);
+    return editUnlessCopy(this.#library.root, () => renameEntry(this.#library, entryId, name));
   }
 
   resolve(entryId: string): Promise<string> {
@@ -251,19 +254,18 @@ export class WorkerBackend implements PhotoBackend {
     destination: TrashDestination,
   ): Promise<TrashRunSummary> {
     requireString(destination);
-    const plan = await this.#trashPlans.plan(viewId, version, choices);
-    if (!plan) {
-      throw new Error('The folder changed since this was planned. Review it again.');
-    }
-    return this.#trash.trashPlan({
-      plan,
-      to: destination,
-      view: this.#views.specOf(viewId),
+    return await editUnlessCopy(this.#library.root, async () => {
+      const plan = await this.#trashPlans.plan(viewId, version, choices);
+      if (!plan) {
+        throw new Error('The folder changed since this was planned. Review it again.');
+      }
+      const view = this.#views.specOf(viewId);
+      return this.#trash.trashPlan({ plan, to: destination, view });
     });
   }
 
   undoTrash(runId: string): Promise<TrashUndoSummary> {
-    return this.#trash.undoTrash(runId);
+    return editUnlessCopy(this.#library.root, () => this.#trash.undoTrash(runId));
   }
 
   prismTrash(): Promise<PrismTrash | null> {
@@ -275,15 +277,15 @@ export class WorkerBackend implements PhotoBackend {
   }
 
   putBackTrashBatch(batchId: string): Promise<TrashUndoSummary> {
-    return this.#trash.putBackTrashBatch(batchId);
+    return editUnlessCopy(this.#library.root, () => this.#trash.putBackTrashBatch(batchId));
   }
 
   deleteTrashBatch(batchId: string): Promise<void> {
-    return this.#trash.deleteTrashBatch(batchId);
+    return editUnlessCopy(this.#library.root, () => this.#trash.deleteTrashBatch(batchId));
   }
 
   emptyPrismTrash(): Promise<void> {
-    return this.#trash.emptyPrismTrash();
+    return editUnlessCopy(this.#library.root, () => this.#trash.emptyPrismTrash());
   }
 
   readonly setAsideEdits = NO_OUTBOX.setAsideEdits;

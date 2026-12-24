@@ -35,6 +35,7 @@ export {
   parentIdOf,
   placeOf,
 } from '#entry-ids';
+export type { EntryMenuAction, EntryMenuOptions, MenuPosition } from '#entry-menu';
 export { errorMessage, mainProcessErrorMessage } from '#errors';
 export type { FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
 export { cachedThumbnailURL } from '#thumbnails';
@@ -109,7 +110,7 @@ export type {
   TreeFolderTile,
   SerializedTreeListing,
 } from '#tree-listing';
-export { IDLE_ACTIVITY, JOB_KINDS } from '#activity';
+export { IDLE_ACTIVITY, JOB_KINDS, LIBRARY_COPY_REASON } from '#activity';
 export { DelayedCall } from '#mechanisms/delayed-call';
 export { JoinableQueue } from '#mechanisms/joinable-queue';
 export { JoinableRun } from '#mechanisms/joinable-run';
@@ -151,13 +152,11 @@ export { describeMirrorProgress } from '#mirrors';
 export type { DecideEditInput, EditForOwner, EditsForOwner, OwnerDecision } from '#owner-edits';
 export { describeEditKind, describeWaitForOwner } from '#owner-edits';
 export type {
-  EntryMenuAction,
   FolderChange,
   FolderChanges,
   FolderState,
   FolderLocation,
   LibraryUpdate,
-  MenuPosition,
   PhotoEntry,
   PhotoExif,
   PhotoFolder,

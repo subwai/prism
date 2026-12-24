@@ -10,6 +10,7 @@ import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HandOverIntake } from '#library/hand-over-intake';
 import { openHostMirror } from '#library/host-mirror';
 import { type HostPrimary, openHostPrimary } from '#library/host-primary';
+import { labelLibraryFolder } from '#library/label-library-folder';
 import { HostPreviewCache } from '#library/preview-cache';
 import { HostThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { MirrorProblem } from '#mirror/mirror-problem';
@@ -192,6 +193,11 @@ export async function openHostLibraryResources(
       snapshotsDir,
     });
     await snapshots.start();
+    labelLibraryFolder({
+      db: options.hostDb,
+      host: options.hostIdentity,
+      library: openedLibrary,
+    });
     const primary =
       options.hostIdentity.role === 'primary'
         ? await openHostPrimary({

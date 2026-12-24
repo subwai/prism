@@ -9,6 +9,7 @@ export {
 export { heifThumbnail } from '#heif';
 export {
   isIgnored,
+  LIBRARY_COPY_NOTE,
   LIBRARY_ID_FILE,
   listable,
   mediaKind,

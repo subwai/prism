@@ -56,13 +56,20 @@ export const PRISM_UPLOADS = '.prism-uploads';
  */
 export const PRISM_MIRROR = '.prism-mirror';
 
+/**
+ * The file Prism Host leaves at the root of a folder that is only a copy of a library: a mirror's,
+ * or an old primary's. Prism opens a folder that holds it read-only.
+ */
+export const LIBRARY_COPY_NOTE = '.prism-library-copy.txt';
+
 // Folder metadata the system writes, often just from browsing in Finder or Explorer, Prism's
 // Trash, whose contents are gone as far as any view goes, Prism's library identity file, the
-// folder of uploads not yet filed, and a mirror's own folder.
+// folder of uploads not yet filed, a mirror's own folder, and the note that a folder is a copy.
 const IGNORED_NAMES = new Set([
   '.DS_Store',
   'Thumbs.db',
   'desktop.ini',
+  LIBRARY_COPY_NOTE,
   LIBRARY_ID_FILE,
   PRISM_MIRROR,
   PRISM_TRASH,

@@ -2,6 +2,7 @@ import { trashName } from '#data/trash/location-labels';
 import { countedNoun } from '#data/trash/plan';
 import { type TrashRunShown, trashRunsOf } from '#data/trash/runs';
 import { useLibrary } from '#hooks/use-library';
+import { useReadOnlyReason } from '#hooks/use-read-only-reason';
 import { useGlobalCommands } from '#keyboard/commands';
 import { Button, Toast } from '@prism/design-system';
 import { useSyncExternalStore } from 'react';
@@ -59,7 +60,8 @@ export function TrashToast() {
   const trashRuns = trashRunsOf(useLibrary());
   const { shown, undoable } = useSyncExternalStore(trashRuns.subscribe, trashRuns.getSnapshot);
   const undo = useFetcher({ key: 'undo-trash' });
-  const runId = undoable?.result.runId;
+  const isReadOnly = useReadOnlyReason() !== null;
+  const runId = isReadOnly ? undefined : undoable?.result.runId;
   function undoLast() {
     if (runId && undo.state === 'idle') {
       undo

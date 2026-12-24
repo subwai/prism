@@ -186,3 +186,7 @@ code itself.
   missing.
 - **Kept files:** What a mirror replaced or deleted, kept on its own disk for 30 days by default,
   so a mistake on the primary can be undone.
+- **Copy note (`.prism-library-copy.txt`):** A small text file Prism Host leaves in a library folder
+  that is only a copy: a mirror's, or an old primary's. Edits made straight in that folder, as over a
+  network share, would never reach the library, so Prism opens it read-only and says why. The note
+  binds only Prism: other programs, and the share itself, work as ever.

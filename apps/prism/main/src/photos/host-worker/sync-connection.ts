@@ -210,6 +210,7 @@ export function mapHostActivity(
   return {
     details: hostActivity.details,
     forgettingDetails: null,
+    isLibraryCopy: false,
     jobs: hostActivity.jobs,
     lastCheck: hostActivity.lastCheck,
     offline: offline || hostActivity.offline,

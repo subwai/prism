@@ -1,3 +1,4 @@
+import { hasLibraryCopyNote } from '#disk/library-copy-note';
 import { batchFoldersIn, shareTopTrashOf } from '#disk/trash/prism-trash';
 import { moveBatchIntoLibraryTrash, type ShareBatchMove } from '#disk/trash/share-batch-move';
 import type { PhotoLibrary } from '#library/library';
@@ -9,7 +10,10 @@ const JOB_KEY = 'move the share’s Trash into the library';
 
 /** What the move of the share's Trash into the library's own did, batch by batch. */
 export type ShareTrashMove =
-  /** Nothing to move: the library keeps no Trash inside it, or it is at the top of its share. */
+  /**
+   * Nothing to move: the library keeps no Trash inside it, it is at the top of its share, or the
+   * folder is only a copy of a library, which takes no changes.
+   */
   | { kind: 'not needed' }
   /** Each batch at the top of the share, by its folder there, with what its move did. */
   | { kind: 'done'; batches: { batch: string; move: ShareBatchMove }[] };
@@ -37,7 +41,7 @@ export function moveShareTrashIntoLibrary(library: PhotoLibrary): Promise<ShareT
         return { kind: 'not needed' };
       }
       const shareTrash = await shareTopTrashOf(root);
-      if (shareTrash.top === root) {
+      if (shareTrash.top === root || (await hasLibraryCopyNote(root))) {
         return { kind: 'not needed' };
       }
       const batches = [];

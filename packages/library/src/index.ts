@@ -12,6 +12,7 @@ export {
   type VolumeIdentity,
   writeLibraryIdFile,
 } from '#disk/library-identity';
+export { putLibraryCopyNote, removeLibraryCopyNote } from '#disk/library-copy-note';
 export {
   type DirectoryReaderOption,
   type FolderReader,
@@ -27,6 +28,7 @@ export { folderLocation } from '#disk/share/folder-location';
 export { Share, type ShareState } from '#disk/share/share';
 export { ShareOfflineError } from '#disk/share/share-offline-error';
 export { type PathChanges, watchFolder } from '#disk/watcher';
+export { editUnlessCopy } from '#edits/edit-unless-copy';
 export {
   type CarryThumbnail,
   type RatedEntry,

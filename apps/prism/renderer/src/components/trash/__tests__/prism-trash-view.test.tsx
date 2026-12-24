@@ -1,9 +1,9 @@
 import { renderInLibrary } from '#components/__tests__/render';
 import { PrismTrashRow } from '#components/folder-tree/prism-trash-row';
 import { PrismTrashView } from '#components/trash/prism-trash-view';
-import { fakeTrashAPI } from '#data/__tests__/fixtures';
+import { fakeAPI, fakeTrashAPI, sendActivity } from '#data/__tests__/fixtures';
 import { prismTrashQuery } from '#data/trash/prism-trash';
-import { emptyFilter, type PrismTrash } from '@prism/shared';
+import { emptyFilter, IDLE_ACTIVITY, type PrismTrash } from '@prism/shared';
 import { expect, test } from 'vitest';
 import { page, userEvent } from 'vitest/browser';
 
@@ -27,15 +27,17 @@ const TRASH: PrismTrash = {
 };
 
 async function renderTrash() {
+  const api = fakeAPI();
   const trash = fakeTrashAPI();
   trash.prismTrash.mockResolvedValue(TRASH);
   trash.prismTrashContents.mockResolvedValue({ ...NO_COUNTS, photos: 12, size: 4_000_000 });
   const { library } = await renderInLibrary(<PrismTrashView />, {
+    api,
     loader: ({ library: session }) => session.queries.ensureQueryData(prismTrashQuery(session)),
     location: 'network',
     trash,
   });
-  return { library, trash };
+  return { api, library, trash };
 }
 
 test('lists the batches newest first, by what their runs were of and what they hold', async () => {
@@ -68,6 +70,20 @@ test('Put Back puts the batch back and says how many came back', async () => {
     .toBeVisible();
   // The list is read again, as what the batch held has gone back.
   expect(trash.prismTrash).toHaveBeenCalledTimes(2);
+});
+
+test('in a folder that is only a copy, nothing can be put back or deleted', async () => {
+  const { api } = await renderTrash();
+  const putBack = page.getByRole('button', { name: 'Put Back' }).first();
+  await expect.element(putBack).toBeEnabled();
+
+  sendActivity(api, { ...IDLE_ACTIVITY, isLibraryCopy: true });
+
+  await expect.element(putBack).toBeDisabled();
+  await expect
+    .element(page.getByRole('button', { name: 'Delete Permanently…' }).first())
+    .toBeDisabled();
+  await expect.element(page.getByRole('button', { name: 'Empty Trash…' })).toBeDisabled();
 });
 
 test('a batch is deleted for good only once confirmed', async () => {

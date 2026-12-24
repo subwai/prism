@@ -10,6 +10,7 @@ import type { FolderRead } from '#indexer/index-run';
 import { Indexer } from '#indexer/indexer';
 import { libraryActivity } from '#library/activity';
 import { requireEntryId, requireString } from '#library/input-checks';
+import { LibraryCopyCheck } from '#library/library-copy-check';
 import {
   type LibraryOptions,
   type ResolvedLibraryOptions,
@@ -98,7 +99,8 @@ export class PhotoLibrary {
       shownFiles,
       signal,
     });
-    this.activity = libraryActivity({ catalog, indexer, scheduler, share });
+    const copyCheck = new LibraryCopyCheck(root, share);
+    this.activity = libraryActivity({ catalog, copyCheck, indexer, scheduler, share });
     // Skipped photos are read again once a forget is done.
     catalog.onDetailsForgotten(() => details.wake());
     // Changes made while the share was offline went unseen, so its return checks every folder.
