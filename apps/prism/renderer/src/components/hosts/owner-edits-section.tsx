@@ -1,16 +1,13 @@
 import { formatHostActionError } from '#data/hosts/host-formatting';
 import type { EditsForOwnerResult, PairedDevicesResult } from '#data/hosts/host-requests';
-import { describeEditKind } from '#data/outbox/set-aside-edits';
 import { Button, ListRow } from '@prism/design-system';
-import { type EditForOwner, errorMessage, type OwnerDecision } from '@prism/shared';
+import {
+  describeEditKind,
+  describeWaitForOwner,
+  errorMessage,
+  type OwnerDecision,
+} from '@prism/shared';
 import { use, useState } from 'react';
-
-/** Why an edit waits for an owner, in a sentence. */
-function whyItWaits(edit: EditForOwner) {
-  return edit.waiting === 'too-many-items'
-    ? `It moves or renames ${edit.itemCount.toLocaleString()} items, more than 500 at once.`
-    : 'Its device’s clock was more than a day ahead when it was made.';
-}
 
 /**
  * What waits on a primary host for an owner, for an owner's Mac: edits from any device that move
@@ -72,7 +69,7 @@ export function OwnerEditsSection({
               title={`${describeEditKind(edit.editKind)} from ${nameOf(edit.deviceId)}`}
             >
               <span className="flex items-baseline justify-between gap-4">
-                <span>{whyItWaits(edit)}</span>
+                <span>{describeWaitForOwner(edit)}</span>
                 <span className="flex shrink-0 gap-1.5">
                   {edit.decisions.includes('set-aside') && (
                     <Button disabled={busy} onClick={() => decide(edit.opId, 'set-aside')}>

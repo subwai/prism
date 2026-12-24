@@ -7,7 +7,6 @@ import type { HostAdvertiser } from '#discovery/mdns-advertiser';
 import type { HostPortMapper, RemoteReachability } from '#discovery/remote/port-mapper';
 import { HostEventBroadcaster } from '#library/event-broadcaster';
 import type { HostLibraryRuntime } from '#library/host-library';
-import { logRemoteReachabilityChange } from '#server/host-control-bridge';
 import { resolveInitialHostSettings } from '#server/host-live-settings';
 import {
   createDiscoveryServices,
@@ -22,6 +21,7 @@ import {
   type PrismHostDependencies,
   stopServerResources,
 } from '#server/library-lifecycle';
+import { logRemoteReachabilityChange } from '#server/log-remote-reachability';
 import { idleHostActivity } from '#server/status-routes';
 import type { Http2SyncServer } from '@prism/sync';
 import path from 'node:path';

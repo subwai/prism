@@ -126,6 +126,70 @@ describe('HostApp', () => {
     await expect.element(card.getByText('Primary host')).toBeVisible();
   });
 
+  test('shows how a mirror’s copy is doing, and lets a mass change it stopped at go on', async () => {
+    const { api, updateStatus } = createFakeHostApi();
+    updateStatus((current) => ({ ...current, role: 'mirror' }));
+    const mirror = { hasCompared: true, lastApplied: null, missingFiles: 1234, problem: null };
+    vi.mocked(api.getMirrorStatus).mockResolvedValue({
+      ...mirror,
+      problem: {
+        approvableThroughSequence: 41,
+        isPrimaryUnreachable: false,
+        message: 'The mirror stopped before deleting 800 files.',
+      },
+    });
+    const screen = await render(<HostApp api={api} />);
+
+    const card = screen.getByRole('region', { name: 'Copy of the library' });
+    await expect.element(card.getByText('1,234 files still to copy.')).toBeVisible();
+    await expect
+      .element(card.getByText('The mirror stopped before deleting 800 files.'))
+      .toBeVisible();
+    vi.mocked(api.getMirrorStatus).mockResolvedValue(mirror);
+    await card.getByRole('button', { name: 'Allow This Change' }).click();
+    expect(api.approveMassChange).toHaveBeenCalledWith(41);
+    await expect.element(card.getByText(/The mirror stopped/u)).not.toBeInTheDocument();
+
+    // Its folder is the one it was given.
+    await screen.getByRole('tab', { name: 'Settings' }).click();
+    await expect.element(screen.getByText('Mirror host')).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: 'Choose Folder…' }))
+      .not.toBeInTheDocument();
+  });
+
+  test('asks about edits that wait for an owner, and hides the card once none do', async () => {
+    const { api } = createFakeHostApi();
+    vi.mocked(api.getNotesForOwner).mockResolvedValue({
+      failedDevices: [{ detail: 'The disk is full.', deviceId: 'owner-1' }],
+      questions: [
+        {
+          decisions: ['apply', 'set-aside'],
+          deviceId: 'member-1',
+          itemCount: 1200,
+          noteKind: 'trash',
+          opId: 'op-1',
+          sequence: 7,
+          waiting: 'too-many-items',
+        },
+      ],
+    });
+    const screen = await render(<HostApp api={api} />);
+
+    const card = screen.getByRole('region', { name: 'Waiting for an owner' });
+    await expect.element(card.getByText('Move to Trash from Living Room Mac')).toBeVisible();
+    await expect.element(card.getByText(/moves or renames 1,200 items/u)).toBeVisible();
+    await expect.element(card.getByText('Edits from MacBook Pro failed')).toBeVisible();
+
+    vi.mocked(api.decideNote).mockRejectedValueOnce(new Error('The host holds no such edit.'));
+    await card.getByRole('button', { name: 'Set Aside' }).click();
+    await expect.element(card.getByRole('alert')).toHaveTextContent('The host holds no such edit.');
+    vi.mocked(api.getNotesForOwner).mockResolvedValue({ failedDevices: [], questions: [] });
+    await card.getByRole('button', { name: 'Apply' }).click();
+    expect(api.decideNote).toHaveBeenLastCalledWith({ decision: 'apply', opId: 'op-1' });
+    await expect.element(card).not.toBeInTheDocument();
+  });
+
   test('makes all thumbnails when told to, and clears the stored ones after asking', async () => {
     const { api } = createFakeHostApi();
     const screen = await render(<HostApp api={api} />);

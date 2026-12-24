@@ -115,14 +115,16 @@ export function SettingsTab({ api, state }: SettingsTabProps) {
             <FolderOpen size={15} className="text-label-secondary" />
             <h2 className="eyebrow">Library Folder</h2>
           </div>
-          <Button
-            onClick={() => {
-              setError(null);
-              setIsChoosingFolder(true);
-            }}
-          >
-            Choose Folder…
-          </Button>
+          {status.role !== 'mirror' && (
+            <Button
+              onClick={() => {
+                setError(null);
+                setIsChoosingFolder(true);
+              }}
+            >
+              Choose Folder…
+            </Button>
+          )}
         </div>
         <p className="text-label truncate text-sm select-text">
           {status.libraryRootPath ?? 'No library folder configured yet.'}

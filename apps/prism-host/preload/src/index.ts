@@ -15,12 +15,17 @@ function listenOnChannel<Payload>(
 }
 
 const api: HostAppAPI = {
+  approveMassChange: (throughSequence) =>
+    ipcRenderer.invoke(HOST_APP_CHANNELS.approveMassChange, throughSequence),
   browseFolders: (folderPath) => ipcRenderer.invoke(HOST_APP_CHANNELS.browseFolders, folderPath),
   clearLogsView: () => ipcRenderer.invoke(HOST_APP_CHANNELS.clearLogsView),
   clearThumbnails: () => ipcRenderer.invoke(HOST_APP_CHANNELS.clearThumbnails),
   closePairingWindow: () => ipcRenderer.invoke(HOST_APP_CHANNELS.closePairingWindow),
   copyText: (text) => ipcRenderer.invoke(HOST_APP_CHANNELS.copyText, text),
+  decideNote: (decision) => ipcRenderer.invoke(HOST_APP_CHANNELS.decideNote, decision),
   getAccentColor: () => ipcRenderer.invoke(HOST_APP_CHANNELS.accentColor),
+  getMirrorStatus: () => ipcRenderer.invoke(HOST_APP_CHANNELS.getMirrorStatus),
+  getNotesForOwner: () => ipcRenderer.invoke(HOST_APP_CHANNELS.getNotesForOwner),
   getState: () => ipcRenderer.invoke(HOST_APP_CHANNELS.getState),
   makePrimary: () => ipcRenderer.invoke(HOST_APP_CHANNELS.makePrimary),
   onAccentColorChange: (listener) =>

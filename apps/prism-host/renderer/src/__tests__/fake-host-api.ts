@@ -158,6 +158,7 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
   };
 
   const api: HostAppAPI = {
+    approveMassChange: vi.fn(() => Promise.resolve()),
     browseFolders: vi.fn(() =>
       Promise.resolve({
         currentPath: String.raw`D:\Photos`,
@@ -185,7 +186,12 @@ export function createFakeHostApi(initial?: Partial<HostAppState>) {
       return Promise.resolve({ closed: true });
     }),
     copyText: vi.fn(() => Promise.resolve()),
+    decideNote: vi.fn(() => Promise.resolve()),
     getAccentColor: vi.fn(() => Promise.resolve(null)),
+    getMirrorStatus: vi.fn(() =>
+      Promise.resolve({ hasCompared: true, lastApplied: null, missingFiles: 0, problem: null }),
+    ),
+    getNotesForOwner: vi.fn(() => Promise.resolve({ failedDevices: [], questions: [] })),
     getState: vi.fn(() => Promise.resolve(state)),
     makePrimary: vi.fn(() => {
       updateStatus((current) => ({ ...current, role: 'primary' }));

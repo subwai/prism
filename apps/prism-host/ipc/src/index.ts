@@ -5,9 +5,16 @@ import type {
   ControlSettingsUpdateResponse,
   HostControlStatus,
   HostLogEntry,
+  MirrorStatus,
   PersistedHostSettings,
 } from '@prism/host-service/control';
-import type { DeviceRole, HostFolderBrowseResponse, PairedDevice } from '@prism/sync';
+import type {
+  DeviceRole,
+  HostFolderBrowseResponse,
+  NoteDecisionRequest,
+  NotesForOwnerResponse,
+  PairedDevice,
+} from '@prism/sync';
 
 export type {
   HostControlStatus,
@@ -15,6 +22,7 @@ export type {
   HostLogEntry,
   HostLogLevel,
   KeepAwakeMode,
+  MirrorStatus,
   PersistedHostSettings,
   RemoteReachability,
 } from '@prism/host-service/control';
@@ -55,11 +63,15 @@ export interface SetLibraryRootResponse {
 export const HOST_APP_CHANNELS = {
   accentColor: 'host-app:accent-color',
   accentColorChanged: 'host-app:accent-color-changed',
+  approveMassChange: 'host-app:approve-mass-change',
   browseFolders: 'host-app:browse-folders',
   clearLogsView: 'host-app:clear-logs-view',
   clearThumbnails: 'host-app:clear-thumbnails',
   closePairingWindow: 'host-app:close-pairing-window',
   copyText: 'host-app:copy-text',
+  decideNote: 'host-app:decide-note',
+  getMirrorStatus: 'host-app:get-mirror-status',
+  getNotesForOwner: 'host-app:get-notes-for-owner',
   getState: 'host-app:get-state',
   makePrimary: 'host-app:make-primary',
   openPairingWindow: 'host-app:open-pairing-window',
@@ -78,12 +90,20 @@ export const HOST_APP_CHANNELS = {
 
 /** Typed preload bridge exposed to the settings window as `window.hostApp`. */
 export interface HostAppAPI {
+  /** Lets this mirror apply the mass change it stopped at, by its `approvableThroughSequence`. */
+  approveMassChange: (throughSequence: number) => Promise<void>;
   browseFolders: (folderPath: string | null) => Promise<HostFolderBrowseResponse>;
   clearLogsView: () => Promise<void>;
   clearThumbnails: () => Promise<{ cleared: true }>;
   closePairingWindow: () => Promise<{ closed: boolean }>;
   copyText: (text: string) => Promise<void>;
+  /** Applies an edit that waits on this primary for an owner, or sets it aside. */
+  decideNote: (decision: NoteDecisionRequest) => Promise<void>;
   getAccentColor: () => Promise<string | null>;
+  /** How this mirror's copy of the library is doing. */
+  getMirrorStatus: () => Promise<MirrorStatus>;
+  /** What waits on this primary for an owner. */
+  getNotesForOwner: () => Promise<NotesForOwnerResponse>;
   getState: () => Promise<HostAppState>;
   /** Makes this host its library's primary, while the library has none. */
   makePrimary: () => Promise<ControlMakePrimaryResponse>;

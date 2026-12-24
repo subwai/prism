@@ -20,6 +20,8 @@ export {
 } from '#control/types';
 export type { RemoteReachability } from '#discovery/remote/reachability';
 export {
+  ApproveMassChangeRequestSchema,
+  type MirrorStatus,
   OpenPairingWindowRequestSchema,
   RenameDeviceRequestSchema,
   SetLibraryRootRequestSchema,

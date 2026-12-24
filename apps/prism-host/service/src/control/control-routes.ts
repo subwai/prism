@@ -11,6 +11,12 @@ import {
   handleLibraryRootRoute,
   handleMakePrimaryRoute,
 } from '#control/library-routes';
+import {
+  handleMassChangeApprovalRoute,
+  handleMirrorStatusRoute,
+  handleNoteDecisionRoute,
+  handleNotesForOwnerRoute,
+} from '#control/owner-routes';
 import { ControlResetOwnershipRequestSchema, HOST_CONTROL_PATHS } from '#control/types';
 import {
   OpenPairingWindowRequestSchema,
@@ -208,9 +214,13 @@ function handleShutdownRoute(
 const EXACT_CONTROL_ROUTES: Readonly<Record<string, ExactControlHandler>> = {
   [HOST_CONTROL_PATHS.events]: handleEventsRoute,
   [HOST_CONTROL_PATHS.foldersBrowse]: handleFoldersBrowseRoute,
+  [HOST_CONTROL_PATHS.libraryMirror]: handleMirrorStatusRoute,
+  [HOST_CONTROL_PATHS.libraryMirrorApproval]: handleMassChangeApprovalRoute,
   [HOST_CONTROL_PATHS.libraryPrimary]: handleMakePrimaryRoute,
   [HOST_CONTROL_PATHS.libraryRoot]: handleLibraryRootRoute,
   [HOST_CONTROL_PATHS.logs]: handleLogsRoute,
+  [HOST_CONTROL_PATHS.notesDecision]: handleNoteDecisionRoute,
+  [HOST_CONTROL_PATHS.notesForOwner]: handleNotesForOwnerRoute,
   [HOST_CONTROL_PATHS.pairingWindow]: handlePairingWindowControlRoute,
   [HOST_CONTROL_PATHS.resetOwnership]: handleResetOwnershipRoute,
   [HOST_CONTROL_PATHS.settings]: handleSettingsRoute,

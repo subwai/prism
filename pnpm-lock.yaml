@@ -361,6 +361,7 @@ snapshots:
 				"@prism/host-ipc": "workspace:*",
 				"@prism/shared": "workspace:*",
 				"@prism/sync": "workspace:*",
+				"@tanstack/react-query": "catalog:",
 				"lucide-react": "catalog:",
 				"react": "catalog:",
 				"react-dom": "catalog:",

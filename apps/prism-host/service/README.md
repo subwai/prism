@@ -68,7 +68,8 @@ HTTP/2 + mTLS API.
   `control.json` while keeping `host.db` and `host-settings.json` strictly isolated in the private
   data directory. Local management tools authenticate with that token to read live status, stream
   NDJSON status and log events from a fixed-capacity 500-entry ring buffer, manage pairing windows
-  and devices, pick the library folder, make the host the library's primary, update `host-settings.json` (which sits below environment
+  and devices, pick the library folder, make the host the library's primary, answer
+  for an owner what a mirror or a primary waits for, update `host-settings.json` (which sits below environment
   variables and CLI flags in startup precedence), and request a graceful shutdown.
 - **Idle sleep prevention (`keepAwake`):** Prevents the host machine from going to idle sleep
   (while still allowing the display to turn off) via `@prism/fs-native`. In `active` mode (the
