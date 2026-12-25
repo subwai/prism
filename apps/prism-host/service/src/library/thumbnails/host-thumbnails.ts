@@ -1,7 +1,6 @@
-import type { CatalogLookupConnection } from '#database/open';
 import { AllThumbnailsPass } from '#library/thumbnails/all-thumbnails-pass';
 import { ThumbnailMaker, type ThumbnailMakerOptions } from '#library/thumbnails/thumbnail-maker';
-import { readMediaEntriesPage } from '#repositories/catalog-entries';
+import { type CatalogLookup, readMediaEntriesPage } from '@prism/catalog';
 import type { PackedThumbnailStore } from '@prism/media';
 import type { HostActivity } from '@prism/sync';
 
@@ -19,7 +18,7 @@ export interface StoredThumbnails {
 export interface HostThumbnailsOptions {
   ffmpeg?: ThumbnailMakerOptions['ffmpeg'];
   library: ThumbnailMakerOptions['library'];
-  lookupDb: CatalogLookupConnection;
+  lookupDb: CatalogLookup;
   /** Called as thumbnails are stored or cleared, and as making them all starts or stops. */
   onChanged: () => void;
   store: PackedThumbnailStore;

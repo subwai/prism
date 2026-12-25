@@ -1,5 +1,5 @@
 import { migrateHostDatabase } from '#database/migrate';
-import { openSqlite, openSqliteToWrite } from '@prism/shared/sqlite';
+import { openSqliteToWrite } from '@prism/shared/sqlite';
 import { drizzle, type NodeSQLiteDatabase } from 'drizzle-orm/node-sqlite';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -35,24 +35,4 @@ export function runHostTransaction<Result>(db: HostDatabase, write: () => Result
 /** Closes the underlying SQLite connection opened by `openHostDatabase`. */
 export function closeHostDatabase(db: HostDatabase): void {
   db.$client.close();
-}
-
-/** Read-only SQLite connection to the standalone library catalog for numeric entry-ID lookups. */
-export type CatalogLookupConnection = DatabaseSync;
-
-/**
- * Opens the host's standalone library catalog file read-only (`PRAGMA query_only = ON`) so HTTP
- * routes can resolve numeric `entry` IDs by primary key in ~0.05 ms without blocking the writer.
- */
-export function openCatalogLookup(catalogFile: string): CatalogLookupConnection {
-  return openSqlite(catalogFile, {
-    setUp: (connection) => {
-      connection.exec('PRAGMA query_only = ON;');
-    },
-  });
-}
-
-/** Closes a read-only catalog lookup connection. */
-export function closeCatalogLookup(connection: CatalogLookupConnection): void {
-  connection.close();
 }

@@ -1,7 +1,6 @@
-import type { CatalogLookupConnection } from '#database/open';
 import type { FoundEntry, NotesLibrary, TrashedFile } from '#notes/applying/notes-library';
 import type { HostUploads } from '#notes/uploads/host-uploads';
-import { countCatalogFilesInside } from '#repositories/catalog-entries';
+import { type CatalogLookup, countCatalogFilesInside } from '@prism/catalog';
 import {
   batchFoldersIn,
   libraryTrashOf,
@@ -31,7 +30,7 @@ import nodePath from 'node:path';
 interface NotesSources {
   library: PhotoLibrary;
   /** The read-only catalog connection, for counts that never wait for the writer. */
-  lookupDb: CatalogLookupConnection;
+  lookupDb: CatalogLookup;
   packedStore: PackedThumbnailStore;
   uploads: HostUploads;
   /** Tells clients the catalog changed; see `CatalogChangeNotifier`. */

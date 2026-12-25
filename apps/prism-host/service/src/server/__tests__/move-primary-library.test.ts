@@ -4,7 +4,6 @@ import { FAKE_NOTE_LOG, makeFakeNotesLibrary } from '#notes/__tests__/fake-notes
 import { makeNote, pairDevice, resultsOf, sendNotes } from '#notes/__tests__/test-notes';
 import { NoteApplier } from '#notes/note-applier';
 import { makeTempFolder } from '#notes/uploads/__tests__/upload-temp';
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import {
   insertHostIdentity,
   type LibraryRoot,
@@ -12,6 +11,7 @@ import {
   updateHostLibraryRoot,
 } from '#repositories/host-identity';
 import { movePrimaryLibrary } from '#server/move-primary-library';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import { readVolumeIdentity } from '@prism/library';
 import { LIBRARY_FOLDER_ID } from '@prism/shared';
 import { generateDeviceIdentity } from '@prism/sync';
@@ -64,16 +64,16 @@ async function openLibraryToMove() {
     closeHostDatabase(db);
   });
 
-  const entriesByFolder: Record<string, HostCatalogEntryRecord[]> = {
+  const entriesByFolder: Record<string, NumberedCatalogEntry[]> = {
     [LIBRARY_FOLDER_ID]: [
-      { entry: 1, id: 'Trips', inode: '1', kind: 0, modifiedMs: 1000, size: null },
+      { entry: 1, id: 'Trips', inode: '1', kind: 'directory', modifiedMs: 1000, size: null },
     ],
     Trips: [
       {
         entry: 2,
         id: 'Trips/beach.jpg',
         inode: '2',
-        kind: 1,
+        kind: 'image',
         modifiedMs: beachStat.mtimeMs,
         size: beachStat.size,
       },

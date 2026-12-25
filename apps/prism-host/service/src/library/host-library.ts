@@ -1,4 +1,3 @@
-import { type CatalogLookupConnection, closeCatalogLookup } from '#database/open';
 import { CatalogChangeNotifier } from '#library/catalog-change-notifier';
 import type { HostDetailsPass } from '#library/details-pass';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
@@ -13,16 +12,18 @@ import type { HostThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { MirrorPuller } from '#mirror/mirror-puller';
 import { ByteRateLimiter } from '#operations/for-mirrors/byte-rate-limiter';
 import { describeAndRecordWatcherChanges } from '#operations/outside-changes/outside-watcher';
+import type { SnapshotManager } from '#snapshots/snapshot-manager';
 import {
+  type CatalogLookup,
+  type CatalogMeta,
+  closeCatalogLookup,
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
   findCatalogEntryInFolder,
-  type HostCatalogEntryRecord,
   listCatalogEntriesAfter,
   listCatalogEntriesInFolder,
-} from '#repositories/catalog-entries';
-import type { SnapshotManager } from '#snapshots/snapshot-manager';
-import type { CatalogMeta } from '@prism/catalog';
+  type NumberedCatalogEntry,
+} from '@prism/catalog';
 import { type PathChanges, type PhotoLibrary, watchFolder } from '@prism/library';
 import { debug, errorMessage, OneAfterAnother, placeOf } from '@prism/shared';
 import type { HostActivity } from '@prism/sync';
@@ -58,7 +59,7 @@ export class HostLibraryRuntime {
   readonly mirrorRateLimiter: ByteRateLimiter;
 
   readonly #events: HostEventBroadcaster;
-  readonly #lookupDb: CatalogLookupConnection;
+  readonly #lookupDb: CatalogLookup;
   readonly #nowMs: () => number;
   readonly #unsubscribe: (() => void)[] = [];
   readonly #watcherQueue = new OneAfterAnother();
@@ -128,19 +129,18 @@ export class HostLibraryRuntime {
     return this.changeNotifier.readMeta();
   }
 
-  findEntryByNumber(entryNumber: number): HostCatalogEntryRecord | null {
+  findEntryByNumber(entryNumber: number): NumberedCatalogEntry | null {
     return this.#closed ? null : findCatalogEntryByNumber(this.#lookupDb, entryNumber);
   }
 
-  findEntriesByNumbers(entryNumbers: readonly number[]): Map<number, HostCatalogEntryRecord> {
+  findEntriesByNumbers(entryNumbers: readonly number[]): Map<number, NumberedCatalogEntry> {
     return this.#closed ? new Map() : findCatalogEntriesByNumbers(this.#lookupDb, entryNumbers);
   }
 
   /** The file or folder at the library-relative path `id`, or `null` if the catalog holds none. */
-  findEntryByPath(id: string): HostCatalogEntryRecord | null {
-    const { name, parentId } = placeOf(id);
-    const place = { folderId: parentId, name };
-    return this.#closed ? null : findCatalogEntryInFolder(this.#lookupDb, place);
+  findEntryByPath(id: string): NumberedCatalogEntry | null {
+    const { name, parentId: folderId } = placeOf(id);
+    return this.#closed ? null : findCatalogEntryInFolder(this.#lookupDb, { folderId, name });
   }
 
   isInCatalog(id: string): boolean {
@@ -148,12 +148,12 @@ export class HostLibraryRuntime {
   }
 
   /** Up to `limit` of the catalog's files and folders numbered after `after`, in that order. */
-  listEntriesAfter(after: number, limit: number): HostCatalogEntryRecord[] {
+  listEntriesAfter(after: number, limit: number): NumberedCatalogEntry[] {
     return this.#closed ? [] : listCatalogEntriesAfter(this.#lookupDb, { after, limit });
   }
 
   /** What is directly in the folder `folderId`. Throws once closed: empty would mislead a check. */
-  listEntriesInFolder(folderId: string): HostCatalogEntryRecord[] {
+  listEntriesInFolder(folderId: string): NumberedCatalogEntry[] {
     return listCatalogEntriesInFolder(this.#lookupDb, folderId);
   }
 

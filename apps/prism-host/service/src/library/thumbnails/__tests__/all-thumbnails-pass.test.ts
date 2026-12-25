@@ -1,6 +1,6 @@
 import { AllThumbnailsPass } from '#library/thumbnails/all-thumbnails-pass';
 import type { ThumbnailMaker, WantedThumbnail } from '#library/thumbnails/thumbnail-maker';
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import { entryThumbnailKey, type PackedThumbnailStore } from '@prism/media';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
@@ -8,7 +8,7 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 function openPass() {
   const closing = new AbortController();
   onTestFinished(() => closing.abort());
-  const catalog: HostCatalogEntryRecord[] = [];
+  const catalog: NumberedCatalogEntry[] = [];
   const stored = new Set<string>();
   const made: string[] = [];
   const make = vi.fn(({ entryId, key }: WantedThumbnail) => {
@@ -40,7 +40,14 @@ function openPass() {
     addPhotos: (...ids: string[]) => {
       for (const id of ids) {
         const entry = catalog.length + 1;
-        catalog.push({ entry, id, inode: String(entry), kind: 1, modifiedMs: 1000, size: 10 });
+        catalog.push({
+          entry,
+          id,
+          inode: String(entry),
+          kind: 'image',
+          modifiedMs: 1000,
+          size: 10,
+        });
       }
     },
     detailsRead: () => detailsRead.resolve(null),

@@ -1,5 +1,5 @@
 import { findFileToSend, isVersionAskedFor } from '#library/file-to-send';
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import type { PhotoLibrary } from '@prism/library';
 import { mediaType } from '@prism/media';
 import {
@@ -59,7 +59,7 @@ function validateOriginalHeaders(
  * `503` offline-volume checks.
  */
 export async function streamOriginalEntry(options: {
-  entry: HostCatalogEntryRecord;
+  entry: NumberedCatalogEntry;
   library: PhotoLibrary;
   request: SyncServerRequest;
   response: SyncServerResponse;

@@ -31,6 +31,17 @@ export type {
   SyncIndexedFolderRow,
 } from '#repositories/indexed-folders';
 export type { CatalogEntry, NumberedCatalogEntry } from '#repositories/entries/entries';
+export {
+  countCatalogFilesInside,
+  findCatalogEntriesByNumbers,
+  findCatalogEntryByNumber,
+  findCatalogEntryInFolder,
+  findCatalogFilesOfSize,
+  listCatalogEntriesAfter,
+  listCatalogEntriesInFolder,
+  type MediaEntriesPage,
+  readMediaEntriesPage,
+} from '#repositories/entries/lookup-entries';
 export { nameFold, nameKey, parentKey } from '#repositories/queries/codes';
 export type { FullReads, SyncLibrarySummary } from '#repositories/libraries';
 export type { Scope } from '#repositories/queries/scope';
@@ -46,10 +57,13 @@ export {
   openHost,
 } from '#threads/host';
 export {
+  type CatalogLookup,
+  closeCatalogLookup,
   INDEX_FILE_NAME,
   type IndexFileInspection,
   type InspectedCatalogMeta,
   inspectIndexFile,
+  openCatalogLookup,
   type PreparedHostCatalog,
   prepareHostCatalog,
   prepareIndex,

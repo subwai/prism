@@ -52,12 +52,12 @@ export function pathRangeInsideIn(folderPath: SQL): { start: SQL; end: SQL } {
 }
 
 /** `joinEntryId` worked out inside the SQL: the ID of the entry `name` in the folder at `parentId`. */
-export function joinedIdIn(parentId: SQLWrapper | string, name: SQLWrapper): SQL {
-  return sql`iif(${parentId} = '.', ${name}, ${parentId} || ${ID_SEPARATOR} || ${name})`;
+export function joinedIdIn(parentId: SQLWrapper | string, name: SQLWrapper): SQL<string> {
+  return sql<string>`iif(${parentId} = '.', ${name}, ${parentId} || ${ID_SEPARATOR} || ${name})`;
 }
 
 /** The ID of the entry in the folder at `parentId`, worked out inside the SQL. */
-export function entryIdIn(parentId: SQLWrapper | string): SQL {
+export function entryIdIn(parentId: SQLWrapper | string): SQL<string> {
   return joinedIdIn(parentId, entries.name);
 }
 
@@ -71,7 +71,7 @@ export function folderAt(library: number | Placeholder, folderId: string | Place
  * The numbers of the folder at `folderId` and every folder inside it, however deep: two
  * searches of `folders_path`, as SQLite would scan every folder rather than search for either.
  */
-export function folderAndInside(library: number, folderId: string): SQL {
+export function folderAndInside(library: number | SQL, folderId: string): SQL {
   return sql`(SELECT ${folders.folder} FROM ${folders}
       WHERE ${folders.library} = ${library} AND ${folders.path} = ${folderId}
     UNION ALL SELECT ${folders.folder} FROM ${folders}

@@ -1,5 +1,5 @@
 import type { LoadedHostIdentity } from '#auth/identity';
-import type { CatalogLookupConnection, HostDatabase } from '#database/open';
+import type { HostDatabase } from '#database/open';
 import type { HostDetailsPass } from '#library/details-pass';
 import { filingLibraryOf } from '#library/filing-library';
 import { notesLibraryOf } from '#library/notes-library';
@@ -10,6 +10,7 @@ import { HostUploads } from '#notes/uploads/host-uploads';
 import { keepLogTrimmed } from '#operations/log-trimming';
 import { logChanges } from '#operations/operation-log';
 import { OutsideChangeQueue } from '#operations/outside-changes/outside-change-queue';
+import type { CatalogLookup } from '@prism/catalog';
 import type { PhotoLibrary } from '@prism/library';
 import type { PackedThumbnailStore } from '@prism/media';
 
@@ -37,7 +38,7 @@ export interface HostPrimarySources {
   /** Finds the primary this host replaced, should its address change; tests pass their own. */
   hostFinder?: HostFinder;
   library: PhotoLibrary;
-  lookupDb: CatalogLookupConnection;
+  lookupDb: CatalogLookup;
   detailsPass: HostDetailsPass;
   packedStore: PackedThumbnailStore;
   nowMs: () => number;

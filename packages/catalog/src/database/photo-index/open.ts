@@ -1,3 +1,8 @@
+import {
+  type CatalogDatabase,
+  catalogDatabase,
+  closeCatalogDatabase,
+} from '#database/catalog-database';
 import type { StandaloneCatalogFiles } from '#database/connections';
 import { checkIndexMigrations, migrateIndex, type MigrationCheck } from '#database/migrate';
 import { checkpointWal, openDatabase, switchToDeleteJournal } from '#database/open-database';
@@ -38,6 +43,22 @@ export function openIndexToWrite(file: string, options: OpenIndexOptions = {}): 
  */
 export function openIndexToRead(file: string): DatabaseSync {
   return openDatabase(file, { cache: 'large', kind: 'read' });
+}
+
+/** Read-only handle to a standalone catalog for direct synchronous entry lookups. */
+export type CatalogLookup = CatalogDatabase;
+
+/**
+ * Opens the catalog at `file` read-only (`PRAGMA query_only = ON`) so callers such as Prism Host
+ * can resolve entries directly (~0.05 ms) without blocking or going through the writer thread.
+ */
+export function openCatalogLookup(file: string): CatalogLookup {
+  return catalogDatabase(openDatabase(file, { cache: 'standard', kind: 'read' }));
+}
+
+/** Closes a read-only catalog lookup handle opened by `openCatalogLookup`. */
+export function closeCatalogLookup(lookup: CatalogLookup): void {
+  closeCatalogDatabase(lookup);
 }
 
 /**

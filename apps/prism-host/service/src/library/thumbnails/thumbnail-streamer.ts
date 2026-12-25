@@ -1,5 +1,5 @@
 import type { ThumbnailMaker } from '#library/thumbnails/thumbnail-maker';
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import { LIMITS, NoLongerWantedError, type Priority } from '@prism/library';
 import { entryThumbnailKey, type PackedThumbnailStore } from '@prism/media';
 import { debug, errorMessage, OneAfterAnother, runAFewAtATime } from '@prism/shared';
@@ -22,7 +22,7 @@ const EMPTY_PAYLOAD = new Uint8Array(0);
 /** Options for streaming screen-order thumbnail binary frames to a client. */
 export interface StreamThumbnailsOptions {
   /** Lookup map from numeric `entry` ID to catalog entry metadata. */
-  entriesByNumber: ReadonlyMap<number, HostCatalogEntryRecord>;
+  entriesByNumber: ReadonlyMap<number, NumberedCatalogEntry>;
   /** Client's ordered list of thumbnail requests (visible first, then folder-cover / nearby). */
   items: readonly ThumbnailStreamItem[];
   /** Makes the thumbnails that aren't stored yet. */
@@ -36,7 +36,7 @@ export interface StreamThumbnailsOptions {
 
 /** A requested thumbnail of a photo or video the catalog has. */
 interface FoundItem {
-  entry: HostCatalogEntryRecord;
+  entry: NumberedCatalogEntry;
   /** The key the host stores the thumbnail under. */
   key: string;
   priority: ThumbnailStreamPriority;
