@@ -191,7 +191,9 @@ export function readChangesSince(
     upToChangeNumber === undefined
       ? meta.changeNumber
       : Math.min(upToChangeNumber, meta.changeNumber);
-  const totalEntries = countEntries(db, library);
+  // Only the first page needs `totalEntries` for the client's 10% snapshot threshold check;
+  // skipping the count on continuation pages avoids a ~35 ms full index scan per page.
+  const totalEntries = cursor ? 0 : countEntries(db, library);
   const librarySummary = cursor
     ? null
     : changedLibrarySummarySince(db, library, sinceChangeNumber, toChangeNumber);

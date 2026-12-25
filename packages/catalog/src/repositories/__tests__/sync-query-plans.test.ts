@@ -21,7 +21,7 @@ test('all catch-up range queries use their named change-number indexes with no t
   const database = openDatabase();
   const db = catalogDatabase(database);
 
-  const cases: { index: string; run: () => void }[] = [
+  const cases: { covering?: boolean; index: string; run: () => void }[] = [
     {
       index: 'entries_change',
       run: () => {
@@ -32,8 +32,14 @@ test('all catch-up range queries use their named change-number indexes with no t
           sinceChangeNumber: 0,
           upToChangeNumber: 100,
         });
-        countStructuralEntryChangesSince(db, 1, 0, 1000);
         foldersWithMediaChangedSince(db, 1, 0);
+      },
+    },
+    {
+      covering: true,
+      index: 'entries_structural_change',
+      run: () => {
+        countStructuralEntryChangesSince(db, 1, 0, 1000);
       },
     },
     {
@@ -113,11 +119,14 @@ test('all catch-up range queries use their named change-number indexes with no t
     },
   ];
 
-  for (const { index, run } of cases) {
+  for (const { covering, index, run } of cases) {
     const plans = explainPlans(database, run);
     expect(plans.length).toBeGreaterThan(0);
+    const pattern = covering
+      ? new RegExp(`USING COVERING INDEX ${index}\\b`, 'u')
+      : new RegExp(`USING (?:COVERING )?INDEX ${index}\\b`, 'u');
     for (const plan of plans) {
-      expect(plan).toMatch(new RegExp(`USING (?:COVERING )?INDEX ${index}\\b`, 'u'));
+      expect(plan).toMatch(pattern);
       expect(plan).not.toMatch(/TEMP B-TREE FOR ORDER BY/u);
     }
   }

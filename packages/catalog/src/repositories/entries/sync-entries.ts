@@ -62,8 +62,9 @@ export function changedEntriesSince(
 }
 
 /**
- * Counts non-details-only entry changes in `library` after `sinceChangeNumber`, stopping once
- * `cap` is reached so deciding between catch-up and a fresh snapshot stays bounded.
+ * Counts non-details-only entry changes in `library` after `sinceChangeNumber` through the
+ * covering `entries_structural_change` partial index, stopping once `cap` is reached so deciding
+ * between catch-up and a fresh snapshot stays bounded.
  */
 export function countStructuralEntryChangesSince(
   db: CatalogDatabase,
@@ -73,7 +74,7 @@ export function countStructuralEntryChangesSince(
 ): number {
   const row = db.get<{ count: number }>(sql`
     SELECT count(*) AS count FROM (
-      SELECT 1 FROM ${entries} INDEXED BY entries_change
+      SELECT 1 FROM ${entries} INDEXED BY entries_structural_change
       WHERE ${entries.library} = ${library}
         AND ${entries.changeNumber} > ${sinceChangeNumber}
         AND ${entries.detailsOnly} = 0
