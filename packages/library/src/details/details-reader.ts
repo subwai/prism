@@ -1,14 +1,15 @@
 import { type BatchTiming, nextBatchSize, PHOTOS_READ_TOGETHER } from '#details/details-batch-size';
-import { lookAtPhotoFile } from '#disk/media-file';
+import { defaultDetailsHandOver, type DetailsHandOver } from '#details/details-hand-over';
+import { fileAsListed, readDetailsFromDisk } from '#details/read-photo-details';
 import { filesOwnFailures, type Share } from '#disk/share/share';
 import type { CarryThumbnail } from '#edits/rating';
 import type { Scheduler } from '#scheduler/scheduler';
-import type { AdoptedPhoto, Catalog, PhotoFile, ReadDetails, UnreadPhoto } from '@prism/catalog';
-import { listedThumbnailKey, mediaKind, readExif } from '@prism/media';
-import { runAFewAtATime } from '@prism/shared';
-import { fileOfEntry } from '@prism/shared/entry-files';
+import type { Catalog, UnreadPhoto } from '@prism/catalog';
+import { debug, errorMessage, runAFewAtATime } from '@prism/shared';
 
 // A file's inode is its number on its disk, which a rename or move keeps.
+
+const log = debug('library:details');
 
 export interface DetailsReaderSources {
   root: string;
@@ -28,40 +29,23 @@ export interface DetailsReaderSources {
    * isn't made again.
    */
   carryThumbnail: CarryThumbnail;
+  /**
+   * Overrides how handed-over details are adopted and reclaimed. By default, adopts rows from the
+   * catalog, copies their cached thumbnails a few at a time with `carryThumbnail`, and prunes
+   * quiet hand-overs.
+   */
+  handOver?: DetailsHandOver | undefined;
+  /**
+   * Called whenever the reader writes details to the catalog: after storing read details,
+   * adopting a hand-over, reusing kept details, or marking a photo unreadable.
+   */
+  onDetailsWritten?: (() => void) | undefined;
 }
 
 /** When the catalog was last asked for photos to read, and how many it gave. */
 interface LastAsk {
   atMs: number;
   photos: number;
-}
-
-/**
- * The photo's file as its folder's read listed it, or `null` if that read could not look at it.
- * The catalog finds details it kept, or was handed over, of the same file by these values.
- */
-export function fileAsListed(root: string, photo: UnreadPhoto): PhotoFile | null {
-  const { id, size, modifiedMs } = photo;
-  if (size === null || modifiedMs === null) {
-    return null;
-  }
-  return { file: fileOfEntry(root, id), id, inode: photo.inode ?? '0', modifiedMs, size };
-}
-
-/**
- * Reads the details of `photo` from its file in `root`. They are stored against the file as its
- * folder's read listed it, so the file is not looked at first: a look is a trip across a network
- * share, and the share's speed limits how fast photos are read. Only a file that read could not
- * look at is looked at now.
- *
- * A file changed after its folder was read has the details of its new contents stored against its
- * old size and time. The next read of its folder lists the new size or time, which marks its
- * details unread, so it is read again: on launch for a folder whose times moved, at once for a
- * change the watcher sees, and at the weekly full read otherwise.
- */
-export async function readDetailsFromDisk(root: string, photo: UnreadPhoto): Promise<ReadDetails> {
-  const file = fileAsListed(root, photo) ?? (await lookAtPhotoFile(root, photo.id));
-  return { ...file, exif: await readExif(file.file) };
 }
 
 /**
@@ -83,7 +67,11 @@ export async function readDetailsFromDisk(root: string, photo: UnreadPhoto): Pro
 export class DetailsReader {
   private urgent = false;
   private woken = Promise.withResolvers<null>();
+  private idle = Promise.withResolvers<null>();
+  private idleSettled = true;
   private started = false;
+  private busy = false;
+  private isWoken = false;
   /** Photos taken from the catalog that wait for their turn to start. */
   #waiting: UnreadPhoto[] = [];
   /**
@@ -92,8 +80,12 @@ export class DetailsReader {
    */
   readonly #reading = new Set<number>();
   #lastAsk: LastAsk | null = null;
+  readonly #handOver: DetailsHandOver;
 
-  constructor(private readonly sources: DetailsReaderSources) {}
+  constructor(private readonly sources: DetailsReaderSources) {
+    this.idle.resolve(null);
+    this.#handOver = sources.handOver ?? defaultDetailsHandOver(sources);
+  }
 
   /** Starts reading, once. */
   start(): void {
@@ -101,14 +93,36 @@ export class DetailsReader {
       return;
     }
     this.started = true;
-    // Closing wakes an idle run, so it sees the abort and stops.
-    this.sources.signal.addEventListener('abort', () => this.wake(), { once: true });
-    this.run().catch(() => null);
+    // Closing wakes an idle run and unblocks anyone waiting for idle, so shutdown never hangs.
+    this.sources.signal.addEventListener(
+      'abort',
+      () => {
+        this.wake();
+        this.#settleIdle();
+      },
+      { once: true },
+    );
+    this.run().catch((error: unknown) => {
+      if (!this.sources.signal.aborted) {
+        log('details reader stopped unexpectedly: %s', errorMessage(error));
+      }
+      this.#settleIdle();
+    });
   }
 
   /** Wakes the reader, because a folder read or a change may have added photos to read. */
   wake(): void {
+    this.isWoken = true;
+    if (this.started && !this.sources.signal.aborted && !this.busy && this.idleSettled) {
+      this.idle = Promise.withResolvers();
+      this.idleSettled = false;
+    }
     this.woken.resolve(null);
+  }
+
+  /** Resolves once the reader has drained every known unread photo, or when the library closes. */
+  async whenIdle(): Promise<void> {
+    await this.idle.promise;
   }
 
   /** Sets whether a view needs photos' details now, which reads them at full speed. */
@@ -117,21 +131,47 @@ export class DetailsReader {
     this.wake();
   }
 
+  #settleIdle(): void {
+    if (!this.idleSettled) {
+      this.idleSettled = true;
+      this.idle.resolve(null);
+    }
+  }
+
   /**
    * Reads photos until none are left, then waits to be woken. The scheduler is handed at most
    * `PHOTOS_READ_TOGETHER` at a time: it looks through every waiting job each time one finishes.
    */
   private async run() {
-    while (!this.sources.signal.aborted) {
-      this.woken = Promise.withResolvers();
-      await runAFewAtATime({
-        limit: PHOTOS_READ_TOGETHER,
-        run: (photo) => this.#readPhoto(photo),
-        takeNext: () => this.#takeNextPhoto(),
-      });
-      // A reader woken after a wait starts again from the smallest batch.
-      this.#lastAsk = null;
-      await this.woken.promise;
+    const { signal } = this.sources;
+    try {
+      while (!signal.aborted) {
+        this.woken = Promise.withResolvers();
+        this.isWoken = false;
+        this.busy = true;
+        if (this.idleSettled) {
+          this.idle = Promise.withResolvers();
+          this.idleSettled = false;
+        }
+        await runAFewAtATime({
+          limit: PHOTOS_READ_TOGETHER,
+          run: (photo) => this.#readPhoto(photo),
+          takeNext: () => this.#takeNextPhoto(),
+        });
+        if (!signal.aborted && this.isWoken) {
+          continue;
+        }
+        // A reader woken after a wait starts again from the smallest batch.
+        this.#lastAsk = null;
+        this.busy = false;
+        this.#settleIdle();
+        if (!signal.aborted) {
+          await this.woken.promise;
+        }
+      }
+    } finally {
+      this.busy = false;
+      this.#settleIdle();
     }
   }
 
@@ -170,9 +210,9 @@ export class DetailsReader {
       const photos = listed.filter((photo) => !this.#reading.has(photo.entry));
       this.#lastAsk = { atMs: performance.now(), photos: photos.length };
       if (photos.length === 0) {
-        // Drops hand-overs that went quiet a month ago, as nothing else on a Mac would. In the
-        // background, so the reader goes idle at once.
-        catalog.call('pruneHandOvers').catch(() => null);
+        // Drops hand-overs that went quiet a month ago. In the background, so the reader goes
+        // idle at once.
+        this.#handOver.reclaim().catch(() => null);
         return [];
       }
       const toRead = await this.#detailsToRead(photos);
@@ -196,35 +236,25 @@ export class DetailsReader {
    * another library holding the same file, found by the file as its folder's read listed it.
    */
   async #detailsToRead(photos: UnreadPhoto[]): Promise<UnreadPhoto[]> {
-    const { catalog, root } = this.sources;
+    const { catalog, onDetailsWritten, root } = this.sources;
     const listed = photos.map((photo) => fileAsListed(root, photo));
     const known = listed.filter((file) => file !== null);
-    // The thumbnails of photos it didn't adopt stay: on a Mac they are the host library's own.
-    const { adopted } = await catalog
-      .call('adoptHandedOver', known)
-      .catch(() => ({ adopted: [] as AdoptedPhoto[] }));
-    this.#carryAdoptedThumbnails(adopted, known);
-    const adoptedIds = new Set(adopted.map(({ id }) => id));
-    const rest = known.filter(({ id }) => !adoptedIds.has(id));
-    const toRead = new Set(
-      await catalog.call('reuseDetails', rest).catch(() => rest.map(({ id }) => id)),
-    );
-    return photos.filter((photo, index) => !listed[index] || toRead.has(photo.id));
-  }
-
-  /**
-   * Keeps each thumbnail a hand-over brought under the key of its file as listed here, in the
-   * background: a thumbnail that doesn't carry over is made again when it is shown.
-   */
-  #carryAdoptedThumbnails(adopted: AdoptedPhoto[], files: PhotoFile[]) {
-    const byId = new Map(files.map((file) => [file.id, file]));
-    for (const { id, thumbnailKey } of adopted) {
-      const file = byId.get(id);
-      if (thumbnailKey !== null && file) {
-        const to = listedThumbnailKey(file, mediaKind(id) === 'video');
-        this.sources.carryThumbnail({ from: thumbnailKey, to }).catch(() => null);
-      }
+    const adoptedIds =
+      known.length > 0
+        ? new Set(await this.#handOver.adopt(known).catch((): readonly string[] => []))
+        : new Set<string>();
+    if (adoptedIds.size > 0) {
+      onDetailsWritten?.();
     }
+    const rest = known.filter(({ id }) => !adoptedIds.has(id));
+    const toRead =
+      rest.length > 0
+        ? new Set(await catalog.call('reuseDetails', rest).catch(() => rest.map(({ id }) => id)))
+        : new Set<string>();
+    if (toRead.size < rest.length) {
+      onDetailsWritten?.();
+    }
+    return photos.filter((photo, index) => !listed[index] || toRead.has(photo.id));
   }
 
   /**
@@ -232,12 +262,13 @@ export class DetailsReader {
    * whose job is dropped because the library closes is left for the next session.
    */
   async #readPhoto(photo: UnreadPhoto): Promise<void> {
-    const { catalog, root, scheduler, signal } = this.sources;
+    const { catalog, onDetailsWritten, root, scheduler, signal } = this.sources;
     try {
       const details = await scheduler.run('details', photo.id, this.priority, () =>
         readDetailsFromDisk(root, photo),
       );
       catalog.write({ details: [details], kind: 'storeDetails' });
+      onDetailsWritten?.();
     } catch (error) {
       if (!signal.aborted) {
         await this.#recordFailure(photo, error);
@@ -253,11 +284,12 @@ export class DetailsReader {
    * share went offline, skips the photo for this session, to be tried again in the next.
    */
   async #recordFailure(photo: UnreadPhoto, error: unknown) {
-    const { catalog, share } = this.sources;
+    const { catalog, onDetailsWritten, share } = this.sources;
     const [isFilesOwn] = await filesOwnFailures(share, [{ error }]);
     if (isFilesOwn) {
       const { id, modifiedMs, size } = photo;
       catalog.write({ files: [{ id, modifiedMs, size }], kind: 'markUnreadable' });
+      onDetailsWritten?.();
     } else {
       await catalog.call('skip', [photo.entry]).catch(() => null);
     }

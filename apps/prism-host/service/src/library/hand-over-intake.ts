@@ -1,10 +1,5 @@
-import {
-  type AdoptedPhoto,
-  NOTHING_ADOPTED,
-  type PhotoFile,
-  type UnreadPhoto,
-} from '@prism/catalog';
-import { fileAsListed, type PhotoLibrary } from '@prism/library';
+import { type AdoptedPhoto, type Catalog, NOTHING_ADOPTED, type PhotoFile } from '@prism/catalog';
+import type { DetailsHandOver } from '@prism/library';
 import {
   entryThumbnailKey,
   openPackedThumbnailStore,
@@ -14,27 +9,26 @@ import { OneAfterAnother } from '@prism/shared';
 import type { HandOverPage } from '@prism/sync';
 import { rm } from 'node:fs/promises';
 
-// The host's side of a hand-over from a Mac's catalog of the share: it keeps each page, and its
-// details pass adopts the details of each file its own walk lists the same. The thumbnails that
-// came with a page wait in a pack of their own until their files are adopted, so none that
-// nothing adopts is left in the library's pack for good: one whose file changed is dropped as
-// soon as its row goes, and the whole pack once no handed-over file waits, as after the monthly
-// prune or when another hand-over starts over. Its steps run one after another, so a page's
-// thumbnails are never dropped while its rows are being kept.
+// The host's side of a hand-over from a Mac's catalog of the share: it keeps each page, and the
+// library's details reader adopts the details of each file its own walk lists the same. The
+// thumbnails that came with a page wait in a pack of their own until their files are adopted, so
+// none that nothing adopts is left in the library's pack for good: one whose file changed is
+// dropped as soon as its row goes, and the whole pack once no handed-over file waits, as after
+// the monthly prune or when another hand-over starts over. Its steps run one after another, so a
+// page's thumbnails are never dropped while its rows are being kept.
 
 /** What the intake works with. */
 export interface HandOverIntakeSources {
-  library: PhotoLibrary;
+  catalog: Catalog;
   /** The library's pack, where an adopted thumbnail is kept under its file's key here. */
   packedStore: PackedThumbnailStore;
   /** Where handed-over thumbnails wait, in a pack of their own, until their files are adopted. */
   directory: string;
-  onDetailsWritten?: () => void;
   onThumbnailPacked?: () => void;
 }
 
 /** Takes hand-overs from Macs' catalogs into the host's library. */
-export class HandOverIntake {
+export class HandOverIntake implements DetailsHandOver {
   readonly #sources: HandOverIntakeSources;
   readonly #steps = new OneAfterAnother();
   /** The pack of waiting thumbnails, opened when first needed; `null` while closed. */
@@ -42,13 +36,12 @@ export class HandOverIntake {
 
   constructor(sources: HandOverIntakeSources) {
     this.#sources = sources;
-    sources.library.signal.addEventListener('abort', () => this.close(), { once: true });
   }
 
   /** Keeps a page: its thumbnails in the waiting pack, its details in the catalog. */
   keepPage(page: HandOverPage): Promise<void> {
     return this.#steps.run(async () => {
-      const { catalog } = this.#sources.library;
+      const { catalog } = this.#sources;
       // The catalog drops what another hand-over left as it keeps this one's first page.
       if ((await catalog.call('handOverState')).handOverId !== page.handOverId) {
         await this.#dropWaitingThumbnails();
@@ -71,17 +64,16 @@ export class HandOverIntake {
   }
 
   /**
-   * Of `photos`, those a hand-over didn't bring. The catalog adopts the details it brought of the
-   * same files, and each thumbnail that came with them moves to the key its file has here. A photo
-   * adopted without a thumbnail gets one when a client asks.
+   * Adopts the details a hand-over brought for any of `files`, moving each adopted thumbnail to
+   * the key its file has here, and returns the IDs of the adopted photos. A photo adopted without
+   * a thumbnail gets one when a client asks.
    */
-  withoutHandedOver(photos: UnreadPhoto[]): Promise<UnreadPhoto[]> {
+  adopt(files: PhotoFile[]): Promise<string[]> {
     return this.#steps.run(async () => {
-      const { catalog, root } = this.#sources.library;
-      const files = photos
-        .map((photo) => fileAsListed(root, photo))
-        .filter((file) => file !== null);
-      const { adopted, leftThumbnails } = await catalog
+      if (files.length === 0) {
+        return [];
+      }
+      const { adopted, leftThumbnails } = await this.#sources.catalog
         .call('adoptHandedOver', files)
         .catch(() => NOTHING_ADOPTED);
       if (leftThumbnails.length > 0) {
@@ -91,24 +83,20 @@ export class HandOverIntake {
         }
       }
       if (adopted.length === 0) {
-        return photos;
+        return [];
       }
       await this.#moveThumbnails(adopted, files);
-      this.#sources.onDetailsWritten?.();
-      const adoptedIds = new Set(adopted.map(({ id }) => id));
-      return photos.filter((photo) => !adoptedIds.has(photo.id));
+      return adopted.map(({ id }) => id);
     });
   }
 
   /**
    * Drops the hand-overs that went quiet a month ago, and the waiting pack once no handed-over
-   * file waits. The details pass asks each time it runs out of photos to read.
+   * file waits. The details reader asks each time it runs out of photos to read.
    */
   reclaim(): Promise<void> {
     return this.#steps.run(async () => {
-      const waitingFiles = await this.#sources.library.catalog
-        .call('pruneHandOvers')
-        .catch(() => null);
+      const waitingFiles = await this.#sources.catalog.call('pruneHandOvers').catch(() => null);
       if (waitingFiles === 0) {
         await this.#dropWaitingThumbnails();
       }

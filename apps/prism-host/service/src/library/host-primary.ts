@@ -1,6 +1,5 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import type { HostDatabase } from '#database/open';
-import type { HostDetailsPass } from '#library/details-pass';
 import { filingLibraryOf } from '#library/filing-library';
 import { notesLibraryOf } from '#library/notes-library';
 import { cleanUpFormerMirror } from '#mirror/files/clean-up-former-mirror';
@@ -39,7 +38,6 @@ export interface HostPrimarySources {
   hostFinder?: HostFinder;
   library: PhotoLibrary;
   lookupDb: CatalogLookup;
-  detailsPass: HostDetailsPass;
   packedStore: PackedThumbnailStore;
   nowMs: () => number;
   /** Hears that the host wrote into the library and its catalog. */
@@ -56,7 +54,6 @@ export async function openHostPrimary(sources: HostPrimarySources): Promise<Host
   const uploads = await HostUploads.open({
     db,
     library: filingLibraryOf({
-      detailsPass: sources.detailsPass,
       library,
       lookupDb,
       onEntriesAdded: onLibraryWritten,

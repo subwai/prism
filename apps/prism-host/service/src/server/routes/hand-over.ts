@@ -81,7 +81,7 @@ export async function handleHandOverPagesRoute(
     );
     return;
   }
-  await runtime.detailsPass.handOver.keepPage(page);
-  runtime.detailsPass.wake();
+  await runtime.handOver.keepPage(page);
+  runtime.library.details.wake();
   response.sendJson(200, await handOverState(runtime), API_VERSION_HEADERS);
 }

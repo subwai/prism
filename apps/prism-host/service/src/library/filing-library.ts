@@ -1,4 +1,3 @@
-import type { HostDetailsPass } from '#library/details-pass';
 import type { LibraryFile } from '#notes/uploads/duplicate-check';
 import type { FilingLibrary } from '#notes/uploads/upload-filer';
 import {
@@ -21,7 +20,6 @@ interface FilingSources {
   library: PhotoLibrary;
   /** The read-only catalog connection, for lookups that never wait for the writer. */
   lookupDb: CatalogLookup;
-  detailsPass: HostDetailsPass;
   /** Tells clients that entries were added; see `CatalogChangeNotifier`. */
   onEntriesAdded: () => void;
 }
@@ -63,10 +61,9 @@ async function* filesOfSize(
  * what is in it, then wakes the thumbnail pass and tells clients of the change.
  */
 async function addToCatalog(sources: FilingSources, ids: string[]): Promise<FiledAdd['change']> {
-  const { library, detailsPass, onEntriesAdded } = sources;
+  const { library, onEntriesAdded } = sources;
   await library.describeChanges(ids.map((id) => ({ id, parentId: parentIdOf(id) })));
   await library.catalog.committed();
-  detailsPass.wake();
   onEntriesAdded();
   return currentChange(library);
 }

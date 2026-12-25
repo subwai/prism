@@ -1,3 +1,4 @@
+import type { DetailsHandOver } from '#details/details-hand-over';
 import type { VolumeIdentity } from '#disk/library-identity';
 import type { DirectoryReaderOption } from '#disk/read-folder';
 import { SafeWriter } from '#disk/safe-write/safe-writer';
@@ -35,12 +36,27 @@ export interface LibraryOptions {
    * left, and made again when shown.
    */
   carryThumbnail?: CarryThumbnail;
+  /**
+   * Overrides how the library's details reader adopts and reclaims catalog hand-overs. By default
+   * it adopts rows from the catalog, carries their thumbnails with `carryThumbnail`, and prunes
+   * quiet hand-overs.
+   */
+  detailsHandOver?: DetailsHandOver;
+  /**
+   * Called whenever the details reader writes to the catalog (read, reused, adopted, or marked
+   * unreadable).
+   */
+  onDetailsWritten?: () => void;
 }
 
 /** Resolved options with defaults filled in, passed to `PhotoLibrary`'s constructor. */
 export interface ResolvedLibraryOptions {
-  carryThumbnail: CarryThumbnail;
   connect: CatalogFactory;
+  details: {
+    carryThumbnail: CarryThumbnail;
+    handOver: DetailsHandOver | undefined;
+    onDetailsWritten: (() => void) | undefined;
+  };
   directoryReader: DirectoryReaderOption;
   files: CatalogFiles;
   now: () => number;
@@ -64,8 +80,12 @@ export function resolveLibraryOptions(
   options: LibraryOptions,
 ): ResolvedLibraryOptions {
   return {
-    carryThumbnail: options.carryThumbnail ?? leaveThumbnail,
     connect: options.connect ?? Catalog.inProcess,
+    details: {
+      carryThumbnail: options.carryThumbnail ?? leaveThumbnail,
+      handOver: options.detailsHandOver,
+      onDetailsWritten: options.onDetailsWritten,
+    },
     directoryReader: options.directoryReader ?? 'node',
     files: options.files ?? IN_MEMORY,
     now: options.now ?? Date.now,

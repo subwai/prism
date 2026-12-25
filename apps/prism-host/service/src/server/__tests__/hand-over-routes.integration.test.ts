@@ -191,7 +191,7 @@ describe('hand-over routes', () => {
         await runtime.library.readFolder('.');
         await runtime.library.readFolder('2026');
         await runtime.library.catalog.committed();
-        await runtime.detailsPass.whenIdle();
+        await runtime.library.details.whenIdle();
         await runtime.library.catalog.committed();
 
         for (const photo of same) {
@@ -206,14 +206,14 @@ describe('hand-over routes', () => {
         // The changed file was read here, and its handed-over thumbnail dropped with its row.
         const changedEntry = await runtime.library.catalog.call('entryAt', changed.id);
         expect(changedEntry?.exif?.camera).toBeUndefined();
-        await runtime.detailsPass.handOver.close();
+        await runtime.handOver.close();
         expect(await isWaiting(waitingDir, 'a'.repeat(64))).toBe(false);
         expect(await isWaiting(waitingDir, 'c'.repeat(64))).toBe(false);
         expect(await isWaiting(waitingDir, 'd'.repeat(64))).toBe(true);
 
         // A month on, the prune drops the file never listed, and with it the whole waiting pack.
         vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 31 * 24 * 60 * 60 * 1000);
-        await runtime.detailsPass.handOver.reclaim();
+        await runtime.handOver.reclaim();
         vi.restoreAllMocks();
         expect(existsSync(waitingDir)).toBe(false);
 

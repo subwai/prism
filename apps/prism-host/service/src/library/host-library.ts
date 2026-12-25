@@ -1,6 +1,6 @@
 import { CatalogChangeNotifier } from '#library/catalog-change-notifier';
-import type { HostDetailsPass } from '#library/details-pass';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
+import type { HandOverIntake } from '#library/hand-over-intake';
 import {
   type HostLibraryRuntimeOptions,
   type OpenedHostLibraryResources,
@@ -44,7 +44,8 @@ export class HostLibraryRuntime {
   readonly libraryRootPath: string;
   /** The disk and folder it expects at `libraryRootPath`; anything else there counts as offline. */
   readonly identityCheck: HostLibraryRuntimeOptions['identityCheck'];
-  readonly detailsPass: HostDetailsPass;
+  /** Takes catalog hand-overs from Macs, whose files the library's details reader adopts. */
+  readonly handOver: HandOverIntake;
   readonly migrations: readonly string[];
   readonly previewCache: HostPreviewCache;
   readonly snapshots: SnapshotManager;
@@ -74,7 +75,7 @@ export class HostLibraryRuntime {
     this.libraryId = resources.libraryId;
     this.libraryRootPath = resources.libraryRootPath;
     this.identityCheck = resources.identityCheck;
-    this.detailsPass = resources.detailsPass;
+    this.handOver = resources.handOver;
     this.migrations = resources.migrations;
     this.previewCache = resources.previewCache;
     this.snapshots = resources.snapshots;
@@ -189,7 +190,7 @@ export class HostLibraryRuntime {
   async waitUntilReady(): Promise<void> {
     await this.#initialCheckDone;
     await this.library.catalog.committed();
-    await this.detailsPass.whenIdle();
+    await this.library.details.whenIdle();
     await this.library.catalog.committed();
     await this.readCatalogMeta();
   }
@@ -209,6 +210,7 @@ export class HostLibraryRuntime {
     }
     this.previewCache.clear();
     await this.snapshots.close().catch(() => null);
+    await this.handOver.close().catch(() => null);
     await this.library.close().catch(() => null);
     closeCatalogLookup(this.#lookupDb);
     await this.thumbnails.store.close().catch(() => null);
@@ -217,7 +219,6 @@ export class HostLibraryRuntime {
   #wireEvents(): void {
     this.#unsubscribe.push(
       this.library.onFoldersChanged(() => {
-        this.detailsPass.wake();
         this.changeNotifier.scheduleCheck(true);
       }),
       this.library.activity.onChange(() => {
@@ -228,12 +229,6 @@ export class HostLibraryRuntime {
         const online = state === 'online';
         this.#events.notifyLibraryStatus({ libraryId: this.libraryId, online });
         this.emitActivity();
-        if (online) {
-          this.detailsPass.wake();
-        }
-      }),
-      this.library.onDetailsForgotten(() => {
-        this.detailsPass.wake();
       }),
     );
   }
@@ -249,7 +244,7 @@ export class HostLibraryRuntime {
       share: this.library.share,
       signal: this.library.signal,
     });
-    this.detailsPass.start();
+    this.library.details.start();
     this.#initialCheckDone = this.library
       .checkEveryFolder()
       .then(async () => {
@@ -258,7 +253,7 @@ export class HostLibraryRuntime {
         }
         await this.library.catalog.committed();
         this.#hasCheckedFolders = this.isOnline;
-        this.detailsPass.wake();
+        this.library.details.wake();
         this.changeNotifier.scheduleCheck(true);
         this.snapshots
           .rebuildIfChanged()
@@ -292,7 +287,7 @@ export class HostLibraryRuntime {
           });
         }
         await this.library.catalog.committed();
-        this.detailsPass.wake();
+        this.library.details.wake();
         this.changeNotifier.scheduleCheck(true);
       })
       .catch((error: unknown) => this.#logFailure('watcher change handling', error));
