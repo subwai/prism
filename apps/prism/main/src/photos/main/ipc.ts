@@ -23,11 +23,13 @@ import { waitBeforeQuitting } from '#photos/main/wait-before-quitting';
 import {
   isViewPreferences,
   requireBoolean,
+  requireEntryId,
+  requireEntryMenuOptions,
   requireOpenedFolders,
   requireString,
 } from '#photos/validate';
 import { isRendererURL } from '#renderer-url';
-import { type EntryMenuOptions, LIBRARY_FOLDER_ID, PHOTO_CHANNELS } from '@prism/shared';
+import { LIBRARY_FOLDER_ID, PHOTO_CHANNELS } from '@prism/shared';
 import { app, BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { realpath } from 'node:fs/promises';
 
@@ -96,7 +98,7 @@ export function registerPhotosAPI(): void {
   });
   ipcMain.handle(PHOTO_CHANNELS.addPhotos, (event, folderId: unknown) => {
     const owner = ownerOf(event);
-    requireString(folderId);
+    requireEntryId(folderId);
     return addPhotosFromDialog(event, { folderId, owner });
   });
   ipcMain.handle(
@@ -163,7 +165,7 @@ export function registerPhotosAPI(): void {
     async (event, sessionId: unknown, folderId: unknown) => {
       const session = sessionOf(ownerOf(event));
       requireString(sessionId);
-      requireString(folderId);
+      requireEntryId(folderId);
       // The window may have opened another folder since, which this is not inside.
       if (session?.id === sessionId) {
         await rememberCurrentFolder(sessionStorageKey(session), folderId);
@@ -183,13 +185,15 @@ export function registerPhotosAPI(): void {
   });
   ipcMain.handle(
     PHOTO_CHANNELS.showEntryMenu,
-    async (event, entryId: string, { isReadOnly, kind, position }: EntryMenuOptions) => {
+    async (event, entryId: unknown, options: unknown) => {
       const session = sessionOf(ownerOf(event));
+      requireEntryId(entryId);
+      requireEntryMenuOptions(options);
       if (!session) {
         throw new Error(NO_FOLDER);
       }
       const window = BrowserWindow.fromWebContents(event.sender);
-      if (!window || typeof entryId !== 'string') {
+      if (!window) {
         return null;
       }
       await hiddenFolders.ensureLoaded();
@@ -197,6 +201,7 @@ export function registerPhotosAPI(): void {
       if (hiddenFolders.isEntryHidden(key, entryId)) {
         return null;
       }
+      const { isReadOnly, kind, position } = options;
       const canRename = entryId !== LIBRARY_FOLDER_ID;
       const canHide = kind === 'directory' && entryId !== LIBRARY_FOLDER_ID;
       const isHidden =
@@ -232,8 +237,9 @@ export function registerPhotosAPI(): void {
       window.webContents.send(PHOTO_CHANNELS.backgroundWorkPaused, paused);
     }
   });
-  ipcMain.handle(PHOTO_CHANNELS.getOriginalURL, async (event, entryId: string) => {
+  ipcMain.handle(PHOTO_CHANNELS.getOriginalURL, async (event, entryId: unknown) => {
     const session = sessionOf(ownerOf(event));
+    requireEntryId(entryId);
     if (!session) {
       throw new Error(NO_FOLDER);
     }

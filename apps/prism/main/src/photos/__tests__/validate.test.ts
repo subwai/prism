@@ -1,6 +1,7 @@
 import {
   isViewPreferences,
   requireEntryId,
+  requireEntryMenuOptions,
   requireFolderIds,
   requireScreenContents,
   requireString,
@@ -114,4 +115,40 @@ test('how folders are viewed has a depth', () => {
   expect(isViewPreferences({ ...view, depth: 'deep' })).toBe(true);
   expect(isViewPreferences(view)).toBe(false);
   expect(isViewPreferences({ ...view, depth: 'sideways' })).toBe(false);
+});
+
+test('takes valid options for an entry menu', () => {
+  expect(() => requireEntryMenuOptions({ isReadOnly: false })).not.toThrow();
+  expect(() =>
+    requireEntryMenuOptions({
+      isReadOnly: true,
+      kind: 'directory',
+      position: { left: 12.5, top: 24.75 },
+    }),
+  ).not.toThrow();
+  expect(() =>
+    requireEntryMenuOptions({ isReadOnly: false, kind: 'image', position: undefined }),
+  ).not.toThrow();
+});
+
+test.each([
+  ['null', null],
+  ['undefined', undefined],
+  ['a string', 'options'],
+  ['an array', []],
+  ['missing isReadOnly', {}],
+  ['non-boolean isReadOnly', { isReadOnly: 'no' }],
+  ['unknown kind', { isReadOnly: false, kind: 'album' }],
+  ['non-string kind', { isReadOnly: false, kind: 42 }],
+  ['null position', { isReadOnly: false, position: null }],
+  ['non-object position', { isReadOnly: false, position: '10,20' }],
+  ['missing top', { isReadOnly: false, position: { left: 10 } }],
+  ['non-number coordinate', { isReadOnly: false, position: { left: '10', top: 20 } }],
+  ['NaN coordinate', { isReadOnly: false, position: { left: Number.NaN, top: 20 } }],
+  [
+    'Infinity coordinate',
+    { isReadOnly: false, position: { left: 10, top: Number.POSITIVE_INFINITY } },
+  ],
+])('refuses entry menu options with %s', (_problem, options) => {
+  expect(() => requireEntryMenuOptions(options)).toThrow('Invalid entry menu options.');
 });

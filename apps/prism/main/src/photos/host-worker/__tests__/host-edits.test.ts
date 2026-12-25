@@ -12,9 +12,9 @@ import {
   type Note,
   readSignedNote,
 } from '@prism/sync';
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const identity = generateDeviceIdentity({ commonName: 'laptop' });
 const SIGNER: NoteSigner = {
@@ -50,7 +50,7 @@ const WHOLE_TRIPS: ViewSpec = {
 };
 
 /** A host library's in-memory catalog holding `Trips/a.jpg` and `Trips/b.jpg`, and its edits. */
-async function hostLibrary() {
+async function hostLibrary(options: { readSigner?: () => Promise<NoteSigner> } = {}) {
   const dir = await testTempDirectory('prism-host-edits-');
   const catalogStore = createMemoryCatalogStore({
     outboxFile: path.join(dir, 'outbox.db'),
@@ -66,7 +66,7 @@ async function hostLibrary() {
       notesAdded += 1;
     },
     readOnlyReason: () => null,
-    readSigner: () => Promise.resolve(SIGNER),
+    readSigner: options.readSigner ?? (() => Promise.resolve(SIGNER)),
     views,
   });
   onTestFinished(async () => {
@@ -204,5 +204,38 @@ describe('edits in a host library', () => {
     const view = await library.views.open({ ...WHOLE_TRIPS, show: 'media' });
     const rows = await library.views.rows(view.viewId, view.version, 0, 10);
     expect(rows?.map(({ name }) => name)).toEqual(['a.jpg', 'b.jpg', 'from-card.JPG']);
+  });
+
+  it('copies nothing when reading the signer fails', async () => {
+    const library = await hostLibrary({
+      readSigner: () => Promise.reject(new Error('Keychain locked.')),
+    });
+    const photo = path.join(library.dir, 'from-card.jpg');
+    await writeFile(photo, 'a photo from a camera card');
+
+    await expect(library.edits.addFiles('Trips', [photo])).rejects.toThrow('Keychain locked.');
+    await expect(stat(library.addedFilesFolder)).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(library.notesAdded()).toBe(0);
+  });
+
+  it('deletes the copied file in .added when recording the outbox note fails', async () => {
+    const library = await hostLibrary();
+    const photo = path.join(library.dir, 'from-card.jpg');
+    await writeFile(photo, 'a photo from a camera card');
+
+    await library.catalogStore.withCatalog((catalog) => {
+      const originalCall = catalog.call.bind(catalog);
+      vi.spyOn(catalog, 'call').mockImplementation(((method: string, ...args: unknown[]) => {
+        if (method === 'addFile') {
+          return Promise.reject(new Error('Outbox disk full.'));
+        }
+        return (originalCall as (...callArgs: unknown[]) => unknown)(method, ...args);
+      }) as typeof catalog.call);
+      return Promise.resolve();
+    });
+
+    await expect(library.edits.addFiles('Trips', [photo])).rejects.toThrow('Outbox disk full.');
+    await expect(readdir(library.addedFilesFolder)).resolves.toEqual([]);
+    expect(library.notesAdded()).toBe(0);
   });
 });
