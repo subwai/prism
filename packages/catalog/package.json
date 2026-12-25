@@ -22,7 +22,8 @@
   "dependencies": {
     "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*",
-    "drizzle-orm": "catalog:"
+    "drizzle-orm": "catalog:",
+    "lru-cache": "catalog:"
   },
   "devDependencies": {
     "@prism/typescript-configs": "workspace:*",

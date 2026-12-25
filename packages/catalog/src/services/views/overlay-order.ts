@@ -151,11 +151,16 @@ function withGained(
 
 /** `order` with the adds at its end, among the entries without the value it sorts by. */
 function withAddsLast(order: ScopeOrder, adds: PendingAdd[]): ScopeOrder {
-  const entries = Int32Array.from([
-    ...order.entries,
-    ...adds.map(({ add }) => viewNumberOfAdd(add)),
-  ]);
-  const kinds = Uint8Array.from([...order.kinds, ...adds.map(({ kind }) => kind)]);
+  const entries = new Int32Array(order.entries.length + adds.length);
+  const kinds = new Uint8Array(order.kinds.length + adds.length);
+  entries.set(order.entries);
+  kinds.set(order.kinds);
+  let offset = order.entries.length;
+  for (const add of adds) {
+    entries[offset] = viewNumberOfAdd(add.add);
+    kinds[offset] = add.kind;
+    offset += 1;
+  }
   return { entries, kinds, withoutValue: order.withoutValue + adds.length };
 }
 

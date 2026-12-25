@@ -1,5 +1,4 @@
 import type { CatalogDatabase } from '#database/catalog-database';
-import { countUnread } from '#repositories/entries/details';
 import { mediaIn } from '#repositories/entries/folder-contents';
 import { coversByNumber, type StoredSummary } from '#repositories/entries/folder-summaries';
 import {
@@ -166,23 +165,6 @@ export function filterTreeListing(
       : listing.root;
 
   return { covers, folders, root };
-}
-
-/** Subtracts unread photo counts of `excludedFolders` from the whole-library unread count. */
-export function visibleLibraryUnread(
-  db: CatalogDatabase,
-  library: number,
-  totalUnread: number,
-  excludedFolders: readonly string[],
-): number {
-  if (excludedFolders.length === 0) {
-    return totalUnread;
-  }
-  let hiddenUnread = 0;
-  for (const directoryId of excludedFolders) {
-    hiddenUnread += countUnread(db, library, { directoryId, recursive: true });
-  }
-  return Math.max(0, totalUnread - hiddenUnread);
 }
 
 /**

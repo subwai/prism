@@ -89,10 +89,8 @@ export class CatalogReader implements CatalogReaderAPI {
     this.#thread = thread;
     this.#queue = thread
       ? createReaderQueue({
-          db: this.#db,
           emit: this.#emit,
           excludedFolders: () => this.#excludedFolders,
-          library: this.#library,
           libraryUnread: () => this.#libraryUnread,
           tellOrders: () => this.#tellOrders(),
           thread,

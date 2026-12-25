@@ -85,11 +85,14 @@ function byName(db: CatalogDatabase, library: number, scope: Scope): ScopeOrder 
     );
   const inFolders = group(0);
   const rest = group(1);
-  return {
-    entries: Int32Array.from([...inFolders.entries, ...rest.entries]),
-    kinds: Uint8Array.from([...inFolders.kinds, ...rest.kinds]),
-    withoutValue: 0,
-  };
+  // Write straight into typed arrays so a 2M-entry scope never allocates a boxed JS array copy.
+  const entryNumbers = new Int32Array(inFolders.entries.length + rest.entries.length);
+  entryNumbers.set(inFolders.entries);
+  entryNumbers.set(rest.entries, inFolders.entries.length);
+  const kinds = new Uint8Array(inFolders.kinds.length + rest.kinds.length);
+  kinds.set(inFolders.kinds);
+  kinds.set(rest.kinds, inFolders.kinds.length);
+  return { entries: entryNumbers, kinds, withoutValue: 0 };
 }
 
 /**
@@ -114,8 +117,8 @@ export function scopeOrder(
       ORDER BY ${ORDER_BY[sort]}`,
   );
   return {
-    entries: Int32Array.from(order.entries),
-    kinds: Uint8Array.from(order.kinds),
+    entries: new Int32Array(order.entries),
+    kinds: new Uint8Array(order.kinds),
     withoutValue: 0,
   };
 }

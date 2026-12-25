@@ -1,32 +1,32 @@
-import type { CatalogDatabase } from '#database/catalog-database';
 import { isWholeLibrary } from '#repositories/queries/scope';
-import { visibleLibraryUnread } from '#services/tree/hidden-summaries';
 import type { CatalogViews } from '#services/views/catalog-views';
 import { ViewQueue, type ViewThread } from '#services/views/view-queue';
 import type { ReaderEvent } from '#threads/reader-api';
 
 interface ReaderQueueOptions {
-  db: CatalogDatabase;
   emit: (event: ReaderEvent) => void;
   excludedFolders: () => readonly string[];
-  library: number;
   libraryUnread: () => number | undefined;
   tellOrders: () => void;
   thread: ViewThread;
   views: CatalogViews;
 }
 
-/** Wires a reader's `ViewQueue` with whole-library unread counts adjusted for locked hidden folders. */
+/**
+ * Wires a reader's `ViewQueue`. Whole-library unread counts reuse the writer's cached total only
+ * when no hidden folders are locked; with locked folders, counting stays on the views' thread so
+ * recursive SQLite queries never stall reader-thread window reads.
+ */
 export function createReaderQueue(options: ReaderQueueOptions): ViewQueue {
-  const { db, emit, excludedFolders, library, libraryUnread, tellOrders, thread, views } = options;
+  const { emit, excludedFolders, libraryUnread, tellOrders, thread, views } = options;
   return new ViewQueue(
     views,
     {
       ...thread,
       unread: (spec) => {
         const unread = libraryUnread();
-        return isWholeLibrary(spec) && unread !== undefined
-          ? Promise.resolve(visibleLibraryUnread(db, library, unread, excludedFolders()))
+        return isWholeLibrary(spec) && unread !== undefined && excludedFolders().length === 0
+          ? Promise.resolve(unread)
           : thread.unread(spec);
       },
     },
