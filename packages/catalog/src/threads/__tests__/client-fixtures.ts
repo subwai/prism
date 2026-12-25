@@ -34,12 +34,12 @@ function heldCalls(method: string) {
     const channel = inProcessHost(role, receive);
     return {
       close: channel.close,
-      post(message) {
-        const busy = held.length > 0 || ('method' in message && message.method === method);
+      post(request) {
+        const busy = held.length > 0 || request.method === method;
         if (role.role === 'writer' && busy) {
-          held.push(() => channel.post(message));
+          held.push(() => channel.post(request));
         } else {
-          channel.post(message);
+          channel.post(request);
         }
       },
     };

@@ -1,7 +1,8 @@
 import { toHostWork } from '#hosts/hand-over/page-reader';
 import { toShareWork } from '#hosts/hand-over/share-copier';
 import type { HandOverThreadData } from '#hosts/hand-over/thread-api';
-import { serve, type WorkerRequest } from '@prism/shared';
+import { serve } from '@prism/shared';
+import type { WorkerThreadMessage } from '@prism/shared/worker-thread';
 import { parentPort, workerData } from 'node:worker_threads';
 
 if (!parentPort) {
@@ -26,11 +27,19 @@ function workOf(data: HandOverThreadData) {
 
 const work = workOf(workerData as HandOverThreadData);
 
-port.on('message', (request: WorkerRequest | { close: true }) => {
-  if ('close' in request) {
-    work.close();
-    port.close();
-    return;
+port.on('message', (message: WorkerThreadMessage) => {
+  switch (message.kind) {
+    case 'close': {
+      work.close();
+      port.close();
+      return;
+    }
+    case 'call': {
+      serve(work.api, message.request).then((response) => port.postMessage(response));
+      return;
+    }
+    default: {
+      message satisfies never;
+    }
   }
-  serve(work.api, request).then((response) => port.postMessage(response));
 });

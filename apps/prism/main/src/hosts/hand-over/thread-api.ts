@@ -1,5 +1,6 @@
 import type { CatalogHandOverState } from '@prism/catalog';
 import { WorkerClient, type WorkerResponse } from '@prism/shared';
+import { openWorkerChannel, type WorkerChannel } from '@prism/shared/worker-thread';
 import type { PageToHandOver } from '@prism/sync';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -84,17 +85,18 @@ export function startHandOverThread<API extends ThreadMethods<API>>(
   const worker = new Worker(path.join(import.meta.dirname, 'hand-over-thread.js'), {
     workerData: data,
   });
-  const calls = new WorkerClient<API>((request) => {
-    worker.postMessage(request);
+  const opened: { channel?: WorkerChannel } = {};
+  const calls = new WorkerClient<API>((request) => opened.channel?.post(request));
+  const channel = openWorkerChannel(worker, {
+    onMessage: (response) => calls.receive(response as WorkerResponse),
+    onUnexpectedExit: (reason) => calls.close(reason),
   });
-  worker.on('message', (response: WorkerResponse) => calls.receive(response));
+  opened.channel = channel;
   return {
     calls,
     close: async () => {
-      worker.postMessage({ close: true });
-      await new Promise((resolve) => {
-        worker.once('exit', resolve);
-      });
+      calls.close('The hand-over thread is closed.');
+      await channel.close();
     },
   };
 }

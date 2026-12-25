@@ -6,6 +6,7 @@ import { CatalogActivityState } from '#threads/catalog-activity-state';
 import {
   type Channel,
   type Connect,
+  connectClient,
   inProcessHost,
   openedLater,
   threadHost,
@@ -55,28 +56,28 @@ export class Catalog {
   constructor(files: CatalogStore, root: string, connect: Connect, options: CatalogOptions = {}) {
     this.isReadOnly = isReadOnly(files);
     const views = options.views ?? true;
+    const open = (role: Parameters<Connect>[0]) =>
+      connectClient<HostAPI>(connect, role, (client, msg) => this.receive(client, msg), calls);
     if (inMemory(files)) {
-      const channel = connect({ files, role: 'all', root, views }, (message) =>
-        this.receive(this.writer, message),
-      );
-      this.writer = new WorkerClient<HostAPI>((request) => channel.post(request), calls);
-      this.reader = this.writer;
+      const { channel, client } = open({ files, role: 'all', root, views });
+      this.writer = client;
+      this.reader = client;
       this.channels = [channel];
       this.writer.call('countDetails').catch(() => null);
       return;
     }
-    const writer = connect({ files, role: 'writer', root }, (message) =>
-      this.receive(this.writer, message),
-    );
-    this.writer = new WorkerClient<HostAPI>((request) => writer.post(request), calls);
+    const { channel: writer, client } = open({ files, role: 'writer', root });
+    this.writer = client;
     // The reader starts once the writer has registered the library and knows its number.
     const reader = openedLater(
       this.writer.call('library').then(
         (library) =>
           this.closed
             ? null
-            : connect({ files, library, role: 'reader', root, views }, (message) =>
-                this.receive(this.reader, message),
+            : connect(
+                { files, library, role: 'reader', root, views },
+                (message) => this.receive(this.reader, message),
+                (reason) => this.reader.close(reason),
               ),
         (error: unknown) => {
           this.reader.close(String(error));

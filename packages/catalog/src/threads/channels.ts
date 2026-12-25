@@ -1,16 +1,40 @@
 import { type CatalogThreadRole, openHost } from '#threads/host';
-import type { WorkerRequest } from '@prism/shared';
+import { type debug, WorkerClient, type WorkerRequest } from '@prism/shared';
+import { openWorkerChannel, type WorkerChannel } from '@prism/shared/worker-thread';
 import { Worker } from 'node:worker_threads';
 
-type Message = WorkerRequest | { close: true };
+export type Channel = WorkerChannel;
 
-export interface Channel {
-  post: (message: Message) => void;
-  close: () => Promise<void>;
+/**
+ * Starts a host of the catalog, as `role` says, which answers through `receive` and calls
+ * `onExit` if its thread fails or stops unexpectedly.
+ */
+export type Connect = (
+  role: CatalogThreadRole,
+  receive: (message: unknown) => void,
+  onExit?: (reason: string) => void,
+) => Channel;
+
+/**
+ * Starts a host of `role` with `connect` and wires a `WorkerClient` to it so requests go to the
+ * channel, answers reach `receive`, and an unexpected exit closes the client.
+ */
+export function connectClient<API extends { [Method in keyof API]: (...args: never[]) => unknown }>(
+  connect: Connect,
+  role: CatalogThreadRole,
+  receive: (client: WorkerClient<API>, message: unknown) => void,
+  log?: ReturnType<typeof debug>,
+): { channel: Channel; client: WorkerClient<API> } {
+  const opened: { channel?: Channel } = {};
+  const client = new WorkerClient<API>((request) => opened.channel?.post(request), log);
+  const channel = connect(
+    role,
+    (message) => receive(client, message),
+    (reason) => client.close(reason),
+  );
+  opened.channel = channel;
+  return { channel, client };
 }
-
-/** Starts a host of the catalog, as `role` says, which answers through `receive`. */
-export type Connect = (role: CatalogThreadRole, receive: (message: unknown) => void) => Channel;
 
 /**
  * A host of the catalog on this thread, answering each call after the current task, as tests
@@ -23,12 +47,9 @@ export function inProcessHost(
   const host = openHost(role, (event) => receive({ event, kind: 'event' }), inProcessHost);
   return {
     close: () => host.close(),
-    post(message) {
-      if ('close' in message) {
-        return;
-      }
+    post(request) {
       queueMicrotask(() => {
-        host.serve(message).then(receive);
+        host.serve(request).then(receive);
       });
     },
   };
@@ -36,19 +57,11 @@ export function inProcessHost(
 
 /** A host of the catalog on a thread of its own, which runs the script `entry`. */
 export function threadHost(entry: string): Connect {
-  return (role, receive) => {
-    const worker = new Worker(entry, { workerData: role });
-    worker.on('message', receive);
-    return {
-      close: async () => {
-        worker.postMessage({ close: true });
-        await new Promise((resolve) => {
-          worker.once('exit', resolve);
-        });
-      },
-      post: (message) => worker.postMessage(message),
-    };
-  };
+  return (role, receive, onExit) =>
+    openWorkerChannel(new Worker(entry, { workerData: role }), {
+      onMessage: receive,
+      onUnexpectedExit: (reason) => onExit?.(reason),
+    });
 }
 
 /**
@@ -56,23 +69,33 @@ export function threadHost(entry: string): Connect {
  * on, or with `null` to drop it, as for a host that never started.
  */
 export function openedLater(opening: Promise<Channel | null>): Channel {
-  const held: Message[] = [];
+  const held: WorkerRequest[] = [];
   let opened: Channel | null | undefined;
   opening.then((channel) => {
     opened = channel;
-    for (const message of held.splice(0)) {
-      channel?.post(message);
+    if (!channel) {
+      held.length = 0;
+      return;
+    }
+    for (const request of held.splice(0)) {
+      try {
+        channel.post(request);
+      } catch {
+        // The channel stopped before this held request went out; its exit handler already failed
+        // the waiting calls.
+        break;
+      }
     }
   });
   return {
     close: async () => {
       await (await opening)?.close();
     },
-    post(message) {
+    post(request) {
       if (opened === undefined) {
-        held.push(message);
+        held.push(request);
       } else {
-        opened?.post(message);
+        opened?.post(request);
       }
     },
   };

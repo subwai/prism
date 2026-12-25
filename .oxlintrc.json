@@ -79,7 +79,11 @@
     {
       // The rule is for a browser window's `postMessage`. Processes and threads send each other
       // messages with Electron's and Node's, which take no origin.
-      "files": ["apps/prism/main/**", "packages/catalog/src/threads/**"],
+      "files": [
+        "apps/prism/main/**",
+        "packages/catalog/src/threads/**",
+        "packages/shared/src/worker-thread.ts"
+      ],
       "rules": { "unicorn/require-post-message-target-origin": "off" }
     }
   ]

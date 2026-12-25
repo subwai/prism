@@ -9,7 +9,7 @@ import {
 import { viewSources } from '#services/views/catalog-views';
 import { ViewOrders, type ViewOrdersAPI } from '#services/views/view-orders';
 import type { TreeChanges } from '#services/writes/write-result';
-import type { Channel, Connect } from '#threads/channels';
+import { type Connect, connectClient } from '#threads/channels';
 import {
   type CatalogHandOverAPI,
   HAND_OVER_METHODS,
@@ -29,7 +29,7 @@ import {
 } from '#threads/trash-scope-planner';
 import { CatalogWriter } from '#threads/writer';
 import type { CatalogOutboxAPI, CatalogWriterAPI, WriterEvent } from '#threads/writer-api';
-import { serve, WorkerClient, type WorkerRequest, type WorkerResponse } from '@prism/shared';
+import { serve, type WorkerRequest, type WorkerResponse } from '@prism/shared';
 
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
 // each.
@@ -207,13 +207,11 @@ function hostReader(
       serve: (request) => serve(reader, request),
     };
   }
-  // The client posts on the channel, which answers through the client.
-  const opened: { views?: Channel } = {};
-  const orders = new WorkerClient<ViewOrdersAPI>((request) => opened.views?.post(request));
-  const views = connect({ files, library, role: 'views', root }, (message) =>
-    orders.receive(message as WorkerResponse),
+  const { channel: views, client: orders } = connectClient<ViewOrdersAPI>(
+    connect,
+    { files, library, role: 'views', root },
+    (client, message) => client.receive(message as WorkerResponse),
   );
-  opened.views = views;
   const reader = new CatalogReader(connections, root, library, emit, {
     facets: (spec) => orders.call('facets', spec),
     make: (spec, generation) => orders.call('make', spec, generation),
