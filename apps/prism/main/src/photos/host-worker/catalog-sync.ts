@@ -10,13 +10,13 @@ import { downloadSnapshot, fetchSnapshotMeta } from '#photos/host-worker/snapsho
 import {
   applyCatchUpToFile,
   type ApplyCatchUpToFileResult,
+  type CatalogMeta,
   type CatchUpPageRequest,
   type CatchUpPageResult,
   type FolderRename,
-  inspectIndexFile,
   restoreSnapshot,
 } from '@prism/catalog';
-import { debug } from '@prism/shared';
+import { debug, parentIdOf } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
   CatalogChangesResponseSchema,
@@ -45,6 +45,12 @@ export type CatalogSyncUpdate =
       /** See `CatchUpApplyResult.vacatedFolders`. */
       vacatedFolders: string[];
       renamedFolders: FolderRename[];
+      /**
+       * Whether the catalog file was swapped or reopened on disk, requiring open views to be
+       * reopened. False when applied in-place on the open writer thread, where `ViewQueue` updates
+       * open views incrementally without dropping caches.
+       */
+      wasSwapped: boolean;
     };
 
 /** Outcome of one catalog synchronization pass against the host. */
@@ -54,9 +60,13 @@ export type CatalogSyncPassOutcome =
 
 /** Parameters for running one snapshot or incremental catch-up sync pass. */
 export interface SyncCatalogPassOptions {
+  /** Maximum rows requested per catch-up page; defaults to `CATCH_UP_PAGE_SIZE`. */
+  batchSize?: number;
   catalogStore: HostCatalogStore;
   client: SyncTransportClient;
   hostEpoch: string | null;
+  /** Maximum pages applied in-place before falling back to file-level CoW swap; defaults to 2. */
+  maxInPlacePages?: number;
   onUpgrading?: () => void;
   requestTimeoutMs: number;
   signal: AbortSignal;
@@ -98,15 +108,18 @@ async function hasNewerSnapshot(
 }
 
 /**
- * Reads the changes since the local catalog's last one, 4,096 rows at a time, into the local
- * file. With `atAnySize`, it reads them all however many there are; otherwise it stops and
- * answers `requiresSnapshot` once they come to over a tenth of the library.
+ * Reads the changes since the local catalog's last one, 4,096 rows at a time. Small passes apply
+ * in-place on the open catalog writer thread so caches and open views stay warm; larger passes
+ * clone and swap the file on disk. With `atAnySize`, it reads them all however many there are;
+ * otherwise it stops and answers `requiresSnapshot` once structural changes exceed a tenth of the
+ * library.
  */
 async function catchUp(
   options: SyncCatalogPassOptions,
+  localMeta: CatalogMeta,
   { atAnySize }: { atAnySize: boolean },
 ): Promise<{ affected: AffectedTreeFolders; outcome: ApplyCatchUpToFileResult }> {
-  const { catalogStore, client, requestTimeoutMs, signal } = options;
+  const { batchSize, catalogStore, client, maxInPlacePages, requestTimeoutMs, signal } = options;
   const affected: AffectedTreeFolders = {
     folders: new Set(),
     hasRemovedFolders: false,
@@ -130,9 +143,14 @@ async function catchUp(
 
   const outcome = await catalogStore.replaceFile(({ beforeSwap }) =>
     applyCatchUpToFile({
+      applyInPlace: (pages) =>
+        catalogStore.withCatalog((catalog) => catalog.call('applyCatchUpPages', pages)),
+      ...(batchSize === undefined ? {} : { batchSize }),
       beforeSwap,
       cloneMode: 'auto',
       fetchPage,
+      localMeta,
+      ...(maxInPlacePages === undefined ? {} : { maxInPlacePages }),
       targetFile: catalogStore.catalogFile,
       ...(atAnySize ? { snapshotRatio: Infinity } : {}),
     }),
@@ -160,20 +178,20 @@ export async function runCatalogSyncPass(
     return { kind: 'upToDate' };
   }
 
-  const { meta: localMeta } = inspectIndexFile(catalogStore.catalogFile);
+  const localMeta = await catalogStore.withCatalog((catalog) => catalog.call('catalogMeta'));
   // A brand-new local catalog gets a random epoch that never matches the host's epoch, so
   // checking `localMeta.epoch !== hostEpoch` catches both initial opens and host epoch rotations.
   if (!localMeta || (hostEpoch !== null && localMeta.epoch !== hostEpoch)) {
     return await downloadAndRestore(options);
   }
 
-  let { affected, outcome } = await catchUp(options, { atAnySize: false });
+  let { affected, outcome } = await catchUp(options, localMeta, { atAnySize: false });
   if (outcome.kind === 'requiresSnapshot') {
     log('incremental catch-up requires snapshot (%s)', outcome.reason);
     if (await hasNewerSnapshot(options, localMeta)) {
       return await downloadAndRestore(options);
     }
-    ({ affected, outcome } = await catchUp(options, { atAnySize: true }));
+    ({ affected, outcome } = await catchUp(options, localMeta, { atAnySize: true }));
   }
 
   switch (outcome.kind) {
@@ -187,6 +205,9 @@ export async function runCatalogSyncPass(
       if (outcome.strategy === 'batchedWal') {
         await catalogStore.reopenAfterInPlaceUpdate();
       }
+      for (const { from } of outcome.result.renamedFolders) {
+        affected.folders.add(parentIdOf(from));
+      }
       return {
         kind: 'updated',
         update: {
@@ -198,6 +219,7 @@ export async function runCatalogSyncPass(
           tiles: [...affected.tiles],
           treeChanged: outcome.result.treeChanged,
           vacatedFolders: outcome.result.vacatedFolders,
+          wasSwapped: outcome.strategy !== 'inPlace',
         },
       };
     }

@@ -94,7 +94,10 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
       config,
       initialBackoffMs: 50,
       onCatalogUpdated: async (update) => {
-        const refreshed = await views.reloadAfterCatalogSwap();
+        const refreshed =
+          update.kind === 'snapshot' || update.wasSwapped
+            ? await views.reloadAfterCatalogSwap()
+            : [];
         for (const resolve of waiters.splice(0)) {
           resolve({ update, views: refreshed });
         }
@@ -169,6 +172,14 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
     await host.catalog.committed();
     const hostMeta = await host.catalog.call('catalogMeta');
 
+    const generationBeforeCatchUp = catalogStore.generation;
+    const viewUpdated = waitForEvent<ViewState>((resolve) =>
+      views.onNewVersion((view) => {
+        if (view.viewId === opened.viewId) {
+          resolve(view);
+        }
+      }),
+    );
     const catchUpDone = nextUpdate();
     await host.pushEvent({
       catalogEpoch: hostMeta?.epoch ?? '',
@@ -180,14 +191,12 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
     });
 
     const second = await catchUpDone;
-    expect(second.update.kind).toBe('catchUp');
-    const updatedView = second.views.find((view) => view.viewId === opened.viewId);
-    expect(updatedView?.version).toBeGreaterThan(opened.version);
-    expect(await backend.viewRows(opened.viewId, opened.version, 0, 10)).toBeNull();
+    expect(second.update).toMatchObject({ kind: 'catchUp', wasSwapped: false });
+    expect(catalogStore.generation).toBe(generationBeforeCatchUp);
+    const updatedView = await viewUpdated;
+    expect(updatedView.version).toBeGreaterThan(opened.version);
     expect(
-      (await backend.viewRows(opened.viewId, updatedView?.version ?? 0, 0, 10))?.map(
-        (row) => row.id,
-      ),
+      (await backend.viewRows(opened.viewId, updatedView.version, 0, 10))?.map((row) => row.id),
     ).toEqual(['Trips/beach.jpg', 'Trips/mountain.jpg']);
 
     // Host epoch rotation forces a fresh snapshot restore and updates the open view cleanly.
@@ -210,9 +219,11 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
     });
     const third = await snapshotAgain;
     expect(third.update).toEqual({ kind: 'snapshot' });
+    expect(catalogStore.generation).toBe(generationBeforeCatchUp + 1);
     const afterRotateView = third.views.find((view) => view.viewId === opened.viewId);
-    expect(afterRotateView?.version).toBeGreaterThan(updatedView?.version ?? 0);
+    expect(afterRotateView?.version).toBeGreaterThan(updatedView.version);
     expect(afterRotateView?.count).toBe(3);
+    expect(await backend.viewRows(opened.viewId, updatedView.version, 0, 10)).toBeNull();
 
     // Host activity push is mapped cleanly onto desktop Activity.
     const activityChanged = waitForEvent<boolean>((resolve) =>

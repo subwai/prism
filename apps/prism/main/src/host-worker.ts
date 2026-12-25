@@ -62,6 +62,16 @@ function libraryUpdateOf(update: CatalogSyncUpdate, views: ViewState[]): Library
   return { changes: null, folders: update.folders, tiles: update.tiles, views };
 }
 
+/** Whether `update` changes anything in the window's tree or open views. */
+function hasWindowUpdate(update: LibraryUpdate): boolean {
+  return (
+    update.changes !== null ||
+    (update.folders?.length ?? 0) > 0 ||
+    (update.tiles?.length ?? 0) > 0 ||
+    update.views.length > 0
+  );
+}
+
 /** The library as main and the windows know it. */
 function openedLibraryOf(
   { deviceRole, hostId, hostRole, libraryId }: HostWorkerConfig,
@@ -106,12 +116,18 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
   });
 
   async function handleCatalogUpdated(update: CatalogSyncUpdate): Promise<void> {
-    const refreshedViews = await views.reloadAfterCatalogSwap();
+    const refreshedViews =
+      update.kind === 'snapshot' || update.wasSwapped ? await views.reloadAfterCatalogSwap() : [];
     // First, so an added file the host filed into a pinned folder is kept, not downloaded again.
     await outboxSync?.catalogUpdated();
     pinned?.catalogUpdated(update);
-    thumbnails?.onCatalogUpdated();
-    windows.send({ kind: 'update', update: libraryUpdateOf(update, refreshedViews) });
+    if (update.kind !== 'catchUp' || !update.onlyDetails) {
+      thumbnails?.onCatalogUpdated();
+    }
+    const windowUpdate = libraryUpdateOf(update, refreshedViews);
+    if (hasWindowUpdate(windowUpdate)) {
+      windows.send({ kind: 'update', update: windowUpdate });
+    }
   }
 
   const syncClient = new HostSyncClient({

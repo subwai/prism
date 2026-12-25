@@ -90,7 +90,10 @@ export function makeLoopbackConfig(params: {
 }
 
 /** Converts a `@prism/catalog` `CatchUpPage` into the Host API wire `CatalogChangesResponse`. */
-function pageToWireResponse(page: CatchUpPage, fromChangeNumber: number): CatalogChangesResponse {
+export function pageToWireResponse(
+  page: CatchUpPage,
+  fromChangeNumber: number,
+): CatalogChangesResponse {
   return {
     catalogEpoch: page.epoch,
     entries: page.entries.map((entry) => ({

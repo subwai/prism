@@ -9,9 +9,11 @@ identically while direct local/SMB folders remain untouched.
 
 - **Standalone per-host catalog:** Each host library keeps its own SQLite database file under
   `<userData>/host-catalogs/` rather than sharing the local `photo-index.db` and `ratings.db`.
-  Swapping a compressed zstd snapshot or an APFS copy-on-write catch-up clone into place is atomic
-  and never touches another library. If a catalog carries migrations newer than this build knows,
-  it opens read-only so the user can keep browsing while being asked to update Prism.
+  Small incremental catch-ups (up to 2 pages) apply in-place on the open catalog writer thread so
+  SQLite's page cache and open views stay warm, while larger catch-ups and compressed zstd snapshots
+  swap an APFS copy-on-write clone or restored file into place atomically without touching another
+  library. If a catalog carries migrations newer than this build knows, it opens read-only so the
+  user can keep browsing while being asked to update Prism.
 - **Dedicated HTTP/2 connection:** `host-worker` opens its own pinned-mTLS HTTP/2 connection to
   Prism Host, separate from main's connection for admin calls and `media://original/` streaming.
   This keeps 170 MB snapshots and thumbnail streams off Electron IPC and prevents live viewer

@@ -178,8 +178,7 @@ export class CatalogWriter implements CatalogWriterAPI {
   }
 
   #reportChanged({ folders, onlyDetails, tiles }: TreeChanges & { onlyDetails: boolean }) {
-    const counted = this.#counted;
-    const unread = counted && counted.photos - counted.read;
+    const unread = this.#counted && this.#counted.photos - this.#counted.read;
     this.#emit({ folders, kind: 'changed', onlyDetails, tiles, unread });
   }
 
@@ -270,7 +269,6 @@ export class CatalogWriter implements CatalogWriterAPI {
 
   applyCatchUpPages(pages: CatchUpPage[]): CatchUpApplyResult {
     this.#assertWritable();
-    clearTimeout(this.#storeTimer);
     const result = applyCatchUpPages(this.#db, this.#library, pages);
     this.outbox.dropSettledNotes();
     if (this.#counted) {
@@ -278,6 +276,9 @@ export class CatalogWriter implements CatalogWriterAPI {
     }
     if (result.appliedRows > 0) {
       this.#reportChanged({ folders: [], onlyDetails: result.onlyDetails, tiles: [] });
+    }
+    if (result.treeChanged) {
+      this.#storeTreeListingLater();
     }
     return result;
   }
