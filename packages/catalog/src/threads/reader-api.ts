@@ -64,9 +64,17 @@ export interface CatalogReaderAPI {
   /** Facets: what the view's scope (its folders) holds of each filter value, with counts. */
   viewFacets: (viewId: string) => Promise<ViewFacets | null>;
   /** What moving the view's entries to the Trash would move. */
-  viewTrashPlan: (viewId: string, version: number, choices: TrashChoices) => TrashPlan | null;
+  viewTrashPlan: (
+    viewId: string,
+    version: number,
+    choices: TrashChoices,
+  ) => Promise<TrashPlan | null>;
   /** Every entry that plan would move, one by one. */
-  viewTrashFiles: (viewId: string, version: number, choices: TrashChoices) => TrashFileList | null;
+  viewTrashFiles: (
+    viewId: string,
+    version: number,
+    choices: TrashChoices,
+  ) => Promise<TrashFileList | null>;
   closeView: (viewId: string) => void;
   /** Hears that the writer committed a write, which views may have to show. */
   changed: (onlyDetails: boolean, unread: number | undefined) => void;

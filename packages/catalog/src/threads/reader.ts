@@ -44,8 +44,6 @@ import {
   type SerializedTreeListing,
   topLevelHiddenFolders,
   type TrashChoices,
-  type TrashFileList,
-  type TrashPlan,
   type ViewFacets,
   type ViewSpec,
 } from '@prism/shared';
@@ -163,22 +161,21 @@ export class CatalogReader implements CatalogReaderAPI {
       : (entryNumberOf(this.#db, this.#library, entryId) ?? null);
   }
 
-  listSubfolders(parentIds: string[]): SerializedTreeListing {
-    const visible = parentIds.filter((id) => !isPathHidden(this.#excludedSet, id));
-    const listed = overlayTreeListing(
-      this.#overlay,
-      listSubfolders(this.#db, this.#library, visible),
-    );
+  #visibleListing(
+    ids: string[],
+    read: (db: CatalogDatabase, library: number, visible: string[]) => SerializedTreeListing,
+  ): SerializedTreeListing {
+    const visible = ids.filter((id) => !isPathHidden(this.#excludedSet, id));
+    const listed = overlayTreeListing(this.#overlay, read(this.#db, this.#library, visible));
     return filterTreeListing(this.#db, this.#library, listed, this.#excludedFolders);
   }
 
+  listSubfolders(parentIds: string[]): SerializedTreeListing {
+    return this.#visibleListing(parentIds, listSubfolders);
+  }
+
   listFoldersById(folderIds: string[]): SerializedTreeListing {
-    const visible = folderIds.filter((id) => !isPathHidden(this.#excludedSet, id));
-    const listed = overlayTreeListing(
-      this.#overlay,
-      listFoldersById(this.#db, this.#library, visible),
-    );
-    return filterTreeListing(this.#db, this.#library, listed, this.#excludedFolders);
+    return this.#visibleListing(folderIds, listFoldersById);
   }
 
   fullReads(): FullReads {
@@ -256,12 +253,17 @@ export class CatalogReader implements CatalogReaderAPI {
       : tileOf(this.#db, this.#library, directoryId, this.#excludedFolders);
   }
 
-  async viewFacets(viewId: string): Promise<ViewFacets | null> {
+  #requireThread(): ViewThread {
     if (!this.#thread) {
       throw new Error(VIEWS_DISABLED);
     }
+    return this.#thread;
+  }
+
+  async viewFacets(viewId: string): Promise<ViewFacets | null> {
+    const thread = this.#requireThread();
     const spec = this.#views.specOf(viewId);
-    const fields = spec && (await this.#thread.facets(spec));
+    const fields = spec && (await thread.facets(spec));
     const version = this.#views.versionOf(viewId);
     return fields && version ? { fields, unread: version.unread } : null;
   }
@@ -274,12 +276,16 @@ export class CatalogReader implements CatalogReaderAPI {
     return this.#views.files(viewId, start, end, limit);
   }
 
-  viewTrashFiles(viewId: string, version: number, choices: TrashChoices): TrashFileList | null {
-    return this.#views.trashFiles(viewId, version, choices);
+  async viewTrashFiles(viewId: string, version: number, choices: TrashChoices) {
+    const thread = this.#requireThread();
+    const order = this.#views.orderAt(viewId, version);
+    return order ? await thread.trashFiles(order.directoryId, order.entries, choices) : null;
   }
 
-  viewTrashPlan(viewId: string, version: number, choices: TrashChoices): TrashPlan | null {
-    return this.#views.trashPlan(viewId, version, choices);
+  async viewTrashPlan(viewId: string, version: number, choices: TrashChoices) {
+    const thread = this.#requireThread();
+    const order = this.#views.orderAt(viewId, version);
+    return order ? await thread.trashPlan(order.directoryId, order.entries, choices) : null;
   }
 
   viewRows(viewId: string, version: number, start: number, count: number): PhotoEntry[] | null {

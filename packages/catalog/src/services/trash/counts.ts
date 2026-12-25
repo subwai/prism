@@ -15,6 +15,15 @@ export function addCounts(left: TrashCounts, right: TrashCounts): TrashCounts {
   };
 }
 
+/** Adds `added` into `target` in place when accumulating many outcomes in a loop. */
+export function addCountsInto(target: TrashCounts, added: TrashCounts): void {
+  target.files += added.files;
+  target.folders += added.folders;
+  target.photos += added.photos;
+  target.size += added.size;
+  target.videos += added.videos;
+}
+
 const COUNTED: Record<PhotoEntry['kind'], keyof TrashCounts> = {
   directory: 'folders',
   file: 'files',

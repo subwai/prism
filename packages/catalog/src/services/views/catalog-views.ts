@@ -1,6 +1,5 @@
 import { entryNumberOf } from '#repositories/entries/entries';
 import type { Scope } from '#repositories/queries/scope';
-import { listViewTrashFiles, planViewTrash } from '#services/trash/view-trash';
 import { viewFiles } from '#services/views/view-files';
 import type { MadeOrder } from '#services/views/view-orders';
 import {
@@ -10,14 +9,7 @@ import {
   type ViewSources,
   type ViewVersion,
 } from '#services/views/view-sources';
-import {
-  type PhotoEntry,
-  readsDetails,
-  type TrashChoices,
-  type TrashFileList,
-  type TrashPlan,
-  type ViewSpec,
-} from '@prism/shared';
+import { type PhotoEntry, readsDetails, type ViewSpec } from '@prism/shared';
 
 export {
   type ViewFileRange,
@@ -201,35 +193,13 @@ export class CatalogViews {
   }
 
   /**
-   * What moving the entries the view shows as of `version` to the Trash would move, with
-   * everything inside the folders among them; `null` once that version has gone. The view is of
-   * everything inside a folder, folders included, so they match as they do in any view.
+   * The view's folder and order as of `version`, which may be the one before its current one;
+   * `null` once that version has gone. Used to pass the view's shared-memory matches to the
+   * views' thread for bulk Trash planning without blocking the reader thread.
    */
-  trashPlan(viewId: string, version: number, choices: TrashChoices): TrashPlan | null {
+  orderAt(viewId: string, version: number): { directoryId: string; entries: Int32Array } | null {
     const found = this.#itemsAt(viewId, version);
-    return found
-      ? planViewTrash(
-          this.sources,
-          found.view.scope.directoryId,
-          found.entries,
-          choices,
-          this.#excludedFolders,
-        )
-      : null;
-  }
-
-  /** Every entry the plan `trashPlan` makes would move, one by one; `null` as it is. */
-  trashFiles(viewId: string, version: number, choices: TrashChoices): TrashFileList | null {
-    const found = this.#itemsAt(viewId, version);
-    return found
-      ? listViewTrashFiles(
-          this.sources,
-          found.view.scope.directoryId,
-          found.entries,
-          choices,
-          this.#excludedFolders,
-        )
-      : null;
+    return found ? { directoryId: found.view.scope.directoryId, entries: found.entries } : null;
   }
 
   /** The views whose order the catalog may have changed since it was made, at `generation`. */

@@ -1,6 +1,13 @@
-import { entry, openCatalog, openDatabase } from '#__tests__/fixtures';
-import { catalogEntriesIn, findInScope, numberedEntriesIn } from '#repositories/entries/entries';
+import { details, entry, openCatalog, openDatabase } from '#__tests__/fixtures';
+import { explainPlans } from '#__tests__/query-plans';
+import {
+  catalogEntriesIn,
+  findInScope,
+  numberedEntriesIn,
+  treeInside,
+} from '#repositories/entries/entries';
 import { entryAt } from '#repositories/entries/photo-entries';
+import { tagsByIds } from '#repositories/entry-tags';
 import { expect, test, vi } from 'vitest';
 
 test("a folder's contents and entries by ID are found through their indexes, never by reading the library", () => {
@@ -94,4 +101,45 @@ test('an entry is found by its ID through `entries_name`, whatever its folder ho
     expect(plan).toMatch(/SEARCH entries USING INDEX entries_name \(parent=\? AND name=\?\)/u);
     expect(plan).toMatch(/folders_path \(library=\? AND path=\?\)/u);
   }
+});
+
+test('treeInside uses entries_parent without querying entry_tags, and tagsByIds uses covering indexes', () => {
+  const database = openDatabase();
+  const catalog = openCatalog('/library', database);
+  const { db, library } = catalog;
+  catalog.write([
+    {
+      entries: [entry('Trips'), entry('Trips/a.jpg'), entry('Trips/b.jpg'), entry('Album/c.jpg')],
+      kind: 'list',
+    },
+    {
+      details: [
+        details('Trips/a.jpg', { tags: ['beach', 'summer'] }),
+        details('Album/c.jpg', { tags: ['winter'] }),
+      ],
+      kind: 'storeDetails',
+    },
+  ]);
+
+  let inside: ReturnType<typeof treeInside> = [];
+  const treePlans = explainPlans(database, () => {
+    inside = treeInside(db, library, 'Trips');
+  });
+  expect(inside.map((row) => row.id)).toEqual(['Trips/a.jpg', 'Trips/b.jpg']);
+  expect(treePlans).toHaveLength(1);
+  expect(treePlans[0]).toMatch(/SEARCH entries USING INDEX entries_parent \(parent=\?\)/u);
+  expect(treePlans[0]).not.toMatch(/entry_tags/u);
+
+  let loadedTags = new Map<string, string[]>();
+  const tagPlans = explainPlans(database, () => {
+    loadedTags = tagsByIds(db, library, ['Trips/a.jpg', 'Trips/b.jpg']);
+  });
+  expect(tagPlans).toHaveLength(1);
+  expect(tagPlans[0]).toMatch(/USING (?:COVERING )?INDEX folders_path/u);
+  expect(tagPlans[0]).toMatch(/USING (?:COVERING )?INDEX entries_name/u);
+  expect(tagPlans[0]).toMatch(
+    /SEARCH entry_tags USING (?:COVERING )?INDEX entry_tags_entry \(entry=\?\)/u,
+  );
+  expect(loadedTags.get('Trips/a.jpg')?.toSorted()).toEqual(['beach', 'summer']);
+  expect(loadedTags.has('Trips/b.jpg')).toBe(false);
 });

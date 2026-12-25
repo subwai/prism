@@ -15,6 +15,7 @@ import {
   type PhotoExif,
   type PhotoFilter,
   type PhotoMetadata,
+  type TrashChoices,
   type ViewSpec,
 } from '@prism/shared';
 import path from 'node:path';
@@ -61,6 +62,18 @@ class TestViews extends CatalogViews {
   facets(viewId: string) {
     const asked = this.specOf(viewId);
     return asked && this.#orders.facets(asked);
+  }
+
+  /** What moving the view's entries as of `version` to the Trash would move; `null` if gone. */
+  trashPlan(viewId: string, version: number, choices: TrashChoices) {
+    const order = this.orderAt(viewId, version);
+    return order ? this.#orders.trashPlan(order.directoryId, order.entries, choices) : null;
+  }
+
+  /** Every entry `trashPlan` would move, one by one; `null` if that version has gone. */
+  trashFiles(viewId: string, version: number, choices: TrashChoices) {
+    const order = this.orderAt(viewId, version);
+    return order ? this.#orders.trashFiles(order.directoryId, order.entries, choices) : null;
   }
 }
 

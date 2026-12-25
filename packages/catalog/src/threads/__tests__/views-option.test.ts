@@ -42,6 +42,12 @@ test('Catalog with views: false never spawns a views host while supporting reads
 
   // View operations fail clearly when views are disabled.
   await expect(catalog.call('openView', 'v1', spec())).rejects.toThrow(/Views are disabled/u);
+  await expect(catalog.call('viewTrashPlan', 'v1', 1, defaultTrashChoices())).rejects.toThrow(
+    /Views are disabled/u,
+  );
+  await expect(catalog.call('viewTrashFiles', 'v1', 1, defaultTrashChoices())).rejects.toThrow(
+    /Views are disabled/u,
+  );
 });
 
 test('a Trash plan of a scope is made with views disabled, as Prism Host checks Trash notes', async () => {
