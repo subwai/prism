@@ -72,3 +72,22 @@ test('tasks of one key wait for each other, but not for other keys', async () =>
   b1.finish();
   await expect(Promise.all(results)).resolves.toEqual(['a1', 'a2', 'b1']);
 });
+
+test('done for a key waits for its tasks, but not for other keys', async () => {
+  const lines = new OneAfterAnotherPerKey<string>();
+  const only = task([], 'only');
+  lines.run('a', only.run).catch(() => null);
+  await lines.done('b');
+  let isDone = false;
+  lines
+    .done('a')
+    .then(() => {
+      isDone = true;
+    })
+    .catch(() => null);
+  await settle();
+  expect(isDone).toBe(false);
+  only.fail();
+  await settle();
+  expect(isDone).toBe(true);
+});

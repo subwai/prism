@@ -1,6 +1,6 @@
 import type { PathChange } from '#changes/describe-changes';
 import { LibraryChanges } from '#changes/library-changes';
-import { type ContentInfo, noteRewritten, noteShown, type ShownFiles } from '#changes/shown-files';
+import { type ContentInfo, noteShown, type ShownFiles } from '#changes/shown-files';
 import { DetailsReader } from '#details/details-reader';
 import { entryOnDisk, resolveIn } from '#disk/entry-on-disk';
 import { lookAtMediaFile } from '#disk/media-file';
@@ -236,17 +236,14 @@ export class PhotoLibrary {
     return this.changes.describe(changes);
   }
 
-  /**
-   * Notes that the file of `entryId` was rewritten without changing what it shows, and stores it
-   * as listed now, with the details read from it. The watcher's report of the rewrite then
-   * changes nothing, so its thumbnail and original are not read again. Settles once the catalog
-   * has it, so whoever hears the file is rewritten reads the new details, not the old ones.
-   */
+  /** Runs `task`, which rewrites the file of `entryId`; see `LibraryChanges.rewrite`. */
+  rewrite<Result>(entryId: string, task: () => Promise<Result>): Promise<Result> {
+    return this.changes.rewrite(entryId, task);
+  }
+
+  /** Stores what a rewrite made of a file, once it is done; see `LibraryChanges.storeRewrite`. */
   storeRewrite(entry: PhotoEntry, info: ContentInfo, read: ReadDetails): Promise<void> {
-    noteRewritten(this.shownFiles, entry.id, info);
-    this.catalog.write({ entries: [entry], kind: 'list' });
-    this.catalog.write({ details: [read], kind: 'storeDetails' });
-    return this.catalog.committed();
+    return this.changes.storeRewrite(entry, info, read);
   }
 
   /** Keeps the rating of an entry with no file of its own to keep it in; see `keepsRatingInFile`. */

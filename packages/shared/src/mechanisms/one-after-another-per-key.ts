@@ -21,4 +21,9 @@ export class OneAfterAnotherPerKey<Key> {
       .catch(() => null);
     return result;
   }
+
+  /** Settles once the tasks given so far for `key` are done, whether they worked or failed. */
+  async done(key: Key): Promise<void> {
+    await this.#last.get(key);
+  }
 }

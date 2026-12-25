@@ -6,7 +6,6 @@ import { type ByteRange, readExif, thumbnailKey } from '@prism/media';
 import {
   keepsRatingInFile,
   LIBRARY_FOLDER_ID,
-  OneAfterAnotherPerKey,
   parentIdOf,
   type PhotoEntry,
   type Rating,
@@ -29,13 +28,6 @@ export interface RatingRequest {
   /** The rating to give it, or `null` to take its rating away. */
   stars: Rating | null;
 }
-
-/**
- * Ratings under way, by entry: a rating waits for the one before it of the same entry, so two
- * quick ones never rewrite a file at once and the last one chosen is the one it keeps. A worker
- * serves one library, so this is the module's.
- */
-const ratingsInTurn = new OneAfterAnotherPerKey<string>();
 
 /** A rated entry plus the exact byte ranges written in its file (`null` for folders or whole rewrites). */
 export interface RatedEntry {
@@ -88,17 +80,18 @@ async function applyRating(request: RatingRequest): Promise<RatedEntry> {
 }
 
 /**
- * Rates an entry of its library, returning both the updated entry and the exact byte ranges
+ * Rates an entry of its library, after the ratings before it of the same entry, so the last one
+ * chosen is the one it keeps. Returns both the updated entry and the exact byte ranges
  * written in its file (`null` when rewritten whole or for a folder).
  */
 export function rateEntryWithRanges(request: RatingRequest): Promise<RatedEntry> {
-  const { entryId, stars } = request;
+  const { entryId, library, stars } = request;
   requireEntryId(entryId);
   requireRating(stars);
   if (entryId === LIBRARY_FOLDER_ID) {
     return Promise.reject(new Error('The open folder can’t be rated here.'));
   }
-  return ratingsInTurn.run(entryId, () => applyRating(request));
+  return library.rewrite(entryId, () => applyRating(request));
 }
 
 /**
