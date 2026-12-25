@@ -1,4 +1,5 @@
 import { fetchLatest } from '#data/session/queries';
+import { askAtLatestVersion } from '#data/views/ask-at-latest-version';
 import {
   forgetOldViewPages,
   trimKeptViewPages,
@@ -59,7 +60,10 @@ export interface ViewOwner {
 export class GalleryView {
   private state: ViewState;
   private readonly listeners = new Set<() => void>();
-  /** The version of each page's newest read, kept in LRU order for bounding retained pages. */
+  /**
+   * The version in the query key of each page's newest read, which finds its rows in the cache.
+   * Kept in LRU order for bounding retained pages.
+   */
   private readonly newestVersions = new Map<number, number>();
 
   constructor(
@@ -130,39 +134,19 @@ export class GalleryView {
     return ['view', this.viewId, 'page', version, page] as const;
   }
 
-  /**
-   * Asks the worker something as of `version`. The worker answers `null` when that version has
-   * gone, which means a newer one exists, so it asks again as of the latest. Returns the answer
-   * and the version that gave it. The answer is `null` only if the latest has gone too, as when
-   * the view closes.
-   */
-  private async askAtLatestVersion<Answer>(
-    version: number,
-    ask: (version: number) => Promise<Answer | null>,
-  ): Promise<{ answer: Answer | null; version: number }> {
-    for (let asked = version; ; asked = this.state.version) {
-      const answer = await ask(asked);
-      if (answer !== null || asked === this.state.version) {
-        return { answer, version: asked };
-      }
-    }
-  }
-
   /** Reads a page as of `version`, or the latest if that has gone. */
   private async readPage(page: number, version: number): Promise<ViewPage> {
-    const read = await this.askAtLatestVersion(version, async (asked) => {
+    const read = await askAtLatestVersion(this, version, async (asked) => {
       const rows = await this.api.viewRows(this.viewId, asked, page * VIEW_PAGE, VIEW_PAGE);
       log('%s page %d at version %d: %o rows', this.viewId, page, asked, rows?.length ?? null);
       return rows;
     });
-    const rows = read.answer ?? [];
-    if (read.answer !== null) {
-      const newest = Math.max(this.newestVersions.get(page) ?? -1, read.version);
-      this.newestVersions.delete(page);
-      this.newestVersions.set(page, newest);
-      trimKeptViewPages(this.queries, this.viewId, this.newestVersions, page);
-    }
-    return { rows, version: read.version };
+    // The version asked for, not the one that answered: the query cache keeps the rows under it.
+    const newest = Math.max(this.newestVersions.get(page) ?? -1, version);
+    this.newestVersions.delete(page);
+    this.newestVersions.set(page, newest);
+    trimKeptViewPages(this.queries, this.viewId, this.newestVersions, page);
+    return { rows: read.answer, version: read.version };
   }
 
   /** The newest read of `page`, at any version. */
@@ -216,12 +200,12 @@ export class GalleryView {
       gcTime: VIEW_QUERY_GC_MS,
       queryFn: async () => {
         const id = entryId ?? '';
-        const { answer } = await this.askAtLatestVersion(version, async (asked) => {
+        const { answer } = await askAtLatestVersion(this, version, async (asked) => {
           const index = await this.indexOfEntry(asked, id);
           log('%s at version %d has %s at %o', this.viewId, asked, id, index);
           return index;
         });
-        return answer ?? -1;
+        return answer;
       },
       queryKey: ['view', this.viewId, 'index', version, entryId],
     });
@@ -263,7 +247,7 @@ export class GalleryView {
     return queryOptions({
       placeholderData: keepPreviousData,
       queryFn: async () => {
-        const { answer } = await this.askAtLatestVersion(version, (asked) =>
+        const { answer } = await askAtLatestVersion(this, version, (asked) =>
           this.owner.trash.viewTrashPlan(this.viewId, asked, choices),
         );
         return answer;
@@ -277,7 +261,7 @@ export class GalleryView {
     return queryOptions({
       placeholderData: keepPreviousData,
       queryFn: async () => {
-        const { answer } = await this.askAtLatestVersion(version, (asked) =>
+        const { answer } = await askAtLatestVersion(this, version, (asked) =>
           this.owner.trash.viewTrashFiles(this.viewId, asked, choices),
         );
         return answer;

@@ -297,7 +297,9 @@ Nothing the window holds is patched:
 - A refresh invalidates everything, and the worker reads the open views' folders again.
 - A view's pages, places and facets name the version they were read at in their query keys, so a
   new version is new queries rather than invalidated ones, and each page's last read shows as
-  placeholder data until the new one arrives.
+  placeholder data until the new one arrives. The worker keeps a view's last two versions. A read
+  that finds its version gone asks again at the newest the window knows of, and if that has gone
+  too, waits for the worker to tell of the next, so a page never shows empty in between.
 
 Either way, what is on screen stays until fresh data replaces it.
 

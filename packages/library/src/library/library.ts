@@ -239,13 +239,14 @@ export class PhotoLibrary {
   /**
    * Notes that the file of `entryId` was rewritten without changing what it shows, and stores it
    * as listed now, with the details read from it. The watcher's report of the rewrite then
-   * changes nothing, so its thumbnail and original are not read again.
+   * changes nothing, so its thumbnail and original are not read again. Settles once the catalog
+   * has it, so whoever hears the file is rewritten reads the new details, not the old ones.
    */
-  storeRewrite(entry: PhotoEntry, info: ContentInfo, read: ReadDetails): void {
+  storeRewrite(entry: PhotoEntry, info: ContentInfo, read: ReadDetails): Promise<void> {
     noteRewritten(this.shownFiles, entry.id, info);
     this.catalog.write({ entries: [entry], kind: 'list' });
     this.catalog.write({ details: [read], kind: 'storeDetails' });
-    this.catalog.flush();
+    return this.catalog.committed();
   }
 
   /** Keeps the rating of an entry with no file of its own to keep it in; see `keepsRatingInFile`. */

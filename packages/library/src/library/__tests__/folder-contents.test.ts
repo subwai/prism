@@ -76,3 +76,20 @@ test('a folder that cannot be read is reported once, and not read again until as
   await library.folderState('gone');
   await expect.poll(reads, { interval: 5 }).toBe(2);
 });
+
+test('a rewritten file is in the catalog, with its new rating, once it is stored', async () => {
+  const { library, root } = await openLibrary();
+  await writeFile(path.join(root, 'a.jpg'), 'a');
+  await library.readFolder('.');
+  const entry = await library.entryAt('a.jpg', '.');
+  if (!entry) {
+    throw new Error('The photo was not found.');
+  }
+  await library.storeRewrite(
+    entry,
+    { mtimeMs: 1000, size: 1 },
+    { exif: { rating: 4 }, id: 'a.jpg', modifiedMs: 1000, size: 1 },
+  );
+  // Whoever hears of the rating reads the row next, so the catalog must have written it by now.
+  expect(library.catalog.activity().unsavedEntries).toBe(0);
+});
