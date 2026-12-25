@@ -23,12 +23,31 @@ interface HiddenRow {
 }
 
 /**
- * How each of the `sliding` rows moves. A folder's rows follow it, so each run of them slides
- * as one block, clipped at the folder's bottom edge, and the rows below move as far. Blocks
- * further down also move as far as the ones above them.
+ * Maximum folders animated together. Opening more at once (such as Expand All on a large tree)
+ * skips motion instead of building a huge Set and sliding thousands of rows.
  */
-function slides(rows: TreeRow[], sliding: (row: TreeRow) => boolean, rowHeight: number) {
+export const MAX_ANIMATED_FOLDERS = 16;
+
+const EMPTY_SLIDES = new Map<number, Slide>();
+
+/**
+ * How each of the `sliding` rows in `[from, to)` moves. A folder's rows follow it, so each run
+ * of them slides as one block, clipped at the folder's bottom edge, and the rows below move as
+ * far. Blocks further down also move as far as the ones above them.
+ *
+ * Only rows in the virtualizer's mounted range are scanned, so work stays bounded by the viewport
+ * plus overscan even when a tree holds tens of thousands of folders.
+ */
+export function slidesInRange(
+  rows: readonly TreeRow[],
+  from: number,
+  to: number,
+  sliding: (row: TreeRow) => boolean,
+  rowHeight: number,
+): Map<number, Slide> {
   const result = new Map<number, Slide>();
+  const first = Math.max(0, from);
+  const last = Math.min(rows.length, to);
   let above = 0;
   let start = -1;
   function endBlock(end: number) {
@@ -43,17 +62,36 @@ function slides(rows: TreeRow[], sliding: (row: TreeRow) => boolean, rowHeight: 
     above += count;
     start = -1;
   }
-  for (const [index, row] of rows.entries()) {
-    if (sliding(row)) {
+  for (let index = first; index < last; index += 1) {
+    const row = rows[index];
+    if (row && sliding(row)) {
       start = start === -1 ? index : start;
     } else if (start !== -1) {
       endBlock(index);
     }
   }
   if (start !== -1) {
-    endBlock(rows.length);
+    endBlock(last);
   }
   return result;
+}
+
+/** Adds `folders` to `opening`, or returns `null` when the batch is too large to animate. */
+export function withOpeningFolders(
+  opening: ReadonlySet<string>,
+  folders: readonly string[],
+): Set<string> | null {
+  if (folders.length > MAX_ANIMATED_FOLDERS) {
+    return null;
+  }
+  const next = new Set(opening);
+  for (const folder of folders) {
+    next.add(folder);
+    if (next.size > MAX_ANIMATED_FOLDERS) {
+      return null;
+    }
+  }
+  return next;
 }
 
 /** What opening and closing folders sets moving, until the rows settle. */
@@ -66,11 +104,20 @@ interface TreeMotion {
 
 const STILL: TreeMotion = { leaving: new Map(), opening: new Set() };
 
+/** Index range `[from, to)` currently mounted by the virtualizer (viewport plus overscan). */
+function visibleRange(virtualizer: Virtualizer<HTMLDivElement, Element>): [number, number] {
+  const items = virtualizer.getVirtualItems();
+  const [first] = items;
+  const last = items.at(-1);
+  return first && last ? [first.index, last.index + 1] : [0, 0];
+}
+
 /**
  * Opened folders' rows slide out from under them as they appear, and the rows a closed folder
  * hides stay a moment to slide back under it, while the rows below follow. Call `reveal` or
  * `conceal` as folders open or close, with the `rows` from before; `entering` and `leaving`
- * say how rows slide, and `settle` goes on the rows' container to end the motion.
+ * say how rows slide, `stop` skips motion for bulk toggles, and `settle` goes on the rows'
+ * container to end the motion.
  */
 export function useTreeMotion(
   rows: TreeRow[],
@@ -78,32 +125,67 @@ export function useTreeMotion(
   virtualizer: Virtualizer<HTMLDivElement, Element>,
 ) {
   const [motion, setMotion] = useState(STILL);
-  /** How the rows of folders opening slide, by index. */
+  /** How the rows of folders opening slide, by index, within the mounted range. */
+  const [rangeStart, rangeEnd] = motion.opening.size === 0 ? [0, 0] : visibleRange(virtualizer);
   const entering =
     motion.opening.size === 0
-      ? new Map<number, Slide>()
-      : slides(rows, (row) => isInsideAny(row, (id) => motion.opening.has(id)), rowHeight);
+      ? EMPTY_SLIDES
+      : slidesInRange(
+          rows,
+          rangeStart,
+          rangeEnd,
+          (row) => isInsideAny(row, (id) => motion.opening.has(id)),
+          rowHeight,
+        );
   function move(update: (previous: TreeMotion) => TreeMotion) {
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setMotion(update);
     }
   }
+  /** Ends any motion in progress, as before a bulk expand or collapse. */
+  function stop() {
+    setMotion((previous) => (previous === STILL ? previous : STILL));
+  }
   /** Slides out the rows inside `folders`, which are opening, once they appear. */
-  function reveal(folders: string[]) {
-    move((previous) => ({ ...previous, opening: new Set([...previous.opening, ...folders]) }));
+  function reveal(folders: readonly string[]) {
+    if (folders.length === 0) {
+      return;
+    }
+    if (folders.length > MAX_ANIMATED_FOLDERS) {
+      stop();
+      return;
+    }
+    move((previous) => {
+      const opening = withOpeningFolders(previous.opening, folders);
+      return opening ? { ...previous, opening } : STILL;
+    });
   }
   /**
    * Slides the rows inside the folders `closing` picks back under them. Only those on screen
-   * could be seen leaving, so only they stay.
+   * could be seen leaving, so only they are scanned and kept.
    */
   function conceal(closing: (id: string) => boolean) {
-    const hidden = slides(rows, (row) => isInsideAny(row, closing), rowHeight);
-    const entries = virtualizer.getVirtualItems().flatMap((item) => {
+    const items = virtualizer.getVirtualItems();
+    const [first] = items;
+    const last = items.at(-1);
+    if (!first || !last) {
+      return;
+    }
+    const hidden = slidesInRange(
+      rows,
+      first.index,
+      last.index + 1,
+      (row) => isInsideAny(row, closing),
+      rowHeight,
+    );
+    const entries = items.flatMap((item) => {
       const row = rows[item.index];
       const slide = hidden.get(item.index);
       return row && slide ? [[row.entry.id, { row, slide, top: item.start }] as const] : [];
     });
-    move((previous) => ({ ...previous, leaving: new Map([...previous.leaving, ...entries]) }));
+    if (entries.length > 0) {
+      move((previous) => ({ ...previous, leaving: new Map([...previous.leaving, ...entries]) }));
+    }
   }
   // Every row slides for the same time, so the motion is over once none is still sliding.
   function settle(event: TransitionEvent<HTMLElement>) {
@@ -119,5 +201,6 @@ export function useTreeMotion(
     moving: motion !== STILL,
     reveal,
     settle,
+    stop,
   };
 }

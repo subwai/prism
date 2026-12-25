@@ -127,10 +127,12 @@ test('expanding all opens every folder the catalog knows at once, and collapsing
   await screen.getByRole('button', { name: 'Expand all folders' }).click();
   await expect.element(tree.getByRole('treeitem', { name: 'Beach' })).toBeVisible();
   await expect.element(tree.getByRole('treeitem', { name: 'Kids' })).toBeVisible();
+  expect(tree.element().querySelector('[data-moving]')).toBeNull();
   expect(api.getFolderState).toHaveBeenCalledTimes(asked);
   await screen.getByRole('button', { name: 'Collapse all folders' }).click();
   await expect.element(tree.getByRole('treeitem', { name: 'Kids' })).not.toBeInTheDocument();
   await expect.element(tree.getByRole('treeitem', { name: 'Beach' })).not.toBeInTheDocument();
+  expect(tree.element().querySelector('[data-moving]')).toBeNull();
   // Every folder starts closed but the root, so collapsing remembers only that.
   await vi.advanceTimersByTimeAsync(300);
   await expect.poll(() => api.rememberOpenedFolders.mock.lastCall).toEqual(['test', [['.', true]]]);

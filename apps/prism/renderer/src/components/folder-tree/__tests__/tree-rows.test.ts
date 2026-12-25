@@ -57,11 +57,9 @@ test("the root's row has the library's folder's tile, as the catalog's tree list
   expect(row?.entry.summary).toMatchObject({ hasEntries: true, hasSubfolders: true, read: true });
   expect(row?.entry.summary?.covers.map((cover) => cover.id)).toEqual(['Trips/a.jpg']);
   // Reading some folders' subfolders again reads the root's tile again too.
-  const emptied = withSubfolders(
-    covered,
-    ['.'],
-    treeListingOf([], { root: [false, false, -1, true] }),
-  );
+  const emptied = withSubfolders(covered, [
+    { parentIds: ['.'], treeListing: treeListingOf([], { root: [false, false, -1, true] }) },
+  ]);
   expect(treeRows(emptied, root, [root]).rows[0]?.entry.summary).toMatchObject({
     covers: [],
     hasEntries: false,
@@ -144,19 +142,18 @@ test("a folder's subfolders are replaced whole, and those gone take theirs along
     ]),
   };
   // Beach was renamed Bay: the catalog lists Bay, but has not read it yet.
-  const renamed = withSubfolders(
-    opened,
-    ['Trips'],
-    treeListingOf([['Trips/Bay', 'Trips', 'Bay', null]]),
-  );
+  const renamed = withSubfolders(opened, [
+    { parentIds: ['Trips'], treeListing: treeListingOf([['Trips/Bay', 'Trips', 'Bay', null]]) },
+  ]);
   expect(shown(renamed)).toEqual(['Pictures 1/1', '  Album 1/2', '  Trips 2/2', '    Bay 1/1']);
   expect(renamed.children.has('Trips/Beach')).toBe(false);
   // A folder asked about that now holds none.
-  const emptied = withSubfolders(
-    renamed,
-    ['Album', 'Trips'],
-    treeListingOf([['Trips/Bay', 'Trips', 'Bay', null]]),
-  );
+  const emptied = withSubfolders(renamed, [
+    {
+      parentIds: ['Album', 'Trips'],
+      treeListing: treeListingOf([['Trips/Bay', 'Trips', 'Bay', null]]),
+    },
+  ]);
   expect(emptied.children.has('Album')).toBe(false);
   expect(shown(emptied)).toEqual(['Pictures 1/1', '  Album 1/2', '  Trips 2/2', '    Bay 1/1']);
 });
