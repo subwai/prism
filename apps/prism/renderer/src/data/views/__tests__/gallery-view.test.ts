@@ -70,7 +70,7 @@ test('evicts the oldest unobserved pages past MAX_KEPT_PAGES and forgets them fr
   library.dispose();
 });
 
-test('never evicts actively observed pages and keeps recently revisited pages in LRU order', async () => {
+test('never evicts actively observed pages and evicts them once unobserved', async () => {
   const totalPages = MAX_KEPT_PAGES + 5;
   const { library, view } = await openLargeView(totalPages);
 
@@ -79,21 +79,15 @@ test('never evicts actively observed pages and keeps recently revisited pages in
   const unsubscribe = observer.subscribe(() => null);
   await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true), { interval: 1 });
 
-  // Fill the unobserved budget with pages 1..MAX_KEPT_PAGES.
-  for (let page = 1; page <= MAX_KEPT_PAGES; page += 1) {
+  // Fill the unobserved budget with pages 1..MAX_KEPT_PAGES, then read one more page.
+  for (let page = 1; page <= MAX_KEPT_PAGES + 1; page += 1) {
     await view.entry(page * VIEW_PAGE);
   }
 
-  // Revisit page 1 (already cached) so page 2 becomes the least recently used unobserved page.
-  view.pageQuery(1, 1);
-
-  // Read one more page: page 0 is observed and page 1 was touched, so page 2 is evicted.
-  await view.entry((MAX_KEPT_PAGES + 1) * VIEW_PAGE);
-
   const kept = new Set(cachedPages(library, view.viewId));
   expect(kept.has(0)).toBe(true);
-  expect(kept.has(1)).toBe(true);
-  expect(kept.has(2)).toBe(false);
+  expect(kept.has(1)).toBe(false);
+  expect(kept.has(2)).toBe(true);
   expect(kept.has(MAX_KEPT_PAGES + 1)).toBe(true);
   // Observed page 0 plus MAX_KEPT_PAGES unobserved pages.
   expect(kept.size).toBe(MAX_KEPT_PAGES + 1);

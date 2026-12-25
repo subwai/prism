@@ -1,5 +1,9 @@
 import { fetchLatest } from '#data/session/queries';
-import { VIEW_QUERY_GC_MS, ViewPageCache } from '#data/views/view-page-cache';
+import {
+  forgetOldViewPages,
+  trimKeptViewPages,
+  VIEW_QUERY_GC_MS,
+} from '#data/views/view-page-cache';
 import {
   debug,
   MAX_VIEW_ROWS,
@@ -55,7 +59,8 @@ export interface ViewOwner {
 export class GalleryView {
   private state: ViewState;
   private readonly listeners = new Set<() => void>();
-  private readonly pages: ViewPageCache;
+  /** The version of each page's newest read, kept in LRU order for bounding retained pages. */
+  private readonly newestVersions = new Map<number, number>();
 
   constructor(
     private readonly api: PhotosAPI,
@@ -65,7 +70,6 @@ export class GalleryView {
     private readonly owner: ViewOwner,
   ) {
     this.state = state;
-    this.pages = new ViewPageCache(queries, state.viewId);
   }
 
   get viewId(): string {
@@ -94,7 +98,7 @@ export class GalleryView {
     );
     this.state = state;
     if (state.version !== previous.version) {
-      this.pages.forgetOlderVersions();
+      forgetOldViewPages(this.queries, this.viewId, this.newestVersions);
     }
     if (state.errorCount !== previous.errorCount) {
       this.queries
@@ -114,13 +118,16 @@ export class GalleryView {
 
   /** The page's rows as of `version`; the last read shows until they are read. */
   pageQuery(page: number, version: number) {
-    this.pages.touch(page);
     return queryOptions({
       gcTime: VIEW_QUERY_GC_MS,
-      placeholderData: () => this.pages.lastRead(page),
+      placeholderData: () => this.lastRead(page),
       queryFn: () => this.readPage(page, version),
-      queryKey: this.pages.pageKey(page, version),
+      queryKey: this.pageKey(page, version),
     });
+  }
+
+  private pageKey(page: number, version: number) {
+    return ['view', this.viewId, 'page', version, page] as const;
   }
 
   /**
@@ -150,14 +157,25 @@ export class GalleryView {
     });
     const rows = read.answer ?? [];
     if (read.answer !== null) {
-      this.pages.record(page, read.version);
+      const newest = Math.max(this.newestVersions.get(page) ?? -1, read.version);
+      this.newestVersions.delete(page);
+      this.newestVersions.set(page, newest);
+      trimKeptViewPages(this.queries, this.viewId, this.newestVersions, page);
     }
     return { rows, version: read.version };
   }
 
+  /** The newest read of `page`, at any version. */
+  private lastRead(page: number): ViewPage | undefined {
+    const version = this.newestVersions.get(page);
+    return version === undefined
+      ? undefined
+      : this.queries.getQueryData<ViewPage>(this.pageKey(page, version));
+  }
+
   /** The entry at `index`, as its page was last read, if it has been. */
   peek(index: number): PhotoEntry | undefined {
-    return this.pages.lastRead(Math.floor(index / VIEW_PAGE))?.rows[index % VIEW_PAGE];
+    return this.lastRead(Math.floor(index / VIEW_PAGE))?.rows[index % VIEW_PAGE];
   }
 
   /** Reads the entry at `index`. */
@@ -270,7 +288,7 @@ export class GalleryView {
 
   /** Lets go of the view, in the worker and here. */
   close(): void {
-    this.pages.clear();
+    this.newestVersions.clear();
     this.queries.removeQueries({ queryKey: ['view', this.viewId] });
     this.api.closeView(this.viewId).catch(() => null);
   }

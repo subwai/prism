@@ -1,9 +1,5 @@
 import type { TreeRow } from '#components/folder-tree/tree-rows';
-import {
-  MAX_ANIMATED_FOLDERS,
-  slidesInRange,
-  withOpeningFolders,
-} from '#components/folder-tree/use-tree-motion';
+import { slidesInRange } from '#components/folder-tree/use-tree-motion';
 import { expect, test, vi } from 'vitest';
 
 function makeRows(count: number): TreeRow[] {
@@ -61,19 +57,4 @@ test('slidesInRange clamps bounds and handles empty ranges or blocks reaching th
     [3, { depth: 0, height: 40, shift: 40 }],
     [4, { depth: 20, height: 40, shift: 40 }],
   ]);
-});
-
-test('withOpeningFolders caps animated folders and returns null on bulk toggles', () => {
-  const single = withOpeningFolders(new Set(), ['Trips']);
-  expect(single).toEqual(new Set(['Trips']));
-
-  const atLimit = Array.from({ length: MAX_ANIMATED_FOLDERS }, (_value, index) => `F${index}`);
-  expect(withOpeningFolders(new Set(), atLimit)?.size).toBe(MAX_ANIMATED_FOLDERS);
-
-  // Exceeding the limit in one call (e.g., Expand All on 44k folders) skips animation.
-  const bulk = Array.from({ length: MAX_ANIMATED_FOLDERS + 1 }, (_value, index) => `F${index}`);
-  expect(withOpeningFolders(new Set(), bulk)).toBeNull();
-
-  // Exceeding the limit across multiple rapid toggles also skips animation.
-  expect(withOpeningFolders(new Set(atLimit), ['Extra'])).toBeNull();
 });
