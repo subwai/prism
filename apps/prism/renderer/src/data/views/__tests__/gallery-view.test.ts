@@ -1,9 +1,10 @@
-import { fixture } from '#data/__tests__/fixtures';
+import { fixture, photo, sendViewState } from '#data/__tests__/fixtures';
 import { folderSpec } from '#data/urls';
 import { VIEW_PAGE } from '#data/views/gallery-view';
 import { MAX_KEPT_PAGES, VIEW_QUERY_GC_MS } from '#data/views/view-page-cache';
 import type { PhotoEntry } from '@prism/shared';
-import { QueryObserver } from '@tanstack/react-query';
+import { CancelledError, QueryObserver } from '@tanstack/react-query';
+import { setImmediate } from 'node:timers/promises';
 import { afterEach, expect, test, vi } from 'vitest';
 
 afterEach(() => {
@@ -120,4 +121,56 @@ test('drops unobserved page and index queries after VIEW_QUERY_GC_MS', async () 
     0,
   );
   library.dispose();
+});
+
+test('rows read at a newer version than asked for still show while the next version is read', async () => {
+  const { api, library } = fixture([photo]);
+  const view = await library.openGallery(folderSpec('.'));
+  // Version 1 has gone by the time it is read, so version 2 answers for it.
+  api.viewRows.mockImplementationOnce(() => {
+    sendViewState(api, { ...view.getSnapshot(), version: 2 });
+    return Promise.resolve(null);
+  });
+  await library.queries.fetchQuery(view.pageQuery(0, 1));
+  sendViewState(api, { ...view.getSnapshot(), version: 3 });
+  api.viewRows.mockReturnValueOnce(Promise.withResolvers<PhotoEntry[]>().promise);
+  const observer = new QueryObserver(library.queries, view.pageQuery(0, 3));
+  const unsubscribe = observer.subscribe(() => null);
+  expect(observer.getCurrentResult()).toMatchObject({
+    data: { rows: [photo] },
+    isPlaceholderData: true,
+  });
+  unsubscribe();
+  library.dispose();
+});
+
+test('a read ahead of the news of a new version waits for it, rather than finding nothing', async () => {
+  const { api, library } = fixture([photo]);
+  const view = await library.openGallery(folderSpec('.'));
+  // The worker has let version 1 go, and the window has yet to hear of another.
+  api.viewRows.mockResolvedValueOnce(null);
+  api.viewIndexOf.mockResolvedValueOnce(null);
+  const answered = vi.fn();
+  const entry = view.entry(0).finally(answered);
+  const index = library.queries.fetchQuery(view.indexQuery(photo.id, 1)).finally(answered);
+  await vi.waitFor(() => expect(api.viewIndexOf).toHaveBeenCalledOnce(), { interval: 1 });
+  await setImmediate();
+  expect(answered).not.toHaveBeenCalled();
+  sendViewState(api, { ...view.getSnapshot(), version: 3 });
+  await expect(entry).resolves.toEqual(photo);
+  await expect(index).resolves.toBe(0);
+  expect(api.viewRows).toHaveBeenLastCalledWith(view.viewId, 3, 0, VIEW_PAGE);
+  library.dispose();
+});
+
+test('closing a view ends the reads that wait for a new version', async () => {
+  const { api, library } = fixture([photo]);
+  const view = await library.openGallery(folderSpec('.'));
+  api.viewRows.mockResolvedValueOnce(null);
+  const read = view.entry(0);
+  await vi.waitFor(() => expect(api.viewRows).toHaveBeenCalledOnce(), { interval: 1 });
+  await setImmediate();
+  view.close();
+  await expect(read).rejects.toThrow(CancelledError);
+  expect(api.viewRows).toHaveBeenCalledOnce();
 });

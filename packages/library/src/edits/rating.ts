@@ -65,7 +65,7 @@ async function rateInFile(
     to: thumbnailKey({ file, info: after }, isVideo),
   }).catch(() => null);
   const now = (await library.entryAt(entry.id, entry.parentId)) ?? entry;
-  library.storeRewrite(now, after, {
+  await library.storeRewrite(now, after, {
     exif,
     id: entry.id,
     modifiedMs: after.mtimeMs,

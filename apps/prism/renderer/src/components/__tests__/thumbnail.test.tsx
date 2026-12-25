@@ -56,6 +56,8 @@ test('a thumbnail that fails to load is never shown broken', async () => {
   sendThumbnail(api, { entryId: entry.id, status: 'ready', url });
   await expect.poll(() => screen.container.querySelector('img')?.getAttribute('src')).toBe(url);
   await expect.element(screen.container.querySelector('img')).not.toBeVisible();
+  // The tile keeps its icon until a picture has loaded, rather than standing empty.
+  await expect.element(screen.container.querySelector('svg')).toBeVisible();
 });
 
 // As the grid's overscan rows are after a reset: their cached thumbnails fail, and the worker makes

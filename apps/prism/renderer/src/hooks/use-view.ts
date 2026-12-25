@@ -38,6 +38,10 @@ export function useViewEntries(
   start: number,
   end: number,
 ): (index: number) => PhotoEntry | undefined {
+  // React Compiler would reuse the last render's queries, and TanStack Query keeps a placeholder
+  // for as long as its query is the same. A page read again after a rating would then not show
+  // until the view's next version was read, and the new stars would go out for a moment.
+  'use no memo';
   const { count, version } = useViewState(view);
   const pages = pagesOf(start, Math.min(end, count));
   const results = useQueries({ queries: pages.map((page) => view.pageQuery(page, version)) });

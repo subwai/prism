@@ -89,11 +89,12 @@ function ThumbnailImage({
   const cached = useCachedThumbnail(entry);
   // The URL that failed, so a new one, as the file changes or a refresh reads it again, is tried.
   const [missing, setMissing] = useState<string | null>(null);
-  // A thumbnail made this session shows at once. Otherwise a tile that mounts again, such as one
-  // scrolled back on screen, would try its cached thumbnail first and stand empty while it fails.
+  // One made this session shows at once, as a tile scrolled back on screen would stand empty while
+  // its cached one fails. A tile with an icon keeps it until the image made for it has loaded.
   const madeThisSession = useThumbnailResult(entry.id);
   if (madeThisSession?.status === 'ready') {
-    return <LoadedImage src={madeThisSession.url} placeholder={placeholder} />;
+    const icon = missing === cached ? whileMaking : placeholder;
+    return <LoadedImage src={madeThisSession.url} placeholder={icon} />;
   }
   if (missing === cached) {
     return (
