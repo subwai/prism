@@ -1,5 +1,5 @@
 import type { ThumbnailMaker } from '#library/thumbnails/thumbnail-maker';
-import type { HostCatalogEntryRecord, MediaEntriesPage } from '#repositories/catalog-entries';
+import type { MediaEntriesPage, NumberedCatalogEntry } from '@prism/catalog';
 import { LIMITS } from '@prism/library';
 import { entryThumbnailKey, type PackedThumbnailStore } from '@prism/media';
 import { debug, errorMessage, runAFewAtATime } from '@prism/shared';
@@ -26,7 +26,7 @@ export interface AllThumbnailsPassOptions {
 
 /** A photo or video without a stored thumbnail, and the key to store it under. */
 interface EntryToMake {
-  entry: HostCatalogEntryRecord;
+  entry: NumberedCatalogEntry;
   key: string;
 }
 
@@ -119,7 +119,7 @@ export class AllThumbnailsPass {
     return this.#waiting.shift() ?? null;
   }
 
-  #withoutThumbnail(entries: HostCatalogEntryRecord[]): EntryToMake[] {
+  #withoutThumbnail(entries: NumberedCatalogEntry[]): EntryToMake[] {
     return entries.flatMap((entry) => {
       const key = entryThumbnailKey(entry);
       return key && !this.#options.packedStore.has(key) ? [{ entry, key }] : [];

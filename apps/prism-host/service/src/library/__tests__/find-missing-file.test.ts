@@ -9,11 +9,11 @@ const TAKEN = new Date('2026-07-01T10:00:00Z');
 /** What the catalog lists in each folder: a photo, and one in a subfolder beside an empty folder. */
 const LISTED: Record<string, ListedEntry[]> = {
   '.': [
-    { id: 'Trips', kind: 0, modifiedMs: null, size: null },
-    { id: 'Empty', kind: 0, modifiedMs: null, size: null },
-    { id: 'cat.jpg', kind: 1, modifiedMs: TAKEN.getTime(), size: 3 },
+    { id: 'Trips', kind: 'directory', modifiedMs: null, size: null },
+    { id: 'Empty', kind: 'directory', modifiedMs: null, size: null },
+    { id: 'cat.jpg', kind: 'image', modifiedMs: TAKEN.getTime(), size: 3 },
   ],
-  Trips: [{ id: 'Trips/beach.jpg', kind: 1, modifiedMs: TAKEN.getTime(), size: 5 }],
+  Trips: [{ id: 'Trips/beach.jpg', kind: 'image', modifiedMs: TAKEN.getTime(), size: 5 }],
 };
 
 /** A copy of the listed files, and a look through it for one that is missing. */

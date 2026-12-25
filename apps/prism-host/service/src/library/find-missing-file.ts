@@ -1,4 +1,4 @@
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import { type DirectoryEntry, listDirectory } from '@prism/fs-native';
 import { LIBRARY_FOLDER_ID, nameOf } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
@@ -6,7 +6,7 @@ import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
 import { isSameFileVersion } from '@prism/sync';
 
 /** What the check needs to know of a file or folder the catalog lists. */
-export type ListedEntry = Pick<HostCatalogEntryRecord, 'id' | 'kind' | 'modifiedMs' | 'size'>;
+export type ListedEntry = Pick<NumberedCatalogEntry, 'id' | 'kind' | 'modifiedMs' | 'size'>;
 
 /**
  * Looks in `folder`, which should hold a copy of the library, for every file the catalog lists.
@@ -24,7 +24,7 @@ export async function findMissingFile(
     // oxlint-disable-next-line no-await-in-loop -- one folder at a time is easy on the disk
     const found = await listByName(fileOfEntry(folder, next));
     for (const entry of listEntriesIn(next)) {
-      if (entry.kind === 0) {
+      if (entry.kind === 'directory') {
         foldersToCheck.push(entry.id);
       } else if (!isListedFile(found.get(nameOf(entry.id)), entry)) {
         return entry.id;

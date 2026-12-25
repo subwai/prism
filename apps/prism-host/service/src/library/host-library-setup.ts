@@ -1,10 +1,5 @@
 import type { LoadedHostIdentity } from '#auth/identity';
-import {
-  type CatalogLookupConnection,
-  closeCatalogLookup,
-  type HostDatabase,
-  openCatalogLookup,
-} from '#database/open';
+import type { HostDatabase } from '#database/open';
 import { HostDetailsPass } from '#library/details-pass';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HandOverIntake } from '#library/hand-over-intake';
@@ -19,8 +14,11 @@ import type { HostFinder } from '#mirror/take-over/tell-old-primary';
 import { SnapshotManager } from '#snapshots/snapshot-manager';
 import {
   Catalog,
+  type CatalogLookup,
   type CatalogMeta,
+  closeCatalogLookup,
   knownIndexMigrations,
+  openCatalogLookup,
   prepareHostCatalog,
   STANDALONE_ROOT,
 } from '@prism/catalog';
@@ -83,7 +81,7 @@ export interface OpenedHostLibraryResources {
   library: PhotoLibrary;
   libraryId: string;
   libraryRootPath: string;
-  lookupDb: CatalogLookupConnection;
+  lookupDb: CatalogLookup;
   detailsPass: HostDetailsPass;
   migrations: readonly string[];
   /** Follows the primary, on a mirror; `null` on any other host. */
@@ -141,7 +139,7 @@ export async function openHostLibraryResources(
         Catalog.inProcess(files, root, { views: false });
 
   let packedStore: PackedThumbnailStore | null = null;
-  let lookupDb: CatalogLookupConnection | null = null;
+  let lookupDb: CatalogLookup | null = null;
   let library: PhotoLibrary | null = null;
   let snapshots: SnapshotManager | null = null;
 

@@ -1,7 +1,10 @@
-import type { CatalogLookupConnection } from '#database/open';
 import type { OutsideChange } from '#operations/outside-changes/coalesce-outside-change';
 import type { OutsideChangeQueue } from '#operations/outside-changes/outside-change-queue';
-import { countCatalogFilesInside, findCatalogEntryInFolder } from '#repositories/catalog-entries';
+import {
+  type CatalogLookup,
+  countCatalogFilesInside,
+  findCatalogEntryInFolder,
+} from '@prism/catalog';
 import type { PhotoLibrary } from '@prism/library';
 import { isIgnored } from '@prism/media';
 import { type FolderChange, joinEntryId, nameOf } from '@prism/shared';
@@ -24,7 +27,7 @@ function isSkippedLibraryPath(id: string): boolean {
 export async function describeAndRecordWatcherChanges(options: {
   changed: readonly { id: string; parentId: string }[];
   library: PhotoLibrary;
-  lookupDb: CatalogLookupConnection;
+  lookupDb: CatalogLookup;
   outsideChanges: OutsideChangeQueue | null;
 }): Promise<void> {
   const { changed, library, lookupDb, outsideChanges } = options;
@@ -46,7 +49,7 @@ export async function describeAndRecordWatcherChanges(options: {
  */
 async function snapshotWatchedEntries(options: {
   changes: readonly { id: string; parentId: string }[];
-  lookupDb: CatalogLookupConnection;
+  lookupDb: CatalogLookup;
   root: string;
 }): Promise<Map<string, WatchedEntryBefore>> {
   const { changes, lookupDb, root } = options;
@@ -59,7 +62,7 @@ async function snapshotWatchedEntries(options: {
     if (!entry) {
       continue;
     }
-    if (entry.kind === 0) {
+    if (entry.kind === 'directory') {
       // Only pay for counting files inside a folder when it actually disappeared or changed kind.
       // oxlint-disable-next-line no-await-in-loop -- small watcher batch, only runs for folders
       const stats = await lstat(fileOfEntry(root, id)).catch(() => null);

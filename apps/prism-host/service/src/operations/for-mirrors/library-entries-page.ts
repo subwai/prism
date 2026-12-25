@@ -56,7 +56,7 @@ function libraryEntryOf(row: CatalogEntry): LibraryEntry | null {
   if (!is(LibraryPathSchema, row.id)) {
     return null;
   }
-  if (row.kind === 0) {
+  if (row.kind === 'directory') {
     return { kind: 'folder', path: row.id };
   }
   return row.modifiedMs === null || row.size === null

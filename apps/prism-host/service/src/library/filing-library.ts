@@ -1,8 +1,11 @@
-import type { CatalogLookupConnection } from '#database/open';
 import type { HostDetailsPass } from '#library/details-pass';
 import type { LibraryFile } from '#notes/uploads/duplicate-check';
 import type { FilingLibrary } from '#notes/uploads/upload-filer';
-import { findCatalogEntryInFolder, findCatalogFilesOfSize } from '#repositories/catalog-entries';
+import {
+  type CatalogLookup,
+  findCatalogEntryInFolder,
+  findCatalogFilesOfSize,
+} from '@prism/catalog';
 import type { PhotoLibrary } from '@prism/library';
 import { parentIdOf, placeOf } from '@prism/shared';
 import type { FiledAdd } from '@prism/sync';
@@ -17,7 +20,7 @@ const SAME_SIZE_PAGE = 256;
 interface FilingSources {
   library: PhotoLibrary;
   /** The read-only catalog connection, for lookups that never wait for the writer. */
-  lookupDb: CatalogLookupConnection;
+  lookupDb: CatalogLookup;
   detailsPass: HostDetailsPass;
   /** Tells clients that entries were added; see `CatalogChangeNotifier`. */
   onEntriesAdded: () => void;
@@ -41,7 +44,7 @@ export function filingLibraryOf(sources: FilingSources): FilingLibrary {
 
 /** The catalog's files of exactly `sizeBytes`, read a page at a time. */
 async function* filesOfSize(
-  lookupDb: CatalogLookupConnection,
+  lookupDb: CatalogLookup,
   sizeBytes: number,
 ): AsyncGenerator<LibraryFile> {
   for (let after = 0; ;) {

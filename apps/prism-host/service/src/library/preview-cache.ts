@@ -1,4 +1,4 @@
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import type { PhotoLibrary } from '@prism/library';
 import { entryThumbnailKey, generatePreview, mediaKind, type ScreenPreview } from '@prism/media';
 import { isPreviewFormat, parsePositiveInteger, type PreviewFormat } from '@prism/shared';
@@ -63,7 +63,7 @@ export function parsePreviewQueryParams(
  */
 /** Builds a stable cache key for an entry + preview parameters. */
 export function previewCacheKeyFor(
-  entry: HostCatalogEntryRecord,
+  entry: NumberedCatalogEntry,
   params: ParsedPreviewParams,
 ): string {
   const base =
@@ -92,7 +92,7 @@ export class HostPreviewCache {
    * concurrent requests for the same key) and stores it in the bounded LRU cache.
    */
   async getOrGenerate(options: {
-    entry: HostCatalogEntryRecord;
+    entry: NumberedCatalogEntry;
     library: PhotoLibrary;
     params: ParsedPreviewParams;
     signal: AbortSignal;

@@ -18,6 +18,15 @@ export function catalogDatabase(database: DatabaseSync): CatalogDatabase {
   return db;
 }
 
+/** Closes the underlying SQLite connection opened for `db`. */
+export function closeCatalogDatabase(db: CatalogDatabase): void {
+  const raw = rawConnections.get(db);
+  if (!raw) {
+    throw new Error('CatalogDatabase was not created through catalogDatabase().');
+  }
+  raw.close();
+}
+
 /**
  * Prepares a raw SQLite statement against the underlying `DatabaseSync` connection, for queries
  * Drizzle's builder cannot express directly (such as `INSERT OR REPLACE` during catch-up).

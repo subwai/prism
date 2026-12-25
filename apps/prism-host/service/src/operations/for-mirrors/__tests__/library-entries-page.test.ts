@@ -4,19 +4,26 @@ import { TEST_HOST_KEY } from '#notes/__tests__/primary-library';
 import { pairDevice } from '#notes/__tests__/test-notes';
 import { keepTestPrimaryRecord, logAddedFolder } from '#operations/__tests__/test-operations';
 import { readLibraryEntriesPage } from '#operations/for-mirrors/library-entries-page';
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import { findLowestMirrorConfirmation } from '#repositories/mirror-confirmations';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import { expect, onTestFinished, test } from 'vitest';
 
 test('lists every file and folder, and says where the log was', async () => {
   const hostDb = openHostDatabase(':memory:');
   onTestFinished(() => closeHostDatabase(hostDb));
 
-  const catalogRows: HostCatalogEntryRecord[] = [
-    { entry: 1, id: 'Trips', inode: '1', kind: 0, modifiedMs: 1000, size: null },
-    { entry: 2, id: 'Trips/beach.jpg', inode: '2', kind: 1, modifiedMs: 2000, size: 2048 },
-    { entry: 3, id: 'Trips/Later', inode: '3', kind: 0, modifiedMs: 1000, size: null },
-    { entry: 4, id: 'Trips/Later/notes.txt', inode: '4', kind: 2, modifiedMs: 3000, size: 12 },
+  const catalogRows: NumberedCatalogEntry[] = [
+    { entry: 1, id: 'Trips', inode: '1', kind: 'directory', modifiedMs: 1000, size: null },
+    { entry: 2, id: 'Trips/beach.jpg', inode: '2', kind: 'image', modifiedMs: 2000, size: 2048 },
+    { entry: 3, id: 'Trips/Later', inode: '3', kind: 'directory', modifiedMs: 1000, size: null },
+    {
+      entry: 4,
+      id: 'Trips/Later/notes.txt',
+      inode: '4',
+      kind: 'file',
+      modifiedMs: 3000,
+      size: 12,
+    },
   ];
   const runtime = {
     library: { catalog: { committed: () => Promise.resolve() } },

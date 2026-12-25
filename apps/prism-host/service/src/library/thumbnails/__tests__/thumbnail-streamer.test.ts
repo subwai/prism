@@ -1,17 +1,17 @@
 import type { ThumbnailMaker, WantedThumbnail } from '#library/thumbnails/thumbnail-maker';
 import { createThumbnailStream } from '#library/thumbnails/thumbnail-streamer';
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import { entryThumbnailKey, type PackedThumbnailStore } from '@prism/media';
 import { readBinaryFrames, ThumbnailFrameHeaderSchema } from '@prism/sync';
 import type { PassThrough } from 'node:stream';
 import { expect, test } from 'vitest';
 
 const NAMES = ['first.png', 'second.png', 'broken.png'];
-const ENTRIES: HostCatalogEntryRecord[] = NAMES.map((id, index) => ({
+const ENTRIES: NumberedCatalogEntry[] = NAMES.map((id, index) => ({
   entry: index + 1,
   id,
   inode: String(index + 1),
-  kind: 1,
+  kind: 'image',
   modifiedMs: 1000,
   size: 100,
 }));
@@ -113,7 +113,7 @@ test('a thumbnail being made as its client scrolls on is finished for the client
 
 test('sends stored thumbnails before making others, and says which can’t be made', async () => {
   const { entries, openStream, packedStore } = makeFakeStreamer();
-  const second = entries[1] as HostCatalogEntryRecord;
+  const second = entries[1] as NumberedCatalogEntry;
   await packedStore.put(entryThumbnailKey(second) ?? '', Buffer.from('stored'));
 
   const answers = await readAnswers(openStream(['first.png', 'broken.png', 'second.png']));

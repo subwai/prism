@@ -8,9 +8,9 @@ import {
   previewCacheKeyFor,
 } from '#library/preview-cache';
 import { createThumbnailStream } from '#library/thumbnails/thumbnail-streamer';
-import type { HostCatalogEntryRecord } from '#repositories/catalog-entries';
 import { requireLibraryRuntime, requireMethod } from '#server/routes/guards';
 import type { HostRouteContext } from '#server/routes/router';
+import type { NumberedCatalogEntry } from '@prism/catalog';
 import { mediaKind } from '@prism/media';
 import { parsePositiveInteger } from '@prism/shared';
 import {
@@ -155,7 +155,7 @@ async function makePreview(
     request,
     response,
   }: {
-    entry: HostCatalogEntryRecord;
+    entry: NumberedCatalogEntry;
     params: ParsedPreviewParams;
     request: SyncServerRequest;
     response: SyncServerResponse;
@@ -204,7 +204,7 @@ export async function handleOriginalRoute(
   }
 
   const entry = runtime.findEntryByNumber(wanted.entryNumber);
-  if (!entry || entry.kind === 0) {
+  if (!entry || entry.kind === 'directory') {
     response.sendError(404, 'Original entry not found.');
     return true;
   }
