@@ -101,17 +101,20 @@ on the writer's connection, so outbox writes queue with the catalog's and never 
   it atomically into place.
 - **Catch-up and APFS copy-on-write clone swap (`services/catch-up/`):** Clients pull host changes
   in 4,096-row pages through each table's change-number index, writing rows with the host's own IDs
-  while suppressing local folder and tombstone triggers so tiles are not recomputed per row. The
-  tree listing is rebuilt once at the end and view rebuilds wait until catch-up finishes. On macOS
-  APFS (and Linux copy-on-write filesystems), cloning the catalog file before applying changes takes
-  about a millisecond because the filesystem shares unchanged disk blocks until modified. Applying
-  the 4,096-row batches to that private clone with no readers open and swapping it into place keeps
-  SQLite's WAL (write-ahead log) from growing huge and prevents reader stalls. On filesystems
-  without copy-on-write clones, catch-up falls back to 4,096-row transactions with WAL checkpoints
-  between batches and a final truncate checkpoint. Past about 10% structural changes (not counting
-  details-only updates such as EXIF or site counts), catch-up recommends a fresh snapshot instead.
-  A catch-up's result names the folders that entries or subfolders left, and the folders renamed,
-  by their paths before it, since the catalog keeps no record of where a removed row was.
+  while suppressing local folder and tombstone triggers so tiles are not recomputed per row. If the
+  tree changed, `tree_listings` is invalidated in the final transaction so the writer rebuilds it
+  lazily once writes go quiet, and view rebuilds wait until catch-up finishes. Small catch-ups apply
+  in-place on the open writer thread so the reader's cache and open views stay warm; larger ones
+  clone the catalog file first. On macOS APFS (and Linux copy-on-write filesystems), cloning the
+  catalog file before applying changes takes about a millisecond because the filesystem shares
+  unchanged disk blocks until modified. Applying the 4,096-row batches to that private clone with no
+  readers open and swapping it into place keeps SQLite's WAL (write-ahead log) from growing huge and
+  prevents reader stalls. On filesystems without copy-on-write clones, catch-up falls back to
+  4,096-row transactions with WAL checkpoints between batches and a final truncate checkpoint. Past
+  about 10% structural changes (not counting details-only updates such as EXIF or site counts),
+  catch-up recommends a fresh snapshot instead. A catch-up's result names the folders that entries
+  or subfolders left, and the folders renamed, by their paths before it, since the catalog keeps no
+  record of where a removed row was.
 
 ## Hand-overs
 

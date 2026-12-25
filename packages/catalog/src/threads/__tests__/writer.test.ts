@@ -3,6 +3,7 @@ import { type CatalogDatabase, catalogDatabase } from '#database/catalog-databas
 import { openIndexToWrite } from '#database/photo-index/open';
 import { openRatingsToWrite } from '#database/ratings/open';
 import { hasStoredTreeListing } from '#repositories/tree-listings';
+import { readChangesSince } from '#services/catch-up/read-changes';
 import { FORGET_BATCH_SIZE } from '#services/details/forget-details';
 import { TREE_LISTING_FORMAT } from '#services/tree/tree-listing';
 import { CatalogWriter } from '#threads/writer';
@@ -169,4 +170,82 @@ test('a forget the app quit during carries on at the next launch, and a new one 
   vi.runAllTimers();
   expect(toRead(next.writer).toSorted()).toEqual(['a.jpg', 'b.jpg']);
   expect(next.events.filter((event) => event.kind === 'detailsForgotten')).toHaveLength(2);
+});
+
+test('applyCatchUpPages invalidates tree_listings on tree changes and rebuilds after five quiet seconds', () => {
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  const hostIndex = openDatabase();
+  const clientIndex = openDatabase();
+
+  const hostWriter = new CatalogWriter(
+    { index: hostIndex, kind: 'standalone', outbox: { kind: 'none' }, readOnly: false },
+    '/',
+    () => null,
+  );
+  const clientWriter = new CatalogWriter(
+    { index: clientIndex, kind: 'standalone', outbox: { kind: 'none' }, readOnly: false },
+    '/',
+    () => null,
+  );
+  onTestFinished(() => {
+    hostWriter.close();
+    clientWriter.close();
+  });
+
+  const hostDb = catalogDatabase(hostIndex);
+  const clientDb = catalogDatabase(clientIndex);
+  const clientHasTree = () =>
+    hasStoredTreeListing(clientDb, clientWriter.library(), TREE_LISTING_FORMAT);
+
+  // Initial quiet timer stores the listing on the client.
+  vi.advanceTimersByTime(5000);
+  expect(clientHasTree()).toBe(true);
+
+  // Structural catch-up invalidates the listing and schedules a 5 s rebuild.
+  hostWriter.write([{ entries: [entry('Trips'), entry('Trips/a.jpg')], kind: 'list' }]);
+  const firstPage = readChangesSince(hostDb, hostWriter.library(), { sinceChangeNumber: 0 });
+  expect(firstPage.kind).toBe('page');
+  if (firstPage.kind !== 'page') {
+    throw new Error('Expected first catch-up page.');
+  }
+  const firstApplied = clientWriter.applyCatchUpPages([firstPage.page]);
+  expect(firstApplied.treeChanged).toBe(true);
+  expect(clientHasTree()).toBe(false);
+
+  // A details-only catch-up arriving mid-debounce must NOT cancel the pending tree rebuild timer.
+  vi.advanceTimersByTime(3000);
+  hostWriter.write([
+    { details: [details('Trips/a.jpg', { camera: 'Sony A7' })], kind: 'storeDetails' },
+  ]);
+  const detailsPage = readChangesSince(hostDb, hostWriter.library(), {
+    expectedEpoch: firstPage.page.epoch,
+    sinceChangeNumber: firstPage.page.toChangeNumber,
+  });
+  expect(detailsPage.kind).toBe('page');
+  if (detailsPage.kind !== 'page') {
+    throw new Error('Expected details catch-up page.');
+  }
+  const detailsApplied = clientWriter.applyCatchUpPages([detailsPage.page]);
+  expect(detailsApplied.onlyDetails).toBe(true);
+  expect(detailsApplied.treeChanged).toBe(false);
+  expect(clientHasTree()).toBe(false);
+
+  vi.advanceTimersByTime(2000);
+  expect(clientHasTree()).toBe(true);
+
+  // Another details-only catch-up leaves the already-stored listing intact.
+  hostWriter.write([{ details: [details('Trips/a.jpg', { rating: 4 })], kind: 'storeDetails' }]);
+  const secondDetailsPage = readChangesSince(hostDb, hostWriter.library(), {
+    expectedEpoch: detailsPage.page.epoch,
+    sinceChangeNumber: detailsPage.page.toChangeNumber,
+  });
+  expect(secondDetailsPage.kind).toBe('page');
+  if (secondDetailsPage.kind !== 'page') {
+    throw new Error('Expected second details catch-up page.');
+  }
+  clientWriter.applyCatchUpPages([secondDetailsPage.page]);
+  expect(clientHasTree()).toBe(true);
 });

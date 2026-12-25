@@ -25,8 +25,9 @@ export interface CatalogWriterAPI {
   library: () => number;
   write: (writes: CatalogWrite[]) => void;
   /**
-   * Applies host catch-up pages in 4096-row transactions with triggers suppressed, rebuilding
-   * `tree_listings` once and deferring view rebuilds until the whole catch-up finishes.
+   * Applies host catch-up pages in 4096-row transactions with triggers suppressed, invalidating
+   * `tree_listings` (rebuilt once writes go quiet) and deferring view rebuilds until the whole
+   * catch-up finishes.
    */
   applyCatchUpPages: (pages: CatchUpPage[]) => CatchUpApplyResult;
   /** Prunes `removed_rows` tombstones older than 90 days and raises `minRetainedChangeNumber`. */

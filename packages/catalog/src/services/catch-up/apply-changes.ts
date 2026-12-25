@@ -1,6 +1,7 @@
 import { type CatalogDatabase, transaction } from '#database/catalog-database';
 import {
   CATALOG_SYNC_SCHEMA_VERSION,
+  readCatalogMeta,
   setCatalogMetaSyncState,
   setSuppressTriggers,
 } from '#repositories/catalog-meta';
@@ -28,7 +29,6 @@ import {
   type CatchUpPage,
   type CatchUpProgress,
 } from '#services/catch-up/types';
-import { storeTreeListing } from '#services/tree/tree-listing';
 import { parentIdOf } from '@prism/shared';
 
 type CatchUpOperation =
@@ -175,8 +175,9 @@ export function applyCatchUpPage(
 }
 
 /**
- * Finalizes a catch-up pass: advances `catalog_meta` to the host's change number and rebuilds
- * `tree_listings` once at the end if any tree-affecting rows changed.
+ * Finalizes a catch-up pass: advances `catalog_meta` to the host's change number and invalidates
+ * `tree_listings` if any tree-affecting rows changed so `CatalogWriter` rebuilds it lazily once
+ * writes go quiet.
  */
 export function finishCatchUp(
   db: CatalogDatabase,
@@ -191,7 +192,6 @@ export function finishCatchUp(
     });
     if (progress.treeChanged) {
       deleteStoredTreeListing(db, library);
-      storeTreeListing(db, library);
     }
   });
   return {
@@ -209,7 +209,7 @@ export function finishCatchUp(
 
 /**
  * Applies a sequence of `CatchUpPage`s to `db` in 4096-row transactions with triggers suppressed,
- * updating `catalog_meta` and rebuilding `tree_listings` once at the end.
+ * updating `catalog_meta` and invalidating `tree_listings` if the tree changed.
  */
 export function applyCatchUpPages(
   db: CatalogDatabase,
@@ -217,9 +217,25 @@ export function applyCatchUpPages(
   pages: Iterable<CatchUpPage>,
   options: { batchSize?: number; onBatchCommitted?: () => void } = {},
 ): CatchUpApplyResult {
-  const progress = startCatchUpProgress('', 0);
+  const current = readCatalogMeta(db);
+  const progress = startCatchUpProgress(current?.epoch ?? '', current?.changeNumber ?? 0);
+  let sawPage = false;
   for (const page of pages) {
+    sawPage = true;
     applyCatchUpPage(db, library, page, progress, options);
+  }
+  if (!sawPage) {
+    return {
+      appliedRows: 0,
+      batches: 0,
+      epoch: progress.epoch,
+      onlyDetails: true,
+      renamedFolders: [],
+      structuralRows: 0,
+      toChangeNumber: progress.toChangeNumber,
+      treeChanged: false,
+      vacatedFolders: [],
+    };
   }
   return finishCatchUp(db, library, progress);
 }

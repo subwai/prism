@@ -178,7 +178,12 @@ async function openWorkTarget(
     return { cloned: false, strategy: 'batchedWal' };
   }
   await beforeClone?.();
-  checkpointIndexFile(targetFile, 'TRUNCATE');
+  const checkpoint = checkpointIndexFile(targetFile, 'TRUNCATE');
+  if (checkpoint.busy !== 0) {
+    // An active reader held uncheckpointed WAL frames; cloning the main file without them would
+    // lose committed in-place writes, so fall back to batched WAL writes on the target file.
+    return { cloned: false, strategy: 'batchedWal' };
+  }
   const cloned = await tryCopyOnWriteClone(targetFile, cloneFile, cloneMode);
   return { cloned, strategy: cloned ? 'cowClone' : 'batchedWal' };
 }

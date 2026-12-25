@@ -72,6 +72,7 @@ export {
   type CatchUpPage,
   type CatchUpPageResult,
   type CatchUpRecommendation,
+  DEFAULT_MIN_ENTRIES_FOR_SNAPSHOT_RATIO,
   type SnapshotRequiredReason,
 } from '#services/catch-up/types';
 export type { PhotoFile, ReadDetails } from '#services/details/reusable-details';

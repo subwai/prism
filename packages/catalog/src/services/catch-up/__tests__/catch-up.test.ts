@@ -129,7 +129,8 @@ test('multi-page catch-up preserves host IDs, suppresses local triggers, and sup
   expect(clientDb.prepare('SELECT path, rating FROM folder_ratings ORDER BY path').all()).toEqual([
     { path: 'Bulk', rating: 5 },
   ]);
-  expect(hasStoredTreeListing(catalogDatabase(clientDb), 1, TREE_LISTING_FORMAT)).toBe(true);
+  // Tree changes invalidate stale tree_listings without rebuilding it synchronously during catch-up.
+  expect(hasStoredTreeListing(catalogDatabase(clientDb), 1, TREE_LISTING_FORMAT)).toBe(false);
 });
 
 test('batched WAL fallback applies catch-up and re-created ratings survive older tombstones', async () => {
