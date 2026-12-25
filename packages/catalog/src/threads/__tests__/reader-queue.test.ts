@@ -31,6 +31,10 @@ function setupQueue(options: { excluded?: string[]; libraryUnread?: number }) {
   const thread: ViewThread = {
     facets: (asked) => Promise.resolve(orders.facets(asked)),
     make: (asked, generation) => Promise.resolve(orders.make(asked, generation)),
+    trashFiles: (folderId, matches, choices) =>
+      Promise.resolve(orders.trashFiles(folderId, matches, choices)),
+    trashPlan: (folderId, matches, choices) =>
+      Promise.resolve(orders.trashPlan(folderId, matches, choices)),
     unread: threadUnread,
   };
   const queue = createReaderQueue({
