@@ -1,6 +1,6 @@
 import { debug, errorMessage } from '@prism/shared';
-import { randomUUID } from 'node:crypto';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { writeJsonAtomic } from '@prism/shared/atomic-json';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import {
   array,
@@ -98,12 +98,6 @@ export async function readSavedPins(file: string): Promise<SavedPins> {
 }
 
 /** Saves `saved` to `file`, whole: written beside it and then renamed over it. */
-export async function writeSavedPins(file: string, saved: SavedPins): Promise<void> {
-  const written = `${file}.${randomUUID()}.tmp`;
-  try {
-    await writeFile(written, JSON.stringify(saved), 'utf8');
-    await rename(written, file);
-  } finally {
-    await rm(written, { force: true });
-  }
+export function writeSavedPins(file: string, saved: SavedPins): Promise<void> {
+  return writeJsonAtomic(file, saved, { pretty: false });
 }

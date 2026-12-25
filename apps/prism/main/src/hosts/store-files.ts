@@ -9,8 +9,7 @@ import {
   normalizeMacAddress,
   PortSchema,
 } from '@prism/sync';
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { hostname } from 'node:os';
 import path from 'node:path';
 import {
@@ -34,7 +33,6 @@ export const SAVED_HOSTS_VERSION = 1;
 
 const MAX_HOSTS = 256;
 const MAX_PEM_LENGTH = 16_384;
-const PRIVATE_FILE_MODE = 0o600;
 
 const NullableShortTextSchema = nullable(NonEmptyShortText);
 const PemSchema = pipe(string(), nonEmpty(), maxLength(MAX_PEM_LENGTH));
@@ -108,30 +106,6 @@ export function cloneSavedHost(host: SavedHost): SavedHost {
     addresses: { ...host.addresses },
     ...(lanMacAddress === undefined ? {} : { lanMacAddress }),
   };
-}
-
-/**
- * Writes `value` as JSON atomically via a temporary file in the same directory so a crash
- * mid-write never leaves half-written state or corrupts keys.
- */
-export async function atomicWriteJson(
-  filePath: string,
-  value: unknown,
-  options: { privateFile?: boolean } = {},
-): Promise<void> {
-  await mkdir(path.dirname(filePath), { recursive: true });
-  const tempPath = `${filePath}.${randomUUID()}.tmp`;
-  const payload = `${JSON.stringify(value, null, 2)}\n`;
-  try {
-    await writeFile(tempPath, payload, {
-      encoding: 'utf8',
-      mode: options.privateFile ? PRIVATE_FILE_MODE : undefined,
-    });
-    await rename(tempPath, filePath);
-  } catch (error) {
-    await unlink(tempPath).catch(() => null);
-    throw error;
-  }
 }
 
 /** Reads and parses a JSON file, returning `undefined` only when the file does not exist. */

@@ -1,10 +1,11 @@
+import { writeJsonAtomic } from '@prism/shared/atomic-json';
 import {
   safeParseProtocolMessage,
   type SnapshotMetadata,
   SnapshotMetadataSchema,
 } from '@prism/sync';
 import { randomUUID } from 'node:crypto';
-import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 const META_FILE_NAME = 'snapshot-meta.json';
@@ -34,14 +35,11 @@ function isSafeSnapshotFileName(fileName: string): boolean {
 }
 
 /** Atomically writes `snapshot-meta.json` inside `snapshotsDir`. */
-export async function writePersistedSnapshotMeta(
+export function writePersistedSnapshotMeta(
   snapshotsDir: string,
   record: PersistedSnapshotRecord,
 ): Promise<void> {
-  const metaPath = path.join(snapshotsDir, META_FILE_NAME);
-  const tempPath = path.join(snapshotsDir, `.${META_FILE_NAME}.${randomUUID()}.tmp`);
-  await writeFile(tempPath, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
-  await rename(tempPath, metaPath);
+  return writeJsonAtomic(path.join(snapshotsDir, META_FILE_NAME), record);
 }
 
 /** Loads a valid persisted snapshot matching `libraryId` and `expectedEpoch`, cleaning orphans. */

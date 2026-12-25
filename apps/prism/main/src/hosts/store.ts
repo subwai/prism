@@ -1,5 +1,4 @@
 import {
-  atomicWriteJson,
   cloneSavedHost,
   defaultDeviceName,
   IDENTITY_FILE,
@@ -11,6 +10,7 @@ import {
   validateSavedMacAddress,
 } from '#hosts/store-files';
 import { Listeners, type LocalDeviceInfo, OneAfterAnother, type SavedHost } from '@prism/shared';
+import { writeJsonAtomic } from '@prism/shared/atomic-json';
 import { fingerprintCertificate, generateDeviceIdentity } from '@prism/sync';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
@@ -136,7 +136,7 @@ export class HostStore {
         privateKeyPem: generated.privateKeyPem,
         publicKeyDerBase64: Buffer.from(generated.publicKeyDer).toString('base64'),
       };
-      await atomicWriteJson(this.identityPath(), created, { privateFile: true });
+      await writeJsonAtomic(this.identityPath(), created, { private: true });
       this.identityCache = created;
       return { ...created };
     });
@@ -170,7 +170,7 @@ export class HostStore {
   }
 
   private async persistHostsLocked(nextHosts: SavedHost[]): Promise<void> {
-    await atomicWriteJson(this.savedHostsPath(), {
+    await writeJsonAtomic(this.savedHostsPath(), {
       hosts: nextHosts,
       version: SAVED_HOSTS_VERSION,
     });

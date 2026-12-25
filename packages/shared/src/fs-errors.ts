@@ -16,19 +16,29 @@ const OFFLINE_CODES = new Set([
   'ETIMEDOUT',
 ]);
 
+/** The system error code on `error`, such as `'ENOENT'`, or `undefined` when it carries none. */
+export function errorCodeOf(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) {
+    return undefined;
+  }
+  const { code } = error as { code?: unknown };
+  return typeof code === 'string' ? code : undefined;
+}
+
 /**
  * Whether `error` says nothing is there, rather than that something there cannot be read: no
  * entry at the path (ENOENT), or a folder on the way to it that is now a file (ENOTDIR). Use it
  * to tell that an entry is gone, by whatever route.
  */
 export function isNotFoundOrNotAFolder(error: unknown): boolean {
-  const { code } = error as NodeJS.ErrnoException;
+  const code = errorCodeOf(error);
   return code === 'ENOENT' || code === 'ENOTDIR';
 }
 
 /** Whether `error` says the volume a path is on does not answer. */
 export function isOfflineError(error: unknown): boolean {
-  return OFFLINE_CODES.has((error as NodeJS.ErrnoException | undefined)?.code ?? '');
+  const code = errorCodeOf(error);
+  return code !== undefined && OFFLINE_CODES.has(code);
 }
 
 /**
@@ -36,7 +46,7 @@ export function isOfflineError(error: unknown): boolean {
  * on the way that is now a file is a failure to report, rather than an entry that is gone.
  */
 export function isNotFound(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException).code === 'ENOENT';
+  return errorCodeOf(error) === 'ENOENT';
 }
 
 /**
@@ -44,18 +54,18 @@ export function isNotFound(error: unknown): boolean {
  * holds something (ENOTEMPTY).
  */
 export function isNameTaken(error: unknown): boolean {
-  const { code } = error as NodeJS.ErrnoException;
+  const code = errorCodeOf(error);
   return code === 'EEXIST' || code === 'ENOTEMPTY';
 }
 
 /** Whether `error` says the disk is read-only (EROFS). */
 export function isReadOnly(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException).code === 'EROFS';
+  return errorCodeOf(error) === 'EROFS';
 }
 
 /** Whether `error` says the system did not allow the call (EACCES or EPERM). */
 export function isNotAllowed(error: unknown): boolean {
-  const { code } = error as NodeJS.ErrnoException;
+  const code = errorCodeOf(error);
   return code === 'EACCES' || code === 'EPERM';
 }
 
@@ -64,5 +74,5 @@ export function isNotAllowed(error: unknown): boolean {
  * Windows says when another writer holds it, which is worth trying again in a moment.
  */
 export function isBusy(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | undefined)?.code === 'EBUSY';
+  return errorCodeOf(error) === 'EBUSY';
 }

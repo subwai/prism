@@ -1,5 +1,5 @@
 import { CONTROL_FILE_NAME, type ControlFileInfo, ControlFileSchema } from '#control/types';
-import { writePrivateJson } from '#write-private-json';
+import { writeJsonAtomicSync } from '@prism/shared/atomic-json';
 import { readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { parse, safeParse } from 'valibot';
@@ -10,7 +10,7 @@ import { parse, safeParse } from 'valibot';
  */
 export function writeControlFile(controlDir: string, info: ControlFileInfo): void {
   const validated = parse(ControlFileSchema, info);
-  writePrivateJson(path.join(controlDir, CONTROL_FILE_NAME), validated);
+  writeJsonAtomicSync(path.join(controlDir, CONTROL_FILE_NAME), validated, { private: true });
 }
 
 /** Reads and validates `<controlDir>/control.json`, returning `null` if missing or invalid. */
