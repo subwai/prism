@@ -16,7 +16,8 @@
     ".": "./src/index.ts",
     "./entry-files": "./src/entry-files.ts",
     "./fs-errors": "./src/fs-errors.ts",
-    "./sqlite": "./src/sqlite/index.ts"
+    "./sqlite": "./src/sqlite/index.ts",
+    "./worker-thread": "./src/worker-thread.ts"
   },
   "scripts": {
     "check": "tsc",

@@ -25,6 +25,9 @@ fits into the app is in [docs/architecture.md](../../docs/architecture.md).
   - **`@prism/shared/entry-files`** turns an entry ID into the path of its file on this system,
     and a path from the disk into an ID. It is the one place an ID meets the system's separator:
     IDs join names with `/` everywhere, and the main entry's ID steps take them apart.
+  - **`@prism/shared/worker-thread`** wraps a Node worker thread in a channel that tracks its
+    lifetime, sends calls and shutdown messages, and fails pending calls if the thread crashes or
+    exits early.
 
 ## General mechanisms
 
