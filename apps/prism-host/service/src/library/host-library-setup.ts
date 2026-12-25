@@ -1,6 +1,5 @@
 import type { LoadedHostIdentity } from '#auth/identity';
 import type { HostDatabase } from '#database/open';
-import { HostDetailsPass } from '#library/details-pass';
 import type { HostEventBroadcaster } from '#library/event-broadcaster';
 import { HandOverIntake } from '#library/hand-over-intake';
 import { openHostMirror } from '#library/host-mirror';
@@ -76,13 +75,13 @@ export interface HostLibraryRuntimeOptions {
 export interface OpenedHostLibraryResources {
   catalogFile: string;
   events: HostEventBroadcaster;
+  handOver: HandOverIntake;
   identityCheck: VolumeIdentity | undefined;
   initialMeta: CatalogMeta | null;
   library: PhotoLibrary;
   libraryId: string;
   libraryRootPath: string;
   lookupDb: CatalogLookup;
-  detailsPass: HostDetailsPass;
   migrations: readonly string[];
   /** Follows the primary, on a mirror; `null` on any other host. */
   mirror: MirrorPuller | null;
@@ -140,6 +139,8 @@ export async function openHostLibraryResources(
 
   let packedStore: PackedThumbnailStore | null = null;
   let lookupDb: CatalogLookup | null = null;
+  let catalog: Catalog | null = null;
+  let handOver: HandOverIntake | null = null;
   let library: PhotoLibrary | null = null;
   let snapshots: SnapshotManager | null = null;
 
@@ -147,35 +148,33 @@ export async function openHostLibraryResources(
     packedStore = await openPackedThumbnailStore(thumbnailsDir);
     lookupDb = openCatalogLookup(catalogFile);
 
+    const openedCatalog = connectCatalog(prepared.files, STANDALONE_ROOT);
+    catalog = openedCatalog;
+    handOver = new HandOverIntake({
+      catalog: openedCatalog,
+      directory: path.join(options.dataDir, HAND_OVER_THUMBNAILS_DIR_NAME),
+      onThumbnailPacked: hooks.onActivityChanged,
+      packedStore,
+    });
     const openedLibrary = PhotoLibrary.open(canonicalRoot, {
-      connect: () => connectCatalog(prepared.files, STANDALONE_ROOT),
+      connect: () => openedCatalog,
+      detailsHandOver: handOver,
       directoryReader: 'native',
       identityCheck: options.identityCheck,
       now: nowMs,
+      onDetailsWritten: hooks.onDetailsWritten,
     });
     library = openedLibrary;
 
     const initialMeta = await openedLibrary.catalog.call('catalogMeta');
     const previewCache = new HostPreviewCache();
-    const handOver = new HandOverIntake({
-      directory: path.join(options.dataDir, HAND_OVER_THUMBNAILS_DIR_NAME),
-      library: openedLibrary,
-      onDetailsWritten: hooks.onDetailsWritten,
-      onThumbnailPacked: hooks.onActivityChanged,
-      packedStore,
-    });
-    const detailsPass = new HostDetailsPass({
-      handOver,
-      library: openedLibrary,
-      onDetailsWritten: hooks.onDetailsWritten,
-    });
     const thumbnails = new HostThumbnails({
       ffmpeg: options.ffmpeg,
       library: openedLibrary,
       lookupDb,
       onChanged: hooks.onActivityChanged,
       store: packedStore,
-      whenDetailsRead: () => detailsPass.whenIdle(),
+      whenDetailsRead: () => openedLibrary.details.whenIdle(),
     });
 
     snapshots = new SnapshotManager({
@@ -204,7 +203,6 @@ export async function openHostLibraryResources(
       options.hostIdentity.role === 'primary'
         ? await openHostPrimary({
             db: options.hostDb,
-            detailsPass,
             host: options.hostIdentity,
             hostFinder: options.hostFinder,
             library: openedLibrary,
@@ -232,8 +230,8 @@ export async function openHostLibraryResources(
 
     return {
       catalogFile,
-      detailsPass,
       events: options.events,
+      handOver,
       identityCheck: options.identityCheck,
       initialMeta,
       library: openedLibrary,
@@ -250,7 +248,8 @@ export async function openHostLibraryResources(
     };
   } catch (error) {
     await snapshots?.close().catch(() => null);
-    await library?.close().catch(() => null);
+    await handOver?.close().catch(() => null);
+    await (library?.close() ?? catalog?.close())?.catch(() => null);
     if (lookupDb) {
       closeCatalogLookup(lookupDb);
     }

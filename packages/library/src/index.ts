@@ -1,4 +1,5 @@
-export { type DetailsReader, fileAsListed, readDetailsFromDisk } from '#details/details-reader';
+export type { DetailsHandOver } from '#details/details-hand-over';
+export type { DetailsReader } from '#details/details-reader';
 export { readVolumeIdentity, type VolumeIdentity } from '#disk/library-identity';
 export { isThere } from '#disk/is-there';
 export { putLibraryCopyNote, removeLibraryCopyNote } from '#disk/library-copy-note';

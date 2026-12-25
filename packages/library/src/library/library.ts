@@ -64,32 +64,34 @@ export class PhotoLibrary {
     readonly root: string,
     options: ResolvedLibraryOptions,
   ) {
-    const { connect, directoryReader, files, now, share, verifyIdentityBeforeRead, writer } =
-      options;
-    this.share = share;
-    this.writer = writer;
-    this.isOnHost = verifyIdentityBeforeRead;
-    const { signal } = this;
-    const resolve = (id: string) => this.resolve(id);
-    this.catalog = connect(files, root);
-    const { catalog, scheduler } = this;
+    this.share = options.share;
+    this.writer = options.writer;
+    this.isOnHost = options.verifyIdentityBeforeRead;
+    const { scheduler, share, shownFiles, signal } = this;
+    this.catalog = options.connect(options.files, root);
+    const { catalog } = this;
     this.indexer = new Indexer({
       catalog,
-      directoryReader,
-      now,
-      resolve,
+      directoryReader: options.directoryReader,
+      now: options.now,
+      resolve: (id) => this.resolve(id),
       root,
       scheduler,
       share,
       signal,
-      verifyIdentityBeforeRead,
+      verifyIdentityBeforeRead: options.verifyIdentityBeforeRead,
     });
-    const { carryThumbnail } = options;
-    this.details = new DetailsReader({ carryThumbnail, catalog, root, scheduler, share, signal });
-    const { details, indexer, shownFiles } = this;
-    const { passes } = indexer;
-    this.checkEveryFolder = () => passes.checkEveryFolder();
-    this.readEveryFolder = () => passes.readEveryFolder();
+    this.details = new DetailsReader({
+      ...options.details,
+      catalog,
+      root,
+      scheduler,
+      share,
+      signal,
+    });
+    const { details, indexer } = this;
+    this.checkEveryFolder = () => indexer.passes.checkEveryFolder();
+    this.readEveryFolder = () => indexer.passes.readEveryFolder();
     this.changes = new LibraryChanges({
       catalog,
       details,
@@ -101,13 +103,14 @@ export class PhotoLibrary {
     });
     const copyCheck = new LibraryCopyCheck(root, share);
     this.activity = libraryActivity({ catalog, copyCheck, indexer, scheduler, share });
-    // Skipped photos are read again once a forget is done.
+    // Wake the details reader after forgets, folder changes, or a share returning online.
     catalog.onDetailsForgotten(() => details.wake());
-    // Changes made while the share was offline went unseen, so its return checks every folder.
+    this.onFoldersChanged(() => details.wake());
     share.onChange((state) => {
       scheduler.setPaused('offline', state === 'offline');
       if (state === 'online') {
-        passes.checkEveryFolderAgain().catch(() => null);
+        details.wake();
+        indexer.passes.checkEveryFolderAgain().catch(() => null);
       }
     });
   }
@@ -268,9 +271,7 @@ export class PhotoLibrary {
     return this.catalog.call('moveRatings', from, to);
   }
 
-  /**
-   * Marks the folders that changed on disk, or every folder, to be read again when next asked for.
-   */
+  /** Marks the folders that changed on disk, or every folder, to be read again when next asked for. */
   forget(directoryIds?: Iterable<string>): void {
     this.indexer.forget(directoryIds && [...directoryIds]);
     if (!directoryIds) {
@@ -280,10 +281,7 @@ export class PhotoLibrary {
     }
   }
 
-  /**
-   * Starts forgetting the details of every photo in the catalog, so each is read again. The
-   * library's own catalog writer does it a batch at a time.
-   */
+  /** Starts forgetting every photo's details in the catalog, a batch at a time, so each is read again. */
   forgetDetails(): Promise<void> {
     return this.catalog.call('forgetDetails');
   }

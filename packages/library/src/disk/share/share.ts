@@ -1,7 +1,7 @@
 import { checkLibraryIdentity, type VolumeIdentity } from '#disk/library-identity';
 import { ShareOfflineError } from '#disk/share/share-offline-error';
 import { JoinableRun, Listeners } from '@prism/shared';
-import { isNotFoundOrNotAFolder, isOfflineError } from '@prism/shared/fs-errors';
+import { isBusy, isNotFoundOrNotAFolder, isOfflineError } from '@prism/shared/fs-errors';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -163,7 +163,8 @@ export function createShareCheck(root: string, options: ShareCheckOptions = {}):
  * Returns the `failures` to read photos that are the files' own fault, which the catalog may
  * record as unreadable. If a check finds the library's folder is not online, none are: a share
  * offline or a library moved away is not the photos' fault. Failures with an error a share
- * gives when it goes offline are left out too.
+ * gives when it goes offline, or because another program holds the file open (`EBUSY`), are left
+ * out too.
  */
 export async function filesOwnFailures<Failure extends { error: unknown }>(
   share: Share,
@@ -172,7 +173,10 @@ export async function filesOwnFailures<Failure extends { error: unknown }>(
   if (failures.length === 0 || (await share.check()) !== 'online') {
     return [];
   }
-  return failures.filter(({ error }) => !isOfflineError(error));
+  return failures.filter(
+    ({ error }) =>
+      !(error instanceof ShareOfflineError) && !isOfflineError(error) && !isBusy(error),
+  );
 }
 
 /**

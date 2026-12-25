@@ -6,6 +6,7 @@ import {
   type ShareState,
   shareStateFrom,
 } from '#disk/share/share';
+import { ShareOfflineError } from '#disk/share/share-offline-error';
 import { folder } from '#library/__tests__/launches';
 import { isOfflineError } from '@prism/shared/fs-errors';
 import { mkdir, stat } from 'node:fs/promises';
@@ -128,9 +129,12 @@ test('isVolumeThere checks again, starting after it is asked', async () => {
 });
 
 test('a failure to read a photo is its file’s own only while the library’s folder is there, and not as a share goes', async () => {
-  const failures = ['ENOENT', 'EACCES', 'ENOTCONN', 'EHOSTDOWN', 'ETIMEDOUT', 'EIO'].map((code) =>
-    failed(code),
-  );
+  const failures = [
+    ...['ENOENT', 'EACCES', 'ENOTCONN', 'EHOSTDOWN', 'ETIMEDOUT', 'EIO', 'EBUSY'].map((code) =>
+      failed(code),
+    ),
+    { error: new ShareOfflineError(), kind: 'failed' as const },
+  ];
   await expect(filesOwnFailures(at('online'), failures)).resolves.toEqual(failures.slice(0, 2));
   await expect(filesOwnFailures(at('offline'), failures)).resolves.toEqual([]);
   await expect(filesOwnFailures(at('gone'), failures)).resolves.toEqual([]);
