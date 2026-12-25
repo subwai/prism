@@ -101,7 +101,6 @@ export class PrismHost {
       options,
       () => hostInstance?.startupAdapter() ?? null,
     );
-
     const host = new PrismHost(deps);
     hostInstance = host;
     try {
@@ -134,8 +133,8 @@ export class PrismHost {
     }
     this.closed = true;
     this.deps.logBuffer.info('server', `Stopping Prism Host "${this.currentIdentity.name}".`);
-    removeSetupCodeFile(this.dataDir);
     await stopServerResources({ ...this.deps, libraryRuntime: null });
+    await this.settingsQueue.done().catch(() => null);
     await this.librarySwitchQueue
       .run(async () => {
         const runtime = this.libraryRuntime;
@@ -143,6 +142,7 @@ export class PrismHost {
         await runtime?.close().catch(() => null);
       })
       .catch(() => null);
+    removeSetupCodeFile(this.dataDir);
     closeHostDatabase(this.deps.db);
     log('stopped %s', this.currentIdentity.name);
   }
@@ -171,12 +171,13 @@ export class PrismHost {
       this.syncRemoteAccess();
       await this.waitForRemoteAccessSync();
     }
+    if (this.closed) {
+      return;
+    }
     updateSetupCodeFile(this.deps, this.currentIdentity);
-    this.deps.logBuffer.info(
-      'server',
-      `Prism Host "${this.currentIdentity.name}" listening at ${this.origin}.`,
-    );
-    log('started %s at %s', this.currentIdentity.name, this.origin);
+    const { name } = this.currentIdentity;
+    this.deps.logBuffer.info('server', `Prism Host "${name}" listening at ${this.origin}.`);
+    log('started %s at %s', name, this.origin);
   }
 
   private readonly setIdentity = (reloaded: LoadedHostIdentity): void => {
@@ -185,12 +186,10 @@ export class PrismHost {
 
   private handleControlShutdown(): void {
     this.deps.logBuffer.info('server', 'Graceful shutdown requested via local control API.');
-    const action = this.deps.options.onShutdownRequest
-      ? Promise.resolve(this.deps.options.onShutdownRequest())
-      : this.close();
-    action.catch((error: unknown) => {
-      log('control shutdown failed: %s', errorMessage(error));
-    });
+    const { onShutdownRequest } = this.deps.options;
+    Promise.resolve(onShutdownRequest ? onShutdownRequest() : this.close()).catch(
+      (error: unknown) => log('control shutdown failed: %s', errorMessage(error)),
+    );
   }
 
   private updateSettings(
@@ -233,13 +232,16 @@ export class PrismHost {
 
   /** Opens the library again if `host.db` has a new role for the host: a mirror that took over. */
   private readonly openLibraryForNewRole = (): void => {
+    if (this.closed) {
+      return;
+    }
     const identity = loadOrCreateHostIdentity(this.deps.db);
     if (identity.role === this.currentIdentity.role) {
       return;
     }
     this.setIdentity(identity);
     this.configureLibraryRuntime(identity)
-      .then(() => !this.closed && this.refreshState())
+      .then(() => this.refreshState())
       .catch((error: unknown) => log('opening the library failed: %s', errorMessage(error)));
   };
 
@@ -263,6 +265,9 @@ export class PrismHost {
   }
 
   private refreshState(): void {
+    if (this.closed) {
+      return;
+    }
     updateSetupCodeFile(this.deps, this.currentIdentity);
     this.refreshAdvertisement();
     this.syncRemoteAccess();
@@ -284,9 +289,9 @@ export class PrismHost {
       return;
     }
     const hasOwner = countActiveOwners(this.deps.db) > 0;
-    this.remoteAccessSyncPromise = this.deps.portMapper.syncOwnerState(hasOwner).catch((error) => {
-      log('remote access sync error: %s', errorMessage(error));
-    });
+    this.remoteAccessSyncPromise = this.deps.portMapper
+      .syncOwnerState(hasOwner)
+      .catch((error) => log('remote access sync error: %s', errorMessage(error)));
   }
 }
 

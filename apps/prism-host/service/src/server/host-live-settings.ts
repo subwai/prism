@@ -57,7 +57,48 @@ export async function applyLiveHostSettings(
   callbacks: LiveSettingsCallbacks,
   patch: PersistedHostSettings,
 ): Promise<ControlSettingsUpdateResponse> {
+  if (callbacks.isClosed()) {
+    return currentSettingsResponse(deps);
+  }
   const saved = updateHostSettings(deps.options.dataDir, patch);
+  const changedFields = applySynchronousSettings(deps, callbacks, patch, saved);
+
+  if (patch.announce !== undefined && patch.announce !== deps.settings.announce) {
+    deps.settings.announce = patch.announce;
+    changedFields.push('announce');
+    await syncLiveAdvertiser(deps, callbacks, patch.announce);
+    if (callbacks.isClosed()) {
+      return currentSettingsResponse(deps);
+    }
+  }
+
+  if (patch.remoteAccess !== undefined && patch.remoteAccess !== deps.settings.remoteAccess) {
+    deps.settings.remoteAccess = patch.remoteAccess;
+    changedFields.push('remoteAccess');
+    await syncLivePortMapper(deps, callbacks, patch.remoteAccess);
+    if (callbacks.isClosed()) {
+      return currentSettingsResponse(deps);
+    }
+  }
+
+  if (changedFields.length > 0) {
+    deps.logBuffer.info('server', `Updated host settings (${changedFields.join(', ')}).`);
+  }
+  callbacks.refreshAfterStateChange();
+  if (patch.remoteAccess === true && !callbacks.isClosed()) {
+    await callbacks.waitForRemoteAccessSync();
+  }
+
+  return currentSettingsResponse(deps);
+}
+
+/** Applies persisted settings that update in-memory state and `host.db` without async I/O. */
+function applySynchronousSettings(
+  deps: PrismHostDependencies,
+  callbacks: LiveSettingsCallbacks,
+  patch: PersistedHostSettings,
+  saved: PersistedHostSettings,
+): string[] {
   const changedFields: string[] = [];
 
   if (patch.name !== undefined && saved.name !== undefined && saved.name !== deps.settings.name) {
@@ -92,26 +133,10 @@ export async function applyLiveHostSettings(
     changedFields.push('makeAllThumbnails');
   }
 
-  if (patch.announce !== undefined && patch.announce !== deps.settings.announce) {
-    deps.settings.announce = patch.announce;
-    changedFields.push('announce');
-    await syncLiveAdvertiser(deps, callbacks, patch.announce);
-  }
+  return changedFields;
+}
 
-  if (patch.remoteAccess !== undefined && patch.remoteAccess !== deps.settings.remoteAccess) {
-    deps.settings.remoteAccess = patch.remoteAccess;
-    changedFields.push('remoteAccess');
-    await syncLivePortMapper(deps, callbacks, patch.remoteAccess);
-  }
-
-  if (changedFields.length > 0) {
-    deps.logBuffer.info('server', `Updated host settings (${changedFields.join(', ')}).`);
-  }
-  callbacks.refreshAfterStateChange();
-  if (patch.remoteAccess === true && !callbacks.isClosed()) {
-    await callbacks.waitForRemoteAccessSync();
-  }
-
+function currentSettingsResponse(deps: PrismHostDependencies): ControlSettingsUpdateResponse {
   return {
     restartRequired: deps.settings.port !== deps.server.address.port,
     settings: { ...deps.settings },
