@@ -4,6 +4,7 @@ import { DECODING } from '#thumbnails/generate-thumbnail';
 import type { ThumbnailSource } from '#thumbnails/thumbnail-key';
 import { isHeif, needsConversion } from '@prism/shared';
 import { LRUCache } from 'lru-cache';
+import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
 const QUALITY = 90;
@@ -24,9 +25,14 @@ export interface ConvertedPhoto {
  * an Adobe RGB one, than sRGB does; see `generateThumbnail`.
  */
 async function convertTiff(source: string, signal: AbortSignal): Promise<ConvertedPhoto> {
-  const transparent = !(await isOpaque(sharp(source, DECODING)));
-  const image = sharp(source, DECODING).autoOrient().withIccProfile('p3');
   signal.throwIfAborted();
+  // Read the file whole once rather than handing Sharp its path twice: libvips reads a file a
+  // few kilobytes at a time, each a round trip to a network share; see `generateThumbnail`.
+  const bytes = await readFile(source, { signal });
+  signal.throwIfAborted();
+  const transparent = !(await isOpaque(sharp(bytes, DECODING)));
+  signal.throwIfAborted();
+  const image = sharp(bytes, DECODING).autoOrient().withIccProfile('p3');
   const converted = transparent
     ? { data: await image.png().toBuffer(), type: 'image/png' as const }
     : { data: await image.jpeg({ quality: QUALITY }).toBuffer(), type: 'image/jpeg' as const };
