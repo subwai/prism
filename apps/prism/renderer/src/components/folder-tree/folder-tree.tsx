@@ -150,8 +150,12 @@ export function FolderTree({
     tree.setExpanded(id, open);
   }
   function collapseAll() {
-    motion.conceal((folder) => folder !== root.id);
+    motion.stop();
     tree.collapseAll();
+  }
+  function expandAll() {
+    motion.stop();
+    tree.expandAll();
   }
 
   // Rows a closed folder hid have no index, and slide away from where they were.
@@ -191,7 +195,7 @@ export function FolderTree({
       <SidebarTitleBar menuButton={<AppMenuButton />}>
         <IconButton
           label={tree.anyExpanded ? 'Collapse all folders' : 'Expand all folders'}
-          onClick={tree.anyExpanded ? collapseAll : () => tree.expandAll(motion.reveal)}
+          onClick={tree.anyExpanded ? collapseAll : expandAll}
         >
           {tree.anyExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}
         </IconButton>

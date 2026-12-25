@@ -1,5 +1,10 @@
 import { fetchLatest } from '#data/session/queries';
 import {
+  forgetOldViewPages,
+  trimKeptViewPages,
+  VIEW_QUERY_GC_MS,
+} from '#data/views/view-page-cache';
+import {
   debug,
   MAX_VIEW_ROWS,
   type PhotoEntry,
@@ -54,7 +59,7 @@ export interface ViewOwner {
 export class GalleryView {
   private state: ViewState;
   private readonly listeners = new Set<() => void>();
-  /** The version of each page's newest read, which shows while a newer one is read. */
+  /** The version of each page's newest read, kept in LRU order for bounding retained pages. */
   private readonly newestVersions = new Map<number, number>();
 
   constructor(
@@ -93,7 +98,7 @@ export class GalleryView {
     );
     this.state = state;
     if (state.version !== previous.version) {
-      this.forgetOldPages();
+      forgetOldViewPages(this.queries, this.viewId, this.newestVersions);
     }
     if (state.errorCount !== previous.errorCount) {
       this.queries
@@ -114,6 +119,7 @@ export class GalleryView {
   /** The page's rows as of `version`; the last read shows until they are read. */
   pageQuery(page: number, version: number) {
     return queryOptions({
+      gcTime: VIEW_QUERY_GC_MS,
       placeholderData: () => this.lastRead(page),
       queryFn: () => this.readPage(page, version),
       queryKey: this.pageKey(page, version),
@@ -150,8 +156,11 @@ export class GalleryView {
       return rows;
     });
     const rows = read.answer ?? [];
-    if (read.version > (this.newestVersions.get(page) ?? -1)) {
-      this.newestVersions.set(page, read.version);
+    if (read.answer !== null) {
+      const newest = Math.max(this.newestVersions.get(page) ?? -1, read.version);
+      this.newestVersions.delete(page);
+      this.newestVersions.set(page, newest);
+      trimKeptViewPages(this.queries, this.viewId, this.newestVersions, page);
     }
     return { rows, version: read.version };
   }
@@ -162,21 +171,6 @@ export class GalleryView {
     return version === undefined
       ? undefined
       : this.queries.getQueryData<ViewPage>(this.pageKey(page, version));
-  }
-
-  /**
-   * Lets go of pages read at older versions that nothing shows and a newer read of the same
-   * page replaces, so a view that changes often keeps one read of each page.
-   */
-  private forgetOldPages() {
-    const cache = this.queries.getQueryCache();
-    for (const query of cache.findAll({ queryKey: ['view', this.viewId, 'page'] })) {
-      const { 3: version, 4: page } = query.queryKey;
-      const newest = this.newestVersions.get(Number(page)) ?? -1;
-      if (Number(version) < newest && query.getObserversCount() === 0) {
-        cache.remove(query);
-      }
-    }
   }
 
   /** The entry at `index`, as its page was last read, if it has been. */
@@ -219,6 +213,7 @@ export class GalleryView {
   indexQuery(entryId: string | null, version: number) {
     return queryOptions({
       enabled: entryId !== null,
+      gcTime: VIEW_QUERY_GC_MS,
       queryFn: async () => {
         const id = entryId ?? '';
         const { answer } = await this.askAtLatestVersion(version, async (asked) => {
@@ -293,6 +288,7 @@ export class GalleryView {
 
   /** Lets go of the view, in the worker and here. */
   close(): void {
+    this.newestVersions.clear();
     this.queries.removeQueries({ queryKey: ['view', this.viewId] });
     this.api.closeView(this.viewId).catch(() => null);
   }

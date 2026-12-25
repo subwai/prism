@@ -94,14 +94,17 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
   }
 
   /**
-   * Reads `folderIds` again with `read`, `FOLDERS_PER_CALL` at a time, and puts each group in
-   * the tree with `applyGroup`, all at once, in one change. Past `MAX_FOLDERS_TO_REREAD`, it reads
-   * every folder instead. Settles once the tree has them.
+   * Reads `folderIds` again with `read`, `FOLDERS_PER_CALL` at a time, and applies every group to
+   * the tree with `applyGroups`, all at once, in one change. Past `MAX_FOLDERS_TO_REREAD`, it
+   * reads every folder instead. Settles once the tree has them.
    */
   async function refreshInGroups(
     folderIds: Iterable<string>,
     read: (group: string[]) => Promise<SerializedTreeListing>,
-    applyGroup: (state: TreeState, ids: string[], treeListing: SerializedTreeListing) => TreeState,
+    applyGroups: (
+      state: TreeState,
+      groups: { ids: string[]; treeListing: SerializedTreeListing }[],
+    ) => TreeState,
   ) {
     const ids = [...new Set(folderIds)];
     if (ids.length === 0) {
@@ -117,11 +120,7 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
         // Applied to the state as it is once the reads are in, not as it was when they started.
         // The whole tree read at launch, or a folder opened by hand, may have landed meanwhile,
         // and an older copy would put back a tree without them.
-        let next = state;
-        for (const group of groups) {
-          next = applyGroup(next, group.ids, group.treeListing);
-        }
-        setState(next);
+        setState(applyGroups(state, groups));
       } catch {
         // The tree shows the folders as it knew them until the next change reads them again.
       }
@@ -133,7 +132,15 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
    * worker's reads changed them. Settles once the tree has them.
    */
   function rereadSubfolders(parentIds: Iterable<string>) {
-    return refreshInGroups(parentIds, (group) => api.listSubfolders(group), withSubfolders);
+    return refreshInGroups(
+      parentIds,
+      (group) => api.listSubfolders(group),
+      (next, groups) =>
+        withSubfolders(
+          next,
+          groups.map(({ ids, treeListing }) => ({ parentIds: ids, treeListing })),
+        ),
+    );
   }
 
   /**
@@ -144,7 +151,11 @@ export function createFolderTreeStore(session: string, api: PhotosAPI) {
     return refreshInGroups(
       folderIds,
       (group) => api.listFoldersById(group),
-      (next, _ids, treeListing) => withChangedTiles(next, treeListing),
+      (next, groups) =>
+        withChangedTiles(
+          next,
+          groups.map(({ treeListing }) => treeListing),
+        ),
     );
   }
 
