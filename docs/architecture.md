@@ -1821,10 +1821,13 @@ behind.
 
 Rating a photo or video writes its file, reads its details again and stores both, and notes the
 rewrite as seen, so the watcher's report of it reads nothing again; its thumbnail, a video's made
-from its opening frame, is copied to the new file's key, as its pixels are the same. Ratings of the same entry wait for the one before. The window
-rates through the library's `clientAction` with a fetcher per entry, which says why a rating did
-not take. It shows the chosen stars at once as a [pending edit](#pending-edits), then as answered
-until what showed the entry is read again.
+from its opening frame, is copied to the new file's key, as its pixels are the same. The watcher can
+see the new file before all that is done, so its report waits for a rating under way of the same
+entry: told earlier, the window would ask for a thumbnail not copied yet, and show an icon in its
+place. Ratings of the same entry wait for the one before. The window rates through the library's
+`clientAction` with a fetcher per entry, which says why a rating did not take. It shows the chosen
+stars at once as a [pending edit](#pending-edits), then as answered until what showed the entry is
+read again.
 
 A rating filter's values are defined once, in `@prism/shared`: `rating=min3` keeps three stars or
 more, `rating=max2` two or fewer, leaving out what has no rating, and `rating=unrated` only that; of

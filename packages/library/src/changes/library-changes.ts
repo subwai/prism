@@ -4,13 +4,25 @@ import {
   observeChanges,
   type PathChange,
 } from '#changes/describe-changes';
-import { moveShownFiles, type ShownFiles, updateShownFiles } from '#changes/shown-files';
+import {
+  type ContentInfo,
+  moveShownFiles,
+  noteRewritten,
+  type ShownFiles,
+  updateShownFiles,
+} from '#changes/shown-files';
 import type { DetailsReader } from '#details/details-reader';
 import type { Share } from '#disk/share/share';
 import type { Indexer } from '#indexer/indexer';
 import { ALWAYS_VISIBLE } from '#scheduler/scheduler';
-import type { Catalog } from '@prism/catalog';
-import { type FolderChange, OneAfterAnother, parentIdOf, type PhotoEntry } from '@prism/shared';
+import type { Catalog, ReadDetails } from '@prism/catalog';
+import {
+  type FolderChange,
+  OneAfterAnother,
+  OneAfterAnotherPerKey,
+  parentIdOf,
+  type PhotoEntry,
+} from '@prism/shared';
 
 export interface LibraryChangeSources {
   root: string;
@@ -36,6 +48,8 @@ export class LibraryChanges {
    * `move`.
    */
   private readonly moves = new OneAfterAnother();
+  /** The files the app is rewriting, by entry, which the watcher's reports wait for; see `rewrite`. */
+  private readonly rewrites = new OneAfterAnotherPerKey<string>();
 
   constructor(private readonly sources: LibraryChangeSources) {}
 
@@ -48,7 +62,33 @@ export class LibraryChanges {
   async describe(changes: PathChange[]): Promise<FolderChange[]> {
     // The watcher may have seen a move the app is making, which the catalog then has already.
     await this.moves.done();
+    await Promise.all(changes.map(({ id }) => this.rewrites.done(id)));
     return this.write(changes);
+  }
+
+  /**
+   * Runs `task`, which rewrites the file of `entryId` without changing what it shows, as a rating
+   * does, after the rewrites before it of the same file. The watcher can see the new file before
+   * `task` has given it the old one's thumbnail and stored it. Its report waits until then, and
+   * finds nothing changed. Told earlier, the window would look for a thumbnail not there yet, and
+   * show an icon while the photo was read again to make it.
+   */
+  rewrite<Result>(entryId: string, task: () => Promise<Result>): Promise<Result> {
+    return this.rewrites.run(entryId, task);
+  }
+
+  /**
+   * Notes that the file of `entry` was rewritten without changing what it shows, and stores it as
+   * listed now, with the details read from it. The watcher's report of the rewrite then changes
+   * nothing, so its thumbnail and original are not read again. Settles once the catalog has it,
+   * so whoever hears the file is rewritten reads the new details, not the old ones.
+   */
+  storeRewrite(entry: PhotoEntry, info: ContentInfo, read: ReadDetails): Promise<void> {
+    const { catalog, shownFiles } = this.sources;
+    noteRewritten(shownFiles, entry.id, info);
+    catalog.write({ entries: [entry], kind: 'list' });
+    catalog.write({ details: [read], kind: 'storeDetails' });
+    return catalog.committed();
   }
 
   private async write(changes: PathChange[]): Promise<FolderChange[]> {

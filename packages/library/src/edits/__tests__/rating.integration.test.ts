@@ -18,6 +18,7 @@ import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import sharp from 'sharp';
 import { afterAll, expect, onTestFinished, test } from 'vitest';
 
@@ -95,6 +96,25 @@ test('a photo is rated in its own file, keeping its thumbnail', async () => {
   expect((await readExif(file)).rating).toBeUndefined();
   // Rated first through a new file swapped in, then in place: nothing is left beside it.
   expect((await readdir(root)).filter((name) => name.startsWith('.prism-'))).toEqual([]);
+});
+
+test('the watcher’s report of a photo being rated waits until its thumbnail is carried over', async () => {
+  const { library } = await listed();
+  const { inode } = (await library.listedEntry('beach.jpg'))?.metadata ?? {};
+  let report: Promise<unknown> | undefined;
+  await rateEntry({
+    // The file is rewritten by now, and the catalog doesn't have it yet.
+    async carryThumbnail() {
+      report = library.describeChanges([{ id: 'beach.jpg', parentId: '.' }]);
+      await setTimeout(20);
+      expect((await library.listedEntry('beach.jpg'))?.metadata?.inode).toBe(inode);
+    },
+    entryId: 'beach.jpg',
+    library,
+    stars: 4,
+  });
+  await expect(report).resolves.toEqual([]);
+  expect((await library.listedEntry('beach.jpg'))?.metadata?.inode).not.toBe(inode);
 });
 
 test('a video is rated in its own file, keeping its thumbnail', async () => {
