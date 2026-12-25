@@ -26,10 +26,23 @@ import {
   type ViewFacets,
   type ViewSpec,
 } from '@prism/shared';
+import { LRUCache } from 'lru-cache';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
 // each.
+
+// Bounds cached scope orders per generation so switching sorts or scopes while the catalog is
+// quiet or offline cannot grow memory indefinitely. On a 2M-entry library one whole-library order
+// is ~10 MB (4 bytes/entry + 1 byte/kind), so 64 MiB holds about six whole-library sorts or
+// thousands of folder scopes.
+const DEFAULT_MAX_ORDER_CACHE_BYTES = 64 * 1024 * 1024;
+
+/** Options for `ViewOrders`. */
+export interface ViewOrdersOptions {
+  /** Byte cap for each of the raw and overlaid order caches; defaults to 64 MiB. */
+  maxOrderCacheBytes?: number;
+}
 
 /** A view's order as the catalog was at one of the reader's generations. */
 export interface MadeOrder {
@@ -69,19 +82,24 @@ interface OverlaidOrder {
   adds: PendingAdd[];
 }
 
+/** Byte footprint of `order`'s typed arrays, at least 1 so `LRUCache` accepts empty scopes. */
+function orderByteSize(order: ScopeOrder): number {
+  return Math.max(1, order.entries.byteLength + order.kinds.byteLength);
+}
+
 /**
  * Makes views' orders, counts their photos still to read and their values to filter by, on a
  * thread and connection of its own, so the reader answers the window while a view of a million
- * entries is made, or a whole library's search suggestions are counted. Every scope's
- * order in each sort is read once a generation and shared; a view filters it to what it shows
+ * entries is made, or a whole library's search suggestions are counted. Scopes' orders are cached
+ * up to a byte cap within each generation and shared; a view filters them to what it shows
  * (see `apply-filters.ts`). The outbox's pending notes and adds are laid over both, read once a
  * generation too, as an outbox write bumps the generation like any other.
  */
 export class ViewOrders implements ViewOrdersAPI {
-  /** The scopes' orders read at `#generation`, which no later generation may use. */
-  readonly #orders = new Map<string, ScopeOrder>();
-  /** The same orders as the outbox leaves them. */
-  readonly #overlaid = new Map<string, OverlaidOrder>();
+  /** The scopes' orders read at `#generation`, bounded by bytes and cleared on generation change. */
+  readonly #orders: LRUCache<string, ScopeOrder>;
+  /** The same orders as the outbox leaves them, bounded by bytes and cleared on generation change. */
+  readonly #overlaid: LRUCache<string, OverlaidOrder>;
   /** What the outbox changes of the library, read at `#generation`. */
   #changes: ViewChanges | null = null;
   /** Top-level hidden folder IDs currently excluded while locked. */
@@ -91,7 +109,20 @@ export class ViewOrders implements ViewOrdersAPI {
   #excludedBitmap: Uint8Array | null | undefined = undefined;
   #generation = -1;
 
-  constructor(private readonly sources: ViewSources) {}
+  constructor(
+    private readonly sources: ViewSources,
+    options: ViewOrdersOptions = {},
+  ) {
+    const maxSize = options.maxOrderCacheBytes ?? DEFAULT_MAX_ORDER_CACHE_BYTES;
+    this.#orders = new LRUCache<string, ScopeOrder>({
+      maxSize,
+      sizeCalculation: orderByteSize,
+    });
+    this.#overlaid = new LRUCache<string, OverlaidOrder>({
+      maxSize,
+      sizeCalculation: ({ order }) => orderByteSize(order),
+    });
+  }
 
   setExcludedFolders(folders: string[]): void {
     this.#excludedFolders = topLevelHiddenFolders(folders);
@@ -152,26 +183,29 @@ export class ViewOrders implements ViewOrdersAPI {
     return this.#changes;
   }
 
-  /** `scope`'s order by `sort` as the outbox leaves it, made once a generation. */
+  /** `scope`'s order by `sort` as the outbox leaves it, cached within the generation's byte cap. */
   #overlaidOrderOf(scope: Scope, sort: SortOrder): OverlaidOrder {
     const key = JSON.stringify([scope.directoryId, scope.recursive, sort]);
     let overlaid = this.#overlaid.get(key);
-    if (!overlaid) {
-      const adds = this.sources.overlay.addsIn(scope);
-      const changes = this.#changesNow();
-      const order = overlayOrder(this.sources.db, this.#orderOf(scope, sort), {
-        adds,
-        changes,
-        scope,
-        sort,
-      });
-      overlaid = { adds, order };
-      this.#overlaid.set(key, overlaid);
+    if (overlaid) {
+      // Keep raw order recency aligned with overlaid hits so both caches evict the same keys.
+      this.#orders.get(key);
+      return overlaid;
     }
+    const adds = this.sources.overlay.addsIn(scope);
+    const changes = this.#changesNow();
+    const order = overlayOrder(this.sources.db, this.#orderOf(scope, sort), {
+      adds,
+      changes,
+      scope,
+      sort,
+    });
+    overlaid = { adds, order };
+    this.#overlaid.set(key, overlaid);
     return overlaid;
   }
 
-  /** `scope`'s order by `sort` as the catalog has it, read once a generation. */
+  /** `scope`'s order by `sort` as the catalog has it, cached within the generation's byte cap. */
   #orderOf(scope: Scope, sort: SortOrder): ScopeOrder {
     const { db, library } = this.sources;
     const key = JSON.stringify([scope.directoryId, scope.recursive, sort]);
