@@ -13,6 +13,7 @@ import {
   Property,
   PropertyList,
   Spinner,
+  useCopiedFeedback,
 } from '@prism/design-system';
 import type {
   FileInfoField,
@@ -44,15 +45,14 @@ function Fields({ fields }: { fields: FileInfoField[] }) {
 
 /** Copies the fields shown to the clipboard, as text, and says so for a moment. */
 function CopyButton({ groups }: { groups: FileInfoGroup[] }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, markCopied } = useCopiedFeedback(COPIED_MS);
   return (
     <IconButton
       label={copied ? 'Copied' : 'Copy the fields shown'}
       disabled={groups.length === 0}
       onClick={async () => {
         await navigator.clipboard.writeText(fileInfoAsText(groups));
-        setCopied(true);
-        setTimeout(() => setCopied(false), COPIED_MS);
+        markCopied();
       }}
     >
       {copied ? <Check /> : <Copy />}

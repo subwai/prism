@@ -1,6 +1,5 @@
-import { ErrorText } from '#components/error-text';
 import { useHostChange } from '#use-host-change';
-import { Button, TextField } from '@prism/design-system';
+import { Button, ErrorNotice, TextField } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
 import { parseHostOrigin } from '@prism/shared';
 import { type FormEvent, useState } from 'react';
@@ -60,7 +59,7 @@ export function PrimaryAddressForm({
           Update Address
         </Button>
       </div>
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
     </form>
   );
 }

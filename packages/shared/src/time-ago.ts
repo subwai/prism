@@ -1,4 +1,4 @@
-import { DAY_MS, HOUR_MS, MINUTE_MS } from '@prism/shared';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '#durations';
 
 // The average month and year, so a date reads the same whichever months it spans.
 const YEAR_MS = 365.25 * DAY_MS;

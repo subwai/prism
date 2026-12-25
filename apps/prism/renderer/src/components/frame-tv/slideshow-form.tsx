@@ -1,7 +1,13 @@
 import { TVChoices } from '#components/frame-tv/tv-choices';
-import { ErrorNotice } from '#components/hosts/error-notice';
 import { INTERVAL_OPTIONS, intervalOf } from '#data/frame-tv/intervals';
-import { Button, DialogFooter, Select, Spinner, TextField } from '@prism/design-system';
+import {
+  Button,
+  DialogFooter,
+  ErrorNotice,
+  Select,
+  Spinner,
+  TextField,
+} from '@prism/design-system';
 import { type FrameTVPlace, mainProcessErrorMessage, type ViewSpec } from '@prism/shared';
 import { type FormEvent, Suspense, useMemo, useState } from 'react';
 

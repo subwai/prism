@@ -1,6 +1,5 @@
-import { ConfirmDialog } from '#components/confirm-dialog';
 import { useHostChange } from '#use-host-change';
-import { Button } from '@prism/design-system';
+import { Button, ConfirmDialog } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
 import { ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
@@ -48,8 +47,11 @@ export function ResetOwnershipCard({ api }: { api: HostAppAPI }) {
           busyLabel="Resetting…"
           variant="danger"
         >
-          This revokes every active owner device on this Prism Host and opens a fresh one-time setup
-          code so a new owner can pair. Member and viewer devices keep their access until revoked.
+          <p className="text-label-secondary">
+            This revokes every active owner device on this Prism Host and opens a fresh one-time
+            setup code so a new owner can pair. Member and viewer devices keep their access until
+            revoked.
+          </p>
         </ConfirmDialog>
       )}
     </section>

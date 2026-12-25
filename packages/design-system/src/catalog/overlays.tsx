@@ -1,6 +1,7 @@
 import { Section } from '#catalog/section';
 import {
   Button,
+  ConfirmDialog,
   Dialog,
   DialogFooter,
   DialogTitle,
@@ -37,17 +38,33 @@ const SAMPLE_FOLDERS: ComponentProps<typeof FolderPickerDialog>['source'] = {
 };
 
 export function Overlays() {
-  const [open, setOpen] = useState<'dialog' | 'folders' | 'sheet' | 'toast' | 'info' | null>(null);
+  const [open, setOpen] = useState<
+    'confirm' | 'dialog' | 'folders' | 'sheet' | 'toast' | 'info' | null
+  >(null);
   const titleId = useId();
   return (
     <Section title="Overlays">
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <Button onClick={() => setOpen('dialog')}>Open dialog</Button>
+        <Button onClick={() => setOpen('confirm')}>Open confirm dialog</Button>
         <Button onClick={() => setOpen('folders')}>Open folder picker</Button>
         <Button onClick={() => setOpen('sheet')}>Open preview sheet</Button>
         <Button onClick={() => setOpen(open === 'toast' ? null : 'toast')}>Toggle toast</Button>
         <Button onClick={() => setOpen(open === 'info' ? null : 'info')}>Toggle info toast</Button>
       </div>
+      {open === 'confirm' && (
+        <ConfirmDialog
+          title="Clear Thumbnails?"
+          confirmLabel="Clear Thumbnails"
+          variant="danger"
+          onCancel={() => setOpen(null)}
+          onConfirm={() => setOpen(null)}
+        >
+          <p className="text-label-secondary">
+            This deletes the stored thumbnails. Your photos aren’t touched.
+          </p>
+        </ConfirmDialog>
+      )}
       {open === 'dialog' && (
         <Dialog labelledBy={titleId} size="small" onClose={() => setOpen(null)}>
           <DialogTitle id={titleId}>Rename “landscape.jpg”</DialogTitle>

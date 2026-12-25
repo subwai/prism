@@ -1,5 +1,13 @@
 import { formatLogsForClipboard, formatLogTime } from '#format';
-import { Badge, Button, cn, EmptyState, Select, type SelectOption } from '@prism/design-system';
+import {
+  Badge,
+  Button,
+  cn,
+  EmptyState,
+  Select,
+  type SelectOption,
+  useCopiedFeedback,
+} from '@prism/design-system';
 import type { HostAppAPI, HostAppState, HostLogCategory, HostLogLevel } from '@prism/host-ipc';
 import { Check, Copy, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -39,17 +47,14 @@ interface LogsTabProps {
 /** Tab 4: Live tail of structured host logs with category filtering, clipboard copy, and clear. */
 export function LogsTab({ api, state }: LogsTabProps) {
   const [category, setCategory] = useState<LogCategoryFilter>('all');
-  const [copied, setCopied] = useState(false);
+  const { copied, markCopied } = useCopiedFeedback();
 
   const visibleLogs =
     category === 'all' ? state.logs : state.logs.filter((entry) => entry.category === category);
 
   const copyLogs = async (): Promise<void> => {
     await api.copyText(formatLogsForClipboard(visibleLogs));
-    setCopied(true);
-    setTimeout(() => {
-      setCopied(false);
-    }, 2000);
+    markCopied();
   };
 
   return (

@@ -1,8 +1,7 @@
 import { DeviceRow } from '#components/hosts/devices/device-row';
-import { ErrorNotice } from '#components/hosts/error-notice';
 import type { HostAnswer } from '#data/hosts/host-requests';
 import { useHostChange } from '#data/hosts/use-host-change';
-import { Button, EmptyState } from '@prism/design-system';
+import { Button, EmptyState, ErrorNotice } from '@prism/design-system';
 import type { LocalDeviceInfo, PairedDeviceInfo } from '@prism/shared';
 import { RefreshCw } from 'lucide-react';
 import { use } from 'react';

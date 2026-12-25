@@ -1,8 +1,7 @@
-import { formatRelativeTime } from '#format';
 import { useHostChange } from '#use-host-change';
-import { Badge, Button, Select, TextField } from '@prism/design-system';
+import { Badge, Button, ErrorNotice, Select, TextField } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
-import { DEVICE_ROLE_OPTIONS, type DeviceRole } from '@prism/shared';
+import { DEVICE_ROLE_OPTIONS, type DeviceRole, timeAgo } from '@prism/shared';
 import type { PairedDevice } from '@prism/sync';
 import { Check, Pencil, ShieldOff, X } from 'lucide-react';
 import { useState } from 'react';
@@ -84,7 +83,7 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
               </Badge>
             </div>
             <p className="text-label-tertiary mt-0.5 text-xs">
-              Last seen: {formatRelativeTime(device.lastSeenMs, nowMs)}
+              Last seen: {device.lastSeenMs === null ? 'Never' : timeAgo(device.lastSeenMs, nowMs)}
             </p>
           </div>
         )}
@@ -121,11 +120,7 @@ export function DeviceRow({ api, device, nowMs }: DeviceRowProps) {
         )}
       </div>
 
-      {error && (
-        <p role="alert" className="rounded-field bg-danger-fill text-danger px-2.5 py-1.5 text-xs">
-          {error}
-        </p>
-      )}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
     </li>
   );
 }

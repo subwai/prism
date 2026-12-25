@@ -62,4 +62,32 @@ describe('hidden folders UI', () => {
     expect((await hidden.getStatus()).method).toBe('code');
     expect((await hidden.getStatus()).hasCode).toBe(true);
   });
+
+  test('navigates out of a hidden folder when main auto-locks', async () => {
+    const api = fakeFolder([
+      ...PHOTOS,
+      {
+        children: [{ color: '#336699', height: 300, name: 'secret.jpg', width: 400 }],
+        name: 'Trips',
+      },
+    ]);
+    const hidden = fakeHidden({
+      hasHiddenFolders: true,
+      hiddenFolders: ['Trips'],
+      unlocked: true,
+    });
+    const { screen } = await renderApp({ api, hidden, initialEntry: '/library/grid?folder=Trips' });
+
+    await expect.element(screen.getByText('Hidden folders are visible')).toBeVisible();
+    await expect.element(screen.getByRole('option', { name: 'secret.jpg' })).toBeVisible();
+
+    // Simulate OS sleep / screen lock auto-lock from the main process.
+    hidden.emitStatus({ unlocked: false });
+
+    await expect.element(screen.getByText('Hidden folders are visible')).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('option', { name: 'landscape.jpg' })).toBeVisible();
+    await expect
+      .element(screen.getByRole('option', { name: 'secret.jpg' }))
+      .not.toBeInTheDocument();
+  });
 });

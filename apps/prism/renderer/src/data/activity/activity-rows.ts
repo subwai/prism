@@ -1,7 +1,6 @@
 import { timeLeft } from '#data/activity/details-estimate';
 import { outboxRows } from '#data/activity/outbox-rows';
 import { pinnedRows } from '#data/activity/pinned-rows';
-import { timeAgo } from '#data/time-ago';
 import type { StatusDetail } from '@prism/design-system';
 import {
   type Activity,
@@ -10,6 +9,7 @@ import {
   type ForgetProgress,
   IDLE_ACTIVITY,
   type JobCounts,
+  timeAgo,
   type WalkProgress,
 } from '@prism/shared';
 

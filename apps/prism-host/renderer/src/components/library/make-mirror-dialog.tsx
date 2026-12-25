@@ -1,10 +1,10 @@
-import { ErrorText } from '#components/error-text';
 import { useHostChange } from '#use-host-change';
 import {
   Button,
   Dialog,
   DialogFooter,
   DialogTitle,
+  ErrorNotice,
   FolderPickerDialog,
   TextField,
 } from '@prism/design-system';
@@ -141,7 +141,7 @@ function ChoosePrimaryDialog({
           required
           disabled={busy}
         />
-        {error && <ErrorText>{error}</ErrorText>}
+        {error && <ErrorNotice>{error}</ErrorNotice>}
         <DialogFooter>
           <Button disabled={busy} onClick={onClose}>
             Cancel

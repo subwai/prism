@@ -22,6 +22,13 @@ export {
 } from '#api';
 export { debug, enableDebug } from '#debug';
 export { DAY_MS, HOUR_MS, MINUTE_MS } from '#durations';
+export { timeAgo } from '#time-ago';
+export {
+  createUpdateNoticeStore,
+  UPDATE_NOTICE_SHOWN_FOR_MS,
+  type UpdateNoticeSource,
+  type UpdateNoticeStore,
+} from '#update-notice-store';
 export {
   depthOf,
   joinEntryId,

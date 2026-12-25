@@ -1,14 +1,10 @@
-import { ErrorText } from '#components/error-text';
 import { formatCountdown } from '#format';
 import { useHostChange } from '#use-host-change';
-import { Badge, Button, ChoiceToggle } from '@prism/design-system';
+import { Badge, Button, ChoiceToggle, ErrorNotice, useCopiedFeedback } from '@prism/design-system';
 import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
 import { DEVICE_ROLE_OPTIONS, type DeviceRole } from '@prism/shared';
 import { Check, Copy, KeyRound, X } from 'lucide-react';
 import { useState } from 'react';
-
-/** How long the copy button says the code was copied. */
-const COPIED_NOTICE_MS = 2000;
 
 /** Opens and closes the host's pairing window, and shows its one-time code while it is open. */
 export function PairingWindowCard({
@@ -49,7 +45,7 @@ export function PairingWindowCard({
             </p>
           </div>
           <div className="flex items-center gap-1.5">
-            <CopyCodeButton api={api} code={pairingWindow.code} />
+            <CopyCodeButton key={pairingWindow.code} api={api} code={pairingWindow.code} />
             <Button disabled={busy} onClick={() => run(() => api.closePairingWindow())}>
               <X />
               Close Window
@@ -78,34 +74,28 @@ export function PairingWindowCard({
         </div>
       )}
 
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
     </section>
   );
 }
 
 /** Copies the pairing code, and says so for a moment. */
 function CopyCodeButton({ api, code }: { api: HostAppAPI; code: string }) {
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const { copied, markCopied } = useCopiedFeedback();
 
-  const copyCode = async (): Promise<void> => {
-    await api.copyText(code);
-    setCopiedCode(code);
-    setTimeout(() => {
-      setCopiedCode((current) => (current === code ? null : current));
-    }, COPIED_NOTICE_MS);
-  };
-
-  const isCopied = copiedCode === code;
   return (
     <Button
       variant="primary"
       className="px-3 py-1.5"
       onClick={() => {
-        copyCode().catch(() => null);
+        api
+          .copyText(code)
+          .then(markCopied)
+          .catch(() => null);
       }}
     >
-      {isCopied ? <Check /> : <Copy />}
-      {isCopied ? 'Copied' : 'Copy Code'}
+      {copied ? <Check /> : <Copy />}
+      {copied ? 'Copied' : 'Copy Code'}
     </Button>
   );
 }

@@ -24,30 +24,6 @@ export function formatCountdown(expiresAtMs: number, nowMs: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-/** Formats a past timestamp as a concise relative string (e.g. `3m ago`) or short date. */
-export function formatRelativeTime(timestampMs: number | null, nowMs: number): string {
-  if (timestampMs === null) {
-    return 'Never';
-  }
-  const diffSec = Math.max(0, Math.floor((nowMs - timestampMs) / 1000));
-  if (diffSec < 60) {
-    return 'Just now';
-  }
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) {
-    return `${diffMin}m ago`;
-  }
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) {
-    return `${diffHours}h ago`;
-  }
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) {
-    return `${diffDays}d ago`;
-  }
-  return new Date(timestampMs).toLocaleDateString();
-}
-
 /** Formats a log entry timestamp as local `HH:MM:SS`. */
 export function formatLogTime(timestampMs: number): string {
   const date = new Date(timestampMs);
