@@ -1329,8 +1329,8 @@ so a view of a large library never holds up the thumbnails the worker's own thre
   for the indexer and details reader queued at the writer. During the first read of a library of
   1.5 million files, those reads waited behind the writes when one thread answered both.
 - **The views' thread**, which the reader starts, makes the views' orders, counts their photos
-  still to read and what to filter by, and answers nothing else. See
-  [The views' thread](#the-views-thread).
+  still to read and what to filter by, and plans bulk Trash moves so they never hold up window
+  reads. See [The views' thread](#the-views-thread).
 
 The threads run the main process's `catalog-thread.ts`, a build entry of its own, whose path the
 worker hands to the catalog as it opens it.

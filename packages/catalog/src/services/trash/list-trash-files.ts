@@ -1,11 +1,19 @@
-import { ownersOf } from '#services/trash/attachments';
+import {
+  type FolderAttachments,
+  indexFolderAttachments,
+  ownersOf,
+} from '#services/trash/attachments';
 import { childrenOf } from '#services/trash/by-folder';
 import { type PlanEntry, trashEntry } from '#services/trash/plan-entry';
 import type { TrashFile, TrashFileList, TrashPlan } from '@prism/shared';
 
-function fileOf(entry: PlanEntry, siblings: PlanEntry[], to?: string): TrashFile {
+function fileOf(
+  entry: PlanEntry,
+  attachments: FolderAttachments<PlanEntry> | null,
+  to?: string,
+): TrashFile {
   const file: TrashFile = { entry: trashEntry(entry) };
-  const [owner] = entry.kind === 'file' ? ownersOf(entry, siblings) : [];
+  const [owner] = attachments ? ownersOf(entry, attachments) : [];
   if (owner) {
     file.owner = owner.name;
   }
@@ -31,15 +39,23 @@ export function listTrashFiles(
   const files: TrashFileList = { moved: [], trashed: [] };
   const visit = (parentId: string, trashed: boolean) => {
     const siblings = children.get(parentId) ?? [];
+    let attachments: FolderAttachments<PlanEntry> | null = null;
+    const attachmentsFor = (entry: PlanEntry) => {
+      if (entry.kind !== 'file') {
+        return null;
+      }
+      attachments ??= indexFolderAttachments(siblings);
+      return attachments;
+    };
     for (const entry of siblings) {
       const to = moves.get(entry.id);
       if (to !== undefined) {
-        files.moved.push(fileOf(entry, siblings, to));
+        files.moved.push(fileOf(entry, attachmentsFor(entry), to));
         continue;
       }
       const goes = trashed || targets.has(entry.id);
       if (goes) {
-        files.trashed.push(fileOf(entry, siblings));
+        files.trashed.push(fileOf(entry, attachmentsFor(entry)));
       }
       if (entry.kind === 'directory') {
         visit(entry.id, goes);

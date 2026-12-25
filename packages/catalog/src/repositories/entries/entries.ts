@@ -1,5 +1,5 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
-import { entries, entryTags } from '#database/photo-index/schema';
+import { entries } from '#database/photo-index/schema';
 import { KIND_CODES, kindOf, nameFold, nameKey } from '#repositories/queries/codes';
 import {
   atId,
@@ -240,26 +240,27 @@ export interface TreeEntry {
   rating: number | null;
   camera: string | null;
   lens: string | null;
-  tags: string[];
   /** What a site counted of a photo or video, as its file says. */
   likeCount: number | null;
   viewCount: number | null;
   approvalPercent: number | null;
 }
 
-/** Everything inside `directoryId`, however deep: folders first, then by name. */
+/**
+ * Everything inside `directoryId`, however deep: folders first, then by name.
+ * Tags are omitted here so planning does not run a correlated `entry_tags` subquery on every row
+ * of a 2M-entry library; callers batch-load tags only for entries shown in the plan.
+ */
 export function treeInside(db: CatalogDatabase, library: number, directoryId: string): TreeEntry[] {
   const scope = { directoryId, recursive: true };
   return db
-    .all<Omit<TreeEntry, 'id' | 'kind' | 'tags'> & { kind: number; tags: string | null }>(
+    .all<Omit<TreeEntry, 'id' | 'kind'> & { kind: number }>(
       sql`
       SELECT ${entries.entry} AS entry, ${parentPath} AS parentId, ${entries.name} AS name, ${entries.kind} AS kind, ${entries.size} AS size,
         ${entries.modifiedMs} AS modifiedMs, ${entries.rating} AS rating,
         ${entries.camera} AS camera, ${entries.lens} AS lens,
         ${entries.likeCount} AS likeCount, ${entries.viewCount} AS viewCount,
-        ${entries.approvalPercent} AS approvalPercent,
-        (SELECT json_group_array(${entryTags.tag}) FROM ${entryTags}
-          WHERE ${entryTags.entry} = ${entries.entry}) AS tags
+        ${entries.approvalPercent} AS approvalPercent
       FROM ${readFrom(scope)} WHERE ${inScope(library, scope)}
       ORDER BY ${entries.grp}, ${entries.nameKey}, ${entries.entry}`,
     )
@@ -267,7 +268,6 @@ export function treeInside(db: CatalogDatabase, library: number, directoryId: st
       Object.assign(row, {
         id: joinEntryId(row.parentId, row.name),
         kind: kindOf(row.kind),
-        tags: row.tags ? (JSON.parse(row.tags) as string[]) : [],
       }),
     );
 }

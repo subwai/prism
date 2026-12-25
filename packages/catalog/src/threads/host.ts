@@ -163,6 +163,10 @@ function hostAll(
             orders.setExcludedFolders(folders);
             return Promise.resolve();
           },
+          trashFiles: (folderId, matches, choices) =>
+            Promise.resolve(orders.trashFiles(folderId, matches, choices)),
+          trashPlan: (folderId, matches, choices) =>
+            Promise.resolve(orders.trashPlan(folderId, matches, choices)),
           unread: (spec) => Promise.resolve(orders.unread(spec)),
         }
       : null,
@@ -216,6 +220,9 @@ function hostReader(
     facets: (spec) => orders.call('facets', spec),
     make: (spec, generation) => orders.call('make', spec, generation),
     setExcludedFolders: (folders) => orders.call('setExcludedFolders', folders),
+    trashFiles: (folderId, matches, choices) =>
+      orders.call('trashFiles', folderId, matches, choices),
+    trashPlan: (folderId, matches, choices) => orders.call('trashPlan', folderId, matches, choices),
     unread: (spec) => orders.call('unread', spec),
   });
   return {

@@ -5,6 +5,7 @@ import { type ScopeOrder, scopeOrder } from '#repositories/entries/scope-orders'
 import type { PendingAdd } from '#repositories/outbox/adds';
 import type { Scope } from '#repositories/queries/scope';
 import type { ViewChanges } from '#services/outbox/overlay';
+import { listViewTrashFiles, planViewTrash } from '#services/trash/view-trash';
 import {
   applyFilters,
   countUnsupported,
@@ -23,6 +24,9 @@ import {
   isSiteCount,
   type SortOrder,
   topLevelHiddenFolders,
+  type TrashChoices,
+  type TrashFileList,
+  type TrashPlan,
   type ViewFacets,
   type ViewSpec,
 } from '@prism/shared';
@@ -61,7 +65,11 @@ export interface ViewOrdersAPI {
   unread: (spec: ViewSpec) => number;
   /** What the view's scope holds of each value to filter by, whatever else filters it. */
   facets: (spec: ViewSpec) => ViewFacets['fields'];
-  /** Updates which folders are excluded from views, facets and unread counts while locked. */
+  /** What moving `matches` inside `folderId` to the Trash would move, as `choices` decide. */
+  trashPlan: (folderId: string, matches: Int32Array, choices: TrashChoices) => TrashPlan;
+  /** Every entry `trashPlan` would move, one by one. */
+  trashFiles: (folderId: string, matches: Int32Array, choices: TrashChoices) => TrashFileList;
+  /** Updates which folders are excluded from views, facets, unread counts and Trash plans while locked. */
   setExcludedFolders: (folders: string[]) => void;
 }
 
@@ -88,12 +96,13 @@ function orderByteSize(order: ScopeOrder): number {
 }
 
 /**
- * Makes views' orders, counts their photos still to read and their values to filter by, on a
- * thread and connection of its own, so the reader answers the window while a view of a million
- * entries is made, or a whole library's search suggestions are counted. Scopes' orders are cached
- * up to a byte cap within each generation and shared; a view filters them to what it shows
- * (see `apply-filters.ts`). The outbox's pending notes and adds are laid over both, read once a
- * generation too, as an outbox write bumps the generation like any other.
+ * Makes views' orders, counts their photos still to read and their values to filter by, and
+ * plans bulk Trash moves on a thread and connection of its own, so the reader answers the window
+ * while a view of a million entries is made, a whole library's search suggestions are counted, or
+ * a bulk Trash plan scans a large folder tree. Scopes' orders are cached up to a byte cap within
+ * each generation and shared; a view filters them to what it shows (see `apply-filters.ts`). The
+ * outbox's pending notes and adds are laid over both, read once a generation too, as an outbox
+ * write bumps the generation like any other.
  */
 export class ViewOrders implements ViewOrdersAPI {
   /** The scopes' orders read at `#generation`, bounded by bytes and cleared on generation change. */
@@ -239,5 +248,13 @@ export class ViewOrders implements ViewOrdersAPI {
   facets(spec: ViewSpec): ViewFacets['fields'] {
     const { db, library, stored } = this.sources;
     return facetsOf(db, library, scopeOf(spec), stored, this.#excludedFolders);
+  }
+
+  trashPlan(folderId: string, matches: Int32Array, choices: TrashChoices): TrashPlan {
+    return planViewTrash(this.sources, folderId, matches, choices, this.#excludedFolders);
+  }
+
+  trashFiles(folderId: string, matches: Int32Array, choices: TrashChoices): TrashFileList {
+    return listViewTrashFiles(this.sources, folderId, matches, choices, this.#excludedFolders);
   }
 }

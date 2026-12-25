@@ -56,6 +56,10 @@ function openReader() {
         }
         return answer(orders.make(asked, generation));
       },
+      trashFiles: (folderId, matches, choices) =>
+        answer(orders.trashFiles(folderId, matches, choices)),
+      trashPlan: (folderId, matches, choices) =>
+        answer(orders.trashPlan(folderId, matches, choices)),
       unread(asked) {
         counted.push(asked);
         return Promise.resolve(orders.unread(asked));

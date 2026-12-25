@@ -1,21 +1,35 @@
 import type { CatalogViews, ViewVersion } from '#services/views/catalog-views';
 import { rebuildDelay } from '#services/views/rebuild-delay';
 import type { MadeOrder } from '#services/views/view-orders';
-import { JoinableQueue, readsDetails, type ViewFacets, type ViewSpec } from '@prism/shared';
+import {
+  JoinableQueue,
+  readsDetails,
+  type TrashChoices,
+  type TrashFileList,
+  type TrashPlan,
+  type ViewFacets,
+  type ViewSpec,
+} from '@prism/shared';
 
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
 // each.
 
 /**
  * The views' thread, which makes a view's order as the catalog is, at the reader's `generation`,
- * and counts its photos still to read and its values to filter by, off the reader's thread:
- * counting the suggestions of a library of 1.8 million takes 130–600 ms, which the window's reads
- * would otherwise wait for.
+ * counts its photos still to read and its values to filter by, and plans bulk Trash moves off the
+ * reader's thread: counting a library of 1.8 million takes 130–600 ms and bulk Trash planning
+ * scans whole folder trees, which the window's reads would otherwise wait for.
  */
 export interface ViewThread {
   make: (spec: ViewSpec, generation: number) => Promise<MadeOrder>;
   unread: (spec: ViewSpec) => Promise<number>;
   facets: (spec: ViewSpec) => Promise<ViewFacets['fields']>;
+  trashPlan: (folderId: string, matches: Int32Array, choices: TrashChoices) => Promise<TrashPlan>;
+  trashFiles: (
+    folderId: string,
+    matches: Int32Array,
+    choices: TrashChoices,
+  ) => Promise<TrashFileList>;
   setExcludedFolders?: (folders: string[]) => Promise<void>;
 }
 

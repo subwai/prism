@@ -79,6 +79,33 @@ export function photosTagged(db: CatalogDatabase, library: number, tags: string[
   return parseNumbers(row?.entries);
 }
 
+/**
+ * The tags of each entry numbered in `entryNumbers`, by entry number, omitting entries with none.
+ * Looks up through `entry_tags_entry` so Trash plans load tags only for the entries they show.
+ */
+export function tagsByEntry(
+  db: CatalogDatabase,
+  entryNumbers: readonly number[],
+): Map<number, string[]> {
+  if (entryNumbers.length === 0) {
+    return new Map();
+  }
+  const rows = db.all<{ entry: number; tag: string }>(sql`
+    SELECT ${entryTags.entry} AS entry, ${entryTags.tag} AS tag
+    FROM ${entryTags} INDEXED BY entry_tags_entry
+    WHERE ${isIn(entryTags.entry, entryNumbers)}`);
+  const byEntry = new Map<number, string[]>();
+  for (const { entry, tag } of rows) {
+    const existing = byEntry.get(entry);
+    if (existing) {
+      existing.push(tag);
+    } else {
+      byEntry.set(entry, [tag]);
+    }
+  }
+  return byEntry;
+}
+
 /** Every tag in the library, to find the ones a search matches. */
 export function allTags(db: CatalogDatabase, library: number): string[] {
   return db
