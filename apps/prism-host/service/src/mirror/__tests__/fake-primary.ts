@@ -54,6 +54,8 @@ export class FakePrimary {
   readonly folders = new Set<string>();
   /** Each request for a file's bytes, as its path and the ranges asked for. */
   readonly byteRequests: { path: string; ranges: { length: number; offset: number }[] }[] = [];
+  /** Each `/gone-paths` batch asked of the primary, in order. */
+  readonly gonePathRequests: string[][] = [];
   /** The log's entry texts, in order. */
   readonly entryTexts: string[] = [];
   /** The status to answer a request for a path's bytes with, in place of the bytes. */
@@ -129,6 +131,7 @@ export class FakePrimary {
     }
     if (path === OPERATION_API_PATHS.gonePaths) {
       const { paths } = parse(GonePathsRequestSchema, body);
+      this.gonePathRequests.push(paths);
       return { gone: paths.filter((asked) => !this.#holds(asked)) };
     }
     const { afterSequence } = parse(OperationPageRequestSchema, body);

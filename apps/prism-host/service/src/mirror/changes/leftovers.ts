@@ -31,35 +31,86 @@ interface CopiedEntry {
 }
 
 export type LeftoverCount =
-  | { fileCount: number; kind: 'counted' }
+  | {
+      /** Total files that would be removed, including files inside leftover folders. */
+      fileCount: number;
+      kind: 'counted';
+      /**
+       * Top-level leftover file and folder paths when at most `maxCollectedPaths` were found, or
+       * `null` once past that cap so memory stays bounded.
+       */
+      paths: readonly string[] | null;
+    }
   /** The folder at `path` would go, but can't be read, so nobody knows how many files that is. */
   | { kind: 'unreadable-folder'; path: string };
 
-/** How many files the leftovers are, counting every file in a folder that is left over whole. */
-export async function countLeftoverFiles(mirror: Mirror, primary: Primary): Promise<LeftoverCount> {
+type FolderFileCount =
+  | { fileCount: number; kind: 'counted' }
+  | { kind: 'unreadable-folder'; path: string };
+
+/**
+ * Counts how many files are left over in the mirror's copy, including every file inside a leftover
+ * folder. Also collects up to `maxCollectedPaths` top-level leftover paths so removal can skip a
+ * second walk of the library when the leftovers fit within that memory bound.
+ */
+export async function countLeftoverFiles(
+  mirror: Mirror,
+  options: Primary & {
+    /** Maximum leftover paths to keep in memory before falling back to a streaming second pass. */
+    maxCollectedPaths: number;
+  },
+): Promise<LeftoverCount> {
+  const { maxCollectedPaths } = options;
   let fileCount = 0;
-  for await (const leftovers of findLeftovers(mirror, primary)) {
+  let paths: string[] | null = [];
+  for await (const leftovers of findLeftovers(mirror, options)) {
     for (const { isFolder, path } of leftovers) {
+      if (paths !== null) {
+        if (paths.length < maxCollectedPaths) {
+          paths.push(path);
+        } else {
+          // Drop the collected list once past the cap so memory stays bounded on large deletes.
+          paths = null;
+        }
+      }
       if (!isFolder) {
         fileCount += 1;
         continue;
       }
-      const inside = await countFilesInside(mirror, path);
+      const inside = await countFilesInside(mirror, path, options.signal);
       if (inside.kind === 'unreadable-folder') {
         return inside;
       }
       fileCount += inside.fileCount;
     }
   }
-  return { fileCount, kind: 'counted' };
+  return { fileCount, kind: 'counted', paths };
 }
 
-/** Takes the leftovers out of the library; they are kept for a while like any deleted file. */
+/** Moves each collected leftover path out of the library without walking it again. */
+export async function removeLeftoverPaths(
+  mirror: Mirror,
+  paths: readonly string[],
+  signal: AbortSignal,
+): Promise<void> {
+  for (const path of paths) {
+    signal.throwIfAborted();
+    // oxlint-disable-next-line no-await-in-loop -- one file or folder at a time is easy on the disk
+    await removeFromLibrary(mirror, path);
+  }
+}
+
+/**
+ * Streams leftovers from the library and takes them out; used when there were more leftovers than
+ * the memory cap allowed collecting during counting.
+ */
 export async function removeLeftovers(mirror: Mirror, primary: Primary): Promise<void> {
   for await (const leftovers of findLeftovers(mirror, primary)) {
-    for (const { path } of leftovers) {
-      await removeFromLibrary(mirror, path);
-    }
+    await removeLeftoverPaths(
+      mirror,
+      leftovers.map(({ path }) => path),
+      primary.signal,
+    );
   }
 }
 
@@ -114,10 +165,15 @@ async function askWhichAreGone(
   return gone;
 }
 
-async function countFilesInside(mirror: Mirror, folder: string): Promise<LeftoverCount> {
+async function countFilesInside(
+  mirror: Mirror,
+  folder: string,
+  signal: AbortSignal,
+): Promise<FolderFileCount> {
   let fileCount = 0;
   const foldersToList = [folder];
   for (let next = foldersToList.pop(); next !== undefined; next = foldersToList.pop()) {
+    signal.throwIfAborted();
     let entries: CopiedEntry[];
     try {
       // oxlint-disable-next-line no-await-in-loop -- one folder at a time keeps memory bounded

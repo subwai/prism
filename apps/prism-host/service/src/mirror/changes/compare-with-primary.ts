@@ -4,7 +4,11 @@ import {
   needFile,
   updateMissingFiles,
 } from '#mirror/changes/apply-change';
-import { countLeftoverFiles, removeLeftovers } from '#mirror/changes/leftovers';
+import {
+  countLeftoverFiles,
+  removeLeftoverPaths,
+  removeLeftovers,
+} from '#mirror/changes/leftovers';
 import { undoRounding } from '#mirror/files/rounded-times';
 import type { Mirror } from '#mirror/mirror';
 import { isMirrorFolder } from '#mirror/mirror-folder';
@@ -54,7 +58,7 @@ export async function compareWithPrimary(
   const needsApproval = (kind: MassChangeKind, fileCount: number) =>
     options.approvedKind !== kind && fileCount > limit;
   // Counted first, so that a mass delete is noticed before the first file goes.
-  const leftovers = await countLeftoverFiles(mirror, options);
+  const leftovers = await countLeftoverFiles(mirror, { ...options, maxCollectedPaths: limit });
   if (leftovers.kind === 'unreadable-folder') {
     return leftovers;
   }
@@ -62,7 +66,11 @@ export async function compareWithPrimary(
     return { fileCount: leftovers.fileCount, kind: 'mass-delete', throughSequence };
   }
   // Before listing what is missing, which then covers a file deleted under its name's old spelling.
-  await removeLeftovers(mirror, options);
+  if (leftovers.paths === null) {
+    await removeLeftovers(mirror, options);
+  } else if (leftovers.paths.length > 0) {
+    await removeLeftoverPaths(mirror, leftovers.paths, options.signal);
+  }
   const { logEnd, replacedCount } = await listMissingFiles(mirror, options);
   if (needsApproval('mass-rewrite', replacedCount)) {
     return { fileCount: replacedCount, kind: 'mass-rewrite', throughSequence };
