@@ -1,6 +1,5 @@
-import type { CatalogDatabase } from '#database/catalog-database';
 import { type TreeEntry, treeInside } from '#repositories/entries/entries';
-import { tagsByEntry } from '#repositories/entry-tags';
+import { tagsByIds } from '#repositories/entry-tags';
 import { planEntriesWithPendingEdits } from '#services/outbox/pending-edits';
 import { storedEntryRatings } from '#services/ratings/stored-ratings';
 import { listTrashFiles } from '#services/trash/list-trash-files';
@@ -63,51 +62,21 @@ function largestOf(numbers: Int32Array): number {
   return largest;
 }
 
-/**
- * Batch-loads tags from `entry_tags` only for the photo/video entries that appear in `shown`,
- * avoiding a correlated subquery and JSON parse on every entry of the library.
- */
-function attachTags(
-  db: CatalogDatabase,
-  entries: readonly PlanEntry[],
-  shown: readonly TrashEntry[],
-): void {
-  const shownMedia = new Map<string, TrashEntry>();
+/** Batch-loads tags only for the photo/video entries actually shown in a plan or file list. */
+function attachTags({ db, library }: ViewSources, shown: readonly TrashEntry[]): void {
+  const byId = new Map<string, TrashEntry>();
   for (const entry of shown) {
     if (isPhotoOrVideo(entry)) {
-      shownMedia.set(entry.id, entry);
+      byId.set(entry.id, entry);
     }
   }
-  if (shownMedia.size === 0) {
+  if (byId.size === 0) {
     return;
   }
-  const byNumber = new Map<number, TrashEntry>();
-  const numbers: number[] = [];
-  for (const entry of entries) {
-    if (entry.entryNumber === undefined) {
-      continue;
-    }
-    const target = shownMedia.get(entry.id);
+  for (const [id, tags] of tagsByIds(db, library, [...byId.keys()])) {
+    const target = byId.get(id);
     if (target) {
-      byNumber.set(entry.entryNumber, target);
-      numbers.push(entry.entryNumber);
-      if (numbers.length === shownMedia.size) {
-        break;
-      }
-    }
-  }
-  if (numbers.length === 0) {
-    return;
-  }
-  for (const [entryNumber, tags] of tagsByEntry(db, numbers)) {
-    const target = byNumber.get(entryNumber);
-    if (!target || tags.length === 0) {
-      continue;
-    }
-    if (target.exif) {
-      target.exif.tags = tags;
-    } else {
-      target.exif = { tags };
+      target.exif = target.exif ? { ...target.exif, tags } : { tags };
     }
   }
 }
@@ -124,8 +93,7 @@ function entriesOf(
   matches: Int32Array,
   excludedFolders: readonly string[] = [],
 ): PlanEntry[] {
-  const topHidden = topLevelHiddenFolders(excludedFolders);
-  const hiddenSet = new Set(topHidden);
+  const hiddenSet = new Set(topLevelHiddenFolders(excludedFolders));
   if (hiddenSet.size > 0 && isPathHidden(hiddenSet, folderId)) {
     return [];
   }
@@ -134,11 +102,10 @@ function entriesOf(
     storedEntryRatings(db, library, stored).map(({ entry, rating }) => [entry, rating]),
   );
   const entries: PlanEntry[] = [];
-  const checkHidden = hiddenSet.size > 0;
   for (const row of treeInside(db, library, folderId)) {
     // Keep top-level locked hidden folders as silent sentinels so their parent is never treated
     // as empty, and drop everything nested inside them.
-    if (checkHidden) {
+    if (hiddenSet.size > 0) {
       if (hiddenSet.has(row.id)) {
         entries.push({
           id: row.id,
@@ -165,9 +132,6 @@ function entriesOf(
       parentId: row.parentId,
       size: row.size,
     };
-    if (isPhotoOrVideo(row)) {
-      entry.entryNumber = row.entry;
-    }
     const rating = isRating(row.rating) ? row.rating : kept.get(row.entry);
     if (rating !== undefined) {
       entry.rating = rating;
@@ -189,15 +153,11 @@ export function planViewTrash(
   choices: TrashChoices,
   excludedFolders: readonly string[] = [],
 ): TrashPlan {
-  const entries = entriesOf(sources, folderId, matches, excludedFolders);
-  const plan = planTrash(folderId, entries, choices);
-  const shown: TrashEntry[] = [];
-  for (const group of plan.groups) {
-    for (const row of group.rows) {
-      shown.push(row.entry);
-    }
-  }
-  attachTags(sources.db, entries, shown);
+  const plan = planTrash(folderId, entriesOf(sources, folderId, matches, excludedFolders), choices);
+  attachTags(
+    sources,
+    plan.groups.flatMap((group) => group.rows.map((row) => row.entry)),
+  );
   return plan;
 }
 
@@ -211,13 +171,9 @@ export function listViewTrashFiles(
 ): TrashFileList {
   const entries = entriesOf(sources, folderId, matches, excludedFolders);
   const files = listTrashFiles(folderId, entries, planTrash(folderId, entries, choices));
-  const shown: TrashEntry[] = [];
-  for (const file of files.trashed) {
-    shown.push(file.entry);
-  }
-  for (const file of files.moved) {
-    shown.push(file.entry);
-  }
-  attachTags(sources.db, entries, shown);
+  attachTags(sources, [
+    ...files.trashed.map(({ entry }) => entry),
+    ...files.moved.map(({ entry }) => entry),
+  ]);
   return files;
 }

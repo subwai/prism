@@ -7,7 +7,7 @@ import {
   treeInside,
 } from '#repositories/entries/entries';
 import { entryAt } from '#repositories/entries/photo-entries';
-import { tagsByEntry } from '#repositories/entry-tags';
+import { tagsByIds } from '#repositories/entry-tags';
 import { expect, test, vi } from 'vitest';
 
 test("a folder's contents and entries by ID are found through their indexes, never by reading the library", () => {
@@ -103,7 +103,7 @@ test('an entry is found by its ID through `entries_name`, whatever its folder ho
   }
 });
 
-test('treeInside uses entries_parent without querying entry_tags, and tagsByEntry uses entry_tags_entry', () => {
+test('treeInside uses entries_parent without querying entry_tags, and tagsByIds uses covering indexes', () => {
   const database = openDatabase();
   const catalog = openCatalog('/library', database);
   const { db, library } = catalog;
@@ -130,15 +130,16 @@ test('treeInside uses entries_parent without querying entry_tags, and tagsByEntr
   expect(treePlans[0]).toMatch(/SEARCH entries USING INDEX entries_parent \(parent=\?\)/u);
   expect(treePlans[0]).not.toMatch(/entry_tags/u);
 
-  const entryIds = inside.map((row) => row.entry);
-  let loadedTags = new Map<number, string[]>();
+  let loadedTags = new Map<string, string[]>();
   const tagPlans = explainPlans(database, () => {
-    loadedTags = tagsByEntry(db, entryIds);
+    loadedTags = tagsByIds(db, library, ['Trips/a.jpg', 'Trips/b.jpg']);
   });
   expect(tagPlans).toHaveLength(1);
+  expect(tagPlans[0]).toMatch(/USING (?:COVERING )?INDEX folders_path/u);
+  expect(tagPlans[0]).toMatch(/USING (?:COVERING )?INDEX entries_name/u);
   expect(tagPlans[0]).toMatch(
     /SEARCH entry_tags USING (?:COVERING )?INDEX entry_tags_entry \(entry=\?\)/u,
   );
-  expect(loadedTags.get(entryIds[0] ?? -1)?.toSorted()).toEqual(['beach', 'summer']);
-  expect(loadedTags.has(entryIds[1] ?? -1)).toBe(false);
+  expect(loadedTags.get('Trips/a.jpg')?.toSorted()).toEqual(['beach', 'summer']);
+  expect(loadedTags.has('Trips/b.jpg')).toBe(false);
 });

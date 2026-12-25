@@ -1,9 +1,10 @@
 import { type CatalogDatabase, preparedOnce, prepareStatement } from '#database/catalog-database';
-import { entries, entryTags } from '#database/photo-index/schema';
+import { entries, entryTags, folders } from '#database/photo-index/schema';
 import type { ValueCount } from '#repositories/entries/filters';
 import { type ChangesPage, isOnPage } from '#repositories/queries/changes-page';
 import { inScope, isWholeLibrary, readFrom, type Scope } from '#repositories/queries/scope';
 import { isIn, matchAll, parseNumbers } from '#repositories/queries/sql-helpers';
+import { placeOf } from '@prism/shared';
 import { count, eq, gt, inArray, lte, sql } from 'drizzle-orm';
 
 // A scope is the folders a view or query covers: one folder, or it and every folder inside it.
@@ -80,30 +81,44 @@ export function photosTagged(db: CatalogDatabase, library: number, tags: string[
 }
 
 /**
- * The tags of each entry numbered in `entryNumbers`, by entry number, omitting entries with none.
- * Looks up through `entry_tags_entry` so Trash plans load tags only for the entries they show.
+ * The tags of each entry at `ids` in `library`, by entry ID, omitting entries with none.
+ * Resolves IDs through covering indexes (`folders_path`, `entries_name`, `entry_tags_entry`) so
+ * Trash plans load tags only for the entries they show without scanning all entries in memory.
  */
-export function tagsByEntry(
+export function tagsByIds(
   db: CatalogDatabase,
-  entryNumbers: readonly number[],
-): Map<number, string[]> {
-  if (entryNumbers.length === 0) {
+  library: number,
+  ids: readonly string[],
+): Map<string, string[]> {
+  if (ids.length === 0) {
     return new Map();
   }
-  const rows = db.all<{ entry: number; tag: string }>(sql`
-    SELECT ${entryTags.entry} AS entry, ${entryTags.tag} AS tag
-    FROM ${entryTags} INDEXED BY entry_tags_entry
-    WHERE ${isIn(entryTags.entry, entryNumbers)}`);
-  const byEntry = new Map<number, string[]>();
-  for (const { entry, tag } of rows) {
-    const existing = byEntry.get(entry);
+  const places = JSON.stringify(
+    ids.map((id) => {
+      const { parentId, name } = placeOf(id);
+      return [id, parentId, name];
+    }),
+  );
+  const rows = db.all<{ id: string; tag: string }>(sql`
+    SELECT requested.value ->> 0 AS id, ${entryTags.tag} AS tag
+    FROM json_each(${places}) AS requested
+    CROSS JOIN ${folders} ON ${folders.library} = ${library}
+      AND ${folders.path} = requested.value ->> 1
+    CROSS JOIN ${entries} INDEXED BY entries_name
+      ON ${entries.parent} = ${folders.folder}
+      AND ${entries.name} = requested.value ->> 2
+    CROSS JOIN ${entryTags} INDEXED BY entry_tags_entry
+      ON ${entryTags.entry} = ${entries.entry}`);
+  const byId = new Map<string, string[]>();
+  for (const { id, tag } of rows) {
+    const existing = byId.get(id);
     if (existing) {
       existing.push(tag);
     } else {
-      byEntry.set(entry, [tag]);
+      byId.set(id, [tag]);
     }
   }
-  return byEntry;
+  return byId;
 }
 
 /** Every tag in the library, to find the ones a search matches. */

@@ -1,157 +1,30 @@
 import { addCounts, addCountsInto, countOf, noCounts } from '#services/trash/counts';
-import type { TrashCounts, TrashEntry, TrashMove, TrashRow } from '@prism/shared';
+import type { Decided } from '#services/trash/decisions';
+import { type PlanEntry, trashEntry } from '#services/trash/plan-entry';
+import type { TrashCounts, TrashEntry, TrashMove, TrashReason, TrashRow } from '@prism/shared';
 
-/**
- * A tree of ordered items that prepends and concatenates in O(1) / O(children) without copying
- * descendant arrays at every ancestor depth. Flattened once at the root by `collectList`.
- */
-export type OutcomeList<Item> =
-  | { kind: 'empty' }
-  | { kind: 'one'; item: Item }
-  | { kind: 'prepend'; head: Item; tail: OutcomeList<Item> }
-  | { kind: 'concat'; parts: OutcomeList<Item>[] };
-
-/** An empty outcome list, shared across outcomes so empty branches allocate nothing. */
-export const EMPTY_LIST: OutcomeList<never> = { kind: 'empty' };
-
-/** An outcome list containing one item. */
-function singleList<Item>(item: Item): OutcomeList<Item> {
-  return { item, kind: 'one' };
-}
-
-function joinLists<Item>(parts: OutcomeList<Item>[]): OutcomeList<Item> {
-  if (parts.length === 0) {
-    return EMPTY_LIST;
-  }
-  const [only] = parts;
-  return parts.length === 1 && only ? only : { kind: 'concat', parts };
-}
-
-/** Flattens `list` into an array in exact pre-order without recursion so deep trees stay safe. */
-export function collectList<Item>(list: OutcomeList<Item>): Item[] {
-  const items: Item[] = [];
-  const stack: OutcomeList<Item>[] = [list];
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (!node) {
-      continue;
-    }
-    switch (node.kind) {
-      case 'empty': {
-        break;
-      }
-      case 'one': {
-        items.push(node.item);
-        break;
-      }
-      case 'prepend': {
-        items.push(node.head);
-        if (node.tail.kind !== 'empty') {
-          stack.push(node.tail);
-        }
-        break;
-      }
-      case 'concat': {
-        for (let index = node.parts.length - 1; index >= 0; index -= 1) {
-          const part = node.parts[index];
-          if (part && part.kind !== 'empty') {
-            stack.push(part);
-          }
-        }
-        break;
-      }
-      // No default
-    }
-  }
-  return items;
+/** Plain output arrays accumulated in linear time across one Trash plan walk. */
+export interface PlanOutput {
+  moves: TrashMove[];
+  /** Slots may stay `null` when a non-matching folder turns out not to be empty; filtered once at the root. */
+  rows: (TrashRow | null)[];
+  targets: string[];
 }
 
 /** What becomes of an entry and everything inside it. */
 export interface Outcome {
   /** How it leaves its folder entirely, if it does: to the Trash, or moved out. */
   leaves: 'move' | 'trash' | null;
-  /** Where this entry moves when `leaves === 'move'`, so attachments read it in O(1). */
-  moveTo: string | null;
-  /** The entry's own row, if it produced one, so attachments attach to it in O(1). */
-  ownRow: TrashRow | null;
-  /** The entries to trash, none inside another. */
-  targets: OutcomeList<string>;
-  moves: OutcomeList<TrashMove>;
-  rows: OutcomeList<TrashRow>;
+  /** Where it moves when `leaves === 'move'`, so its attachments move beside it. */
+  moveTo?: string;
+  /** The entry's own row, if it produced one, so its attachments record themselves on it. */
+  row?: TrashRow;
   /** What goes to the Trash. */
   counts: TrashCounts;
   /** What moves out instead. */
   rescued: TrashCounts;
   /** Conflict rows, for the matching folder they are inside, which counts them. */
   conflicts: number;
-}
-
-/** Returns an outcome where the entry stays: nothing goes to the Trash or moves out. */
-export function keepInPlace(): Outcome {
-  return {
-    conflicts: 0,
-    counts: noCounts(),
-    leaves: null,
-    moveTo: null,
-    moves: EMPTY_LIST,
-    ownRow: null,
-    rescued: noCounts(),
-    rows: EMPTY_LIST,
-    targets: EMPTY_LIST,
-  };
-}
-
-/** `entry` going to the Trash as one, with what is inside it. */
-export function trashed(entry: TrashEntry, inside = noCounts()): Outcome {
-  return {
-    ...keepInPlace(),
-    counts: addCounts(countOf(entry), inside),
-    leaves: 'trash',
-    targets: singleList(entry.id),
-  };
-}
-
-/** `entry` moving into the folder `to`, with everything inside it. */
-export function moved(entry: TrashEntry, to: string): Outcome {
-  return {
-    ...keepInPlace(),
-    leaves: 'move',
-    moveTo: to,
-    moves: singleList({ id: entry.id, to }),
-    rescued: countOf(entry),
-  };
-}
-
-/** What becomes of each of `outcomes`, together. */
-export function merged(outcomes: Outcome[]): Omit<Outcome, 'leaves' | 'moveTo' | 'ownRow'> {
-  const counts = noCounts();
-  const rescued = noCounts();
-  let conflicts = 0;
-  const moves: OutcomeList<TrashMove>[] = [];
-  const rows: OutcomeList<TrashRow>[] = [];
-  const targets: OutcomeList<string>[] = [];
-  for (const outcome of outcomes) {
-    addCountsInto(counts, outcome.counts);
-    addCountsInto(rescued, outcome.rescued);
-    conflicts += outcome.conflicts;
-    if (outcome.moves.kind !== 'empty') {
-      moves.push(outcome.moves);
-    }
-    if (outcome.rows.kind !== 'empty') {
-      rows.push(outcome.rows);
-    }
-    if (outcome.targets.kind !== 'empty') {
-      targets.push(outcome.targets);
-    }
-  }
-  return {
-    conflicts,
-    counts,
-    moves: joinLists(moves),
-    rescued,
-    rows: joinLists(rows),
-    targets: joinLists(targets),
-  };
 }
 
 /** What becomes of a folder's contents. */
@@ -164,36 +37,105 @@ export interface FolderContents extends Outcome {
   clutter: TrashCounts;
 }
 
-/** `folder` going to the Trash with its contents if they all leave, or else what of them does. */
-export function withContents(folder: TrashEntry, contents: FolderContents): Outcome {
+/** Returns an outcome where the entry stays: nothing goes to the Trash or moves out. */
+export function keepInPlace(): Outcome {
+  return { conflicts: 0, counts: noCounts(), leaves: null, rescued: noCounts() };
+}
+
+/** `entry` going to the Trash as one, recording it in `output.targets`. */
+export function trashed(output: PlanOutput, entry: TrashEntry, inside = noCounts()): Outcome {
+  output.targets.push(entry.id);
+  return {
+    conflicts: 0,
+    counts: addCounts(countOf(entry), inside),
+    leaves: 'trash',
+    rescued: noCounts(),
+  };
+}
+
+/** `entry` moving into the folder `to`, recording the move in `output.moves`. */
+export function moved(output: PlanOutput, entry: TrashEntry, to: string): Outcome {
+  output.moves.push({ id: entry.id, to });
+  return {
+    conflicts: 0,
+    counts: noCounts(),
+    leaves: 'move',
+    moveTo: to,
+    rescued: countOf(entry),
+  };
+}
+
+/** Combines the counts and conflicts of `outcomes` in place without copying lists. */
+export function merged(outcomes: Outcome[]): Outcome {
+  const counts = noCounts();
+  const rescued = noCounts();
+  let conflicts = 0;
+  for (const outcome of outcomes) {
+    addCountsInto(counts, outcome.counts);
+    addCountsInto(rescued, outcome.rescued);
+    conflicts += outcome.conflicts;
+  }
+  return { conflicts, counts, leaves: null, rescued };
+}
+
+/**
+ * `folder` going to the Trash with its contents if they all leave (collapsing the descendant
+ * targets pushed since `targetsStart` into `folder.id`), or else keeping what of them leaves.
+ */
+export function withContents(
+  output: PlanOutput,
+  folder: TrashEntry,
+  contents: FolderContents,
+  targetsStart: number,
+): Outcome {
   const outcome: Outcome = {
     conflicts: contents.conflicts,
     counts: contents.counts,
     leaves: null,
-    moveTo: null,
-    moves: contents.moves,
-    ownRow: null,
     rescued: contents.rescued,
-    rows: contents.rows,
-    targets: contents.targets,
   };
   if (!contents.whole) {
     return outcome;
   }
+  output.targets.length = targetsStart;
+  output.targets.push(folder.id);
   const inside = addCounts(contents.counts, contents.clutter);
-  return {
-    ...outcome,
-    counts: addCounts(countOf(folder), inside),
-    leaves: 'trash',
-    targets: singleList(folder.id),
-  };
+  return { ...outcome, counts: addCounts(countOf(folder), inside), leaves: 'trash' };
 }
 
-/** `outcome`, shown first as `row`. */
-export function withRow(outcome: Outcome, row: TrashRow): Outcome {
-  const rows: OutcomeList<TrashRow> =
-    outcome.rows.kind === 'empty'
-      ? singleList(row)
-      : { head: row, kind: 'prepend', tail: outcome.rows };
-  return { ...outcome, ownRow: row, rows };
+/** Reserves a slot in `output.rows` so a folder's row appears ahead of its descendants' rows. */
+export function reserveRow(output: PlanOutput): number {
+  const slot = output.rows.length;
+  output.rows.push(null);
+  return slot;
+}
+
+/** What `rowOf` puts on an entry's row. */
+interface RowFields extends Partial<Pick<TrashRow, 'conflicts' | 'rescueTo'>> {
+  /** Why the entry is listed. */
+  reason: TrashReason;
+  decided: Decided;
+  /** What leaves with the entry, which the row counts. */
+  outcome: Outcome;
+}
+
+/** The row the window shows for `entry`. */
+export function rowOf(entry: PlanEntry, { decided, outcome, ...fields }: RowFields): TrashRow {
+  const row = { attachments: [], conflicts: 0, contents: outcome.counts, entry: trashEntry(entry) };
+  return { ...row, ...decided, ...fields };
+}
+
+/** Records `row` at `slot` (or appends it if omitted) and attaches it to `outcome`. */
+export function withRow(
+  output: PlanOutput,
+  outcome: Outcome,
+  row: TrashRow,
+  slot?: number,
+): Outcome {
+  if (slot === undefined) {
+    output.rows.push(row);
+  } else {
+    output.rows[slot] = row;
+  }
+  return { ...outcome, row };
 }
