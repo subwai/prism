@@ -1,8 +1,11 @@
-import { beforeFolders, FOLDERS, MIGRATIONS } from '#__tests__/before-folders';
+import { beforeFolders, FOLDERS, indexBefore, MIGRATIONS } from '#__tests__/before-folders';
+import { explainPlans } from '#__tests__/query-plans';
 import { catalogDatabase } from '#database/catalog-database';
 import { migrateIndex } from '#database/migrate';
 import { openIndexToWrite, prepareIndex } from '#database/photo-index/open';
 import { scopeOrder } from '#repositories/entries/scope-orders';
+import { countStructuralEntryChangesSince } from '#repositories/entries/sync-entries';
+import { nameFold, nameKey } from '#repositories/queries/codes';
 import { NewerDatabaseError } from '@prism/shared/sqlite';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -106,4 +109,75 @@ test('opening an index with migrations to apply says so first, but a new one or 
   const migrated = openIndexToWrite(other);
   onTestFinished(() => migrated.close());
   expect(migrationsOf(migrated).filter((name) => name >= FOLDERS)).toEqual(SINCE_FOLDERS);
+});
+
+test('entries_structural_change migration upgrades an older DB without losing data and indexes existing rows', async () => {
+  const migrationName = '20261225091752_entries-structural-change';
+  const file = await indexFile();
+  const before = indexBefore(file, migrationName);
+  before.prepare("INSERT INTO libraries (library, root, used_ms) VALUES (1, '/photos', 0)").run();
+  before.prepare("INSERT INTO folders (folder, library, path, key) VALUES (1, 1, '.', '')").run();
+  const insert = before.prepare(`
+    INSERT INTO entries (
+      library, parent, name, name_key, name_fold, kind, grp, exif, change_number, details_only
+    ) VALUES (1, 1, ?, ?, ?, 1, 1, ?, ?, ?)
+  `);
+  insert.run(
+    'structural-old.jpg',
+    nameKey('structural-old.jpg'),
+    nameFold('structural-old.jpg'),
+    null,
+    2,
+    0,
+  );
+  insert.run(
+    'details-only.jpg',
+    nameKey('details-only.jpg'),
+    nameFold('details-only.jpg'),
+    '{"camera":"Sony"}',
+    5,
+    1,
+  );
+  insert.run(
+    'structural-new.jpg',
+    nameKey('structural-new.jpg'),
+    nameFold('structural-new.jpg'),
+    null,
+    6,
+    0,
+  );
+  before.close();
+
+  expect(prepareIndex(file)).toBe(file);
+  const migrated = openIndexToWrite(file);
+  onTestFinished(() => migrated.close());
+
+  expect(migrationsOf(migrated)).toContain(migrationName);
+  expect(
+    migrated
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'entries_structural_change'",
+      )
+      .get(),
+  ).toEqual({ name: 'entries_structural_change' });
+  expect(
+    migrated
+      .prepare('SELECT name, exif, change_number, details_only FROM entries ORDER BY change_number')
+      .all(),
+  ).toEqual([
+    { change_number: 2, details_only: 0, exif: null, name: 'structural-old.jpg' },
+    { change_number: 5, details_only: 1, exif: '{"camera":"Sony"}', name: 'details-only.jpg' },
+    { change_number: 6, details_only: 0, exif: null, name: 'structural-new.jpg' },
+  ]);
+
+  const db = catalogDatabase(migrated);
+  expect(countStructuralEntryChangesSince(db, 1, 0, 100)).toBe(2);
+  expect(countStructuralEntryChangesSince(db, 1, 3, 100)).toBe(1);
+  const plans = explainPlans(migrated, () => {
+    countStructuralEntryChangesSince(db, 1, 0, 100);
+  });
+  expect(plans).toHaveLength(1);
+  expect(plans[0]).toMatch(
+    /SEARCH entries USING COVERING INDEX entries_structural_change \(library=\? AND change_number>\?\)/u,
+  );
 });

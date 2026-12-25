@@ -36,7 +36,7 @@ export interface CatchUpPage {
   schemaVersion: number;
   /** Upper-bound change number frozen for this catch-up pass. */
   toChangeNumber: number;
-  /** Total entries currently in the host's library, for threshold checks. */
+  /** Total entries currently in the host's library on the first page (`0` on continuation pages). */
   totalEntries: number;
   /** Updated library root tile, included on the first page when changed. */
   librarySummary: SyncLibrarySummary | null;

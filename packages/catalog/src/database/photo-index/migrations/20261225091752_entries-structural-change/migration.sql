@@ -1,0 +1,1 @@
+CREATE INDEX `entries_structural_change` ON `entries` (`library`,`change_number`) WHERE "entries"."details_only" = 0;

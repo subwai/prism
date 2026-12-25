@@ -5,10 +5,11 @@ import { registerLibrary } from '#repositories/libraries';
 import { TOMBSTONE_RETENTION_MS } from '#repositories/removed-rows';
 import { pruneRemovedRows } from '#services/catch-up/prune-tombstones';
 import { readChangesSince } from '#services/catch-up/read-changes';
+import type { CatchUpCursor } from '#services/catch-up/types';
 import { rateStored, type StoredRatings } from '#services/ratings/stored-ratings';
 import { moveInCatalog } from '#services/writes/moves';
 import { writeCatalog } from '#services/writes/write-catalog';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
 function openStandalone() {
   const database = openDatabase();
@@ -148,4 +149,82 @@ test('deletions record tombstones, 90-day pruning updates minRetainedChangeNumbe
     sinceChangeNumber: rotated.changeNumber,
   });
   expect(wrongEpoch).toMatchObject({ kind: 'requiresSnapshot', reason: 'epochChanged' });
+});
+
+test('readChangesSince counts entries only on page 1 and skips countEntries on continuation pages', () => {
+  const { database, db, library } = openStandalone();
+  const photos = Array.from({ length: 8 }, (_unused, index) => entry(`Trips/p-${index}.jpg`));
+  writeCatalog(db, library, [{ entries: [entry('Trips'), ...photos], kind: 'list' }]);
+  const meta = readCatalogMeta(db);
+  if (!meta) {
+    throw new Error('Expected catalog_meta row.');
+  }
+
+  // Baseline unpaged read for comparison.
+  const fullResult = readChangesSince(db, library, {
+    expectedEpoch: meta.epoch,
+    limit: 100,
+    sinceChangeNumber: 0,
+  });
+  expect(fullResult.kind).toBe('page');
+  if (fullResult.kind !== 'page') {
+    throw new Error('Expected page result.');
+  }
+
+  const preparedSql: string[] = [];
+  const prepare = database.prepare.bind(database);
+  const spy = vi.spyOn(database, 'prepare').mockImplementation((text) => {
+    preparedSql.push(text);
+    return prepare(text);
+  });
+
+  try {
+    const pagedFolders: number[] = [];
+    const pagedEntries: number[] = [];
+    let cursor: CatchUpCursor | undefined;
+    let upToChangeNumber: number | undefined;
+    let pageNumber = 0;
+
+    for (;;) {
+      preparedSql.length = 0;
+      const result = readChangesSince(db, library, {
+        cursor,
+        expectedEpoch: meta.epoch,
+        limit: 3,
+        sinceChangeNumber: 0,
+        upToChangeNumber,
+      });
+      expect(result.kind).toBe('page');
+      if (result.kind !== 'page') {
+        throw new Error('Expected page result.');
+      }
+      pageNumber += 1;
+      const countQueries = preparedSql.filter(
+        (text) => /select\s+count\(\*\)/iu.test(text) && /\bentries\b/iu.test(text),
+      );
+
+      if (pageNumber === 1) {
+        expect(result.page.totalEntries).toBe(9);
+        expect(countQueries).toHaveLength(1);
+      } else {
+        expect(result.page.totalEntries).toBe(0);
+        expect(result.page.librarySummary).toBeNull();
+        expect(countQueries).toHaveLength(0);
+      }
+
+      pagedFolders.push(...result.page.folders.map((row) => row.folder));
+      pagedEntries.push(...result.page.entries.map((row) => row.entry));
+      upToChangeNumber = result.page.toChangeNumber;
+      if (!result.page.hasMore || !result.page.nextCursor) {
+        break;
+      }
+      cursor = result.page.nextCursor;
+    }
+
+    expect(pageNumber).toBeGreaterThanOrEqual(4);
+    expect(pagedFolders).toEqual(fullResult.page.folders.map((row) => row.folder));
+    expect(pagedEntries).toEqual(fullResult.page.entries.map((row) => row.entry));
+  } finally {
+    spy.mockRestore();
+  }
 });
