@@ -1,7 +1,7 @@
 import { HiddenFoldersManager } from '#hidden/manager';
-import { createHiddenStore } from '#hidden/store';
+import { createHiddenStore, type HiddenStore } from '#hidden/store';
 import type { SystemAuthenticator } from '#hidden/system-auth';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -142,5 +142,56 @@ describe('HiddenFoldersManager', () => {
     await manager.setFolderHidden('/lib', '2024/Private', true);
     await manager.renameFolder('/lib', '2024', 'Archive');
     expect(manager.excludedFoldersFor('/lib')).toEqual(['Archive/Private']);
+  });
+
+  test('propagates corrupt hidden-folders.json errors and never overwrites the file on disk', async () => {
+    const dir = createTempDir();
+    const foldersFile = path.join(dir, 'hidden-folders.json');
+    const corruptContent = '{"version":1,"libraries":';
+    writeFileSync(foldersFile, corruptContent, 'utf8');
+
+    const manager = new HiddenFoldersManager({
+      auth: fakeAuth(),
+      store: createHiddenStore(() => dir),
+    });
+
+    await expect(manager.getStatus('/lib')).rejects.toThrow(SyntaxError);
+    await expect(manager.setFolderHidden('/lib', 'NewSecret', true)).rejects.toThrow(SyntaxError);
+    expect(readFileSync(foldersFile, 'utf8')).toBe(corruptContent);
+  });
+
+  test('retries loading on the next call after a transient store error and preserves hidden folders', async () => {
+    let failReads = true;
+    const busyError = Object.assign(new Error('file busy'), { code: 'EBUSY' });
+    const writeFolders = vi.fn<HiddenStore['writeFolders']>(() => Promise.resolve());
+    const store: HiddenStore = {
+      readConfig: vi.fn(() => Promise.resolve({ method: 'system' as const })),
+      readFolders: vi.fn(() => {
+        if (failReads) {
+          return Promise.reject(busyError);
+        }
+        return Promise.resolve({ '/lib': ['Private'] });
+      }),
+      writeConfig: vi.fn(() => Promise.resolve()),
+      writeFolders,
+      written: () => Promise.resolve(),
+    };
+
+    const manager = new HiddenFoldersManager({ auth: fakeAuth(), store });
+
+    // First load fails with EBUSY and refuses writes instead of wiping persisted state.
+    await expect(manager.getStatus('/lib')).rejects.toThrow('file busy');
+    await expect(manager.setFolderHidden('/lib', 'Other', true)).rejects.toThrow('file busy');
+    expect(writeFolders).not.toHaveBeenCalled();
+
+    // Once the transient error clears, the next call retries and loads the real hidden folders.
+    failReads = false;
+    const status = await manager.getStatus('/lib');
+    expect(status.hasHiddenFolders).toBe(true);
+    expect(manager.excludedFoldersFor('/lib')).toEqual(['Private']);
+
+    // A subsequent hide merges with the loaded list rather than replacing it.
+    await manager.setFolderHidden('/lib', 'Other', true);
+    expect(writeFolders).toHaveBeenCalledWith({ '/lib': ['Other', 'Private'] });
   });
 });

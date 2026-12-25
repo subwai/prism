@@ -2,7 +2,8 @@ import type { LoadedHostIdentity } from '#auth/identity';
 import { isPairingWindowOpen, type PairingState } from '#auth/pairing-window';
 import type { HostDatabase } from '#database/open';
 import { countActiveOwners } from '#repositories/paired-devices';
-import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { writeJsonAtomicSync } from '@prism/shared/atomic-json';
+import { rmSync } from 'node:fs';
 import path from 'node:path';
 
 // The installers' setup-code helpers (the Windows installer's last page and Start menu entry,
@@ -57,8 +58,5 @@ export function removeSetupCodeFile(dataDir: string): void {
 
 /** Writes the file whole, through a temporary file, so a helper never reads half of it. */
 function writeSetupCodeFile(dataDir: string, contents: SetupCodeFile): void {
-  const filePath = path.join(dataDir, SETUP_CODE_FILE_NAME);
-  const temporaryPath = `${filePath}.tmp`;
-  writeFileSync(temporaryPath, `${JSON.stringify(contents, null, 2)}\n`, { mode: 0o600 });
-  renameSync(temporaryPath, filePath);
+  writeJsonAtomicSync(path.join(dataDir, SETUP_CODE_FILE_NAME), contents, { private: true });
 }

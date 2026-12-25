@@ -10,7 +10,8 @@ import path from 'node:path';
 import { afterAll, expect, test } from 'vitest';
 
 // `@prism/file-tags` has ExifTool take over the photos it refuses. It is tested here because this
-// package has ExifTool.
+// package has ExifTool. Starting ExifTool takes several seconds under parallel CI load.
+const EXIFTOOL_TIMEOUT_MS = 20_000;
 
 afterAll(() => closeExifTool());
 
@@ -69,30 +70,37 @@ test.each(['avif', 'heic', 'jpeg'])(
       rating: 1,
     });
   },
-  // ExifTool starts four times, the first of which took seconds on CI's Windows.
-  20_000,
+  EXIFTOOL_TIMEOUT_MS,
 );
 
-test('another program can change a photo file-tags refuses where it is', async () => {
-  const { photo: file } = await refusedPhoto('heic');
-  const exifTool = await exifToolProgram();
-  await expect(writeTags(file, { rating: 3 })).rejects.toThrow(TagsError);
-  await writeTags(file, { rating: 3 }, { exifTool });
-  await writeTags(file, { addKeywords: ['beach'] }, { exifTool });
-  await expect(readTags(file)).resolves.toMatchObject({ keywords: ['beach'], rating: 3 });
-});
+test(
+  'another program can change a photo file-tags refuses where it is',
+  async () => {
+    const { photo: file } = await refusedPhoto('heic');
+    const exifTool = await exifToolProgram();
+    await expect(writeTags(file, { rating: 3 })).rejects.toThrow(TagsError);
+    await writeTags(file, { rating: 3 }, { exifTool });
+    await writeTags(file, { addKeywords: ['beach'] }, { exifTool });
+    await expect(readTags(file)).resolves.toMatchObject({ keywords: ['beach'], rating: 3 });
+  },
+  EXIFTOOL_TIMEOUT_MS,
+);
 
-test('a photo file-tags refuses is rated by Prism, whatever its name, and unrated', async () => {
-  const { photo: file } = await refusedPhoto('avif');
-  const misnamed = path.join(path.dirname(file), 'misnamed.jpg');
-  await writeFile(misnamed, await readFile(file));
-  const rated = path.join(path.dirname(file), 'rated.avif');
-  await writeNewPhotoWithRating({ newFile: rated, photo: misnamed, rating: 5 });
-  await expect(ratingExifToolReads(rated)).resolves.toBe(5);
-  const unrated = path.join(path.dirname(file), 'unrated.avif');
-  await writeNewPhotoWithRating({ newFile: unrated, photo: rated, rating: null });
-  await expect(ratingExifToolReads(unrated)).resolves.toBeUndefined();
-});
+test(
+  'a photo file-tags refuses is rated by Prism, whatever its name, and unrated',
+  async () => {
+    const { photo: file } = await refusedPhoto('avif');
+    const misnamed = path.join(path.dirname(file), 'misnamed.jpg');
+    await writeFile(misnamed, await readFile(file));
+    const rated = path.join(path.dirname(file), 'rated.avif');
+    await writeNewPhotoWithRating({ newFile: rated, photo: misnamed, rating: 5 });
+    await expect(ratingExifToolReads(rated)).resolves.toBe(5);
+    const unrated = path.join(path.dirname(file), 'unrated.avif');
+    await writeNewPhotoWithRating({ newFile: unrated, photo: rated, rating: null });
+    await expect(ratingExifToolReads(unrated)).resolves.toBeUndefined();
+  },
+  EXIFTOOL_TIMEOUT_MS,
+);
 
 /** A segment of a JPEG that holds XMP: its marker, its length, `name` and `content`. */
 function xmpSegment(name: string, content: Buffer): Buffer {
@@ -109,44 +117,52 @@ function packetOf(attributes: string): Buffer {
   );
 }
 
-test('the details reader has ExifTool read a photo file-tags refuses to read', async () => {
-  const file = await photo('photo.jpeg');
-  const jpeg = await readFile(file);
-  const name = 'http://ns.adobe.com/xap/1.0/';
-  const packets = ["xmlns:xmp='http://ns.adobe.com/xap/1.0/' xmp:Rating='4'", ''].map(
-    (attributes) => xmpSegment(name, packetOf(attributes)),
-  );
-  await writeFile(file, Buffer.concat([jpeg.subarray(0, 2), ...packets, jpeg.subarray(2)]));
-  await expect(readTags(file)).rejects.toThrow(TagsError);
-  await expect(readXmpOfPhoto(file)).resolves.toMatchObject({ rating: 4 });
-});
+test(
+  'the details reader has ExifTool read a photo file-tags refuses to read',
+  async () => {
+    const file = await photo('photo.jpeg');
+    const jpeg = await readFile(file);
+    const name = 'http://ns.adobe.com/xap/1.0/';
+    const packets = ["xmlns:xmp='http://ns.adobe.com/xap/1.0/' xmp:Rating='4'", ''].map(
+      (attributes) => xmpSegment(name, packetOf(attributes)),
+    );
+    await writeFile(file, Buffer.concat([jpeg.subarray(0, 2), ...packets, jpeg.subarray(2)]));
+    await expect(readTags(file)).rejects.toThrow(TagsError);
+    await expect(readXmpOfPhoto(file)).resolves.toMatchObject({ rating: 4 });
+  },
+  EXIFTOOL_TIMEOUT_MS,
+);
 
-test('a depth map in a JPEG’s further XMP is kept', async () => {
-  const { newFile, photo: file } = await refusedPhoto('jpeg');
-  const image = await readFile(await photo('photo.jpeg'));
-  const depthMap = 'RGVwdGg'.repeat(20);
-  const further = packetOf(
-    `xmlns:GDepth='http://ns.google.com/photos/1.0/depthmap/' GDepth:Data='${depthMap}'`,
-  );
-  // The first packet names the second by its checksum.
-  const checksum = createHash('md5').update(further).digest('hex').toUpperCase();
-  const first = packetOf(
-    `xmlns:xmpNote='http://ns.adobe.com/xmp/note/' xmpNote:HasExtendedXMP='${checksum}'`,
-  );
-  const lengthAndPlace = Buffer.alloc(8);
-  lengthAndPlace.writeUInt32BE(further.length);
-  const piece = Buffer.concat([Buffer.from(checksum), lengthAndPlace, further]);
-  await writeFile(
-    file,
-    Buffer.concat([
-      image.subarray(0, 2),
-      xmpSegment('http://ns.adobe.com/xap/1.0/', first),
-      xmpSegment('http://ns.adobe.com/xmp/extension/', piece),
-      image.subarray(2),
-      REFUSED_ENDINGS['jpeg'] ?? Buffer.alloc(0),
-    ]),
-  );
-  await writeNewPhotoWithRating({ newFile, photo: file, rating: 3 });
-  await expect(ratingExifToolReads(newFile)).resolves.toBe(3);
-  expect((await readFile(newFile)).includes(depthMap)).toBe(true);
-});
+test(
+  'a depth map in a JPEG’s further XMP is kept',
+  async () => {
+    const { newFile, photo: file } = await refusedPhoto('jpeg');
+    const image = await readFile(await photo('photo.jpeg'));
+    const depthMap = 'RGVwdGg'.repeat(20);
+    const further = packetOf(
+      `xmlns:GDepth='http://ns.google.com/photos/1.0/depthmap/' GDepth:Data='${depthMap}'`,
+    );
+    // The first packet names the second by its checksum.
+    const checksum = createHash('md5').update(further).digest('hex').toUpperCase();
+    const first = packetOf(
+      `xmlns:xmpNote='http://ns.adobe.com/xmp/note/' xmpNote:HasExtendedXMP='${checksum}'`,
+    );
+    const lengthAndPlace = Buffer.alloc(8);
+    lengthAndPlace.writeUInt32BE(further.length);
+    const piece = Buffer.concat([Buffer.from(checksum), lengthAndPlace, further]);
+    await writeFile(
+      file,
+      Buffer.concat([
+        image.subarray(0, 2),
+        xmpSegment('http://ns.adobe.com/xap/1.0/', first),
+        xmpSegment('http://ns.adobe.com/xmp/extension/', piece),
+        image.subarray(2),
+        REFUSED_ENDINGS['jpeg'] ?? Buffer.alloc(0),
+      ]),
+    );
+    await writeNewPhotoWithRating({ newFile, photo: file, rating: 3 });
+    await expect(ratingExifToolReads(newFile)).resolves.toBe(3);
+    expect((await readFile(newFile)).includes(depthMap)).toBe(true);
+  },
+  EXIFTOOL_TIMEOUT_MS,
+);

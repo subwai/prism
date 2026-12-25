@@ -17,6 +17,8 @@ fits into the app is in [docs/architecture.md](../../docs/architecture.md).
   window may import it as freely as the main process and the workers do.
 - **Node-only entry points** hold what needs Node. The window never imports them, so its bundle
   never pulls in Node's modules. Add one to `exports` in `package.json` for anything that does.
+  - **`@prism/shared/atomic-json`** writes a JSON file whole through a temporary file beside it
+    and renames it into place, so a crash or concurrent reader never sees half-written JSON.
   - **`@prism/shared/sqlite`** opens SQLite files and applies their migrations the way every
     database in the app needs, so the catalog, the thumbnail indexes and the host's database use
     it rather than doing so on their own.

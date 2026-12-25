@@ -1,5 +1,5 @@
-import { writePrivateJson } from '#write-private-json';
 import { debug, errorMessage, MAX_PORT } from '@prism/shared';
+import { writeJsonAtomicSync } from '@prism/shared/atomic-json';
 import { isNotFound } from '@prism/shared/fs-errors';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -116,7 +116,7 @@ export function writeHostSettings(
   settings: PersistedHostSettings,
 ): PersistedHostSettings {
   const validated = stripUndefinedFields(parse(PersistedHostSettingsSchema, settings));
-  writePrivateJson(path.join(dataDir, HOST_SETTINGS_FILE_NAME), validated);
+  writeJsonAtomicSync(path.join(dataDir, HOST_SETTINGS_FILE_NAME), validated, { private: true });
   return validated;
 }
 

@@ -63,7 +63,11 @@ export class HiddenFoldersManager {
       const defaultMethod = this.#auth.isAvailable() ? 'system' : 'code';
       this.#config = config ?? { method: defaultMethod };
       this.#folders = new Map(Object.entries(libraries));
-    })();
+    })().catch((error: unknown) => {
+      // Read again on the next call rather than poisoning the session after a transient error.
+      this.#loaded = null;
+      throw error;
+    });
     return this.#loaded;
   }
 
@@ -167,8 +171,7 @@ export class HiddenFoldersManager {
         current.delete(folderId);
       }
       if (had !== hidden) {
-        this.#setLibraryFolders(storageKey, [...current].toSorted());
-        await this.#persistFolders();
+        await this.#persistLibraryFolders(storageKey, [...current].toSorted());
         this.#listeners.tell({ kind: 'foldersChanged', storageKey });
       }
       return { kind: 'updated', status: this.#statusNow(storageKey) };
@@ -189,8 +192,7 @@ export class HiddenFoldersManager {
       if (!changed) {
         return;
       }
-      this.#setLibraryFolders(storageKey, updated);
-      await this.#persistFolders();
+      await this.#persistLibraryFolders(storageKey, updated);
       this.#listeners.tell({ kind: 'foldersChanged', storageKey });
     });
   }
@@ -238,8 +240,11 @@ export class HiddenFoldersManager {
 
       const codeHash =
         input.newCode === undefined ? current.codeHash : await hashPresetCode(input.newCode);
-      this.#config = codeHash ? { codeHash, method: input.method } : { method: input.method };
-      await this.#store.writeConfig(this.#config);
+      const nextConfig: StoredHiddenConfig = codeHash
+        ? { codeHash, method: input.method }
+        : { method: input.method };
+      await this.#store.writeConfig(nextConfig);
+      this.#config = nextConfig;
       this.#listeners.tell({ kind: 'settingsChanged' });
       return { kind: 'saved', status: this.#statusNow(storageKey) };
     });
@@ -263,16 +268,15 @@ export class HiddenFoldersManager {
     return false;
   }
 
-  #setLibraryFolders(storageKey: string, folders: string[]): void {
+  async #persistLibraryFolders(storageKey: string, folders: string[]): Promise<void> {
+    const next = new Map(this.#folders);
     if (folders.length === 0) {
-      this.#folders.delete(storageKey);
+      next.delete(storageKey);
     } else {
-      this.#folders.set(storageKey, folders);
+      next.set(storageKey, folders);
     }
-  }
-
-  #persistFolders(): Promise<void> {
-    return this.#store.writeFolders(Object.fromEntries(this.#folders));
+    await this.#store.writeFolders(Object.fromEntries(next));
+    this.#folders = next;
   }
 
   #statusNow(storageKey: string | null): HiddenLockStatus {
