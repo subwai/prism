@@ -1,12 +1,6 @@
 import type { CatalogPoint } from '#photos/host-worker/catalog-point';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import {
-  buildCatchUpUpdate,
-  type CatchUpSyncUpdate,
-  DEFAULT_MAX_IN_PLACE_PAGES,
-  fetchInitialCatchUpPages,
-} from '#photos/host-worker/catch-up-pages';
-import {
   type AffectedTreeFolders,
   buildCatalogChangesRequest,
   recordAffectedFolders,
@@ -15,14 +9,14 @@ import {
 import { downloadSnapshot, fetchSnapshotMeta } from '#photos/host-worker/snapshot-download';
 import {
   applyCatchUpToFile,
+  type ApplyCatchUpToFileResult,
   type CatalogMeta,
-  CATCH_UP_PAGE_SIZE,
   type CatchUpPageRequest,
   type CatchUpPageResult,
+  type FolderRename,
   restoreSnapshot,
-  type SnapshotRequiredReason,
 } from '@prism/catalog';
-import { debug } from '@prism/shared';
+import { debug, parentIdOf } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
   CatalogChangesResponseSchema,
@@ -39,7 +33,25 @@ const log = debug('host-worker:sync');
 const SNAPSHOT_TIMEOUT_MS = 5 * 60_000;
 
 /** Summary emitted after the local per-host catalog file is updated from the host. */
-export type CatalogSyncUpdate = { kind: 'snapshot' } | CatchUpSyncUpdate;
+export type CatalogSyncUpdate =
+  | { kind: 'snapshot' }
+  | {
+      folders: string[];
+      hasRemovedFolders: boolean;
+      kind: 'catchUp';
+      onlyDetails: boolean;
+      tiles: string[];
+      treeChanged: boolean;
+      /** See `CatchUpApplyResult.vacatedFolders`. */
+      vacatedFolders: string[];
+      renamedFolders: FolderRename[];
+      /**
+       * Whether the catalog file was swapped or reopened on disk, requiring open views to be
+       * reopened. False when applied in-place on the open writer thread, where `ViewQueue` updates
+       * open views incrementally without dropping caches.
+       */
+      wasSwapped: boolean;
+    };
 
 /** Outcome of one catalog synchronization pass against the host. */
 export type CatalogSyncPassOutcome =
@@ -59,11 +71,6 @@ export interface SyncCatalogPassOptions {
   requestTimeoutMs: number;
   signal: AbortSignal;
 }
-
-type CatchUpPassOutcome =
-  | { kind: 'upToDate' }
-  | { kind: 'requiresSnapshot'; reason: SnapshotRequiredReason }
-  | { kind: 'updated'; update: CatchUpSyncUpdate };
 
 async function downloadAndRestore(
   options: SyncCatalogPassOptions,
@@ -101,31 +108,24 @@ async function hasNewerSnapshot(
 }
 
 /**
- * Reads the changes since the local catalog's last one, 4,096 rows at a time. Small passes (at
- * most `maxInPlacePages` pages) apply in-place on the open catalog writer thread so the page cache
- * and open views stay warm; larger passes fall back to copy-on-write clone-and-swap on disk.
- * With `atAnySize`, it reads them all however many there are; otherwise it stops and answers
- * `requiresSnapshot` once structural changes exceed a tenth of the library.
+ * Reads the changes since the local catalog's last one, 4,096 rows at a time. Small passes apply
+ * in-place on the open catalog writer thread so caches and open views stay warm; larger passes
+ * clone and swap the file on disk. With `atAnySize`, it reads them all however many there are;
+ * otherwise it stops and answers `requiresSnapshot` once structural changes exceed a tenth of the
+ * library.
  */
 async function catchUp(
   options: SyncCatalogPassOptions,
   localMeta: CatalogMeta,
   { atAnySize }: { atAnySize: boolean },
-): Promise<CatchUpPassOutcome> {
-  const {
-    batchSize = CATCH_UP_PAGE_SIZE,
-    catalogStore,
-    client,
-    maxInPlacePages = DEFAULT_MAX_IN_PLACE_PAGES,
-    requestTimeoutMs,
-    signal,
-  } = options;
+): Promise<{ affected: AffectedTreeFolders; outcome: ApplyCatchUpToFileResult }> {
+  const { batchSize, catalogStore, client, maxInPlacePages, requestTimeoutMs, signal } = options;
   const affected: AffectedTreeFolders = {
     folders: new Set(),
     hasRemovedFolders: false,
     tiles: new Set(),
   };
-  const fetchNetworkPage = async (request: CatchUpPageRequest): Promise<CatchUpPageResult> => {
+  const fetchPage = async (request: CatchUpPageRequest): Promise<CatchUpPageResult> => {
     const { body } = await client.requestJson({
       body: buildCatalogChangesRequest(request),
       headers: API_VERSION_HEADERS,
@@ -141,75 +141,21 @@ async function catchUp(
     return toCatchUpPageResult(body, request.expectedEpoch);
   };
 
-  const initial = await fetchInitialCatchUpPages({
-    atAnySize,
-    batchSize,
-    fetchNetworkPage,
-    localMeta,
-    maxInPlacePages,
-  });
-
-  switch (initial.kind) {
-    case 'upToDate': {
-      return { kind: 'upToDate' };
-    }
-    case 'requiresSnapshot': {
-      return { kind: 'requiresSnapshot', reason: initial.reason };
-    }
-    case 'readyInPlace': {
-      const result = await catalogStore.withCatalog((catalog) =>
-        catalog.call('applyCatchUpPages', initial.pages),
-      );
-      return {
-        kind: 'updated',
-        update: buildCatchUpUpdate({ affected, result, wasSwapped: false }),
-      };
-    }
-    case 'needsFileSwap': {
-      let prefetchedIndex = 0;
-      const fetchPage = (request: CatchUpPageRequest): Promise<CatchUpPageResult> => {
-        const cached = initial.prefetched[prefetchedIndex];
-        if (cached) {
-          prefetchedIndex += 1;
-          return Promise.resolve({ kind: 'page', page: cached });
-        }
-        return fetchNetworkPage(request);
-      };
-      const outcome = await catalogStore.replaceFile(({ beforeSwap }) =>
-        applyCatchUpToFile({
-          batchSize,
-          beforeSwap,
-          cloneMode: 'auto',
-          fetchPage,
-          targetFile: catalogStore.catalogFile,
-          ...(atAnySize ? { snapshotRatio: Infinity } : {}),
-        }),
-      );
-      switch (outcome.kind) {
-        case 'upToDate': {
-          return { kind: 'upToDate' };
-        }
-        case 'requiresSnapshot': {
-          return { kind: 'requiresSnapshot', reason: outcome.reason };
-        }
-        case 'applied': {
-          if (outcome.strategy === 'batchedWal') {
-            await catalogStore.reopenAfterInPlaceUpdate();
-          }
-          return {
-            kind: 'updated',
-            update: buildCatchUpUpdate({ affected, result: outcome.result, wasSwapped: true }),
-          };
-        }
-        default: {
-          return outcome satisfies never;
-        }
-      }
-    }
-    default: {
-      return initial satisfies never;
-    }
-  }
+  const outcome = await catalogStore.replaceFile(({ beforeSwap }) =>
+    applyCatchUpToFile({
+      applyInPlace: (pages) =>
+        catalogStore.withCatalog((catalog) => catalog.call('applyCatchUpPages', pages)),
+      ...(batchSize === undefined ? {} : { batchSize }),
+      beforeSwap,
+      cloneMode: 'auto',
+      fetchPage,
+      localMeta,
+      ...(maxInPlacePages === undefined ? {} : { maxInPlacePages }),
+      targetFile: catalogStore.catalogFile,
+      ...(atAnySize ? { snapshotRatio: Infinity } : {}),
+    }),
+  );
+  return { affected, outcome };
 }
 
 /**
@@ -239,13 +185,13 @@ export async function runCatalogSyncPass(
     return await downloadAndRestore(options);
   }
 
-  let outcome = await catchUp(options, localMeta, { atAnySize: false });
+  let { affected, outcome } = await catchUp(options, localMeta, { atAnySize: false });
   if (outcome.kind === 'requiresSnapshot') {
     log('incremental catch-up requires snapshot (%s)', outcome.reason);
     if (await hasNewerSnapshot(options, localMeta)) {
       return await downloadAndRestore(options);
     }
-    outcome = await catchUp(options, localMeta, { atAnySize: true });
+    ({ affected, outcome } = await catchUp(options, localMeta, { atAnySize: true }));
   }
 
   switch (outcome.kind) {
@@ -255,8 +201,27 @@ export async function runCatalogSyncPass(
     case 'requiresSnapshot': {
       throw new Error(`The host has no snapshot newer than this catalog (${outcome.reason}).`);
     }
-    case 'updated': {
-      return outcome;
+    case 'applied': {
+      if (outcome.strategy === 'batchedWal') {
+        await catalogStore.reopenAfterInPlaceUpdate();
+      }
+      for (const { from } of outcome.result.renamedFolders) {
+        affected.folders.add(parentIdOf(from));
+      }
+      return {
+        kind: 'updated',
+        update: {
+          folders: [...affected.folders],
+          hasRemovedFolders: affected.hasRemovedFolders,
+          kind: 'catchUp',
+          onlyDetails: outcome.result.onlyDetails,
+          renamedFolders: outcome.result.renamedFolders,
+          tiles: [...affected.tiles],
+          treeChanged: outcome.result.treeChanged,
+          vacatedFolders: outcome.result.vacatedFolders,
+          wasSwapped: outcome.strategy !== 'inPlace',
+        },
+      };
     }
     default: {
       return outcome satisfies never;

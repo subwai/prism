@@ -17,7 +17,7 @@ describe('runCatalogSyncPass incremental fast path and CoW fallback', () => {
 
     const replaced = vi.fn();
     catalogStore.onCatalogReplaced(replaced);
-    const replaceSpy = vi.spyOn(catalogStore, 'replaceFile');
+    const catalogBefore = await catalogStore.withCatalog((catalog) => Promise.resolve(catalog));
 
     const opened = await views.open(makeTestSpec('Trips'));
     expect(opened.count).toBe(2);
@@ -56,7 +56,9 @@ describe('runCatalogSyncPass incremental fast path and CoW fallback', () => {
     expect(structural.update.onlyDetails).toBe(false);
     expect(catalogStore.generation).toBe(1);
     expect(replaced).not.toHaveBeenCalled();
-    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(await catalogStore.withCatalog((catalog) => Promise.resolve(catalog))).toBe(
+      catalogBefore,
+    );
 
     // Open views update through ViewQueue without reloadAfterCatalogSwap().
     await vi.advanceTimersByTimeAsync(500);
@@ -95,7 +97,9 @@ describe('runCatalogSyncPass incremental fast path and CoW fallback', () => {
     expect(detailsOutcome.update.treeChanged).toBe(false);
     expect(catalogStore.generation).toBe(1);
     expect(replaced).not.toHaveBeenCalled();
-    expect(replaceSpy).not.toHaveBeenCalled();
+    expect(await catalogStore.withCatalog((catalog) => Promise.resolve(catalog))).toBe(
+      catalogBefore,
+    );
     expect(
       await catalogStore.withCatalog((cat) => cat.call('entryAt', 'Trips/a.jpg')),
     ).toMatchObject({ id: 'Trips/a.jpg', rating: 5 });
