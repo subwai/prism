@@ -1,9 +1,7 @@
-import { ConfirmDialog } from '#components/confirm-dialog';
-import { ErrorText } from '#components/error-text';
 import { ToggleRow } from '#components/toggle-row';
 import { formatStoredThumbnails } from '#format';
 import { useHostChange } from '#use-host-change';
-import { Button } from '@prism/design-system';
+import { Button, ConfirmDialog, ErrorNotice } from '@prism/design-system';
 import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
 import { Images } from 'lucide-react';
 import { useState } from 'react';
@@ -52,7 +50,7 @@ export function ThumbnailsCard({ api, status }: ThumbnailsCardProps) {
           run(() => api.updateSettings({ makeAllThumbnails: checked })).catch(() => null);
         }}
       />
-      {error && !isConfirmingClear && <ErrorText>{error}</ErrorText>}
+      {error && !isConfirmingClear && <ErrorNotice>{error}</ErrorNotice>}
       {isConfirmingClear && (
         <ConfirmDialog
           busy={busy}
@@ -69,11 +67,13 @@ export function ThumbnailsCard({ api, status }: ThumbnailsCardProps) {
           busyLabel="Clearing…"
           variant="danger"
         >
-          This deletes the thumbnails stored on this host. Your photos aren’t touched, and the
-          devices you browse from keep their own copies.{' '}
-          {settings.makeAllThumbnails
-            ? 'The host starts making them all again at once.'
-            : 'The host makes a thumbnail again when someone views the photo.'}
+          <p className="text-label-secondary">
+            This deletes the thumbnails stored on this host. Your photos aren’t touched, and the
+            devices you browse from keep their own copies.{' '}
+            {settings.makeAllThumbnails
+              ? 'The host starts making them all again at once.'
+              : 'The host makes a thumbnail again when someone views the photo.'}
+          </p>
         </ConfirmDialog>
       )}
     </section>

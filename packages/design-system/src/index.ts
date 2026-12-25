@@ -1,9 +1,11 @@
 export { Badge } from '#components/feedback/badge';
 export { Banner } from '#components/feedback/banner';
+export { ErrorNotice } from '#components/feedback/error-notice';
 export { Toast } from '#components/feedback/toast';
 export { Breadcrumbs, type Crumb } from '#components/window/breadcrumbs';
 export { Button, IconButton } from '#components/buttons/button';
 export { type Choice, ChoiceToggle } from '#components/buttons/choice-toggle';
+export { ConfirmDialog } from '#components/window/confirm-dialog';
 export { Dialog, DialogFooter, DialogTitle } from '#components/window/dialog';
 export { EmptyState } from '#components/feedback/empty-state';
 export { FilterField } from '#components/fields/filter-field';
@@ -51,4 +53,5 @@ export { TitleBar, TitleBarStart, Window } from '#components/window/window';
 export { setAccentColor } from '#accent';
 export { cn, tv } from '#cn';
 export { mergeRefs } from '#merge-refs';
+export { useCopiedFeedback } from '#use-copied-feedback';
 export { type PendingAction, usePendingAction } from '#use-pending-action';

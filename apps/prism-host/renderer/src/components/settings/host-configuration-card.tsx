@@ -1,7 +1,6 @@
-import { ErrorText } from '#components/error-text';
 import { HostIdentityForm } from '#components/settings/host-identity-form';
 import { ToggleRow } from '#components/toggle-row';
-import { type PendingAction, Select, type SelectOption } from '@prism/design-system';
+import { ErrorNotice, type PendingAction, Select, type SelectOption } from '@prism/design-system';
 import type {
   HostAppAPI,
   HostAppState,
@@ -100,7 +99,7 @@ export function HostConfigurationCard({
         </div>
       </div>
 
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
       {notice && !error && (
         <p role="status" className="text-accent text-xs">
           {notice}

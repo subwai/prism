@@ -1,4 +1,3 @@
-import { ErrorNotice } from '#components/hosts/error-notice';
 import { DiscoveredHostList, HostAddressFields } from '#components/hosts/pairing/pair-host-fields';
 import { classifyPairingError, type PairingTarget } from '#data/hosts/host-formatting';
 import { loadLocalDevice } from '#data/hosts/host-requests';
@@ -8,6 +7,7 @@ import {
   Dialog,
   DialogFooter,
   DialogTitle,
+  ErrorNotice,
   Spinner,
   TextField,
 } from '@prism/design-system';

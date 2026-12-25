@@ -1,5 +1,4 @@
 import { useMinuteClock } from '#data/clocks';
-import { timeAgo } from '#data/time-ago';
 import { Badge, Button, Select, Spinner, TextField } from '@prism/design-system';
 import {
   DEVICE_ROLE_LABELS,
@@ -7,6 +6,7 @@ import {
   type DeviceRole,
   formatShortFingerprint,
   type PairedDeviceInfo,
+  timeAgo,
 } from '@prism/shared';
 import { Laptop, Pencil, ShieldOff } from 'lucide-react';
 import { type FormEvent, useState } from 'react';

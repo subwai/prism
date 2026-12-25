@@ -1,8 +1,7 @@
-import { ErrorText } from '#components/error-text';
 import { PrimaryAddressForm } from '#components/library/primary-address-form';
 import { mirrorStatusQuery, queryErrorMessage } from '#owner-queries';
 import { useHostChange } from '#use-host-change';
-import { Button } from '@prism/design-system';
+import { Button, ErrorNotice } from '@prism/design-system';
 import type { HostAppAPI } from '@prism/host-ipc';
 import { DEFAULT_KEPT_DAYS, describeKeptDays, describeMirrorProgress } from '@prism/shared';
 import { useQuery } from '@tanstack/react-query';
@@ -52,7 +51,7 @@ export function MirrorCopyCard({ api }: { api: HostAppAPI }) {
         </div>
       )}
       {problem?.isPrimaryUnreachable && <PrimaryAddressForm api={api} onChanged={refetch} />}
-      {error && <ErrorText>{error}</ErrorText>}
+      {error && <ErrorNotice>{error}</ErrorNotice>}
     </section>
   );
 }

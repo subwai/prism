@@ -1,7 +1,6 @@
-import { ConfirmDialog } from '#components/confirm-dialog';
 import { MakeMirrorDialog } from '#components/library/make-mirror-dialog';
 import { useHostChange } from '#use-host-change';
-import { Badge, Button } from '@prism/design-system';
+import { Badge, Button, ConfirmDialog } from '@prism/design-system';
 import type { HostAppAPI, HostControlStatus } from '@prism/host-ipc';
 import { HOST_ROLE_LABELS } from '@prism/shared';
 import { PenLine } from 'lucide-react';
@@ -83,9 +82,11 @@ export function LibraryRoleCard({ api, status }: { api: HostAppAPI; status: Host
           busyLabel="Making Primary…"
           variant="primary"
         >
-          This host will start writing edits into the library: ratings, renames, moves to Prism’s
-          Trash and added photos, from every paired owner and member. It will be the only host that
-          writes into the library. Open the library again in Prism to start editing it.
+          <p className="text-label-secondary">
+            This host will start writing edits into the library: ratings, renames, moves to Prism’s
+            Trash and added photos, from every paired owner and member. It will be the only host
+            that writes into the library. Open the library again in Prism to start editing it.
+          </p>
         </ConfirmDialog>
       )}
     </section>

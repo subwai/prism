@@ -1,8 +1,7 @@
-import { ErrorNotice } from '#components/hosts/error-notice';
 import { useSecondClock } from '#data/clocks';
 import { DEVICE_ROLE_DESCRIPTIONS, formatPairingCountdown } from '#data/hosts/host-formatting';
 import { useHostChange } from '#data/hosts/use-host-change';
-import { Badge, Button, Select, Spinner } from '@prism/design-system';
+import { Badge, Button, ErrorNotice, Select, Spinner } from '@prism/design-system';
 import {
   DEVICE_ROLE_LABELS,
   DEVICE_ROLE_OPTIONS,

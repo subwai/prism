@@ -4,6 +4,7 @@ import {
   Banner,
   Button,
   EmptyState,
+  ErrorNotice,
   FloatingControls,
   FloatingToolbar,
   FloatingToolbarDivider,
@@ -89,6 +90,7 @@ export function Feedback() {
           <strong className="font-medium">The share is offline</strong>
         </Banner>
       </div>
+      <ErrorNotice>Could not reach the host at 192.168.1.42:8443.</ErrorNotice>
       <ul className="rounded-card inset-ring-edge overflow-hidden inset-ring">
         <ListRow icon={<FileWarning className="text-warning" />} title="Trips/IMG_2041.HEIC">
           The file could not be decoded.

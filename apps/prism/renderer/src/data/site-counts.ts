@@ -1,10 +1,10 @@
-import { timeAgo } from '#data/time-ago';
 import {
   type FileInfoField,
   SITE_COUNTS,
   type SiteCount,
   siteCountOf,
   type SiteCounts,
+  timeAgo,
 } from '@prism/shared';
 
 // Site counts are what the site a photo or video was saved from counted of it, such as its

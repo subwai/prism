@@ -1,6 +1,11 @@
 import { HiddenSettingsDialog } from '#components/hidden/hidden-settings-dialog';
 import { UnlockHiddenDialog } from '#components/hidden/unlock-hidden-dialog';
-import { isDirectlyHidden, useHiddenStatus } from '#data/hidden/hidden-store';
+import {
+  type HiddenLockTransition,
+  isDirectlyHidden,
+  onHiddenLockTransition,
+  useHiddenStatus,
+} from '#data/hidden/hidden-store';
 import { folderURL } from '#data/urls';
 import { useLibrary } from '#hooks/use-library';
 import { useGlobalCommands } from '#keyboard/commands';
@@ -12,7 +17,15 @@ import {
   nearestVisibleFolder,
   type PhotoFolder,
 } from '@prism/shared';
-import { createContext, type ReactNode, use, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  use,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { useLocation, useNavigate } from 'react-router';
 
 const TOAST_MS = 4000;
@@ -66,8 +79,6 @@ export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
   const [settingsDialog, setSettingsDialog] = useState<{ pendingHide?: PhotoFolder } | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: 'info' | 'warning' } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const previousUnlocked = useRef(status.unlocked);
-  const lastKnownHidden = useRef<string[]>(status.hiddenFolders);
 
   function showToast(message: string, tone: 'info' | 'warning' = 'info') {
     clearTimeout(toastTimer.current);
@@ -119,22 +130,15 @@ export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   // React to lock/unlock transitions (including OS sleep / screen lock auto-lock from main).
-  useEffect(() => {
-    if (status.unlocked) {
-      lastKnownHidden.current = status.hiddenFolders;
-    }
-    if (previousUnlocked.current === status.unlocked) {
-      return;
-    }
-    const wasUnlocked = previousUnlocked.current;
-    previousUnlocked.current = status.unlocked;
-    if (wasUnlocked && !status.unlocked) {
-      leaveHiddenLocation(new Set(lastKnownHidden.current));
+  const handleLockTransition = useEffectEvent((transition: HiddenLockTransition) => {
+    if (transition.kind === 'locked') {
+      leaveHiddenLocation(new Set(transition.hiddenFolders));
       refreshLibraryAfterVisibilityChange(true);
-    } else if (!wasUnlocked && status.unlocked) {
+    } else {
       refreshLibraryAfterVisibilityChange(false);
     }
   });
+  useEffect(() => onHiddenLockTransition(handleLockTransition), []);
 
   async function lock() {
     setUnlockOpen(false);

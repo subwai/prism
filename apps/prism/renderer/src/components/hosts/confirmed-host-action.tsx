@@ -1,14 +1,7 @@
 import { useHostChange } from '#data/hosts/use-host-change';
-import {
-  Button,
-  Dialog,
-  DialogFooter,
-  DialogTitle,
-  Spinner,
-  TextField,
-} from '@prism/design-system';
+import { Button, ConfirmDialog } from '@prism/design-system';
 import type { LucideIcon } from 'lucide-react';
-import { type ReactNode, useId, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 
 interface HostChange {
   action: () => Promise<void>;
@@ -79,8 +72,6 @@ export function ConfirmHostChangeDialog({
   onClose,
   onDone,
 }: HostChange & { onClose: () => void }) {
-  const titleId = useId();
-  const [typed, setTyped] = useState('');
   const { busy, error, run } = useHostChange();
 
   async function confirm() {
@@ -89,31 +80,19 @@ export function ConfirmHostChangeDialog({
     }
   }
 
-  const isConfirmed = typeToConfirm === undefined || typed.trim() === typeToConfirm;
   return (
-    <Dialog labelledBy={titleId} onClose={onClose} size="small">
-      <DialogTitle id={titleId}>{title}</DialogTitle>
+    <ConfirmDialog
+      busy={busy}
+      confirmLabel={label}
+      error={error}
+      title={title}
+      typeToConfirm={typeToConfirm}
+      onCancel={onClose}
+      onConfirm={() => {
+        confirm().catch(() => null);
+      }}
+    >
       {children}
-      {typeToConfirm !== undefined && (
-        <TextField
-          label={`Type “${typeToConfirm}” to confirm`}
-          value={typed}
-          onChange={setTyped}
-          autoFocus
-        />
-      )}
-      {error && (
-        <p role="alert" className="text-danger text-sm">
-          {error}
-        </p>
-      )}
-      <DialogFooter>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={busy || !isConfirmed} onClick={confirm}>
-          {busy && <Spinner />}
-          {label}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+    </ConfirmDialog>
   );
 }
