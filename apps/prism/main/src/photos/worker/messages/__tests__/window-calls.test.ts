@@ -3,7 +3,7 @@ import { answerWindowCall } from '#photos/worker/messages/window-calls';
 import { LibraryViews } from '#photos/worker/views/library-views';
 import { PhotoLibrary } from '@prism/library';
 import { thumbnailCache } from '@prism/media';
-import { emptyFilter, type ViewSpec } from '@prism/shared';
+import { emptyFilter, serve, type ViewSpec } from '@prism/shared';
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -172,6 +172,49 @@ describe('a call that names a place outside the library fails before it reaches 
   ];
   test.for(outside)('%s %j', async ([method, args]) => {
     await expect(callFromWindow(method, args)).resolves.toMatchObject({
+      id: nextId,
+      kind: 'error',
+    });
+  });
+});
+
+describe('malformed IDs fail with validation errors even when hidden folders are locked', () => {
+  beforeAll(async () => {
+    await backend.setExcludedFolders(['Private']);
+  });
+
+  afterAll(async () => {
+    await backend.setExcludedFolders([]);
+  });
+
+  const methods: [string, unknown[]][] = [
+    ['cachedThumbnail', [42]],
+    ['cachedThumbnail', ['../outside/secret.jpg']],
+    ['convertedOriginal', [42]],
+    ['convertedOriginal', ['../outside/secret.jpg']],
+    ['getFolderState', [null]],
+    ['getFolderState', ['../outside']],
+    ['getEntry', [42]],
+    ['getEntry', ['../outside/secret.jpg']],
+    ['original', [{}]],
+    ['original', ['../outside/secret.jpg']],
+    ['rate', [42, 3]],
+    ['rate', ['../outside/secret.jpg', 3]],
+    ['readFileInfo', [null]],
+    ['readFileInfo', ['../outside/secret.jpg']],
+    ['rename', [42, 'other.jpg']],
+    ['rename', ['../outside/secret.jpg', 'other.jpg']],
+    ['resolve', [42]],
+    ['resolve', ['../outside/secret.jpg']],
+    ['storeThumbnail', [{ entryId: 42, image: new Uint8Array(1) }]],
+    ['storeThumbnail', [{ entryId: '../outside/secret.jpg', image: new Uint8Array(1) }]],
+  ];
+
+  test.for(methods)('%s %j', async ([method, args]) => {
+    nextId += 1;
+    const response = await serve(backend, { args, id: nextId, method });
+    expect(response).toMatchObject({
+      error: expect.stringMatching(/nonempty string|inside the library/u),
       id: nextId,
       kind: 'error',
     });

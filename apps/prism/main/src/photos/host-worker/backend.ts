@@ -180,6 +180,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
     return Promise.reject(new Error(this.#refusals.original));
   }
   rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
+    requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     return this.#edits.rate(entryId, rating);
   }
@@ -207,6 +208,7 @@ export class HostWorkerBackend implements HostPhotoBackend {
     entryId: string,
     name: string,
   ): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
+    requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     const result = await this.#edits.rename(entryId, name);
     if (result.entry.kind === 'directory' && result.entry.id !== entryId) {

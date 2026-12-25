@@ -55,15 +55,15 @@ export async function copyAddedFile(sourcePath: string, folder: string): Promise
       hashing,
       createWriteStream(localPath, { flags: 'wx' }),
     );
+    const copied = await stat(localPath);
+    return {
+      contentHash: hasher.finish(),
+      localPath,
+      modifiedMs: source.mtimeMs,
+      sizeBytes: copied.size,
+    };
   } catch (error) {
-    await rm(localPath, { force: true });
+    await rm(localPath, { force: true }).catch(() => null);
     throw error;
   }
-  const copied = await stat(localPath);
-  return {
-    contentHash: hasher.finish(),
-    localPath,
-    modifiedMs: source.mtimeMs,
-    sizeBytes: copied.size,
-  };
 }

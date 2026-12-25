@@ -27,6 +27,7 @@ import {
   MAX_TRASH_PLAN_ENTRIES,
   type TrashScope,
 } from '@prism/sync';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 
 /** What edits in a host library work with. */
@@ -197,6 +198,7 @@ export class HostEdits {
   async addFiles(folderId: string, sourcePaths: string[]): Promise<AddFilesResult> {
     this.#requireEditing();
     const folderPath = await this.#folderPathOf(folderId);
+    const signer = await this.#readSigner();
     const result: AddFilesResult = { added: 0, skipped: [] };
     for (const sourcePath of sourcePaths) {
       const fileName = path.basename(sourcePath);
@@ -207,13 +209,17 @@ export class HostEdits {
       }
       requireName(fileName);
       const copied = await copyAddedFile(sourcePath, this.#options.addedFilesFolder);
-      const signer = await this.#readSigner();
-      await this.#options.catalogStore.withCatalog((catalog) =>
-        catalog.call('addFile', {
-          file: { ...copied, fileName, folderPath, kind },
-          signer,
-        }),
-      );
+      try {
+        await this.#options.catalogStore.withCatalog((catalog) =>
+          catalog.call('addFile', {
+            file: { ...copied, fileName, folderPath, kind },
+            signer,
+          }),
+        );
+      } catch (error) {
+        await rm(copied.localPath, { force: true }).catch(() => null);
+        throw error;
+      }
       result.added += 1;
       this.#options.onOutboxChanged();
     }

@@ -136,6 +136,7 @@ export class WorkerBackend implements PhotoBackend {
 
   /** A conversion of the HEIF or TIFF photo `entryId`, which the window cannot read itself. */
   async convertedOriginal(entryId: string): Promise<ConvertedPhoto> {
+    requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     return convertedPhoto(this.#conversions, await this.#library.openMediaFile(entryId));
   }
@@ -150,12 +151,14 @@ export class WorkerBackend implements PhotoBackend {
     return this.#views.close(viewId);
   }
   getFolderState(directoryId: string): Promise<FolderState> {
+    requireEntryId(directoryId);
     if (this.#hidden.isHidden(directoryId)) {
       return Promise.resolve({ error: null, missing: true, read: true });
     }
     return this.#library.folderState(directoryId);
   }
   getEntry(entryId: string): Promise<PhotoEntry | null> {
+    requireEntryId(entryId);
     return this.#hidden.isHidden(entryId)
       ? Promise.resolve(null)
       : this.#library.listedEntry(entryId);
@@ -175,10 +178,12 @@ export class WorkerBackend implements PhotoBackend {
     return this.#views.open(spec);
   }
   original(entryId: string): Promise<string> {
+    requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     return this.#library.original(entryId);
   }
   rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
+    requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     const carryThumbnail = thumbnailCarrierOf(this.#cache);
     return editUnlessCopy(this.#library.root, () =>
@@ -186,6 +191,7 @@ export class WorkerBackend implements PhotoBackend {
     );
   }
   readFileInfo(entryId: string): Promise<FileInfoGroup[]> {
+    requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     return fileInfoOf(this.#library, entryId);
   }
@@ -210,6 +216,7 @@ export class WorkerBackend implements PhotoBackend {
     entryId: string,
     name: string,
   ): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
+    requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     const result = await editUnlessCopy(this.#library.root, () =>
       renameEntry(this.#library, entryId, name),
@@ -220,6 +227,7 @@ export class WorkerBackend implements PhotoBackend {
     return result;
   }
   resolve(entryId: string): Promise<string> {
+    requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     return this.#library.resolve(entryId);
   }

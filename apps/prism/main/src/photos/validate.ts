@@ -1,44 +1,23 @@
-import { MAX_ID_LENGTH, requireEntryId } from '@prism/library';
-import {
-  FILTER_FIELDS,
-  type FilterField,
-  isInsideLibrary,
-  MAX_FILTER_VALUES,
-  MAX_SEARCH_LENGTH,
-  MAX_VIEW_ROWS,
-  offeredFilterValues,
-  type OpenedFolders,
-  type ScreenContents,
-  SORT_ORDERS,
-  type ThumbnailStillImage,
-  type TrashChoices,
-  VIEW_DEPTHS,
-  VIEW_ENTRY_KINDS,
-  VIEW_MODES,
-  type ViewPreferences,
-  type ViewSpec,
-} from '@prism/shared';
+import { checkSchema, ENTRY_ID, ID } from '#photos/id-schemas';
+import { requireEntryId } from '@prism/library';
+import type { EntryMenuOptions, OpenedFolders, ThumbnailStillImage } from '@prism/shared';
 import { MAX_PATH_TEXT } from '@prism/sync';
 import path from 'node:path';
 import {
   array,
   boolean,
   check as checkThat,
+  finite,
   type GenericSchema,
-  type InferOutput,
   maxLength,
-  maxValue,
-  minValue,
   nonEmpty,
   number,
   object,
+  optional,
   picklist,
   pipe,
-  record,
   regex,
-  safeInteger,
   safeParse,
-  strictObject,
   string,
   tuple,
 } from 'valibot';
@@ -47,84 +26,7 @@ import {
 
 // Folders the tree may remember opening or closing, more than any tree has on screen.
 const MAX_OPENED_FOLDERS = 65_536;
-const INVALID_VIEW = 'Invalid view.';
-// Entries and folders the window may say it shows at once, more than any screen holds, and the
-// galleries it may show them in, as many as the worker keeps views open.
-const MAX_SHOWN = 65_536;
-const MAX_SCREEN_VIEWS = 16;
-const INVALID_SCREEN_CONTENTS = 'Invalid screen contents.';
-
-/** An ID or name the window sent, which may be anything. */
-const ID = pipe(
-  string('Expected a nonempty string.'),
-  nonEmpty('Expected a nonempty string.'),
-  maxLength(MAX_ID_LENGTH, 'Expected a nonempty string.'),
-);
-
-const NOT_IN_LIBRARY = 'Expected an entry inside the library.';
-
-/** The ID of an entry or folder the window sent, which must be inside the library. */
-const ENTRY_ID = pipe(ID, checkThat(isInsideLibrary, NOT_IN_LIBRARY));
-
-const FLAG = boolean(INVALID_VIEW);
-
-/** The values a view's filter chooses of `field`: any names, or of those it offers. */
-function filterValues(field: FilterField) {
-  const offered = offeredFilterValues(field);
-  return offered
-    ? pipe(array(picklist(offered, INVALID_VIEW)), maxLength(offered.length, INVALID_VIEW))
-    : pipe(
-        array(ID, INVALID_VIEW),
-        maxLength(MAX_FILTER_VALUES, `Choose at most ${MAX_FILTER_VALUES} values to filter by.`),
-      );
-}
-
-/** A view's filter, each of its fields as `filterValues` checks it. */
-const FILTER = object(
-  Object.fromEntries(FILTER_FIELDS.map((field) => [field, filterValues(field)])) as Record<
-    FilterField,
-    ReturnType<typeof filterValues>
-  >,
-  INVALID_VIEW,
-);
-
-const SORT_ORDER = picklist(SORT_ORDERS, INVALID_VIEW);
-
-/** What a view the window opens shows; typed as `ViewSpec`, so the two cannot drift apart. */
-const VIEW_SPEC: GenericSchema<unknown, ViewSpec> = object(
-  {
-    descending: FLAG,
-    directoryId: ENTRY_ID,
-    filter: FILTER,
-    recursive: FLAG,
-    search: pipe(string(INVALID_VIEW), maxLength(MAX_SEARCH_LENGTH, INVALID_VIEW)),
-    show: picklist(VIEW_ENTRY_KINDS, INVALID_VIEW),
-    sort: SORT_ORDER,
-    suggesting: FLAG,
-  },
-  INVALID_VIEW,
-);
-
-const KEEP_OR_TRASH = picklist(['keep', 'trash'], INVALID_VIEW);
-const TRASH_DECISION = picklist(['keep', 'only', 'rescue', 'trash'], INVALID_VIEW);
-
-/** What the person chose in a plan to move entries to the Trash; typed as `TrashChoices` too. */
-const TRASH_CHOICES: GenericSchema<unknown, TrashChoices> = object(
-  {
-    decisions: record(ID, TRASH_DECISION, INVALID_VIEW),
-    defaults: object(
-      {
-        conflict: picklist(['keep', 'rescue', 'trash'], INVALID_VIEW),
-        empty: KEEP_OR_TRASH,
-        inside: KEEP_OR_TRASH,
-        leftover: KEEP_OR_TRASH,
-      },
-      INVALID_VIEW,
-    ),
-    depth: picklist(VIEW_DEPTHS, INVALID_VIEW),
-  },
-  INVALID_VIEW,
-);
+const INVALID_ENTRY_MENU = 'Invalid entry menu options.';
 
 /** A folder the tree opened, `true`, or closed by hand. */
 const OPENED_FOLDER = tuple([ID, boolean()]);
@@ -133,12 +35,6 @@ const OPENED_FOLDER = tuple([ID, boolean()]);
 const OPENED_FOLDERS: GenericSchema<unknown, OpenedFolders> = pipe(
   array(OPENED_FOLDER),
   maxLength(MAX_OPENED_FOLDERS, `Remember at most ${MAX_OPENED_FOLDERS} folders.`),
-);
-
-/** How folders are viewed, with nothing else in it, as it is written to a file as it is. */
-const VIEW_PREFERENCES: GenericSchema<unknown, ViewPreferences> = strictObject(
-  { depth: picklist(VIEW_DEPTHS), descending: FLAG, mode: picklist(VIEW_MODES), sort: SORT_ORDER },
-  INVALID_VIEW,
 );
 
 /** Folders the tree asks about at once, or none for every folder. */
@@ -173,83 +69,53 @@ const OP_IDS = pipe(
   maxLength(MAX_ADDED_FILES, `Name at most ${MAX_ADDED_FILES} notes at once.`),
 );
 
-/** A version, or a place in a view's rows. */
-const COUNT = pipe(number(INVALID_VIEW), safeInteger(INVALID_VIEW), minValue(0, INVALID_VIEW));
+const FINITE_NUMBER = pipe(number(INVALID_ENTRY_MENU), finite(INVALID_ENTRY_MENU));
 
-/** A range of a view's rows, of at most `MAX_VIEW_ROWS`. */
-const VIEW_RANGE = tuple([
-  COUNT,
-  COUNT,
-  pipe(COUNT, maxValue(MAX_VIEW_ROWS, `Ask for at most ${MAX_VIEW_ROWS} rows at a time.`)),
-]);
+/** Where in the window to open an entry's right-click menu, in CSS pixels. */
+const MENU_POSITION = object({ left: FINITE_NUMBER, top: FINITE_NUMBER }, INVALID_ENTRY_MENU);
 
-/** The rows a gallery shows of its view. */
-const VISIBLE_ROWS = object({ end: COUNT, start: COUNT, viewId: ID }, INVALID_SCREEN_CONTENTS);
-
-/** What the window has on show; typed as `ScreenContents` too. */
-const SCREEN_CONTENTS: GenericSchema<unknown, ScreenContents> = object(
+/** How to show an entry's right-click menu; typed as `EntryMenuOptions` too. */
+const ENTRY_MENU_OPTIONS: GenericSchema<unknown, EntryMenuOptions> = object(
   {
-    foldersToRead: pipe(
-      array(ENTRY_ID, INVALID_SCREEN_CONTENTS),
-      maxLength(MAX_SHOWN, INVALID_SCREEN_CONTENTS),
-    ),
-    shown: pipe(
-      array(ENTRY_ID, INVALID_SCREEN_CONTENTS),
-      maxLength(MAX_SHOWN, INVALID_SCREEN_CONTENTS),
-    ),
-    views: pipe(
-      array(VISIBLE_ROWS, INVALID_SCREEN_CONTENTS),
-      maxLength(MAX_SCREEN_VIEWS, INVALID_SCREEN_CONTENTS),
-    ),
+    isReadOnly: boolean(INVALID_ENTRY_MENU),
+    kind: optional(picklist(['directory', 'image', 'video', 'file'], INVALID_ENTRY_MENU)),
+    position: optional(MENU_POSITION),
   },
-  INVALID_SCREEN_CONTENTS,
+  INVALID_ENTRY_MENU,
 );
 
-/** Checks `value` against `schema`, throwing the first problem as a plain error. */
-function check<Schema extends GenericSchema>(
-  schema: Schema,
-  value: unknown,
-): asserts value is InferOutput<Schema> {
-  const result = safeParse(schema, value);
-  if (!result.success) {
-    throw new Error(result.issues[0].message);
-  }
-}
-
+export {
+  isViewPreferences,
+  isViewSpec,
+  requireScreenContents,
+  requireTrashChoices,
+  requireViewRange,
+  requireViewSpec,
+} from '#photos/view-schemas';
 export { isString, requireEntryId, requireString } from '@prism/library';
 
 export function requireBoolean(value: unknown): asserts value is boolean {
-  check(boolean(), value);
+  checkSchema(boolean(), value);
 }
 
-/** Checks what a view the window opens shows. */
-export function requireViewSpec(spec: unknown): asserts spec is ViewSpec {
-  check(VIEW_SPEC, spec);
-}
-
-/** Checks what the person chose in a plan to move entries to the Trash. */
-export function requireTrashChoices(choices: unknown): asserts choices is TrashChoices {
-  check(TRASH_CHOICES, choices);
+/** Checks the options the window sent to open an entry's right-click menu. */
+export function requireEntryMenuOptions(value: unknown): asserts value is EntryMenuOptions {
+  checkSchema(ENTRY_MENU_OPTIONS, value);
 }
 
 /** Checks the folders the tree opened or closed by hand, as the window sent or a file kept them. */
 export function requireOpenedFolders(value: unknown): asserts value is OpenedFolders {
-  check(OPENED_FOLDERS, value);
-}
-
-/** Checks what the window says it has on show. */
-export function requireScreenContents(value: unknown): asserts value is ScreenContents {
-  check(SCREEN_CONTENTS, value);
+  checkSchema(OPENED_FOLDERS, value);
 }
 
 /** Checks the folders the window asks the subfolders of. */
 export function requireFolderIds(value: unknown): asserts value is string[] {
-  check(FOLDER_IDS, value);
+  checkSchema(FOLDER_IDS, value);
 }
 
 /** Checks the files on this computer picked to add to a library. */
 export function requireFilePaths(value: unknown): asserts value is string[] {
-  check(FILE_PATHS, value);
+  checkSchema(FILE_PATHS, value);
 }
 
 // The largest still image of a video the window may send.
@@ -271,25 +137,10 @@ export function requireStillImage(value: unknown): asserts value is ThumbnailSti
 
 /** Checks the notes the window names by their op IDs. */
 export function requireOpIds(value: unknown): asserts value is string[] {
-  check(OP_IDS, value);
+  checkSchema(OP_IDS, value);
 }
 
 /** Whether `value`, say as a file kept it, is the folders the tree opened or closed by hand. */
 export function isOpenedFolders(value: unknown): value is OpenedFolders {
   return safeParse(OPENED_FOLDERS, value).success;
-}
-
-/** Whether `value`, as the window sent it or a file kept it, is what a view shows. */
-export function isViewSpec(value: unknown): value is ViewSpec {
-  return safeParse(VIEW_SPEC, value).success;
-}
-
-/** Whether `value`, as the window sent it or a file kept it, is how folders are viewed. */
-export function isViewPreferences(value: unknown): value is ViewPreferences {
-  return safeParse(VIEW_PREFERENCES, value).success;
-}
-
-/** Checks a range of a view's rows the window asks for, of at most `MAX_VIEW_ROWS`. */
-export function requireViewRange(version: unknown, start: unknown, count: unknown): void {
-  check(VIEW_RANGE, [version, start, count]);
 }
