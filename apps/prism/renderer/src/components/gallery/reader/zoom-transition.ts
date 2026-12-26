@@ -11,7 +11,12 @@ const MIN_ZOOM_IN = 2;
 const MIN_ZOOM_STEP = 1.5;
 
 /** How long entering zoom and snapping back take to animate. */
-export const ZOOM_TRANSITION_MS = 200;
+export const ZOOM_TRANSITION_MS = 240;
+
+/** Quartic ease-out: quick initial snap that settles softly into place. */
+function easeOutQuart(progress: number) {
+  return 1 - (1 - progress) ** 4;
+}
 
 /** Painted rectangle of `image` on screen, excluding letterbox space under `object-fit: contain`. */
 function paintedImageRect(image: HTMLImageElement) {
@@ -35,8 +40,8 @@ function paintedImageRect(image: HTMLImageElement) {
 }
 
 /**
- * The `(x, y, scale)` inside `TransformWrapper` that places the zoomed photo pixel-for-pixel on
- * top of `target` (the underlying reader page's image), or `null` if `target` is not available.
+ * The `(left, top, scale)` inside `TransformWrapper` that places the zoomed photo pixel-for-pixel
+ * on top of `target` (the underlying reader page's image), or `null` if `target` is unavailable.
  */
 function pageTransform(controls: ReactZoomPanPinchContentRef, target: HTMLImageElement | null) {
   const wrapper = controls.instance.wrapperComponent;
@@ -59,8 +64,11 @@ function pageTransform(controls: ReactZoomPanPinchContentRef, target: HTMLImageE
 
 /**
  * Places the zoom layer on top of `target` (matching the reader page's current fit and scroll
- * position), then zooms smoothly into the requested scale. Pinch gestures track immediately from
- * the page's exact rect with zero jump; button/shortcut/double-click zooms animate over 200 ms.
+ * position), then zooms smoothly into the requested scale.
+ *
+ * Pinch gestures zoom directly from the page's exact rect around the pointer without clamping
+ * to viewport bounds (so a partially scrolled page never teleports on the first pinch frame);
+ * button, shortcut and Option-double-click zooms glide smoothly over `ZOOM_TRANSITION_MS`.
  */
 export function animateZoomIn(
   controls: ReactZoomPanPinchContentRef,
@@ -71,16 +79,40 @@ export function animateZoomIn(
   const start = pageTransform(controls, target);
   if (start) {
     controls.setTransform(start.left, start.top, start.scale, 0);
+  } else {
+    controls.centerView(1, 0);
   }
   const startScale = start?.scale ?? 1;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = request.scaleFactor === undefined && !reducedMotion ? ZOOM_TRANSITION_MS : 0;
   const actualScale = image.naturalWidth / image.offsetWidth;
-  const targetScale =
-    request.scaleFactor === undefined
-      ? Math.min(Math.max(actualScale, startScale * MIN_ZOOM_STEP, MIN_ZOOM_IN), MAX_ZOOM)
-      : Math.min(Math.max(startScale * request.scaleFactor, startScale * 1.05), MAX_ZOOM);
+  if (request.scaleFactor !== undefined) {
+    const targetScale = Math.min(
+      Math.max(startScale * request.scaleFactor, startScale * 1.05),
+      MAX_ZOOM,
+    );
+    const wrapper = controls.instance.wrapperComponent;
+    if (start && request.point && wrapper) {
+      const wrapperRect = wrapper.getBoundingClientRect();
+      const pointerLeft = request.point.clientX - wrapperRect.left;
+      const pointerTop = request.point.clientY - wrapperRect.top;
+      const ratio = targetScale / start.scale;
+      controls.setTransform(
+        pointerLeft - (pointerLeft - start.left) * ratio,
+        pointerTop - (pointerTop - start.top) * ratio,
+        targetScale,
+        0,
+      );
+      return;
+    }
+    controls.centerView(targetScale, 0).catch(() => null);
+    return;
+  }
 
+  const duration = reducedMotion ? 0 : ZOOM_TRANSITION_MS;
+  const targetScale = Math.min(
+    Math.max(actualScale, startScale * MIN_ZOOM_STEP, MIN_ZOOM_IN),
+    MAX_ZOOM,
+  );
   if (request.point) {
     controls
       .zoomToPoint(targetScale, request.point.clientX, request.point.clientY, duration, 'easeOut')
@@ -91,23 +123,67 @@ export function animateZoomIn(
 }
 
 /**
- * Animates the zoomed photo back onto `target` (the underlying reader page's image), or back to
- * the centre of the viewport if that page is no longer on screen.
+ * Smoothly glides the zoomed photo back into the reader page's live on-screen slot, re-reading
+ * `getTarget` each frame so it docks onto the page even while the reader scrolls or turns pages.
+ * Calls `onTargetLost` if the page scrolls off screen (unmounted by the virtualizer) so the
+ * caller can dissolve out gracefully. Returns a cancel function.
  */
-export function animateSnapBack(
-  controls: ReactZoomPanPinchContentRef,
-  target: HTMLImageElement | null,
+export function startSnapBack({
+  controls,
+  getTarget,
   durationMs = ZOOM_TRANSITION_MS,
-) {
-  const destination = pageTransform(controls, target);
-  if (destination) {
-    return controls.setTransform(
-      destination.left,
-      destination.top,
-      destination.scale,
-      durationMs,
-      'easeOut',
+  onDone,
+  onTargetLost,
+}: {
+  controls: ReactZoomPanPinchContentRef;
+  getTarget: () => HTMLImageElement | null;
+  durationMs?: number;
+  onDone: () => void;
+  onTargetLost: () => void;
+}) {
+  const { positionX, positionY, scale } = controls.instance.state;
+  const from = { left: positionX, scale, top: positionY };
+  // Cancel any in-flight zoom/alignment animation in react-zoom-pan-pinch before taking over.
+  controls.setTransform(from.left, from.top, from.scale, 1).catch(() => null);
+
+  let frame = 0;
+  let cancelled = false;
+  // Anchored to the first rAF VSync timestamp (not `performance.now()`) so frame 1 never sees a
+  // negative `now - startTime`, which would make `easeOutQuart` overshoot past `from.scale`.
+  let startTime: number | null = null;
+
+  const step = (now: number) => {
+    if (cancelled) {
+      return;
+    }
+    startTime ??= now;
+    const progress = Math.max(0, Math.min(1, (now - startTime) / durationMs));
+    const destination = pageTransform(controls, getTarget());
+    if (!destination) {
+      onTargetLost();
+      controls
+        .centerView(1, Math.max(0, durationMs * (1 - progress)), 'easeOut')
+        .then(onDone)
+        .catch(onDone);
+      return;
+    }
+    const eased = easeOutQuart(progress);
+    controls.setTransform(
+      from.left + (destination.left - from.left) * eased,
+      from.top + (destination.top - from.top) * eased,
+      from.scale + (destination.scale - from.scale) * eased,
+      0,
     );
-  }
-  return controls.centerView(1, durationMs, 'easeOut');
+    if (progress < 1) {
+      frame = requestAnimationFrame(step);
+    } else {
+      onDone();
+    }
+  };
+
+  frame = requestAnimationFrame(step);
+  return () => {
+    cancelled = true;
+    cancelAnimationFrame(frame);
+  };
 }

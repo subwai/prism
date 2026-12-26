@@ -83,6 +83,8 @@ export function Pages({
     closeZoom,
     finishClose,
     handleZoomKeyDown,
+    liftedIndex,
+    markPresented,
     pinchZoom,
     scrollFromSnapBack,
     targetImageFor,
@@ -131,16 +133,12 @@ export function Pages({
   }, [virtualizer, measure, scrollToIndex, scrollingTo, fit, rowMetric]);
 
   function changeFit(next: ReaderFit) {
-    if (zoomed) {
-      closeZoom({ fadePhoto: true });
-    }
+    closeZoom();
     onFitChange(next);
   }
 
   function turn(direction: 1 | -1) {
-    if (zoomed) {
-      closeZoom({ fadePhoto: true });
-    }
+    closeZoom();
     const scrollOffset = virtualizer.scrollOffset ?? 0;
     const next = pageToTurnTo({
       count,
@@ -216,7 +214,7 @@ export function Pages({
     <section
       ref={ref}
       aria-label="Reader"
-      className="group fullscreen:bg-black fullscreen:fixed relative flex min-h-0 flex-1 flex-col data-idle:cursor-none data-idle:**:cursor-none"
+      className="group fullscreen:bg-black fullscreen:fixed relative flex min-h-0 flex-1 flex-col overflow-hidden data-idle:cursor-none data-idle:**:cursor-none"
       data-keys="viewerFocus"
       data-layer-keys="readerShown"
       onKeyDown={handleZoomKeyDown}
@@ -227,8 +225,9 @@ export function Pages({
       <section
         ref={scrollerRef}
         className={cn(
-          'relative min-h-0 flex-1 scrollbar-gutter-stable focus-visible:outline-none',
+          'ease-swift relative min-h-0 flex-1 scrollbar-gutter-stable transition-[filter] duration-240 focus-visible:outline-none',
           fit === 'height' ? 'overflow-auto' : 'overflow-x-hidden overflow-y-auto',
+          zoomed && 'blur-xs',
         )}
         aria-label="Pages"
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -255,7 +254,7 @@ export function Pages({
                 key={item.key}
                 ref={virtualizer.measureElement}
                 data-index={item.index}
-                className={ROW_CLASS[fit]}
+                className={cn(ROW_CLASS[fit], item.index === liftedIndex && 'invisible')}
                 style={{
                   ...(fit === 'width' ? {} : { height: viewport.height }),
                   transform: `translateY(${item.start - shift}px)`,
@@ -272,8 +271,9 @@ export function Pages({
         <PageZoom
           key={zoomState.request.id}
           request={zoomState.request}
-          closing={zoomState.kind === 'closing' ? { fadePhoto: zoomState.fadePhoto } : null}
+          closing={zoomState.kind === 'closing'}
           getTargetImage={() => targetImageFor(zoomState.request.index)}
+          onPresented={() => markPresented(zoomState.request.id)}
           onClose={closeZoom}
           onClosed={() => finishClose(zoomState.request.id)}
           onScrollClose={scrollFromSnapBack}

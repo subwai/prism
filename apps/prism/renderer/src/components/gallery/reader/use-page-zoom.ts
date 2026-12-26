@@ -12,8 +12,8 @@ import type { PhotoEntry } from '@prism/shared';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 type ZoomState =
-  | { kind: 'open'; request: ZoomRequest; view: GalleryView }
-  | { kind: 'closing'; fadePhoto: boolean; request: ZoomRequest; view: GalleryView };
+  | { kind: 'open'; presented: boolean; request: ZoomRequest; view: GalleryView }
+  | { kind: 'closing'; presented: boolean; request: ZoomRequest; view: GalleryView };
 
 /** The index of the reader page containing `target`, if any. */
 function pageIndexFromTarget(target: EventTarget | null): number | null {
@@ -60,20 +60,33 @@ export function usePageZoom({
   const activeState = state?.view === view ? state : null;
   const zoomed = activeState?.kind === 'open' ? activeState.request : null;
 
-  const latest = useRef({ at, view, virtualizer });
+  const latest = useRef({ at, isOpen: activeState?.kind === 'open', view, virtualizer });
   useLayoutEffect(() => {
-    latest.current = { at, view, virtualizer };
+    latest.current = { at, isOpen: activeState?.kind === 'open', view, virtualizer };
   });
 
   const openZoom = useCallback(
     (request: Omit<ZoomRequest, 'id'>) => {
       nextId.current += 1;
-      setState({ kind: 'open', request: { ...request, id: nextId.current }, view });
+      setState({
+        kind: 'open',
+        presented: false,
+        request: { ...request, id: nextId.current },
+        view,
+      });
     },
     [view],
   );
 
-  const closeZoom = useCallback(({ fadePhoto = false } = {}) => {
+  /** Marks `id` as painted on screen so the reader hides the underlying page without blinking. */
+  const markPresented = useCallback((id: number) => {
+    setState((current) => (current?.request.id === id ? { ...current, presented: true } : current));
+  }, []);
+
+  const closeZoom = useCallback(() => {
+    if (!latest.current.isOpen) {
+      return;
+    }
     const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
     setState((current) => {
       if (!current || current.kind === 'closing') {
@@ -81,7 +94,12 @@ export function usePageZoom({
       }
       return instant
         ? null
-        : { fadePhoto, kind: 'closing', request: current.request, view: current.view };
+        : {
+            kind: 'closing',
+            presented: current.presented,
+            request: current.request,
+            view: current.view,
+          };
     });
     latest.current.virtualizer.scrollElement?.focus({ preventScroll: true });
   }, []);
@@ -137,6 +155,7 @@ export function usePageZoom({
       nextId.current += 1;
       setState({
         kind: 'open',
+        presented: false,
         request: {
           entry,
           id: nextId.current,
@@ -153,7 +172,7 @@ export function usePageZoom({
 
   /** Snaps back on a regular wheel or trackpad scroll and forwards that scroll to the reader. */
   function scrollFromSnapBack(event: WheelEvent) {
-    closeZoom({ fadePhoto: true });
+    closeZoom();
     const deltaY = wheelDistance(event, false, viewport.height);
     const deltaX = fit === 'height' ? wheelDistance(event, true, viewport.width) : 0;
     if (!scrollBy(deltaY)) {
@@ -176,14 +195,14 @@ export function usePageZoom({
     }
     if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
-      closeZoom({ fadePhoto: true });
+      closeZoom();
       scrollToIndex(event.key === 'Home' ? 0 : count - 1, { align: 'start' });
       return;
     }
     const distance = keyDistance(event.nativeEvent, virtualizer.scrollRect?.height ?? 0);
     if (distance !== null) {
       event.preventDefault();
-      closeZoom({ fadePhoto: true });
+      closeZoom();
       if (!scrollBy(distance)) {
         virtualizer.scrollElement?.scrollBy({ top: distance });
       }
@@ -191,18 +210,21 @@ export function usePageZoom({
   }
 
   /** Finds the rendered `<img>` for page `index` in the reader scroller, if mounted. */
-  const targetImageFor = useCallback(
-    (index: number) =>
-      latest.current.virtualizer.scrollElement?.querySelector<HTMLImageElement>(
-        `[data-index="${index}"] img:not([alt=""])`,
-      ) ?? null,
-    [],
-  );
+  const targetImageFor = useCallback((index: number) => {
+    const row = latest.current.virtualizer.scrollElement?.querySelector(`[data-index="${index}"]`);
+    return (
+      row?.querySelector<HTMLImageElement>('img:not([alt=""])') ??
+      row?.querySelector<HTMLImageElement>('img') ??
+      null
+    );
+  }, []);
 
   return {
     closeZoom,
     finishClose,
     handleZoomKeyDown,
+    liftedIndex: activeState?.presented ? activeState.request.index : null,
+    markPresented,
     pinchZoom,
     scrollFromSnapBack,
     targetImageFor,

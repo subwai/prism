@@ -181,9 +181,16 @@ test('snap-back animates out while letting the reader keep scrolling right away'
   await userEvent.keyboard('{Shift>}f{/Shift}');
   const zoomed = screen.getByRole('region', { name: 'Zoomed view of page-0.png' });
   await expect.element(zoomed).toBeVisible();
+  // The lifted reader page hides while zoomed so there is no double-image behind the blur.
+  await expect
+    .poll(() => {
+      const row = scroller.querySelector('[data-index="0"]');
+      return row ? getComputedStyle(row).visibility : null;
+    })
+    .toBe('hidden');
 
   // Triggering snap-back via wheel enters the closing animation immediately, returns focus,
-  // lets events pass through, and unmounts once the animation finishes.
+  // lets events pass through, and restores the underlying page once it docks.
   zoomed
     .element()
     .dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 }));
@@ -191,5 +198,86 @@ test('snap-back animates out while letting the reader keep scrolling right away'
   await expect.element(reader).toHaveFocus();
   await expect.element(screen.getByRole('button', { name: 'View at actual size' })).toBeVisible();
   await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+  await expect.element(zoomed).not.toBeInTheDocument();
+  await expect.element(reader.getByRole('img', { name: 'page-0.png' })).toBeVisible();
+});
+
+test('pinching a partially scrolled page starts at its on-screen position without jumping', async () => {
+  const api = fakeAPI(entries);
+  // Square image in a 600x500 viewport: painted height equals viewport height (500px).
+  api.getOriginalURL.mockResolvedValue(await solidImage(1000, 1000));
+  const { screen } = await renderInLibrary(
+    <div className="flex h-[500px] w-[600px] flex-col">
+      <Suspense>
+        <FitPages initialFit="screen" />
+      </Suspense>
+    </div>,
+    { api },
+  );
+  const reader = screen.getByRole('region', { name: 'Pages' });
+  const scroller = reader.element() as HTMLElement;
+  await expect.element(reader.getByRole('img', { name: 'page-0.png' })).toBeVisible();
+
+  // Scroll page 0 halfway off the top so page 1 sits halfway down the viewport (top ≈ +250px).
+  scroller.scrollTop = 250;
+  await expect.element(reader.getByRole('img', { name: 'page-1.png' })).toBeVisible();
+  const page1Rect = reader
+    .getByRole('img', { name: 'page-1.png' })
+    .element()
+    .getBoundingClientRect();
+  const scrollerRect = scroller.getBoundingClientRect();
+  expect(Math.round(page1Rect.top - scrollerRect.top)).toBe(250);
+
+  // Pinch on the visible half of page 1.
+  reader
+    .getByRole('img', { name: 'page-1.png' })
+    .element()
+    .dispatchEvent(
+      new WheelEvent('wheel', {
+        bubbles: true,
+        cancelable: true,
+        clientX: scrollerRect.left + 300,
+        clientY: scrollerRect.top + 350,
+        ctrlKey: true,
+        deltaY: -10,
+      }),
+    );
+
+  const zoomed = screen.getByRole('region', { name: 'Zoomed view of page-1.png' });
+  const zoomedImg = zoomed.getByRole('img', { name: 'page-1.png' });
+  await expect.element(zoomedImg).toBeVisible();
+
+  // The zoomed image stays near page 1's scrolled position (~240px below top) rather than
+  // teleporting to 0px to fill the viewer, even as subsequent pinch events arrive.
+  const firstTop = zoomedImg.element().getBoundingClientRect().top - scrollerRect.top;
+  expect(firstTop).toBeGreaterThan(180);
+
+  zoomedImg.element().dispatchEvent(
+    new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      clientX: scrollerRect.left + 300,
+      clientY: scrollerRect.top + 350,
+      ctrlKey: true,
+      deltaY: -10,
+    }),
+  );
+  const secondTop = zoomedImg.element().getBoundingClientRect().top - scrollerRect.top;
+  expect(secondTop).toBeGreaterThan(150);
+
+  // Pinching back out to 1× stays centred horizontally (never snapping to the left edge) and
+  // cleanly snaps back to the reader.
+  zoomedImg.element().dispatchEvent(
+    new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      clientX: scrollerRect.left + 300,
+      clientY: scrollerRect.top + 350,
+      ctrlKey: true,
+      deltaY: 400,
+    }),
+  );
+  const zoomedOutLeft = zoomedImg.element().getBoundingClientRect().left - scrollerRect.left;
+  expect(zoomedOutLeft).toBeGreaterThan(20);
   await expect.element(zoomed).not.toBeInTheDocument();
 });

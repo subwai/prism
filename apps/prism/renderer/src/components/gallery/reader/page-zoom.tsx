@@ -1,7 +1,7 @@
 import {
-  animateSnapBack,
   animateZoomIn,
   MAX_ZOOM,
+  startSnapBack,
   ZOOM_TRANSITION_MS,
 } from '#components/gallery/reader/zoom-transition';
 import { Unavailable } from '#components/viewer/unavailable';
@@ -39,12 +39,14 @@ function ZoomedPageImage({
   src,
   alt,
   request,
+  closing,
   getTargetImage,
   onApplied,
 }: {
   src: string;
   alt: string;
   request: ZoomRequest;
+  closing: boolean;
   getTargetImage: () => HTMLImageElement | null;
   onApplied: () => void;
 }) {
@@ -66,9 +68,9 @@ function ZoomedPageImage({
       return;
     }
     applied.current = true;
-    onApplied();
     animateZoomIn(controls, image, latestTarget.current(), request);
     setReady(true);
+    onApplied();
   }, [onApplied, request]);
 
   return (
@@ -94,7 +96,11 @@ function ZoomedPageImage({
         src={src}
         alt={alt}
         draggable={false}
-        className={cn('block max-h-[100cqh] max-w-[100cqw]', !ready && 'invisible')}
+        className={cn(
+          'block max-h-[100cqh] max-w-[100cqw] transition-shadow duration-240 ease-swift',
+          closing ? 'shadow-none' : 'shadow-photo',
+          !ready && 'invisible',
+        )}
         onLoad={applyInitialZoom}
       />
     </TransformComponent>
@@ -102,15 +108,16 @@ function ZoomedPageImage({
 }
 
 /**
- * Full-viewport zoom layer for one reader page. Dragging pans and pinching or ⌘-scrolling adjusts
- * zoom; any regular scroll, page turn, Escape, or pinching back out to 1× animates smoothly back
- * into the reader. For Prism Host photos, starts from the cached preview and upgrades to the full
- * original.
+ * Full-viewport zoom layer for one reader page over a translucent blurred backdrop. Dragging
+ * pans and pinching or ⌘-scrolling adjusts zoom; any regular scroll, page turn, Escape, or
+ * pinching back out to 1× glides the lifted photo back into its live page slot. For Prism Host
+ * photos, starts from the cached preview and upgrades to the full original.
  */
 export function PageZoom({
   request,
   closing,
   getTargetImage,
+  onPresented,
   onClose,
   onClosed,
   onScrollClose,
@@ -118,10 +125,12 @@ export function PageZoom({
   onContextMenu,
 }: {
   request: ZoomRequest;
-  /** Non-null while snapping back; `fadePhoto` dissolves the photo as the reader scrolls away. */
-  closing: { fadePhoto: boolean } | null;
+  /** True while snapping back into the reader page slot. */
+  closing: boolean;
   /** Finds the underlying page image in the reader to glide back onto. */
   getTargetImage: () => HTMLImageElement | null;
+  /** Called once the zoomed image is positioned on screen, so the underlying page can hide. */
+  onPresented: () => void;
   onClose: () => void;
   /** Called once the snap-back animation finishes so the overlay can unmount. */
   onClosed: () => void;
@@ -153,14 +162,21 @@ export function PageZoom({
 
   const zoomRef = useRef<ReactZoomPanPinchContentRef>(null);
   const applied = useRef(false);
+  // Keep bounds active during mouse drag panning, but disabled during pinch gestures so a
+  // partially scrolled page zooms smoothly around the pointer instead of teleporting into view.
+  const [panning, setPanning] = useState(false);
+  // Only dissolve the photo itself if its underlying reader page scrolled off screen mid-snap-back.
+  const [targetLost, setTargetLost] = useState(false);
+
+  const latest = useRef({ closing, getTargetImage, onClose, onClosed, onPresented, onScrollClose });
+  useLayoutEffect(() => {
+    latest.current = { closing, getTargetImage, onClose, onClosed, onPresented, onScrollClose };
+  });
+
   const markApplied = useCallback(() => {
     applied.current = true;
+    latest.current.onPresented();
   }, []);
-
-  const latest = useRef({ closing, getTargetImage, onClose, onClosed, onScrollClose });
-  useLayoutEffect(() => {
-    latest.current = { closing, getTargetImage, onClose, onClosed, onScrollClose };
-  });
 
   useEffect(() => {
     if (!closing) {
@@ -174,14 +190,19 @@ export function PageZoom({
       }
     };
     const controls = zoomRef.current;
-    const fallbackTimer = setTimeout(done, controls ? ZOOM_TRANSITION_MS + 50 : ZOOM_TRANSITION_MS);
-    if (controls) {
-      animateSnapBack(controls, latest.current.getTargetImage(), ZOOM_TRANSITION_MS)
-        .then(done)
-        .catch(done);
-    }
+    const fallbackTimer = setTimeout(done, controls ? ZOOM_TRANSITION_MS + 80 : ZOOM_TRANSITION_MS);
+    const stop = controls
+      ? startSnapBack({
+          controls,
+          durationMs: ZOOM_TRANSITION_MS,
+          getTarget: () => latest.current.getTargetImage(),
+          onDone: done,
+          onTargetLost: () => setTargetLost(true),
+        })
+      : undefined;
     return () => {
       finished = true;
+      stop?.();
       clearTimeout(fallbackTimer);
     };
   }, [closing]);
@@ -220,17 +241,18 @@ export function PageZoom({
       onContextMenu={onContextMenu}
       onDoubleClick={(event) => (event.altKey ? onClose() : onFullScreen())}
     >
+      {/* Plain dim tint (pages blur directly so the window's dark gradient never bands). */}
       <div
         className={cn(
-          'fullscreen:bg-black pointer-events-none absolute inset-0 bg-black/90 transition-opacity duration-200 ease-out starting:opacity-0',
+          'ease-swift pointer-events-none absolute inset-0 bg-black/35 transition-opacity duration-240 starting:opacity-0',
           closing ? 'opacity-0' : 'opacity-100',
         )}
       />
       <div
         ref={markOnScreen}
         className={cn(
-          'relative size-full transition-opacity duration-200 ease-out',
-          closing?.fadePhoto ? 'opacity-0' : 'opacity-100',
+          'ease-swift relative size-full transition-opacity duration-240',
+          closing && (targetLost || mediaUrl === null) ? 'opacity-0' : 'opacity-100',
         )}
       >
         {mediaUrl === null ? (
@@ -240,23 +262,24 @@ export function PageZoom({
             description="The original may be missing or use an unsupported format."
           />
         ) : (
+          // No `centerOnInit`: it runs after `onInit` and would overwrite the starting page rect.
+          // `centerZoomedOut` keeps portrait pages centred horizontally when zooming out (never
+          // snapping to the left edge), while `limitToBounds={panning}` lets live pinch zoom
+          // freely around the pointer before `handleAlignToBounds` eases any overhang into view.
           <TransformWrapper
             ref={zoomRef}
             key={request.id}
-            centerOnInit
             centerZoomedOut
+            limitToBounds={panning}
             minScale={1}
             maxScale={MAX_ZOOM}
             wheel={{ activationKeys: (keys) => keys.includes('Control') || keys.includes('Meta') }}
             trackPadPanning={{ disabled: true }}
             doubleClick={{ disabled: true }}
-            onZoomStop={({ instance, state }) => {
-              if (
-                !latest.current.closing &&
-                applied.current &&
-                instance.animation === null &&
-                state.scale <= 1.01
-              ) {
+            onPanningStart={() => setPanning(true)}
+            onPanningStop={() => setPanning(false)}
+            onZoomStop={({ state }) => {
+              if (!latest.current.closing && applied.current && state.scale <= 1.01) {
                 latest.current.onClose();
               }
             }}
@@ -265,6 +288,7 @@ export function PageZoom({
               src={src}
               alt={entry.name}
               request={request}
+              closing={closing}
               getTargetImage={getTargetImage}
               onApplied={markApplied}
             />
