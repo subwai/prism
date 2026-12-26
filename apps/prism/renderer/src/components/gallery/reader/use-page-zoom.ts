@@ -191,13 +191,14 @@ export function usePageZoom({
   }
 
   /** Finds the rendered `<img>` for page `index` in the reader scroller, if mounted. */
-  const targetImageFor = useCallback(
-    (index: number) =>
-      latest.current.virtualizer.scrollElement?.querySelector<HTMLImageElement>(
-        `[data-index="${index}"] img:not([alt=""])`,
-      ) ?? null,
-    [],
-  );
+  const targetImageFor = useCallback((index: number) => {
+    const row = latest.current.virtualizer.scrollElement?.querySelector(`[data-index="${index}"]`);
+    return (
+      row?.querySelector<HTMLImageElement>('img:not([alt=""])') ??
+      row?.querySelector<HTMLImageElement>('img') ??
+      null
+    );
+  }, []);
 
   return {
     closeZoom,

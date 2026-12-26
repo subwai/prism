@@ -59,8 +59,11 @@ function pageTransform(controls: ReactZoomPanPinchContentRef, target: HTMLImageE
 
 /**
  * Places the zoom layer on top of `target` (matching the reader page's current fit and scroll
- * position), then zooms smoothly into the requested scale. Pinch gestures track immediately from
- * the page's exact rect with zero jump; button/shortcut/double-click zooms animate over 200 ms.
+ * position), then zooms smoothly into the requested scale.
+ *
+ * Pinch gestures zoom directly from the page's exact rect around the pointer without clamping
+ * to viewport bounds (so a partially scrolled page never teleports on the first pinch frame);
+ * button, shortcut and Option-double-click zooms glide smoothly over 200 ms.
  */
 export function animateZoomIn(
   controls: ReactZoomPanPinchContentRef,
@@ -71,16 +74,40 @@ export function animateZoomIn(
   const start = pageTransform(controls, target);
   if (start) {
     controls.setTransform(start.left, start.top, start.scale, 0);
+  } else {
+    controls.centerView(1, 0);
   }
   const startScale = start?.scale ?? 1;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = request.scaleFactor === undefined && !reducedMotion ? ZOOM_TRANSITION_MS : 0;
   const actualScale = image.naturalWidth / image.offsetWidth;
-  const targetScale =
-    request.scaleFactor === undefined
-      ? Math.min(Math.max(actualScale, startScale * MIN_ZOOM_STEP, MIN_ZOOM_IN), MAX_ZOOM)
-      : Math.min(Math.max(startScale * request.scaleFactor, startScale * 1.05), MAX_ZOOM);
+  if (request.scaleFactor !== undefined) {
+    const targetScale = Math.min(
+      Math.max(startScale * request.scaleFactor, startScale * 1.05),
+      MAX_ZOOM,
+    );
+    const wrapper = controls.instance.wrapperComponent;
+    if (start && request.point && wrapper) {
+      const wrapperRect = wrapper.getBoundingClientRect();
+      const pointerLeft = request.point.clientX - wrapperRect.left;
+      const pointerTop = request.point.clientY - wrapperRect.top;
+      const ratio = targetScale / start.scale;
+      controls.setTransform(
+        pointerLeft - (pointerLeft - start.left) * ratio,
+        pointerTop - (pointerTop - start.top) * ratio,
+        targetScale,
+        0,
+      );
+      return;
+    }
+    controls.centerView(targetScale, 0).catch(() => null);
+    return;
+  }
 
+  const duration = reducedMotion ? 0 : ZOOM_TRANSITION_MS;
+  const targetScale = Math.min(
+    Math.max(actualScale, startScale * MIN_ZOOM_STEP, MIN_ZOOM_IN),
+    MAX_ZOOM,
+  );
   if (request.point) {
     controls
       .zoomToPoint(targetScale, request.point.clientX, request.point.clientY, duration, 'easeOut')

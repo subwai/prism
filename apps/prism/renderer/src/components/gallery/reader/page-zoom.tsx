@@ -240,11 +240,12 @@ export function PageZoom({
             description="The original may be missing or use an unsupported format."
           />
         ) : (
+          // No `centerOnInit` or `centerZoomedOut`: `centerOnInit` runs after `onInit` and
+          // would overwrite the starting page rect, and `centerZoomedOut` forces `limitToBounds`
+          // during wheel zoom so pinching a half-off-screen page would teleport it into view.
           <TransformWrapper
             ref={zoomRef}
             key={request.id}
-            centerOnInit
-            centerZoomedOut
             minScale={1}
             maxScale={MAX_ZOOM}
             wheel={{ activationKeys: (keys) => keys.includes('Control') || keys.includes('Meta') }}

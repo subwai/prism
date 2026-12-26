@@ -193,3 +193,67 @@ test('snap-back animates out while letting the reader keep scrolling right away'
   await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
   await expect.element(zoomed).not.toBeInTheDocument();
 });
+
+test('pinching a partially scrolled page starts at its on-screen position without jumping', async () => {
+  const api = fakeAPI(entries);
+  // Square image in a 600x500 viewport: painted height equals viewport height (500px).
+  api.getOriginalURL.mockResolvedValue(await solidImage(1000, 1000));
+  const { screen } = await renderInLibrary(
+    <div className="flex h-[500px] w-[600px] flex-col">
+      <Suspense>
+        <FitPages initialFit="screen" />
+      </Suspense>
+    </div>,
+    { api },
+  );
+  const reader = screen.getByRole('region', { name: 'Pages' });
+  const scroller = reader.element() as HTMLElement;
+  await expect.element(reader.getByRole('img', { name: 'page-0.png' })).toBeVisible();
+
+  // Scroll page 0 halfway off the top so page 1 sits halfway down the viewport (top ≈ +250px).
+  scroller.scrollTop = 250;
+  await expect.element(reader.getByRole('img', { name: 'page-1.png' })).toBeVisible();
+  const page1Rect = reader
+    .getByRole('img', { name: 'page-1.png' })
+    .element()
+    .getBoundingClientRect();
+  const scrollerRect = scroller.getBoundingClientRect();
+  expect(Math.round(page1Rect.top - scrollerRect.top)).toBe(250);
+
+  // Pinch on the visible half of page 1.
+  reader
+    .getByRole('img', { name: 'page-1.png' })
+    .element()
+    .dispatchEvent(
+      new WheelEvent('wheel', {
+        bubbles: true,
+        cancelable: true,
+        clientX: scrollerRect.left + 300,
+        clientY: scrollerRect.top + 350,
+        ctrlKey: true,
+        deltaY: -10,
+      }),
+    );
+
+  const zoomed = screen.getByRole('region', { name: 'Zoomed view of page-1.png' });
+  const zoomedImg = zoomed.getByRole('img', { name: 'page-1.png' });
+  await expect.element(zoomedImg).toBeVisible();
+
+  // The zoomed image stays near page 1's scrolled position (~240px below top) rather than
+  // teleporting to 0px to fill the viewer, even as subsequent pinch events arrive.
+  const firstTop = zoomedImg.element().getBoundingClientRect().top - scrollerRect.top;
+  expect(firstTop).toBeGreaterThan(180);
+
+  zoomedImg.element().dispatchEvent(
+    new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      clientX: scrollerRect.left + 300,
+      clientY: scrollerRect.top + 350,
+      ctrlKey: true,
+      deltaY: -10,
+    }),
+  );
+  const secondTop = zoomedImg.element().getBoundingClientRect().top - scrollerRect.top;
+  expect(secondTop).toBeGreaterThan(150);
+});
