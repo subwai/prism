@@ -148,13 +148,16 @@ export function startSnapBack({
 
   let frame = 0;
   let cancelled = false;
-  const startTime = performance.now();
+  // Anchored to the first rAF VSync timestamp (not `performance.now()`) so frame 1 never sees a
+  // negative `now - startTime`, which would make `easeOutQuart` overshoot past `from.scale`.
+  let startTime: number | null = null;
 
   const step = (now: number) => {
     if (cancelled) {
       return;
     }
-    const progress = Math.min(1, (now - startTime) / durationMs);
+    startTime ??= now;
+    const progress = Math.max(0, Math.min(1, (now - startTime) / durationMs));
     const destination = pageTransform(controls, getTarget());
     if (!destination) {
       onTargetLost();
