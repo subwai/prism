@@ -243,7 +243,7 @@ export function PageZoom({
     >
       <div
         className={cn(
-          'bg-scrim/50 ease-swift pointer-events-none absolute inset-0 backdrop-blur-xl transition-opacity duration-240 starting:opacity-0',
+          'bg-scrim/40 ease-swift pointer-events-none absolute inset-0 backdrop-blur-sm transition-opacity duration-240 starting:opacity-0',
           closing ? 'opacity-0' : 'opacity-100',
         )}
       />
