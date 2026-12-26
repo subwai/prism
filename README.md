@@ -78,10 +78,12 @@ the same menu item becomes **Restart to Update**; either installs it right away.
    up within seconds of the share coming back.
 2. **Browse** in the grid, which shows the folder's own photos and subfolders, or press ⌘G to
    switch to the filmstrip, and again for the reader, which shows the folder's photos one below
-   the other: scroll through them, or turn a page with Left and Right. **Include subfolders** in
-   the toolbar, or ⇧⌘G, shows every photo and video inside the folder, however deep, in any of
-   them; **This folder only** goes back. The status bar shows where the selected photo is, from
-   the open folder down; click a folder on that path to open it.
+   the other: scroll through them, turn a page with Left and Right, fit pages to the screen,
+   width or height from the floating controls (or ⇧P), and pinch, ⌘-scroll, Option-double-click
+   or press ⇧F to zoom in on an individual page (scrolling or turning pages snaps it back).
+   **Include subfolders** in the toolbar, or ⇧⌘G, shows every photo and video inside the folder,
+   however deep, in any of them; **This folder only** goes back. The status bar shows where the
+   selected photo is, from the open folder down; click a folder on that path to open it.
 3. **Preview** with Space to take a quick look at a photo or peek inside a folder, or with
    Shift-Space to see a folder's cover, and press **Enter** to open it.
 4. **Manage files** from the right-click menu: rename them, reveal them in Finder, File
@@ -98,8 +100,8 @@ the same menu item becomes **Restart to Update**; either installs it right away.
    open as you browse, and Prism remembers whether it was open. While a network share is offline,
    only what Prism already knows shows.
 
-Use the sliders to size thumbnails, folder covers and the reader's pages; double-click a slider
-to reset it. Prism remembers these sizes, and the widths of the sidebar and filmstrip, the next
+Use the sliders to size thumbnails and folder covers; double-click a slider to reset it. Prism
+remembers these sizes, the reader's fit mode, and the widths of the sidebar and filmstrip, the next
 time it opens, and which folders you opened in the sidebar for each folder you open. It also
 opens where you left off: in the same window size and place, in the view and sort you last used,
 on the folder you were in, with videos at the volume you left them, muted if you muted them.

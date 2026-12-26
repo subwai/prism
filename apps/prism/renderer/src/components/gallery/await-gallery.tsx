@@ -54,9 +54,7 @@ export function AwaitGallery({
 function LoadingGallery({ mode, trail: loaded }: { mode: ViewMode; trail: FolderTrail }) {
   const trail = useShownTrail(loaded);
   const navigation = useGalleryNavigation(mode, trail);
-  const thumbnailSize = useLayoutPreference('thumbnailSize');
-  const pageWidth = useLayoutPreference('pageWidth');
-  const [size, setSize] = mode === 'reader' ? pageWidth : thumbnailSize;
+  const [size, setSize] = useLayoutPreference('thumbnailSize');
   useGlobalCommands({ back: navigation.back, forward: navigation.forward, up: navigation.up });
   return (
     <main className="bg-content-fade flex min-w-0 flex-1 flex-col" aria-busy>

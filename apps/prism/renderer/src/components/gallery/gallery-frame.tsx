@@ -94,9 +94,7 @@ export function GalleryFrame({
   const trail = useShownTrail(data.trail);
   const navigation = useGalleryNavigation(mode, trail);
   const { trash, closeTrash, toggleDepth } = useViewParams();
-  const thumbnailSize = useLayoutPreference('thumbnailSize');
-  const pageWidth = useLayoutPreference('pageWidth');
-  const [size, setSize] = mode === 'reader' ? pageWidth : thumbnailSize;
+  const [size, setSize] = useLayoutPreference('thumbnailSize');
   const [refreshes, setRefreshes] = useState(0);
   const folder = trail.at(-1) ?? trail[0];
   function refresh() {

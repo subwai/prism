@@ -163,6 +163,16 @@ describe('keymap', () => {
     expect(createKeymap('darwin', DEFAULTS).errors).toEqual([]);
   });
 
+  it('binds reader fit and zoom shortcuts when the reader is showing', () => {
+    const keymap = createKeymap('darwin', DEFAULTS);
+    expect(resolveKey(keymap, chord('shift+p'), { readerShown: true })).toBe('togglePageFit');
+    expect(resolveKey(keymap, chord('shift+f'), { readerShown: true })).toBe('actualSize');
+    expect(resolveKey(keymap, chord('shift+p'), { viewerShown: true })).toBeNull();
+    expect(
+      resolveKey(keymap, chord('shift+p'), { readerShown: true, textInputFocus: true }),
+    ).toBeNull();
+  });
+
   it('binds a key for every command by default', () => {
     const keymap = createKeymap('linux', DEFAULTS);
     for (const command of Object.keys(COMMANDS) as (keyof typeof COMMANDS)[]) {

@@ -15,8 +15,9 @@ export const THUMBNAIL_SIZE: Record<Exclude<ViewMode, 'reader'>, number> = {
 /** The largest the filmstrip's thumbnails grow as its edge is dragged up. */
 export const FILMSTRIP_MAX_SIZE = 200;
 
-/** How wide the reader shows pages until its slider changes it, in CSS pixels. */
-export const PAGE_WIDTH = 800;
+/** How the reader sizes each page against the window: whole page, full width, or full height. */
+export const READER_FITS = ['screen', 'width', 'height'] as const;
+export type ReaderFit = (typeof READER_FITS)[number];
 
 /** Folder covers grow with the tree's slider, as rows do with them, from icon size up. */
 export const COVER_SIZE = { default: 32, max: 64, min: 22 };

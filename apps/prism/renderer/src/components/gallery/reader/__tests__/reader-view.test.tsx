@@ -7,6 +7,7 @@ import {
 import { Pages } from '#components/gallery/reader/pages';
 import { SLIDE_MS } from '#components/viewer/use-slideshow-timer';
 import { fakeAPI } from '#data/__tests__/fixtures';
+import type { ReaderFit } from '#data/entries';
 import { folderSpec } from '#data/urls';
 import { useLibrary } from '#hooks/use-library';
 import type { PhotoEntry } from '@prism/shared';
@@ -33,37 +34,35 @@ const entries: PhotoEntry[] = Array.from({ length: 10 }, (_entry, index) => ({
 }));
 
 /** Takes no note of the page at the top. */
-function ignorePage() {
-  // Nothing to note.
-}
+const ignorePage = () => null;
 
 /** The reader's pages of the root's photos, once their view has opened. */
 function RootPages({
-  width = 800,
+  initialFit = 'width',
   onPage = ignorePage,
 }: {
-  width?: number;
+  initialFit?: ReaderFit;
   onPage?: (page: number) => void;
 }) {
   const library = useLibrary();
   const view = use(library.view({ ...folderSpec('.'), show: 'images' }));
-  return <Pages view={view} width={width} onPage={onPage} />;
+  const [fit, setFit] = useState<ReaderFit>(initialFit);
+  return <Pages view={view} fit={fit} onFitChange={setFit} onPage={onPage} />;
 }
 
-/**
- * `RootPages` in a column with no width at first, as when the reader is laid out before the
- * window has given it one, and its width a frame later.
- */
+/** `RootPages` in a box with no size at first, sized a frame later. */
 function GrowingPages({ onPage }: { onPage: (page: number) => void }) {
-  const [width, setWidth] = useState(0);
+  const [size, setSize] = useState(0);
   return (
     <div
       ref={() => {
-        const frame = requestAnimationFrame(() => setWidth(800));
+        const frame = requestAnimationFrame(() => setSize(600));
         return () => cancelAnimationFrame(frame);
       }}
+      className="flex flex-col"
+      style={{ height: size, width: size }}
     >
-      <RootPages width={width} onPage={onPage} />
+      <RootPages initialFit="screen" onPage={onPage} />
     </div>
   );
 }
@@ -86,7 +85,7 @@ test('pages that come into view while turning sit right below each other', async
   api.getOriginalURL.mockResolvedValue(await landscape());
   const { library, screen } = await renderInLibrary(
     <Suspense>
-      <RootPages />
+      <RootPages initialFit="width" />
     </Suspense>,
     { api },
   );
@@ -152,7 +151,7 @@ test('a page turn shows the page it lands on, even when its frames come late', a
   const onPage = vi.fn<(page: number) => void>();
   const { screen } = await renderInLibrary(
     <Suspense>
-      <RootPages onPage={onPage} />
+      <RootPages initialFit="width" onPage={onPage} />
     </Suspense>,
     { api },
   );
@@ -174,11 +173,15 @@ test('a page turn shows the page it lands on, even when its frames come late', a
   expect(onPage).toHaveBeenLastCalledWith(2);
 });
 
-/** `RootPages` whose width the test sets with `setWidth`, as resizing the window does. */
+/** `RootPages` whose container width the test sets with `setWidth`, as resizing the window does. */
 function ResizablePages({ onReady }: { onReady: (setWidth: (width: number) => void) => void }) {
   const [width, setWidth] = useState(800);
   onReady(setWidth);
-  return <RootPages width={width} />;
+  return (
+    <div className="flex h-full flex-col" style={{ width }}>
+      <RootPages initialFit="width" />
+    </div>
+  );
 }
 
 test('a page turn lands even if the reader changes width while it scrolls', async () => {
@@ -207,7 +210,7 @@ test('a page turn lands even if the reader changes width while it scrolls', asyn
   await expect.poll(() => belowTop(reader.element() as HTMLElement, 1)).toBe(0);
 });
 
-test('pages laid out before the reader has a width open on the first page', async () => {
+test('pages laid out before the reader has a size open on the first page', async () => {
   const api = fakeAPI(entries);
   api.getOriginalURL.mockResolvedValue(await landscape());
   const onPage = vi.fn<(page: number) => void>();
@@ -265,6 +268,9 @@ describe('the reader', () => {
       )
       .toEqual(['landscape.jpg', 'portrait.jpg', 'small.jpg']);
     expect(reader.querySelectorAll('[role=option], [aria-selected]')).toHaveLength(0);
+    // The page width slider is replaced by the fit controls in the floating toolbar.
+    expect(screen.getByRole('slider', { name: 'Page width' }).query()).toBeNull();
+    await expect.element(screen.getByRole('button', { name: 'Fit to screen' })).toBeVisible();
     // It takes focus from the view switch, which went with the grid, so the keys work at once.
     await expect.element(reader).toHaveFocus();
 

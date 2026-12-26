@@ -200,11 +200,11 @@ test('a grid of two million entries stays where it is as more arrive', async () 
   expect(shown && shownWhole(list, shown)).toBe(true);
 });
 
-/** The reader's pages of the root's photos, each page at most 600 px wide. */
+/** The reader's pages of the root's photos, sized to fit the screen. */
 function RootPages() {
   const library = useLibrary();
   const view = use(library.view({ ...folderSpec('.'), show: 'images' }));
-  return <Pages view={view} width={600} onPage={vi.fn()} />;
+  return <Pages view={view} fit="screen" onFitChange={vi.fn()} onPage={vi.fn()} />;
 }
 
 async function renderHugeReader() {

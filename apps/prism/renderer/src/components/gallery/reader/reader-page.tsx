@@ -1,5 +1,6 @@
 import { type ListVirtualizer, scrollOf } from '#components/capped-scroll/capped-scroll';
 import { Unavailable } from '#components/viewer/unavailable';
+import type { ReaderFit } from '#data/entries';
 import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
 import { cn } from '@prism/design-system';
@@ -9,6 +10,49 @@ import { useState } from 'react';
 
 // A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
 // stays light.
+
+const IMAGE_CLASS: Record<ReaderFit, string> = {
+  height: 'block h-full w-auto max-w-none',
+  screen: 'block size-full object-contain',
+  width: 'block w-full',
+};
+
+const PLACEHOLDER_CLASS: Record<ReaderFit, string> = {
+  height: 'aspect-page h-full bg-fill',
+  screen: 'aspect-page h-full max-w-full bg-fill',
+  width: 'aspect-page w-full bg-fill',
+};
+
+const WRAPPER_CLASS: Record<ReaderFit, string> = {
+  height: 'h-full',
+  screen: 'flex size-full items-center justify-center',
+  width: 'w-full',
+};
+
+const UNAVAILABLE_CLASS: Record<ReaderFit, string> = {
+  height: 'aspect-page relative h-full',
+  screen: 'relative size-full',
+  width: 'aspect-page relative w-full',
+};
+
+/**
+ * Sizes every page that is rendered now, once scrolling rests.
+ *
+ * While turning, the virtualizer ignores pages resizing far from the one it turns to,
+ * and their observer does not report them again, so they would keep their estimated
+ * height and leave a gap. Sizing the rendered pages directly whenever scrolling rests
+ * catches them up.
+ */
+export function resizeRenderedPages(instance: ListVirtualizer) {
+  for (const node of instance.elementsCache.values()) {
+    if (node.isConnected) {
+      instance.resizeItem(
+        instance.indexFromElement(node),
+        instance.options.measureElement(node, undefined, instance),
+      );
+    }
+  }
+}
 
 /**
  * The page at the top of the reader, or the last once it has scrolled to the end. Unscrolled,
@@ -27,38 +71,38 @@ export function pageAt(virtualizer: ListVirtualizer) {
   return virtualizer.getVirtualItemForOffset(offset + 1)?.index ?? 0;
 }
 
-/** The page's thumbnail, scaled up: the cached one, or else one made now. */
-function PageThumbnail({ entry }: { entry: PhotoEntry }) {
+/** The page's thumbnail, scaled to match `fit`: the cached one, or else one made now. */
+function PageThumbnail({ entry, fit }: { entry: PhotoEntry; fit: ReaderFit }) {
   const cached = useCachedThumbnail(entry);
   const thumbnail = useThumbnailResult(entry.id);
   const [loaded, setLoaded] = useState<string | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   if (missing !== cached) {
-    // A page's height until it loads, as the reader places the pages below it by their heights.
+    // Holds the page's shape until its image loads, so pages below keep their place.
     return (
       <img
         src={cached}
         alt=""
         draggable={false}
-        className={cn('block w-full', loaded !== cached && 'aspect-page bg-fill')}
+        className={loaded === cached ? IMAGE_CLASS[fit] : PLACEHOLDER_CLASS[fit]}
         onLoad={() => setLoaded(cached)}
         onError={() => setMissing(cached)}
       />
     );
   }
   return thumbnail?.status === 'ready' ? (
-    <img src={thumbnail.url} alt="" draggable={false} className="block w-full" />
+    <img src={thumbnail.url} alt="" draggable={false} className={IMAGE_CLASS[fit]} />
   ) : (
-    <div className="aspect-page bg-fill" />
+    <div className={PLACEHOLDER_CLASS[fit]} />
   );
 }
 
 /**
- * The page's photo at the column's width, once it has a size. Until then the thumbnail stands
+ * The page's photo sized according to `fit`, once it has a size. Until then the thumbnail stands
  * in, so the page never collapses: one with no height that then grows would count as above
  * the top, and the reader would scroll by the height it gained.
  */
-function PagePhoto({ entry, url }: { entry: PhotoEntry; url: string }) {
+function PagePhoto({ entry, fit, url }: { entry: PhotoEntry; fit: ReaderFit; url: string }) {
   const [loaded, setLoaded] = useState<string | null>(null);
   return (
     <>
@@ -72,21 +116,29 @@ function PagePhoto({ entry, url }: { entry: PhotoEntry; url: string }) {
         src={url}
         alt={entry.name}
         draggable={false}
-        className={cn('block w-full', loaded !== url && 'hidden')}
+        className={cn(IMAGE_CLASS[fit], loaded !== url && 'hidden')}
         onLoad={() => setLoaded(url)}
       />
-      {loaded !== url && <PageThumbnail entry={entry} />}
+      {loaded !== url && <PageThumbnail entry={entry} fit={fit} />}
     </>
   );
 }
 
-function PageContent({ entry, url }: { entry: PhotoEntry; url: string | null | undefined }) {
+function PageContent({
+  entry,
+  fit,
+  url,
+}: {
+  entry: PhotoEntry;
+  fit: ReaderFit;
+  url: string | null | undefined;
+}) {
   if (url) {
-    return <PagePhoto entry={entry} url={url} />;
+    return <PagePhoto entry={entry} fit={fit} url={url} />;
   }
   if (url === null) {
     return (
-      <div className="aspect-page relative">
+      <div className={UNAVAILABLE_CLASS[fit]}>
         <Unavailable
           title="Unable to display this page"
           shortTitle="Can’t open this page"
@@ -95,11 +147,11 @@ function PageContent({ entry, url }: { entry: PhotoEntry; url: string | null | u
       </div>
     );
   }
-  return <PageThumbnail entry={entry} />;
+  return <PageThumbnail entry={entry} fit={fit} />;
 }
 
-/** A page's photo at the column's width, or its thumbnail, scaled up, until it has decoded. */
-export function Page({ entry }: { entry: PhotoEntry }) {
+/** A page's photo sized according to `fit`, or its thumbnail until it has decoded. */
+export function Page({ entry, fit }: { entry: PhotoEntry; fit: ReaderFit }) {
   const library = useLibrary();
   const isHostPhoto = isHostLibrary(library.root) && entry.kind === 'image';
   // The original and thumbnail are read only while the page is rendered, so pages scrolled
@@ -115,8 +167,8 @@ export function Page({ entry }: { entry: PhotoEntry }) {
   });
   const url = isHostPhoto ? (preview.data ?? original.data) : original.data;
   return (
-    <div ref={markOnScreen}>
-      <PageContent entry={entry} url={url} />
+    <div ref={markOnScreen} className={WRAPPER_CLASS[fit]}>
+      <PageContent entry={entry} fit={fit} url={url} />
     </div>
   );
 }

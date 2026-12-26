@@ -134,4 +134,29 @@ describe('full screen interactions', () => {
     await userEvent.keyboard('{Escape}');
     await expect.element(reader).not.toHaveAttribute('data-full-screen');
   });
+
+  test('in full screen reader, Escape exits zoom before leaving full screen', async () => {
+    const { screen } = await renderApp({ api: fakeFolder(SMALL_PHOTOS) });
+    await screen.getByRole('button', { name: 'Reader view' }).click();
+    const reader = screen.getByRole('region', { name: 'Reader' });
+    const pages = screen.getByRole('region', { name: 'Pages' });
+    const page = pages.getByRole('img', { name: 'first.jpg' });
+    await expect.element(page).toBeVisible();
+
+    await page.dblClick();
+    await expect.element(reader).toHaveAttribute('data-full-screen');
+
+    await userEvent.keyboard('{Shift>}f{/Shift}');
+    const zoomed = screen.getByRole('region', { name: 'Zoomed view of first.jpg' });
+    await expect.element(zoomed).toBeVisible();
+
+    // First Escape snaps back from zoom while keeping full screen.
+    await userEvent.keyboard('{Escape}');
+    await expect.element(zoomed).not.toBeInTheDocument();
+    await expect.element(reader).toHaveAttribute('data-full-screen');
+
+    // Second Escape leaves full screen.
+    await userEvent.keyboard('{Escape}');
+    await expect.element(reader).not.toHaveAttribute('data-full-screen');
+  });
 });

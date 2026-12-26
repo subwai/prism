@@ -12,13 +12,13 @@ import { useState } from 'react';
 export function ReaderView({ data }: { data: GalleryData }) {
   const { view } = data;
   const state = useViewState(view);
-  const [width] = useLayoutPreference('pageWidth');
+  const [fit, setFit] = useLayoutPreference('readerFit');
   const [page, setPage] = useState(0);
   const at = useViewEntries(view, page, page + 1);
   return (
     <GalleryFrame data={data} mode="reader" selected={at(page) ?? null}>
       {state.count > 0 ? (
-        <Pages view={view} width={width} onPage={setPage} />
+        <Pages view={view} fit={fit} onFitChange={setFit} onPage={setPage} />
       ) : (
         <EmptyCollection loading={state.loading} mode="reader" trail={data.trail} />
       )}

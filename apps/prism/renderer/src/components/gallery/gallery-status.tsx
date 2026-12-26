@@ -2,7 +2,7 @@ import { EntryStars } from '#components/entry-stars';
 import { ActivityStatus } from '#components/gallery/activity-status';
 import { PhotoPath } from '#components/gallery/photo-path';
 import { useShareOffline } from '#data/activity/activity-store';
-import { PAGE_WIDTH, THUMBNAIL_SIZE, type ViewMode } from '#data/entries';
+import { THUMBNAIL_SIZE, type ViewMode } from '#data/entries';
 import { isHostLibrary } from '#data/hosts/host-media-urls';
 import type { FolderTrail } from '#data/tree/trails';
 import { useLibrary } from '#hooks/use-library';
@@ -10,7 +10,7 @@ import { useRating } from '#hooks/use-rating';
 import { useShortcutLabel } from '#keyboard/shortcuts';
 import { Slider, StatusBar } from '@prism/design-system';
 import type { PhotoEntry, ViewState } from '@prism/shared';
-import { MoveHorizontal, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal } from 'lucide-react';
 
 const COUNTED: Record<ViewMode, string> = { filmstrip: 'photos', grid: 'items', reader: 'pages' };
 
@@ -110,18 +110,6 @@ export function GalleryStatus({
           step={10}
           value={size}
           defaultValue={THUMBNAIL_SIZE.grid}
-          onChange={onSize}
-        />
-      )}
-      {mode === 'reader' && (
-        <Slider
-          label="Page width"
-          icon={<MoveHorizontal size={13} />}
-          min={400}
-          max={1600}
-          step={50}
-          value={size}
-          defaultValue={PAGE_WIDTH}
           onChange={onSize}
         />
       )}
