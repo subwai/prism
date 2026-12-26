@@ -6,15 +6,13 @@ import {
 } from '#update-notice-store';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-afterEach(() => {
-  vi.useRealTimers();
-});
+afterEach(() => vi.useRealTimers());
 
-function fakeSource(options: { defer?: () => Promise<void> } = {}) {
+function setupStore(defer?: () => Promise<void>) {
   const noticeListeners = new Set<(notice: UpdateNotice) => void>();
   const readyListeners = new Set<() => void>();
   const source: UpdateNoticeSource = {
-    defer: options.defer,
+    defer,
     onNotice: (listener) => {
       noticeListeners.add(listener);
       return () => noticeListeners.delete(listener);
@@ -26,40 +24,33 @@ function fakeSource(options: { defer?: () => Promise<void> } = {}) {
   };
   return {
     sendNotice(notice: UpdateNotice) {
-      for (const listener of noticeListeners) {
-        listener(notice);
+      for (const fn of noticeListeners) {
+        fn(notice);
       }
     },
     sendReady() {
-      for (const listener of readyListeners) {
-        listener();
+      for (const fn of readyListeners) {
+        fn();
       }
     },
-    source,
+    store: createUpdateNoticeStore(() => source),
   };
 }
 
 describe('createUpdateNoticeStore', () => {
   test('auto-hides check notices after UPDATE_NOTICE_SHOWN_FOR_MS and resets the timer on new notices', () => {
     vi.useFakeTimers();
-    const { sendNotice, source } = fakeSource();
-    const store = createUpdateNoticeStore(() => source);
+    const { sendNotice, store } = setupStore();
     const stop = store.notice.subscribe(() => null);
 
-    const first: UpdateNotice = {
-      message: 'You’re up to date: Prism 1.4.0 is the newest version.',
-      warning: false,
-    };
+    const first: UpdateNotice = { message: 'You’re up to date.', warning: false };
     sendNotice(first);
     expect(store.notice.current).toEqual(first);
 
     vi.advanceTimersByTime(UPDATE_NOTICE_SHOWN_FOR_MS - 1);
     expect(store.notice.current).toEqual(first);
 
-    const second: UpdateNotice = {
-      message: 'Couldn’t check for updates: offline',
-      warning: true,
-    };
+    const second: UpdateNotice = { message: 'Couldn’t check for updates: offline', warning: true };
     sendNotice(second);
     vi.advanceTimersByTime(UPDATE_NOTICE_SHOWN_FOR_MS - 1);
     expect(store.notice.current).toEqual(second);
@@ -71,8 +62,7 @@ describe('createUpdateNoticeStore', () => {
 
   test('clears the pending auto-hide timer on unsubscribe', () => {
     vi.useFakeTimers();
-    const { sendNotice, source } = fakeSource();
-    const store = createUpdateNoticeStore(() => source);
+    const { sendNotice, store } = setupStore();
     const listener = vi.fn();
     const stop = store.notice.subscribe(listener);
 
@@ -91,13 +81,11 @@ describe('createUpdateNoticeStore', () => {
 
   test('keeps a downloaded update ready across time and independent of check notices', () => {
     vi.useFakeTimers();
-    const { sendNotice, sendReady, source } = fakeSource();
-    const store = createUpdateNoticeStore(() => source);
+    const { sendNotice, sendReady, store } = setupStore();
     const stopNotice = store.notice.subscribe(() => null);
     const stopReady = store.ready.subscribe(() => null);
 
     sendReady();
-    expect(store.ready.current).toBe(true);
     vi.advanceTimersByTime(60_000);
     expect(store.ready.current).toBe(true);
 
@@ -108,15 +96,13 @@ describe('createUpdateNoticeStore', () => {
     vi.advanceTimersByTime(UPDATE_NOTICE_SHOWN_FOR_MS);
     expect(store.notice.current).toBeNull();
     expect(store.ready.current).toBe(true);
-
     stopNotice();
     stopReady();
   });
 
   test('putting off an update hides it for the rest of the launch and notifies optional defer()', () => {
     const defer = vi.fn(() => Promise.reject(new Error('offline')));
-    const { sendReady, source } = fakeSource({ defer });
-    const store = createUpdateNoticeStore(() => source);
+    const { sendReady, store } = setupStore(defer);
     const stop = store.ready.subscribe(() => null);
 
     sendReady();

@@ -17,6 +17,15 @@ export interface CatchUpPageRequest {
   limit: number;
 }
 
+/** Shared configuration for streaming catch-up pages against a local catalog position. */
+export interface PageStreamOptions {
+  batchSize: number;
+  fetchPage: (request: CatchUpPageRequest) => Promise<CatchUpPageResult> | CatchUpPageResult;
+  local: { changeNumber: number; epoch: string; minRetainedChangeNumber: number };
+  minEntriesForRatio: number;
+  snapshotRatio: number;
+}
+
 /** Snapshot-required outcome shared by in-place and file-swap catch-up paths. */
 export interface RequiresSnapshotOutcome {
   kind: 'requiresSnapshot';
@@ -34,14 +43,6 @@ export type InitialWindowOutcome =
 
 /** Result of streaming all pages of a catch-up pass into a database. */
 export type StreamOutcome = { kind: 'done'; progress: CatchUpProgress } | RequiresSnapshotOutcome;
-
-type PageFetcher = (request: CatchUpPageRequest) => Promise<CatchUpPageResult> | CatchUpPageResult;
-
-interface LocalPosition {
-  changeNumber: number;
-  epoch: string;
-  minRetainedChangeNumber: number;
-}
 
 export function pageIsEmpty(page: CatchUpPage): boolean {
   return (
@@ -71,100 +72,51 @@ function structuralRowCount(page: CatchUpPage): number {
   return count;
 }
 
-export function toRequiresSnapshot(
-  response: Extract<CatchUpPageResult, { kind: 'requiresSnapshot' }>,
-): RequiresSnapshotOutcome {
-  const { currentChangeNumber, epoch, minRetainedChangeNumber, reason } = response;
+export function toRequiresSnapshot({
+  currentChangeNumber,
+  epoch,
+  minRetainedChangeNumber,
+  reason,
+}: Extract<CatchUpPageResult, { kind: 'requiresSnapshot' }>): RequiresSnapshotOutcome {
   return { currentChangeNumber, epoch, kind: 'requiresSnapshot', minRetainedChangeNumber, reason };
 }
 
-function tooManyChanges(
-  page: CatchUpPage,
-  minRetainedChangeNumber: number,
-): RequiresSnapshotOutcome {
-  return {
-    currentChangeNumber: page.toChangeNumber,
-    epoch: page.epoch,
-    kind: 'requiresSnapshot',
-    minRetainedChangeNumber,
-    reason: 'tooManyChanges',
-  };
-}
-
-/** Fetches up to `maxInPlacePages` pages to decide whether catch-up fits in-place or swaps. */
-export async function fetchInPlaceWindow(params: {
-  batchSize: number;
-  fetchPage: PageFetcher;
-  firstPage: CatchUpPage;
-  local: LocalPosition;
-  maxInPlacePages: number;
-  minEntriesForRatio: number;
-  snapshotRatio: number;
-}): Promise<InitialWindowOutcome> {
-  const { batchSize, fetchPage, firstPage, local, maxInPlacePages } = params;
-  const maxStructural = Math.floor(firstPage.totalEntries * params.snapshotRatio);
-  const checkThreshold = firstPage.totalEntries >= params.minEntriesForRatio;
-  const pages: CatchUpPage[] = [firstPage];
-  let structuralRows = structuralRowCount(firstPage);
-  let currentPage = firstPage;
-
-  for (;;) {
-    if (checkThreshold && structuralRows > maxStructural) {
-      return tooManyChanges(currentPage, local.minRetainedChangeNumber);
-    }
-    if (!currentPage.hasMore || !currentPage.nextCursor) {
-      return { kind: 'readyInPlace', pages };
-    }
-    if (pages.length >= maxInPlacePages) {
-      return { kind: 'needsFileSwap', pages };
-    }
-    const nextResult = await fetchPage({
-      cursor: currentPage.nextCursor,
-      expectedEpoch: local.epoch,
-      limit: batchSize,
-      sinceChangeNumber: local.changeNumber,
-      upToChangeNumber: firstPage.toChangeNumber,
-    });
-    if (nextResult.kind === 'requiresSnapshot') {
-      return toRequiresSnapshot(nextResult);
-    }
-    currentPage = nextResult.page;
-    pages.push(currentPage);
-    structuralRows += structuralRowCount(currentPage);
-  }
-}
-
-/** Streams catch-up pages starting from `initialPages`, aborting if a snapshot becomes required. */
-export async function streamCatchUpPages(params: {
-  batchSize: number;
-  db: CatalogDatabase;
-  fetchPage: PageFetcher;
-  initialPages: readonly CatchUpPage[];
-  library: number;
-  local: LocalPosition;
-  minEntriesForRatio: number;
-  onBatchCommitted?: () => void;
-  snapshotRatio: number;
-}): Promise<StreamOutcome> {
-  const { batchSize, db, fetchPage, initialPages, library, local, onBatchCommitted } = params;
+/**
+ * Walks catch-up pages starting from `initialPages`, fetching subsequent pages until exhausted,
+ * `onPage` requests a stop, or the structural-change snapshot threshold is exceeded.
+ */
+async function walkCatchUpPages(
+  stream: PageStreamOptions,
+  initialPages: readonly CatchUpPage[],
+  onPage: (page: CatchUpPage) => { stop?: boolean; structuralRows: number },
+): Promise<{ kind: 'finished' | 'stopped' } | RequiresSnapshotOutcome> {
   const [firstPage] = initialPages;
   if (!firstPage) {
     throw new Error('Expected at least one catch-up page.');
   }
-  const progress = startCatchUpProgress(local.epoch, local.changeNumber);
-  const maxStructural = Math.floor(firstPage.totalEntries * params.snapshotRatio);
-  const checkThreshold = firstPage.totalEntries >= params.minEntriesForRatio;
+  const maxStructural =
+    firstPage.totalEntries >= stream.minEntriesForRatio
+      ? Math.floor(firstPage.totalEntries * stream.snapshotRatio)
+      : Number.POSITIVE_INFINITY;
 
   let index = 0;
   let currentPage = firstPage;
   for (;;) {
-    applyCatchUpPage(db, library, currentPage, progress, { batchSize, onBatchCommitted });
-
-    if (checkThreshold && progress.structuralRows > maxStructural) {
-      return tooManyChanges(currentPage, local.minRetainedChangeNumber);
+    const { stop, structuralRows } = onPage(currentPage);
+    if (structuralRows > maxStructural) {
+      return {
+        currentChangeNumber: currentPage.toChangeNumber,
+        epoch: currentPage.epoch,
+        kind: 'requiresSnapshot',
+        minRetainedChangeNumber: stream.local.minRetainedChangeNumber,
+        reason: 'tooManyChanges',
+      };
     }
     if (!currentPage.hasMore || !currentPage.nextCursor) {
-      return { kind: 'done', progress };
+      return { kind: 'finished' };
+    }
+    if (stop) {
+      return { kind: 'stopped' };
     }
 
     index += 1;
@@ -174,11 +126,11 @@ export async function streamCatchUpPages(params: {
       continue;
     }
 
-    const nextResult = await fetchPage({
+    const nextResult = await stream.fetchPage({
       cursor: currentPage.nextCursor,
-      expectedEpoch: local.epoch,
-      limit: batchSize,
-      sinceChangeNumber: local.changeNumber,
+      expectedEpoch: stream.local.epoch,
+      limit: stream.batchSize,
+      sinceChangeNumber: stream.local.changeNumber,
       upToChangeNumber: firstPage.toChangeNumber,
     });
     if (nextResult.kind === 'requiresSnapshot') {
@@ -186,4 +138,44 @@ export async function streamCatchUpPages(params: {
     }
     currentPage = nextResult.page;
   }
+}
+
+/** Fetches up to `maxInPlacePages` pages to decide whether catch-up fits in-place or swaps. */
+export async function fetchInPlaceWindow(
+  stream: PageStreamOptions,
+  firstPage: CatchUpPage,
+  maxInPlacePages: number,
+): Promise<InitialWindowOutcome> {
+  const pages: CatchUpPage[] = [];
+  let structuralRows = 0;
+  const result = await walkCatchUpPages(stream, [firstPage], (page) => {
+    pages.push(page);
+    structuralRows += structuralRowCount(page);
+    return { stop: pages.length >= maxInPlacePages, structuralRows };
+  });
+  if (result.kind === 'requiresSnapshot') {
+    return result;
+  }
+  return { kind: result.kind === 'finished' ? 'readyInPlace' : 'needsFileSwap', pages };
+}
+
+/** Streams catch-up pages starting from `initialPages`, aborting if a snapshot becomes required. */
+export async function streamCatchUpPages(
+  stream: PageStreamOptions,
+  params: {
+    db: CatalogDatabase;
+    initialPages: readonly CatchUpPage[];
+    library: number;
+    onBatchCommitted?: () => void;
+  },
+): Promise<StreamOutcome> {
+  const progress = startCatchUpProgress(stream.local.epoch, stream.local.changeNumber);
+  const result = await walkCatchUpPages(stream, params.initialPages, (page) => {
+    applyCatchUpPage(params.db, params.library, page, progress, {
+      batchSize: stream.batchSize,
+      onBatchCommitted: params.onBatchCommitted,
+    });
+    return { structuralRows: progress.structuralRows };
+  });
+  return result.kind === 'requiresSnapshot' ? result : { kind: 'done', progress };
 }

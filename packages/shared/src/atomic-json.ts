@@ -6,8 +6,6 @@ import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-const PRIVATE_FILE_MODE = 0o600;
-
 /** Options for writing a JSON file atomically. */
 export interface WriteJsonAtomicOptions {
   /** Formats with 2-space indentation and a trailing newline. Defaults to `true`. */
@@ -16,38 +14,31 @@ export interface WriteJsonAtomicOptions {
   private?: boolean;
 }
 
-function serializeJson(value: unknown, pretty: boolean): string {
+function prepareWrite(filePath: string, value: unknown, options: WriteJsonAtomicOptions) {
+  const { pretty = true, private: isPrivate = false } = options;
   const text = pretty ? JSON.stringify(value, null, 2) : JSON.stringify(value);
   if (text === undefined) {
     throw new TypeError('Value cannot be serialized to JSON.');
   }
-  return pretty ? `${text}\n` : text;
+  return {
+    payload: pretty ? `${text}\n` : text,
+    tempPath: `${filePath}.${process.pid}.${randomUUID()}.tmp`,
+    writeOptions: isPrivate
+      ? ({ encoding: 'utf8', mode: 0o600 } as const)
+      : ({ encoding: 'utf8' } as const),
+  };
 }
 
-function tempPathFor(filePath: string): string {
-  return `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-}
-
-function writeOptionsFor(isPrivate: boolean): { encoding: 'utf8'; mode?: number } {
-  return isPrivate ? { encoding: 'utf8', mode: PRIVATE_FILE_MODE } : { encoding: 'utf8' };
-}
-
-/**
- * Writes `value` as JSON to `filePath` by writing a unique temporary file beside it and renaming
- * it into place. Creates parent folders if needed and removes the temporary file if the write or
- * rename fails.
- */
+/** Writes `value` as JSON to `filePath` via a sibling temp file and rename. */
 export async function writeJsonAtomic(
   filePath: string,
   value: unknown,
   options: WriteJsonAtomicOptions = {},
 ): Promise<void> {
-  const { pretty = true, private: isPrivate = false } = options;
-  const payload = serializeJson(value, pretty);
+  const { payload, tempPath, writeOptions } = prepareWrite(filePath, value, options);
   await mkdir(path.dirname(filePath), { recursive: true });
-  const tempPath = tempPathFor(filePath);
   try {
-    await writeFile(tempPath, payload, writeOptionsFor(isPrivate));
+    await writeFile(tempPath, payload, writeOptions);
     await rename(tempPath, filePath);
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => null);
@@ -55,22 +46,16 @@ export async function writeJsonAtomic(
   }
 }
 
-/**
- * Synchronous version of `writeJsonAtomic`: writes `value` as JSON through a unique temporary
- * file beside `filePath` and renames it into place, creating parent folders if needed and
- * removing the temporary file on error.
- */
+/** Synchronous counterpart of `writeJsonAtomic`. */
 export function writeJsonAtomicSync(
   filePath: string,
   value: unknown,
   options: WriteJsonAtomicOptions = {},
 ): void {
-  const { pretty = true, private: isPrivate = false } = options;
-  const payload = serializeJson(value, pretty);
+  const { payload, tempPath, writeOptions } = prepareWrite(filePath, value, options);
   mkdirSync(path.dirname(filePath), { recursive: true });
-  const tempPath = tempPathFor(filePath);
   try {
-    writeFileSync(tempPath, payload, writeOptionsFor(isPrivate));
+    writeFileSync(tempPath, payload, writeOptions);
     renameSync(tempPath, filePath);
   } catch (error) {
     try {

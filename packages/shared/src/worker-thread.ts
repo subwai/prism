@@ -1,8 +1,6 @@
 import { errorMessage } from '#errors';
 import type { WorkerRequest } from '#mechanisms/worker-client';
 
-// How long a worker thread has to finish its in-flight work and exit after a `{ kind: 'close' }`
-// message before we terminate it, so `close()` can never hang forever.
 const DEFAULT_CLOSE_TIMEOUT_MS = 10_000;
 
 /** A message sent to a worker thread: a method call, or an instruction to shut down. */
@@ -31,22 +29,13 @@ export interface WorkerChannel {
 export interface WorkerChannelOptions {
   /** Called with each message the worker posts back. */
   onMessage: (message: unknown) => void;
-  /**
-   * Called once if the worker fails or exits before `close()` is called, so pending calls on a
-   * `WorkerClient` can fail at once instead of hanging forever.
-   */
+  /** Called once if the worker fails or exits before `close()` is called. */
   onUnexpectedExit: (reason: string) => void;
-  /**
-   * How long `close()` waits for a graceful exit after posting `{ kind: 'close' }` before
-   * terminating the worker. Defaults to 10 seconds.
-   */
+  /** Grace period before `close()` terminates a non-exiting worker (default 10 s). */
   closeTimeoutMs?: number;
 }
 
-/**
- * Wraps a Node `Worker` so unexpected crashes and early exits fail pending calls instead of
- * crashing the parent process or hanging `close()`.
- */
+/** Wraps a Node `Worker` so crashes and early exits fail pending calls instead of hanging. */
 export function openWorkerChannel(
   worker: ThreadWorker,
   { closeTimeoutMs = DEFAULT_CLOSE_TIMEOUT_MS, onMessage, onUnexpectedExit }: WorkerChannelOptions,
@@ -78,30 +67,26 @@ export function openWorkerChannel(
     });
   });
 
-  // Always attach an `'error'` listener so a worker crash never becomes an uncaught `'error'`
-  // event in the parent process. Node emits `'exit'` after `'error'`, so recording the error
-  // message first keeps the real cause for pending calls.
+  // Always listen for `'error'` so a worker crash never throws unhandled in the parent; Node
+  // emits `'error'` before `'exit'`, so recording the message first keeps the real cause.
   worker.on('error', (error) => {
     noteExitReason(`The worker thread failed: ${errorMessage(error)}`);
   });
-
   worker.on('message', onMessage);
 
-  const forceStop = async (): Promise<void> => {
+  const terminate = async () => {
     try {
       await worker.terminate();
     } catch {
-      // The worker may already be stopping; `exited` or this catch lets `close()` finish.
+      // Worker may already be stopping.
     }
   };
 
-  const closeGracefully = async (): Promise<void> => {
+  const closeGracefully = async () => {
     try {
       worker.postMessage({ kind: 'close' });
     } catch {
-      // If posting `{ kind: 'close' }` fails, the worker cannot shut down on its own; terminate
-      // it so `close()` settles instead of hanging.
-      await Promise.race([exited, forceStop()]);
+      await Promise.race([exited, terminate()]);
       return;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -110,28 +95,21 @@ export function openWorkerChannel(
         exited,
         new Promise<void>((resolve) => {
           timer = setTimeout(() => {
-            forceStop().then(resolve);
+            terminate().then(resolve);
           }, closeTimeoutMs);
           timer.unref();
         }),
       ]);
     } finally {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
+      clearTimeout(timer);
     }
   };
 
   return {
     close() {
       isClosing = true;
-      if (hasExited) {
-        return exited;
-      }
-      closingPromise ??= closeGracefully();
-      return closingPromise;
+      return hasExited ? exited : (closingPromise ??= closeGracefully());
     },
-
     post(request) {
       if (hasExited || isClosing || exitReason !== null) {
         throw new Error(exitReason ?? 'The worker thread is closed.');
