@@ -1,81 +1,31 @@
 import { WorkerClient, type WorkerResponse } from '#mechanisms/worker-client';
 import { openWorkerChannel, type ThreadWorker, type WorkerThreadMessage } from '#worker-thread';
+import { EventEmitter } from 'node:events';
 import { expect, onTestFinished, test, vi } from 'vitest';
 
 interface DemoAPI {
   ping: (value: string) => Promise<string>;
 }
 
-/**
- * A fake Node `Worker` so lifecycle tests stay fast and exact. Mirrors Node's `EventEmitter` rule
- * that emitting `'error'` with no listener throws.
- */
-class FakeWorker implements ThreadWorker {
+// oxlint-disable-next-line unicorn/prefer-event-target -- Node's Worker extends EventEmitter.
+class FakeWorker extends EventEmitter implements ThreadWorker {
   readonly posted: WorkerThreadMessage[] = [];
   terminated = 0;
-  private readonly messageListeners: ((message: unknown) => void)[] = [];
-  private readonly errorListeners: ((error: Error) => void)[] = [];
-  private readonly exitListeners: ((code: number) => void)[] = [];
 
   constructor(
-    private readonly options: {
-      onPost?: (message: WorkerThreadMessage, worker: FakeWorker) => void;
-      onTerminate?: (worker: FakeWorker) => void;
-    } = {},
-  ) {}
-
-  on(event: 'message', listener: (message: unknown) => void): this;
-  on(event: 'error', listener: (error: Error) => void): this;
-  on(
-    event: 'message' | 'error',
-    listener: ((message: unknown) => void) | ((error: Error) => void),
-  ): this {
-    if (event === 'message') {
-      this.messageListeners.push(listener as (message: unknown) => void);
-    } else {
-      this.errorListeners.push(listener as (error: Error) => void);
-    }
-    return this;
-  }
-
-  once(_event: 'exit', listener: (exitCode: number) => void): this {
-    this.exitListeners.push(listener);
-    return this;
-  }
-
-  emitMessage(message: unknown): void {
-    for (const listener of this.messageListeners) {
-      listener(message);
-    }
-  }
-
-  emitError(error: Error): void {
-    if (this.errorListeners.length === 0) {
-      throw error;
-    }
-    for (const listener of this.errorListeners) {
-      listener(error);
-    }
-  }
-
-  emitExit(code: number): void {
-    for (const listener of this.exitListeners.splice(0)) {
-      listener(code);
-    }
+    private readonly onPost?: (message: WorkerThreadMessage, worker: FakeWorker) => void,
+  ) {
+    super();
   }
 
   postMessage(message: WorkerThreadMessage): void {
     this.posted.push(message);
-    this.options.onPost?.(message, this);
+    this.onPost?.(message, this);
   }
 
   terminate(): Promise<number> {
     this.terminated += 1;
-    if (this.options.onTerminate) {
-      this.options.onTerminate(this);
-    } else {
-      this.emitExit(1);
-    }
+    this.emit('exit', 1);
     return Promise.resolve(1);
   }
 }
@@ -97,31 +47,19 @@ function connectClient(worker: FakeWorker, closeTimeoutMs?: number) {
 }
 
 test('posts calls as discriminated messages and shuts down gracefully with { kind: "close" }', async () => {
-  const worker = new FakeWorker({
-    onPost(message, current) {
-      switch (message.kind) {
-        case 'call': {
-          const [value] = message.request.args;
-          queueMicrotask(() => {
-            current.emitMessage({
-              id: message.request.id,
-              kind: 'value',
-              value: `pong:${String(value)}`,
-            } satisfies WorkerResponse);
-          });
-          break;
-        }
-        case 'close': {
-          queueMicrotask(() => {
-            current.emitExit(0);
-          });
-          break;
-        }
-        default: {
-          message satisfies never;
-        }
-      }
-    },
+  const worker = new FakeWorker((message, current) => {
+    if (message.kind === 'call') {
+      const [value] = message.request.args;
+      queueMicrotask(() =>
+        current.emit('message', {
+          id: message.request.id,
+          kind: 'value',
+          value: `pong:${String(value)}`,
+        } satisfies WorkerResponse),
+      );
+    } else {
+      queueMicrotask(() => current.emit('exit', 0));
+    }
   });
   const { channel, client, unexpectedExits } = connectClient(worker);
 
@@ -140,7 +78,7 @@ test('close() returns immediately when the worker has already exited', async () 
   const worker = new FakeWorker();
   const { channel, unexpectedExits } = connectClient(worker);
 
-  worker.emitExit(0);
+  worker.emit('exit', 0);
   expect(unexpectedExits).toEqual(['The worker thread exited unexpectedly.']);
 
   await channel.close();
@@ -156,7 +94,7 @@ test('repeated and concurrent close() calls only send { kind: "close" } once', a
   const second = channel.close();
   expect(worker.posted).toEqual([{ kind: 'close' }]);
 
-  worker.emitExit(0);
+  worker.emit('exit', 0);
   await Promise.all([first, second]);
   await channel.close();
   expect(worker.posted).toEqual([{ kind: 'close' }]);
@@ -167,13 +105,11 @@ test('an unexpected worker error does not throw unhandled and rejects pending ca
   const { channel, client, unexpectedExits } = connectClient(worker);
 
   const pending = client.call('ping', 'hello');
-  // Node emits `'error'` followed by `'exit'`. Without an `'error'` listener, EventEmitter would
-  // throw here and crash the parent process.
-  worker.emitError(new Error('SQLite crashed'));
-  worker.emitExit(1);
+  // Node emits `'error'` before `'exit'`; EventEmitter throws if no `'error'` listener is attached.
+  worker.emit('error', new Error('SQLite crashed'));
+  worker.emit('exit', 1);
 
   await expect(pending).rejects.toThrow('The worker thread failed: SQLite crashed');
-  // Subsequent `'exit'` keeps the original error reason rather than notifying twice.
   expect(unexpectedExits).toEqual(['The worker thread failed: SQLite crashed']);
   await expect(client.call('ping', 'after')).rejects.toThrow(
     'The worker thread failed: SQLite crashed',
@@ -186,7 +122,7 @@ test('an unexpected worker exit rejects pending calls and later post() calls', a
   const { channel, client, unexpectedExits } = connectClient(worker);
 
   const pending = client.call('ping', 'hello');
-  worker.emitExit(2);
+  worker.emit('exit', 2);
 
   await expect(pending).rejects.toThrow('The worker thread exited with code 2.');
   expect(unexpectedExits).toEqual(['The worker thread exited with code 2.']);
@@ -197,16 +133,12 @@ test('an unexpected worker exit rejects pending calls and later post() calls', a
 });
 
 test('close() terminates the worker when posting { kind: "close" } throws', async () => {
-  const worker = new FakeWorker({
-    onPost(message) {
-      if (message.kind === 'close') {
-        throw new Error('Channel disconnected');
-      }
-    },
+  const worker = new FakeWorker((message) => {
+    if (message.kind === 'close') {
+      throw new Error('Channel disconnected');
+    }
   });
-  const { channel } = connectClient(worker);
-
-  await channel.close();
+  await connectClient(worker).channel.close();
   expect(worker.terminated).toBe(1);
 });
 

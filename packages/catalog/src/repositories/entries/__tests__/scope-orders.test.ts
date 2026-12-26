@@ -1,33 +1,13 @@
-import { entry, openCatalog } from '#__tests__/fixtures';
+import { entry, openCatalog, openDatabase } from '#__tests__/fixtures';
+import { explainPlans } from '#__tests__/query-plans';
 import { catalogDatabase } from '#database/catalog-database';
-import { openIndexToWrite } from '#database/photo-index/open';
 import { entryNumberOf } from '#repositories/entries/entries';
 import { scopeOrder } from '#repositories/entries/scope-orders';
 import { KIND_CODES } from '#repositories/queries/codes';
 import { isSiteCount, SORT_ORDERS } from '@prism/shared';
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 
-/** The query plans of the orders `read` makes, one line of SQLite's plan each. */
-function plansOf(read: (db: ReturnType<typeof catalogDatabase>) => void) {
-  const database = openIndexToWrite(':memory:');
-  onTestFinished(() => database.close());
-  const plans: string[] = [];
-  const prepare = database.prepare.bind(database);
-  database.prepare = ((text: string) => {
-    const statement = prepare(text);
-    if (text.includes('json_group_array')) {
-      const get = statement.get.bind(statement);
-      statement.get = ((...params: never[]) => {
-        const plan = prepare(`EXPLAIN QUERY PLAN ${text}`).all(...params);
-        plans.push(plan.map((row) => String(row.detail)).join('\n'));
-        return get(...params);
-      }) as typeof statement.get;
-    }
-    return statement;
-  }) as typeof database.prepare;
-  read(catalogDatabase(database));
-  return plans;
-}
+const { directory, image, video } = KIND_CODES;
 
 // Each view, whatever its mode or depth, reads the order of its scope: a folder's own
 // entries, or with its subfolders, every entry inside it.
@@ -38,8 +18,10 @@ const SCOPES = [
 ];
 
 test.each(SCOPES)('every sort of %o reads its entries through an index', (scope) => {
+  const database = openDatabase();
+  const db = catalogDatabase(database);
   for (const sort of SORT_ORDERS.filter((order) => !isSiteCount(order))) {
-    const plans = plansOf((db) => scopeOrder(db, 1, scope, sort));
+    const plans = explainPlans(database, () => scopeOrder(db, 1, scope, sort));
     expect(plans.length).toBeGreaterThan(0);
     for (const plan of plans) {
       // A scan of `entries` with no index would read the whole catalog.
@@ -49,101 +31,50 @@ test.each(SCOPES)('every sort of %o reads its entries through an index', (scope)
   }
 });
 
-function numberIn(catalog: ReturnType<typeof openCatalog>, id: string) {
-  return entryNumberOf(catalog.db, catalog.library, id);
-}
-
 describe('recursive name scopeOrder typed-array concatenation', () => {
-  test('returns empty typed arrays for an empty scope', () => {
+  test.each([
+    { entries: [], expectedIds: [], expectedKinds: [], label: 'empty scope' },
+    {
+      entries: [entry('b'), entry('a'), entry('a/nested')],
+      expectedIds: ['a', 'b', 'a/nested'],
+      expectedKinds: [directory, directory, directory],
+      label: 'folders-only scope',
+    },
+    {
+      entries: [entry('b.jpg'), entry('a.mov', { kind: 'video' })],
+      expectedIds: ['a.mov', 'b.jpg'],
+      expectedKinds: [video, image],
+      label: 'files-only scope',
+    },
+    {
+      entries: [
+        entry('root.jpg'),
+        entry('a'),
+        entry('b'),
+        entry('a/sub'),
+        entry('a/2.jpg'),
+        entry('a/sub/clip.mov', { kind: 'video' }),
+        entry('b/1.jpg'),
+      ],
+      expectedIds: ['a', 'b', 'a/sub', 'root.jpg', 'a/2.jpg', 'a/sub/clip.mov', 'b/1.jpg'],
+      expectedKinds: [directory, directory, directory, image, image, video, image],
+      label: 'mixed nested folders and files',
+    },
+  ])('handles $label', ({ entries, expectedIds, expectedKinds }) => {
     const catalog = openCatalog();
+    if (entries.length > 0) {
+      catalog.write([{ entries, kind: 'list' }]);
+    }
     const order = scopeOrder(
       catalog.db,
       catalog.library,
       { directoryId: '.', recursive: true },
       'name',
     );
-    expect([...order.entries]).toEqual([]);
-    expect([...order.kinds]).toEqual([]);
-    expect(order.withoutValue).toBe(0);
-  });
-
-  test('handles folders-only and files-only scopes without empty-side artifacts', () => {
-    const foldersOnly = openCatalog();
-    foldersOnly.write([{ entries: [entry('b'), entry('a'), entry('a/nested')], kind: 'list' }]);
-    const folderOrder = scopeOrder(
-      foldersOnly.db,
-      foldersOnly.library,
-      { directoryId: '.', recursive: true },
-      'name',
+    expect([...order.entries]).toEqual(
+      expectedIds.map((id) => entryNumberOf(catalog.db, catalog.library, id)),
     );
-    expect([...folderOrder.entries]).toEqual([
-      numberIn(foldersOnly, 'a'),
-      numberIn(foldersOnly, 'b'),
-      numberIn(foldersOnly, 'a/nested'),
-    ]);
-    expect([...folderOrder.kinds]).toEqual([
-      KIND_CODES.directory,
-      KIND_CODES.directory,
-      KIND_CODES.directory,
-    ]);
-
-    const filesOnly = openCatalog();
-    filesOnly.write([
-      { entries: [entry('b.jpg'), entry('a.mov', { kind: 'video' })], kind: 'list' },
-    ]);
-    const fileOrder = scopeOrder(
-      filesOnly.db,
-      filesOnly.library,
-      { directoryId: '.', recursive: true },
-      'name',
-    );
-    expect([...fileOrder.entries]).toEqual([
-      numberIn(filesOnly, 'a.mov'),
-      numberIn(filesOnly, 'b.jpg'),
-    ]);
-    expect([...fileOrder.kinds]).toEqual([KIND_CODES.video, KIND_CODES.image]);
-  });
-
-  test('concatenates folders before files across nested folders with matching kinds', () => {
-    const catalog = openCatalog();
-    catalog.write([
-      {
-        entries: [
-          entry('root.jpg'),
-          entry('a'),
-          entry('b'),
-          entry('a/sub'),
-          entry('a/2.jpg'),
-          entry('a/sub/clip.mov', { kind: 'video' }),
-          entry('b/1.jpg'),
-        ],
-        kind: 'list',
-      },
-    ]);
-    const order = scopeOrder(
-      catalog.db,
-      catalog.library,
-      { directoryId: '.', recursive: true },
-      'name',
-    );
-    expect([...order.entries]).toEqual([
-      numberIn(catalog, 'a'),
-      numberIn(catalog, 'b'),
-      numberIn(catalog, 'a/sub'),
-      numberIn(catalog, 'root.jpg'),
-      numberIn(catalog, 'a/2.jpg'),
-      numberIn(catalog, 'a/sub/clip.mov'),
-      numberIn(catalog, 'b/1.jpg'),
-    ]);
-    expect([...order.kinds]).toEqual([
-      KIND_CODES.directory,
-      KIND_CODES.directory,
-      KIND_CODES.directory,
-      KIND_CODES.image,
-      KIND_CODES.image,
-      KIND_CODES.video,
-      KIND_CODES.image,
-    ]);
+    expect([...order.kinds]).toEqual(expectedKinds);
     expect(order.withoutValue).toBe(0);
   });
 });

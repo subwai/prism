@@ -29,67 +29,74 @@ import { expect, onTestFinished, test } from 'vitest';
 test('every lookup query uses its named index or primary key without scanning or sorting', () => {
   const database = openDatabase();
   const { db } = openCatalog(STANDALONE_ROOT, database);
+  const planOf = (run: () => void) => explainPlans(database, run)[0] ?? '';
 
-  const [byNumber = ''] = explainPlans(database, () => {
-    findCatalogEntryByNumber(db, 42);
-  });
-  expect(byNumber).toBe(
+  expect(planOf(() => findCatalogEntryByNumber(db, 42))).toBe(
     'SEARCH entries USING INTEGER PRIMARY KEY (rowid=?)\nSEARCH folders USING INTEGER PRIMARY KEY (rowid=?)',
   );
-
-  const [byNumbers = ''] = explainPlans(database, () => {
-    findCatalogEntriesByNumbers(db, [1, 2, 3]);
-  });
-  expect(byNumbers).toMatch(/SEARCH entries USING INTEGER PRIMARY KEY \(rowid=\?\)/u);
-  expect(byNumbers).toMatch(/SEARCH folders USING INTEGER PRIMARY KEY \(rowid=\?\)/u);
-  expect(byNumbers).not.toMatch(/SCAN entries/u);
-
-  const [bySize = ''] = explainPlans(database, () => {
-    findCatalogFilesOfSize(db, { after: 0, limit: 256, sizeBytes: 2_200_000 });
-  });
-  expect(bySize).toMatch(/SEARCH entries USING INDEX entries_size \(library=\? AND size=\?/u);
-  expect(bySize).not.toMatch(/TEMP B-TREE/u);
-
-  const [page = ''] = explainPlans(database, () => {
-    listCatalogEntriesAfter(db, { after: 4096, limit: 4096 });
-  });
-  expect(page).toBe(
+  expect(planOf(() => listCatalogEntriesAfter(db, { after: 4096, limit: 4096 }))).toBe(
     'SEARCH entries USING INTEGER PRIMARY KEY (rowid>?)\nSEARCH folders USING INTEGER PRIMARY KEY (rowid=?)',
   );
 
-  const [byPath = ''] = explainPlans(database, () => {
-    findCatalogEntryInFolder(db, { folderId: 'Trips/2026', name: 'IMG_1.jpg' });
-  });
-  expect(byPath).toMatch(/SEARCH folders USING (?:COVERING )?INDEX folders_path/u);
-  expect(byPath).toMatch(/SEARCH entries USING (?:COVERING )?INDEX entries_name/u);
+  const planChecks: [() => void, RegExp[], RegExp[]][] = [
+    [
+      () => findCatalogEntriesByNumbers(db, [1, 2, 3]),
+      [
+        /SEARCH entries USING INTEGER PRIMARY KEY \(rowid=\?\)/u,
+        /SEARCH folders USING INTEGER PRIMARY KEY \(rowid=\?\)/u,
+      ],
+      [/SCAN entries/u],
+    ],
+    [
+      () => findCatalogFilesOfSize(db, { after: 0, limit: 256, sizeBytes: 2_200_000 }),
+      [/SEARCH entries USING INDEX entries_size \(library=\? AND size=\?/u],
+      [/TEMP B-TREE/u],
+    ],
+    [
+      () => findCatalogEntryInFolder(db, { folderId: 'Trips/2026', name: 'IMG_1.jpg' }),
+      [
+        /SEARCH folders USING (?:COVERING )?INDEX folders_path/u,
+        /SEARCH entries USING (?:COVERING )?INDEX entries_name/u,
+      ],
+      [],
+    ],
+    [
+      () => listCatalogEntriesInFolder(db, 'Trips/2026'),
+      [
+        /SEARCH folders USING (?:COVERING )?INDEX folders_path/u,
+        /SEARCH entries USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u,
+      ],
+      [],
+    ],
+    [
+      () => countCatalogFilesInside(db, 'Trips'),
+      [
+        /SEARCH folders USING (?:COVERING )?INDEX folders_path/u,
+        /SEARCH entries USING INDEX entries_name \(parent=\?\)/u,
+      ],
+      [/SCAN entries/u, /SCAN folders/u],
+    ],
+    [
+      () => countCatalogFilesInside(db, '.'),
+      [/SEARCH entries USING COVERING INDEX entries_kind \(library=\?\)/u],
+      [/SCAN entries/u],
+    ],
+    [
+      () => readMediaEntriesPage(db, { limit: 256, position: { changeNumber: 7, entry: 3 } }),
+      [/SEARCH entries USING INDEX entries_change \(library=\? AND change_number>\?\)/u],
+      [/TEMP B-TREE/u],
+    ],
+  ];
 
-  const [inFolder = ''] = explainPlans(database, () => {
-    listCatalogEntriesInFolder(db, 'Trips/2026');
-  });
-  expect(inFolder).toMatch(/SEARCH folders USING (?:COVERING )?INDEX folders_path/u);
-  expect(inFolder).toMatch(/SEARCH entries USING (?:COVERING )?INDEX entries_name \(parent=\?\)/u);
-
-  const [subfolderCount = ''] = explainPlans(database, () => {
-    countCatalogFilesInside(db, 'Trips');
-  });
-  expect(subfolderCount).toMatch(/SEARCH folders USING (?:COVERING )?INDEX folders_path/u);
-  expect(subfolderCount).toMatch(/SEARCH entries USING INDEX entries_name \(parent=\?\)/u);
-  expect(subfolderCount).not.toMatch(/SCAN entries/u);
-  expect(subfolderCount).not.toMatch(/SCAN folders/u);
-
-  const [rootCount = ''] = explainPlans(database, () => {
-    countCatalogFilesInside(db, '.');
-  });
-  expect(rootCount).toMatch(/SEARCH entries USING COVERING INDEX entries_kind \(library=\?\)/u);
-  expect(rootCount).not.toMatch(/SCAN entries/u);
-
-  const [mediaPage = ''] = explainPlans(database, () => {
-    readMediaEntriesPage(db, { limit: 256, position: { changeNumber: 7, entry: 3 } });
-  });
-  expect(mediaPage).toMatch(
-    /SEARCH entries USING INDEX entries_change \(library=\? AND change_number>\?\)/u,
-  );
-  expect(mediaPage).not.toMatch(/TEMP B-TREE/u);
+  for (const [run, matches, forbids] of planChecks) {
+    const plan = planOf(run);
+    for (const pattern of matches) {
+      expect(plan).toMatch(pattern);
+    }
+    for (const pattern of forbids) {
+      expect(plan).not.toMatch(pattern);
+    }
+  }
 });
 
 test('looks up entries by number, path, folder, size and pages through entries and media', () => {
@@ -120,22 +127,21 @@ test('looks up entries by number, path, folder, size and pages through entries a
   });
   expect(tripsFolder).toMatchObject({ id: 'Trips', kind: 'directory', size: null });
   expect(findCatalogEntryInFolder(db, { folderId: 'Trips', name: 'missing.jpg' })).toBeNull();
-
   if (!rootPhoto || !beachPhoto || !tripsFolder) {
     throw new Error('Expected seeded entries to be present.');
   }
 
   expect(findCatalogEntryByNumber(db, rootPhoto.entry)).toEqual(rootPhoto);
   expect(findCatalogEntryByNumber(db, 999_999)).toBeNull();
-
   expect(findCatalogEntriesByNumbers(db, [])).toEqual(new Map());
-  const batch = findCatalogEntriesByNumbers(db, [
-    rootPhoto.entry,
-    beachPhoto.entry,
-    rootPhoto.entry,
-    999_999,
-  ]);
-  expect([...batch.entries()]).toEqual([
+  expect([
+    ...findCatalogEntriesByNumbers(db, [
+      rootPhoto.entry,
+      beachPhoto.entry,
+      rootPhoto.entry,
+      999_999,
+    ]).entries(),
+  ]).toEqual([
     [rootPhoto.entry, rootPhoto],
     [beachPhoto.entry, beachPhoto],
   ]);
@@ -168,8 +174,7 @@ test('looks up entries by number, path, folder, size and pages through entries a
     after: firstEntries.at(-1)?.entry ?? 0,
     limit: 10,
   });
-  expect(firstEntries).toHaveLength(3);
-  expect(restEntries).toHaveLength(2);
+  expect([firstEntries.length, restEntries.length]).toEqual([3, 2]);
   expect([...firstEntries, ...restEntries].map((row) => row.id).toSorted()).toEqual([
     'Trips',
     'Trips/beach.jpg',
@@ -180,10 +185,11 @@ test('looks up entries by number, path, folder, size and pages through entries a
 
   const page1 = readMediaEntriesPage(db, { limit: 2, position: null });
   const page2 = readMediaEntriesPage(db, { limit: 2, position: page1.end });
-  const page3 = readMediaEntriesPage(db, { limit: 2, position: page2.end });
-  expect(page1.entries).toHaveLength(2);
-  expect(page2.entries).toHaveLength(1);
-  expect(page3).toEqual({ end: null, entries: [] });
+  expect([page1.entries.length, page2.entries.length]).toEqual([2, 1]);
+  expect(readMediaEntriesPage(db, { limit: 2, position: page2.end })).toEqual({
+    end: null,
+    entries: [],
+  });
   expect([...page1.entries, ...page2.entries].map((row) => row.id).toSorted()).toEqual([
     'Trips/beach.jpg',
     'Trips/clip.mov',
@@ -193,33 +199,36 @@ test('looks up entries by number, path, folder, size and pages through entries a
 
 test('counts files inside the library root and nested subfolders without matching sibling prefixes', () => {
   const catalog = openCatalog(STANDALONE_ROOT);
-  const { db } = catalog;
   catalog.write([
     {
       entries: [
-        entry('top.jpg'),
-        entry('Trips'),
-        entry('Trips/a.jpg'),
-        entry('Trips/2026'),
-        entry('Trips/2026/b.jpg'),
+        ...[
+          'top.jpg',
+          'Trips',
+          'Trips/a.jpg',
+          'Trips/2026',
+          'Trips/2026/b.jpg',
+          'Trips/Empty',
+          'Trips 2',
+          'Trips 2/c.jpg',
+          'Trips0',
+          'Trips0/d.jpg',
+          'Trips2',
+          'Trips2/e.jpg',
+        ].map((id) => entry(id)),
         entry('Trips/2026/notes.txt', { kind: 'file' }),
-        entry('Trips/Empty'),
-        entry('Trips 2'),
-        entry('Trips 2/c.jpg'),
-        entry('Trips0'),
-        entry('Trips0/d.jpg'),
-        entry('Trips2'),
-        entry('Trips2/e.jpg'),
       ],
       kind: 'list',
     },
   ]);
 
-  expect(countCatalogFilesInside(db, '.')).toBe(7);
-  expect(countCatalogFilesInside(db, 'Trips')).toBe(3);
-  expect(countCatalogFilesInside(db, 'Trips/2026')).toBe(2);
-  expect(countCatalogFilesInside(db, 'Trips/Empty')).toBe(0);
-  expect(countCatalogFilesInside(db, 'Missing')).toBe(0);
+  expect([
+    countCatalogFilesInside(catalog.db, '.'),
+    countCatalogFilesInside(catalog.db, 'Trips'),
+    countCatalogFilesInside(catalog.db, 'Trips/2026'),
+    countCatalogFilesInside(catalog.db, 'Trips/Empty'),
+    countCatalogFilesInside(catalog.db, 'Missing'),
+  ]).toEqual([7, 3, 2, 0, 0]);
 });
 
 test('openCatalogLookup opens a standalone catalog read-only', () => {
@@ -230,12 +239,10 @@ test('openCatalogLookup opens a standalone catalog read-only', () => {
   if (prepared.kind !== 'ready') {
     throw new Error('Expected test catalog to prepare cleanly.');
   }
-
   const writer = openIndexToWrite(prepared.files.file);
   try {
     const writerDb = catalogDatabase(writer);
-    const library = registerLibrary(writerDb, STANDALONE_ROOT);
-    writeCatalog(writerDb, library, [
+    writeCatalog(writerDb, registerLibrary(writerDb, STANDALONE_ROOT), [
       { entries: [entry('Trips'), entry('Trips/a.jpg')], kind: 'list' },
     ]);
   } finally {
@@ -244,7 +251,6 @@ test('openCatalogLookup opens a standalone catalog read-only', () => {
 
   const lookup = openCatalogLookup(prepared.files.file);
   onTestFinished(() => closeCatalogLookup(lookup));
-
   expect(findCatalogEntryInFolder(lookup, { folderId: 'Trips', name: 'a.jpg' })).toMatchObject({
     id: 'Trips/a.jpg',
     kind: 'image',

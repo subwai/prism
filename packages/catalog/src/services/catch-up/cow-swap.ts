@@ -13,6 +13,7 @@ import {
   type CatchUpPageRequest,
   fetchInPlaceWindow,
   pageIsEmpty,
+  type PageStreamOptions,
   type RequiresSnapshotOutcome,
   streamCatchUpPages,
   toRequiresSnapshot,
@@ -111,8 +112,7 @@ async function openWorkTarget(
     return { cloned: false, strategy: 'batchedWal' };
   }
   await beforeClone?.();
-  const checkpoint = checkpointIndexFile(targetFile, 'TRUNCATE');
-  if (checkpoint.busy !== 0) {
+  if (checkpointIndexFile(targetFile, 'TRUNCATE').busy !== 0) {
     // An active reader held uncheckpointed WAL frames; cloning the main file without them would
     // lose committed in-place writes, so fall back to batched WAL writes on the target file.
     return { cloned: false, strategy: 'batchedWal' };
@@ -122,31 +122,16 @@ async function openWorkTarget(
 }
 
 async function applyPagesToFile(params: {
-  batchSize: number;
   beforeClone?: () => Promise<void> | void;
   beforeSwap?: () => Promise<void> | void;
   cloneMode: 'auto' | 'always' | 'never';
-  fetchPage: ApplyCatchUpToFileOptions['fetchPage'];
   initialPages: readonly CatchUpPage[];
-  meta: CatalogMeta;
-  minEntriesForRatio: number;
   requestedLibrary?: number;
-  snapshotRatio: number;
+  stream: PageStreamOptions;
   targetFile: string;
 }): Promise<ApplyCatchUpToFileResult> {
-  const {
-    batchSize,
-    beforeClone,
-    beforeSwap,
-    cloneMode,
-    fetchPage,
-    initialPages,
-    meta,
-    minEntriesForRatio,
-    requestedLibrary,
-    snapshotRatio,
-    targetFile,
-  } = params;
+  const { beforeClone, beforeSwap, cloneMode, initialPages, requestedLibrary, stream, targetFile } =
+    params;
   const cloneFile = path.join(
     path.dirname(targetFile),
     `.${path.basename(targetFile)}.${randomUUID()}.clone.db`,
@@ -165,17 +150,16 @@ async function applyPagesToFile(params: {
   try {
     const db = catalogDatabase(database);
     const library = requestedLibrary ?? firstLibrary(db) ?? 1;
-    const outcome = await streamCatchUpPages({
-      batchSize,
+    const outcome = await streamCatchUpPages(stream, {
       db,
-      fetchPage,
       initialPages,
       library,
-      local: meta,
-      minEntriesForRatio,
       onBatchCommitted:
-        strategy === 'batchedWal' ? () => ({ ...checkpointWal(database, 'PASSIVE') }) : undefined,
-      snapshotRatio,
+        strategy === 'batchedWal'
+          ? () => {
+              checkpointWal(database, 'PASSIVE');
+            }
+          : undefined,
     });
     if (outcome.kind === 'requiresSnapshot') {
       return outcome;
@@ -226,12 +210,11 @@ export async function applyCatchUpToFile(
   if (!meta) {
     throw new Error('Target catalog is missing catalog_meta.');
   }
-  const { changeNumber: localChangeNumber, epoch: localEpoch } = meta;
 
   const firstResult = await fetchPage({
-    expectedEpoch: localEpoch,
+    expectedEpoch: meta.epoch,
     limit: batchSize,
-    sinceChangeNumber: localChangeNumber,
+    sinceChangeNumber: meta.changeNumber,
   });
   if (firstResult.kind === 'requiresSnapshot') {
     return toRequiresSnapshot(firstResult);
@@ -241,22 +224,22 @@ export async function applyCatchUpToFile(
   if (
     !firstPage.hasMore &&
     pageIsEmpty(firstPage) &&
-    firstPage.toChangeNumber <= localChangeNumber
+    firstPage.toChangeNumber <= meta.changeNumber
   ) {
-    return { changeNumber: localChangeNumber, epoch: localEpoch, kind: 'upToDate' };
+    return { changeNumber: meta.changeNumber, epoch: meta.epoch, kind: 'upToDate' };
   }
+
+  const stream: PageStreamOptions = {
+    batchSize,
+    fetchPage,
+    local: meta,
+    minEntriesForRatio,
+    snapshotRatio,
+  };
 
   let initialPages: CatchUpPage[] = [firstPage];
   if (applyInPlace && maxInPlacePages > 0) {
-    const window = await fetchInPlaceWindow({
-      batchSize,
-      fetchPage,
-      firstPage,
-      local: meta,
-      maxInPlacePages,
-      minEntriesForRatio,
-      snapshotRatio,
-    });
+    const window = await fetchInPlaceWindow(stream, firstPage, maxInPlacePages);
     if (window.kind === 'requiresSnapshot') {
       return window;
     }
@@ -267,16 +250,12 @@ export async function applyCatchUpToFile(
   }
 
   return await applyPagesToFile({
-    batchSize,
     beforeClone,
     beforeSwap,
     cloneMode,
-    fetchPage,
     initialPages,
-    meta,
-    minEntriesForRatio,
     requestedLibrary,
-    snapshotRatio,
+    stream,
     targetFile,
   });
 }
