@@ -81,11 +81,14 @@ export function Pages({
   );
   const {
     closeZoom,
+    finishClose,
     handleZoomKeyDown,
     pinchZoom,
     scrollFromSnapBack,
+    targetImageFor,
     toggleZoom,
     zoomAtEvent,
+    zoomState,
     zoomed,
   } = usePageZoom({ at, count, fit, page, scrollBy, scrollToIndex, view, viewport, virtualizer });
 
@@ -129,14 +132,14 @@ export function Pages({
 
   function changeFit(next: ReaderFit) {
     if (zoomed) {
-      closeZoom();
+      closeZoom({ fadePhoto: true });
     }
     onFitChange(next);
   }
 
   function turn(direction: 1 | -1) {
     if (zoomed) {
-      closeZoom();
+      closeZoom({ fadePhoto: true });
     }
     const scrollOffset = virtualizer.scrollOffset ?? 0;
     const next = pageToTurnTo({
@@ -183,13 +186,11 @@ export function Pages({
   const commands = useCommands(
     {
       actualSize: toggleZoom,
-      contextMenu() {
-        if (activeEntry) {
-          showEntryMenuBelow(activeEntry, () =>
-            scroller.current?.querySelector(`[data-index="${activeIndex}"] img`),
-          );
-        }
-      },
+      contextMenu: () =>
+        activeEntry &&
+        showEntryMenuBelow(activeEntry, () =>
+          scroller.current?.querySelector(`[data-index="${activeIndex}"] img`),
+        ),
       fullScreen: fullScreenPages,
       next: () => turn(1),
       previous: () => turn(-1),
@@ -267,13 +268,17 @@ export function Pages({
           })}
         </div>
       </section>
-      {zoomed && (
+      {zoomState && (
         <PageZoom
-          request={zoomed}
+          key={zoomState.request.id}
+          request={zoomState.request}
+          closing={zoomState.kind === 'closing' ? { fadePhoto: zoomState.fadePhoto } : null}
+          getTargetImage={() => targetImageFor(zoomState.request.index)}
           onClose={closeZoom}
+          onClosed={() => finishClose(zoomState.request.id)}
           onScrollClose={scrollFromSnapBack}
           onFullScreen={fullScreenPages}
-          onContextMenu={(event) => showEntryMenu(event, zoomed.entry)}
+          onContextMenu={(event) => showEntryMenu(event, zoomState.request.entry)}
         />
       )}
       <FloatingControls position="top">

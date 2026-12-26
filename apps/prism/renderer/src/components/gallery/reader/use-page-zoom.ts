@@ -11,6 +11,10 @@ import type { GalleryView } from '#data/views/gallery-view';
 import type { PhotoEntry } from '@prism/shared';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 
+type ZoomState =
+  | { kind: 'open'; request: ZoomRequest; view: GalleryView }
+  | { kind: 'closing'; fadePhoto: boolean; request: ZoomRequest; view: GalleryView };
+
 /** The index of the reader page containing `target`, if any. */
 function pageIndexFromTarget(target: EventTarget | null): number | null {
   if (!(target instanceof Element)) {
@@ -26,8 +30,8 @@ function pageIndexFromTarget(target: EventTarget | null): number | null {
 
 /**
  * Manages temporary per-page zoom in the reader: opens zoom from pinch, ⌘-scroll,
- * Option-double-click or the actual-size command, and snaps back when the user scrolls,
- * presses a scroll key or Escape, or switches views.
+ * Option-double-click or the actual-size command, and animates snapping back when the user
+ * scrolls, presses a scroll key or Escape, turns pages, or switches views.
  */
 export function usePageZoom({
   at,
@@ -51,19 +55,40 @@ export function usePageZoom({
   virtualizer: ListVirtualizer;
 }) {
   // Paired with `view` so a new view (such as a filter or sort change) drops zoom during render.
-  const [state, setState] = useState<{ request: ZoomRequest; view: GalleryView } | null>(null);
-  const zoomed = state?.view === view ? state.request : null;
+  const [state, setState] = useState<ZoomState | null>(null);
+  const nextId = useRef(0);
+  const activeState = state?.view === view ? state : null;
+  const zoomed = activeState?.kind === 'open' ? activeState.request : null;
 
   const latest = useRef({ at, view, virtualizer });
   useLayoutEffect(() => {
     latest.current = { at, view, virtualizer };
   });
 
-  const openZoom = useCallback((request: ZoomRequest) => setState({ request, view }), [view]);
+  const openZoom = useCallback(
+    (request: Omit<ZoomRequest, 'id'>) => {
+      nextId.current += 1;
+      setState({ kind: 'open', request: { ...request, id: nextId.current }, view });
+    },
+    [view],
+  );
 
-  const closeZoom = useCallback(() => {
-    setState(null);
+  const closeZoom = useCallback(({ fadePhoto = false } = {}) => {
+    const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setState((current) => {
+      if (!current || current.kind === 'closing') {
+        return current;
+      }
+      return instant
+        ? null
+        : { fadePhoto, kind: 'closing', request: current.request, view: current.view };
+    });
     latest.current.virtualizer.scrollElement?.focus({ preventScroll: true });
+  }, []);
+
+  /** Removes the overlay once its snap-back animation ends, ignoring stale animations. */
+  const finishClose = useCallback((id: number) => {
+    setState((current) => (current?.request.id === id ? null : current));
   }, []);
 
   /** Toggles zoom on the current page (or closes an open zoom). */
@@ -109,9 +134,12 @@ export function usePageZoom({
         return;
       }
       const scale = Math.min(1.5, Math.max(1.1, 1 - event.deltaY * 0.01));
+      nextId.current += 1;
       setState({
+        kind: 'open',
         request: {
           entry,
+          id: nextId.current,
           index,
           point: { clientX: event.clientX, clientY: event.clientY },
           scale,
@@ -125,7 +153,7 @@ export function usePageZoom({
 
   /** Snaps back on a regular wheel or trackpad scroll and forwards that scroll to the reader. */
   function scrollFromSnapBack(event: WheelEvent) {
-    closeZoom();
+    closeZoom({ fadePhoto: true });
     const deltaY = wheelDistance(event, false, viewport.height);
     const deltaX = fit === 'height' ? wheelDistance(event, true, viewport.width) : 0;
     if (!scrollBy(deltaY)) {
@@ -148,27 +176,39 @@ export function usePageZoom({
     }
     if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
-      closeZoom();
+      closeZoom({ fadePhoto: true });
       scrollToIndex(event.key === 'Home' ? 0 : count - 1, { align: 'start' });
       return;
     }
     const distance = keyDistance(event.nativeEvent, virtualizer.scrollRect?.height ?? 0);
     if (distance !== null) {
       event.preventDefault();
-      closeZoom();
+      closeZoom({ fadePhoto: true });
       if (!scrollBy(distance)) {
         virtualizer.scrollElement?.scrollBy({ top: distance });
       }
     }
   }
 
+  /** Finds the rendered `<img>` for page `index` in the reader scroller, if mounted. */
+  const targetImageFor = useCallback(
+    (index: number) =>
+      latest.current.virtualizer.scrollElement?.querySelector<HTMLImageElement>(
+        `[data-index="${index}"] img:not([alt=""])`,
+      ) ?? null,
+    [],
+  );
+
   return {
     closeZoom,
+    finishClose,
     handleZoomKeyDown,
     pinchZoom,
     scrollFromSnapBack,
+    targetImageFor,
     toggleZoom,
     zoomAtEvent,
+    zoomState: activeState,
     zoomed,
   };
 }
