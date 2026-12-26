@@ -1,3 +1,4 @@
+import { saveKeybindings } from '#components/__tests__/fake-app';
 import { fakeFolder, PHOTOS } from '#components/__tests__/fake-folder';
 import { fakeHidden } from '#components/__tests__/fake-hidden';
 import { renderApp } from '#components/__tests__/render';
@@ -89,5 +90,32 @@ describe('hidden folders UI', () => {
     await expect
       .element(screen.getByRole('option', { name: 'secret.jpg' }))
       .not.toBeInTheDocument();
+  });
+
+  test('shows the unlock shortcut label in the toast after hiding a folder', async () => {
+    const api = fakeFolder([...PHOTOS, { children: [], name: 'Trips' }]);
+    api.showEntryMenu.mockResolvedValue('hide');
+    const { screen } = await renderApp({ api });
+
+    const trips = screen.getByRole('option', { name: 'Trips' });
+    await expect.element(trips).toBeVisible();
+    await trips.click({ button: 'right' });
+
+    await expect.element(screen.getByText('Hidden “Trips” · Unlock with ⇧⌘H')).toBeVisible();
+  });
+
+  test('falls back to the View menu hint when the unlock shortcut is unbound', async () => {
+    const api = fakeFolder([...PHOTOS, { children: [], name: 'Trips' }]);
+    api.showEntryMenu.mockResolvedValue('hide');
+    const { screen } = await renderApp({ api });
+    saveKeybindings([{ command: '-toggleHiddenFolders', key: 'cmd+shift+h' }]);
+
+    const trips = screen.getByRole('option', { name: 'Trips' });
+    await expect.element(trips).toBeVisible();
+    await trips.click({ button: 'right' });
+
+    await expect
+      .element(screen.getByText('Hidden “Trips” · Unlock from the View menu'))
+      .toBeVisible();
   });
 });

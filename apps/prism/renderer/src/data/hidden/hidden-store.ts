@@ -17,14 +17,47 @@ export type HiddenLockTransition =
   | { kind: 'locked'; hiddenFolders: readonly string[] }
   | { kind: 'unlocked' };
 
+function sameHiddenStatus(left: HiddenLockStatus, right: HiddenLockStatus): boolean {
+  return (
+    left.hasCode === right.hasCode &&
+    left.hasHiddenFolders === right.hasHiddenFolders &&
+    left.method === right.method &&
+    left.systemAuthAvailable === right.systemAuthAvailable &&
+    left.systemAuthLabel === right.systemAuthLabel &&
+    left.unlocked === right.unlocked &&
+    left.hiddenFolders.length === right.hiddenFolders.length &&
+    left.hiddenFolders.every((id, index) => id === right.hiddenFolders[index])
+  );
+}
+
 /**
  * Live hidden-folder lock status from the main process. Always starts locked and never holds
  * hidden folder IDs while locked or unsubscribed.
  */
 const hiddenStatus = new FollowedValue<HiddenLockStatus>(INITIAL_HIDDEN_STATUS, (followed) => {
-  const stop = globalThis.app.hidden.onStatusChange(followed.show);
-  followed.showUnlessNewer(globalThis.app.hidden.getStatus());
+  let active = true;
+  let gotLiveChange = false;
+  // Skip notifying listeners when main reports the same status as we already hold, so mounting
+  // HiddenFoldersProvider doesn't re-render its whole subtree when nothing changed.
+  const showIfChanged = (next: HiddenLockStatus) => {
+    if (active && !sameHiddenStatus(followed.current, next)) {
+      followed.show(next);
+    }
+  };
+  const stop = globalThis.app.hidden.onStatusChange((next) => {
+    gotLiveChange = true;
+    showIfChanged(next);
+  });
+  globalThis.app.hidden
+    .getStatus()
+    .then((next) => {
+      if (!gotLiveChange) {
+        showIfChanged(next);
+      }
+    })
+    .catch(() => null);
   return () => {
+    active = false;
     stop();
     followed.show(INITIAL_HIDDEN_STATUS);
   };
