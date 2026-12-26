@@ -1,5 +1,5 @@
 import { HandOverIntake } from '#library/hand-over-intake';
-import type { AdoptedPhoto, Catalog, CatalogWrite, PhotoFile, UnreadPhoto } from '@prism/catalog';
+import type { AdoptedPhoto, Catalog, PhotoFile, UnreadPhoto } from '@prism/catalog';
 import { PhotoLibrary, Share, type ShareState } from '@prism/library';
 import {
   entryThumbnailKey,
@@ -11,41 +11,21 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 
 const MAC_THUMBNAIL = Buffer.from('mac-thumbnail-bytes');
+const noop = () => null;
 
-function stopListening(): void {
-  // No-op unsubscribe helper for the fake catalog.
-}
+const unread = (entry: number, id: string, size = 500): UnreadPhoto => ({
+  entry,
+  id,
+  inode: String(40 + entry),
+  modifiedMs: entry * 1000,
+  size,
+});
 
-/** Minimal in-memory `PackedThumbnailStore` for fast unit tests. */
-function fakePackedStore(): {
-  packed: Map<string, Uint8Array>;
-  store: PackedThumbnailStore;
-} {
-  const packed = new Map<string, Uint8Array>();
-  const store = {
-    clear: () => {
-      packed.clear();
-      return Promise.resolve();
-    },
-    close: () => Promise.resolve(),
-    delete: (key: string) => Promise.resolve(packed.delete(key)),
-    get: (key: string) => Promise.resolve(packed.get(key) ?? null),
-    has: (key: string) => packed.has(key),
-    put: (key: string, bytes: Uint8Array) => {
-      packed.set(key, bytes);
-      return Promise.resolve();
-    },
-    stats: () => ({ count: packed.size, totalBytes: 0 }),
-  } as unknown as PackedThumbnailStore;
-  return { packed, store };
-}
-
-/** Fake `Catalog` that tracks handed-over rows, unread photos, and listener hooks. */
 function fakeHostCatalog(initialUnread: UnreadPhoto[]) {
-  const unread = [...initialUnread];
+  const unreadById = new Map(initialUnread.map((photo) => [photo.id, photo]));
   const handedOver = new Map<
     string,
     { modifiedMs: number; size: number; thumbnailKey: string | null }
@@ -53,108 +33,70 @@ function fakeHostCatalog(initialUnread: UnreadPhoto[]) {
   let handOverId: string | null = null;
   const forgottenListeners: (() => void)[] = [];
   const folderListeners: ((changes: { folders: string[]; tiles: string[] }) => void)[] = [];
-  const written: CatalogWrite[] = [];
 
   const catalog = {
-    activity: () => ({
-      busy: false,
-      details: null,
-      forgettingDetails: null,
-      unsaved: 0,
-    }),
+    activity: () => ({ busy: false, details: null, forgettingDetails: null, unsaved: 0 }),
     call(method: string, ...args: unknown[]) {
-      switch (method) {
-        case 'handOverState': {
-          return Promise.resolve({ handOverId, isFinished: false, resumeFrom: '' });
-        }
-        case 'keepHandOverPage': {
-          const { files, handOverId: nextId } = args[0] as {
-            files: {
-              modifiedMs: number;
-              path: string;
-              size: number;
-              thumbnailKey: string | null;
-            }[];
-            handOverId: string;
-          };
-          handOverId = nextId;
-          for (const file of files) {
-            handedOver.set(file.path, {
-              modifiedMs: file.modifiedMs,
-              size: file.size,
-              thumbnailKey: file.thumbnailKey,
-            });
-          }
-          return Promise.resolve();
-        }
-        case 'photosToRead': {
-          const limit = args[0] as number;
-          return Promise.resolve(unread.slice(0, limit));
-        }
-        case 'adoptHandedOver': {
-          const files = args[0] as PhotoFile[];
-          const adopted: AdoptedPhoto[] = [];
-          const leftThumbnails: string[] = [];
-          for (const file of files) {
-            const staged = handedOver.get(file.id);
-            if (!staged) {
-              continue;
-            }
-            handedOver.delete(file.id);
-            if (staged.size === file.size && staged.modifiedMs === file.modifiedMs) {
-              adopted.push({ id: file.id, thumbnailKey: staged.thumbnailKey });
-              const index = unread.findIndex(({ id }) => id === file.id);
-              if (index !== -1) {
-                unread.splice(index, 1);
-              }
-            } else if (staged.thumbnailKey !== null) {
-              leftThumbnails.push(staged.thumbnailKey);
-            }
-          }
-          return Promise.resolve({ adopted, leftThumbnails });
-        }
-        case 'reuseDetails': {
-          const files = args[0] as PhotoFile[];
-          for (const file of files) {
-            const index = unread.findIndex(({ id }) => id === file.id);
-            if (index !== -1) {
-              unread.splice(index, 1);
-            }
-          }
-          // Pretend every non-adopted photo reused details, avoiding disk/ExifTool in unit tests.
-          return Promise.resolve([]);
-        }
-        case 'pruneHandOvers': {
-          return Promise.resolve(handedOver.size);
-        }
-        default: {
-          return Promise.resolve();
-        }
+      if (method === 'handOverState') {
+        return Promise.resolve({ handOverId, isFinished: false, resumeFrom: '' });
       }
+      if (method === 'keepHandOverPage') {
+        const { files, handOverId: nextId } = args[0] as {
+          files: { modifiedMs: number; path: string; size: number; thumbnailKey: string | null }[];
+          handOverId: string;
+        };
+        handOverId = nextId;
+        for (const { modifiedMs, path: id, size, thumbnailKey } of files) {
+          handedOver.set(id, { modifiedMs, size, thumbnailKey });
+        }
+      } else if (method === 'photosToRead') {
+        return Promise.resolve([...unreadById.values()].slice(0, args[0] as number));
+      } else if (method === 'adoptHandedOver') {
+        const adopted: AdoptedPhoto[] = [];
+        const leftThumbnails: string[] = [];
+        for (const file of args[0] as PhotoFile[]) {
+          const staged = handedOver.get(file.id);
+          if (!staged) {
+            continue;
+          }
+          handedOver.delete(file.id);
+          if (staged.size === file.size && staged.modifiedMs === file.modifiedMs) {
+            adopted.push({ id: file.id, thumbnailKey: staged.thumbnailKey });
+            unreadById.delete(file.id);
+          } else if (staged.thumbnailKey !== null) {
+            leftThumbnails.push(staged.thumbnailKey);
+          }
+        }
+        return Promise.resolve({ adopted, leftThumbnails });
+      } else if (method === 'reuseDetails') {
+        for (const { id } of args[0] as PhotoFile[]) {
+          unreadById.delete(id);
+        }
+        // Pretend non-adopted photos reused details, avoiding disk/ExifTool in unit tests.
+        return Promise.resolve([]);
+      } else if (method === 'pruneHandOvers') {
+        return Promise.resolve(handedOver.size);
+      }
+      return Promise.resolve();
     },
     close: () => Promise.resolve(),
     committed: () => Promise.resolve(),
     flush: () => null,
-    onActivity: () => stopListening,
-    onDetailsForgotten(listener: () => void) {
+    onActivity: () => noop,
+    onDetailsForgotten: (listener: () => void) => {
       forgottenListeners.push(listener);
-      return stopListening;
+      return noop;
     },
-    onFoldersChanged(listener: (changes: { folders: string[]; tiles: string[] }) => void) {
+    onFoldersChanged: (listener: (changes: { folders: string[]; tiles: string[] }) => void) => {
       folderListeners.push(listener);
-      return stopListening;
+      return noop;
     },
-    onWriteFailed: () => stopListening,
-    write(write: CatalogWrite) {
-      written.push(write);
-      return written.length;
-    },
+    onWriteFailed: () => noop,
+    write: () => 0,
   } as unknown as Catalog;
 
   return {
-    addUnread(photo: UnreadPhoto) {
-      unread.push(photo);
-    },
+    addUnread: (photo: UnreadPhoto) => unreadById.set(photo.id, photo),
     catalog,
     emitDetailsForgotten() {
       for (const listener of forgottenListeners) {
@@ -166,7 +108,7 @@ function fakeHostCatalog(initialUnread: UnreadPhoto[]) {
         listener({ folders: [folderId], tiles: [] });
       }
     },
-    remainingUnread: () => unread.length,
+    remainingUnread: () => unreadById.size,
   };
 }
 
@@ -174,20 +116,23 @@ test('HandOverIntake plugs into PhotoLibrary.details to adopt hand-overs, pack t
   const tempDir = await mkdtemp(path.join(tmpdir(), 'host-details-unit-'));
   const scratch = await realpath(tempDir);
   const waitingDir = path.join(scratch, 'hand-over-thumbnails');
-  const { packed, store: packedStore } = fakePackedStore();
-  const fake = fakeHostCatalog([
-    { entry: 1, id: 'adopted.jpg', inode: '42', modifiedMs: 1000, size: 500 },
-    { entry: 2, id: 'changed.jpg', inode: '43', modifiedMs: 2000, size: 600 },
-  ]);
+  const packed = new Map<string, Uint8Array>();
+  const packedStore = {
+    has: (key: string) => packed.has(key),
+    put: (key: string, bytes: Uint8Array) => {
+      packed.set(key, bytes);
+      return Promise.resolve();
+    },
+  } as unknown as PackedThumbnailStore;
 
-  let thumbnailsPacked = 0;
-  let detailsWritten = 0;
+  const adoptedPhoto = unread(1, 'adopted.jpg', 500);
+  const fake = fakeHostCatalog([adoptedPhoto, unread(2, 'changed.jpg', 600)]);
+  const onThumbnailPacked = vi.fn();
+  const onDetailsWritten = vi.fn();
   const handOver = new HandOverIntake({
     catalog: fake.catalog,
     directory: waitingDir,
-    onThumbnailPacked: () => {
-      thumbnailsPacked += 1;
-    },
+    onThumbnailPacked,
     packedStore,
   });
   let shareState: ShareState = 'online';
@@ -195,12 +140,9 @@ test('HandOverIntake plugs into PhotoLibrary.details to adopt hand-overs, pack t
   const library = PhotoLibrary.open(scratch, {
     connect: () => fake.catalog,
     detailsHandOver: handOver,
-    onDetailsWritten: () => {
-      detailsWritten += 1;
-    },
+    onDetailsWritten,
     share,
   });
-
   onTestFinished(async () => {
     await handOver.close().catch(() => null);
     await library.close().catch(() => null);
@@ -209,23 +151,25 @@ test('HandOverIntake plugs into PhotoLibrary.details to adopt hand-overs, pack t
 
   const adoptedKey = 'a'.repeat(64);
   const changedKey = 'b'.repeat(64);
+  const bytes = MAC_THUMBNAIL.toString('base64');
+  const details = JSON.stringify({ camera: 'Leica M11' });
   const page: HandOverPage = {
     detailsFormat: 1,
     files: [
       {
-        details: JSON.stringify({ camera: 'Leica M11' }),
+        details,
         modifiedTimeMs: 1000,
         path: 'adopted.jpg',
         sizeBytes: 500,
-        thumbnail: { bytes: MAC_THUMBNAIL.toString('base64'), key: adoptedKey },
+        thumbnail: { bytes, key: adoptedKey },
       },
+      // Different size so adoptHandedOver reports its thumbnail as leftThumbnails.
       {
-        details: JSON.stringify({ camera: 'Leica M11' }),
+        details,
         modifiedTimeMs: 2000,
         path: 'changed.jpg',
-        // Different size so adoptHandedOver reports its thumbnail as leftThumbnails.
         sizeBytes: 999,
-        thumbnail: { bytes: MAC_THUMBNAIL.toString('base64'), key: changedKey },
+        thumbnail: { bytes, key: changedKey },
       },
     ],
     handOverId: 'unit-hand-over-1',
@@ -238,16 +182,11 @@ test('HandOverIntake plugs into PhotoLibrary.details to adopt hand-overs, pack t
   await library.details.whenIdle();
 
   expect(fake.remainingUnread()).toBe(0);
-  expect(thumbnailsPacked).toBe(1);
+  expect(onThumbnailPacked).toHaveBeenCalledTimes(1);
   // 1 for adopting adopted.jpg, 1 for reusing changed.jpg.
-  expect(detailsWritten).toBe(2);
+  expect(onDetailsWritten).toHaveBeenCalledTimes(2);
 
-  const hostKey = entryThumbnailKey({
-    id: 'adopted.jpg',
-    inode: '42',
-    modifiedMs: 1000,
-    size: 500,
-  });
+  const hostKey = entryThumbnailKey(adoptedPhoto);
   expect(hostKey).not.toBeNull();
   expect(Buffer.from(packed.get(hostKey as string) as Uint8Array)).toEqual(MAC_THUMBNAIL);
 
@@ -263,22 +202,24 @@ test('HandOverIntake plugs into PhotoLibrary.details to adopt hand-overs, pack t
   await handOver.reclaim();
   expect(existsSync(waitingDir)).toBe(false);
 
-  // PhotoLibrary automatically wakes library.details on onFoldersChanged, onDetailsForgotten, and share reconnect.
-  fake.addUnread({ entry: 3, id: 'from-folder.jpg', inode: '44', modifiedMs: 3000, size: 700 });
-  fake.emitFoldersChanged('.');
-  await library.details.whenIdle();
-  expect(fake.remainingUnread()).toBe(0);
-
-  fake.addUnread({ entry: 4, id: 'from-forget.jpg', inode: '45', modifiedMs: 4000, size: 800 });
-  fake.emitDetailsForgotten();
-  await library.details.whenIdle();
-  expect(fake.remainingUnread()).toBe(0);
-
-  shareState = 'offline';
-  await share.check();
-  fake.addUnread({ entry: 5, id: 'from-online.jpg', inode: '46', modifiedMs: 5000, size: 900 });
-  shareState = 'online';
-  await share.check();
-  await library.details.whenIdle();
-  expect(fake.remainingUnread()).toBe(0);
+  // PhotoLibrary automatically wakes library.details on folder changes, forgets, and share reconnect.
+  const wakeTriggers: [UnreadPhoto, () => void | Promise<void>][] = [
+    [unread(3, 'from-folder.jpg'), () => fake.emitFoldersChanged('.')],
+    [unread(4, 'from-forget.jpg'), () => fake.emitDetailsForgotten()],
+    [
+      unread(5, 'from-online.jpg'),
+      async () => {
+        shareState = 'offline';
+        await share.check();
+        shareState = 'online';
+        await share.check();
+      },
+    ],
+  ];
+  for (const [photo, wake] of wakeTriggers) {
+    fake.addUnread(photo);
+    await wake();
+    await library.details.whenIdle();
+    expect(fake.remainingUnread()).toBe(0);
+  }
 });
