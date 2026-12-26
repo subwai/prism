@@ -1,76 +1,35 @@
+import {
+  createFakeDetailsReader,
+  makeTempLibrary,
+  unread,
+} from '#details/__tests__/fake-details-reader';
 import { type DetailsHandOver, THUMBNAILS_CARRIED_TOGETHER } from '#details/details-hand-over';
-import { DetailsReader } from '#details/details-reader';
-import { createShareCheck, Share } from '#disk/share/share';
-import { Scheduler } from '#scheduler/scheduler';
-import type { Catalog, CatalogWrite, PhotoFile, UnreadPhoto } from '@prism/catalog';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { Share } from '#disk/share/share';
+import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setImmediate } from 'node:timers/promises';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 
-function unread(id: string, entry = 1): UnreadPhoto {
-  return { entry, id, inode: null, modifiedMs: 1000, size: 50 };
-}
-
-function idsSettledBy(write: CatalogWrite): string[] {
-  switch (write.kind) {
-    case 'storeDetails': {
-      return write.details.map(({ id }) => id);
-    }
-    case 'markUnreadable': {
-      return write.files.map(({ id }) => id);
-    }
-    default: {
-      return [];
-    }
-  }
-}
-
-function adoptedCatalog(total: number, fillChar: string) {
+function adoptedFixture(total: number, fillChar: string) {
   const photos = Array.from({ length: total }, (_unused, index) =>
     unread(`photo-${index}.jpg`, index + 1),
   );
-  const adopted = photos.map(({ id }, index) => ({
+  const handedOver = photos.map(({ id }, index) => ({
     id,
     thumbnailKey: String(index).padStart(64, fillChar),
   }));
-  const settled = new Set<string>();
-  return {
-    call(method: string, ...args: unknown[]) {
-      switch (method) {
-        case 'photosToRead': {
-          const limit = args[0] as number;
-          return Promise.resolve(photos.filter(({ id }) => !settled.has(id)).slice(0, limit));
-        }
-        case 'adoptHandedOver': {
-          const ids = new Set((args[0] as PhotoFile[]).map(({ id }) => id));
-          const matching = adopted.filter(({ id }) => ids.has(id));
-          for (const { id } of matching) {
-            settled.add(id);
-          }
-          return Promise.resolve({ adopted: matching, leftThumbnails: [] });
-        }
-        default: {
-          return Promise.resolve(0);
-        }
-      }
-    },
-    write: () => 0,
-  } as unknown as Catalog;
+  return { handedOver, photos };
 }
 
 test('carrying adopted thumbnails stays within the concurrency cap', async () => {
-  const controller = new AbortController();
-  onTestFinished(() => controller.abort());
   const total = THUMBNAILS_CARRIED_TOGETHER * 5;
-  const catalog = adoptedCatalog(total, '0');
-
   let inFlight = 0;
   let maxInFlight = 0;
   let carriedCount = 0;
   const pending: PromiseWithResolvers<null>[] = [];
-  const reader = new DetailsReader({
+
+  const { reader } = createFakeDetailsReader({
+    ...adoptedFixture(total, '0'),
     carryThumbnail: async () => {
       inFlight += 1;
       maxInFlight = Math.max(maxInFlight, inFlight);
@@ -83,14 +42,9 @@ test('carrying adopted thumbnails stays within the concurrency cap', async () =>
         inFlight -= 1;
       }
     },
-    catalog,
-    root: '/nowhere',
-    scheduler: new Scheduler(controller.signal),
     share: new Share(() => Promise.resolve({ state: 'online' })),
-    signal: controller.signal,
   });
 
-  reader.start();
   const idle = reader.whenIdle();
   for (let released = 0; released < total;) {
     await setImmediate();
@@ -108,27 +62,20 @@ test('carrying adopted thumbnails stays within the concurrency cap', async () =>
 });
 
 test('aborting stops remaining adopted thumbnail carries promptly', async () => {
-  const controller = new AbortController();
-  const total = THUMBNAILS_CARRIED_TOGETHER * 4;
-  const catalog = adoptedCatalog(total, 'a');
-
   let started = 0;
   const gates: PromiseWithResolvers<null>[] = [];
-  const reader = new DetailsReader({
+
+  const { controller, reader } = createFakeDetailsReader({
+    ...adoptedFixture(THUMBNAILS_CARRIED_TOGETHER * 4, 'a'),
     carryThumbnail: async () => {
       started += 1;
       const gate = Promise.withResolvers<null>();
       gates.push(gate);
       await gate.promise;
     },
-    catalog,
-    root: '/nowhere',
-    scheduler: new Scheduler(controller.signal),
     share: new Share(() => Promise.resolve({ state: 'online' })),
-    signal: controller.signal,
   });
 
-  reader.start();
   await expect.poll(() => started).toBe(THUMBNAILS_CARRIED_TOGETHER);
   controller.abort();
   await reader.whenIdle();
@@ -140,27 +87,20 @@ test('aborting stops remaining adopted thumbnail carries promptly', async () => 
 });
 
 test('custom handOver overrides adopt and reclaim without calling default catalog hand-over methods', async () => {
-  const root = await mkdtemp(path.join(tmpdir(), 'details-hand-over-'));
-  onTestFinished(() => rm(root, { force: true, recursive: true }));
+  const root = await makeTempLibrary('details-hand-over-');
   await writeFile(path.join(root, 'fresh.jpg'), 'fresh');
 
-  const controller = new AbortController();
-  onTestFinished(() => controller.abort());
-  const photos = [unread('handed.jpg', 1), unread('fresh.jpg', 2)];
-  const settled = new Set<string>();
-  const catalogCalls: string[] = [];
-  let carryCalls = 0;
-  let detailsWritten = 0;
   const reclaimed = Promise.withResolvers<null>();
   const adoptedByCustom: string[] = [];
+  const carryThumbnail = vi.fn(() => Promise.resolve());
+  const onDetailsWritten = vi.fn();
+  let settleCustom: ((ids: readonly string[]) => void) | null = null;
 
   const handOver: DetailsHandOver = {
     adopt(files) {
       const ids = files.filter(({ id }) => id === 'handed.jpg').map(({ id }) => id);
-      for (const id of ids) {
-        settled.add(id);
-        adoptedByCustom.push(id);
-      }
+      settleCustom?.(ids);
+      adoptedByCustom.push(...ids);
       return Promise.resolve(ids);
     },
     reclaim() {
@@ -169,40 +109,15 @@ test('custom handOver overrides adopt and reclaim without calling default catalo
     },
   };
 
-  const catalog = {
-    call(method: string, ...args: unknown[]) {
-      catalogCalls.push(method);
-      if (method === 'photosToRead') {
-        return Promise.resolve(photos.filter(({ id }) => !settled.has(id)));
-      }
-      if (method === 'reuseDetails') {
-        return Promise.resolve((args[0] as PhotoFile[]).map(({ id }) => id));
-      }
-      return Promise.resolve(0);
-    },
-    write(write: CatalogWrite) {
-      for (const id of idsSettledBy(write)) {
-        settled.add(id);
-      }
-      return 0;
-    },
-  } as unknown as Catalog;
-
-  const reader = new DetailsReader({
-    carryThumbnail: () => {
-      carryCalls += 1;
-      return Promise.resolve();
-    },
-    catalog,
+  const { catalogCalls, reader, settle } = createFakeDetailsReader({
+    autoStart: false,
+    carryThumbnail,
     handOver,
-    onDetailsWritten: () => {
-      detailsWritten += 1;
-    },
+    onDetailsWritten,
+    photos: [unread('handed.jpg', 1), unread('fresh.jpg', 2)],
     root,
-    scheduler: new Scheduler(controller.signal),
-    share: new Share(createShareCheck(root)),
-    signal: controller.signal,
   });
+  settleCustom = settle;
 
   reader.start();
   await reader.whenIdle();
@@ -211,7 +126,7 @@ test('custom handOver overrides adopt and reclaim without calling default catalo
   expect(adoptedByCustom).toEqual(['handed.jpg']);
   expect(catalogCalls).not.toContain('adoptHandedOver');
   expect(catalogCalls).not.toContain('pruneHandOvers');
-  expect(carryCalls).toBe(0);
+  expect(carryThumbnail).not.toHaveBeenCalled();
   // 1 for custom adopt + 1 for storing fresh.jpg.
-  expect(detailsWritten).toBe(2);
+  expect(onDetailsWritten).toHaveBeenCalledTimes(2);
 });

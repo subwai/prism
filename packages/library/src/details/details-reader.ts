@@ -65,13 +65,11 @@ interface LastAsk {
  * slowest file, read 56 photos a second on the share where reading them one by one read 68–71.
  */
 export class DetailsReader {
-  private urgent = false;
-  private woken = Promise.withResolvers<null>();
-  private idle = Promise.withResolvers<null>();
-  private idleSettled = true;
-  private started = false;
-  private busy = false;
-  private isWoken = false;
+  #urgent = false;
+  #woken: PromiseWithResolvers<null> | null = null;
+  #idle: PromiseWithResolvers<null> | null = null;
+  #started = false;
+  #isWoken = false;
   /** Photos taken from the catalog that wait for their turn to start. */
   #waiting: UnreadPhoto[] = [];
   /**
@@ -83,16 +81,15 @@ export class DetailsReader {
   readonly #handOver: DetailsHandOver;
 
   constructor(private readonly sources: DetailsReaderSources) {
-    this.idle.resolve(null);
     this.#handOver = sources.handOver ?? defaultDetailsHandOver(sources);
   }
 
   /** Starts reading, once. */
   start(): void {
-    if (this.started) {
+    if (this.#started) {
       return;
     }
-    this.started = true;
+    this.#started = true;
     // Closing wakes an idle run and unblocks anyone waiting for idle, so shutdown never hangs.
     this.sources.signal.addEventListener(
       'abort',
@@ -102,7 +99,7 @@ export class DetailsReader {
       },
       { once: true },
     );
-    this.run().catch((error: unknown) => {
+    this.#run().catch((error: unknown) => {
       if (!this.sources.signal.aborted) {
         log('details reader stopped unexpectedly: %s', errorMessage(error));
       }
@@ -112,75 +109,68 @@ export class DetailsReader {
 
   /** Wakes the reader, because a folder read or a change may have added photos to read. */
   wake(): void {
-    this.isWoken = true;
-    if (this.started && !this.sources.signal.aborted && !this.busy && this.idleSettled) {
-      this.idle = Promise.withResolvers();
-      this.idleSettled = false;
+    this.#isWoken = true;
+    if (this.#woken && !this.sources.signal.aborted) {
+      this.#idle ??= Promise.withResolvers();
     }
-    this.woken.resolve(null);
+    this.#woken?.resolve(null);
   }
 
   /** Resolves once the reader has drained every known unread photo, or when the library closes. */
   async whenIdle(): Promise<void> {
-    await this.idle.promise;
+    await this.#idle?.promise;
   }
 
   /** Sets whether a view needs photos' details now, which reads them at full speed. */
   setUrgent(urgent: boolean): void {
-    this.urgent = urgent;
+    this.#urgent = urgent;
     this.wake();
   }
 
   #settleIdle(): void {
-    if (!this.idleSettled) {
-      this.idleSettled = true;
-      this.idle.resolve(null);
-    }
+    this.#idle?.resolve(null);
+    this.#idle = null;
   }
 
   /**
    * Reads photos until none are left, then waits to be woken. The scheduler is handed at most
    * `PHOTOS_READ_TOGETHER` at a time: it looks through every waiting job each time one finishes.
    */
-  private async run() {
+  async #run() {
     const { signal } = this.sources;
     try {
       while (!signal.aborted) {
-        this.woken = Promise.withResolvers();
-        this.isWoken = false;
-        this.busy = true;
-        if (this.idleSettled) {
-          this.idle = Promise.withResolvers();
-          this.idleSettled = false;
-        }
+        this.#isWoken = false;
+        this.#idle ??= Promise.withResolvers();
         await runAFewAtATime({
           limit: PHOTOS_READ_TOGETHER,
           run: (photo) => this.#readPhoto(photo),
           takeNext: () => this.#takeNextPhoto(),
         });
-        if (!signal.aborted && this.isWoken) {
+        if (!signal.aborted && this.#isWoken) {
           continue;
         }
         // A reader woken after a wait starts again from the smallest batch.
         this.#lastAsk = null;
-        this.busy = false;
         this.#settleIdle();
         if (!signal.aborted) {
-          await this.woken.promise;
+          this.#woken = Promise.withResolvers();
+          await this.#woken.promise;
+          this.#woken = null;
         }
       }
     } finally {
-      this.busy = false;
+      this.#woken = null;
       this.#settleIdle();
     }
   }
 
   /** The priority of reading details now: `ahead` while a view needs them, and gently otherwise. */
-  private readonly priority = () => {
+  readonly #priority = () => {
     if (this.sources.signal.aborted) {
       return null;
     }
-    return this.urgent ? 'ahead' : 'background';
+    return this.#urgent ? 'ahead' : 'background';
   };
 
   /** The next photo to read, or `null` once there is none, asking the catalog for more. */
@@ -239,18 +229,18 @@ export class DetailsReader {
     const { catalog, onDetailsWritten, root } = this.sources;
     const listed = photos.map((photo) => fileAsListed(root, photo));
     const known = listed.filter((file) => file !== null);
-    const adoptedIds =
-      known.length > 0
-        ? new Set(await this.#handOver.adopt(known).catch((): readonly string[] => []))
-        : new Set<string>();
+    const adoptedIds = new Set(
+      known.length > 0 ? await this.#handOver.adopt(known).catch((): readonly string[] => []) : [],
+    );
     if (adoptedIds.size > 0) {
       onDetailsWritten?.();
     }
     const rest = known.filter(({ id }) => !adoptedIds.has(id));
-    const toRead =
+    const toRead = new Set(
       rest.length > 0
-        ? new Set(await catalog.call('reuseDetails', rest).catch(() => rest.map(({ id }) => id)))
-        : new Set<string>();
+        ? await catalog.call('reuseDetails', rest).catch(() => rest.map(({ id }) => id))
+        : [],
+    );
     if (toRead.size < rest.length) {
       onDetailsWritten?.();
     }
@@ -264,7 +254,7 @@ export class DetailsReader {
   async #readPhoto(photo: UnreadPhoto): Promise<void> {
     const { catalog, onDetailsWritten, root, scheduler, signal } = this.sources;
     try {
-      const details = await scheduler.run('details', photo.id, this.priority, () =>
+      const details = await scheduler.run('details', photo.id, this.#priority, () =>
         readDetailsFromDisk(root, photo),
       );
       catalog.write({ details: [details], kind: 'storeDetails' });
