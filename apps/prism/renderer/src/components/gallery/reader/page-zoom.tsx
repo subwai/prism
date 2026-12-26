@@ -1,23 +1,22 @@
-import { animateSnapBack, SNAP_BACK_MS } from '#components/gallery/reader/snap-back';
+import {
+  animateSnapBack,
+  animateZoomIn,
+  MAX_ZOOM,
+  ZOOM_TRANSITION_MS,
+} from '#components/gallery/reader/zoom-transition';
 import { Unavailable } from '#components/viewer/unavailable';
 import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
 import { cn } from '@prism/design-system';
 import type { PhotoEntry } from '@prism/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type ReactZoomPanPinchContentRef,
   TransformComponent,
   TransformWrapper,
   useTransformContext,
 } from 'react-zoom-pan-pinch';
-
-/** Matches the single-photo viewer so large photos can zoom well past actual size. */
-const MAX_ZOOM = 20;
-
-/** Minimum zoom when explicitly zooming in on a photo already near or smaller than the window. */
-const MIN_ZOOM_IN = 2;
 
 /** Which reader page to zoom into, and where the gesture started. */
 export interface ZoomRequest {
@@ -28,29 +27,37 @@ export interface ZoomRequest {
   entry: PhotoEntry;
   /** Pointer position to anchor zoom around, or undefined to zoom around the centre. */
   point?: { clientX: number; clientY: number };
-  /** Initial scale from a pinch gesture; undefined zooms to actual size (at least 2×). */
-  scale?: number;
+  /** Initial zoom multiplier from a pinch gesture; undefined zooms smoothly to actual size. */
+  scaleFactor?: number;
 }
 
 /**
- * The zoomed `<img>` inside `TransformWrapper`. Applies the requested initial zoom once both the
- * zoom controls and the photo's layout size are ready, then hands control to pinch and drag.
+ * The zoomed `<img>` inside `TransformWrapper`. Starts at the underlying page's exact rectangle
+ * and zooms smoothly into the requested scale once both controls and image dimensions are ready.
  */
 function ZoomedPageImage({
   src,
   alt,
   request,
+  getTargetImage,
   onApplied,
 }: {
   src: string;
   alt: string;
   request: ZoomRequest;
+  getTargetImage: () => HTMLImageElement | null;
   onApplied: () => void;
 }) {
   const zoom = useTransformContext();
   const applied = useRef(false);
   const controlsRef = useRef<ReactZoomPanPinchContentRef | null>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
+  const [ready, setReady] = useState(false);
+
+  const latestTarget = useRef(getTargetImage);
+  useLayoutEffect(() => {
+    latestTarget.current = getTargetImage;
+  });
 
   const applyInitialZoom = useCallback(() => {
     const controls = controlsRef.current;
@@ -60,18 +67,9 @@ function ZoomedPageImage({
     }
     applied.current = true;
     onApplied();
-    const target =
-      request.scale === undefined
-        ? Math.min(Math.max(image.naturalWidth / image.offsetWidth, MIN_ZOOM_IN), MAX_ZOOM)
-        : Math.min(Math.max(request.scale, 1.05), MAX_ZOOM);
-    if (request.point) {
-      controls
-        .zoomToPoint(target, request.point.clientX, request.point.clientY, 0)
-        .catch(() => null);
-    } else {
-      controls.centerView(target, 0);
-    }
-  }, [onApplied, request.point, request.scale]);
+    animateZoomIn(controls, image, latestTarget.current(), request);
+    setReady(true);
+  }, [onApplied, request]);
 
   return (
     <TransformComponent wrapperClass="size-full! @container-size">
@@ -96,7 +94,7 @@ function ZoomedPageImage({
         src={src}
         alt={alt}
         draggable={false}
-        className="block max-h-[100cqh] max-w-[100cqw]"
+        className={cn('block max-h-[100cqh] max-w-[100cqw]', !ready && 'invisible')}
         onLoad={applyInitialZoom}
       />
     </TransformComponent>
@@ -176,9 +174,9 @@ export function PageZoom({
       }
     };
     const controls = zoomRef.current;
-    const fallbackTimer = setTimeout(done, controls ? SNAP_BACK_MS + 50 : SNAP_BACK_MS);
+    const fallbackTimer = setTimeout(done, controls ? ZOOM_TRANSITION_MS + 50 : ZOOM_TRANSITION_MS);
     if (controls) {
-      animateSnapBack(controls, latest.current.getTargetImage(), SNAP_BACK_MS)
+      animateSnapBack(controls, latest.current.getTargetImage(), ZOOM_TRANSITION_MS)
         .then(done)
         .catch(done);
     }
@@ -224,7 +222,7 @@ export function PageZoom({
     >
       <div
         className={cn(
-          'fullscreen:bg-black pointer-events-none absolute inset-0 bg-black/90 transition-opacity duration-200 ease-out',
+          'fullscreen:bg-black pointer-events-none absolute inset-0 bg-black/90 transition-opacity duration-200 ease-out starting:opacity-0',
           closing ? 'opacity-0' : 'opacity-100',
         )}
       />
@@ -263,7 +261,13 @@ export function PageZoom({
               }
             }}
           >
-            <ZoomedPageImage src={src} alt={entry.name} request={request} onApplied={markApplied} />
+            <ZoomedPageImage
+              src={src}
+              alt={entry.name}
+              request={request}
+              getTargetImage={getTargetImage}
+              onApplied={markApplied}
+            />
           </TransformWrapper>
         )}
       </div>
