@@ -241,9 +241,10 @@ export function PageZoom({
       onContextMenu={onContextMenu}
       onDoubleClick={(event) => (event.altKey ? onClose() : onFullScreen())}
     >
+      {/* Plain dim tint (pages blur directly so the window's dark gradient never bands). */}
       <div
         className={cn(
-          'bg-scrim/40 ease-swift pointer-events-none absolute inset-0 backdrop-blur-sm transition-opacity duration-240 starting:opacity-0',
+          'ease-swift pointer-events-none absolute inset-0 bg-black/35 transition-opacity duration-240 starting:opacity-0',
           closing ? 'opacity-0' : 'opacity-100',
         )}
       />

@@ -225,8 +225,9 @@ export function Pages({
       <section
         ref={scrollerRef}
         className={cn(
-          'relative min-h-0 flex-1 scrollbar-gutter-stable focus-visible:outline-none',
+          'ease-swift relative min-h-0 flex-1 scrollbar-gutter-stable transition-[filter] duration-240 focus-visible:outline-none',
           fit === 'height' ? 'overflow-auto' : 'overflow-x-hidden overflow-y-auto',
+          zoomed && 'blur-xs',
         )}
         aria-label="Pages"
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
