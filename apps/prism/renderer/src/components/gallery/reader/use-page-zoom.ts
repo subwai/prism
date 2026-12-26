@@ -133,7 +133,7 @@ export function usePageZoom({
       if (!entry) {
         return;
       }
-      const scale = Math.min(1.5, Math.max(1.1, 1 - event.deltaY * 0.01));
+      const scaleFactor = Math.min(1.5, Math.max(1.05, 1 - event.deltaY * 0.01));
       nextId.current += 1;
       setState({
         kind: 'open',
@@ -142,7 +142,7 @@ export function usePageZoom({
           id: nextId.current,
           index,
           point: { clientX: event.clientX, clientY: event.clientY },
-          scale,
+          scaleFactor,
         },
         view: currentView,
       });
