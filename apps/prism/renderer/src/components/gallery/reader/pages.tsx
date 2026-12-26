@@ -83,6 +83,8 @@ export function Pages({
     closeZoom,
     finishClose,
     handleZoomKeyDown,
+    liftedIndex,
+    markPresented,
     pinchZoom,
     scrollFromSnapBack,
     targetImageFor,
@@ -131,16 +133,12 @@ export function Pages({
   }, [virtualizer, measure, scrollToIndex, scrollingTo, fit, rowMetric]);
 
   function changeFit(next: ReaderFit) {
-    if (zoomed) {
-      closeZoom({ fadePhoto: true });
-    }
+    closeZoom();
     onFitChange(next);
   }
 
   function turn(direction: 1 | -1) {
-    if (zoomed) {
-      closeZoom({ fadePhoto: true });
-    }
+    closeZoom();
     const scrollOffset = virtualizer.scrollOffset ?? 0;
     const next = pageToTurnTo({
       count,
@@ -255,7 +253,7 @@ export function Pages({
                 key={item.key}
                 ref={virtualizer.measureElement}
                 data-index={item.index}
-                className={ROW_CLASS[fit]}
+                className={cn(ROW_CLASS[fit], item.index === liftedIndex && 'invisible')}
                 style={{
                   ...(fit === 'width' ? {} : { height: viewport.height }),
                   transform: `translateY(${item.start - shift}px)`,
@@ -272,8 +270,9 @@ export function Pages({
         <PageZoom
           key={zoomState.request.id}
           request={zoomState.request}
-          closing={zoomState.kind === 'closing' ? { fadePhoto: zoomState.fadePhoto } : null}
+          closing={zoomState.kind === 'closing'}
           getTargetImage={() => targetImageFor(zoomState.request.index)}
+          onPresented={() => markPresented(zoomState.request.id)}
           onClose={closeZoom}
           onClosed={() => finishClose(zoomState.request.id)}
           onScrollClose={scrollFromSnapBack}

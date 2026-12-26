@@ -181,9 +181,16 @@ test('snap-back animates out while letting the reader keep scrolling right away'
   await userEvent.keyboard('{Shift>}f{/Shift}');
   const zoomed = screen.getByRole('region', { name: 'Zoomed view of page-0.png' });
   await expect.element(zoomed).toBeVisible();
+  // The lifted reader page hides while zoomed so there is no double-image behind the blur.
+  await expect
+    .poll(() => {
+      const row = scroller.querySelector('[data-index="0"]');
+      return row ? getComputedStyle(row).visibility : null;
+    })
+    .toBe('hidden');
 
   // Triggering snap-back via wheel enters the closing animation immediately, returns focus,
-  // lets events pass through, and unmounts once the animation finishes.
+  // lets events pass through, and restores the underlying page once it docks.
   zoomed
     .element()
     .dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 }));
@@ -192,6 +199,7 @@ test('snap-back animates out while letting the reader keep scrolling right away'
   await expect.element(screen.getByRole('button', { name: 'View at actual size' })).toBeVisible();
   await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
   await expect.element(zoomed).not.toBeInTheDocument();
+  await expect.element(reader.getByRole('img', { name: 'page-0.png' })).toBeVisible();
 });
 
 test('pinching a partially scrolled page starts at its on-screen position without jumping', async () => {
