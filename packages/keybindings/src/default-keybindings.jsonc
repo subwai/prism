@@ -30,7 +30,12 @@
   { "key": "shift+left", "command": "seekBackward", "when": "videoShown && !textInputFocus" },
   { "key": "shift+right", "command": "seekForward", "when": "videoShown && !textInputFocus" },
   { "key": "shift+m", "command": "mute", "when": "videoShown && !textInputFocus" },
-  { "key": "shift+f", "command": "actualSize", "when": "viewerShown && !textInputFocus" },
+  {
+    "key": "shift+f",
+    "command": "actualSize",
+    "when": "(viewerShown || readerShown) && !textInputFocus",
+  },
+  { "key": "shift+p", "command": "togglePageFit", "when": "readerShown && !textInputFocus" },
   { "key": "shift+s", "command": "slideshow", "when": "!textInputFocus" },
   { "key": "shift+h", "command": "toggleFolderHidden", "when": "!textInputFocus" },
   { "key": "f2", "command": "rename", "when": "listFocus || treeFocus || viewerFocus" },

@@ -62,7 +62,7 @@ export function ImageViewer({
   const playing = active && slideshow && count > 1;
   useSlideshowTimer(playing, selected, advance);
   const rating = useRating(selected);
-  const { showInfo } = useViewerPreferences();
+  const { fit, showInfo } = useViewerPreferences();
   const commands = useCommands(
     {
       ...rating.commands,
@@ -143,6 +143,7 @@ export function ImageViewer({
             index={index}
             count={count}
             actualSize={shown?.kind === 'video' ? 'unavailable' : 'available'}
+            zoomed={!fit}
             fullScreen={fullScreen}
             onFullScreen={toggleFullScreen}
             rating={selected ? rating : undefined}

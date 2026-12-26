@@ -456,8 +456,8 @@ scrolls a list itself:
   list again itself as its offset changes, and the reader asks the hook, not the virtualizer,
   which page a turn still heads for.
 
-The reader lays out no pages until it has a width: pages of no height all fit on screen, and a
-reader of a whole library rendered every one of its pages at once.
+The reader lays out no pages until it has a width and height: pages of no height all fit on screen,
+and a reader of a whole library rendered every one of its pages at once.
 
 A gallery's loader waits up to 100 ms for its view's first page and the cached thumbnails it opens
 with; the rest appear as the worker makes them.

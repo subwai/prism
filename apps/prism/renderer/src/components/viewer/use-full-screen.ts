@@ -137,10 +137,10 @@ export function useFullScreen() {
         uncover(node);
       }
     });
-    // Escape leaves full screen, as in a browser, and does nothing else: a sheet the element
-    // sits in stays open.
+    // Escape leaves full screen, unless something inside it (such as a zoomed reader page) handled
+    // it first, and does nothing else: a sheet the element sits in stays open.
     function leaveOnEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && isCoveringScreen(node)) {
+      if (event.key === 'Escape' && !event.defaultPrevented && isCoveringScreen(node)) {
         event.preventDefault();
         toggle();
       }

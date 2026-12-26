@@ -1,18 +1,22 @@
-import { COVER_SIZE, PAGE_WIDTH, THUMBNAIL_SIZE } from '#data/entries';
+import { COVER_SIZE, READER_FITS, type ReaderFit, THUMBNAIL_SIZE } from '#data/entries';
 import { createStoredPreferences, isNumber } from '#data/preferences/stored-preferences';
 import { useSyncExternalStore } from 'react';
 
+function isReaderFit(value: unknown): value is ReaderFit {
+  return typeof value === 'string' && READER_FITS.includes(value as ReaderFit);
+}
+
 /**
- * The sizes set with the sliders and by dragging panes' edges, which stay as set while moving
- * between folders, and across reloads and launches.
+ * The sizes and reader fit set in the window, which stay as set while moving between folders,
+ * and across reloads and launches.
  */
 export interface LayoutPreferences {
   /** The grid's thumbnail size. */
   thumbnailSize: number;
   /** The filmstrip's thumbnail size, set by dragging its edge. */
   filmstripSize: number;
-  /** How wide the reader shows pages. */
-  pageWidth: number;
+  /** How the reader sizes pages against the window. */
+  readerFit: ReaderFit;
   /** How large the folder tree shows folders' covers. */
   coverSize: number;
   /** How wide the sidebar is; until it is resized, the theme's width. */
@@ -24,14 +28,14 @@ const store = createStoredPreferences<LayoutPreferences>(
   {
     coverSize: COVER_SIZE.default,
     filmstripSize: THUMBNAIL_SIZE.filmstrip,
-    pageWidth: PAGE_WIDTH,
+    readerFit: 'screen',
     sidebarWidth: undefined,
     thumbnailSize: THUMBNAIL_SIZE.grid,
   },
   {
     coverSize: isNumber,
     filmstripSize: isNumber,
-    pageWidth: isNumber,
+    readerFit: isReaderFit,
     sidebarWidth: isNumber,
     thumbnailSize: isNumber,
   },
