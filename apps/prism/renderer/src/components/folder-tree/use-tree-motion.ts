@@ -40,32 +40,28 @@ export function slidesInRange(
   rowHeight: number,
 ): Map<number, Slide> {
   const result = new Map<number, Slide>();
-  const first = Math.max(0, from);
   const last = Math.min(rows.length, to);
   let above = 0;
-  let start = -1;
-  function endBlock(end: number) {
-    const count = end - start;
-    for (let index = start; index < end; index += 1) {
-      result.set(index, {
-        depth: (index - start) * rowHeight,
-        height: count * rowHeight,
-        shift: (above + count) * rowHeight,
-      });
+  for (let index = Math.max(0, from); index < last; index += 1) {
+    const start = index;
+    while (index < last) {
+      const row = rows[index];
+      if (!row || !sliding(row)) {
+        break;
+      }
+      index += 1;
     }
-    above += count;
-    start = -1;
-  }
-  for (let index = first; index < last; index += 1) {
-    const row = rows[index];
-    if (row && sliding(row)) {
-      start = start === -1 ? index : start;
-    } else if (start !== -1) {
-      endBlock(index);
+    const count = index - start;
+    if (count > 0) {
+      above += count;
+      for (let at = start; at < index; at += 1) {
+        result.set(at, {
+          depth: (at - start) * rowHeight,
+          height: count * rowHeight,
+          shift: above * rowHeight,
+        });
+      }
     }
-  }
-  if (start !== -1) {
-    endBlock(last);
   }
   return result;
 }
@@ -80,9 +76,8 @@ interface TreeMotion {
 
 const STILL: TreeMotion = { leaving: new Map(), opening: new Set() };
 
-/** Index range `[from, to)` currently mounted by the virtualizer (viewport plus overscan). */
-function visibleRange(virtualizer: Virtualizer<HTMLDivElement, Element>): [number, number] {
-  const items = virtualizer.getVirtualItems();
+/** Index range `[from, to)` covered by virtualizer items (viewport plus overscan). */
+function indexRange(items: readonly { index: number }[]): [number, number] {
   const [first] = items;
   const last = items.at(-1);
   return first && last ? [first.index, last.index + 1] : [0, 0];
@@ -107,7 +102,7 @@ export function useTreeMotion(
       ? EMPTY_SLIDES
       : slidesInRange(
           rows,
-          ...visibleRange(virtualizer),
+          ...indexRange(virtualizer.getVirtualItems()),
           (row) => isInsideAny(row, (id) => motion.opening.has(id)),
           rowHeight,
         );
@@ -139,12 +134,13 @@ export function useTreeMotion(
    * could be seen leaving, so only they are scanned and kept.
    */
   function conceal(closing: (id: string) => boolean) {
-    const [from, to] = visibleRange(virtualizer);
+    const items = virtualizer.getVirtualItems();
+    const [from, to] = indexRange(items);
     if (from >= to) {
       return;
     }
     const hidden = slidesInRange(rows, from, to, (row) => isInsideAny(row, closing), rowHeight);
-    const entries = virtualizer.getVirtualItems().flatMap((item) => {
+    const entries = items.flatMap((item) => {
       const row = rows[item.index];
       const slide = hidden.get(item.index);
       return row && slide ? [[row.entry.id, { row, slide, top: item.start }] as const] : [];

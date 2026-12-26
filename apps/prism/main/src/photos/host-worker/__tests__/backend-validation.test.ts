@@ -9,82 +9,52 @@ import { serve } from '@prism/shared';
 import { describe, expect, test, vi } from 'vitest';
 
 function makeHostBackend() {
-  const catalogStore = {
-    findEntry: vi.fn(() => Promise.resolve(null)),
-    setExcludedFolders: vi.fn(() => Promise.resolve()),
-    withCatalog: vi.fn(() => Promise.reject(new Error('Catalog should not be called.'))),
-  } as unknown as HostCatalogStore;
-
-  const edits = {
-    addFiles: vi.fn(() => Promise.reject(new Error('Edits should not be called.'))),
-    rate: vi.fn(() => Promise.reject(new Error('Edits should not be called.'))),
-    rename: vi.fn(() => Promise.reject(new Error('Edits should not be called.'))),
-  } as unknown as HostEdits;
-
-  const pinned = {
-    close: () => Promise.resolve(),
-    copies: {
-      convertedCopy: vi.fn(() => Promise.reject(new Error('Pinned should not be called.'))),
-      copyOf: vi.fn(() => Promise.reject(new Error('Pinned should not be called.'))),
-    },
-    setFolderPinned: vi.fn(() => Promise.reject(new Error('Pinned should not be called.'))),
-  } as unknown as PinnedOriginals;
-
-  const thumbnails = {
-    close: () => null,
-    findCachedThumbnail: vi.fn(() => Promise.reject(new Error('Thumbnails should not be called.'))),
-    reset: () => null,
-  } as unknown as HostThumbnailStreamer;
-
+  const forbidden = vi.fn(() => Promise.reject(new Error('Should not be called.')));
   const backend = new HostWorkerBackend({
-    catalogStore,
-    edits,
-    hosts: { close: () => null, locate: vi.fn(() => Promise.reject(new Error('No host.'))) },
+    catalogStore: {
+      findEntry: forbidden,
+      setExcludedFolders: () => Promise.resolve(),
+      withCatalog: forbidden,
+    } as unknown as HostCatalogStore,
+    edits: { addFiles: forbidden, rate: forbidden, rename: forbidden } as unknown as HostEdits,
+    hosts: { close: () => null, locate: forbidden },
     libraryName: 'Family Photos',
-    pinned,
-    syncClient: {
-      close: () => Promise.resolve(),
-      refresh: () => null,
-    } as unknown as HostSyncClient,
-    thumbnails,
+    pinned: {
+      copies: { convertedCopy: forbidden, copyOf: forbidden },
+      setFolderPinned: forbidden,
+    } as unknown as PinnedOriginals,
+    syncClient: {} as HostSyncClient,
+    thumbnails: { findCachedThumbnail: forbidden } as unknown as HostThumbnailStreamer,
     views: {} as HostViews,
   });
-
-  return { backend, catalogStore, edits, pinned, thumbnails };
+  return { backend, forbidden };
 }
 
-describe('HostWorkerBackend validates IDs before HiddenGuard checks', () => {
-  const cases: [string, unknown[]][] = [
-    ['addFiles', [42, ['/tmp/photo.jpg']]],
-    ['addFiles', ['../outside', ['/tmp/photo.jpg']]],
-    ['locateOriginal', [null]],
-    ['locateOriginal', ['../outside/secret.jpg']],
-    ['cachedThumbnail', [42]],
-    ['cachedThumbnail', ['../outside/secret.jpg']],
-    ['convertedOriginal', [{}]],
-    ['convertedOriginal', ['../outside/secret.jpg']],
-    ['pinnedCopy', [null]],
-    ['pinnedCopy', ['../outside/secret.jpg']],
-    ['setFolderPinned', [42, true]],
-    ['setFolderPinned', ['../outside', true]],
-    ['getFolderState', [null]],
-    ['getFolderState', ['../outside']],
-    ['getEntry', [42]],
-    ['getEntry', ['../outside/secret.jpg']],
-    ['rate', [42, 4]],
-    ['rate', [null, 4]],
-    ['rate', ['../outside/secret.jpg', 4]],
-    ['readFileInfo', [42]],
-    ['readFileInfo', ['../outside/secret.jpg']],
-    ['rename', [42, 'other.jpg']],
-    ['rename', [null, 'other.jpg']],
-    ['rename', ['../outside/secret.jpg', 'other.jpg']],
-  ];
+const METHODS: [string, ...unknown[]][] = [
+  ['addFiles', ['/tmp/photo.jpg']],
+  ['locateOriginal'],
+  ['cachedThumbnail'],
+  ['convertedOriginal'],
+  ['pinnedCopy'],
+  ['setFolderPinned', true],
+  ['getFolderState'],
+  ['getEntry'],
+  ['rate', 4],
+  ['readFileInfo'],
+  ['rename', 'other.jpg'],
+];
 
-  test.for(cases)(
+const BAD_IDS = [42, null, {}, '../outside/secret.jpg'] as const;
+
+describe('HostWorkerBackend validates IDs before HiddenGuard checks', () => {
+  test.for(
+    METHODS.flatMap(([method, ...rest]) =>
+      BAD_IDS.map((id): [string, unknown[]] => [method, [id, ...rest]]),
+    ),
+  )(
     '%s %j rejects with a validation error while hidden folders are locked',
     async ([method, args]) => {
-      const { backend, catalogStore, edits, pinned, thumbnails } = makeHostBackend();
+      const { backend, forbidden } = makeHostBackend();
       await backend.setExcludedFolders(['Private']);
 
       const response = await serve(backend, { args, id: 1, method });
@@ -93,12 +63,7 @@ describe('HostWorkerBackend validates IDs before HiddenGuard checks', () => {
         id: 1,
         kind: 'error',
       });
-      expect(catalogStore.withCatalog).not.toHaveBeenCalled();
-      expect(edits.rate).not.toHaveBeenCalled();
-      expect(edits.rename).not.toHaveBeenCalled();
-      expect(edits.addFiles).not.toHaveBeenCalled();
-      expect(pinned.setFolderPinned).not.toHaveBeenCalled();
-      expect(thumbnails.findCachedThumbnail).not.toHaveBeenCalled();
+      expect(forbidden).not.toHaveBeenCalled();
     },
   );
 });

@@ -5,22 +5,25 @@ import { MAX_KEPT_PAGES, VIEW_QUERY_GC_MS } from '#data/views/view-page-cache';
 import type { PhotoEntry } from '@prism/shared';
 import { CancelledError, QueryObserver } from '@tanstack/react-query';
 import { setImmediate } from 'node:timers/promises';
-import { afterEach, expect, test, vi } from 'vitest';
+import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
-function entryAt(index: number): PhotoEntry {
-  return { id: `photo-${index}.jpg`, kind: 'image', name: `photo-${index}.jpg`, parentId: '.' };
-}
+const entryAt = (index: number): PhotoEntry => ({
+  id: `photo-${index}.jpg`,
+  kind: 'image',
+  name: `photo-${index}.jpg`,
+  parentId: '.',
+});
 
 async function openLargeView(pageCount: number) {
   const { api, library } = fixture();
-  const totalEntries = pageCount * VIEW_PAGE;
+  onTestFinished(() => library.dispose());
   api.openView.mockResolvedValue({
-    count: totalEntries,
+    count: pageCount * VIEW_PAGE,
     error: null,
     errorCount: 0,
     loading: false,
@@ -29,34 +32,30 @@ async function openLargeView(pageCount: number) {
     version: 1,
     viewId: 'large-view',
   });
-  api.viewRows.mockImplementation((_viewId, _version, start, count) =>
-    Promise.resolve([
-      entryAt(start),
-      ...Array.from({ length: Math.min(1, count - 1) }, () => entryAt(start + 1)),
-    ]),
-  );
+  api.viewRows.mockImplementation((_viewId, _version, start) => Promise.resolve([entryAt(start)]));
   const view = await library.openGallery(folderSpec('.'));
-  return { api, library, view };
-}
-
-function cachedPages(library: ReturnType<typeof fixture>['library'], viewId: string): number[] {
-  return library.queries
-    .getQueryCache()
-    .findAll({ queryKey: ['view', viewId, 'page'] })
-    .map(({ queryKey }) => Number(queryKey[4]))
-    .toSorted((left, right) => left - right);
+  const cachedPages = () =>
+    library.queries
+      .getQueryCache()
+      .findAll({ queryKey: ['view', view.viewId, 'page'] })
+      .map(({ queryKey }) => Number(queryKey[4]))
+      .toSorted((left, right) => left - right);
+  const readPages = async (from: number, end: number) => {
+    for (let page = from; page < end; page += 1) {
+      await view.entry(page * VIEW_PAGE);
+    }
+  };
+  return { api, cachedPages, library, readPages, view };
 }
 
 test('evicts the oldest unobserved pages past MAX_KEPT_PAGES and forgets them from newestVersions', async () => {
   const extraPages = 10;
   const totalPages = MAX_KEPT_PAGES + extraPages;
-  const { library, view } = await openLargeView(totalPages);
+  const { cachedPages, library, readPages, view } = await openLargeView(totalPages);
 
-  for (let page = 0; page < totalPages; page += 1) {
-    await view.entry(page * VIEW_PAGE);
-  }
+  await readPages(0, totalPages);
 
-  expect(cachedPages(library, view.viewId)).toEqual(
+  expect(cachedPages()).toEqual(
     Array.from({ length: MAX_KEPT_PAGES }, (_value, index) => index + extraPages),
   );
 
@@ -65,43 +64,33 @@ test('evicts the oldest unobserved pages past MAX_KEPT_PAGES and forgets them fr
   expect(view.peek(0)).toBeUndefined();
   expect(view.peek((extraPages - 1) * VIEW_PAGE)).toBeUndefined();
   expect(getQueryData).not.toHaveBeenCalled();
-
-  // Recently read pages remain cached and peekable.
   expect(view.peek((totalPages - 1) * VIEW_PAGE)).toEqual(entryAt((totalPages - 1) * VIEW_PAGE));
-  library.dispose();
 });
 
 test('never evicts actively observed pages and evicts them once unobserved', async () => {
   const totalPages = MAX_KEPT_PAGES + 5;
-  const { library, view } = await openLargeView(totalPages);
+  const { cachedPages, library, readPages, view } = await openLargeView(totalPages);
 
   // Observe page 0 so it stays pinned while scrolling far past it.
   const observer = new QueryObserver(library.queries, view.pageQuery(0, 1));
   const unsubscribe = observer.subscribe(() => null);
   await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true), { interval: 1 });
 
-  // Fill the unobserved budget with pages 1..MAX_KEPT_PAGES, then read one more page.
-  for (let page = 1; page <= MAX_KEPT_PAGES + 1; page += 1) {
-    await view.entry(page * VIEW_PAGE);
-  }
+  await readPages(1, MAX_KEPT_PAGES + 2);
 
-  const kept = new Set(cachedPages(library, view.viewId));
+  const kept = new Set(cachedPages());
   expect(kept.has(0)).toBe(true);
   expect(kept.has(1)).toBe(false);
   expect(kept.has(2)).toBe(true);
   expect(kept.has(MAX_KEPT_PAGES + 1)).toBe(true);
-  // Observed page 0 plus MAX_KEPT_PAGES unobserved pages.
   expect(kept.size).toBe(MAX_KEPT_PAGES + 1);
 
   // Once page 0 is no longer observed, further scrolling can evict it too.
   unsubscribe();
-  for (let page = MAX_KEPT_PAGES + 2; page < totalPages; page += 1) {
-    await view.entry(page * VIEW_PAGE);
-  }
-  const afterUnsubscribe = new Set(cachedPages(library, view.viewId));
+  await readPages(MAX_KEPT_PAGES + 2, totalPages);
+  const afterUnsubscribe = new Set(cachedPages());
   expect(afterUnsubscribe.has(0)).toBe(false);
   expect(afterUnsubscribe.size).toBe(MAX_KEPT_PAGES);
-  library.dispose();
 });
 
 test('drops unobserved page and index queries after VIEW_QUERY_GC_MS', async () => {
@@ -111,20 +100,17 @@ test('drops unobserved page and index queries after VIEW_QUERY_GC_MS', async () 
 
   await view.entry(0);
   await library.queries.fetchQuery(view.indexQuery('photo-0.jpg', 1));
-  expect(library.queries.getQueryCache().findAll({ queryKey: ['view', view.viewId] })).toHaveLength(
-    2,
-  );
+  const viewQueries = () =>
+    library.queries.getQueryCache().findAll({ queryKey: ['view', view.viewId] });
+  expect(viewQueries()).toHaveLength(2);
 
   await vi.advanceTimersByTimeAsync(VIEW_QUERY_GC_MS);
-
-  expect(library.queries.getQueryCache().findAll({ queryKey: ['view', view.viewId] })).toHaveLength(
-    0,
-  );
-  library.dispose();
+  expect(viewQueries()).toHaveLength(0);
 });
 
 test('rows read at a newer version than asked for still show while the next version is read', async () => {
   const { api, library } = fixture([photo]);
+  onTestFinished(() => library.dispose());
   const view = await library.openGallery(folderSpec('.'));
   // Version 1 has gone by the time it is read, so version 2 answers for it.
   api.viewRows.mockImplementationOnce(() => {
@@ -141,13 +127,12 @@ test('rows read at a newer version than asked for still show while the next vers
     isPlaceholderData: true,
   });
   unsubscribe();
-  library.dispose();
 });
 
 test('a read ahead of the news of a new version waits for it, rather than finding nothing', async () => {
   const { api, library } = fixture([photo]);
+  onTestFinished(() => library.dispose());
   const view = await library.openGallery(folderSpec('.'));
-  // The worker has let version 1 go, and the window has yet to hear of another.
   api.viewRows.mockResolvedValueOnce(null);
   api.viewIndexOf.mockResolvedValueOnce(null);
   const answered = vi.fn();
@@ -160,11 +145,11 @@ test('a read ahead of the news of a new version waits for it, rather than findin
   await expect(entry).resolves.toEqual(photo);
   await expect(index).resolves.toBe(0);
   expect(api.viewRows).toHaveBeenLastCalledWith(view.viewId, 3, 0, VIEW_PAGE);
-  library.dispose();
 });
 
 test('closing a view ends the reads that wait for a new version', async () => {
   const { api, library } = fixture([photo]);
+  onTestFinished(() => library.dispose());
   const view = await library.openGallery(folderSpec('.'));
   api.viewRows.mockResolvedValueOnce(null);
   const read = view.entry(0);

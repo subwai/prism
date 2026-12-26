@@ -55,14 +55,10 @@ export function useHiddenActions(): HiddenActions {
   return use(HiddenActionsContext) ?? NO_OP_ACTIONS;
 }
 
+const GALLERY_MODES = ['filmstrip', 'reader'] as const;
+
 function galleryModeOf(pathname: string) {
-  if (pathname.endsWith('/filmstrip')) {
-    return 'filmstrip' as const;
-  }
-  if (pathname.endsWith('/reader')) {
-    return 'reader' as const;
-  }
-  return 'grid' as const;
+  return GALLERY_MODES.find((mode) => pathname.endsWith(`/${mode}`)) ?? 'grid';
 }
 
 /**
@@ -89,23 +85,16 @@ export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
   function leaveHiddenLocation(hiddenSet: ReadonlySet<string>) {
     const params = new URLSearchParams(location.search);
     const currentFolder = params.get('folder') ?? library.root.id;
-    const preview = params.get('preview');
-    const cover = params.get('cover');
     const folderNowHidden = isPathHidden(hiddenSet, currentFolder);
-    const previewNowHidden =
-      (preview !== null && isPathHidden(hiddenSet, preview)) ||
-      (cover !== null && isPathHidden(hiddenSet, cover));
+    const previewNowHidden = [params.get('preview'), params.get('cover')].some(
+      (id) => id !== null && isPathHidden(hiddenSet, id),
+    );
     if (!folderNowHidden && !previewNowHidden) {
       return;
     }
-    const nextParams = new URLSearchParams(params);
-    if (previewNowHidden || folderNowHidden) {
-      nextParams.delete('preview');
-      nextParams.delete('cover');
-      nextParams.delete('play');
-    }
+    params.delete('play');
     const target = folderNowHidden ? nearestVisibleFolder(hiddenSet, currentFolder) : currentFolder;
-    navigate(folderURL(galleryModeOf(location.pathname), target, nextParams.toString()), {
+    navigate(folderURL(galleryModeOf(location.pathname), target, params.toString()), {
       replace: true,
     });
   }
@@ -131,23 +120,22 @@ export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
 
   // React to lock/unlock transitions (including OS sleep / screen lock auto-lock from main).
   const handleLockTransition = useEffectEvent((transition: HiddenLockTransition) => {
-    if (transition.kind === 'locked') {
+    const locked = transition.kind === 'locked';
+    if (locked) {
       leaveHiddenLocation(new Set(transition.hiddenFolders));
-      refreshLibraryAfterVisibilityChange(true);
-    } else {
-      refreshLibraryAfterVisibilityChange(false);
     }
+    refreshLibraryAfterVisibilityChange(locked);
   });
   useEffect(() => onHiddenLockTransition(handleLockTransition), []);
 
-  async function lock() {
+  function lock() {
     setUnlockOpen(false);
-    await globalThis.app.hidden.lock().catch(() => null);
+    globalThis.app.hidden.lock().catch(() => null);
   }
 
   async function unlockOrLock() {
     if (status.unlocked) {
-      await lock();
+      lock();
       return;
     }
     if (status.method === 'code') {
@@ -182,18 +170,17 @@ export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
         break;
       }
       case 'updated': {
-        if (hide && !result.status.unlocked) {
+        const hidWhileLocked = hide && !result.status.unlocked;
+        if (hidWhileLocked) {
           leaveHiddenLocation(new Set([folder.id]));
-          refreshLibraryAfterVisibilityChange(true);
           const hint = shortcut('toggleHiddenFolders');
           showToast(
             hint
               ? `Hidden “${folder.name}” · Unlock with ${hint}`
               : `Hidden “${folder.name}” · Unlock from the View menu`,
           );
-        } else {
-          refreshLibraryAfterVisibilityChange(false);
         }
+        refreshLibraryAfterVisibilityChange(hidWhileLocked);
         break;
       }
       // No default
@@ -204,16 +191,10 @@ export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
     hideFolder: (folder) => {
       applyHide(folder, true).catch(() => null);
     },
-    lock: () => {
-      lock().catch(() => null);
-    },
+    lock,
     openSettings: () => setSettingsDialog({}),
     toggleFolderHidden: (folder) => {
-      if (folder.id === LIBRARY_FOLDER_ID) {
-        return;
-      }
-      const currentlyHidden = isDirectlyHidden(status, folder.id);
-      applyHide(folder, !currentlyHidden).catch(() => null);
+      applyHide(folder, !isDirectlyHidden(status, folder.id)).catch(() => null);
     },
     unhideFolder: (folder) => {
       applyHide(folder, false).catch(() => null);

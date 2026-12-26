@@ -188,24 +188,23 @@ describe('malformed IDs fail with validation errors even when hidden folders are
   });
 
   const methods: [string, unknown[]][] = [
-    ['cachedThumbnail', [42]],
-    ['cachedThumbnail', ['../outside/secret.jpg']],
-    ['convertedOriginal', [42]],
-    ['convertedOriginal', ['../outside/secret.jpg']],
-    ['getFolderState', [null]],
-    ['getFolderState', ['../outside']],
-    ['getEntry', [42]],
-    ['getEntry', ['../outside/secret.jpg']],
-    ['original', [{}]],
-    ['original', ['../outside/secret.jpg']],
-    ['rate', [42, 3]],
-    ['rate', ['../outside/secret.jpg', 3]],
-    ['readFileInfo', [null]],
-    ['readFileInfo', ['../outside/secret.jpg']],
-    ['rename', [42, 'other.jpg']],
-    ['rename', ['../outside/secret.jpg', 'other.jpg']],
-    ['resolve', [42]],
-    ['resolve', ['../outside/secret.jpg']],
+    ...(
+      [
+        ['cachedThumbnail', []],
+        ['convertedOriginal', []],
+        ['getFolderState', []],
+        ['getEntry', []],
+        ['original', []],
+        ['rate', [3]],
+        ['readFileInfo', []],
+        ['rename', ['other.jpg']],
+        ['resolve', []],
+      ] as const
+    ).flatMap(([method, rest]): [string, unknown[]][] => [
+      [method, [42, ...rest]],
+      [method, [null, ...rest]],
+      [method, ['../outside/secret.jpg', ...rest]],
+    ]),
     ['storeThumbnail', [{ entryId: 42, image: new Uint8Array(1) }]],
     ['storeThumbnail', [{ entryId: '../outside/secret.jpg', image: new Uint8Array(1) }]],
   ];

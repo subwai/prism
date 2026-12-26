@@ -11,12 +11,10 @@ import {
   string,
 } from 'valibot';
 
+const EMPTY_ID = 'Expected a nonempty string.';
+
 /** An ID or name the window sent, which may be anything. */
-export const ID = pipe(
-  string('Expected a nonempty string.'),
-  nonEmpty('Expected a nonempty string.'),
-  maxLength(MAX_ID_LENGTH, 'Expected a nonempty string.'),
-);
+export const ID = pipe(string(EMPTY_ID), nonEmpty(EMPTY_ID), maxLength(MAX_ID_LENGTH, EMPTY_ID));
 
 const NOT_IN_LIBRARY = 'Expected an entry inside the library.';
 

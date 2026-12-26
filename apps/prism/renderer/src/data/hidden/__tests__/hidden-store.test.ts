@@ -1,40 +1,36 @@
 import { fakeHidden } from '#components/__tests__/fake-hidden';
 import { type HiddenLockTransition, onHiddenLockTransition } from '#data/hidden/hidden-store';
 import type { AppAPI } from '@prism/shared';
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
 
-const originalApp = globalThis.app;
-
-afterEach(() => {
-  globalThis.app = originalApp;
-});
-
-function installHidden(hidden: ReturnType<typeof fakeHidden>) {
+function installHidden(initial?: Parameters<typeof fakeHidden>[0]) {
+  const originalApp = globalThis.app;
+  const hidden = fakeHidden(initial);
   globalThis.app = { hidden } as unknown as AppAPI;
+  onTestFinished(() => {
+    globalThis.app = originalApp;
+  });
+  return hidden;
 }
 
 describe('hidden-store lock transitions', () => {
   test('emits unlock and lock transitions carrying the last known hidden folders', async () => {
-    const hidden = fakeHidden({
+    const hidden = installHidden({
       hasHiddenFolders: true,
       hiddenFolders: ['Trips'],
       unlocked: false,
     });
-    installHidden(hidden);
-
     const transitions: HiddenLockTransition[] = [];
     const stop = onHiddenLockTransition((transition) => transitions.push(transition));
 
-    // Unlocking emits an unlock transition and begins tracking hidden folders.
     await hidden.unlock();
     expect(transitions).toEqual([{ kind: 'unlocked' }]);
 
-    // Changing hidden folders while staying unlocked updates the remembered set without firing
-    // a lock/unlock transition.
+    // Changing hidden folders while staying unlocked updates remembered IDs without emitting.
     await hidden.setFolderHidden('Private', true);
     expect(transitions).toEqual([{ kind: 'unlocked' }]);
 
-    // Locking strips hiddenFolders from main's status, so the transition carries the remembered IDs.
+    // Locking strips hiddenFolders from main's status, so the transition carries remembered IDs.
     hidden.emitStatus({ unlocked: false });
     expect(transitions).toEqual([
       { kind: 'unlocked' },
@@ -45,15 +41,13 @@ describe('hidden-store lock transitions', () => {
   });
 
   test('ignores status updates and late getStatus() resolution after unsubscribing', async () => {
-    const hidden = fakeHidden({ hiddenFolders: ['Trips'], unlocked: true });
+    const hidden = installHidden({ hiddenFolders: ['Trips'], unlocked: true });
     const unlockedStatus = await hidden.getStatus();
     const pending = Promise.withResolvers<typeof unlockedStatus>();
     hidden.getStatus = vi.fn(() => pending.promise);
-    installHidden(hidden);
 
     const listener = vi.fn();
-    const stop = onHiddenLockTransition(listener);
-    stop();
+    onHiddenLockTransition(listener)();
 
     pending.resolve(unlockedStatus);
     await Promise.resolve();
