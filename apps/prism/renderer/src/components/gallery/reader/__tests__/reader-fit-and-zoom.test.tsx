@@ -256,4 +256,20 @@ test('pinching a partially scrolled page starts at its on-screen position withou
   );
   const secondTop = zoomedImg.element().getBoundingClientRect().top - scrollerRect.top;
   expect(secondTop).toBeGreaterThan(150);
+
+  // Pinching back out to 1× stays centred horizontally (never snapping to the left edge) and
+  // cleanly snaps back to the reader.
+  zoomedImg.element().dispatchEvent(
+    new WheelEvent('wheel', {
+      bubbles: true,
+      cancelable: true,
+      clientX: scrollerRect.left + 300,
+      clientY: scrollerRect.top + 350,
+      ctrlKey: true,
+      deltaY: 400,
+    }),
+  );
+  const zoomedOutLeft = zoomedImg.element().getBoundingClientRect().left - scrollerRect.left;
+  expect(zoomedOutLeft).toBeGreaterThan(20);
+  await expect.element(zoomed).not.toBeInTheDocument();
 });

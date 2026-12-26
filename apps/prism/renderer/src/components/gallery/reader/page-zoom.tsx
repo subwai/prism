@@ -156,6 +156,9 @@ export function PageZoom({
   const markApplied = useCallback(() => {
     applied.current = true;
   }, []);
+  // Keep bounds active during mouse drag panning, but disabled during pinch gestures so a
+  // partially scrolled page zooms smoothly around the pointer instead of teleporting into view.
+  const [panning, setPanning] = useState(false);
 
   const latest = useRef({ closing, getTargetImage, onClose, onClosed, onScrollClose });
   useLayoutEffect(() => {
@@ -240,24 +243,24 @@ export function PageZoom({
             description="The original may be missing or use an unsupported format."
           />
         ) : (
-          // No `centerOnInit` or `centerZoomedOut`: `centerOnInit` runs after `onInit` and
-          // would overwrite the starting page rect, and `centerZoomedOut` forces `limitToBounds`
-          // during wheel zoom so pinching a half-off-screen page would teleport it into view.
+          // No `centerOnInit`: it runs after `onInit` and would overwrite the starting page rect.
+          // `centerZoomedOut` keeps portrait pages centred horizontally when zooming out (never
+          // snapping to the left edge), while `limitToBounds={panning}` lets live pinch zoom
+          // freely around the pointer before `handleAlignToBounds` eases any overhang into view.
           <TransformWrapper
             ref={zoomRef}
             key={request.id}
+            centerZoomedOut
+            limitToBounds={panning}
             minScale={1}
             maxScale={MAX_ZOOM}
             wheel={{ activationKeys: (keys) => keys.includes('Control') || keys.includes('Meta') }}
             trackPadPanning={{ disabled: true }}
             doubleClick={{ disabled: true }}
-            onZoomStop={({ instance, state }) => {
-              if (
-                !latest.current.closing &&
-                applied.current &&
-                instance.animation === null &&
-                state.scale <= 1.01
-              ) {
+            onPanningStart={() => setPanning(true)}
+            onPanningStop={() => setPanning(false)}
+            onZoomStop={({ state }) => {
+              if (!latest.current.closing && applied.current && state.scale <= 1.01) {
                 latest.current.onClose();
               }
             }}
