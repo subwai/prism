@@ -162,3 +162,34 @@ test('zooming a page snaps back on wheel scroll, page turn, Escape, or Option-do
   await zoomedSecond.dblClick({ modifiers: ['Alt'] });
   await expect.element(zoomedSecond).not.toBeInTheDocument();
 });
+
+test('snap-back animates out while letting the reader keep scrolling right away', async () => {
+  const api = fakeAPI(entries);
+  api.getOriginalURL.mockResolvedValue(await solidImage(1600, 400));
+  const { screen } = await renderInLibrary(
+    <div className="flex h-[500px] w-[600px] flex-col">
+      <Suspense>
+        <FitPages initialFit="screen" />
+      </Suspense>
+    </div>,
+    { api },
+  );
+  const reader = screen.getByRole('region', { name: 'Pages' });
+  const scroller = reader.element() as HTMLElement;
+  await expect.element(reader.getByRole('img', { name: 'page-0.png' })).toBeVisible();
+
+  await userEvent.keyboard('{Shift>}f{/Shift}');
+  const zoomed = screen.getByRole('region', { name: 'Zoomed view of page-0.png' });
+  await expect.element(zoomed).toBeVisible();
+
+  // Triggering snap-back via wheel enters the closing animation immediately, returns focus,
+  // lets events pass through, and unmounts once the animation finishes.
+  zoomed
+    .element()
+    .dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 120 }));
+  await expect.element(zoomed).toHaveAttribute('data-closing');
+  await expect.element(reader).toHaveFocus();
+  await expect.element(screen.getByRole('button', { name: 'View at actual size' })).toBeVisible();
+  await expect.poll(() => scroller.scrollTop).toBeGreaterThan(0);
+  await expect.element(zoomed).not.toBeInTheDocument();
+});
