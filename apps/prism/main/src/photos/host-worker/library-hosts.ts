@@ -1,11 +1,18 @@
 import { CONNECT_TIMEOUT_MS } from '#hosts/connection/connect-to-host';
-import type { HostWorkerConfig, OriginalPlace, OtherHost } from '#photos/host-config';
+import type {
+  HostAddressUpdate,
+  HostWorkerConfig,
+  OriginalPlace,
+  OtherHost,
+} from '#photos/host-config';
 import { isSameFile } from '#photos/host-worker/same-file';
 import type { HostSyncClient } from '#photos/host-worker/sync-client';
 import {
   type ClientTlsIdentity,
   connectToHostOrigins,
   defaultHostConnector,
+  hasSameEndpoint,
+  type HostClientConnector,
   openHostEventStream,
   readClientIdentityFile,
   verifyHostCapabilities,
@@ -81,6 +88,10 @@ export interface LibraryHostsOptions {
   /** This Mac's certificate and key, for tests; otherwise read from `config.identityFile`. */
   clientIdentity?: ClientTlsIdentity;
   config: HostWorkerConfig;
+  /** Custom HTTP/2 connector (for unit tests); defaults to `defaultHostConnector`. */
+  connect?: HostClientConnector;
+  /** Delay between retry cycles when no other host answered (for tests). */
+  retryMs?: number;
   syncClient: Pick<HostSyncClient, 'getClient' | 'onStatusChange'>;
 }
 
@@ -91,14 +102,25 @@ export interface LibraryHostsOptions {
  */
 export class LibraryHosts {
   readonly #options: LibraryHostsOptions;
+  readonly #connect: HostClientConnector;
+  readonly #retryMs: number;
   readonly #stopListening: () => void;
   readonly #otherHostListeners = new Listeners();
+  #otherHosts: OtherHost[];
   #otherHost: ReadableHost | null = null;
   /** Ends the connection to another host; `null` while the library's own host doesn't need one. */
   #lookingForOther: AbortController | null = null;
+  #wakeRetry: (() => void) | null = null;
+  #retryImmediately = false;
 
   constructor(options: LibraryHostsOptions) {
     this.#options = options;
+    this.#connect = options.connect ?? defaultHostConnector;
+    this.#retryMs = options.retryMs ?? RETRY_MS;
+    this.#otherHosts = options.config.otherHosts.map((host) => ({
+      ...host,
+      addresses: { ...host.addresses },
+    }));
     this.#stopListening = options.syncClient.onStatusChange((status) => {
       if (status.kind === 'offline') {
         this.#lookForOther();
@@ -137,6 +159,24 @@ export class LibraryHosts {
       : { entry: entry.entry, hostId: this.#options.config.hostId };
   }
 
+  /** Updates remembered addresses for any mirror host matching `updates` and wakes retries. */
+  updateHostAddresses(updates: readonly HostAddressUpdate[]): void {
+    const byId = new Map(updates.map((update) => [update.hostId, update]));
+    let changed = false;
+    this.#otherHosts = this.#otherHosts.map((host) => {
+      const update = byId.get(host.hostId);
+      if (!update || hasSameEndpoint(host, update)) {
+        return host;
+      }
+      changed = true;
+      return { ...host, addresses: { ...update.addresses }, port: update.port };
+    });
+    if (changed && this.#lookingForOther && !this.#otherHost) {
+      this.#retryImmediately = true;
+      this.#wakeRetry?.();
+    }
+  }
+
   close(): void {
     this.#stopListening();
     this.#stopUsingOther();
@@ -145,11 +185,13 @@ export class LibraryHosts {
   #stopUsingOther(): void {
     this.#lookingForOther?.abort();
     this.#lookingForOther = null;
+    this.#wakeRetry = null;
+    this.#retryImmediately = false;
     this.#setOtherHost(null);
   }
 
   #lookForOther(): void {
-    if (this.#lookingForOther || this.#options.config.otherHosts.length === 0) {
+    if (this.#lookingForOther || this.#otherHosts.length === 0) {
       return;
     }
     this.#lookingForOther = new AbortController();
@@ -161,14 +203,25 @@ export class LibraryHosts {
   /** Uses the first of the other hosts that answers, and the next one when it goes away. */
   async #keepOneConnected(signal: AbortSignal): Promise<void> {
     while (!signal.aborted) {
-      for (const host of this.#options.config.otherHosts) {
+      this.#retryImmediately = false;
+      const otherHosts = this.#otherHosts;
+      for (const host of otherHosts) {
         // One at a time, as one is enough.
         // eslint-disable-next-line no-await-in-loop
         await this.#useWhileConnected(host, signal).catch((error: unknown) => {
           log('%s can’t stand in: %s', host.displayName, errorMessage(error));
         });
       }
-      await waitWithBackoff({ delayMs: RETRY_MS, registerWake: () => null, signal });
+      if (this.#retryImmediately) {
+        continue;
+      }
+      await waitWithBackoff({
+        delayMs: this.#retryMs,
+        registerWake: (wake) => {
+          this.#wakeRetry = wake;
+        },
+        signal,
+      });
     }
   }
 
@@ -177,7 +230,7 @@ export class LibraryHosts {
     const client = await connectToHostOrigins({
       clientIdentity: clientIdentity ?? (await readClientIdentityFile(config.identityFile)),
       config: host,
-      connect: defaultHostConnector,
+      connect: this.#connect,
       connectTimeoutMs: CONNECT_TIMEOUT_MS,
       signal,
     });

@@ -1,6 +1,8 @@
 import {
+  type HostAddressUpdate,
   hostReadOnlyReason,
   type HostWorkerConfig,
+  parseHostAddressUpdates,
   parseHostWorkerConfig,
 } from '#photos/host-config';
 import { addedFilesFolderBeside } from '#photos/host-worker/added-files';
@@ -13,7 +15,7 @@ import { OutboxSync } from '#photos/host-worker/outbox-sync';
 import { freeBytesOnDisk } from '#photos/host-worker/pinned-originals/local-copies';
 import { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
 import { type CatalogSyncUpdate, HostSyncClient } from '#photos/host-worker/sync-client';
-import { hostTakesNotes } from '#photos/host-worker/sync-connection';
+import { hostTakesNotes, watchHostOffline } from '#photos/host-worker/sync-connection';
 import { HostThumbnailStreamer } from '#photos/host-worker/thumbnail-stream';
 import { HostViews } from '#photos/host-worker/views';
 import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/messages';
@@ -21,13 +23,7 @@ import { activityReports } from '#photos/worker/messages/activity-reports';
 import { WindowPorts } from '#photos/worker/messages/window-ports';
 import { Catalog } from '@prism/catalog';
 import { thumbnailCache } from '@prism/media';
-import {
-  debug,
-  type LibraryUpdate,
-  serve,
-  type ViewState,
-  type WorkerRequest,
-} from '@prism/shared';
+import { debug, type LibraryUpdate, serve, type ViewState } from '@prism/shared';
 import type { HostCapabilities } from '@prism/sync';
 import path from 'node:path';
 
@@ -44,6 +40,7 @@ interface ActiveHostWorker {
   backend: HostWorkerBackend;
   windows: WindowPorts;
   setPaused: (paused: boolean) => void;
+  updateHostAddresses: (hosts: HostAddressUpdate[]) => void;
 }
 
 let active: ActiveHostWorker | null = null;
@@ -193,6 +190,9 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     port.postMessage({ kind: 'roles', roles: { deviceRole, hostRole } } satisfies WorkerMessage);
   });
 
+  watchHostOffline(syncClient.onStatusChange, (offline) =>
+    port.postMessage({ kind: 'hostOffline', offline } satisfies WorkerMessage),
+  );
   syncClient.onActivityChange(activity.changed);
   hosts.onOtherHostChange(activity.changed);
   catalogStore.onActivity(activity.changed);
@@ -240,34 +240,39 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
       syncClient.setPaused(paused);
       pinnedOriginals.setPaused(paused);
     },
+    updateHostAddresses: (updates) => {
+      const own = updates.find((update) => update.hostId === config.hostId);
+      if (own) {
+        syncClient.updateAddresses(own);
+      }
+      hosts.updateHostAddresses(updates);
+    },
     windows,
   };
-}
-
-async function respond(backend: HostWorkerBackend, request: WorkerRequest): Promise<void> {
-  port.postMessage(await serve(backend, request));
 }
 
 port.on('message', (event) => {
   const message = event.data as HostMainMessage;
   switch (message.kind) {
     case 'init': {
-      if (!active) {
-        active = startHostWorker(parseHostWorkerConfig(message.config));
-      }
+      active ??= startHostWorker(parseHostWorkerConfig(message.config));
       break;
     }
     case 'call': {
       if (active) {
-        respond(active.backend, message.request);
+        serve(active.backend, message.request)
+          .then((response) => port.postMessage(response))
+          .catch(() => null);
       }
       break;
     }
     case 'connect': {
       const [window] = event.ports;
       if (window && active) {
-        const { activity, backend, windows } = active;
-        windows.connect(window, { activity: activity.last(), backend });
+        active.windows.connect(window, {
+          activity: active.activity.last(),
+          backend: active.backend,
+        });
       }
       break;
     }
@@ -275,8 +280,11 @@ port.on('message', (event) => {
       active?.setPaused(message.paused);
       break;
     }
+    case 'updateHostAddresses': {
+      active?.updateHostAddresses(parseHostAddressUpdates(message.hosts));
+      break;
+    }
     case 'stillImageResponse': {
-      // Host libraries stream thumbnails from Prism Host and never request local video stills.
       break;
     }
     default: {

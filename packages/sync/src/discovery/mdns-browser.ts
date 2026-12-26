@@ -17,6 +17,7 @@ import type { Socket } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
 
 const INITIAL_QUERY_DELAYS_MS = [0, 1000, 3000];
+const MIN_QUERY_INTERVAL_MS = 1000;
 const PERIODIC_QUERY_INTERVAL_MS = 30_000;
 const EXPIRY_SWEEP_INTERVAL_MS = 5000;
 
@@ -57,6 +58,8 @@ export class MdnsHostBrowser {
   private readonly listeners = new Listeners<DiscoveredHost[]>();
   private multicast: MdnsMulticast | null = null;
   private running = false;
+  private listening = false;
+  private lastQueryAtMs: number | null = null;
   private queryTimers: ReturnType<typeof setTimeout>[] = [];
   private periodicQueryTimer: ReturnType<typeof setInterval> | null = null;
   private expiryTimer: ReturnType<typeof setInterval> | null = null;
@@ -109,6 +112,7 @@ export class MdnsHostBrowser {
       if (this.multicast !== multicast) {
         return;
       }
+      this.listening = true;
       try {
         multicast.joinActiveInterfaces();
         socket.setMulticastLoopback(true);
@@ -139,6 +143,8 @@ export class MdnsHostBrowser {
       return;
     }
     this.running = false;
+    this.listening = false;
+    this.lastQueryAtMs = null;
     for (const timer of this.queryTimers) {
       clearTimeout(timer);
     }
@@ -160,6 +166,21 @@ export class MdnsHostBrowser {
         // Socket may already be closed after an error.
       }
     }
+  }
+
+  /**
+   * Sends an immediate PTR query if the browser is already listening, throttled to RFC 6762's
+   * 1-second minimum interval so concurrent reconnect attempts never spam the LAN.
+   */
+  query(): void {
+    if (!this.running || !this.listening) {
+      return;
+    }
+    const now = this.now();
+    if (this.lastQueryAtMs !== null && now - this.lastQueryAtMs < MIN_QUERY_INTERVAL_MS) {
+      return;
+    }
+    this.sendQuery();
   }
 
   /** Processes one incoming DNS-SD packet; exposed directly for deterministic unit tests. */
@@ -196,6 +217,7 @@ export class MdnsHostBrowser {
     if (!this.running || !multicast) {
       return;
     }
+    this.lastQueryAtMs = this.now();
     const query = encodePtrQuery(this.cache.serviceType);
     this.queryChain = this.queryChain
       .then(async () => {

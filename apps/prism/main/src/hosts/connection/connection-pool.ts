@@ -1,6 +1,6 @@
 import { CONNECT_TIMEOUT_MS, connectToHost } from '#hosts/connection/connect-to-host';
 import type { HostStore } from '#hosts/store';
-import type { LiveHostEndpoint } from '#photos/host-origins';
+import { formatHostOrigin, hostOrigins, type LiveHostEndpoint } from '#photos/host-origins';
 import { Http2SyncClient, SyncTransportError } from '@prism/sync';
 
 // Mutual TLS (mTLS) means both this Mac and Prism Host prove who they are with certificates during
@@ -8,9 +8,19 @@ import { Http2SyncClient, SyncTransportError } from '@prism/sync';
 // HTTP/2 multiplexes many independent requests over one shared connection, so live viewer requests
 // do not wait for a fresh TLS handshake each time.
 
+/** Looks for a fresh LAN mDNS endpoint for `hostId` after its remembered addresses failed. */
+export type DiscoverLiveAddress = (
+  hostId: string,
+  options: { excludeOrigins: ReadonlySet<string>; signal?: AbortSignal },
+) => Promise<LiveHostEndpoint | null>;
+
 /** Options for configuring `HostConnectionPool`. */
 export interface HostConnectionPoolOptions {
+  /** Custom HTTP/2 connector (for unit tests); defaults to `Http2SyncClient.connect`. */
+  connectClient?: typeof Http2SyncClient.connect;
   connectTimeoutMs?: number;
+  /** On-demand mDNS lookup run when a host's remembered addresses cannot be reached. */
+  discoverLiveAddress?: DiscoverLiveAddress;
   /** Optional lookup for a host's live mDNS endpoint on the home LAN. */
   resolveLiveAddress?: (hostId: string) => LiveHostEndpoint | null;
 }
@@ -22,7 +32,9 @@ export interface HostConnectionPoolOptions {
  */
 export class HostConnectionPool {
   private readonly store: HostStore;
+  private readonly connectClient: typeof Http2SyncClient.connect;
   private readonly connectTimeoutMs: number;
+  private readonly discoverLiveAddress: DiscoverLiveAddress | undefined;
   private readonly resolveLiveAddress: ((hostId: string) => LiveHostEndpoint | null) | undefined;
   private readonly clients = new Map<string, Http2SyncClient>();
   private readonly pending = new Map<string, Promise<Http2SyncClient>>();
@@ -30,7 +42,9 @@ export class HostConnectionPool {
 
   constructor(store: HostStore, options: HostConnectionPoolOptions = {}) {
     this.store = store;
+    this.connectClient = options.connectClient ?? Http2SyncClient.connect;
     this.connectTimeoutMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
+    this.discoverLiveAddress = options.discoverLiveAddress;
     this.resolveLiveAddress = options.resolveLiveAddress;
   }
 
@@ -133,28 +147,61 @@ export class HostConnectionPool {
     if (!host) {
       throw new Error(`Unknown paired host: ${hostId}`);
     }
-    const identity = await this.store.getOrCreateIdentity();
-    const { certificatePem, privateKeyPem } = identity;
-    return await connectToHost({
-      connect: async (origin) => {
-        const client = await Http2SyncClient.connect({
-          clientIdentity: { certificatePem, privateKeyPem },
-          connectTimeoutMs: this.connectTimeoutMs,
-          mode: { expectedHostFingerprint: host.fingerprint, kind: 'pinned' },
-          origin,
-          signal,
-        });
-        // If `closeHost` ran while connecting, drop this client instead of keeping it.
-        if ((this.generation.get(hostId) ?? 0) !== expectedGeneration) {
-          await client.close();
-          throw new SyncTransportError('connection-closed', 'Host connection was closed.');
+    const { certificatePem, privateKeyPem } = await this.store.getOrCreateIdentity();
+    const connectOrigin = async (origin: string): Promise<Http2SyncClient> => {
+      const client = await this.connectClient({
+        clientIdentity: { certificatePem, privateKeyPem },
+        connectTimeoutMs: this.connectTimeoutMs,
+        mode: { expectedHostFingerprint: host.fingerprint, kind: 'pinned' },
+        origin,
+        signal,
+      });
+      // If `closeHost` ran while connecting, drop this client instead of keeping it.
+      if ((this.generation.get(hostId) ?? 0) !== expectedGeneration) {
+        await client.close();
+        throw new SyncTransportError('connection-closed', 'Host connection was closed.');
+      }
+      this.clients.set(hostId, client);
+      return client;
+    };
+    const liveEndpoint = this.resolveLiveAddress?.(hostId) ?? null;
+    try {
+      return await connectToHost({
+        connect: connectOrigin,
+        host,
+        liveEndpoint,
+        signal,
+      });
+    } catch (initialError) {
+      if (
+        !this.discoverLiveAddress ||
+        signal?.aborted ||
+        (initialError instanceof SyncTransportError && initialError.code === 'aborted')
+      ) {
+        throw initialError;
+      }
+      const excludeOrigins = new Set(
+        hostOrigins(host, liveEndpoint).map((origin) => origin.toLowerCase()),
+      );
+      const discovered = await this.discoverLiveAddress(hostId, { excludeOrigins, signal });
+      if (!discovered) {
+        throw initialError;
+      }
+      const freshOrigin = formatHostOrigin(discovered.address, discovered.port);
+      if (excludeOrigins.has(freshOrigin.toLowerCase())) {
+        throw initialError;
+      }
+      try {
+        return await connectOrigin(freshOrigin);
+      } catch (freshError) {
+        if (freshError instanceof SyncTransportError && freshError.code === 'aborted') {
+          throw freshError;
         }
-        this.clients.set(hostId, client);
-        return client;
-      },
-      host,
-      liveEndpoint: this.resolveLiveAddress?.(hostId),
-      signal,
-    });
+        if (initialError instanceof SyncTransportError && initialError.code === 'pin-mismatch') {
+          throw initialError;
+        }
+        throw freshError;
+      }
+    }
   }
 }

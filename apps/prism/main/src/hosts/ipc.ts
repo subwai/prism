@@ -25,7 +25,7 @@ import {
   parseUpdatePairedDeviceRoleInput,
 } from '#hosts/validate';
 import { isRendererURL } from '#renderer-url';
-import { HOST_CHANNELS } from '@prism/shared';
+import { HOST_CHANNELS, type SavedHost } from '@prism/shared';
 import type { EditingRoles, StreamRequestOptions, SyncStreamResponse } from '@prism/sync';
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
@@ -129,6 +129,12 @@ export function createHostIpcHandlers(
 }
 
 let activeManager: HostManager | null = null;
+const windowDiscoveryLeases = new Map<number, () => void>();
+
+function releaseWindowDiscovery(owner: number): void {
+  windowDiscoveryLeases.get(owner)?.();
+  windowDiscoveryLeases.delete(owner);
+}
 
 export function broadcastToWindows(channel: string, payload: unknown): void {
   for (const window of BrowserWindow.getAllWindows()) {
@@ -151,11 +157,44 @@ export function registerHostsAPI(): HostManager {
   });
   activeManager = manager;
 
+  const trackedWindows = new Set<number>();
+  const trackWindow = (event: IpcMainInvokeEvent): number => {
+    const owner = event.sender.id;
+    if (!trackedWindows.has(owner)) {
+      trackedWindows.add(owner);
+      event.sender.on('did-start-navigation', (_navigationEvent, _url, isInPlace, isMainFrame) => {
+        if (isMainFrame && !isInPlace) {
+          releaseWindowDiscovery(owner);
+        }
+      });
+      event.sender.once('destroyed', () => {
+        releaseWindowDiscovery(owner);
+        trackedWindows.delete(owner);
+      });
+    }
+    return owner;
+  };
+
   const handlers = createHostIpcHandlers(manager);
   for (const [channel, handler] of Object.entries(handlers)) {
-    ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) =>
-      handler(event, ...args),
-    );
+    if (channel === HOST_CHANNELS.startDiscovery) {
+      ipcMain.handle(channel, (event: IpcMainInvokeEvent) => {
+        requireRendererSender(event);
+        const owner = trackWindow(event);
+        if (!windowDiscoveryLeases.has(owner)) {
+          windowDiscoveryLeases.set(owner, manager.discovery.retain());
+        }
+      });
+    } else if (channel === HOST_CHANNELS.stopDiscovery) {
+      ipcMain.handle(channel, (event: IpcMainInvokeEvent) => {
+        requireRendererSender(event);
+        releaseWindowDiscovery(event.sender.id);
+      });
+    } else {
+      ipcMain.handle(channel, (event: IpcMainInvokeEvent, ...args: unknown[]) =>
+        handler(event, ...args),
+      );
+    }
   }
 
   manager.onSavedHostsChange((hosts) => {
@@ -166,6 +205,16 @@ export function registerHostsAPI(): HostManager {
   });
 
   return manager;
+}
+
+/** Subscribes to changes in saved hosts so open host libraries receive fresh addresses. */
+export function onSavedHostsChange(listener: (hosts: SavedHost[]) => void): () => void {
+  return activeManager ? activeManager.onSavedHostsChange(listener) : () => null;
+}
+
+/** Keeps mDNS discovery active while an open host library is offline; returns its release callback. */
+export function retainDiscoveryForOfflineHost(): () => void {
+  return activeManager ? activeManager.discovery.retainForOfflineHost() : () => null;
 }
 
 /** What it takes to launch `host-worker` for `hostId`; see `HostLaunchInfo`. */
@@ -202,6 +251,7 @@ export function hostsWritten(): Promise<unknown> {
 
 /** Stops mDNS discovery and closes all active HTTP/2 host connections before quitting. */
 export function closeHosts(): void {
+  windowDiscoveryLeases.clear();
   const manager = activeManager;
   activeManager = null;
   if (manager) {

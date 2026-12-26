@@ -1,12 +1,10 @@
-import { CONNECT_TIMEOUT_MS } from '#hosts/connection/connect-to-host';
 import type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
 import { CatalogSyncRunner } from '#photos/host-worker/catalog-sync-runner';
+import { HostReconnect } from '#photos/host-worker/host-reconnect';
 import {
   type ClientTlsIdentity,
-  connectToHostOrigins,
   defaultHostConnector,
   hasSameRoles,
-  type HostClientConnector,
   type HostSyncClientOptions,
   type HostSyncStatus,
   IncompatibleHostError,
@@ -15,9 +13,8 @@ import {
   openHostEventStream,
   readClientIdentityFile,
   verifyHostCapabilities,
-  waitWithBackoff,
 } from '#photos/host-worker/sync-connection';
-import { type Activity, debug, errorMessage, Listeners } from '@prism/shared';
+import { type Activity, debug, errorMessage, type HostAddresses, Listeners } from '@prism/shared';
 import type {
   EditingRoles,
   HostActivity,
@@ -32,8 +29,6 @@ export type { HostSyncClientOptions, HostSyncStatus } from '#photos/host-worker/
 const log = debug('host-worker:sync');
 // A look taking over 5 s counts as offline so browsing never waits on a stalled host.
 const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
-const DEFAULT_INITIAL_BACKOFF_MS = 1000;
-const DEFAULT_MAX_BACKOFF_MS = 30_000;
 
 /**
  * Owns `host-worker`'s dedicated HTTP/2 connection to Prism Host: version negotiation, asking for
@@ -42,13 +37,13 @@ const DEFAULT_MAX_BACKOFF_MS = 30_000;
  */
 export class HostSyncClient {
   readonly #options: HostSyncClientOptions;
-  readonly #connect: HostClientConnector;
   readonly #controller = new AbortController();
   readonly #activityListeners = new Listeners();
   readonly #statusListeners = new Listeners<HostSyncStatus>();
   readonly #onlineListeners = new Listeners<HostCapabilities>();
   readonly #requestTimeoutMs: number;
   readonly #catalogSync: CatalogSyncRunner;
+  readonly #reconnect: HostReconnect;
 
   #identityPromise: Promise<ClientTlsIdentity> | null = null;
   #client: SyncTransportClient | null = null;
@@ -58,13 +53,19 @@ export class HostSyncClient {
   #status: HostSyncStatus = { kind: 'connecting' };
   #paused = false;
   #started = false;
-  #wakeResolve: (() => void) | null = null;
   #loopPromise: Promise<void> | null = null;
 
   constructor(options: HostSyncClientOptions) {
     this.#options = options;
-    this.#connect = options.connect ?? defaultHostConnector;
     this.#requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.#reconnect = new HostReconnect({
+      config: options.config,
+      connect: options.connect ?? defaultHostConnector,
+      connectTimeoutMs: options.connectTimeoutMs,
+      initialBackoffMs: options.initialBackoffMs,
+      maxBackoffMs: options.maxBackoffMs,
+      signal: this.#controller.signal,
+    });
     this.#catalogSync = new CatalogSyncRunner({
       catalogStore: options.catalogStore,
       getClient: this.getClient,
@@ -124,8 +125,17 @@ export class HostSyncClient {
     if (this.#client) {
       this.#catalogSync.request();
     } else {
-      this.#wakeResolve?.();
+      this.#reconnect.wake();
     }
+  }
+
+  /**
+   * Updates the host's remembered addresses (for example after mDNS rediscovery or a user edit).
+   * While offline or still trying to connect, aborts any stale-address attempt and retries at once.
+   */
+  updateAddresses(next: { addresses: HostAddresses; port: number }): void {
+    const canInterrupt = this.#client === null && this.#status.kind !== 'incompatible';
+    this.#reconnect.updateAddresses(next, canInterrupt);
   }
 
   /** Waits until any currently queued or running sync pass completes (useful for tests). */
@@ -134,7 +144,7 @@ export class HostSyncClient {
   /** Stops the sync loop and closes the dedicated HTTP/2 connection cleanly. */
   async close(): Promise<void> {
     this.#controller.abort();
-    this.#wakeResolve?.();
+    this.#reconnect.wake();
     const active = this.#client;
     this.#client = null;
     await active?.close().catch(() => null);
@@ -171,23 +181,13 @@ export class HostSyncClient {
   }
 
   async #runLoop(): Promise<void> {
-    const initialBackoffMs = this.#options.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
-    const maxBackoffMs = this.#options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
-    const connectTimeoutMs = this.#options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
-    let backoffMs = initialBackoffMs;
     while (!this.#controller.signal.aborted) {
       let client: SyncTransportClient | null = null;
       try {
-        client = await connectToHostOrigins({
-          clientIdentity: await this.#loadIdentity(),
-          config: this.#options.config,
-          connect: this.#connect,
-          connectTimeoutMs,
-          signal: this.#controller.signal,
-        });
+        client = await this.#reconnect.connect(await this.#loadIdentity());
         const capabilities = await this.#readCapabilities(client);
         this.#client = client;
-        backoffMs = initialBackoffMs;
+        this.#reconnect.resetBackoff();
         this.#markConnectedStatus();
         this.#tellOnline(capabilities);
         // Open the live event stream before the initial sync so pushes arriving during a snapshot
@@ -208,6 +208,10 @@ export class HostSyncClient {
         if (this.#controller.signal.aborted) {
           break;
         }
+        if (this.#reconnect.shouldRetryImmediately && client === null) {
+          this.#reconnect.resetBackoff();
+          continue;
+        }
         if (error instanceof IncompatibleHostError) {
           log('host version/library incompatible: %s', error.message);
           this.#setStatus({ kind: 'incompatible', reason: error.message });
@@ -215,7 +219,7 @@ export class HostSyncClient {
           return;
         }
         const reason = errorMessage(error);
-        log('host offline (%s); retrying in %d ms', reason, backoffMs);
+        log('host offline (%s); retrying in %d ms', reason, this.#reconnect.nextBackoffMs);
         this.#setStatus({ kind: 'offline', reason });
       } finally {
         if (this.#client === client) {
@@ -224,15 +228,7 @@ export class HostSyncClient {
         await client?.close().catch(() => null);
         this.#activityListeners.tell();
       }
-      // Returns at once if closed meanwhile, which ends the loop.
-      await waitWithBackoff({
-        delayMs: backoffMs,
-        registerWake: (wake) => {
-          this.#wakeResolve = wake;
-        },
-        signal: this.#controller.signal,
-      });
-      backoffMs = Math.min(maxBackoffMs, backoffMs * 2);
+      await this.#reconnect.waitBeforeRetry();
     }
   }
 

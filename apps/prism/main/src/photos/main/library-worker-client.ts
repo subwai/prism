@@ -28,6 +28,7 @@ export class LibraryWorkerClient<
   private readonly client: WorkerClient<API>;
   private readonly closedMessage: string;
   private readonly renamedListeners = new Listeners<{ from: string; to: string }>();
+  private readonly stoppedListeners = new Listeners();
   private stopped = false;
 
   constructor({ child, closedMessage, log, upgrading }: LibraryWorkerOptions) {
@@ -73,7 +74,19 @@ export class LibraryWorkerClient<
       this.stopped = true;
       this.child.kill();
       this.client.close(this.closedMessage);
+      this.stoppedListeners.tell();
     }
+  }
+
+  /** Runs `listener` once the worker stops or exits (at once if it has already stopped). */
+  onStop(listener: () => void): () => void {
+    if (this.stopped) {
+      listener();
+      return () => {
+        // Already stopped.
+      };
+    }
+    return this.stoppedListeners.add(listener);
   }
 
   /** Hears that a folder was renamed inside Prism so hidden-folder paths stay in sync. */

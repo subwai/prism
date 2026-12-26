@@ -77,4 +77,39 @@ describe('MdnsHostBrowser multi-interface multicast', () => {
     expect(socket.sentInterfaces).toEqual(['192.168.1.215', '10.8.0.2']);
     browser.stop();
   });
+
+  test('query() sends an immediate PTR query and throttles repeat calls within 1 second', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    let nowMs = 20_000;
+    const socket = createFakeBrowserSocket();
+    const browser = new MdnsHostBrowser({
+      createSocket: () => socket as unknown as Socket,
+      listIpv4Interfaces: () => ['192.168.1.215'],
+      now: () => nowMs,
+    });
+
+    // Safe no-op before start or before listening.
+    browser.query();
+    browser.start();
+    browser.query();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(socket.sentInterfaces).toEqual(['192.168.1.215']);
+
+    // Within 1 second of the last query, repeat query() calls are throttled.
+    nowMs += 500;
+    browser.query();
+    await Promise.resolve();
+    expect(socket.sentInterfaces).toEqual(['192.168.1.215']);
+
+    // Once 1 second has passed, query() sends a fresh PTR query immediately.
+    nowMs += 600;
+    browser.query();
+    await Promise.resolve();
+    expect(socket.sentInterfaces).toEqual(['192.168.1.215', '192.168.1.215']);
+
+    browser.stop();
+  });
 });

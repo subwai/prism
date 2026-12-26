@@ -3,7 +3,9 @@ export {
   closeHosts,
   getHostLaunchInfo,
   hostsWritten,
+  onSavedHostsChange,
   openHostMediaStream,
   registerHostsAPI,
   rememberRoles,
+  retainDiscoveryForOfflineHost,
 } from '#hosts/ipc';

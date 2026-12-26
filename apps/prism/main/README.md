@@ -58,8 +58,11 @@ folders and Prism Host libraries share one UI without interfering with each othe
 
 - **mDNS / DNS-SD browsing:** Hosts on the home network announce themselves using multicast DNS
   (the same local discovery protocol Bonjour uses) over UDP packets to `224.0.0.251:5353`. Main
-  listens for `_prism._tcp.local` announcements so the window can show nearby hosts without a
-  central server. The listener is in `@prism/sync`, as hosts use it too.
+  listens for `_prism._tcp.local` announcements while a discovery screen is open, while an open
+  host library is offline, or briefly when a main-process connection to a paired host fails. Any
+  updated LAN address is saved to `saved-hosts.json` and pushed to open host workers so they
+  reconnect automatically after a DHCP address change. The listener is in `@prism/sync`, as hosts
+  use it too.
 - **Pinned-key mTLS over two separate HTTP/2 connections:** After one-time PAKE pairing, each
   active host uses two independent encrypted HTTP/2 connections from this Mac—one in `main` (for
   admin calls and `media://original/` / `media://preview/` streaming) and one inside `host-worker`

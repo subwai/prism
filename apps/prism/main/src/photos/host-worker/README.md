@@ -21,7 +21,8 @@ identically while direct local/SMB folders remain untouched.
 - **Offline-first browsing:** Every read (`listWholeTree`, views, search, entry metadata, numeric
   entry ID resolution, and cached thumbnails) answers straight from the local catalog copy and the
   shared 5 GB thumbnail cache with zero network waits. When the host is unreachable, background
-  sync backs off gently without retry storms.
+  sync backs off gently without retry storms and tells main it is offline so main can listen on
+  mDNS for a changed LAN address and push updated addresses back to the worker.
 
 ## Opening a library its host is still reading
 
