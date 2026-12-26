@@ -8,7 +8,6 @@ import {
   withSubfolders,
   withWholeTree,
 } from '#data/tree/tree-state';
-import type { PhotoEntry } from '@prism/shared';
 import { expect, test, vi } from 'vitest';
 
 /** Wraps `state.children`'s iterator so tests can count full Map clones (`new Map(children)`). */
@@ -18,14 +17,6 @@ function countChildrenClones(state: TreeState) {
   const iterate = vi.fn(() => originalIterator());
   children[Symbol.iterator] = iterate;
   return { iterate, state: { ...state, children } };
-}
-
-function summarize(entries: readonly PhotoEntry[] | undefined) {
-  return entries?.map((entry) => ({
-    hasEntries: entry.summary?.hasEntries,
-    id: entry.id,
-    read: entry.summary?.read,
-  }));
 }
 
 const initialTree = withWholeTree(
@@ -41,6 +32,17 @@ const initialTree = withWholeTree(
   ]),
 );
 
+function applySequentially<Item>(
+  items: readonly Item[],
+  apply: (state: TreeState, batch: readonly Item[]) => TreeState,
+): TreeState {
+  let state = initialTree;
+  for (const item of items) {
+    state = apply(state, [item]);
+  }
+  return state;
+}
+
 test('withSubfolders applies multiple groups identically to sequential updates with one Map clone', () => {
   const groups: SubfolderGroup[] = [
     {
@@ -49,10 +51,7 @@ test('withSubfolders applies multiple groups identically to sequential updates w
         root: [true, true, -1, false],
       }),
     },
-    {
-      parentIds: ['Album'],
-      treeListing: treeListingOf([], { root: [true, true, -1, false] }),
-    },
+    { parentIds: ['Album'], treeListing: treeListingOf([], { root: [true, true, -1, false] }) },
     {
       parentIds: ['Events'],
       treeListing: treeListingOf(
@@ -67,13 +66,9 @@ test('withSubfolders applies multiple groups identically to sequential updates w
 
   const { iterate, state } = countChildrenClones(initialTree);
   const batched = withSubfolders(state, groups);
+  const sequential = applySequentially(groups, withSubfolders);
 
   expect(iterate).toHaveBeenCalledTimes(1);
-
-  let sequential = initialTree;
-  for (const group of groups) {
-    sequential = withSubfolders(sequential, [group]);
-  }
   expect([...batched.children.entries()]).toEqual([...sequential.children.entries()]);
   expect(batched.root).toEqual(sequential.root);
   expect(batched.children.has('Trips/Beach')).toBe(false);
@@ -98,9 +93,7 @@ test('withChangedTiles applies multiple listings with one Map clone and one sibl
     treeListingOf(
       [
         ['Trips', '.', 'Trips', [true, true, -1, true]],
-        // Updates Album again; the later listing wins.
         ['Album', '.', 'Album', [true, true, -1, true]],
-        // Unknown folder is ignored until its parent's subfolders arrive.
         ['Ghost', '.', 'Ghost', [true, false, -1, true]],
       ],
       { root: [true, true, -1, true] },
@@ -110,19 +103,12 @@ test('withChangedTiles applies multiple listings with one Map clone and one sibl
   const { iterate, state } = countChildrenClones(initialTree);
   const untouchedTripsChildren = state.children.get('Trips');
   const batched = withChangedTiles(state, listings);
+  const sequential = applySequentially(listings, withChangedTiles);
 
   expect(iterate).toHaveBeenCalledTimes(1);
-
-  let sequential = initialTree;
-  for (const listing of listings) {
-    sequential = withChangedTiles(sequential, [listing]);
-  }
-
-  expect(summarize(batched.children.get('.'))).toEqual(summarize(sequential.children.get('.')));
-  expect(summarize(batched.children.get('Events'))).toEqual(
-    summarize(sequential.children.get('Events')),
-  );
+  expect([...batched.children.entries()]).toEqual([...sequential.children.entries()]);
   expect(batched.children.get('Trips')).toBe(untouchedTripsChildren);
+  expect(batched.root).toEqual(sequential.root);
   expect(batched.root).toMatchObject({ hasEntries: true, hasSubfolders: true, read: true });
 });
 

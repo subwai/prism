@@ -3,13 +3,11 @@ import {
   isOriginalRequest,
   type OriginalBytes,
 } from '#photos/host-worker/__tests__/loopback-originals';
-import { answerCatalogChanges } from '#photos/host-worker/__tests__/loopback-wire';
 import {
-  buildSnapshotFromFile,
-  Catalog,
-  prepareHostCatalog,
-  STANDALONE_ROOT,
-} from '@prism/catalog';
+  answerCatalogChanges,
+  buildTestSnapshot,
+} from '#photos/host-worker/__tests__/loopback-wire';
+import { Catalog, prepareHostCatalog, STANDALONE_ROOT } from '@prism/catalog';
 import {
   CHANGE_FORMAT_VERSION,
   clampByteRange,
@@ -32,8 +30,6 @@ import {
   type ThumbnailStreamItem,
   ThumbnailStreamRequestSchema,
 } from '@prism/sync';
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 
@@ -87,26 +83,13 @@ export async function startLoopbackHost(
   const originalRequests: number[] = [];
   const control: LoopbackHostControl = {};
 
-  let snapshotBytes = Buffer.alloc(0);
+  let snapshotBytes: Buffer = Buffer.alloc(0);
   let snapshotMeta: SnapshotMetadata | null = null;
 
   async function rebuildSnapshot(): Promise<SnapshotMetadata> {
-    await catalog.committed();
-    const built = await buildSnapshotFromFile(catalogFile, { outputFile: snapshotFile });
-    snapshotBytes = await readFile(snapshotFile);
-    const sha256 = createHash('sha256').update(snapshotBytes).digest('hex');
-    snapshotMeta = {
-      catalogEpoch: built.epoch,
-      changeNumber: built.changeNumber,
-      compressedBytes: snapshotBytes.byteLength,
-      compression: 'zstd',
-      createdMs: Date.now(),
-      formatVersion: SNAPSHOT_FORMAT_VERSION,
-      libraryId,
-      migrations: built.migrations,
-      rawBytes: built.rawBytes,
-      sha256,
-    };
+    const built = await buildTestSnapshot({ catalog, catalogFile, libraryId, snapshotFile });
+    snapshotBytes = built.bytes;
+    snapshotMeta = built.meta;
     return snapshotMeta;
   }
 

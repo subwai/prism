@@ -3,18 +3,21 @@ import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import { HostEdits } from '#photos/host-worker/host-edits';
 import { PinnedOriginals } from '#photos/host-worker/pinned-originals/pinned-originals';
 import type { HostViews } from '#photos/host-worker/views';
-import type { Catalog, CatchUpPage } from '@prism/catalog';
+import { buildSnapshotFromFile, type Catalog, type CatchUpPage } from '@prism/catalog';
 import { emptyFilter, type PhotoEntry, type ViewSpec } from '@prism/shared';
 import {
   type CatalogChangesRequest,
   CatalogChangesRequestSchema,
   type CatalogChangesResponse,
   CHANGE_FORMAT_VERSION,
+  SNAPSHOT_FORMAT_VERSION,
+  type SnapshotMetadata,
   type SyncServerRequest,
   type SyncServerResponse,
   type SyncTransportClient,
 } from '@prism/sync';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { onTestFinished } from 'vitest';
@@ -90,10 +93,7 @@ export function makeLoopbackConfig(params: {
 }
 
 /** Converts a `@prism/catalog` `CatchUpPage` into the Host API wire `CatalogChangesResponse`. */
-export function pageToWireResponse(
-  page: CatchUpPage,
-  fromChangeNumber: number,
-): CatalogChangesResponse {
+function pageToWireResponse(page: CatchUpPage, fromChangeNumber: number): CatalogChangesResponse {
   return {
     catalogEpoch: page.epoch,
     entries: page.entries.map((entry) => ({
@@ -165,39 +165,80 @@ export function pageToWireResponse(
   };
 }
 
+/** Builds a compressed zstd snapshot from a test host catalog and computes its wire metadata. */
+export async function buildTestSnapshot(options: {
+  catalog: Catalog;
+  catalogFile: string;
+  libraryId: string;
+  snapshotFile: string;
+}): Promise<{ bytes: Buffer; meta: SnapshotMetadata }> {
+  await options.catalog.committed();
+  const built = await buildSnapshotFromFile(options.catalogFile, {
+    outputFile: options.snapshotFile,
+  });
+  const bytes = await readFile(options.snapshotFile);
+  return {
+    bytes,
+    meta: {
+      catalogEpoch: built.epoch,
+      changeNumber: built.changeNumber,
+      compressedBytes: bytes.byteLength,
+      compression: 'zstd',
+      createdMs: Date.now(),
+      formatVersion: SNAPSHOT_FORMAT_VERSION,
+      libraryId: options.libraryId,
+      migrations: built.migrations,
+      rawBytes: built.rawBytes,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    },
+  };
+}
+
+/** Reads catalog changes for `body` into a wire `CatalogChangesResponse`, or forces snapshot mode. */
+export async function readChangesWireResponse(
+  catalog: Catalog,
+  body: CatalogChangesRequest,
+  forceReason?: 'epochChanged' | 'tombstonesPruned' | null,
+): Promise<CatalogChangesResponse> {
+  const result = forceReason
+    ? null
+    : await catalog.call('readChangesSince', {
+        cursor: body.cursor,
+        expectedEpoch: body.catalogEpoch,
+        limit: body.limit,
+        sinceChangeNumber: body.sinceChangeNumber,
+        upToChangeNumber: body.upToChangeNumber,
+      });
+  if (result?.kind === 'page') {
+    return pageToWireResponse(result.page, body.sinceChangeNumber);
+  }
+  const meta = result ? null : await catalog.call('catalogMeta');
+  const latest = result ? result.currentChangeNumber : (meta?.changeNumber ?? 0);
+  return {
+    catalogEpoch: result ? result.epoch : (meta?.epoch ?? ''),
+    entries: [],
+    folderRatings: [],
+    folders: [],
+    formatVersion: CHANGE_FORMAT_VERSION,
+    fromChangeNumber: body.sinceChangeNumber,
+    hasMore: false,
+    latestChangeNumber: latest,
+    minRetainedChangeNumber: result ? result.minRetainedChangeNumber : latest,
+    removed: [],
+    requiresSnapshot: true,
+    requiresSnapshotReason: result ? result.reason : (forceReason ?? 'epochChanged'),
+    toChangeNumber: latest,
+  };
+}
+
 /** Answers `POST /api/v1/catalog/changes` from a loopback host's `catalog`. */
 export async function answerCatalogChanges(
   catalog: Catalog,
   request: SyncServerRequest,
   response: SyncServerResponse,
 ): Promise<void> {
-  const body: CatalogChangesRequest = await request.readJson(CatalogChangesRequestSchema);
-  const result = await catalog.call('readChangesSince', {
-    cursor: body.cursor,
-    expectedEpoch: body.catalogEpoch,
-    limit: body.limit,
-    sinceChangeNumber: body.sinceChangeNumber,
-    upToChangeNumber: body.upToChangeNumber,
-  });
-  if (result.kind === 'requiresSnapshot') {
-    response.sendJson(200, {
-      catalogEpoch: result.epoch,
-      entries: [],
-      folderRatings: [],
-      folders: [],
-      formatVersion: CHANGE_FORMAT_VERSION,
-      fromChangeNumber: body.sinceChangeNumber,
-      hasMore: false,
-      latestChangeNumber: result.currentChangeNumber,
-      minRetainedChangeNumber: result.minRetainedChangeNumber,
-      removed: [],
-      requiresSnapshot: true,
-      requiresSnapshotReason: result.reason,
-      toChangeNumber: result.currentChangeNumber,
-    } satisfies CatalogChangesResponse);
-    return;
-  }
-  response.sendJson(200, pageToWireResponse(result.page, body.sinceChangeNumber));
+  const body = await request.readJson(CatalogChangesRequestSchema);
+  response.sendJson(200, await readChangesWireResponse(catalog, body));
 }
 
 /** The edits of a host library in a test; read-only unless `readOnlyReason` says otherwise. */
