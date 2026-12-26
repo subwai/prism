@@ -9,7 +9,7 @@ import {
 import { folderURL } from '#data/urls';
 import { useLibrary } from '#hooks/use-library';
 import { useGlobalCommands } from '#keyboard/commands';
-import { useShortcut } from '#keyboard/shortcuts';
+import { useShortcutLabel } from '#keyboard/shortcuts';
 import { Toast } from '@prism/design-system';
 import {
   isPathHidden,
@@ -68,7 +68,7 @@ function galleryModeOf(pathname: string) {
 export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
   const library = useLibrary();
   const status = useHiddenStatus();
-  const shortcut = useShortcut();
+  const shortcutLabel = useShortcutLabel();
   const navigate = useNavigate();
   const location = useLocation();
   const [unlockOpen, setUnlockOpen] = useState(false);
@@ -173,7 +173,7 @@ export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
         const hidWhileLocked = hide && !result.status.unlocked;
         if (hidWhileLocked) {
           leaveHiddenLocation(new Set([folder.id]));
-          const hint = shortcut('toggleHiddenFolders');
+          const hint = shortcutLabel('toggleHiddenFolders');
           showToast(
             hint
               ? `Hidden “${folder.name}” · Unlock with ${hint}`
