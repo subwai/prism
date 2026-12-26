@@ -1,6 +1,7 @@
 import { HostConnectionPool } from '#hosts/connection/connection-pool';
 import { HostWakeSender, type HostWakeSenderOptions } from '#hosts/connection/wake-on-lan';
 import { saveDiscoveredAddresses } from '#hosts/discovery/discovered-addresses';
+import { HostDiscovery } from '#hosts/discovery/host-discovery';
 import {
   browseHostFolders,
   closeHostPairingWindow,
@@ -39,6 +40,7 @@ import {
 } from '@prism/shared';
 import {
   type EditingRoles,
+  type Http2SyncClient,
   MdnsHostBrowser,
   type StreamRequestOptions,
   type SyncStreamResponse,
@@ -46,9 +48,13 @@ import {
 
 /** Options for creating a `HostManager`. */
 export interface HostManagerOptions {
+  /** Custom HTTP/2 connector (for unit tests); defaults to `Http2SyncClient.connect`. */
+  connectClient?: typeof Http2SyncClient.connect;
   connectTimeoutMs?: number;
   /** Directory where `device-identity.json` and `saved-hosts.json` are stored. */
   dataDirectory: string;
+  /** How long on-demand mDNS rediscovery waits after a connect failure (for tests). */
+  discoverTimeoutMs?: number;
   /** Whether this is a development build, whose device name says "(dev)". */
   isDevelopmentBuild?: boolean;
   /** Optional custom mDNS browser (for tests). */
@@ -85,23 +91,30 @@ export class HostManager {
   readonly store: HostStore;
   readonly pool: HostConnectionPool;
   readonly browser: MdnsHostBrowser;
+  readonly discovery: HostDiscovery;
   private readonly prismVersion: string;
   private readonly requestTimeoutMs: number | undefined;
   private readonly wakeSender: HostWakeSender;
   private readonly discoveredListeners = new Listeners<DiscoveredHost[]>();
   private readonly unsubscribeStore: () => void;
-  private readonly unsubscribeBrowser: () => void;
   private knownSavedHostIds = new Set<string>();
 
   constructor(options: HostManagerOptions) {
     this.store = new HostStore(options.dataDirectory, options);
     this.browser = options.mdnsBrowser ?? new MdnsHostBrowser();
-    this.pool = new HostConnectionPool(this.store, {
-      connectTimeoutMs: options.connectTimeoutMs,
-      resolveLiveAddress: (hostId) => {
-        const live = this.browser.list().find((host) => host.hostId === hostId);
-        return live ? { address: live.address, port: live.port } : null;
+    this.discovery = new HostDiscovery({
+      browser: this.browser,
+      discoverTimeoutMs: options.discoverTimeoutMs,
+      onChange: (discovered) => this.emitDiscovered(discovered),
+      persistAddresses: async (discovered) => {
+        await saveDiscoveredAddresses(this.store, await this.savedHosts(), discovered);
       },
+    });
+    this.pool = new HostConnectionPool(this.store, {
+      connectClient: options.connectClient,
+      connectTimeoutMs: options.connectTimeoutMs,
+      discoverLiveAddress: (hostId, lookup) => this.discovery.discoverEndpoint(hostId, lookup),
+      resolveLiveAddress: (hostId) => this.discovery.resolveLiveAddress(hostId),
     });
     this.prismVersion = options.prismVersion;
     this.requestTimeoutMs = options.requestTimeoutMs;
@@ -110,13 +123,6 @@ export class HostManager {
     this.unsubscribeStore = this.store.onSavedHostsChange((hosts) => {
       this.knownSavedHostIds = new Set(hosts.map((host) => host.hostId));
       this.emitDiscovered(this.browser.list());
-    });
-
-    this.unsubscribeBrowser = this.browser.onChange((discovered) => {
-      this.savedHosts()
-        .then((saved) => saveDiscoveredAddresses(this.store, saved, discovered))
-        .catch(() => null);
-      this.emitDiscovered(discovered);
     });
   }
 
@@ -160,10 +166,10 @@ export class HostManager {
     return this.annotateDiscovered(this.browser.list());
   }
   startDiscovery(): void {
-    this.browser.start();
+    this.discovery.startUi();
   }
   stopDiscovery(): void {
-    this.browser.stop();
+    this.discovery.stopUi();
   }
 
   /** Pairs this computer with a Prism Host using a one-time PAKE code. */
@@ -240,6 +246,7 @@ export class HostManager {
 
   /** What it takes to launch `host-worker` for `hostId`. Makes this computer's identity if needed. */
   async getLaunchInfo(hostId: string): Promise<HostLaunchInfo> {
+    await this.discovery.flushSaves();
     const host = await this.store.getSavedHost(hostId);
     if (!host) {
       throw new Error(`Unknown paired host: ${hostId}`);
@@ -277,15 +284,15 @@ export class HostManager {
   }
 
   /** Waits for all queued store writes to finish before quitting. */
-  flush(): Promise<unknown> {
-    return this.store.flush();
+  async flush(): Promise<unknown> {
+    await this.discovery.flushSaves();
+    return await this.store.flush();
   }
 
   /** Stops mDNS discovery, unsubscribes listeners, and closes all pooled HTTP/2 connections. */
   async close(): Promise<void> {
     this.unsubscribeStore();
-    this.unsubscribeBrowser();
-    this.browser.stop();
+    this.discovery.close();
     await this.pool.closeAll();
   }
 }

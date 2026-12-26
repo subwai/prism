@@ -2,7 +2,7 @@ import { connectToHost } from '#hosts/connection/connect-to-host';
 import { buildClientCapabilities, type HostWorkerConfig } from '#photos/host-config';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { CatalogSyncUpdate } from '#photos/host-worker/catalog-sync';
-import { type Activity, IDLE_ACTIVITY } from '@prism/shared';
+import { type Activity, type HostAddresses, IDLE_ACTIVITY } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
   checkVersionCompatibility,
@@ -47,6 +47,34 @@ export function isSameStatus(left: HostSyncStatus, right: HostSyncStatus): boole
   const leftReason = 'reason' in left ? left.reason : undefined;
   const rightReason = 'reason' in right ? right.reason : undefined;
   return left.kind === right.kind && leftReason === rightReason;
+}
+
+/** Calls `onOffline` only when a sync status listener switches between offline and reachable. */
+export function watchHostOffline(
+  onStatusChange: (listener: (status: HostSyncStatus) => void) => () => void,
+  onOffline: (offline: boolean) => void,
+): () => void {
+  let reportedOffline = false;
+  return onStatusChange((status) => {
+    const offline = status.kind === 'offline';
+    if (offline !== reportedOffline) {
+      reportedOffline = offline;
+      onOffline(offline);
+    }
+  });
+}
+
+/** Whether two host endpoints have the exact same local, custom, public addresses and port. */
+export function hasSameEndpoint(
+  first: { addresses: HostAddresses; port: number },
+  second: { addresses: HostAddresses; port: number },
+): boolean {
+  return (
+    first.port === second.port &&
+    first.addresses.local === second.addresses.local &&
+    first.addresses.custom === second.addresses.custom &&
+    first.addresses.public === second.addresses.public
+  );
 }
 
 /** Whether the host and this Mac have the roles in `after` that they had before. */

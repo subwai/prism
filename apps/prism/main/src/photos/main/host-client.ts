@@ -1,4 +1,5 @@
 import type {
+  HostAddressUpdate,
   HostPhotoBackend,
   HostWorkerConfig,
   OriginalPlace,
@@ -6,7 +7,7 @@ import type {
 } from '#photos/host-config';
 import { LibraryWorkerClient } from '#photos/main/library-worker-client';
 import type { WorkerMessage } from '#photos/messages';
-import { type AddFilesResult, debug } from '@prism/shared';
+import { type AddFilesResult, debug, Listeners } from '@prism/shared';
 import type { EditingRoles } from '@prism/sync';
 import { utilityProcess } from 'electron';
 import path from 'node:path';
@@ -16,6 +17,7 @@ const logCalls = debug('main:host-calls');
 /** The client of the host worker, which opens one library a paired Prism Host serves. */
 export class HostBackendClient extends LibraryWorkerClient<HostPhotoBackend> {
   private readonly rolesHeard: (roles: EditingRoles) => void;
+  private readonly offlineListeners = new Listeners<boolean>();
 
   constructor(
     config: HostWorkerConfig,
@@ -48,9 +50,23 @@ export class HostBackendClient extends LibraryWorkerClient<HostPhotoBackend> {
     return this.call('addFiles', folderId, sourcePaths);
   }
 
+  /** Delivers updated host addresses (for example after mDNS rediscovery) to the running worker. */
+  updateHostAddresses(hosts: HostAddressUpdate[]): void {
+    if (hosts.length > 0) {
+      this.send({ hosts, kind: 'updateHostAddresses' });
+    }
+  }
+
+  /** Subscribes to whether this worker's host is currently unreachable. */
+  onOfflineChange(listener: (offline: boolean) => void): () => void {
+    return this.offlineListeners.add(listener);
+  }
+
   protected override receive(message: WorkerMessage): void {
     if (message.kind === 'roles') {
       this.rolesHeard(message.roles);
+    } else if (message.kind === 'hostOffline') {
+      this.offlineListeners.tell(message.offline);
     } else {
       super.receive(message);
     }

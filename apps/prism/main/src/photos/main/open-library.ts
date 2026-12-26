@@ -1,5 +1,11 @@
 import { hiddenFolders, sendHiddenStatusToWindow } from '#hidden/ipc';
-import { getHostLaunchInfo, rememberRoles } from '#hosts';
+import {
+  getHostLaunchInfo,
+  onSavedHostsChange,
+  rememberRoles,
+  retainDiscoveryForOfflineHost,
+} from '#hosts';
+import { createHostAddressSync } from '#photos/main/host-address-sync';
 import type { LastLibrary } from '#photos/main/remembered/last-library';
 import { openHostLibrary, openSession, sessionStorageKey } from '#photos/main/sessions';
 import { PHOTO_CHANNELS, type PhotoRoot } from '@prism/shared';
@@ -53,6 +59,14 @@ async function openFromHost(
     },
     upgrading: () => sendUpgrading(event.sender, true),
   });
+  const addressSync = createHostAddressSync({
+    initialHosts: [host, ...otherHosts],
+    onSavedHostsChange,
+    retainDiscovery: retainDiscoveryForOfflineHost,
+    sendAddressUpdates: (updates) => client.updateHostAddresses(updates),
+  });
+  client.onOfflineChange((offline) => addressSync.setOffline(offline));
+  client.onStop(() => addressSync.stop());
   const folder = await client.folder.finally(() => sendUpgrading(event.sender, false));
   await client.call(
     'setExcludedFolders',

@@ -37,6 +37,13 @@ export function hostReadOnlyReason(roles: {
   return null;
 }
 
+/** Updated network addresses and port for a paired host, sent to a running `host-worker`. */
+export interface HostAddressUpdate {
+  addresses: HostAddresses;
+  hostId: string;
+  port: number;
+}
+
 /** Another paired host that has the same library, such as a mirror of it. */
 export interface OtherHost {
   addresses: HostAddresses;
@@ -77,6 +84,14 @@ export interface HostWorkerConfig {
   /** Desktop app version advertised during protocol compatibility checks. */
   prismVersion: string;
 }
+
+const HostAddressUpdateSchema = object({
+  addresses: HostAddressesSchema,
+  hostId: NonEmptyShortText,
+  port: PortSchema,
+});
+
+const HostAddressUpdatesSchema = array(HostAddressUpdateSchema);
 
 const OtherHostSchema = object({
   addresses: HostAddressesSchema,
@@ -138,6 +153,15 @@ export interface PinnedCopy {
 /** Validates and returns a `HostWorkerConfig` sent over the parent IPC port. */
 export function parseHostWorkerConfig(value: unknown): HostWorkerConfig {
   const result = safeParse(HostWorkerConfigSchema, value);
+  if (!result.success) {
+    throw new Error(result.issues[0].message);
+  }
+  return result.output;
+}
+
+/** Validates and returns updated host addresses sent from main to a running `host-worker`. */
+export function parseHostAddressUpdates(value: unknown): HostAddressUpdate[] {
+  const result = safeParse(HostAddressUpdatesSchema, value);
   if (!result.success) {
     throw new Error(result.issues[0].message);
   }
