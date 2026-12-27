@@ -101,6 +101,62 @@ test('asks for the thumbnails of entries on screen that a catalog update brought
   expect(asked).toEqual([['a.jpg'], ['b.jpg']]);
 });
 
+test('streams a fresh thumbnail when a shown photo is rewritten (such as by rating it)', async () => {
+  const metadata = { modifiedMs: 1000, size: 10 };
+  const catalog = {
+    call: (_method: string, wanted: string[]) =>
+      Promise.resolve(
+        wanted.includes('a.jpg') ? [{ entry: 1, id: 'a.jpg', inode: '1', ...metadata }] : [],
+      ),
+  };
+  const askedKeys: string[] = [];
+  const client = {
+    openStream: ({ body }: { body: Buffer }) => {
+      const { items } = JSON.parse(body.toString()) as ThumbnailStreamRequest;
+      askedKeys.push(...items.map((item) => item.thumbnailKey));
+      const frames = items.map(({ entry, thumbnailKey }) =>
+        encodeBinaryFrame(
+          { byteLength: 1, contentType: 'image/webp', entry, kind: 'thumbnail', thumbnailKey },
+          Buffer.from('x'),
+        ),
+      );
+      return Promise.resolve({ body: Readable.from(frames), close: () => null, status: 200 });
+    },
+  };
+  const host = ownHost(
+    { displayName: 'Studio', hostId: 'host-1' },
+    client as unknown as SyncTransportClient,
+  );
+  const updates: ThumbnailUpdate[] = [];
+  const streamer = new HostThumbnailStreamer({
+    cache: thumbnailCache(await testTempDirectory('prism-host-streamer-rewrite-')),
+    catalogStore: {
+      withCatalog: (run: (from: typeof catalog) => unknown) => run(catalog),
+    } as unknown as HostCatalogStore,
+    getHost: () => host,
+    sendThumbnail: (update: ThumbnailUpdate) => updates.push(update),
+  });
+
+  streamer.updateScreen({ foldersToRead: [], shown: ['a.jpg'], views: [] });
+  await streamer.whenIdle();
+  expect(askedKeys).toHaveLength(1);
+
+  // Rewriting the file on the host changes its size and modified time, giving it a new key.
+  metadata.modifiedMs = 2000;
+  metadata.size = 24;
+  streamer.onCatalogUpdated();
+  await streamer.whenIdle();
+
+  expect(askedKeys).toHaveLength(2);
+  expect(askedKeys[1]).not.toBe(askedKeys[0]);
+  expect(updates).toHaveLength(2);
+  expect(updates[1]).toEqual({
+    entryId: 'a.jpg',
+    status: 'ready',
+    url: `media://thumbnail/${askedKeys[1]}.webp`,
+  });
+});
+
 test('asks a mirror by its own numbers, and only for what it has', async () => {
   const both = new Set(['a.jpg', 'b.jpg']);
   const { asked, streamer, updates } = await openStreamer(both, both, new Set(['b.jpg']));

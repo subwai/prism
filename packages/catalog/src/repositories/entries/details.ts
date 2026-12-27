@@ -68,7 +68,9 @@ const setDetailsQuery = preparedOnce((db) =>
       approvalPercent: sql.placeholder('approvalPercent'),
       camera: sql.placeholder('camera'),
       changeNumber: sql.placeholder('changeNumber'),
-      detailsOnly: 1,
+      // Keep a structural change from the same transaction (such as a rating rewrite listing the
+      // new file size and time before storing its details) from being downgraded to details-only.
+      detailsOnly: sql`iif(${entries.changeNumber} = ${sql.placeholder('changeNumber')} AND ${entries.detailsOnly} = 0, 0, 1)`,
       exif: sql.placeholder('exif'),
       exifRead: DETAILS_CODES.read,
       lens: sql.placeholder('lens'),
@@ -133,7 +135,7 @@ const setUnreadableQuery = preparedOnce((db) =>
     .update(entries)
     .set({
       changeNumber: sql.placeholder('changeNumber'),
-      detailsOnly: 1,
+      detailsOnly: sql`iif(${entries.changeNumber} = ${sql.placeholder('changeNumber')} AND ${entries.detailsOnly} = 0, 0, 1)`,
       exifRead: DETAILS_CODES.unreadable,
     })
     .where(matchAll(atPlaceholderId, isUnread, isAsRead))

@@ -122,6 +122,31 @@ const entryFolderQuery = preparedOnce((db) =>
     .prepare(),
 );
 
+/** What the local catalog held of an entry before catch-up overwrites it. */
+export interface SyncedEntryBefore {
+  inode: string | null;
+  kind: number;
+  modifiedMs: number | null;
+  name: string;
+  parent: number;
+  size: number | null;
+}
+
+const syncedEntryBeforeQuery = preparedOnce((db) =>
+  db
+    .select({
+      inode: entries.inode,
+      kind: entries.kind,
+      modifiedMs: entries.modifiedMs,
+      name: entries.name,
+      parent: entries.parent,
+      size: entries.size,
+    })
+    .from(entries)
+    .where(byEntryNumber)
+    .prepare(),
+);
+
 /** The folder that holds the entry with host number `entry`, by number and path, if it is here. */
 export function folderOfEntry(
   db: CatalogDatabase,
@@ -133,6 +158,11 @@ export function folderOfEntry(
 /** Whether an entry row with host number `entry` currently exists in `entries`. */
 export function hasEntryNumber(db: CatalogDatabase, entry: number): boolean {
   return entryExistsQuery(db).get({ entry }) !== undefined;
+}
+
+/** What the local catalog holds for host number `entry` before a catch-up row replaces it. */
+export function syncedEntryBefore(db: CatalogDatabase, entry: number): SyncedEntryBefore | null {
+  return syncedEntryBeforeQuery(db).get({ entry }) ?? null;
 }
 
 const replaceSyncedEntryStatement = preparedOnce((db) =>
