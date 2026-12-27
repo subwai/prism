@@ -202,7 +202,6 @@ describe('runCatalogSyncPass incremental fast path and CoW fallback', () => {
       kind: 'storeDetails',
     });
     await host.committed();
-
     expect(await sync()).toMatchObject({
       kind: 'updated',
       update: { kind: 'catchUp', onlyDetails: true, treeChanged: false, wasSwapped: false },
@@ -211,6 +210,22 @@ describe('runCatalogSyncPass incremental fast path and CoW fallback', () => {
     expect(replaced).not.toHaveBeenCalled();
     expect(await currentCatalog()).toBe(catalogBefore);
     expect(await entryAt('Trips/a.jpg')).toMatchObject({ id: 'Trips/a.jpg', rating: 5 });
+
+    // 3. Rating a photo rewrites the file (`list` + `storeDetails`): must report `onlyDetails: false`.
+    const rated = makeTestEntry('Trips/b.jpg', 'image', '12');
+    if (rated.metadata) {
+      rated.metadata = { ...rated.metadata, modifiedMs: 3000, size: 4120 };
+    }
+    host.write({ entries: [rated], kind: 'list' });
+    host.write({
+      details: [{ exif: { rating: 4 }, id: 'Trips/b.jpg', modifiedMs: 3000, size: 4120 }],
+      kind: 'storeDetails',
+    });
+    await host.committed();
+    expect(await sync()).toMatchObject({
+      kind: 'updated',
+      update: { kind: 'catchUp', onlyDetails: false, wasSwapped: false },
+    });
   });
 
   it('falls back to CoW swap for large catch-ups, reuses prefetched pages, and preserves prior in-place writes', async () => {

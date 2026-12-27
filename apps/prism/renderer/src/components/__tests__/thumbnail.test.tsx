@@ -1,9 +1,24 @@
 import { renderInLibrary } from '#components/__tests__/render';
 import { Thumbnail } from '#components/thumbnail';
 import { fakeAPI, photo, sendThumbnail } from '#data/__tests__/fixtures';
-import { cachedThumbnailURL } from '@prism/shared';
+import type * as Shared from '@prism/shared';
+import { cachedThumbnailURL, type PhotoEntry } from '@prism/shared';
 import { useState } from 'react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+
+const servedCachedURLs = new Map<string, string>();
+vi.mock('@prism/shared', async (importOriginal) => {
+  const shared = await importOriginal<typeof Shared>();
+  return {
+    ...shared,
+    cachedThumbnailURL(
+      ...args: Parameters<typeof shared.cachedThumbnailURL>
+    ): ReturnType<typeof shared.cachedThumbnailURL> {
+      const url = shared.cachedThumbnailURL(...args);
+      return servedCachedURLs.get(url) ?? url;
+    },
+  };
+});
 
 /** A small image the window can load, as a thumbnail the worker made. */
 async function madeThumbnail() {
@@ -106,4 +121,59 @@ test('a thumbnail made this session shows on the first frame of a tile that come
   const image = screen.container.querySelector('img');
   expect(image?.getAttribute('src')).toBe(url);
   await expect.element(image).toBeVisible();
+});
+
+/** `entry`'s thumbnail, whose metadata updates when clicked, as after a host file rewrite. */
+function Rewritten({ updatedEntry }: { updatedEntry: PhotoEntry }) {
+  const [current, setCurrent] = useState<PhotoEntry>(entry);
+  return (
+    <>
+      <button type="button" onClick={() => setCurrent(updatedEntry)}>
+        Rewrite
+      </button>
+      <Thumbnail entry={current} />
+    </>
+  );
+}
+
+test('a loaded cached thumbnail stays visible while a replacement streams after a file rewrite', async () => {
+  const api = fakeAPI();
+  const oldBlob = await madeThumbnail();
+  const newBlob = await madeThumbnail();
+  const updatedEntry: PhotoEntry = {
+    ...entry,
+    metadata: { accessedMs: 0, createdMs: 0, modifiedMs: 3, size: 2 },
+    rating: 4,
+  };
+  const oldURL = cachedThumbnailURL('test', entry);
+  servedCachedURLs.set(oldURL, oldBlob);
+
+  try {
+    const { screen } = await renderInLibrary(<Rewritten updatedEntry={updatedEntry} />, { api });
+    await expect
+      .poll(() => screen.container.querySelector('img')?.getAttribute('src'))
+      .toBe(oldBlob);
+    await expect.element(screen.container.querySelector('img')).toBeVisible();
+
+    // Updating metadata changes the cached URL to an uncached `media:` URL that fails to load.
+    // Once `<MadeThumbnail>` takes over (`span.contents`), it keeps showing the previously loaded
+    // thumbnail instead of dropping to the image placeholder icon.
+    await screen.getByRole('button', { name: 'Rewrite' }).click();
+    await expect
+      .poll(() => screen.container.querySelector('span.contents img')?.getAttribute('src'))
+      .toBe(oldBlob);
+    await expect
+      .element(screen.container.querySelector<HTMLImageElement>('span.contents img'))
+      .toBeVisible();
+    expect(screen.container.querySelector('.lucide-image')).toBeNull();
+
+    // Once the worker streams the replacement thumbnail, the tile swaps to it.
+    sendThumbnail(api, { entryId: entry.id, status: 'ready', url: newBlob });
+    await expect
+      .poll(() => screen.container.querySelector('img')?.getAttribute('src'))
+      .toBe(newBlob);
+    await expect.element(screen.container.querySelector('img')).toBeVisible();
+  } finally {
+    servedCachedURLs.clear();
+  }
 });

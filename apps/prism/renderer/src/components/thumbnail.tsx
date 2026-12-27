@@ -1,4 +1,5 @@
 import { HiddenBadge } from '#components/hidden/hidden-badge';
+import { LoadedImage } from '#components/loaded-image';
 import { useVisible } from '#components/use-visible';
 import { mayTileChange } from '#data/tree/folder-summary';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
@@ -22,59 +23,6 @@ interface ThumbnailImageProps {
 }
 
 /**
- * When an image showed: not yet, on its tile's first frame, or later. Only a late one fades in,
- * so tiles scrolled back on screen, whose images the browser still holds, don't blink.
- */
-type ImageArrival = 'waiting' | 'at-once' | 'late';
-
-/**
- * An image that shows once it has loaded, and `placeholder` until then. A cached thumbnail is
- * found through the library worker, which on a network share can take a while, so the tile
- * keeps its icon meanwhile rather than standing empty, and an image that fails never shows as
- * broken before the tile turns to something else. One the browser decoded already shows on its
- * first frame, and a new `src` keeps the last image up until it loads, as the browser does.
- */
-function LoadedImage({
-  src,
-  placeholder = null,
-  onError,
-}: {
-  src: string;
-  placeholder?: ReactNode;
-  onError?: () => void;
-}) {
-  const [arrival, setArrival] = useState<ImageArrival>('waiting');
-  return (
-    <>
-      <img
-        ref={(node) => {
-          if (node?.complete && node.naturalWidth > 0) {
-            setArrival((current) => (current === 'waiting' ? 'at-once' : current));
-          }
-        }}
-        src={src}
-        alt=""
-        draggable={false}
-        // An attribute rather than a class, so the caption can tell when its tile has a picture.
-        hidden={arrival === 'waiting'}
-        className={cn(
-          'block size-full object-cover',
-          // Opacity only, which the GPU animates without layout or repaint, so a screenful of
-          // tiles fading in at once costs the scroll nothing.
-          arrival === 'late' && 'animate-fade-in',
-        )}
-        onLoad={() => setArrival((current) => (current === 'waiting' ? 'late' : current))}
-        onError={() => {
-          setArrival('waiting');
-          onError?.();
-        }}
-      />
-      {arrival === 'waiting' && placeholder}
-    </>
-  );
-}
-
-/**
  * The cached thumbnail, which shows on the first frame it can, with no call to make it first.
  * One that is not cached fails to load, and is made once the tile is on screen instead.
  */
@@ -89,12 +37,20 @@ function ThumbnailImage({
   const cached = useCachedThumbnail(entry);
   // The URL that failed, so a new one, as the file changes or a refresh reads it again, is tried.
   const [missing, setMissing] = useState<string | null>(null);
+  // The last cached URL that painted for this entry, kept up while a replacement thumbnail streams
+  // (such as after rating a photo on Prism Host changes its file size or modified time).
+  const [lastLoaded, setLastLoaded] = useState<string | null>(null);
+  const keptWhileMaking = lastLoaded ? (
+    <LoadedImage src={lastLoaded} placeholder={whileMaking} fade={false} />
+  ) : (
+    whileMaking
+  );
   // One made this session shows at once, as a tile scrolled back on screen would stand empty while
   // its cached one fails. A tile with an icon keeps it until the image made for it has loaded.
   const madeThisSession = useThumbnailResult(entry.id);
   if (madeThisSession?.status === 'ready') {
-    const icon = missing === cached ? whileMaking : placeholder;
-    return <LoadedImage src={madeThisSession.url} placeholder={icon} />;
+    const icon = missing === cached ? keptWhileMaking : placeholder;
+    return <LoadedImage src={madeThisSession.url} placeholder={icon} fade={!lastLoaded} />;
   }
   if (missing === cached) {
     return (
@@ -104,11 +60,18 @@ function ThumbnailImage({
         visible={visible}
         fallbacks={fallbacks}
         placeholder={placeholder}
-        whileMaking={whileMaking}
+        whileMaking={keptWhileMaking}
       />
     );
   }
-  return <LoadedImage src={cached} placeholder={placeholder} onError={() => setMissing(cached)} />;
+  return (
+    <LoadedImage
+      src={cached}
+      placeholder={placeholder}
+      onLoad={() => setLastLoaded(cached)}
+      onError={() => setMissing(cached)}
+    />
+  );
 }
 
 /**

@@ -1,4 +1,4 @@
-import { details, entry, openDatabase } from '#__tests__/fixtures';
+import { changedAt, details, entry, openDatabase } from '#__tests__/fixtures';
 import { catalogDatabase } from '#database/catalog-database';
 import { ensureCatalogMeta, readCatalogMeta } from '#repositories/catalog-meta';
 import { registerLibrary } from '#repositories/libraries';
@@ -67,4 +67,66 @@ test('finishCatchUp invalidates stale tree_listings on tree changes without rebu
   const emptyResult = applyCatchUpPages(clientDb, clientLibrary, []);
   expect(emptyResult.appliedRows).toBe(0);
   expect(readCatalogMeta(clientDb)).toEqual(beforeEmpty);
+});
+
+test('a file rewrite paired with details (such as rating a photo) is never classified as details-only', () => {
+  const hostRaw = openDatabase();
+  const clientRaw = openDatabase();
+  const hostDb = catalogDatabase(hostRaw);
+  const clientDb = catalogDatabase(clientRaw);
+  const hostLibrary = registerLibrary(hostDb, '/');
+  const clientLibrary = registerLibrary(clientDb, '/');
+  const hostMeta = ensureCatalogMeta(hostDb);
+
+  writeCatalog(hostDb, hostLibrary, [
+    { entries: [entry('Trips'), entry('Trips/a.jpg'), entry('Trips/b.jpg')], kind: 'list' },
+    { folderId: 'Trips', kind: 'markIndexed' },
+  ]);
+  const initialPage = readChangesSince(hostDb, hostLibrary, { sinceChangeNumber: 0 });
+  if (initialPage.kind !== 'page') {
+    throw new Error('Expected initial catch-up page.');
+  }
+  applyCatchUpPages(clientDb, clientLibrary, [initialPage.page]);
+
+  // Same transaction (as `storeRewrite` batches `list` and `storeDetails` after rating a file):
+  // the host keeps `detailsOnly = 0` on the row so catch-up is not treated as details-only.
+  const rewrittenA = entry('Trips/a.jpg', { metadata: { ...changedAt(2000), size: 64 } });
+  writeCatalog(hostDb, hostLibrary, [
+    { entries: [rewrittenA], kind: 'list' },
+    {
+      details: [{ exif: { rating: 4 }, id: 'Trips/a.jpg', modifiedMs: 2000, size: 64 }],
+      kind: 'storeDetails',
+    },
+  ]);
+  const sameTxPage = readChangesSince(hostDb, hostLibrary, {
+    expectedEpoch: hostMeta.epoch,
+    sinceChangeNumber: initialPage.page.toChangeNumber,
+  });
+  if (sameTxPage.kind !== 'page') {
+    throw new Error('Expected same-transaction catch-up page.');
+  }
+  expect(sameTxPage.page.entries.find((row) => row.name === 'a.jpg')?.detailsOnly).toBe(0);
+  const sameTxResult = applyCatchUpPages(clientDb, clientLibrary, [sameTxPage.page]);
+  expect(sameTxResult.onlyDetails).toBe(false);
+
+  // Separate transactions on the host before the client catches up (`list`, then `storeDetails`):
+  // the host row arrives with `detailsOnly = 1`, yet the client sees `size`/`modifiedMs` changed.
+  const rewrittenB = entry('Trips/b.jpg', { metadata: { ...changedAt(3000), size: 72 } });
+  writeCatalog(hostDb, hostLibrary, [{ entries: [rewrittenB], kind: 'list' }]);
+  writeCatalog(hostDb, hostLibrary, [
+    {
+      details: [{ exif: { rating: 5 }, id: 'Trips/b.jpg', modifiedMs: 3000, size: 72 }],
+      kind: 'storeDetails',
+    },
+  ]);
+  const separateTxPage = readChangesSince(hostDb, hostLibrary, {
+    expectedEpoch: hostMeta.epoch,
+    sinceChangeNumber: sameTxPage.page.toChangeNumber,
+  });
+  if (separateTxPage.kind !== 'page') {
+    throw new Error('Expected separate-transaction catch-up page.');
+  }
+  expect(separateTxPage.page.entries.find((row) => row.name === 'b.jpg')?.detailsOnly).toBe(1);
+  const separateTxResult = applyCatchUpPages(clientDb, clientLibrary, [separateTxPage.page]);
+  expect(separateTxResult.onlyDetails).toBe(false);
 });

@@ -6,8 +6,8 @@ import {
   setSuppressTriggers,
 } from '#repositories/catalog-meta';
 import {
-  folderOfEntry,
-  hasEntryNumber,
+  syncedEntryBefore,
+  type SyncedEntryBefore,
   type SyncEntryRow,
   upsertSyncedEntry,
 } from '#repositories/entries/sync-entries';
@@ -71,6 +71,18 @@ function operationsOf(page: CatchUpPage): CatchUpOperation[] {
   return ops;
 }
 
+/** Whether a catch-up row changes the file or folder itself, not only its EXIF details. */
+function fileOrPlaceChanged(before: SyncedEntryBefore, next: SyncEntryRow): boolean {
+  return (
+    before.parent !== next.parent ||
+    before.name !== next.name ||
+    before.kind !== next.kind ||
+    before.size !== next.size ||
+    before.modifiedMs !== next.modifiedMs ||
+    before.inode !== next.inode
+  );
+}
+
 function applyOperation(
   db: CatalogDatabase,
   library: number,
@@ -91,14 +103,17 @@ function applyOperation(
       break;
     }
     case 'entry': {
-      const existed = hasEntryNumber(db, op.row.entry);
-      // Only a structural change can move an entry, so a change of details needs no look.
-      const before = op.row.detailsOnly === 0 ? folderOfEntry(db, op.row.entry) : null;
-      if (before && before.folder !== op.row.parent) {
-        progress.vacatedFolders.add(before.path);
+      const before = syncedEntryBefore(db, op.row.entry);
+      if (before && before.parent !== op.row.parent) {
+        const oldFolder = pathOfFolder(db, before.parent);
+        if (oldFolder !== null) {
+          progress.vacatedFolders.add(oldFolder);
+        }
       }
       upsertSyncedEntry(db, library, op.row);
-      if (op.row.detailsOnly === 0 || !existed) {
+      // Check the local row too: a host file change followed by a separate details write before
+      // this client caught up arrives stamped details-only, yet still changes the thumbnail key.
+      if (!before || op.row.detailsOnly === 0 || fileOrPlaceChanged(before, op.row)) {
         progress.structuralRows += 1;
         progress.onlyDetails = false;
       }
