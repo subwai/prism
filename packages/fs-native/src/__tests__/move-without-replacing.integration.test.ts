@@ -2,7 +2,11 @@ import { moveWithoutReplacing } from '@prism/fs-native';
 import { lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { expect, onTestFinished, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
+
+// These tests do real disk work, which takes well under a second on an idle computer. On Windows in
+// CI, where Rust compiles at the same time, it has taken over 5 seconds, Vitest's own limit.
+vi.setConfig({ testTimeout: 30_000 });
 
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'prism-fs-native-'));
