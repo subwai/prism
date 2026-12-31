@@ -16,6 +16,7 @@
   },
   "scripts": {
     "build": "node scripts/build.ts",
+    "calibrate": "node calibration/run.ts",
     "check": "tsc",
     "lint": "oxlint",
     "test": "vitest run",
@@ -25,11 +26,13 @@
     "@napi-rs/cli": "catalog:",
     "@prism/typescript-configs": "workspace:*",
     "@prism/vitest-config": "workspace:*",
+    "@prism/xmp-adjustments": "workspace:*",
     "@types/node": "catalog:",
     "@vitest/ui": "catalog:",
     "oxlint": "catalog:",
     "sharp": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:"
   },
   "napi": {
