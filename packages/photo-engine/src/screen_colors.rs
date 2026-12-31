@@ -4,6 +4,7 @@
 //! the rest. The general conversion for ICC profiles works out both for every pixel.
 
 use crate::LinearImage;
+use crate::image_rows::change_rows;
 use crate::working_space::{keep_in_range, to_pixel_matrix, transform_color};
 use image::RgbImage;
 use moxcms::ColorProfile;
@@ -74,13 +75,15 @@ impl ScreenColors {
 
   /// Converts a photo stored in these colors to the working space.
   pub fn convert(&self, stored: &RgbImage) -> LinearImage {
-    let mut converted = LinearImage::new(stored.width(), stored.height());
+    let width = stored.width() as usize;
     let stored_pixels = stored.as_raw().as_chunks::<3>().0;
-    let converted_pixels = converted.as_chunks_mut::<3>().0;
-    for (color, pixel) in converted_pixels.iter_mut().zip(stored_pixels) {
-      let light = std::array::from_fn(|channel| self.light[channel][usize::from(pixel[channel])]);
-      *color = transform_color(&self.to_working_space, light).map(keep_in_range);
-    }
+    let mut converted = LinearImage::new(stored.width(), stored.height());
+    change_rows(&mut converted, |y, row| {
+      for (color, pixel) in row.iter_mut().zip(&stored_pixels[y * width..]) {
+        let light = std::array::from_fn(|channel| self.light[channel][usize::from(pixel[channel])]);
+        *color = transform_color(&self.to_working_space, light).map(keep_in_range);
+      }
+    });
     converted
   }
 }

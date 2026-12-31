@@ -1,10 +1,12 @@
 import { useEntryMenu, useEntryMenuBelow, useRenameEntry } from '#components/entry-menu';
 import { InfoPanel } from '#components/viewer/info-panel';
+import { LoadAhead } from '#components/viewer/load-ahead';
 import { Original } from '#components/viewer/original';
 import { useBeforeAfter } from '#components/viewer/use-before-after';
 import { useFullScreen } from '#components/viewer/use-full-screen';
 import { useIdlePointer } from '#components/viewer/use-idle-pointer';
 import { useSlideshowTimer } from '#components/viewer/use-slideshow-timer';
+import { useStepping } from '#components/viewer/use-stepping';
 import { ViewerAnnouncement } from '#components/viewer/viewer-announcement';
 import { ViewerToolbar } from '#components/viewer/viewer-toolbar';
 import { toggleInfo, useViewerPreferences } from '#data/preferences/viewer-preferences';
@@ -58,8 +60,7 @@ export function ImageViewer({
   const { fullScreen, ref: fullScreenRef, toggle: toggleFullScreen } = useFullScreen();
   // In full screen, or where asked, the controls and the pointer hide while the pointer rests.
   const idleRef = useIdlePointer(autoHide || fullScreen);
-  const move = (offset: number) => browsing.step?.(offset);
-  const advance = () => browsing.step?.(1, true);
+  const { advance, move, upcoming } = useStepping(browsing);
   // A slideshow shows each photo for a while, and each video until it ends.
   const playing = active && slideshow && count > 1;
   useSlideshowTimer(playing, selected, advance);
@@ -139,6 +140,7 @@ export function ImageViewer({
             <EmptyState className="absolute inset-0" description="Your photos will appear here" />
           )}
         </div>
+        <LoadAhead shown={shown} hasLoaded={settled?.id === shown?.id} upcoming={upcoming} />
         {/* Controls stay out of the way until the pointer or focus is over the photo, and in full
           screen or with `autoHide` while the pointer rests. Browsing sits at the top, leaving the bottom to a
           video's own controls. */}

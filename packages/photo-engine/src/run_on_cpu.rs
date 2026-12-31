@@ -1,8 +1,9 @@
 //! Runs a photo's prepared edits on the processor.
 
 use crate::LinearImage;
+use crate::brightness_stops::{StopsRoom, measure_areas};
 use crate::crop::crop_and_straighten;
-use crate::image_rows::change_rows;
+use crate::image_rows::{change_rows, change_rows_with_room};
 use crate::masks::apply_masks;
 use crate::prepared_pipeline::PreparedPipeline;
 use crate::resize::shrink_to;
@@ -29,17 +30,26 @@ fn change_whole_photo(photo: &mut LinearImage, edits: &PreparedPipeline) {
   if edits.tone.is_none() && edits.curves.is_none() && edits.color.is_none() {
     return;
   }
-  let areas = edits.tone.as_ref().and_then(|tone| tone.find_areas(photo));
+  let areas = edits
+    .tone
+    .as_ref()
+    .filter(|tone| tone.uses_areas())
+    .map(|tone| tone.find_areas(&measure_areas(photo)));
+  let width = photo.width() as usize;
   // Together, as reading a large photo from memory for each of them would take longer.
-  change_rows(photo, |y, row| {
-    if let Some(tone) = &edits.tone {
-      tone.apply_to_row(y, row, areas.as_ref());
-    }
-    if let Some(curves) = &edits.curves {
-      curves.apply_to_row(row);
-    }
-    if let Some(color) = &edits.color {
-      color.apply_to_row(row);
-    }
-  });
+  change_rows_with_room(
+    photo,
+    || StopsRoom::new(width),
+    |room, y, row| {
+      if let Some(tone) = &edits.tone {
+        tone.apply_to_row((0, y), row, areas.as_ref(), room);
+      }
+      if let Some(curves) = &edits.curves {
+        curves.apply_to_row(row);
+      }
+      if let Some(color) = &edits.color {
+        color.apply_to_row(row);
+      }
+    },
+  );
 }

@@ -98,7 +98,13 @@ impl ColorGrading {
     changes_colors.then_some(color_grading)
   }
 
-  pub fn apply(&self, color: Oklab) -> Oklab {
+  pub fn apply(&self, colors: &mut [Oklab]) {
+    for color in colors {
+      *color = self.grade(*color);
+    }
+  }
+
+  fn grade(&self, color: Oklab) -> Oklab {
     let lightness = color.lightness.clamp(0.0, 1.0);
     // Black and white can't hold a color, so a tint is strongest in the middle and gone at the ends.
     let tint_strength = 4.0 * lightness * (1.0 - lightness);

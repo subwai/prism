@@ -12,6 +12,11 @@ export interface Browsing {
    * shows a single photo has none.
    */
   step?: (offset: number, wrap?: boolean) => void;
+  /**
+   * The entry one step before the current one, for -1, or after it, for 1. `undefined` until it has
+   * been read, and past either end.
+   */
+  neighbor?: (offset: -1 | 1) => PhotoEntry | undefined;
 }
 
 /**
@@ -62,11 +67,12 @@ export function useBrowsing(
   const index = useViewIndex(view, selected?.id ?? null);
   const { count } = useViewState(view);
   // The entries either side are read ahead, so stepping to them shows them at once.
-  useViewEntries(view, index - 1, index + 2);
+  const entryAt = useViewEntries(view, index - 1, index + 2);
   const steps = useRef<StepChain | null>(null);
   return {
     count,
     index,
+    neighbor: (offset) => (index === -1 ? undefined : entryAt(index + offset)),
     step(offset, wrap = false) {
       const stepped = advanceStepChain(steps.current, { count, offset, shownIndex: index, wrap });
       if (!stepped) {

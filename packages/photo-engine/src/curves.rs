@@ -70,9 +70,7 @@ impl CurvesChange {
   /// Applies the curves to the colors of a row.
   pub fn apply_to_row(&self, row: &mut [[f32; 3]]) {
     if let Some(curve) = &self.all_channels {
-      for color in &mut *row {
-        *color = curve.output_keeping_hue(*color);
-      }
+      curve.apply_keeping_hue(row);
     }
     for (channel, curve) in self.single_channels.iter().enumerate() {
       if let Some(curve) = curve {

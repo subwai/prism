@@ -181,7 +181,7 @@ export class MediaCache {
               const url = await this.originalURL(entry, isUnedited);
               await (entry.kind === 'video'
                 ? this.captureOpening(entry.id, url)
-                : decodeImage(url));
+                : decodeImage(url, signal));
               return url;
             } catch {
               return null;
@@ -208,7 +208,7 @@ export class MediaCache {
             try {
               const revision = this.revisions.get(entry.id);
               const url = previewURL(sessionId, entry, { isUnedited, revision });
-              await decodeImage(url);
+              await decodeImage(url, signal);
               return url;
             } catch {
               return null;

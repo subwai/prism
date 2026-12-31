@@ -805,6 +805,11 @@ The viewer and the reader show the preview first, and the full size only once zo
 folder library as with a host. The camera's JPEG is never shown for an edited photo, as it was made
 before the edits.
 
+Once the photo on screen has loaded, the viewer loads one more: the next one in the direction the user
+last stepped. It is loaded as it would first show, so the preview where there is one, and videos are
+left out. Stepping elsewhere or closing the viewer cancels it, and one that can't be read goes
+unmentioned until the user steps to it.
+
 - **Cache keys:** a photo's edits have a hash, `adjustmentsHash`, on its catalog row. A thumbnail's
   key ends with it and with the version of the rendering, so a changed edit, or a renderer that
   shows more of the edits, makes a new thumbnail. A photo without edits keeps the key it always had,

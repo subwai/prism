@@ -5,6 +5,7 @@ use super::color_changes::change_brightness;
 use super::hue_bands::{HueBands, HueTable, hue_clarity};
 use super::oklab::Oklab;
 use crate::adjustments::GrayMixerAdjustment;
+use crate::fast_math::fast_cbrt;
 use crate::slider::{check_numbers, read_slider};
 use crate::working_space::luminance;
 
@@ -28,11 +29,18 @@ impl GrayMixer {
     }
   }
 
+  /// Turns `colors` to grey. `pixels` are the same colors as light, which tells their luminance.
+  pub fn turn_to_grey(&self, colors: &mut [Oklab], pixels: &[[f32; 3]]) {
+    for (color, light) in colors.iter_mut().zip(pixels) {
+      *color = self.grey_of(*color, *light);
+    }
+  }
+
   /// The grey a color turns into. `light` is the same color as a pixel, which tells its luminance.
-  pub fn to_grey(&self, color: Oklab, light: [f32; 3]) -> Oklab {
+  fn grey_of(&self, color: Oklab, light: [f32; 3]) -> Oklab {
     let grey = Oklab {
       // The lightness of a grey is the cube root of its light.
-      lightness: luminance(light).cbrt(),
+      lightness: fast_cbrt(luminance(light)),
       a: 0.0,
       b: 0.0,
     };

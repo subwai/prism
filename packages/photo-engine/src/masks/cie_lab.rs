@@ -1,6 +1,7 @@
 //! CIE Lab, the color space Lightroom's range masks measure colors in. Like Oklab, it is made so that
 //! equal steps look equally large, but it is older, and its numbers differ.
 
+use crate::fast_math::fast_cbrt;
 use crate::working_space::{to_pixel_matrix, transform_color, whiten, working_space_to_xyz};
 
 /// Below this much light, the cube root is replaced by a straight line, which isn't endlessly steep
@@ -42,7 +43,7 @@ pub fn lightness(luminance: f32) -> f32 {
 /// Puts light on a scale where equal steps look about equally large.
 fn even_steps(light: f32) -> f32 {
   if light > LINE_END {
-    light.cbrt()
+    fast_cbrt(light)
   } else {
     LINE_SLOPE * light + LINE_START
   }

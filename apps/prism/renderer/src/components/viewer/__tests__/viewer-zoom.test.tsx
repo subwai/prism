@@ -58,6 +58,41 @@ describe('photo viewer zoom', () => {
     await expect.element(toggle(screen)).toHaveAccessibleName('Fit to window');
   });
 
+  test('zooming in before the photo is first laid out goes to actual size and stays there', async () => {
+    // The zoom library lays the photo out once an observer reports its size. Holding that back, until
+    // the zoom is under way, is what zooming in within the photo's first frame does.
+    const reports: (() => void)[] = [];
+    let isHeldBack = true;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class extends ResizeObserver {
+        constructor(report: ResizeObserverCallback) {
+          super((entries, observer) => {
+            if (isHeldBack) {
+              reports.push(() => report(entries, observer));
+            } else {
+              report(entries, observer);
+            }
+          });
+        }
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const { screen } = await renderPhotoViewer('landscape.jpg');
+    const { actual } = zoomOf(screen);
+    await userEvent.keyboard('{Shift>}F{/Shift}');
+    isHeldBack = false;
+    for (const report of reports) {
+      report();
+    }
+    for (let frame = 0; frame < 5; frame += 1) {
+      expect(zoomOf(screen).scale).toBeCloseTo(actual, 1);
+      await new Promise(requestAnimationFrame);
+    }
+  });
+
   test('Shift-F shows actual size, and the next photo opens at actual size too', async () => {
     const { screen } = await renderPhotoViewer('landscape.jpg');
     await userEvent.keyboard('{Shift>}F{/Shift}');

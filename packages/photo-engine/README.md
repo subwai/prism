@@ -45,11 +45,26 @@ Tone, colors and masks are applied before cropping, on the whole photo, so a cro
 the rest looks, and masks lie where Lightroom placed them. The vignette comes after, as it follows the frame of the finished photo, and there are
 fewer pixels left by then.
 
-At full size, white balance and tone add up to 0.4 s to the 0.2 s it takes to decode and encode a
-24-megapixel JPEG. A thumbnail of it takes 0.04 s, or 0.25 s with many edits. Curves add about 0.1 s, and the color settings from 0.6 s for vibrance alone to
-1.5 s for all of them together, measured on a busy Mac. A linear gradient, a brush of 500 dabs and a
-luminance range, each changing exposure, add 0.8 s. With six sliders each, clarity among them, they
-add 2.5 s.
+On an M3 Mac, decoding a 24-megapixel JPEG and encoding it again at full size takes 0.16 s. White
+balance and tone add 0.05 s, curves 0.02 s and all the color settings together 0.06 s. A linear
+gradient, a brush of 300 dabs and a luminance range add 0.11 s when each changes exposure, and 0.27 s
+with six sliders each, clarity among them. With every step in use, that photo takes 0.65 s at full
+size, 0.35 s as a 2560-pixel preview and 0.07 s as a thumbnail.
+
+### Threads
+
+A photo's rows don't depend on each other, so the steps work on several rows at once. All renders
+share one group of threads: two fewer than the computer has processor cores, and at most six, so that
+the app's window and its file reads always have cores of their own. Images under about 360 × 360
+pixels are done on the calling thread, sooner than the others would have woken up. Decoding and
+encoding use one thread each.
+
+`PRISM_ENGINE_THREADS` sets the number of threads instead, to compare timings. With `1`, a render
+works on one row at a time.
+
+Cube roots, powers and logarithms in the steps that need them for every pixel are close estimates,
+right to about one part in a million. The processor works on several of those at once, which it can't
+with the standard library's. They change the finished image by at most one level out of 255.
 
 ### White balance, tone, curves and colors
 

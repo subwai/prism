@@ -65,7 +65,13 @@ impl ColorMixer {
     })
   }
 
-  pub fn apply(&self, color: Oklab) -> Oklab {
+  pub fn apply(&self, colors: &mut [Oklab]) {
+    for color in colors {
+      *color = self.change(*color);
+    }
+  }
+
+  fn change(&self, color: Oklab) -> Oklab {
     let change = self.changes.value_for(color);
     let brightness = change.brightness * hue_clarity(color.chroma());
     let turned = Oklab {
