@@ -8,6 +8,8 @@ node_modules/
 
 # Generated output
 out/
+# Cargo's build output.
+target/
 .react-router/
 # What a failed screenshot test saw, beside the screenshot it expected.
 e2e/tests/__screenshots__/*.actual.png

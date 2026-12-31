@@ -19,6 +19,7 @@ interface AffectedQuery {
 const WINDOWS_TEST_TASKS = [
   '@prism/windows-imaging#test',
   '@prism/fs-native#test',
+  '@prism/photo-engine#test',
   '@prism/trash#test',
   '@prism/library#test',
   '@prism/shared#test',
@@ -38,6 +39,8 @@ const HOST_DOCKER_PATHS = [
   'package.json',
   'pnpm-lock.yaml',
   'pnpm-workspace.yaml',
+  'Cargo.lock',
+  'Cargo.toml',
 ];
 
 function pinnedTurboVersion(): string {
@@ -158,7 +161,11 @@ async function main(): Promise<void> {
   const windows =
     hasAny(WINDOWS_TEST_TASKS) || affected.has('@prism/host-packaging#test') || windowsInstaller;
 
-  const linuxRust = hasAny(['@prism/fs-native#build', '@prism/trash#build']);
+  const linuxRust = hasAny([
+    '@prism/fs-native#build',
+    '@prism/photo-engine#build',
+    '@prism/trash#build',
+  ]);
   const windowsRust = linuxRust || affected.has('@prism/windows-imaging#build');
 
   writeOutputs({

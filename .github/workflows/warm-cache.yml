@@ -47,7 +47,7 @@ jobs:
       - name: Warm Turbo build cache
         uses: ./.github/actions/warm-turbo-cache
         with:
-          args: build -F @prism/host-service -F @prism/host-main -F @prism/host-preload -F @prism/host-renderer -F @prism/windows-imaging -F @prism/fs-native -F @prism/trash
+          args: build -F @prism/host-service -F @prism/host-main -F @prism/host-preload -F @prism/host-renderer -F @prism/windows-imaging -F @prism/fs-native -F @prism/photo-engine -F @prism/trash
   # Docker BuildKit layers are not warmed on every push to `main`: PR `host-docker` checks only
   # run when Docker files, host staging, or dependency manifests change, and the Release workflow
   # refreshes the `host-docker-*` BuildKit caches on releases.

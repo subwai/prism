@@ -1,3 +1,2 @@
-# Cargo's build output, and the addon napi-rs builds from it.
-target/
+# The addon napi-rs builds.
 *.node

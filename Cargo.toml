@@ -1,0 +1,30 @@
+# Prism's native addons, built together so they share one `Cargo.lock` and one `target/`. Each
+# package's `build` task builds only its own.
+[workspace]
+resolver = "3"
+members = [
+  "packages/fs-native",
+  "packages/photo-engine",
+  "packages/trash",
+  "packages/windows-imaging",
+]
+# What plain Cargo commands here work on. `windows-imaging` is left out, as it compiles for Windows
+# only.
+default-members = ["packages/fs-native", "packages/photo-engine", "packages/trash"]
+
+# What more than one addon uses, so they all use the same version. An addon adds the features it
+# needs, and lists what only it uses itself.
+[workspace.dependencies]
+libc = "=0.2.191"
+napi = { version = "=3.17.0", default-features = false, features = ["napi4"] }
+napi-build = "=2.7.0"
+# Without generated types, which would replace the addons' hand-written index.d.ts.
+napi-derive = { version = "=3.8.0", default-features = false, features = ["strict"] }
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std"] }
+windows = { version = "=0.62.2", default-features = false }
+windows-core = "=0.62.2"
+
+[profile.release]
+lto = true
+strip = "symbols"

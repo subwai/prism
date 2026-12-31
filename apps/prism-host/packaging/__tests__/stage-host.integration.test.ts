@@ -25,7 +25,7 @@ describe('the staged host', () => {
   });
 
   it('carries the native addons built for this computer and the license', () => {
-    for (const addon of ['fs-native', 'trash']) {
+    for (const addon of ['fs-native', 'photo-engine', 'trash']) {
       const files = readdirSync(path.join(folder, 'node_modules', '@prism', addon));
       expect(files.some((file) => file.endsWith('.node'))).toBe(true);
     }

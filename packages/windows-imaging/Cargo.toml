@@ -8,10 +8,9 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "=3.17.0", default-features = false, features = ["napi4"] }
-# Without generated types, which would replace the hand-written index.d.ts.
-napi-derive = { version = "=3.8.0", default-features = false, features = ["strict"] }
-windows = { version = "=0.62.2", default-features = false, features = [
+napi = { workspace = true }
+napi-derive = { workspace = true }
+windows = { workspace = true, features = [
   "Win32_Foundation",
   "Win32_Graphics_Imaging",
   "Win32_System_Com",
@@ -22,8 +21,4 @@ windows = { version = "=0.62.2", default-features = false, features = [
 ] }
 
 [build-dependencies]
-napi-build = "=2.7.0"
-
-[profile.release]
-lto = true
-strip = "symbols"
+napi-build = { workspace = true }
