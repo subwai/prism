@@ -3,20 +3,18 @@ import { readPrismVersion } from '../prism-version.ts';
 import { runCommand } from '../run-command.ts';
 import { stageDesktopApp } from '../stage-desktop-app.ts';
 import { stageHost } from '../stage-host.ts';
-import { chmodSync, cpSync, mkdirSync, rmSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const WORK_FOLDER = path.join(REPO_ROOT, 'out', 'host-mac');
 const RELEASE_FOLDER = path.join(REPO_ROOT, 'out', 'release');
-// The package's ID, which is also the launchd agent's label.
-const PACKAGE_ID = 'com.subwai.prism.host';
 
 /**
- * Builds the Prism Host installer (`.pkg`) and macOS auto-update artifacts (`.zip`, `.blockmap`,
- * `prism-host-mac.yml`) into `out/release`, and returns the `.pkg` path. Both the desktop app and
- * the plain-Node host service live inside `/Applications/Prism Host.app` so Squirrel.Mac updates
- * them atomically together. Runs on a Mac.
+ * Builds the Prism Host macOS disk image (`.dmg`) and auto-update artifacts (`.zip`, `.blockmap`,
+ * `prism-host-mac.yml`) into `out/release`, and returns the `.dmg` path. Both the desktop app and
+ * the plain-Node host service live inside `Prism Host.app` so dragging the app installs both and
+ * Squirrel.Mac updates them atomically together. Runs on a Mac.
  */
 async function buildMacInstaller(): Promise<string> {
   rmSync(WORK_FOLDER, { force: true, recursive: true });
@@ -34,51 +32,16 @@ async function buildMacInstaller(): Promise<string> {
     ],
     path.join(hostFolder, 'runtime', 'ffmpeg'),
   );
-  cpSync(
-    path.join(import.meta.dirname, `${PACKAGE_ID}.plist`),
-    path.join(hostFolder, `${PACKAGE_ID}.plist`),
-  );
-  mkdirSync(path.join(hostFolder, 'bin'));
-  cpSync(path.join(import.meta.dirname, 'prism-host'), path.join(hostFolder, 'bin', 'prism-host'));
-  chmodSync(path.join(hostFolder, 'bin', 'prism-host'), 0o755);
 
   stageDesktopApp({
     hostDir: hostFolder,
-    outputDir: path.join(WORK_FOLDER, 'root', 'Applications', 'Prism Host.app'),
+    outputDir: path.join(WORK_FOLDER, 'Prism Host.app'),
     platform: 'mac',
-    updateArtifactsDir: RELEASE_FOLDER,
+    releaseArtifactsDir: RELEASE_FOLDER,
   });
 
   const version = readPrismVersion();
-  runCommand('pkgbuild', [
-    '--root',
-    path.join(WORK_FOLDER, 'root'),
-    '--scripts',
-    path.join(import.meta.dirname, 'scripts'),
-    '--identifier',
-    PACKAGE_ID,
-    '--version',
-    version,
-    '--install-location',
-    '/',
-    path.join(WORK_FOLDER, 'prism-host.pkg'),
-  ]);
-
-  const resources = path.join(WORK_FOLDER, 'resources');
-  cpSync(path.join(import.meta.dirname, 'resources'), resources, { recursive: true });
-  cpSync(path.join(REPO_ROOT, 'LICENSE'), path.join(resources, 'LICENSE'));
-  const installer = path.join(RELEASE_FOLDER, `prism-host-${version}-mac-universal.pkg`);
-  mkdirSync(path.dirname(installer), { recursive: true });
-  runCommand('productbuild', [
-    '--distribution',
-    path.join(import.meta.dirname, 'distribution.xml'),
-    '--package-path',
-    WORK_FOLDER,
-    '--resources',
-    resources,
-    installer,
-  ]);
-  return installer;
+  return path.join(RELEASE_FOLDER, `prism-host-${version}-mac-universal.dmg`);
 }
 
 /** Returns the path of the `node` program for `arch`, taken out of Node.js's download. */

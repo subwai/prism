@@ -80,11 +80,12 @@ workflow builds:
 - the **Windows installer**, `prism-host-<version>-win-x64.exe`, built with NSIS on Windows,
   bundling the plain-Node Windows service alongside the Electron desktop app, together with
   `prism-host.yml` update metadata;
-- the **Mac installer**, `prism-host-<version>-mac-universal.pkg`, one package for both kinds of
-  Mac, built with `pkgbuild` and `productbuild` on a Mac, installing `/Applications/Prism Host.app`
-  (which bundles the plain-Node host service inside `Contents/Resources/host/` so Squirrel.Mac
-  updates both atomically) alongside its launchd agent, together with
-  `prism-host-<version>-mac-universal.zip` and `prism-host-mac.yml` update metadata.
+- the **Mac disk image**, `prism-host-<version>-mac-universal.dmg`, one universal app for both
+  kinds of Mac, built with `electron-builder` on a Mac, containing `Prism Host.app` (which bundles
+  the plain-Node host service, universal `node`, and universal `ffmpeg` inside
+  `Contents/Resources/host/` so dragging to Applications installs everything and Squirrel.Mac
+  updates both atomically), together with `prism-host-<version>-mac-universal.zip` and
+  `prism-host-mac.yml` update metadata.
 
 Both installers and their update files are added to the draft, and the workflow publishes only
 once they and the app's update metadata are there. On macOS, `Prism Host.app` is signed with the
@@ -125,9 +126,9 @@ Prism Host's desktop app updates itself the same way, on its own `prism-host` ch
 with Prism's `latest*.yml` in the same GitHub release. Because Prism Host stays open in the menu
 bar or system tray, it checks on startup and every six hours while idle, offers **Check for
 Updates** and **Restart to Update** in the status icon menu (and the macOS app menu when its
-window is focused), and shows the same restart toast in its window. On macOS, restarting after
-an update also refreshes and restarts the user's launchd agent if it is still running the
-previous version; on Windows, **Restart to Update** runs the NSIS installer silently with UAC
+window is focused), and shows the same restart toast in its window. On macOS, the app spawns and
+stops its bundled host directly, so restarting into an update restarts both halves on the new
+version; on Windows, **Restart to Update** runs the NSIS installer silently with UAC
 elevation (`elevate.exe`) and `--force-run` so both the service and tray app update and reopen.
 Once an update is ready, Prism Host also restarts automatically after one minute with no connected
 clients (and no active pairing window or snapshot build), unless the user chose **Later** for that

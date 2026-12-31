@@ -35,10 +35,11 @@ settings window, its IPC handlers and where the host's data is.
   window is open. Leaving it also removes the app's menus, so doing that while Prism Host is still
   the active app makes the menu bar jump.
 - **Respect external services and private key boundaries:** only shut down the host process when
-  the desktop app itself spawned it (standalone/dev mode or explicit `--data-dir`). When an OS service
-  is installed (the Windows `PrismHost` service or macOS `com.subwai.prism.host` LaunchAgent),
-  Start, Stop and Restart control the service rather than spawning a duplicate Node process, quit
-  leaves the service running, and on Windows the desktop app reads `control.json` from the read-only
-  `%ProgramData%\Prism Host\control` folder without ever touching `host.db`.
+  the desktop app itself spawned it (macOS, standalone/dev mode, or explicit `--data-dir`). When
+  the Windows `PrismHost` service is installed, Start, Stop and Restart control the service rather
+  than spawning a duplicate Node process, quit leaves the service running, and the desktop app
+  reads `control.json` from the read-only `%ProgramData%\Prism Host\control` folder without ever
+  touching `host.db`. On macOS, the menu-bar app spawns and stops its bundled host directly, so
+  quitting Prism Host stops the host and **Start on login** uses macOS Login Items.
 - **Strict Electron security:** the settings window runs with `contextIsolation: true`,
   `nodeIntegration: false`, and `sandbox: true`. Validate every renderer IPC payload here.

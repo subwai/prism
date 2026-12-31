@@ -1,22 +1,16 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { homedir as osHomedir } from 'node:os';
 import path from 'node:path';
 
 /** Windows Service identifier installed by `PrismHostService.xml`. */
 export const WINDOWS_SERVICE_NAME = 'PrismHost';
 /** WinSW service wrapper executable installed beside the Windows desktop app. */
 export const WINDOWS_SERVICE_EXE = 'PrismHostService.exe';
-/** macOS launchd LaunchAgent label installed by the `.pkg` installer. */
-export const MACOS_LAUNCH_AGENT_LABEL = 'com.subwai.prism.host';
-
-const LAUNCHCTL_NOT_LOADED_EXIT = 3;
 
 /** Detected OS-managed Prism Host service installation. */
 export type InstalledHostService =
   | { kind: 'none' }
-  | { kind: 'windows-service'; serviceExePath: string; serviceName: string }
-  | { kind: 'macos-launch-agent'; label: string; plistPath: string; uid: number };
+  | { kind: 'windows-service'; serviceExePath: string; serviceName: string };
 
 /** Output of running a single OS service control command. */
 interface ServiceCommandResult {
@@ -25,7 +19,7 @@ interface ServiceCommandResult {
   stdout: string;
 }
 
-/** Injectable command runner so tests never invoke real `launchctl` or Windows SCM commands. */
+/** Injectable command runner so tests never invoke real Windows SCM commands. */
 export type ServiceCommandRunner = (
   command: string,
   args: readonly string[],
@@ -39,10 +33,6 @@ export interface DetectInstalledServiceOptions {
   execPath?: string;
   /** File existence probe injected for unit tests. */
   fileExists?: (filePath: string) => boolean;
-  /** POSIX user ID lookup injected for macOS unit tests. */
-  getUid?: () => number;
-  /** Current user's home directory injected for unit tests. */
-  homedir?: string;
   /** Target platform injected for unit tests. */
   platform?: NodeJS.Platform;
 }
@@ -51,11 +41,11 @@ export interface DetectInstalledServiceOptions {
 export interface CreateHostServiceControllerOptions extends DetectInstalledServiceOptions {
   /** Whether the desktop app already holds Windows administrator rights (injected for tests). */
   isElevated?: () => Promise<boolean>;
-  /** Command runner used to invoke WinSW / PowerShell / `launchctl` (injected for tests). */
+  /** Command runner used to invoke WinSW / PowerShell (injected for tests). */
   runCommand?: ServiceCommandRunner;
 }
 
-/** Controls an installed OS-managed Prism Host service (Windows Service or macOS LaunchAgent). */
+/** Controls an installed OS-managed Prism Host service (Windows Service). */
 export interface HostServiceController {
   restartService: () => Promise<void>;
   readonly service: Exclude<InstalledHostService, { kind: 'none' }>;
@@ -99,7 +89,11 @@ function formatCommandFailure(action: string, result: ServiceCommandResult): Err
   return new Error(`Failed to ${action} Prism Host service: ${details}`);
 }
 
-/** Detects a packaged Windows Service (`PrismHost`) or macOS LaunchAgent (`com.subwai.prism.host`). */
+/**
+ * Detects a packaged Windows Service (`PrismHost`).
+ * On macOS, Prism Host spawns and stops its bundled host directly from the menu-bar app, so no
+ * separate OS service controller is used there.
+ */
 export function detectInstalledHostService(
   options: DetectInstalledServiceOptions = {},
 ): InstalledHostService {
@@ -122,26 +116,6 @@ export function detectInstalledHostService(
         kind: 'windows-service',
         serviceExePath: found,
         serviceName: WINDOWS_SERVICE_NAME,
-      };
-    }
-    return { kind: 'none' };
-  }
-
-  if (platform === 'darwin') {
-    const homedir = options.homedir ?? osHomedir();
-    const plistPath = path.join(
-      homedir,
-      'Library',
-      'LaunchAgents',
-      `${MACOS_LAUNCH_AGENT_LABEL}.plist`,
-    );
-    if (fileExists(plistPath)) {
-      const uid = options.getUid ? options.getUid() : (process.getuid?.() ?? 0);
-      return {
-        kind: 'macos-launch-agent',
-        label: MACOS_LAUNCH_AGENT_LABEL,
-        plistPath,
-        uid,
       };
     }
     return { kind: 'none' };
@@ -194,51 +168,9 @@ function createWindowsServiceController(options: {
   };
 }
 
-function createMacosLaunchAgentController(options: {
-  runCommand: ServiceCommandRunner;
-  service: Extract<InstalledHostService, { kind: 'macos-launch-agent' }>;
-}): HostServiceController {
-  const { runCommand, service } = options;
-  const domain = `gui/${service.uid}`;
-  const target = `${domain}/${service.label}`;
-
-  return {
-    restartService: async () => {
-      const kicked = await runCommand('launchctl', ['kickstart', '-k', target]);
-      if (kicked.exitCode === 0) {
-        return;
-      }
-      // If the agent was previously booted out, bootstrap reloads and starts it.
-      const bootstrapped = await runCommand('launchctl', ['bootstrap', domain, service.plistPath]);
-      if (bootstrapped.exitCode !== 0) {
-        throw formatCommandFailure('restart', bootstrapped);
-      }
-    },
-    service,
-    startService: async () => {
-      const bootstrapped = await runCommand('launchctl', ['bootstrap', domain, service.plistPath]);
-      if (bootstrapped.exitCode === 0) {
-        return;
-      }
-      // If the agent is already registered in the GUI domain, kickstart brings it up.
-      const kicked = await runCommand('launchctl', ['kickstart', '-k', target]);
-      if (kicked.exitCode !== 0) {
-        throw formatCommandFailure('start', bootstrapped);
-      }
-    },
-    stopService: async () => {
-      const bootedOut = await runCommand('launchctl', ['bootout', target]);
-      // Exit code 3 means launchd no longer has the job loaded, so the service is already stopped.
-      if (bootedOut.exitCode !== 0 && bootedOut.exitCode !== LAUNCHCTL_NOT_LOADED_EXIT) {
-        throw formatCommandFailure('stop', bootedOut);
-      }
-    },
-  };
-}
-
 /**
- * Creates an OS service controller when Prism Host is installed as a Windows Service or macOS
- * LaunchAgent, or returns `null` for standalone/dev mode.
+ * Creates an OS service controller when Prism Host is installed as a Windows Service, or returns
+ * `null` on macOS and in standalone/dev mode.
  */
 export function createHostServiceController(
   options: CreateHostServiceControllerOptions = {},
@@ -253,9 +185,6 @@ export function createHostServiceController(
     case 'windows-service': {
       const isElevated = options.isElevated ?? (() => isWindowsProcessElevated(runCommand));
       return createWindowsServiceController({ isElevated, runCommand, service });
-    }
-    case 'macos-launch-agent': {
-      return createMacosLaunchAgentController({ runCommand, service });
     }
     // No default
   }

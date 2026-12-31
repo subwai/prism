@@ -1,8 +1,7 @@
-import { resolveHostLaunchTarget } from '#supervisor/host-process';
+import { buildManagedHostEnv, resolveHostLaunchTarget } from '#supervisor/host-launch';
 import {
   createHostServiceController,
   detectInstalledHostService,
-  MACOS_LAUNCH_AGENT_LABEL,
   type ServiceCommandRunner,
   WINDOWS_SERVICE_EXE,
   WINDOWS_SERVICE_NAME,
@@ -28,7 +27,7 @@ describe('resolveHostLaunchTarget', () => {
     expect(target).toEqual({ entryPath: expectedEntry, nodeExecutable: expectedNode });
   });
 
-  it('resolves macOS bundled Contents/Resources/host, legacy /Library/Application Support, and dev out/host-service', () => {
+  it('resolves macOS bundled Contents/Resources/host and dev out/host-service', () => {
     const bundledEntry = path.resolve(
       '/Applications/Prism Host.app/Contents/Resources/host',
       'app',
@@ -49,19 +48,6 @@ describe('resolveHostLaunchTarget', () => {
       }),
     ).toEqual({ entryPath: bundledEntry, nodeExecutable: bundledNode });
 
-    const macEntry = path.resolve('/Library/Application Support/Prism Host', 'app', 'index.js');
-    const macNode = path.resolve('/Library/Application Support/Prism Host', 'runtime', 'node');
-
-    expect(
-      resolveHostLaunchTarget({
-        env: {},
-        execPath: '/Applications/Prism Host.app/Contents/MacOS/Prism Host',
-        fileExists: (candidate) => candidate === macEntry || candidate === macNode,
-        moduleDir: '/Applications/Prism Host.app/Contents/Resources/app/main',
-        platform: 'darwin',
-      }),
-    ).toEqual({ entryPath: macEntry, nodeExecutable: macNode });
-
     const devModuleDir = path.resolve('/repo/out/host-desktop/main');
     const devEntry = path.resolve(devModuleDir, '../../host-service/index.js');
     expect(
@@ -73,6 +59,37 @@ describe('resolveHostLaunchTarget', () => {
         platform: 'linux',
       }),
     ).toEqual({ entryPath: devEntry, nodeExecutable: null });
+  });
+});
+
+describe('buildManagedHostEnv', () => {
+  it('prepends the bundled runtime folder to PATH so ffmpeg is found alongside node', () => {
+    const runtimeDir = '/Applications/Prism Host.app/Contents/Resources/host/runtime';
+    const env = buildManagedHostEnv({
+      baseEnv: { HOME: '/Users/alice', PATH: '/usr/bin:/bin' },
+      nodeExecutable: `${runtimeDir}/node`,
+      pathDelimiter: ':',
+    });
+    expect(env.PATH).toBe(`${runtimeDir}:/usr/bin:/bin`);
+    expect(env.ELECTRON_RUN_AS_NODE).toBeUndefined();
+  });
+
+  it('updates a case-insensitive Path key on Windows and sets ELECTRON_RUN_AS_NODE when needed', () => {
+    const winEnv = buildManagedHostEnv({
+      baseEnv: { Path: String.raw`C:\Windows\System32` },
+      nodeExecutable: '/install/runtime/node.exe',
+      pathDelimiter: ';',
+    });
+    expect(winEnv.Path).toBe(`/install/runtime;${String.raw`C:\Windows\System32`}`);
+    expect(winEnv.PATH).toBeUndefined();
+
+    const electronEnv = buildManagedHostEnv({
+      baseEnv: { PATH: '/usr/bin' },
+      nodeExecutable: null,
+      useElectronAsNode: true,
+    });
+    expect(electronEnv.PATH).toBe('/usr/bin');
+    expect(electronEnv.ELECTRON_RUN_AS_NODE).toBe('1');
   });
 });
 
@@ -133,62 +150,18 @@ describe('service-control', () => {
     expect(args?.at(-1)).toContain(`-ArgumentList 'restart'`);
   });
 
-  it('detects macOS LaunchAgent and runs launchctl bootstrap, bootout, and kickstart -k', async () => {
-    const homedir = '/Users/alice';
-    const plistPath = path.join(
-      homedir,
-      'Library',
-      'LaunchAgents',
-      `${MACOS_LAUNCH_AGENT_LABEL}.plist`,
-    );
-
-    const runCommand = vi
-      .fn<ServiceCommandRunner>()
-      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: '' })
-      .mockResolvedValueOnce({ exitCode: 3, stderr: 'No such process', stdout: '' })
-      .mockResolvedValueOnce({ exitCode: 113, stderr: 'Could not find service', stdout: '' })
-      .mockResolvedValueOnce({ exitCode: 0, stderr: '', stdout: '' });
-
-    const controller = createHostServiceController({
-      fileExists: (candidate) => candidate === plistPath,
-      getUid: () => 501,
-      homedir,
-      platform: 'darwin',
-      runCommand,
-    });
-    expect(controller?.service).toEqual({
-      kind: 'macos-launch-agent',
-      label: MACOS_LAUNCH_AGENT_LABEL,
-      plistPath,
-      uid: 501,
-    });
-
-    await controller?.startService();
-    await controller?.stopService();
-    // Restart falls back to bootstrap when kickstart reports the agent is not loaded.
-    await controller?.restartService();
-
-    expect(runCommand.mock.calls).toEqual([
-      ['launchctl', ['bootstrap', 'gui/501', plistPath]],
-      ['launchctl', ['bootout', `gui/501/${MACOS_LAUNCH_AGENT_LABEL}`]],
-      ['launchctl', ['kickstart', '-k', `gui/501/${MACOS_LAUNCH_AGENT_LABEL}`]],
-      ['launchctl', ['bootstrap', 'gui/501', plistPath]],
-    ]);
-  });
-
-  it('returns null when no OS service is installed', () => {
+  it('returns null on macOS and Linux so Prism Host manages its bundled host directly', () => {
     expect(
       createHostServiceController({
         env: {},
-        fileExists: () => false,
-        homedir: '/Users/alice',
+        fileExists: () => true,
         platform: 'darwin',
       }),
     ).toBeNull();
     expect(
       createHostServiceController({
         env: {},
-        fileExists: () => false,
+        fileExists: () => true,
         platform: 'linux',
       }),
     ).toBeNull();

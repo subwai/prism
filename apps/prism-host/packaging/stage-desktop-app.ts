@@ -126,7 +126,7 @@ function moveOrCopyDirectory(source: string, destination: string): void {
   }
 }
 
-/** Options for staging the Prism Host desktop app bundle (and macOS update artifacts). */
+/** Options for staging the Prism Host desktop app bundle (and macOS release artifacts). */
 export interface StageDesktopAppOptions {
   /** Staged macOS host service folder bundled into `Prism Host.app/Contents/Resources/host`. */
   hostDir?: string;
@@ -134,15 +134,28 @@ export interface StageDesktopAppOptions {
   outputDir: string;
   /** Target OS platform (`'win'` or `'mac'`). */
   platform: DesktopAppPlatform;
-  /** Optional release folder receiving macOS `.zip`, `.zip.blockmap`, and `prism-host-mac.yml`. */
-  updateArtifactsDir?: string;
+  /** Optional release folder receiving macOS `.dmg`, `.zip`, blockmaps, and `prism-host-mac.yml`. */
+  releaseArtifactsDir?: string;
+}
+
+/** Returns the required and optional macOS release artifact filenames for `version`. */
+export function macReleaseArtifacts(version: string): {
+  optional: string[];
+  required: string[];
+} {
+  const dmgName = `prism-host-${version}-mac-universal.dmg`;
+  const zipName = `prism-host-${version}-mac-universal.zip`;
+  return {
+    optional: [`${dmgName}.blockmap`, `${zipName}.blockmap`],
+    required: [dmgName, zipName, `${HOST_UPDATE_CHANNEL}-mac.yml`],
+  };
 }
 
 /**
  * Stages the Prism Host desktop app for bundling inside the Windows NSIS installer (`outputDir`
- * receives `win-unpacked/*`) or macOS `.pkg` installer (`outputDir` receives `Prism Host.app`,
- * with `hostDir` bundled in `Contents/Resources/host/` and auto-update zip + YAML copied into
- * `updateArtifactsDir`).
+ * receives `win-unpacked/*`) or macOS `.dmg` installer (`outputDir` receives `Prism Host.app`,
+ * with `hostDir` bundled in `Contents/Resources/host/` and release `.dmg`, `.zip`, and YAML
+ * copied into `releaseArtifactsDir`).
  */
 export function stageDesktopApp(options: StageDesktopAppOptions): void {
   const mainEntry = path.join(BUILT_DESKTOP_APP, 'main', 'index.js');
@@ -217,21 +230,21 @@ export function stageDesktopApp(options: StageDesktopAppOptions): void {
     );
   }
 
-  if (options.platform === 'mac' && options.updateArtifactsDir) {
-    mkdirSync(options.updateArtifactsDir, { recursive: true });
-    const zipName = `prism-host-${version}-mac-universal.zip`;
-    const requiredArtifacts = [zipName, `${HOST_UPDATE_CHANNEL}-mac.yml`];
-    for (const fileName of requiredArtifacts) {
+  if (options.platform === 'mac' && options.releaseArtifactsDir) {
+    mkdirSync(options.releaseArtifactsDir, { recursive: true });
+    const artifacts = macReleaseArtifacts(version);
+    for (const fileName of artifacts.required) {
       const source = path.join(builderOut, fileName);
       if (!existsSync(source)) {
-        throw new Error(`Expected macOS update artifact at ${source}, but it was not created.`);
+        throw new Error(`Expected macOS release artifact at ${source}, but it was not created.`);
       }
-      cpSync(source, path.join(options.updateArtifactsDir, fileName));
+      cpSync(source, path.join(options.releaseArtifactsDir, fileName));
     }
-    const blockmapName = `${zipName}.blockmap`;
-    const blockmapSource = path.join(builderOut, blockmapName);
-    if (existsSync(blockmapSource)) {
-      cpSync(blockmapSource, path.join(options.updateArtifactsDir, blockmapName));
+    for (const fileName of artifacts.optional) {
+      const source = path.join(builderOut, fileName);
+      if (existsSync(source)) {
+        cpSync(source, path.join(options.releaseArtifactsDir, fileName));
+      }
     }
   }
 

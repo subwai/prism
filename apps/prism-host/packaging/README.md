@@ -7,7 +7,7 @@ Installers, staging scripts, and Docker packaging for Prism Host.
 | Folder / File          | What it is for                                                                                                                 |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `docker/`              | Multi-stage Dockerfile and Docker Compose setup that ships only the plain-Node `@prism/host-service` server (no Electron).     |
-| `macos/`               | macOS universal `.pkg` installer, `launchd` LaunchAgent plist, and CLI helper.                                                 |
+| `macos/`               | macOS universal `.dmg` build script that bundles universal Node.js and `ffmpeg` into `Prism Host.app`.                         |
 | `windows/`             | Windows x64 NSIS installer, WinSW service configuration, and helper scripts.                                                   |
 | `electron-builder.yml` | Electron Builder config used to stage the desktop app, macOS update zip, and update metadata for macOS and Windows installers. |
 | `__tests__/`           | Tests covering staging, pinned downloads, and installer scripts.                                                               |
