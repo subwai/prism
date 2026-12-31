@@ -1,6 +1,6 @@
 import type { Activity } from '#activity';
 import type { EntryMenuAction, EntryMenuOptions } from '#entry-menu';
-import type { FileInfoResult } from '#file-info';
+import type { AdjustmentsSummary, FileInfoResult } from '#file-info';
 import type { FolderSummary, OpenedFolders } from '#folders';
 import type { LibrarySource } from '#hosts';
 import type { Rating } from '#ratings';
@@ -293,4 +293,6 @@ export interface PhotosAPI {
    * panel. It reads the file itself, so it fails while the share is offline.
    */
   readFileInfo: (entryId: string) => Promise<FileInfoResult>;
+  /** The edits made to `entryId` in Lightroom, from the catalog; `null` if it knows of none. */
+  readAdjustments: (entryId: string) => Promise<AdjustmentsSummary | null>;
 }

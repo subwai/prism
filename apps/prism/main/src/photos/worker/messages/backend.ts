@@ -27,10 +27,12 @@ import {
   conversions,
   convertedPhoto,
   type StillImageReader,
+  summarizeAdjustments,
   type ThumbnailCache,
   thumbnailCarrierOf,
 } from '@prism/media';
 import {
+  type AdjustmentsSummary,
   type FileInfoGroup,
   type FolderChange,
   type FolderState,
@@ -137,10 +139,15 @@ export class WorkerBackend implements PhotoBackend {
   }
 
   /** What the window shows for `entryId`: its file, or a conversion of a photo that needs one. */
-  async originalToShow(entryId: string, size: OriginalSize): Promise<OriginalToShow> {
+  async originalToShow(
+    entryId: string,
+    size: OriginalSize,
+    isUnedited = false,
+  ): Promise<OriginalToShow> {
     requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
-    const source = await this.#library.openMediaFile(entryId);
+    const file = await this.#library.openMediaFile(entryId);
+    const source = isUnedited ? { ...file, adjustments: null } : file;
     return needsConversion(entryId, source.adjustments?.hash)
       ? { ...(await convertedPhoto(this.#conversions, source, size)), kind: 'bytes' }
       : { file: source.file, kind: 'file' };
@@ -199,6 +206,11 @@ export class WorkerBackend implements PhotoBackend {
     requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
     return fileInfoOf(this.#library, entryId);
+  }
+  async readAdjustments(entryId: string): Promise<AdjustmentsSummary | null> {
+    requireEntryId(entryId);
+    this.#hidden.assertVisible(entryId);
+    return summarizeAdjustments(await this.#library.catalog.call('entryAdjustmentsAt', entryId));
   }
 
   /** Finds or remakes thumbnails of entries on screen whose contents changed; window cannot call. */

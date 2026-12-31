@@ -1,4 +1,4 @@
-import type { PinnedCopy } from '#photos/host-config';
+import type { OriginalPlace, PinnedCopy } from '#photos/host-config';
 import {
   hostMediaResponse,
   type HostMediaResponseOptions,
@@ -9,8 +9,10 @@ import {
   type MediaContent,
   type OriginalMode,
   sizeToShow,
+  wantsUnedited,
 } from '#photos/main/media-protocol/local-media-response';
 import type { HostSession } from '#photos/main/sessions';
+import { needsConversion } from '@prism/shared';
 
 /**
  * What a host stream answers when the host or its library can't be reached, rather than when it
@@ -32,11 +34,11 @@ export async function hostOriginalResponse(options: {
   session: HostSession;
   url: URL;
 }): Promise<Response> {
-  const { entryId, headers, mode, request, session } = options;
+  const { entryId, headers, mode, request, session, url } = options;
   const copy = (await session.pinnedCopy?.(entryId).catch(() => null)) ?? null;
   const serveCopy = async (held: PinnedCopy) =>
     await localMediaResponse(
-      await pinnedCopyContent({ copy: held, entryId, mode, session }),
+      await pinnedCopyContent({ copy: held, entryId, mode, session, url }),
       request,
       headers,
     );
@@ -48,14 +50,33 @@ export async function hostOriginalResponse(options: {
 }
 
 /**
+ * Where the worker says to read the original from. Without its edits, a photo such as a JPEG is
+ * shown from its own file, which needs no conversion.
+ */
+async function locateOriginal({
+  entryId,
+  session,
+  url,
+}: {
+  entryId: string;
+  session: HostSession;
+  url: URL;
+}): Promise<OriginalPlace | null> {
+  const place = await session.locateOriginal(entryId);
+  return place && wantsUnedited(url)
+    ? { ...place, needsConversion: needsConversion(entryId) }
+    : place;
+}
+
+/**
  * Streams the original from the host the worker says to read it from. A host can go away while it
  * answers, so once it can't be reached the worker, which may have found another, is asked again.
  */
 async function streamFromHost(
   options: Omit<HostMediaResponseOptions, 'place'> & { entryId: string; session: HostSession },
 ): Promise<Response> {
-  const { entryId, headers, session } = options;
-  const place = await session.locateOriginal(entryId);
+  const { headers } = options;
+  const place = await locateOriginal(options);
   if (!place) {
     return new Response('', { headers, status: 404 });
   }
@@ -63,7 +84,7 @@ async function streamFromHost(
   if (!UNREACHABLE_STATUSES.has(streamed.status)) {
     return streamed;
   }
-  const placeNow = await session.locateOriginal(entryId);
+  const placeNow = await locateOriginal(options);
   return placeNow && placeNow.hostId !== place.hostId
     ? await hostMediaResponse({ ...options, place: placeNow })
     : streamed;
@@ -78,13 +99,15 @@ async function pinnedCopyContent({
   entryId,
   mode,
   session,
+  url,
 }: {
   copy: PinnedCopy;
   entryId: string;
   mode: OriginalMode;
   session: HostSession;
+  url: URL;
 }): Promise<MediaContent> {
   return copy.needsConversion && session.client
-    ? await session.client.call('originalToShow', entryId, sizeToShow(mode))
+    ? await session.client.call('originalToShow', entryId, sizeToShow(mode), wantsUnedited(url))
     : { file: copy.file, kind: 'file' };
 }

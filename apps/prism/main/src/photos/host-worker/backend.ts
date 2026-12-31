@@ -1,6 +1,9 @@
 import { HiddenGuard } from '#photos/hidden-guard';
 import type { HostPhotoBackend, OriginalPlace, PinnedCopy } from '#photos/host-config';
-import { buildCatalogFileInfo } from '#photos/host-worker/catalog-file-info';
+import {
+  buildCatalogFileInfo,
+  readCatalogAdjustments,
+} from '#photos/host-worker/catalog-file-info';
 import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
 import type { HostEdits } from '#photos/host-worker/host-edits';
 import { HOST_REFUSALS, NO_HOST_PRISM_TRASH } from '#photos/host-worker/host-refusals';
@@ -19,6 +22,7 @@ import {
 } from '#photos/validate';
 import type {
   AddFilesResult,
+  AdjustmentsSummary,
   FileInfoGroup,
   FolderChange,
   FolderState,
@@ -114,10 +118,10 @@ export class HostWorkerBackend implements HostPhotoBackend {
   }
 
   /** What the window shows for the pinned copy of `entryId`; main streams the rest from the host. */
-  originalToShow(entryId: string, size: OriginalSize): Promise<OriginalToShow> {
+  originalToShow(entryId: string, size: OriginalSize, isUnedited = false): Promise<OriginalToShow> {
     requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
-    return this.#pinned.copies.originalToShow(entryId, size);
+    return this.#pinned.copies.originalToShow(entryId, size, isUnedited);
   }
 
   pinnedCopy(entryId: string): Promise<PinnedCopy | null> {
@@ -193,6 +197,11 @@ export class HostWorkerBackend implements HostPhotoBackend {
       throw new Error('Entry not found in the host catalog.');
     }
     return buildCatalogFileInfo(entry);
+  }
+  readAdjustments(entryId: string): Promise<AdjustmentsSummary | null> {
+    requireEntryId(entryId);
+    this.#hidden.assertVisible(entryId);
+    return readCatalogAdjustments(this.#catalogStore, entryId);
   }
   readEveryFolder(): Promise<void> {
     this.#syncClient.refresh();
@@ -281,7 +290,6 @@ export class HostWorkerBackend implements HostPhotoBackend {
     requireOpIds(opIds);
     return this.#edits.dismissSetAsideEdits(opIds);
   }
-
   async saveBeforeQuitting(): Promise<void> {
     this.#thumbnails.close();
     this.#hosts.close();

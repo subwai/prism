@@ -1,4 +1,6 @@
-import type { FileInfoField, FileInfoGroup, PhotoEntry } from '@prism/shared';
+import type { HostCatalogStore } from '#photos/host-worker/catalog-store';
+import { summarizeAdjustments } from '@prism/media';
+import type { AdjustmentsSummary, FileInfoField, FileInfoGroup, PhotoEntry } from '@prism/shared';
 
 function formatShutterSpeed(seconds: number): string {
   if (seconds >= 1) {
@@ -57,4 +59,15 @@ export function buildCatalogFileInfo(entry: PhotoEntry): FileInfoGroup[] {
     groups.push({ fields: cameraFields, name: 'Camera' });
   }
   return groups;
+}
+
+/** The edits made to the photo `entryId` in Lightroom, as this Mac's copy of the catalog has them. */
+export async function readCatalogAdjustments(
+  catalogStore: HostCatalogStore,
+  entryId: string,
+): Promise<AdjustmentsSummary | null> {
+  const stored = await catalogStore.withCatalog((catalog) =>
+    catalog.call('entryAdjustmentsAt', entryId),
+  );
+  return summarizeAdjustments(stored);
 }

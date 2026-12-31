@@ -4,7 +4,12 @@ import { copyPathOf } from '#photos/host-worker/pinned-originals/copies-folder';
 import { moveInAsCopy } from '#photos/host-worker/pinned-originals/local-copies';
 import { isSameFile } from '#photos/host-worker/same-file';
 import type { SettledAdd } from '@prism/catalog';
-import { activeAdjustments, conversions, convertedPhoto } from '@prism/media';
+import {
+  type ActiveAdjustments,
+  activeAdjustments,
+  conversions,
+  convertedPhoto,
+} from '@prism/media';
 import {
   debug,
   errorMessage,
@@ -68,23 +73,25 @@ export class HeldCopies {
 
   /**
    * What the window shows for the copy of `entryId`: the copy itself, or an image converted from
-   * it here, with the edits this Mac's catalog has, so it shows with no host in reach.
+   * it here, with the edits this Mac's catalog has, so it shows with no host in reach. With
+   * `isUnedited` it leaves the edits out.
    */
-  async originalToShow(entryId: string, size: OriginalSize): Promise<OriginalToShow> {
+  async originalToShow(
+    entryId: string,
+    size: OriginalSize,
+    isUnedited = false,
+  ): Promise<OriginalToShow> {
     const copy = await this.copyOf(entryId);
     if (!copy) {
       throw new Error(
         'This Mac keeps no copy of that photo: its folder isn’t pinned, or it isn’t here yet.',
       );
     }
-    if (!copy.needsConversion) {
+    if (!(isUnedited ? needsConversion(entryId) : copy.needsConversion)) {
       return { file: copy.file, kind: 'file' };
     }
-    const stored = await this.#catalogStore.withCatalog((catalog) =>
-      catalog.call('entryAdjustmentsAt', entryId),
-    );
     const source = {
-      adjustments: activeAdjustments(stored),
+      adjustments: isUnedited ? null : await this.#adjustmentsOf(entryId),
       file: copy.file,
       info: await stat(copy.file),
     };
@@ -116,6 +123,13 @@ export class HeldCopies {
       log('kept no copy of an added file: %s', errorMessage(error));
       return false;
     }
+  }
+
+  async #adjustmentsOf(entryId: string): Promise<ActiveAdjustments | null> {
+    const stored = await this.#catalogStore.withCatalog((catalog) =>
+      catalog.call('entryAdjustmentsAt', entryId),
+    );
+    return activeAdjustments(stored);
   }
 
   #isPinned(folderId: string): boolean {

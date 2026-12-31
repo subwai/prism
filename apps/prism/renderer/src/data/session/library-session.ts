@@ -196,8 +196,8 @@ export class LibrarySession {
     return this.screenContents.markFolderToRead(folderId);
   }
 
-  originalQuery(entry: PhotoEntry) {
-    return this.media.originalQuery(entry);
+  originalQuery(entry: PhotoEntry, isUnedited = false) {
+    return this.media.originalQuery(entry, isUnedited);
   }
 
   peekOpeningStillImage(entryId: string) {

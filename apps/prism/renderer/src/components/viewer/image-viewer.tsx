@@ -1,6 +1,7 @@
 import { useEntryMenu, useEntryMenuBelow, useRenameEntry } from '#components/entry-menu';
 import { InfoPanel } from '#components/viewer/info-panel';
 import { Original } from '#components/viewer/original';
+import { useBeforeAfter } from '#components/viewer/use-before-after';
 import { useFullScreen } from '#components/viewer/use-full-screen';
 import { useIdlePointer } from '#components/viewer/use-idle-pointer';
 import { useSlideshowTimer } from '#components/viewer/use-slideshow-timer';
@@ -52,6 +53,7 @@ export function ImageViewer({
   // can take a frame to paint, and Chromium draws it darker than the video itself.
   const [settled, setSettled] = useState<PhotoEntry | null>(null);
   const leaving = settled && shown && settled.id !== shown.id ? settled : null;
+  const { beforeAfter, isUnedited, toggleBeforeAfter } = useBeforeAfter(shown, leaving);
   const section = useRef<HTMLElement>(null);
   const { fullScreen, ref: fullScreenRef, toggle: toggleFullScreen } = useFullScreen();
   // In full screen, or where asked, the controls and the pointer hide while the pointer rests.
@@ -74,6 +76,7 @@ export function ImageViewer({
       next: () => move(1),
       previous: () => move(-1),
       rename: () => selected && rename(selected),
+      toggleBeforeAfter,
     },
     { fallback: true },
   );
@@ -125,6 +128,7 @@ export function ImageViewer({
                     <Original
                       entry={entry}
                       active={active && entry !== leaving}
+                      isUnedited={isUnedited(entry)}
                       onFinished={playing && entry !== leaving ? advance : undefined}
                       onShown={entry === leaving ? undefined : () => setSettled(entry)}
                     />
@@ -144,6 +148,8 @@ export function ImageViewer({
             count={count}
             actualSize={shown?.kind === 'video' ? 'unavailable' : 'available'}
             zoomed={!fit}
+            beforeAfter={beforeAfter}
+            showsBefore={shown !== null && isUnedited(shown)}
             fullScreen={fullScreen}
             onFullScreen={toggleFullScreen}
             rating={selected ? rating : undefined}

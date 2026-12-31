@@ -142,3 +142,28 @@ test('a RAW or edited photo is asked for converted, screen-sized to look at and 
     '/api/v1/previews/7?maxDimensionPx=2560',
   ]);
 });
+
+test('an edited photo is asked for without its edits, a JPEG as its own file', async () => {
+  const owner = 9400;
+  const session = openHostSession(owner, {
+    hostId: 'primary',
+    libraryId: 'lib-1',
+    locateOriginal: () => Promise.resolve({ entry: 7, hostId: 'primary', needsConversion: true }),
+  });
+  onTestFinished(() => closeSession(owner));
+  const host = fakeHost('unedited');
+  const jpeg = originalURL(session.id, 'Trips/IMG_1.jpg');
+  const raw = originalURL(session.id, 'Trips/IMG_1.CR3');
+  for (const url of [
+    `${jpeg}?unedited=1`,
+    `${raw}?unedited=1`,
+    `${raw.replace('original', 'preview')}?unedited=1&maxDimensionPx=2560`,
+  ]) {
+    await handleMediaRequest(new Request(url), host.deps);
+  }
+  expect(host.asked).toEqual([
+    '/api/v1/originals/7',
+    '/api/v1/previews/7?full=1&unedited=1',
+    '/api/v1/previews/7?maxDimensionPx=2560&unedited=1',
+  ]);
+});

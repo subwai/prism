@@ -1,6 +1,6 @@
 import { RequestQueue } from '#data/media/request-queue';
 import { isQueryAbout } from '#data/session/queries';
-import type { FileInfoResult, PhotosAPI } from '@prism/shared';
+import type { FileInfoResult, PhotoEntry, PhotosAPI } from '@prism/shared';
 import { type QueryClient, queryOptions } from '@tanstack/react-query';
 
 function fileInfoKey(entryId: string) {
@@ -38,6 +38,20 @@ export class FileInfoReads {
       queryFn: ({ signal }) =>
         this.reads.run(entryId, () => this.api.readFileInfo(entryId), signal),
       queryKey: fileInfoKey(entryId),
+    });
+  }
+
+  /**
+   * The edits made to `entry` in Lightroom, from the catalog, or `null` without any. Their hash is
+   * in the key, so they are read again as they change. They are also read again each time the panel
+   * comes to the photo, which takes a millisecond or two, as a change to only what Prism can't show
+   * leaves the hash as it was.
+   */
+  adjustmentsQuery(entry: PhotoEntry) {
+    return queryOptions({
+      queryFn: () => this.api.readAdjustments(entry.id),
+      queryKey: ['adjustments', entry.id, entry.adjustmentsHash ?? null] as const,
+      staleTime: 0,
     });
   }
 

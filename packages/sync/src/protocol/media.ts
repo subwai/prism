@@ -164,11 +164,14 @@ export const PreviewRequestSchema = object({
   full: optional(boolean()),
   maxDimensionPx: PreviewDimensionSchema,
   thumbnailKey: optional(NonEmptyShortText),
+  /** Asks for the photo without the edits made to it in Lightroom. */
+  unedited: optional(boolean()),
 });
 
 /**
  * Returns the versioned Host API path for a preview of `entry`: screen-sized, or with `full` at its
- * full size, for a photo no browser shows from its own file, such as a RAW or edited one.
+ * full size, for a photo no browser shows from its own file, such as a RAW or edited one. With
+ * `unedited` it leaves out the edits made in Lightroom.
  */
 export function buildPreviewPath(
   entry: number,
@@ -177,6 +180,7 @@ export function buildPreviewPath(
     full?: boolean;
     maxDimensionPx?: number;
     thumbnailKey?: string;
+    unedited?: boolean;
   } = {},
 ): string {
   const params = new URLSearchParams();
@@ -191,6 +195,9 @@ export function buildPreviewPath(
   }
   if (options.thumbnailKey !== undefined) {
     params.set('thumbnailKey', options.thumbnailKey);
+  }
+  if (options.unedited) {
+    params.set('unedited', '1');
   }
   const query = params.toString();
   return query.length > 0

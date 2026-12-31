@@ -21,6 +21,7 @@ import {
   MoveVertical,
   Pause,
   Play,
+  SquareSplitHorizontal,
 } from 'lucide-react';
 
 /**
@@ -35,6 +36,8 @@ export function ViewerToolbar({
   onPageFit,
   actualSize,
   zoomed = false,
+  beforeAfter,
+  showsBefore = false,
   fullScreen,
   onFullScreen,
   rating,
@@ -54,6 +57,13 @@ export function ViewerToolbar({
   actualSize?: 'available' | 'unavailable';
   /** Whether the shown photo or page is zoomed past its fitted size. */
   zoomed?: boolean;
+  /**
+   * Whether the shown photo has Lightroom edits to turn off and on. Without it, there is no button
+   * for that. Where there are none the button stays, disabled, so browsing never moves the others.
+   */
+  beforeAfter?: 'available' | 'unavailable';
+  /** Whether the photo shows as it was before its edits. */
+  showsBefore?: boolean;
   fullScreen: boolean;
   onFullScreen: () => void;
   /** The rating of what is shown, to change with its stars; left out where nothing is rated. */
@@ -138,6 +148,17 @@ export function ViewerToolbar({
           onClick={() => runCommand('actualSize')}
         >
           {zoomed ? <Minimize2 /> : <Maximize2 />}
+        </IconButton>
+      )}
+      {beforeAfter && (
+        <IconButton
+          label={showsBefore ? 'Show Lightroom edits' : 'Show without Lightroom edits'}
+          shortcut={shortcut('toggleBeforeAfter')}
+          disabled={beforeAfter === 'unavailable'}
+          pressed={showsBefore}
+          onClick={() => runCommand('toggleBeforeAfter')}
+        >
+          <SquareSplitHorizontal />
         </IconButton>
       )}
       {showInfo !== undefined && (

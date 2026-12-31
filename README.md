@@ -98,7 +98,11 @@ the same menu item becomes **Restart to Update**; either installs it right away.
    notes, a video's tracks, and what the disk says of the file. Type in its filter to find a
    field by name or value, and copy what it shows with the button at its top. The panel stays
    open as you browse, and Prism remembers whether it was open. While a network share is offline,
-   only what Prism already knows shows.
+   only what Prism already knows shows. For a photo edited in Lightroom, it lists the edits, and
+   says which of them Prism can't show.
+7. **Compare before and after** with **`\`** or the split-square button in the viewer, for a photo
+   edited in Lightroom: it shows the photo without its edits, and again with them. Each photo you
+   move to opens with its edits.
 
 Use the sliders to size thumbnails and folder covers; double-click a slider to reset it. Prism
 remembers these sizes, the reader's fit mode, and the widths of the sidebar and filmstrip, the next

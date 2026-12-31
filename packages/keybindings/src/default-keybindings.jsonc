@@ -35,6 +35,12 @@
     "command": "actualSize",
     "when": "(viewerShown || readerShown) && !textInputFocus",
   },
+  // Before and after a photo's Lightroom edits, on the key Lightroom itself uses.
+  {
+    "key": "\\",
+    "command": "toggleBeforeAfter",
+    "when": "viewerShown && !textInputFocus",
+  },
   { "key": "shift+p", "command": "togglePageFit", "when": "readerShown && !textInputFocus" },
   { "key": "shift+s", "command": "slideshow", "when": "!textInputFocus" },
   { "key": "shift+h", "command": "toggleFolderHidden", "when": "!textInputFocus" },

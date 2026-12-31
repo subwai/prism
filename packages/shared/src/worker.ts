@@ -1,5 +1,5 @@
 import type { Activity } from '#activity';
-import type { FileInfoGroup } from '#file-info';
+import type { AdjustmentsSummary, FileInfoGroup } from '#file-info';
 import type { OutboxAPI } from '#outbox';
 import type { FolderChange, LibraryUpdate, PhotoEntry, PhotosAPI } from '#photos';
 import type { PinnedOriginalsAPI } from '#pinned-originals';
@@ -54,6 +54,8 @@ export interface PhotoWorkerAPI
   rate: (entryId: string, rating: Rating | null) => Promise<PhotoEntry>;
   /** Every field the photo or video `entryId` holds in its file; see `PhotosAPI.readFileInfo`. */
   readFileInfo: (entryId: string) => Promise<FileInfoGroup[]>;
+  /** The edits made to the photo `entryId` in Lightroom; see `PhotosAPI.readAdjustments`. */
+  readAdjustments: (entryId: string) => Promise<AdjustmentsSummary | null>;
   /**
    * Carries out the plan that `viewTrashPlan` makes from the same arguments. Rejects if that
    * version of the view is gone, or if the plan no longer goes to `destination`.
@@ -95,9 +97,14 @@ export type PhotoBackend = PhotoWorkerAPI & {
   original: (entryId: string) => Promise<string>;
   /**
    * What the window shows for the photo or video `entryId`: its file, or an image converted from
-   * it when the photo `needsConversion`.
+   * it when the photo `needsConversion`. With `isUnedited`, a photo is shown as it was before the
+   * edits made to it in Lightroom.
    */
-  originalToShow: (entryId: string, size: OriginalSize) => Promise<OriginalToShow>;
+  originalToShow: (
+    entryId: string,
+    size: OriginalSize,
+    isUnedited?: boolean,
+  ) => Promise<OriginalToShow>;
   /** The name of `entryId`'s cached thumbnail, or `null` if it has none yet. It never makes one. */
   cachedThumbnail: (entryId: string) => Promise<string | null>;
   /**
@@ -153,6 +160,7 @@ export const WINDOW_METHODS: ReadonlySet<string> = new Set([
   'prismTrashContents',
   'putBackTrashBatch',
   'rate',
+  'readAdjustments',
   'readFileInfo',
   'refresh',
   'rename',

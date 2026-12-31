@@ -166,6 +166,7 @@ describe('a call that names a place outside the library fails before it reaches 
     ['reportScreenContents', [{ foldersToRead: [], shown: ['../outside/secret.jpg'], views: [] }]],
     ['rate', ['../outside/secret.jpg', 3]],
     ['readFileInfo', ['../outside/secret.jpg']],
+    ['readAdjustments', ['../outside/secret.jpg']],
     ['rename', ['../outside/secret.jpg', 'taken.jpg']],
     ['storeThumbnail', [{ entryId: '../outside/secret.jpg', image: new Uint8Array(1) }]],
     ['deleteTrashBatch', ['../outside']],
@@ -197,6 +198,7 @@ describe('malformed IDs fail with validation errors even when hidden folders are
         ['originalToShow', ['full']],
         ['rate', [3]],
         ['readFileInfo', []],
+        ['readAdjustments', []],
         ['rename', ['other.jpg']],
         ['resolve', []],
       ] as const

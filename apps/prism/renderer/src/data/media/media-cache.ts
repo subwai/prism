@@ -1,5 +1,5 @@
 import { decodeImage } from '#data/media/decode-image';
-import { beforeItsEditsChanged, originalKey, previewKey } from '#data/media/original-query-keys';
+import { originalKey, previewKey, withEditsShownBefore } from '#data/media/original-query-keys';
 import { previewURL, versionQuery } from '#data/media/previews';
 import { RequestQueue } from '#data/media/request-queue';
 import { captureOpeningStillImage, captureStillImage } from '#data/media/video-still-images';
@@ -159,8 +159,8 @@ export class MediaCache {
     return this.api.storeThumbnail({ entryId, image });
   }
 
-  private async originalURL(entry: Pick<PhotoEntry, 'adjustmentsHash' | 'id'>) {
-    const query = versionQuery(entry, this.revisions.get(entry.id) ?? 0);
+  private async originalURL(entry: Pick<PhotoEntry, 'adjustmentsHash' | 'id'>, isUnedited = false) {
+    const query = versionQuery(entry, { isUnedited, revision: this.revisions.get(entry.id) });
     const url = await this.api.getOriginalURL(entry.id);
     return query.size > 0 ? `${url}?${query.toString()}` : url;
   }
@@ -168,17 +168,17 @@ export class MediaCache {
   /**
    * The original's URL, `null` if it is unavailable. Settles once a photo has decoded, or a video's
    * opening still image has, so a viewer suspended on it can keep the previous one on screen until
-   * then.
+   * then. With `isUnedited`, a photo is as it was before the edits made to it in Lightroom.
    */
-  originalQuery(entry: PhotoEntry) {
+  originalQuery(entry: PhotoEntry, isUnedited = false) {
     return queryOptions({
-      placeholderData: beforeItsEditsChanged(entry),
+      placeholderData: withEditsShownBefore(entry),
       queryFn: ({ signal }) =>
         this.originals.run(
           entry.id,
           async () => {
             try {
-              const url = await this.originalURL(entry);
+              const url = await this.originalURL(entry, isUnedited);
               await (entry.kind === 'video'
                 ? this.captureOpening(entry.id, url)
                 : decodeImage(url));
@@ -189,25 +189,25 @@ export class MediaCache {
           },
           signal,
         ),
-      queryKey: originalKey(entry),
+      queryKey: originalKey(entry, isUnedited),
     });
   }
 
   /**
    * Screen-sized preview URL for a photo that `showsPreviewFirst`, `null` if it cannot be decoded.
    * Settles once the preview has decoded so stepping through photos is fast and upgrading to the
-   * full original on zoom never flashes blank.
+   * full original on zoom never flashes blank. `isUnedited` is as for `originalQuery`.
    */
-  previewQuery(sessionId: string, entry: PhotoEntry) {
+  previewQuery(sessionId: string, entry: PhotoEntry, isUnedited = false) {
     return queryOptions({
-      placeholderData: beforeItsEditsChanged(entry),
+      placeholderData: withEditsShownBefore(entry),
       queryFn: ({ signal }) =>
         this.originals.run(
           entry.id,
           async () => {
             try {
-              const revision = this.revisions.get(entry.id) ?? 0;
-              const url = previewURL(sessionId, entry, revision);
+              const revision = this.revisions.get(entry.id);
+              const url = previewURL(sessionId, entry, { isUnedited, revision });
               await decodeImage(url);
               return url;
             } catch {
@@ -216,7 +216,7 @@ export class MediaCache {
           },
           signal,
         ),
-      queryKey: previewKey(entry),
+      queryKey: previewKey(entry, isUnedited),
     });
   }
 
