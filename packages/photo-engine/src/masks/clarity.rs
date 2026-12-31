@@ -17,32 +17,32 @@ const DARK_END: (f32, f32) = (-9.0, -5.0);
 /// And between these, it fades out towards white.
 const BRIGHT_END: (f32, f32) = (-1.0, 0.0);
 
-/// Clarity, made ready for one photo.
+/// Clarity, made ready for any photo.
 pub struct Clarity {
   /// From -1 to 1.
   amount: f32,
-  /// The photo without its detail.
-  areas: GuidedFilter,
 }
 
 impl Clarity {
   /// `amount` goes from -1 to 1. `None` if it is 0.
-  pub fn new(image: &LinearImage, amount: f32) -> Option<Self> {
+  pub fn new(amount: f32) -> Option<Self> {
+    (amount != 0.0).then_some(Self { amount })
+  }
+
+  /// Finds the areas of `image`: the photo without its detail.
+  pub fn find_areas(&self, image: &LinearImage) -> GuidedFilter {
     let (width, height) = (image.width() as usize, image.height() as usize);
-    (amount != 0.0).then(|| Self {
-      amount,
-      areas: GuidedFilter::fit(width, height, DETAIL_STOPS, |y, stops| {
-        measure_stops(row_at(image, y), stops);
-      }),
+    GuidedFilter::fit(width, height, DETAIL_STOPS, |y, stops| {
+      measure_stops(row_at(image, y), stops);
     })
   }
 
-  /// Applies it to `row`, which is row `y` of the photo.
-  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]]) {
+  /// Applies it to `row`, which is row `y` of the photo `areas` were found in.
+  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]], areas: &GuidedFilter) {
     let mut stops = vec![0.0; row.len()];
     measure_stops(row, &mut stops);
     let mut area_stops = stops.clone();
-    self.areas.smooth_row(y, &mut area_stops);
+    areas.smooth_row(y, &mut area_stops);
     for ((color, stops), area) in row.iter_mut().zip(&stops).zip(&area_stops) {
       let in_middle_tones = smooth_step(DARK_END.0, DARK_END.1, *area)
         * (1.0 - smooth_step(BRIGHT_END.0, BRIGHT_END.1, *area));

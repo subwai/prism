@@ -10,7 +10,7 @@ use crate::adjustments::ToneAdjustment;
 use crate::brightness_stops::measure_stops;
 use crate::curve_table::CurveTable;
 use crate::guided_filter::GuidedFilter;
-use crate::image_rows::{row_at, rows_mut};
+use crate::image_rows::row_at;
 use crate::slider::{check_numbers, read_slider};
 use crate::smooth_step::smooth_step;
 
@@ -74,29 +74,18 @@ pub fn check_tone(tone: &ToneAdjustment) -> Result<(), String> {
   check_numbers("tone", &tone_values(tone))
 }
 
-/// Applies the tone sliders to `image`. With all of them at 0 or left out, nothing changes.
-pub fn apply_tone(image: &mut LinearImage, tone: &ToneAdjustment) {
-  if let Some(change) = ToneChange::new(image, tone) {
-    for (y, row) in rows_mut(image).enumerate() {
-      change.apply_to_row(y, row);
-    }
-  }
-}
-
-/// The tone sliders, made ready for one photo.
+/// The tone sliders, made ready for any photo.
 pub struct ToneChange {
   sliders: Sliders,
   /// How much light exposure leaves of each unit of light.
   exposure_gain: f32,
-  /// The photo's areas, before exposure. `None` when highlights and shadows are at 0.
-  areas: Option<GuidedFilter>,
   /// The curve that ends the step.
   curve: CurveTable,
 }
 
 impl ToneChange {
-  /// Finds the areas of `image`, which isn't changed yet. `None` if all sliders are at 0 or left out.
-  pub fn new(image: &LinearImage, tone: &ToneAdjustment) -> Option<Self> {
+  /// `None` if all sliders are at 0 or left out.
+  pub fn new(tone: &ToneAdjustment) -> Option<Self> {
     if tone_values(tone)
       .iter()
       .flatten()
@@ -105,23 +94,27 @@ impl ToneChange {
       return None;
     }
     let sliders = Sliders::new(tone);
-    let areas = (sliders.highlights != 0.0 || sliders.shadows != 0.0).then(|| {
-      let (width, height) = (image.width() as usize, image.height() as usize);
-      GuidedFilter::fit(width, height, DETAIL_STOPS, |y, stops| {
-        measure_stops(row_at(image, y), stops);
-      })
-    });
     Some(Self {
       exposure_gain: sliders.exposure.exp2(),
-      areas,
       curve: tone_curve_for(&sliders),
       sliders,
     })
   }
 
-  /// Applies the sliders to `row`, which is row `y` of the photo.
-  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]]) {
-    if let Some(areas) = &self.areas {
+  /// Finds the areas of `image`, which these sliders haven't changed yet. `None` when highlights and
+  /// shadows are at 0, as only they go by areas.
+  pub fn find_areas(&self, image: &LinearImage) -> Option<GuidedFilter> {
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    (self.sliders.highlights != 0.0 || self.sliders.shadows != 0.0).then(|| {
+      GuidedFilter::fit(width, height, DETAIL_STOPS, |y, stops| {
+        measure_stops(row_at(image, y), stops);
+      })
+    })
+  }
+
+  /// Applies the sliders to `row`, which is row `y` of the photo `areas` were found in.
+  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]], areas: Option<&GuidedFilter>) {
+    if let Some(areas) = areas {
       self.apply_highlights_and_shadows(areas, y, row);
     }
     for color in row {

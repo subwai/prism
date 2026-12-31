@@ -19,8 +19,9 @@ mod selection;
 
 use crate::LinearImage;
 use crate::adjustments::MaskGroup;
-use crate::image_rows::rows_mut;
+use crate::image_rows::change_rows;
 use crate::slider::check_numbers;
+use color_range::ColorExtent;
 use local_change::LocalChange;
 use selection::Selection;
 
@@ -42,41 +43,62 @@ pub fn check_masks(groups: &[MaskGroup]) -> Result<(), String> {
   Ok(())
 }
 
-/// Applies the mask groups to `image`, which isn't cropped yet. Groups that are switched off, have no
-/// shapes or an amount of 0 change nothing.
-pub fn apply_masks(image: &mut LinearImage, groups: &[MaskGroup]) {
-  let active = groups
-    .iter()
-    .filter(|group| group.enabled && group.amount > 0.0 && !group.shapes.is_empty());
-  // All made ready before the first change, as a color range is described by the unchanged photo.
-  let selections: Vec<(Selection, &MaskGroup)> = active
-    .map(|group| (Selection::new(group, image), group))
-    .collect();
-  for (selection, group) in selections {
-    let amount = group.amount.min(MAX_AMOUNT);
-    if let Some(change) = LocalChange::new(image, &group.adjustments, amount) {
-      apply_group(image, &selection, &change);
+/// A mask group, made ready for photos of one size.
+pub struct MaskChange<'a> {
+  selection: Selection<'a>,
+  change: LocalChange,
+}
+
+impl<'a> MaskChange<'a> {
+  /// For a photo of a width and height in pixels, which isn't cropped yet. `None` if the group is
+  /// switched off, or has no shapes, an amount of 0 or all its sliders at 0.
+  pub fn new(group: &'a MaskGroup, size: (u32, u32)) -> Option<Self> {
+    if !group.enabled || group.amount <= 0.0 || group.shapes.is_empty() {
+      return None;
     }
+    Some(Self {
+      change: LocalChange::new(&group.adjustments, group.amount.min(MAX_AMOUNT))?,
+      selection: Selection::new(group, size),
+    })
   }
 }
 
-/// Applies `change` to `image` as far as `selection` has each pixel selected.
-fn apply_group(image: &mut LinearImage, selection: &Selection, change: &LocalChange) {
+/// Applies the mask groups to `image`, one after the other.
+pub fn apply_masks(image: &mut LinearImage, masks: &[MaskChange]) {
+  // Measured before the first change, as a color range is described by the unchanged photo. Left
+  // empty when no shape is one, as measuring takes a while.
+  let extent = if masks.iter().any(|mask| mask.selection.needs_color_extent()) {
+    ColorExtent::measure(image)
+  } else {
+    ColorExtent::default()
+  };
+  for mask in masks {
+    apply_group(image, mask, &extent);
+  }
+}
+
+/// Applies the sliders of a group to `image` as far as each pixel is selected.
+fn apply_group(
+  image: &mut LinearImage,
+  MaskChange { selection, change }: &MaskChange,
+  extent: &ColorExtent,
+) {
+  let areas = change.find_areas(image);
   let width = image.width() as usize;
   let mut selected = vec![0.0; width];
   let mut shape_strengths = vec![0.0; width];
   let mut changed = vec![[0.0; 3]; width];
-  for (y, row) in rows_mut(image).enumerate() {
-    selection.fill_row(y, row, &mut selected, &mut shape_strengths);
+  change_rows(image, |y, row| {
+    selection.fill_row(y, row, extent, &mut selected, &mut shape_strengths);
     if selected.iter().all(|strength| *strength == 0.0) {
-      continue;
+      return;
     }
     changed.copy_from_slice(row);
-    change.apply_to_row(y, &mut changed);
+    change.apply_to_row(y, &mut changed, &areas);
     for ((color, changed), strength) in row.iter_mut().zip(&changed).zip(&selected) {
       *color = mix_in_stops(*color, *changed, *strength);
     }
-  }
+  });
 }
 
 /// Mixes two colors, in stops rather than in light: halfway into a gradient of 2 stops, a pixel is 1

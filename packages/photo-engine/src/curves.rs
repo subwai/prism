@@ -6,7 +6,6 @@
 
 mod monotone_spline;
 
-use crate::LinearImage;
 use crate::adjustments::{CurvePoint, CurvesAdjustment, ParametricCurve};
 use crate::curve_table::CurveTable;
 use crate::slider::{check_numbers, read_one_way_slider, read_slider};
@@ -41,21 +40,46 @@ pub fn check_curves(curves: &CurvesAdjustment) -> Result<(), String> {
   Ok(())
 }
 
-/// Applies the tone curves to `image`. Curves that are straight or left out change nothing.
-pub fn apply_curves(image: &mut LinearImage, curves: &CurvesAdjustment) {
-  let from_sliders = curves.parametric.as_ref().and_then(curve_from_sliders);
-  let from_points = curves.rgb.as_deref().and_then(curve_from_points);
-  if from_sliders.is_some() || from_points.is_some() {
-    // Joined into one table, so the photo is gone through once.
-    tabulate(&[from_sliders, from_points]).apply_keeping_hue(image);
+/// The tone curves, made ready for any photo. A curve that is straight or left out is `None`.
+pub struct CurvesChange {
+  /// The curve for all channels, which keeps hues.
+  all_channels: Option<CurveTable>,
+  /// The curves for red, green and blue, which shift hues, as that is what they are for.
+  single_channels: [Option<CurveTable>; 3],
+}
+
+impl CurvesChange {
+  /// `None` if every curve is straight or left out.
+  pub fn new(curves: &CurvesAdjustment) -> Option<Self> {
+    let from_sliders = curves.parametric.as_ref().and_then(curve_from_sliders);
+    let from_points = curves.rgb.as_deref().and_then(curve_from_points);
+    let change = Self {
+      // Joined into one table, so each pixel is looked up once.
+      all_channels: (from_sliders.is_some() || from_points.is_some())
+        .then(|| tabulate(&[from_sliders, from_points])),
+      single_channels: [&curves.red, &curves.green, &curves.blue].map(|points| {
+        let curve = points.as_deref().and_then(curve_from_points)?;
+        Some(tabulate(&[Some(curve)]))
+      }),
+    };
+    let changes_something =
+      change.all_channels.is_some() || change.single_channels.iter().any(Option::is_some);
+    changes_something.then_some(change)
   }
 
-  for (channel, points) in [&curves.red, &curves.green, &curves.blue]
-    .into_iter()
-    .enumerate()
-  {
-    if let Some(curve) = points.as_deref().and_then(curve_from_points) {
-      tabulate(&[Some(curve)]).apply_to_channel(image, channel);
+  /// Applies the curves to the colors of a row.
+  pub fn apply_to_row(&self, row: &mut [[f32; 3]]) {
+    if let Some(curve) = &self.all_channels {
+      for color in &mut *row {
+        *color = curve.output_keeping_hue(*color);
+      }
+    }
+    for (channel, curve) in self.single_channels.iter().enumerate() {
+      if let Some(curve) = curve {
+        for color in &mut *row {
+          color[channel] = curve.output(color[channel]);
+        }
+      }
     }
   }
 }

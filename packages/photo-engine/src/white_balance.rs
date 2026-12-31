@@ -5,7 +5,6 @@
 //! tint is how far it lies to the green side of that line. Telling Prism the light was bluer than
 //! the camera thought makes the photo warmer, and telling it the light was greener adds magenta.
 
-use crate::LinearImage;
 use crate::adjustments::WhiteBalanceAdjustment;
 use crate::working_space::{
   luminance, to_pixel_matrix, transform_color, transform_white, working_space_to_xyz,
@@ -51,26 +50,41 @@ pub fn check_white_balance(white_balance: &WhiteBalanceAdjustment) -> Result<(),
   }
 }
 
-/// Changes the white balance of `image`, whose colors were made for a light of `as_shot_white`.
-pub fn apply_white_balance(
-  image: &mut LinearImage,
-  white_balance: &WhiteBalanceAdjustment,
-  as_shot_white: Chromaticity,
-) {
-  match *white_balance {
-    WhiteBalanceAdjustment::AsShot => {}
-    WhiteBalanceAdjustment::Absolute { temperature, tint } => {
-      let light = light_from_temperature(temperature, tint);
-      let correction = correction_between(as_shot_white, light);
-      for pixel in image.pixels_mut() {
-        pixel.0 = correct_unless_blown_out(&correction, pixel.0);
+/// A change of white balance, made ready for one photo.
+pub struct WhiteBalanceChange {
+  /// The matrix that changes the colors.
+  correction: [[f32; 3]; 3],
+  /// Whether what is blown out stays white.
+  spares_blown_out: bool,
+}
+
+impl WhiteBalanceChange {
+  /// For a photo whose colors were made for a light of `as_shot_white`. `None` if it keeps that.
+  pub fn new(white_balance: &WhiteBalanceAdjustment, as_shot_white: Chromaticity) -> Option<Self> {
+    match *white_balance {
+      WhiteBalanceAdjustment::AsShot => None,
+      WhiteBalanceAdjustment::Absolute { temperature, tint } => {
+        let light = light_from_temperature(temperature, tint);
+        Some(Self {
+          correction: correction_between(as_shot_white, light),
+          spares_blown_out: true,
+        })
       }
+      WhiteBalanceAdjustment::Relative { temperature, tint } => Some(Self {
+        correction: relative_correction(temperature, tint),
+        spares_blown_out: false,
+      }),
     }
-    WhiteBalanceAdjustment::Relative { temperature, tint } => {
-      let correction = relative_correction(temperature, tint);
-      for pixel in image.pixels_mut() {
-        pixel.0 = correct(&correction, pixel.0);
-      }
+  }
+
+  /// Corrects the colors of a row.
+  pub fn apply_to_row(&self, row: &mut [[f32; 3]]) {
+    for color in row {
+      *color = if self.spares_blown_out {
+        correct_unless_blown_out(&self.correction, *color)
+      } else {
+        correct(&self.correction, *color)
+      };
     }
   }
 }

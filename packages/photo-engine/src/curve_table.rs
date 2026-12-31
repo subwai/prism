@@ -1,7 +1,5 @@
 //! A curve from how bright light is to how bright it should be, kept as a table.
 
-use crate::LinearImage;
-
 /// Steps in the table. Values between two of them are interpolated.
 const STEPS: usize = 4096;
 
@@ -26,13 +24,6 @@ impl CurveTable {
     Self { brightest, outputs }
   }
 
-  /// Applies the curve to every pixel without shifting its hue.
-  pub fn apply_keeping_hue(&self, image: &mut LinearImage) {
-    for pixel in image.pixels_mut() {
-      pixel.0 = self.output_keeping_hue(pixel.0);
-    }
-  }
-
   /// What the curve makes of one color, without shifting its hue.
   ///
   /// Putting each channel through the curve on its own would shift hues: an orange highlight turns
@@ -52,15 +43,8 @@ impl CurveTable {
     color.map(|value| new_weakest + (value - weakest) * scale)
   }
 
-  /// Applies the curve to one channel: 0 for red, 1 for green and 2 for blue. This shifts hues, which
-  /// is what a curve for one color is for.
-  pub fn apply_to_channel(&self, image: &mut LinearImage, channel: usize) {
-    for pixel in image.pixels_mut() {
-      pixel.0[channel] = self.output(pixel.0[channel]);
-    }
-  }
-
-  fn output(&self, input: f32) -> f32 {
+  /// What the curve makes of one channel's light.
+  pub fn output(&self, input: f32) -> f32 {
     let place = (input / self.brightest).clamp(0.0, 1.0).sqrt() * STEPS as f32;
     let step = (place as usize).min(STEPS - 1);
     let (below, above) = (self.outputs[step], self.outputs[step + 1]);

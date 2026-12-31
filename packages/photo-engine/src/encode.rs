@@ -2,14 +2,19 @@
 
 use crate::LinearImage;
 use crate::display_p3::{convert_to_display_p3, display_p3_profile};
+use crate::jpeg::encode_jpeg;
+use crate::working_size::LARGEST_THUMBNAIL;
 use image::RgbImage;
-use image::codecs::jpeg::JpegEncoder;
-use img_parts::{Bytes, DynImage, ImageICC};
+use img_parts::webp::WebP;
+use img_parts::{Bytes, ImageICC};
 
 const DEFAULT_QUALITY: f64 = 90.0;
-/// How hard libwebp works to make the file smaller, from 0 to 6. The same as `EFFORT` in
+/// How hard libwebp works to make a thumbnail smaller, from 0 to 6. The same as `EFFORT` in
 /// `@prism/media`, whose thumbnails show beside these.
-const WEBP_EFFORT: i32 = 2;
+const THUMBNAIL_EFFORT: i32 = 2;
+/// The same for larger images, which are made to be looked at right away. This takes 70 ms rather than
+/// 110 ms for 2560 pixels, for a file about a tenth larger that looks the same.
+const PREVIEW_EFFORT: i32 = 1;
 
 enum Codec {
   Jpeg,
@@ -44,39 +49,33 @@ impl OutputFormat {
 
   pub fn encode(&self, image: &LinearImage) -> Result<Vec<u8>, String> {
     let image = convert_to_display_p3(image);
-    let encoded = match self.codec {
-      Codec::Jpeg => encode_jpeg(&image, self.quality)?,
-      Codec::WebP => encode_webp(&image, self.quality)?,
-    };
-    tag_with_display_p3(encoded)
+    // Without its profile, the image would show as sRGB.
+    let color_profile = display_p3_profile()?;
+    match self.codec {
+      Codec::Jpeg => encode_jpeg(&image, self.quality, &color_profile),
+      Codec::WebP => encode_webp(&image, self.quality, color_profile),
+    }
   }
 }
 
-fn encode_jpeg(image: &RgbImage, quality: u8) -> Result<Vec<u8>, String> {
-  let mut encoded = Vec::new();
-  JpegEncoder::new_with_quality(&mut encoded, quality)
-    .encode_image(image)
-    .map_err(|error| error.to_string())?;
-  Ok(encoded)
-}
-
-fn encode_webp(image: &RgbImage, quality: u8) -> Result<Vec<u8>, String> {
+fn encode_webp(image: &RgbImage, quality: u8, color_profile: Vec<u8>) -> Result<Vec<u8>, String> {
   let mut settings =
     webp::WebPConfig::new().map_err(|()| "libwebp doesn't have its settings.".to_string())?;
   settings.quality = f32::from(quality);
-  settings.method = WEBP_EFFORT;
-  webp::Encoder::from_rgb(image, image.width(), image.height())
+  let is_thumbnail = image.width().max(image.height()) <= LARGEST_THUMBNAIL;
+  settings.method = if is_thumbnail {
+    THUMBNAIL_EFFORT
+  } else {
+    PREVIEW_EFFORT
+  };
+  let encoded = webp::Encoder::from_rgb(image, image.width(), image.height())
     .encode_advanced(&settings)
-    .map(|encoded| encoded.to_vec())
     // Such as a photo with an edge over 16,383 pixels, the most a WebP can have.
-    .map_err(|error| format!("Can't encode this photo as WebP: {error:?}."))
-}
+    .map_err(|error| format!("Can't encode this photo as WebP: {error:?}."))?;
 
-/// Adds the Display P3 profile to an encoded image, without which it would show as sRGB.
-fn tag_with_display_p3(encoded: Vec<u8>) -> Result<Vec<u8>, String> {
-  let mut image = DynImage::from_bytes(encoded.into())
-    .map_err(|error| error.to_string())?
-    .ok_or("The encoder made neither a JPEG nor a WebP.")?;
-  image.set_icc_profile(Some(Bytes::from(display_p3_profile()?)));
-  Ok(image.encoder().bytes().to_vec())
+  // libwebp's encoder doesn't write profiles.
+  let mut tagged =
+    WebP::from_bytes(Bytes::copy_from_slice(&encoded)).map_err(|error| error.to_string())?;
+  tagged.set_icc_profile(Some(Bytes::from(color_profile)));
+  Ok(tagged.encoder().bytes().to_vec())
 }

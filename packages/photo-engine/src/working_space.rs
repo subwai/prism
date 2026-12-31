@@ -5,6 +5,7 @@
 //! cut colors off that a later step would have brought back. Lightroom works in the same colors.
 
 use crate::LinearImage;
+use crate::screen_colors::ScreenColors;
 use image::{DynamicImage, Rgba};
 use moxcms::{
   ColorProfile, DataColorSpace, Layout, Matrix3d, ToneReprCurve, TransformOptions, Vector3d,
@@ -64,6 +65,11 @@ pub fn convert_to_working_space(
     })
     .unwrap_or_else(ColorProfile::new_srgb);
 
+  if let DynamicImage::ImageRgb8(stored) = &image
+    && let Some(colors) = ScreenColors::recognize(&profile)
+  {
+    return Ok(colors.convert(stored));
+  }
   let mut image = flatten_onto_white(image);
   convert_colors(&mut image, &profile)?;
   Ok(image)
@@ -107,7 +113,7 @@ fn convert_colors(image: &mut LinearImage, profile: &ColorProfile) -> Result<(),
 
 /// Limits a value to 0 to 1. A TIFF of floating-point numbers can hold anything, even "not a
 /// number", which turns to 0 here so that no later step has to expect it.
-fn keep_in_range(value: f32) -> f32 {
+pub fn keep_in_range(value: f32) -> f32 {
   if value.is_nan() {
     0.0
   } else {
@@ -136,4 +142,69 @@ fn flatten_onto_white(image: DynamicImage) -> LinearImage {
     let Rgba([red, green, blue, alpha]) = *transparent.get_pixel(x, y);
     image::Rgb([red, green, blue].map(|value| value * alpha + (1.0 - alpha)))
   })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+  use image::RgbImage;
+
+  /// Every 17th value of each channel, so black, white, greys and the strongest colors are among them.
+  fn color_patches() -> RgbImage {
+    RgbImage::from_fn(256, 16, |x, y| {
+      image::Rgb([x / 16, x % 16, y].map(|step| (step * 17) as u8))
+    })
+  }
+
+  /// The largest difference, of 1, between the quick conversion and that of `moxcms`. The latter is
+  /// asked to convert 16-bit values: those hold every 8-bit value exactly, while its conversion of
+  /// floating-point numbers rounds them to steps of 1 in 16,384.
+  fn largest_difference(profile: &ColorProfile) -> f32 {
+    let patches = color_patches();
+    let quick = ScreenColors::recognize(profile).unwrap().convert(&patches);
+
+    let stored: Vec<u16> = patches
+      .iter()
+      .map(|value| u16::from(*value) * 257)
+      .collect();
+    let mut exact = vec![0_u16; stored.len()];
+    profile
+      .create_transform_16bit(
+        Layout::Rgb,
+        &linear_pro_photo_profile(),
+        Layout::Rgb,
+        TransformOptions::default(),
+      )
+      .unwrap()
+      .transform(&stored, &mut exact)
+      .unwrap();
+    let differences = quick
+      .iter()
+      .zip(&exact)
+      .map(|(quick, exact)| (quick - f32::from(*exact) / f32::from(u16::MAX)).abs());
+    differences.fold(0.0, f32::max)
+  }
+
+  #[test]
+  fn converts_srgb_and_display_p3_quickly_to_the_same_colors() {
+    for profile in [ColorProfile::new_srgb(), ColorProfile::new_display_p3()] {
+      assert!(largest_difference(&profile) < 1e-4);
+      // The same once it has been written to a file, which rounds its numbers.
+      let reread = ColorProfile::new_from_slice(&profile.encode().unwrap()).unwrap();
+      assert!(largest_difference(&reread) < 1e-4);
+    }
+  }
+
+  #[test]
+  fn leaves_other_profiles_to_the_general_conversion() {
+    for profile in [
+      ColorProfile::new_adobe_rgb(),
+      ColorProfile::new_pro_photo_rgb(),
+      ColorProfile::new_bt2020(),
+      ColorProfile::new_display_p3_pq(),
+      ColorProfile::new_gray_with_gamma(2.2),
+    ] {
+      assert!(ScreenColors::recognize(&profile).is_none());
+    }
+  }
 }

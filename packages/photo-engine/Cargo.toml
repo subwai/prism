@@ -11,12 +11,21 @@ crate-type = ["cdylib"]
 fast_image_resize = { version = "=6.2.0", features = ["image"] }
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "tiff"] }
 img-parts = "=0.4.1"
-# libjpeg and zlib, compiled in from source, for LibRaw to read lossy and floating-point DNGs. No
-# Rust code calls them. libjpeg goes without its assembly, which would need NASM installed.
+# To free what libjpeg allocates.
+libc = { workspace = true }
+# Compiled in from source, for LibRaw to read floating-point DNGs. No Rust code calls it.
 libz-sys = { version = "=1.1.31", default-features = false, features = ["libc", "static"] }
 # The version `image` uses, so there is only one.
 moxcms = "=0.8.2"
-mozjpeg-sys = { version = "=2.2.3", default-features = false, features = ["parallel", "unwinding"] }
+# libjpeg, compiled in from source: for JPEGs, and for LibRaw to read lossy DNGs. `with_simd` turns on
+# its assembly for ARM, such as Apple silicon. The one for Intel would need NASM installed, so Intel
+# processors run the C code. `icc_io` reads and writes ICC profiles.
+mozjpeg-sys = { version = "=2.2.3", default-features = false, features = [
+  "icc_io",
+  "parallel",
+  "unwinding",
+  "with_simd",
+] }
 napi = { workspace = true }
 napi-derive = { workspace = true }
 tiff = "=0.11.3"

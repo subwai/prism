@@ -1,6 +1,5 @@
 //! Lightroom's post-crop vignette: darkens or brightens a photo towards its corners.
 
-use crate::LinearImage;
 use crate::adjustments::VignetteAdjustment;
 use crate::slider::{check_numbers, read_one_way_slider, read_slider};
 use crate::smooth_step::smooth_step;
@@ -54,39 +53,57 @@ pub fn check_vignette(vignette: &VignetteAdjustment) -> Result<(), String> {
   check_numbers("vignette", &values)
 }
 
-/// Applies the vignette to `image`, which is already cropped. With the amount at 0 or left out,
-/// nothing changes.
-pub fn apply_vignette(image: &mut LinearImage, vignette: &VignetteAdjustment) {
-  let amount = read_slider(vignette.amount);
-  if amount == 0.0 {
-    return;
-  }
-  let between = |(least, most): (f32, f32), fraction: f32| least + (most - least) * fraction;
-  let halfway = between(
-    HALFWAY,
-    read_one_way_slider(vignette.midpoint, DEFAULT_MIDPOINT),
-  );
-  let fade = between(
-    FADES,
-    read_one_way_slider(vignette.feather, DEFAULT_FEATHER),
-  );
-  // The center is never changed, however soft the edge.
-  let start = (halfway - fade).max(0.0);
-  let highlights = read_one_way_slider(vignette.highlights, 0.0);
-  let shape = Shape::new(
-    image.width(),
-    image.height(),
-    read_slider(vignette.roundness),
-  );
+/// The vignette, made ready for one image.
+pub struct VignetteChange {
+  /// From -1, dark, to 1, bright.
+  amount: f32,
+  /// How far out it starts. The image's center is 0 and its corners are 1.
+  start: f32,
+  /// How far out it is at its full strength.
+  end: f32,
+  /// How much a dark vignette spares bright pixels, from 0 to 1.
+  highlights: f32,
+  shape: Shape,
+}
 
-  for (x, y, pixel) in image.enumerate_pixels_mut() {
-    let strength = smooth_step(start, halfway + fade, shape.distance_out(x, y));
-    if strength > 0.0 {
-      pixel.0 = if amount < 0.0 {
-        darken(pixel.0, -amount * strength, highlights)
-      } else {
-        brighten(pixel.0, amount * strength)
-      };
+impl VignetteChange {
+  /// For an image of a width and height in pixels, which is already cropped. `None` if the amount is
+  /// at 0 or left out.
+  pub fn new(vignette: &VignetteAdjustment, (width, height): (u32, u32)) -> Option<Self> {
+    let amount = read_slider(vignette.amount);
+    if amount == 0.0 {
+      return None;
+    }
+    let between = |(least, most): (f32, f32), fraction: f32| least + (most - least) * fraction;
+    let halfway = between(
+      HALFWAY,
+      read_one_way_slider(vignette.midpoint, DEFAULT_MIDPOINT),
+    );
+    let fade = between(
+      FADES,
+      read_one_way_slider(vignette.feather, DEFAULT_FEATHER),
+    );
+    Some(Self {
+      amount,
+      // The center is never changed, however soft the edge.
+      start: (halfway - fade).max(0.0),
+      end: halfway + fade,
+      highlights: read_one_way_slider(vignette.highlights, 0.0),
+      shape: Shape::new(width, height, read_slider(vignette.roundness)),
+    })
+  }
+
+  /// Applies the vignette to `row`, which is row `y` of the image.
+  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]]) {
+    for (x, color) in row.iter_mut().enumerate() {
+      let strength = smooth_step(self.start, self.end, self.shape.distance_out(x, y));
+      if strength > 0.0 {
+        *color = if self.amount < 0.0 {
+          darken(*color, -self.amount * strength, self.highlights)
+        } else {
+          brighten(*color, self.amount * strength)
+        };
+      }
     }
   }
 }
@@ -111,7 +128,7 @@ impl Shape {
   }
 
   /// How far out a pixel is, from 0 at the photo's center to 1 at its corners.
-  fn distance_out(&self, x: u32, y: u32) -> f32 {
+  fn distance_out(&self, x: usize, y: usize) -> f32 {
     self.distance(
       (x as f32 + 0.5 - self.center_x).abs(),
       (y as f32 + 0.5 - self.center_y).abs(),

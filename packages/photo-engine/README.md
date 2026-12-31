@@ -19,7 +19,8 @@ an unedited RAW photo.
 1. Decode it, and turn it upright by its EXIF orientation. LibRaw develops RAW files, at half their
    width and height when asked. That takes about a third of the time: 0.3 s rather than 0.9 s for a
    24-megapixel photo on an Apple silicon Mac, and far less than that for Fujifilm's X-Trans sensors,
-   whose full size takes 8 s.
+   whose full size takes 8 s. libjpeg decodes a JPEG straight to a smaller size, down to an eighth,
+   where the finished image needs no more.
 2. Change its white balance.
 3. Change its tone: exposure, highlights, shadows, whites, blacks and contrast.
 4. Put it through the tone curves.
@@ -31,6 +32,10 @@ an unedited RAW photo.
 9. Add the vignette.
 10. Convert it to Display P3, and encode it as WebP or JPEG with that profile.
 
+A photo with edits that will be shown small is shrunk before them, to somewhat more than the finished
+image needs. It is left larger the tighter its crop, so the crop never runs out of pixels. A render
+at full size, to look at the photo up close, uses every pixel.
+
 Steps 1 to 9 work on 32-bit floating-point numbers in linear light, where twice the light is twice
 the number. The colors are those of ProPhoto RGB, which holds nearly everything a camera records, so
 that nothing is cut off before the last step. This takes 12 bytes a pixel: about 290 MB for a
@@ -40,8 +45,8 @@ Tone, colors and masks are applied before cropping, on the whole photo, so a cro
 the rest looks, and masks lie where Lightroom placed them. The vignette comes after, as it follows the frame of the finished photo, and there are
 fewer pixels left by then.
 
-White balance and tone add up to 0.4 s to the 0.3 s it takes to decode, shrink and encode a
-24-megapixel JPEG. Curves add about 0.1 s, and the color settings from 0.6 s for vibrance alone to
+At full size, white balance and tone add up to 0.4 s to the 0.2 s it takes to decode and encode a
+24-megapixel JPEG. A thumbnail of it takes 0.04 s, or 0.25 s with many edits. Curves add about 0.1 s, and the color settings from 0.6 s for vibrance alone to
 1.5 s for all of them together, measured on a busy Mac. A linear gradient, a brush of 500 dabs and a
 luminance range, each changing exposure, add 0.8 s. With six sliders each, clarity among them, they
 add 2.5 s.
@@ -115,19 +120,26 @@ different starting point for its exposure setting.
 
 ## Layout
 
-`src/` holds the Rust, with one module per step, and the entry module with the calls Node sees. Each
-step takes and gives a whole image and knows nothing of the others, so a new step is a new module and
-a line in the module that lists the steps. The algorithms a step is built from, such as a filter, go
+`src/` holds the Rust, with one module per step, and the entry module with the calls Node sees.
+Rendering has two halves. Preparing turns the settings into matrices, tables and places on the photo,
+without looking at a pixel, and running applies them. So another way to run the edits, such as on the
+graphics card, can start from the same numbers. A step knows nothing of the others: it has a type that
+holds what it prepared, with a function that changes a row of the photo. A new step is a new module, a
+field where the steps are prepared, and a line where they are run. The algorithms a step is built from, such as a filter, go
 in a folder named for the step. What several steps use, such as a curve kept as a table, has a module
 of its own beside them. Only one module calls LibRaw. It goes through a small C++ file beside
-it, because LibRaw's settings are fields of C++ structs whose layout changes between versions.
+it, because LibRaw's settings are fields of C++ structs whose layout changes between versions. The
+calls to libjpeg have a folder of their own, which turns its errors into Rust's: left alone, libjpeg
+ends the process over a damaged file.
 
 `scripts/` holds the build, which first fetches LibRaw's source into `vendor/`. Never edit that
 source: the next fetch replaces it. Node loads the addon through the hand-written `index.js` and
 `index.d.ts` at the package's root, so update `index.d.ts` when a call changes. The types of masks are
 in a file of their own beside it.
 
-The tests make their own small photos, RAW ones included, so no camera files are kept here.
+The tests make their own small photos, RAW ones included, so no camera files are kept here. What
+JavaScript can't see, such as the size a photo is edited at, has tests beside the Rust. Run those with
+`cargo test -p prism-photo-engine`; CI doesn't.
 
 ## Building
 

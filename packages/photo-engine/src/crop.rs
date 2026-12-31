@@ -23,7 +23,10 @@ use image::{Rgb, imageops};
 const MAX_ANGLE: f64 = 45.0;
 
 /// A crop's frame on an image, in pixels.
-struct Frame {
+pub struct Frame {
+  /// The size of the image it lies on.
+  image_width: u32,
+  image_height: u32,
   center_x: f64,
   center_y: f64,
   width: f64,
@@ -48,44 +51,74 @@ pub fn check_crop(crop: &Crop) -> Result<(), String> {
   Ok(())
 }
 
-/// Cuts the frame of `crop` out of `image` and turns it upright.
-pub fn crop_and_straighten(image: LinearImage, crop: &Crop) -> Result<LinearImage, String> {
-  let frame = frame_on_image(crop, image.width(), image.height())?;
-  if crop.angle == 0.0 {
-    Ok(cut_out(&image, &frame))
-  } else {
-    Ok(turn_upright(&image, &frame))
+/// The width and height of what `crop` leaves of an image of a `size`, in pixels.
+pub fn cropped_size(crop: &Crop, size: (u32, u32)) -> Result<(u32, u32), String> {
+  Ok(Frame::new(crop, size)?.cropped_size())
+}
+
+impl Frame {
+  /// Finds the frame of `crop` on an image of a width and height in pixels.
+  pub fn new(crop: &Crop, (image_width, image_height): (u32, u32)) -> Result<Self, String> {
+    let (sin, cos) = crop.angle.to_radians().sin_cos();
+    // From one corner to the other across the photo, turned back by the angle, is the frame's size.
+    let across = (crop.right - crop.left) * f64::from(image_width);
+    let down = (crop.bottom - crop.top) * f64::from(image_height);
+    let width = across * cos + down * sin;
+    let height = down * cos - across * sin;
+    if width <= 0.0 || height <= 0.0 {
+      return Err(
+        "The crop is empty: its bottom right corner isn't below and right of its top left.".into(),
+      );
+    }
+    Ok(Self {
+      image_width,
+      image_height,
+      center_x: (crop.left + crop.right) / 2.0 * f64::from(image_width),
+      center_y: (crop.top + crop.bottom) / 2.0 * f64::from(image_height),
+      width,
+      height,
+      sin,
+      cos,
+    })
+  }
+
+  /// The width and height of the image it cuts out, in pixels.
+  pub fn cropped_size(&self) -> (u32, u32) {
+    if self.is_turned() {
+      let whole = |length: f64| length.round().max(1.0) as u32;
+      (whole(self.width), whole(self.height))
+    } else {
+      (self.columns().1, self.rows().1)
+    }
+  }
+
+  fn is_turned(&self) -> bool {
+    self.sin != 0.0
+  }
+
+  /// The first column of the image, and the number of columns, in a frame that isn't turned.
+  fn columns(&self) -> (u32, u32) {
+    whole_pixels(self.center_x, self.width, self.image_width)
+  }
+
+  /// The first row and the number of rows.
+  fn rows(&self) -> (u32, u32) {
+    whole_pixels(self.center_y, self.height, self.image_height)
   }
 }
 
-/// Finds the frame of `crop` on an image of `image_width` by `image_height` pixels.
-fn frame_on_image(crop: &Crop, image_width: u32, image_height: u32) -> Result<Frame, String> {
-  let (image_width, image_height) = (f64::from(image_width), f64::from(image_height));
-  let (sin, cos) = crop.angle.to_radians().sin_cos();
-  // From one corner to the other across the photo, turned back by the angle, is the frame's size.
-  let across = (crop.right - crop.left) * image_width;
-  let down = (crop.bottom - crop.top) * image_height;
-  let width = across * cos + down * sin;
-  let height = down * cos - across * sin;
-  if width <= 0.0 || height <= 0.0 {
-    return Err(
-      "The crop is empty: its bottom right corner isn't below and right of its top left.".into(),
-    );
+/// Cuts `frame` out of `image` and turns it upright.
+pub fn crop_and_straighten(image: &LinearImage, frame: &Frame) -> LinearImage {
+  if frame.is_turned() {
+    turn_upright(image, frame)
+  } else {
+    cut_out(image, frame)
   }
-  Ok(Frame {
-    center_x: (crop.left + crop.right) / 2.0 * image_width,
-    center_y: (crop.top + crop.bottom) / 2.0 * image_height,
-    width,
-    height,
-    sin,
-    cos,
-  })
 }
 
 /// Copies a frame that isn't turned, to the nearest whole pixel.
 fn cut_out(image: &LinearImage, frame: &Frame) -> LinearImage {
-  let (left, width) = whole_pixels(frame.center_x, frame.width, image.width());
-  let (top, height) = whole_pixels(frame.center_y, frame.height, image.height());
+  let ((left, width), (top, height)) = (frame.columns(), frame.rows());
   imageops::crop_imm(image, left, top, width, height).to_image()
 }
 
@@ -98,8 +131,7 @@ fn whole_pixels(center: f64, length: f64, image_length: u32) -> (u32, u32) {
 
 /// Samples a turned frame into an upright image.
 fn turn_upright(image: &LinearImage, frame: &Frame) -> LinearImage {
-  let width = frame.width.round().max(1.0) as u32;
-  let height = frame.height.round().max(1.0) as u32;
+  let (width, height) = frame.cropped_size();
   LinearImage::from_fn(width, height, |x, y| {
     // From the middle of the result to the middle of this pixel, then the same way on the photo,
     // where the frame is turned clockwise.

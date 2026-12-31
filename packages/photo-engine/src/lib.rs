@@ -21,10 +21,14 @@ mod display_p3;
 mod encode;
 mod guided_filter;
 mod image_rows;
+mod jpeg;
 mod masks;
+mod prepared_pipeline;
 mod raw_photo;
 mod render_photo;
 mod resize;
+mod run_on_cpu;
+mod screen_colors;
 mod slider;
 mod smooth_step;
 mod srgb_curve;
@@ -32,6 +36,7 @@ mod standard_photo;
 mod tone;
 mod vignette;
 mod white_balance;
+mod working_size;
 mod working_space;
 
 use adjustments::{

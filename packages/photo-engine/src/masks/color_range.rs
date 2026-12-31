@@ -30,39 +30,42 @@ const PERCENT: f64 = 100.0;
 /// The colors near some samples.
 pub struct ColorRange {
   conversion: LabConversion,
+  /// Each from 0 for the least of a part of Lab in the photo to 1 for the most.
   samples: Vec<Lab>,
   /// How different the last selected color is.
   reach: f32,
 }
 
+/// The least and the most of each part of Lab in a photo, the scale its samples are on.
+#[derive(Default)]
+pub struct ColorExtent {
+  least: Lab,
+  most: Lab,
+}
+
 impl ColorRange {
-  /// `samples` are on the scale of `image`'s own colors, and `amount` goes from 0 to 1.
-  pub fn new(samples: &[(f64, f64, f64)], amount: f64, image: &LinearImage) -> Self {
-    let conversion = LabConversion::new();
-    let (least, most) = measure_range(image, &conversion);
+  /// `samples` are on the scale of the photo's own colors, and `amount` goes from 0 to 1.
+  pub fn new(samples: &[(f64, f64, f64)], amount: f64) -> Self {
     let samples = samples
       .iter()
-      .map(|(lightness, red, yellow)| {
-        let sample = [*lightness as f32, *red as f32, *yellow as f32];
-        std::array::from_fn(|part| least[part] + (most[part] - least[part]) * sample[part])
-      })
+      .map(|(lightness, red, yellow)| [*lightness as f32, *red as f32, *yellow as f32])
       .collect();
     let amount = read_one_way_slider(Some(amount * PERCENT), 0.0);
     Self {
-      conversion,
+      conversion: LabConversion::new(),
       samples,
       reach: REACH.0 + (REACH.1 - REACH.0) * amount,
     }
   }
 
-  /// Writes how strongly each color of a row is selected.
-  pub fn fill_row(&self, row: &[[f32; 3]], strengths: &mut [f32]) {
+  /// Writes how strongly each color of a row is selected, in a photo whose colors span `extent`.
+  pub fn fill_row(&self, row: &[[f32; 3]], extent: &ColorExtent, strengths: &mut [f32]) {
     for (color, strength) in row.iter().zip(strengths) {
       let color = self.conversion.to_lab(*color);
       let nearest = self
         .samples
         .iter()
-        .map(|sample| difference(color, *sample))
+        .map(|sample| difference(color, extent.color_at(*sample)))
         .fold(f32::INFINITY, f32::min);
       *strength = 1.0 - smooth_step(self.reach * FULL_PART, self.reach, nearest);
     }
@@ -76,19 +79,29 @@ fn difference(one: Lab, other: Lab) -> f32 {
   (lightness * lightness + red * red + yellow * yellow).sqrt()
 }
 
-/// The least and the most of each part of Lab in `image`, from some of its pixels.
-fn measure_range(image: &LinearImage, conversion: &LabConversion) -> (Lab, Lab) {
-  let (width, height) = (image.width() as usize, image.height() as usize);
-  let step = width.max(height).div_ceil(MEASURED_EDGE);
-  let (mut least, mut most) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-  for y in (0..height).step_by(step) {
-    for color in row_at(image, y).iter().step_by(step) {
-      let color = conversion.to_lab(*color);
-      for part in 0..3 {
-        least[part] = least[part].min(color[part]);
-        most[part] = most[part].max(color[part]);
+impl ColorExtent {
+  /// Measures some of the pixels of `image`.
+  pub fn measure(image: &LinearImage) -> Self {
+    let conversion = LabConversion::new();
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    let step = width.max(height).div_ceil(MEASURED_EDGE);
+    let (mut least, mut most) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for y in (0..height).step_by(step) {
+      for color in row_at(image, y).iter().step_by(step) {
+        let color = conversion.to_lab(*color);
+        for part in 0..3 {
+          least[part] = least[part].min(color[part]);
+          most[part] = most[part].max(color[part]);
+        }
       }
     }
+    Self { least, most }
   }
-  (least, most)
+
+  /// The color at a place between the least, 0, and the most, 1, of each part.
+  fn color_at(&self, place: Lab) -> Lab {
+    std::array::from_fn(|part| {
+      self.least[part] + (self.most[part] - self.least[part]) * place[part]
+    })
+  }
 }

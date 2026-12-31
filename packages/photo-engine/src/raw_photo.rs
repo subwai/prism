@@ -8,9 +8,9 @@ use std::ffi::{CStr, c_char, c_int, c_void};
 use std::marker::PhantomData;
 use std::ptr;
 
-// Not called from Rust: naming the crates is what links libjpeg and zlib, which LibRaw calls.
+// Not called from Rust: naming the crate is what links zlib, which LibRaw calls. It also calls
+// libjpeg, which the `jpeg` module links.
 use libz_sys as _;
-use mozjpeg_sys as _;
 
 /// From linear sRGB to CIE XYZ, the space colors are measured in, both with daylight as their white.
 const SRGB_TO_XYZ: Matrix3d = Matrix3d {
