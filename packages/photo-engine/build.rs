@@ -33,8 +33,14 @@ fn compile_libraw() {
     // LibRaw's own warnings, which are not ours to fix.
     .warnings(false);
   if build.get_compiler().is_like_msvc() {
-    // MSVC only unwinds C++ exceptions, which LibRaw throws for a damaged file, when asked to.
-    build.flag("/EHsc").define("_CRT_SECURE_NO_WARNINGS", None);
+    build
+      // LibRaw throws C++ exceptions for a damaged file, sometimes out through libjpeg's C code.
+      // MSVC only handles those when asked to, and `/EHsc` would tell it that C never throws.
+      .flag("/EHs")
+      // Keeps `windows.h` to the basics. In full it also defines a type named `boolean`, one byte
+      // wide, which clashes with libjpeg's own `boolean`, an int.
+      .define("WIN32_LEAN_AND_MEAN", None)
+      .define("_CRT_SECURE_NO_WARNINGS", None);
   } else {
     build.flag("-w");
   }
