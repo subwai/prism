@@ -1,7 +1,7 @@
 //! Decodes JPEG, TIFF and PNG photos.
 
-use crate::Rgb16Image;
-use crate::display_p3::convert_to_display_p3;
+use crate::LinearImage;
+use crate::working_space::convert_to_working_space;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use std::io::Cursor;
 use tiff::ColorType;
@@ -34,8 +34,8 @@ fn is_greyscale_tiff(bytes: &[u8]) -> bool {
   is_greyscale && matches!(decoder.find_tag(Tag::SubIfd), Ok(None))
 }
 
-/// Decodes the photo in `bytes` into an upright Display P3 image.
-pub fn decode(bytes: &[u8]) -> Result<Rgb16Image, String> {
+/// Decodes the photo in `bytes` into an upright image in the working space.
+pub fn decode(bytes: &[u8]) -> Result<LinearImage, String> {
   let mut reader = ImageReader::new(Cursor::new(bytes))
     .with_guessed_format()
     .map_err(|error| error.to_string())?;
@@ -57,7 +57,7 @@ pub fn decode(bytes: &[u8]) -> Result<Rgb16Image, String> {
   if let Some(orientation) = orientation {
     image.apply_orientation(orientation);
   }
-  convert_to_display_p3(image, color_profile.as_deref())
+  convert_to_working_space(image, color_profile.as_deref())
 }
 
 fn cannot_decode(error: image::ImageError) -> String {

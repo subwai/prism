@@ -1,10 +1,11 @@
 //! Turns photos into images Prism can show: pulls the camera's own preview out of a RAW file, and
-//! renders RAW, JPEG, TIFF and PNG photos upright, straightened, cropped and resized, in Display P3.
+//! renders RAW, JPEG, TIFF and PNG photos upright, adjusted, straightened, cropped and resized, in
+//! Display P3.
 //!
 //! Every call takes the photo's bytes, so nothing here reads the disk or a share, and runs on
 //! libuv's thread pool, so decoding never blocks JavaScript.
 
-use image::{ImageBuffer, Rgb};
+use image::Rgb32FImage;
 use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi::{Env, Error, Result, Task};
 use napi_derive::napi;
@@ -17,13 +18,16 @@ mod raw_photo;
 mod render_photo;
 mod resize;
 mod standard_photo;
+mod tone;
+mod white_balance;
+mod working_space;
 
 use raw_photo::RawPhoto;
 use render_photo::render;
 
-/// An upright image in Display P3, with 16 bits a channel so that no step rounds away detail the
-/// next one needs.
-type Rgb16Image = ImageBuffer<Rgb<u16>, Vec<u16>>;
+/// An upright image in the colors `working_space` describes. A channel is 0 for black and 1 for
+/// white, and can go over 1 between two steps, so no step loses detail the next one needs.
+type LinearImage = Rgb32FImage;
 
 /// The part of a photo to keep. `index.d.ts` says how its corners and angle work.
 #[napi(object)]
@@ -35,10 +39,31 @@ pub struct Crop {
   pub angle: f64,
 }
 
+/// What light a photo was taken in. `index.d.ts` explains the settings.
+#[napi(discriminant = "kind", discriminant_case = "kebab-case")]
+pub enum WhiteBalanceAdjustment {
+  AsShot,
+  Absolute { temperature: f64, tint: f64 },
+  Relative { temperature: f64, tint: f64 },
+}
+
+/// The basic tone sliders, as `index.d.ts` describes.
+#[napi(object)]
+pub struct ToneAdjustment {
+  pub exposure: Option<f64>,
+  pub contrast: Option<f64>,
+  pub highlights: Option<f64>,
+  pub shadows: Option<f64>,
+  pub whites: Option<f64>,
+  pub blacks: Option<f64>,
+}
+
 /// How to render a photo, as `index.d.ts` describes.
 #[napi(object)]
 pub struct RenderPhotoOptions {
   pub half_size: Option<bool>,
+  pub white_balance: Option<WhiteBalanceAdjustment>,
+  pub tone: Option<ToneAdjustment>,
   pub crop: Option<Crop>,
   pub max_edge: Option<f64>,
   #[napi(js_name = "type")]

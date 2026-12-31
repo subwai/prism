@@ -288,8 +288,8 @@ addon takes it with `workspace = true`, adding the features it needs. A change t
   file IDs (avoiding per-file opens on Windows); and volume-plus-root identity lookups for
   read-only hosts. On macOS, `build` makes one universal addon with `lipo`.
 - `packages/photo-engine` reads camera RAW files with LibRaw and renders photos with Lightroom's
-  crop and straighten settings, in Display P3. Its `build` downloads LibRaw's source, the first time
-  in a checkout, and compiles it in. That is C++, so Linux needs a C++ compiler such as `g++`; macOS
+  white balance, tone, crop and straighten settings, in Display P3. Its `build` downloads LibRaw's
+  source, the first time in a checkout, and compiles it in. That is C++, so Linux needs a C++ compiler such as `g++`; macOS
   and Windows have one with the tools above.
 - `packages/trash` moves files to the system's Trash and back: the Trash of the file's volume on
   macOS, through `NSFileManager`; the Recycle Bin on Windows, through the shell's

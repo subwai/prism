@@ -1,0 +1,57 @@
+//! A curve from how bright a pixel is to how bright it should be, applied without shifting its hue.
+
+use crate::LinearImage;
+
+/// Steps in the table. Values between two of them are interpolated.
+const STEPS: usize = 4096;
+
+/// A curve kept as a table, as working it out for every pixel would be slow.
+pub struct ToneCurve {
+  /// The brightest input the table holds. Anything brighter gives the same as this.
+  brightest: f32,
+  /// Outputs for inputs from 0 to `brightest`, spaced by their square root so that the dark tones,
+  /// where the eye sees smaller differences, get more of the steps.
+  outputs: Vec<f32>,
+}
+
+impl ToneCurve {
+  /// Tabulates `curve`, which takes and gives linear light and must never fall.
+  pub fn new(brightest: f32, curve: impl Fn(f32) -> f32) -> Self {
+    let outputs = (0..=STEPS)
+      .map(|step| {
+        let root = step as f32 / STEPS as f32;
+        curve(root * root * brightest)
+      })
+      .collect();
+    Self { brightest, outputs }
+  }
+
+  /// Applies the curve to every pixel.
+  ///
+  /// Putting each channel through the curve on its own would shift hues: an orange highlight turns
+  /// yellow when its red stops rising before its green. So the curve moves only the strongest and
+  /// the weakest channel, and the middle one keeps its place between them, as in Adobe's DNG SDK.
+  /// Bright colors still fade towards white, as the curve brings their channels together there.
+  pub fn apply(&self, image: &mut LinearImage) {
+    for pixel in image.pixels_mut() {
+      let [red, green, blue] = pixel.0;
+      let strongest = red.max(green).max(blue);
+      let weakest = red.min(green).min(blue);
+      let new_strongest = self.output(strongest);
+      if strongest == weakest {
+        pixel.0 = [new_strongest; 3];
+        continue;
+      }
+      let new_weakest = self.output(weakest);
+      let scale = (new_strongest - new_weakest) / (strongest - weakest);
+      pixel.0 = pixel.0.map(|value| new_weakest + (value - weakest) * scale);
+    }
+  }
+
+  fn output(&self, input: f32) -> f32 {
+    let place = (input / self.brightest).clamp(0.0, 1.0).sqrt() * STEPS as f32;
+    let step = (place as usize).min(STEPS - 1);
+    let (below, above) = (self.outputs[step], self.outputs[step + 1]);
+    below + (above - below) * (place - step as f32)
+  }
+}

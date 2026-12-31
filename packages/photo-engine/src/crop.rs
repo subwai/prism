@@ -15,7 +15,7 @@
 //!               right, bottom
 //! ```
 
-use crate::{Crop, Rgb16Image};
+use crate::{Crop, LinearImage};
 use image::{Rgb, imageops};
 
 /// The furthest Lightroom can turn a crop, in degrees either way.
@@ -48,7 +48,7 @@ pub fn check_crop(crop: &Crop) -> Result<(), String> {
 }
 
 /// Cuts the frame of `crop` out of `image` and turns it upright.
-pub fn crop_and_straighten(image: Rgb16Image, crop: &Crop) -> Result<Rgb16Image, String> {
+pub fn crop_and_straighten(image: LinearImage, crop: &Crop) -> Result<LinearImage, String> {
   let frame = frame_on_image(crop, image.width(), image.height())?;
   if crop.angle == 0.0 {
     Ok(cut_out(&image, &frame))
@@ -82,7 +82,7 @@ fn frame_on_image(crop: &Crop, image_width: u32, image_height: u32) -> Result<Fr
 }
 
 /// Copies a frame that isn't turned, to the nearest whole pixel.
-fn cut_out(image: &Rgb16Image, frame: &Frame) -> Rgb16Image {
+fn cut_out(image: &LinearImage, frame: &Frame) -> LinearImage {
   let (left, width) = whole_pixels(frame.center_x, frame.width, image.width());
   let (top, height) = whole_pixels(frame.center_y, frame.height, image.height());
   imageops::crop_imm(image, left, top, width, height).to_image()
@@ -96,10 +96,10 @@ fn whole_pixels(center: f64, length: f64, image_length: u32) -> (u32, u32) {
 }
 
 /// Samples a turned frame into an upright image.
-fn turn_upright(image: &Rgb16Image, frame: &Frame) -> Rgb16Image {
+fn turn_upright(image: &LinearImage, frame: &Frame) -> LinearImage {
   let width = frame.width.round().max(1.0) as u32;
   let height = frame.height.round().max(1.0) as u32;
-  Rgb16Image::from_fn(width, height, |x, y| {
+  LinearImage::from_fn(width, height, |x, y| {
     // From the middle of the result to the middle of this pixel, then the same way on the photo,
     // where the frame is turned clockwise.
     let right = f64::from(x) + 0.5 - f64::from(width) / 2.0;
@@ -115,7 +115,7 @@ fn turn_upright(image: &Rgb16Image, frame: &Frame) -> Rgb16Image {
 /// The color of `image` at a point between its pixels, from the 4 × 4 pixels around it (bicubic
 /// interpolation). Reading only the nearest 2 × 2 would soften the whole photo. Past the image's
 /// edge, its outermost pixels repeat.
-fn sample(image: &Rgb16Image, x: f64, y: f64) -> Rgb<u16> {
+fn sample(image: &LinearImage, x: f64, y: f64) -> Rgb<f32> {
   // A pixel's color is at its middle, half a pixel in.
   let (x, y) = (x - 0.5, y - 0.5);
   let column_weights = cubic_weights((x - x.floor()) as f32);
@@ -132,12 +132,12 @@ fn sample(image: &Rgb16Image, x: f64, y: f64) -> Rgb<u16> {
       let weight = row_weight * column_weight;
       let pixel = image.get_pixel(column, row);
       for (sum, value) in color.iter_mut().zip(pixel.0) {
-        *sum += weight * f32::from(value);
+        *sum += weight * value;
       }
     }
   }
-  // Rust's conversion keeps a value that overshoots within 0 to 65,535.
-  Rgb(color.map(|value| value.round() as u16))
+  // Beside a sharp edge the curve can overshoot, but light can't be less than none.
+  Rgb(color.map(|value| value.max(0.0)))
 }
 
 /// How much each of four pixels in a row counts for a point `t` of the way from the second to the

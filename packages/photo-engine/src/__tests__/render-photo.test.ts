@@ -1,4 +1,4 @@
-import { expectColor } from './expect-color';
+import { expectColor, readMiddleRow } from './expect-color';
 import { type PhotoCrop, renderPhoto, type RenderPhotoOptions } from '@prism/photo-engine';
 import sharp from 'sharp';
 import { describe, expect, test } from 'vitest';
@@ -79,6 +79,18 @@ test.for([
     height,
     width,
   });
+});
+
+test('shrinks without a black outline on the dark side of an edge', async () => {
+  const create = { background: '#3c3c3c', channels: 3, height: 40, width: 803 } as const;
+  const bright = { create: { ...create, background: '#ebebeb', width: 400 } };
+  const photo = await sharp({ create })
+    .composite([{ input: bright, left: 403, top: 0 }])
+    .png()
+    .toBuffer();
+  const { data } = await renderPhoto(photo, { ...JPEG, maxEdge: 200 });
+  const darkest = Math.min(...(await readMiddleRow(data)).flat());
+  expect(darkest).toBeGreaterThan(35);
 });
 
 test.for(['image/jpeg', 'image/webp'] as const)('tags %s as Display P3', async (type) => {

@@ -56,6 +56,11 @@ interface DngContents {
   orientation: number;
   /** The scene's red, green and blue at a column of pixels, from 0 to 1, in linear sRGB. */
   colorAt: (column: number) => readonly [number, number, number];
+  /**
+   * The light the camera set its white balance for, as the red, green and blue of a grey card in
+   * linear sRGB. Defaults to daylight, where they are equal.
+   */
+  asShotNeutral?: readonly [number, number, number];
   /** A JPEG to embed as the camera's preview. */
   preview?: Buffer;
 }
@@ -64,8 +69,7 @@ interface DngContents {
 const XYZ_TO_SRGB = [3.2406, -1.5372, -0.4986, -0.9689, 1.8758, 0.0415, 0.0557, -0.204, 1.057];
 /** The sensor's repeating two by two filters, as indexes into red, green and blue. */
 const COLOR_FILTERS = [0, 1, 1, 2];
-/** The camera's white balance: a grey scene gives equal red, green and blue. */
-const NEUTRAL = [1, 1, 1];
+const DAYLIGHT_NEUTRAL = [1, 1, 1] as const;
 /** EXIF's number for daylight, the light the color matrix is for. */
 const DAYLIGHT = 21;
 
@@ -193,7 +197,7 @@ export function makeDng(contents: DngContents): Buffer {
     ['UniqueCameraModel', 'text', text('Prism Test Camera')],
     ['WhiteLevel', 'long', [65_535]],
     ['ColorMatrix1', 'signedRational', XYZ_TO_SRGB],
-    ['AsShotNeutral', 'rational', NEUTRAL],
+    ['AsShotNeutral', 'rational', [...(contents.asShotNeutral ?? DAYLIGHT_NEUTRAL)]],
     ['CalibrationIlluminant1', 'short', [DAYLIGHT]],
   ];
   if (contents.preview) {

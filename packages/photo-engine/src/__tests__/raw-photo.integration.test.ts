@@ -68,3 +68,28 @@ test('reads a black-and-white scan as an ordinary photo', async () => {
   const { data } = await renderPhoto(scan, { type: 'image/jpeg' });
   await expectColor(data, [0.5, 0.5], [128, 128, 128]);
 });
+
+test('measures an absolute white balance from the light the camera chose', async () => {
+  // A grey card and a blown-out lamp, in the orange light of a 3000 K bulb.
+  const bulb = [1, 0.4772, 0.1538] as const;
+  const dng = makeDng({
+    asShotNeutral: bulb,
+    colorAt: (column) => (column < 48 ? [0.2, 0.2 * bulb[1], 0.2 * bulb[2]] : [1, 1, 1]),
+    height: 64,
+    orientation: 1,
+    width: 96,
+  });
+  const renderAt = async (temperature: number) => {
+    const whiteBalance = { kind: 'absolute', temperature, tint: 0 } as const;
+    const { data } = await renderPhoto(dng, { quality: 100, type: 'image/jpeg', whiteBalance });
+    return data;
+  };
+  const asShot = await renderPhoto(dng, { quality: 100, type: 'image/jpeg' });
+  await expectColor(asShot.data, [0.25, 0.5], [124, 124, 124]);
+  await expectColor(await renderAt(3000), [0.25, 0.5], [124, 124, 124]);
+  // Under daylight's setting the card is as orange as the bulb: 0.35, 0.17 and 0.05 in linear sRGB,
+  // as bright as before. The lamp still has no color to show.
+  const inDaylight = await renderAt(6504);
+  await expectColor(inDaylight, [0.25, 0.5], [154, 116, 74]);
+  await expectColor(inDaylight, [0.75, 0.5], [255, 255, 255]);
+});
