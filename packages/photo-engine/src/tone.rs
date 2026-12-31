@@ -5,12 +5,11 @@
 //! in, and moves the whites, the blacks and the contrast. No setting can make a darker area come out
 //! brighter than a lighter one.
 
-use crate::LinearImage;
 use crate::adjustments::ToneAdjustment;
-use crate::brightness_stops::measure_stops;
+use crate::brightness_stops::{StopsRoom, measure_stops};
 use crate::curve_table::CurveTable;
-use crate::guided_filter::GuidedFilter;
-use crate::image_rows::row_at;
+use crate::fast_math::fast_exp2;
+use crate::guided_filter::{GuidedFilter, WindowMeans};
 use crate::slider::{check_numbers, read_slider};
 use crate::smooth_step::smooth_step;
 
@@ -101,37 +100,52 @@ impl ToneChange {
     })
   }
 
-  /// Finds the areas of `image`, which these sliders haven't changed yet. `None` when highlights and
-  /// shadows are at 0, as only they go by areas.
-  pub fn find_areas(&self, image: &LinearImage) -> Option<GuidedFilter> {
-    let (width, height) = (image.width() as usize, image.height() as usize);
-    (self.sliders.highlights != 0.0 || self.sliders.shadows != 0.0).then(|| {
-      GuidedFilter::fit(width, height, DETAIL_STOPS, |y, stops| {
-        measure_stops(row_at(image, y), stops);
-      })
-    })
+  /// Whether a slider goes by areas, which only highlights and shadows do.
+  pub fn uses_areas(&self) -> bool {
+    self.sliders.highlights != 0.0 || self.sliders.shadows != 0.0
   }
 
-  /// Applies the sliders to `row`, which is row `y` of the photo `areas` were found in.
-  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]], areas: Option<&GuidedFilter>) {
+  /// Finds the areas of a photo that `brightness` was measured in, before these sliders change it.
+  pub fn find_areas(&self, brightness: &WindowMeans) -> GuidedFilter {
+    GuidedFilter::fit(brightness, DETAIL_STOPS)
+  }
+
+  /// Applies the sliders to `row`, a row or part of one in the photo `areas` were found in, whose first
+  /// pixel is at `start`, across and down.
+  pub fn apply_to_row(
+    &self,
+    start: (usize, usize),
+    row: &mut [[f32; 3]],
+    areas: Option<&GuidedFilter>,
+    room: &mut StopsRoom,
+  ) {
     if let Some(areas) = areas {
-      self.apply_highlights_and_shadows(areas, y, row);
+      let stops = &mut room.areas[..row.len()];
+      self.apply_highlights_and_shadows(areas, start, row, stops);
     }
-    for color in row {
-      let exposed = color.map(|value| value * self.exposure_gain);
-      *color = self.curve.output_keeping_hue(exposed);
+    for color in &mut *row {
+      *color = color.map(|value| value * self.exposure_gain);
     }
+    self.curve.apply_keeping_hue(row);
   }
 
   /// Brightens or darkens each pixel by how bright the area around it is. The guided filter finds
   /// that area without crossing edges, so a dark tree against the sky gets no halo.
-  fn apply_highlights_and_shadows(&self, areas: &GuidedFilter, y: usize, row: &mut [[f32; 3]]) {
-    let mut stops = vec![0.0; row.len()];
-    measure_stops(row, &mut stops);
-    areas.smooth_row(y, &mut stops);
-    for (color, area_stops) in row.iter_mut().zip(&stops) {
+  fn apply_highlights_and_shadows(
+    &self,
+    areas: &GuidedFilter,
+    start: (usize, usize),
+    row: &mut [[f32; 3]],
+    stops: &mut [f32],
+  ) {
+    measure_stops(row, stops);
+    areas.smooth_row(start, stops);
+    for (color, area_stops) in row.iter_mut().zip(&*stops) {
       // The sliders go by how bright an area is once exposure has changed it.
-      let gain = stops_to_add(area_stops + self.sliders.exposure, &self.sliders).exp2();
+      let gain = fast_exp2(stops_to_add(
+        area_stops + self.sliders.exposure,
+        &self.sliders,
+      ));
       *color = color.map(|value| value * gain);
     }
   }

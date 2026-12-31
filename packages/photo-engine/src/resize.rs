@@ -1,6 +1,8 @@
 //! Shrinks an image to fit a size.
 
 use crate::LinearImage;
+use crate::image_rows::change_rows;
+use crate::parallel_rows::run_on_threads;
 use fast_image_resize::Resizer;
 use image::DynamicImage;
 
@@ -25,16 +27,21 @@ pub fn shrink_to(mut image: LinearImage, size: (u32, u32)) -> Result<LinearImage
   // Lanczos sharpens edges by going a little past them. In linear light that little is enough to
   // turn the dark side of an edge black, which shows as an outline. The square root spaces tones
   // about as the eye does, and as the files Sharp shrinks for Prism's other thumbnails do.
-  image.iter_mut().for_each(|value| *value = value.sqrt());
+  change_rows(&mut image, |_, row| {
+    for color in row {
+      *color = color.map(f32::sqrt);
+    }
+  });
+  let image = DynamicImage::ImageRgb32F(image);
   let mut shrunk = DynamicImage::new_rgb32f(size.0, size.1);
   // Resizes with Lanczos by default, as Sharp does, too.
-  Resizer::new()
-    .resize(&DynamicImage::ImageRgb32F(image), &mut shrunk, None)
+  run_on_threads(|| Resizer::new().resize(&image, &mut shrunk, None))
     .map_err(|error| error.to_string())?;
   let mut shrunk = shrunk.into_rgb32f();
-  shrunk.iter_mut().for_each(|value| {
-    let root = value.max(0.0);
-    *value = root * root;
+  change_rows(&mut shrunk, |_, row| {
+    for color in row {
+      *color = color.map(|root| root.max(0.0) * root.max(0.0));
+    }
   });
   Ok(shrunk)
 }

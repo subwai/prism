@@ -17,7 +17,8 @@
 
 use crate::LinearImage;
 use crate::adjustments::Crop;
-use image::{Rgb, imageops};
+use crate::image_rows::{change_rows, row_at};
+use image::imageops;
 
 /// The furthest Lightroom can turn a crop, in degrees either way.
 const MAX_ANGLE: f64 = 45.0;
@@ -132,23 +133,27 @@ fn whole_pixels(center: f64, length: f64, image_length: u32) -> (u32, u32) {
 /// Samples a turned frame into an upright image.
 fn turn_upright(image: &LinearImage, frame: &Frame) -> LinearImage {
   let (width, height) = frame.cropped_size();
-  LinearImage::from_fn(width, height, |x, y| {
-    // From the middle of the result to the middle of this pixel, then the same way on the photo,
-    // where the frame is turned clockwise.
-    let right = f64::from(x) + 0.5 - f64::from(width) / 2.0;
-    let down = f64::from(y) + 0.5 - f64::from(height) / 2.0;
-    sample(
-      image,
-      frame.center_x + right * frame.cos - down * frame.sin,
-      frame.center_y + right * frame.sin + down * frame.cos,
-    )
-  })
+  let mut upright = LinearImage::new(width, height);
+  change_rows(&mut upright, |y, row| {
+    let down = y as f64 + 0.5 - f64::from(height) / 2.0;
+    for (x, color) in row.iter_mut().enumerate() {
+      // From the middle of the result to the middle of this pixel, then the same way on the photo,
+      // where the frame is turned clockwise.
+      let right = x as f64 + 0.5 - f64::from(width) / 2.0;
+      *color = sample(
+        image,
+        frame.center_x + right * frame.cos - down * frame.sin,
+        frame.center_y + right * frame.sin + down * frame.cos,
+      );
+    }
+  });
+  upright
 }
 
 /// The color of `image` at a point between its pixels, from the 4 × 4 pixels around it (bicubic
 /// interpolation). Reading only the nearest 2 × 2 would soften the whole photo. Past the image's
 /// edge, its outermost pixels repeat.
-fn sample(image: &LinearImage, x: f64, y: f64) -> Rgb<f32> {
+fn sample(image: &LinearImage, x: f64, y: f64) -> [f32; 3] {
   // A pixel's color is at its middle, half a pixel in.
   let (x, y) = (x - 0.5, y - 0.5);
   let column_weights = cubic_weights((x - x.floor()) as f32);
@@ -159,18 +164,17 @@ fn sample(image: &LinearImage, x: f64, y: f64) -> Rgb<f32> {
 
   let mut color = [0.0_f32; 3];
   for (row, row_weight) in (first_row..).zip(row_weights) {
-    let row = row.clamp(0, last_row) as u32;
+    let row = row_at(image, row.clamp(0, last_row) as usize);
     for (column, column_weight) in (first_column..).zip(column_weights) {
-      let column = column.clamp(0, last_column) as u32;
       let weight = row_weight * column_weight;
-      let pixel = image.get_pixel(column, row);
-      for (sum, value) in color.iter_mut().zip(pixel.0) {
+      let pixel = row[column.clamp(0, last_column) as usize];
+      for (sum, value) in color.iter_mut().zip(pixel) {
         *sum += weight * value;
       }
     }
   }
   // Beside a sharp edge the curve can overshoot, but light can't be less than none.
-  Rgb(color.map(|value| value.max(0.0)))
+  color.map(|value| value.max(0.0))
 }
 
 /// How much each of four pixels in a row counts for a point `t` of the way from the second to the

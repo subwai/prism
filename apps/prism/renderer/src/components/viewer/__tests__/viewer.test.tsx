@@ -61,6 +61,12 @@ describe('photo viewer browsing', () => {
     observer.disconnect();
     expect(gaps).toBe(0);
   });
+
+  test('loads the next photo of the folder before it is stepped to', async () => {
+    const { api } = await openPhoto('landscape.jpg');
+    const requested = () => api.getOriginalURL.mock.calls.map(([id]) => id);
+    await expect.poll(requested).toEqual(['landscape.jpg', 'portrait.jpg']);
+  });
 });
 
 describe('preview in history', () => {

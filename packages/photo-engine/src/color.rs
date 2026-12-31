@@ -13,6 +13,7 @@ mod hue_bands;
 pub mod oklab;
 
 use crate::adjustments::ColorAdjustment;
+use crate::image_rows::PIXELS_AT_ONCE;
 use crate::slider::{check_numbers, read_slider};
 use crate::smooth_step::smooth_step;
 use color_changes::{STRONGEST_CHROMA, change_strength};
@@ -32,6 +33,12 @@ const SKIN_HUE: f32 = 30.0;
 const SKIN_REACH: f32 = 0.7;
 /// How much less vibrance changes skin than other colors.
 const SKIN_PROTECTION: f32 = 0.6;
+
+const BLACK: Oklab = Oklab {
+  lightness: 0.0,
+  a: 0.0,
+  b: 0.0,
+};
 
 /// What to do with the colors of a photo before they are graded.
 enum Treatment {
@@ -94,17 +101,23 @@ impl ColorChange {
 
   /// Applies the settings to the colors of a row.
   pub fn apply_to_row(&self, row: &mut [[f32; 3]]) {
-    for pixel in row {
-      let mut color = self.conversion.to_oklab(*pixel);
+    let mut colors = [BLACK; PIXELS_AT_ONCE];
+    for pixels in row.chunks_mut(PIXELS_AT_ONCE) {
+      let colors = &mut colors[..pixels.len()];
+      for (color, pixel) in colors.iter_mut().zip(&*pixels) {
+        *color = self.conversion.to_oklab(*pixel);
+      }
       match &self.treatment {
-        Some(Treatment::Color(sliders)) => color = sliders.apply(color),
-        Some(Treatment::BlackAndWhite(mixer)) => color = mixer.to_grey(color, *pixel),
+        Some(Treatment::Color(sliders)) => sliders.apply(colors),
+        Some(Treatment::BlackAndWhite(mixer)) => mixer.turn_to_grey(colors, pixels),
         None => {}
       }
       if let Some(grading) = &self.grading {
-        color = grading.apply(color);
+        grading.apply(colors);
       }
-      *pixel = self.conversion.to_light(color);
+      for (pixel, color) in pixels.iter_mut().zip(&*colors) {
+        *pixel = self.conversion.to_light(*color);
+      }
     }
   }
 }
@@ -133,14 +146,20 @@ impl Treatment {
 }
 
 impl ColorSliders {
-  fn apply(&self, mut color: Oklab) -> Oklab {
+  fn apply(&self, colors: &mut [Oklab]) {
     if let Some(mixer) = &self.mixer {
-      color = mixer.apply(color);
+      mixer.apply(colors);
     }
     if self.vibrance != 0.0 {
-      color = self.apply_vibrance(color);
+      for color in &mut *colors {
+        *color = self.apply_vibrance(*color);
+      }
     }
-    change_strength(color, self.saturation)
+    if self.saturation != 0.0 {
+      for color in colors {
+        *color = change_strength(*color, self.saturation);
+      }
+    }
   }
 
   /// Changes pale colors more than strong ones, and skin less than other hues.

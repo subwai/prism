@@ -2,9 +2,11 @@
 //! cameras capture, where sRGB would dull it.
 
 use crate::LinearImage;
+use crate::image_rows::row_at;
+use crate::parallel_rows::for_each_row;
 use crate::srgb_curve::encode_light;
 use crate::working_space::{to_pixel_matrix, transform_color};
-use image::{Rgb, RgbImage};
+use image::RgbImage;
 use moxcms::ColorProfile;
 use std::sync::LazyLock;
 
@@ -22,9 +24,17 @@ pub fn convert_to_display_p3(image: &LinearImage) -> RgbImage {
     ColorProfile::new_pro_photo_rgb().transform_matrix(&ColorProfile::new_display_p3()),
   );
   let mut converted = RgbImage::new(image.width(), image.height());
-  for (color, linear) in converted.pixels_mut().zip(image.pixels()) {
-    *color = Rgb(transform_color(&to_display_p3, linear.0).map(encode_channel));
-  }
+  let (pixels, width) = (converted.as_chunks_mut::<3>().0, image.width() as usize);
+  for_each_row(
+    pixels,
+    width,
+    || (),
+    |(), y, row| {
+      for (pixel, color) in row.iter_mut().zip(row_at(image, y)) {
+        *pixel = transform_color(&to_display_p3, *color).map(encode_channel);
+      }
+    },
+  );
   converted
 }
 

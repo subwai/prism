@@ -19,11 +19,14 @@ mod selection;
 
 use crate::LinearImage;
 use crate::adjustments::MaskGroup;
-use crate::image_rows::change_rows;
+use crate::brightness_stops::StopsRoom;
+use crate::fast_math::{fast_exp2, fast_log2};
+use crate::image_rows::change_rows_with_room;
 use crate::slider::check_numbers;
 use color_range::ColorExtent;
 use local_change::LocalChange;
 use selection::Selection;
+use std::ops::Range;
 
 /// The strongest a whole group can be: twice its sliders.
 const MAX_AMOUNT: f64 = 2.0;
@@ -63,6 +66,29 @@ impl<'a> MaskChange<'a> {
   }
 }
 
+/// Room to mask a row in, kept from row to row so that they needn't allocate it.
+struct MaskRoom {
+  /// How strongly each pixel is selected.
+  selected: Vec<f32>,
+  /// How strongly one shape selects it.
+  shape_strengths: Vec<f32>,
+  /// The row as the sliders change it, before it is mixed with the row as it was.
+  changed: Vec<[f32; 3]>,
+  stops: StopsRoom,
+}
+
+impl MaskRoom {
+  /// For rows of `width` pixels.
+  fn new(width: usize) -> Self {
+    Self {
+      selected: vec![0.0; width],
+      shape_strengths: vec![0.0; width],
+      changed: vec![[0.0; 3]; width],
+      stops: StopsRoom::new(width),
+    }
+  }
+}
+
 /// Applies the mask groups to `image`, one after the other.
 pub fn apply_masks(image: &mut LinearImage, masks: &[MaskChange]) {
   // Measured before the first change, as a color range is described by the unchanged photo. Left
@@ -85,33 +111,55 @@ fn apply_group(
 ) {
   let areas = change.find_areas(image);
   let width = image.width() as usize;
-  let mut selected = vec![0.0; width];
-  let mut shape_strengths = vec![0.0; width];
-  let mut changed = vec![[0.0; 3]; width];
-  change_rows(image, |y, row| {
-    selection.fill_row(y, row, extent, &mut selected, &mut shape_strengths);
-    if selected.iter().all(|strength| *strength == 0.0) {
-      return;
-    }
-    changed.copy_from_slice(row);
-    change.apply_to_row(y, &mut changed, &areas);
-    for ((color, changed), strength) in row.iter_mut().zip(&changed).zip(&selected) {
-      *color = mix_in_stops(*color, *changed, *strength);
-    }
-  });
+  change_rows_with_room(
+    image,
+    || MaskRoom::new(width),
+    |room, y, row| {
+      let selected = &mut room.selected;
+      selection.fill_row(y, row, extent, selected, &mut room.shape_strengths);
+      let Some(part) = selected_part(selected) else {
+        return;
+      };
+      let (row, changed) = (&mut row[part.clone()], &mut room.changed[part.clone()]);
+      changed.copy_from_slice(row);
+      change.apply_to_row((part.start, y), changed, &areas, &mut room.stops);
+      mix_in_stops(row, changed, &selected[part]);
+    },
+  );
 }
 
-/// Mixes two colors, in stops rather than in light: halfway into a gradient of 2 stops, a pixel is 1
-/// stop brighter. Mixing light would make it 1.3 stops, and the gradient would look lopsided.
-fn mix_in_stops(from: [f32; 3], to: [f32; 3], amount: f32) -> [f32; 3] {
-  if amount <= 0.0 {
-    return from;
+/// From the first to the last pixel of a row that is selected at all. `None` if none is.
+fn selected_part(selected: &[f32]) -> Option<Range<usize>> {
+  let is_selected = |strength: &f32| *strength > 0.0;
+  let first = selected.iter().position(is_selected)?;
+  let last = selected.iter().rposition(is_selected)?;
+  Some(first..last + 1)
+}
+
+/// Mixes the colors of `row` with `changed` by `amounts`, from 0 to 1. It does so in stops rather than
+/// in light: halfway into a gradient of 2 stops, a pixel is 1 stop brighter. Mixing light would make it
+/// 1.3 stops, and the gradient would look lopsided. What `changed` holds is overwritten.
+///
+/// It goes over the row three times, as the compiler makes loops this simple work on several pixels at
+/// once. A single loop with all of it takes three times as long.
+fn mix_in_stops(row: &mut [[f32; 3]], changed: &mut [[f32; 3]], amounts: &[f32]) {
+  for (value, light) in changed
+    .as_flattened_mut()
+    .iter_mut()
+    .zip(row.as_flattened())
+  {
+    *value = fast_log2((*value + MIXING_FLOOR) / (*light + MIXING_FLOOR));
   }
-  if amount >= 1.0 {
-    return to;
+  // It now holds how many stops brighter each channel would be.
+  let stops_to_add = changed;
+  for (stops, amount) in stops_to_add.iter_mut().zip(amounts) {
+    *stops = stops.map(|channel| channel * amount);
   }
-  std::array::from_fn(|channel| {
-    let (from, to) = (from[channel] + MIXING_FLOOR, to[channel] + MIXING_FLOOR);
-    (from * (to / from).powf(amount) - MIXING_FLOOR).max(0.0)
-  })
+  for (light, stops) in row
+    .as_flattened_mut()
+    .iter_mut()
+    .zip(stops_to_add.as_flattened())
+  {
+    *light = ((*light + MIXING_FLOOR) * fast_exp2(*stops) - MIXING_FLOOR).max(0.0);
+  }
 }

@@ -4,12 +4,14 @@
 use super::clarity::Clarity;
 use crate::LinearImage;
 use crate::adjustments::{LocalAdjustments, ToneAdjustment};
+use crate::brightness_stops::{StopsRoom, measure_areas};
 use crate::color::color_changes::change_strength;
 use crate::color::oklab::OklabConversion;
 use crate::guided_filter::GuidedFilter;
 use crate::slider::{check_numbers, read_slider};
 use crate::tone::ToneChange;
 use crate::white_balance::{correct, relative_correction};
+use std::cell::LazyCell;
 
 /// The sliders of a group, made ready for any photo. A part is `None` when its sliders are at 0.
 pub struct LocalChange {
@@ -87,20 +89,33 @@ impl LocalChange {
 
   /// Finds the areas of `image`, which these sliders haven't changed yet.
   pub fn find_areas(&self, image: &LinearImage) -> LocalAreas {
+    // Measured once for both, and only if either asks.
+    let brightness = LazyCell::new(|| measure_areas(image));
     LocalAreas {
       for_clarity: self
         .clarity
         .as_ref()
-        .map(|clarity| clarity.find_areas(image)),
-      for_tone: self.tone.as_ref().and_then(|tone| tone.find_areas(image)),
+        .map(|clarity| clarity.find_areas(&brightness)),
+      for_tone: self
+        .tone
+        .as_ref()
+        .filter(|tone| tone.uses_areas())
+        .map(|tone| tone.find_areas(&brightness)),
     }
   }
 
-  /// Applies the sliders to `row`, which is row `y` of the photo `areas` were found in.
-  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]], areas: &LocalAreas) {
+  /// Applies the sliders to `row`, a row or part of one in the photo `areas` were found in, whose first
+  /// pixel is at `start`, across and down.
+  pub fn apply_to_row(
+    &self,
+    start: (usize, usize),
+    row: &mut [[f32; 3]],
+    areas: &LocalAreas,
+    room: &mut StopsRoom,
+  ) {
     // First, as it finds detail by comparing the row with the areas of the unchanged photo.
     if let (Some(clarity), Some(areas)) = (&self.clarity, &areas.for_clarity) {
-      clarity.apply_to_row(y, row, areas);
+      clarity.apply_to_row(start, row, areas, room);
     }
     if let Some(correction) = &self.white_balance {
       for color in &mut *row {
@@ -108,7 +123,7 @@ impl LocalChange {
       }
     }
     if let Some(tone) = &self.tone {
-      tone.apply_to_row(y, row, areas.for_tone.as_ref());
+      tone.apply_to_row(start, row, areas.for_tone.as_ref(), room);
     }
     if let Some(Saturation { amount, conversion }) = &self.saturation {
       for color in row {

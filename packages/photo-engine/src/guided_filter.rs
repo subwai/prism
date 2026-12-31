@@ -9,10 +9,51 @@
 //! line for its place. So the memory needed has a fixed limit however large the photo is, and a
 //! thumbnail and the full photo come out alike. After He and Sun, "Fast Guided Filter" (2015).
 
+use crate::parallel_rows::for_each_row;
+
 /// The most cells the grid has along the photo's longer edge.
 const MAX_GRID_EDGE: usize = 1024;
 /// How far a window reaches to each side of its middle, as one part in this many of the longer edge.
 const WINDOW_REACH: usize = 64;
+
+/// What lines are fitted to: the means of a picture around each cell of the grid. Filters that keep
+/// edges of different sizes can share them, as measuring takes longer than fitting.
+pub struct WindowMeans {
+  /// Pixels along each side of a grid cell.
+  cell_edge: usize,
+  /// Cells in each row of the grid.
+  columns: usize,
+  /// How many cells a window reaches to each side of its middle.
+  radius: usize,
+  /// The mean of the values in the window around each cell, row after row.
+  values: Vec<f32>,
+  /// The mean of their squares.
+  squares: Vec<f32>,
+}
+
+impl WindowMeans {
+  /// Measures a picture of `width` by `height` values. `fill_row` writes the values of one row.
+  pub fn measure(
+    width: usize,
+    height: usize,
+    fill_row: impl Fn(usize, &mut [f32]) + Send + Sync,
+  ) -> Self {
+    let longer_edge = width.max(height);
+    let cell_edge = longer_edge.div_ceil(MAX_GRID_EDGE);
+    let columns = width.div_ceil(cell_edge);
+    let radius = (longer_edge.div_ceil(cell_edge) / WINDOW_REACH).max(1);
+
+    let values = average_cells(width, height, cell_edge, fill_row);
+    let squares: Vec<f32> = values.iter().map(|value| value * value).collect();
+    Self {
+      cell_edge,
+      columns,
+      radius,
+      values: window_means(&values, columns, radius),
+      squares: window_means(&squares, columns, radius),
+    }
+  }
+}
 
 /// The lines fitted to a picture, from which it can be smoothed row by row.
 pub struct GuidedFilter {
@@ -27,29 +68,19 @@ pub struct GuidedFilter {
 }
 
 impl GuidedFilter {
-  /// Fits the lines to a picture of `width` by `height` values.
-  ///
-  /// `fill_row` writes the values of one row. Differences well below `detail_size` are smoothed away,
-  /// and ones well above it are kept as edges.
-  pub fn fit(
-    width: usize,
-    height: usize,
-    detail_size: f32,
-    fill_row: impl FnMut(usize, &mut [f32]),
-  ) -> Self {
-    let longer_edge = width.max(height);
-    let cell_edge = longer_edge.div_ceil(MAX_GRID_EDGE);
-    let columns = width.div_ceil(cell_edge);
-    let radius = (longer_edge.div_ceil(cell_edge) / WINDOW_REACH).max(1);
-
-    let values = average_cells(width, height, cell_edge, fill_row);
-    let squares: Vec<f32> = values.iter().map(|value| value * value).collect();
-    let means = window_means(&values, columns, radius);
-    let mean_squares = window_means(&squares, columns, radius);
-
-    let (slopes, offsets): (Vec<f32>, Vec<f32>) = means
+  /// Fits the lines to a picture. Differences well below `detail_size` are smoothed away, and ones
+  /// well above it are kept as edges.
+  pub fn fit(means: &WindowMeans, detail_size: f32) -> Self {
+    let WindowMeans {
+      cell_edge,
+      columns,
+      radius,
+      values,
+      squares,
+    } = means;
+    let (slopes, offsets): (Vec<f32>, Vec<f32>) = values
       .iter()
-      .zip(&mean_squares)
+      .zip(squares)
       .map(|(mean, mean_square)| {
         let variance = (mean_square - mean * mean).max(0.0);
         let slope = variance / (variance + detail_size * detail_size);
@@ -57,37 +88,39 @@ impl GuidedFilter {
       })
       .unzip();
     Self {
-      cell_edge,
-      columns,
+      cell_edge: *cell_edge,
+      columns: *columns,
       // Every window that covers a cell has a say in its line.
-      slopes: window_means(&slopes, columns, radius),
-      offsets: window_means(&offsets, columns, radius),
+      slopes: window_means(&slopes, *columns, *radius),
+      offsets: window_means(&offsets, *columns, *radius),
     }
   }
 
-  /// Smooths the values of row `y` in place.
-  pub fn smooth_row(&self, y: usize, values: &mut [f32]) {
+  /// Smooths part of a row in place. `x` and `y` are the place of its first value.
+  pub fn smooth_row(&self, (x, y): (usize, usize), values: &mut [f32]) {
     let rows = self.slopes.len() / self.columns;
     let (top, down) = self.cell_before(y, rows);
     let bottom = (top + 1).min(rows - 1);
-    for (x, value) in values.iter_mut().enumerate() {
-      let (left, across) = self.cell_before(x, self.columns);
-      let right = (left + 1).min(self.columns - 1);
-      // Blends the four nearest cells, or the grid's cells would show in the picture.
+    // Blends the four nearest cells, or the grid's cells would show in the picture. Those above and
+    // below are blended first, once for all the pixels between them.
+    let mut lines = [(0.0, 0.0); MAX_GRID_EDGE];
+    let lines = &mut lines[..self.columns];
+    for (column, line) in lines.iter_mut().enumerate() {
       let blend = |cells: &[f32]| {
-        let upper = mix(
-          cells[top * self.columns + left],
-          cells[top * self.columns + right],
-          across,
-        );
-        let lower = mix(
-          cells[bottom * self.columns + left],
-          cells[bottom * self.columns + right],
-          across,
-        );
-        mix(upper, lower, down)
+        mix(
+          cells[top * self.columns + column],
+          cells[bottom * self.columns + column],
+          down,
+        )
       };
-      *value = blend(&self.slopes) * *value + blend(&self.offsets);
+      *line = (blend(&self.slopes), blend(&self.offsets));
+    }
+    for (x, value) in (x..).zip(values) {
+      let (left, across) = self.cell_before(x, self.columns);
+      let (left_line, right_line) = (lines[left], lines[(left + 1).min(self.columns - 1)]);
+      let slope = mix(left_line.0, right_line.0, across);
+      let offset = mix(left_line.1, right_line.1, across);
+      *value = slope * *value + offset;
     }
   }
 
@@ -109,25 +142,25 @@ fn average_cells(
   width: usize,
   height: usize,
   cell_edge: usize,
-  mut fill_row: impl FnMut(usize, &mut [f32]),
+  fill_row: impl Fn(usize, &mut [f32]) + Send + Sync,
 ) -> Vec<f32> {
   let columns = width.div_ceil(cell_edge);
-  let mut row = vec![0.0; width];
-  let mut cells = Vec::with_capacity(columns * height.div_ceil(cell_edge));
-  for top in (0..height).step_by(cell_edge) {
+  let mut cells = vec![0.0_f32; columns * height.div_ceil(cell_edge)];
+  let make_room = || vec![0.0; width];
+  for_each_row(&mut cells, columns, make_room, |row, cell_y, cells| {
+    let top = cell_y * cell_edge;
     let bottom = (top + cell_edge).min(height);
-    let mut sums = vec![0.0_f32; columns];
     for y in top..bottom {
-      fill_row(y, &mut row);
-      for (sum, values) in sums.iter_mut().zip(row.chunks(cell_edge)) {
+      fill_row(y, row);
+      for (sum, values) in cells.iter_mut().zip(row.chunks(cell_edge)) {
         *sum += values.iter().sum::<f32>();
       }
     }
-    cells.extend(sums.iter().enumerate().map(|(column, sum)| {
+    for (column, cell) in cells.iter_mut().enumerate() {
       let cell_width = cell_edge.min(width - column * cell_edge);
-      sum / (cell_width * (bottom - top)) as f32
-    }));
-  }
+      *cell /= (cell_width * (bottom - top)) as f32;
+    }
+  });
   cells
 }
 
@@ -135,28 +168,95 @@ fn average_cells(
 /// time whatever the radius is.
 fn window_means(cells: &[f32], columns: usize, radius: usize) -> Vec<f32> {
   let rows = cells.len() / columns;
-  // Rows first, then what were the columns, which also turns the grid back.
-  let turned = row_means_turned(cells, columns, radius);
-  row_means_turned(&turned, rows, radius)
+  // Along the rows first, then along what were the columns.
+  let turned = turn(&row_means(cells, columns, radius), columns);
+  turn(&row_means(&turned, rows, radius), rows)
 }
 
-/// The mean of each cell and its neighbors in the same row, with rows and columns swapped.
-fn row_means_turned(cells: &[f32], columns: usize, radius: usize) -> Vec<f32> {
-  let rows = cells.len() / columns;
+/// The mean of each cell and its neighbors in the same row.
+fn row_means(cells: &[f32], columns: usize, radius: usize) -> Vec<f32> {
   let mut means = vec![0.0; cells.len()];
-  for (y, row) in cells.chunks_exact(columns).enumerate() {
-    // The window slides along the row: one cell comes in on the right as one drops out on the left.
-    let mut sum: f64 = row.iter().take(radius).copied().map(f64::from).sum();
-    for x in 0..columns {
-      if let Some(entering) = row.get(x + radius) {
-        sum += f64::from(*entering);
+  for_each_row(
+    &mut means,
+    columns,
+    || (),
+    |(), y, means| {
+      let row = &cells[y * columns..][..columns];
+      // The window slides along the row: one cell comes in on the right as one drops out on the left.
+      let mut sum: f64 = row.iter().take(radius).copied().map(f64::from).sum();
+      for (x, mean) in means.iter_mut().enumerate() {
+        if let Some(entering) = row.get(x + radius) {
+          sum += f64::from(*entering);
+        }
+        if x > radius {
+          sum -= f64::from(row[x - radius - 1]);
+        }
+        let cells_in_window = (x + radius + 1).min(columns) - x.saturating_sub(radius);
+        *mean = (sum / cells_in_window as f64) as f32;
       }
-      if x > radius {
-        sum -= f64::from(row[x - radius - 1]);
+    },
+  );
+  means
+}
+
+/// The same cells with rows and columns swapped.
+fn turn(cells: &[f32], columns: usize) -> Vec<f32> {
+  let rows = cells.len() / columns;
+  let mut turned = vec![0.0; cells.len()];
+  for_each_row(
+    &mut turned,
+    rows,
+    || (),
+    |(), x, turned| {
+      let column = cells[x..].iter().step_by(columns);
+      for (turned, cell) in turned.iter_mut().zip(column) {
+        *turned = *cell;
       }
-      let cells_in_window = (x + radius + 1).min(columns) - x.saturating_sub(radius);
-      means[x * rows + y] = (sum / cells_in_window as f64) as f32;
+    },
+  );
+  turned
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// A picture of fine waves with an edge down its middle, large enough for several threads.
+  const SIZE: (usize, usize) = (3000, 1200);
+
+  fn fill_row(_y: usize, values: &mut [f32]) {
+    for (x, value) in values.iter_mut().enumerate() {
+      let edge = if x < SIZE.0 / 2 { 0.0 } else { 4.0 };
+      *value = edge + 0.1 * (x as f32 / 5.0).sin();
     }
   }
-  means
+
+  #[test]
+  fn smooths_detail_away_and_keeps_edges() {
+    let filter = GuidedFilter::fit(&WindowMeans::measure(SIZE.0, SIZE.1, fill_row), 0.5);
+    for y in [0, 700, SIZE.1 - 1] {
+      let mut row = vec![0.0; SIZE.0];
+      fill_row(y, &mut row);
+      filter.smooth_row((0, y), &mut row);
+      for (x, value) in row.iter().enumerate() {
+        let from_edge = x.abs_diff(SIZE.0 / 2);
+        let edge = if x < SIZE.0 / 2 { 0.0 } else { 4.0 };
+        // Right beside the edge, the two sides share grid cells.
+        if from_edge > 100 {
+          assert!((value - edge).abs() < 0.03, "{value} at {x}, {y}");
+        }
+      }
+    }
+  }
+
+  #[test]
+  fn smooths_part_of_a_row_as_it_does_the_whole() {
+    let filter = GuidedFilter::fit(&WindowMeans::measure(SIZE.0, SIZE.1, fill_row), 0.5);
+    let mut whole = vec![0.0; SIZE.0];
+    fill_row(400, &mut whole);
+    let mut part = whole[1001..1999].to_vec();
+    filter.smooth_row((0, 400), &mut whole);
+    filter.smooth_row((1001, 400), &mut part);
+    assert_eq!(part, whole[1001..1999]);
+  }
 }

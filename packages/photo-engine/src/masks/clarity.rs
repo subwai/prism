@@ -1,9 +1,8 @@
 //! Clarity: makes detail in the middle tones stand out, or softens it.
 
-use crate::LinearImage;
-use crate::brightness_stops::measure_stops;
-use crate::guided_filter::GuidedFilter;
-use crate::image_rows::row_at;
+use crate::brightness_stops::{StopsRoom, measure_stops};
+use crate::fast_math::fast_exp2;
+use crate::guided_filter::{GuidedFilter, WindowMeans};
 use crate::smooth_step::smooth_step;
 
 /// How much stronger clarity at 100 makes detail, and how much weaker at -100. Under 1, so detail is
@@ -29,24 +28,29 @@ impl Clarity {
     (amount != 0.0).then_some(Self { amount })
   }
 
-  /// Finds the areas of `image`: the photo without its detail.
-  pub fn find_areas(&self, image: &LinearImage) -> GuidedFilter {
-    let (width, height) = (image.width() as usize, image.height() as usize);
-    GuidedFilter::fit(width, height, DETAIL_STOPS, |y, stops| {
-      measure_stops(row_at(image, y), stops);
-    })
+  /// Finds the areas of a photo that `brightness` was measured in: the photo without its detail.
+  pub fn find_areas(&self, brightness: &WindowMeans) -> GuidedFilter {
+    GuidedFilter::fit(brightness, DETAIL_STOPS)
   }
 
-  /// Applies it to `row`, which is row `y` of the photo `areas` were found in.
-  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]], areas: &GuidedFilter) {
-    let mut stops = vec![0.0; row.len()];
-    measure_stops(row, &mut stops);
-    let mut area_stops = stops.clone();
-    areas.smooth_row(y, &mut area_stops);
-    for ((color, stops), area) in row.iter_mut().zip(&stops).zip(&area_stops) {
+  /// Applies it to `row`, a row or part of one in the photo `areas` were found in, whose first pixel is
+  /// at `start`, across and down.
+  pub fn apply_to_row(
+    &self,
+    start: (usize, usize),
+    row: &mut [[f32; 3]],
+    areas: &GuidedFilter,
+    room: &mut StopsRoom,
+  ) {
+    let pixel_stops = &mut room.pixels[..row.len()];
+    let area_stops = &mut room.areas[..row.len()];
+    measure_stops(row, pixel_stops);
+    area_stops.copy_from_slice(pixel_stops);
+    areas.smooth_row(start, area_stops);
+    for ((color, stops), area) in row.iter_mut().zip(pixel_stops).zip(area_stops) {
       let in_middle_tones = smooth_step(DARK_END.0, DARK_END.1, *area)
         * (1.0 - smooth_step(BRIGHT_END.0, BRIGHT_END.1, *area));
-      let gain = (self.amount * STRENGTH * in_middle_tones * (stops - area)).exp2();
+      let gain = fast_exp2(self.amount * STRENGTH * in_middle_tones * (*stops - *area));
       *color = color.map(|value| value * gain);
     }
   }
