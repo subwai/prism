@@ -218,7 +218,6 @@ export {
   isRatingFilter,
   toggleRating,
   passesRatingFilter,
-  ratingRefusal,
   RATING_FILTERS,
   RATINGS,
   type Rating,
