@@ -1,12 +1,13 @@
 import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
 import { STANDALONE_ROOT } from '#database/connections';
-import { entries, folders, libraries } from '#database/photo-index/schema';
+import { entries, entryAdjustments, folders, libraries } from '#database/photo-index/schema';
 import type { NumberedCatalogEntry } from '#repositories/entries/entries';
 import { KIND_CODES, kindOf, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
 import { folderAndInside, joinedIdIn } from '#repositories/queries/entry-ids';
 import { isIn, selectionOf } from '#repositories/queries/sql-helpers';
 import { LIBRARY_FOLDER_ID } from '@prism/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
+import path from 'node:path';
 
 /** The library's own number in a standalone catalog, which holds that one library at `/`. */
 const standaloneLibrary = sql`(SELECT ${libraries.library} FROM ${libraries}
@@ -53,6 +54,42 @@ function numberedEntryOf(row: LookupEntryRow): NumberedCatalogEntry {
     entry.adjustmentsHash = row.adjustmentsHash;
   }
   return entry;
+}
+
+/** A photo's `.xmp` sidecar as the catalog last saw it. The catalog has no entry for it. */
+export interface CatalogSidecar {
+  name: string;
+  modifiedMs: number;
+  size: number;
+}
+
+/** An entry with the sidecar beside it, for what goes through every file of the library. */
+export interface EntryWithSidecar extends NumberedCatalogEntry {
+  sidecar: CatalogSidecar | null;
+}
+
+interface EntryWithSidecarRow extends LookupEntryRow {
+  sidecarModifiedMs: number | null;
+  sidecarName: string | null;
+  sidecarSize: number | null;
+}
+
+const lookupWithSidecarSelection = selectionOf({
+  ...lookupColumns,
+  sidecarModifiedMs: entryAdjustments.sidecarModifiedMs,
+  sidecarName: entryAdjustments.sidecarName,
+  sidecarSize: entryAdjustments.sidecarSize,
+});
+
+/** The entry's row in `entry_adjustments`, found by its number, if it has one. */
+const joinSidecar = sql`LEFT JOIN ${entryAdjustments}
+  ON ${entryAdjustments.entry} = ${entries.entry} AND ${entryAdjustments.source} = 'sidecar'`;
+
+function entryWithSidecarOf(row: EntryWithSidecarRow): EntryWithSidecar {
+  const { sidecarModifiedMs: modifiedMs, sidecarName: name, sidecarSize: size } = row;
+  const sidecar =
+    name === null || modifiedMs === null || size === null ? null : { modifiedMs, name, size };
+  return { ...numberedEntryOf(row), sidecar };
 }
 
 const entryByNumberQuery = preparedOnce((db) =>
@@ -151,20 +188,24 @@ export function findCatalogFilesOfSize(
     .map((row) => numberedEntryOf(row));
 }
 
-/** Up to `limit` entries numbered after `after`, in order of number, by the primary key. */
+/**
+ * Up to `limit` entries numbered after `after`, each with its sidecar, in order of number, by the
+ * primary key.
+ */
 export function listCatalogEntriesAfter(
   db: CatalogDatabase,
   query: { after: number; limit: number },
-): NumberedCatalogEntry[] {
+): EntryWithSidecar[] {
   return db
-    .all<LookupEntryRow>(sql`
-      SELECT ${lookupSelection}
+    .all<EntryWithSidecarRow>(sql`
+      SELECT ${lookupWithSidecarSelection}
       FROM ${entries}
       CROSS JOIN ${folders} ON ${folders.folder} = ${entries.parent}
+      ${joinSidecar}
       WHERE ${entries.entry} > ${query.after}
       ORDER BY ${entries.entry}
       LIMIT ${query.limit}`)
-    .map((row) => numberedEntryOf(row));
+    .map((row) => entryWithSidecarOf(row));
 }
 
 /**
@@ -185,20 +226,46 @@ export function findCatalogEntryInFolder(
 }
 
 /**
+ * The `.xmp` file `sidecarName` in the folder `folderId`, or `null` if the catalog has it paired with
+ * no photo. Its photo's name starts as its own does, so the `entries_name` index finds the few names
+ * it can be. A photo whose name differs in case from its sidecar's isn't found.
+ */
+export function findCatalogSidecarInFolder(
+  db: CatalogDatabase,
+  place: { folderId: string; sidecarName: string },
+): CatalogSidecar | null {
+  // `a.xmp` is for `a.CR3`, and `a.CR3.xmp` too. Both sort from `a` up to `a/`, as `/` is the
+  // character after `.`.
+  const start = path.parse(place.sidecarName).name;
+  const row = db.get<CatalogSidecar>(sql`
+    SELECT ${entryAdjustments.sidecarName} AS name, ${entryAdjustments.sidecarSize} AS size,
+      ${entryAdjustments.sidecarModifiedMs} AS modifiedMs
+    FROM ${folders} INDEXED BY folders_path
+    JOIN ${entries} INDEXED BY entries_name ON ${entries.parent} = ${folders.folder}
+      AND ${entries.name} >= ${start} AND ${entries.name} < ${`${start}/`}
+    JOIN ${entryAdjustments} ON ${entryAdjustments.entry} = ${entries.entry}
+    WHERE ${folders.library} = ${standaloneLibrary} AND ${folders.path} = ${place.folderId}
+      AND ${entryAdjustments.source} = 'sidecar'
+      AND ${entryAdjustments.sidecarName} = ${place.sidecarName}`);
+  return row ?? null;
+}
+
+/**
  * The files and folders directly in the folder whose ID is `folderId` (`.` for the library's own),
- * through the `folders_path` and `entries_name` indexes.
+ * each with its sidecar, through the `folders_path` and `entries_name` indexes.
  */
 export function listCatalogEntriesInFolder(
   db: CatalogDatabase,
   folderId: string,
-): NumberedCatalogEntry[] {
+): EntryWithSidecar[] {
   return db
-    .all<LookupEntryRow>(sql`
-      SELECT ${lookupSelection}
+    .all<EntryWithSidecarRow>(sql`
+      SELECT ${lookupWithSidecarSelection}
       FROM ${folders} INDEXED BY folders_path
       JOIN ${entries} INDEXED BY entries_name ON ${entries.parent} = ${folders.folder}
+      ${joinSidecar}
       WHERE ${folders.library} = ${standaloneLibrary} AND ${folders.path} = ${folderId}`)
-    .map((row) => numberedEntryOf(row));
+    .map((row) => entryWithSidecarOf(row));
 }
 
 /**

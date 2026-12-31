@@ -138,16 +138,17 @@ test('as the app quits, a run under way saves what it moved into its batch', asy
     batch: batch.dir,
     keepSaved: () => batch.keepSaved(),
     kind: 'prism',
-    put: async (file) => {
+    put: async (file, sidecarName) => {
       moves += 1;
       if (moves === 2) {
         await secondMove.promise;
       }
-      return batch.put(file);
+      return batch.putWithSidecar(file, sidecarName);
     },
   });
   const none = { files: 0, folders: 0, photos: 0, size: 0, videos: 0 };
   const library = {
+    catalog: { call: () => Promise.resolve(null) },
     resolve: (id: string) => Promise.resolve(path.join(root, id)),
     root,
   } as unknown as PhotoLibrary;

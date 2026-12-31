@@ -1,5 +1,5 @@
+import { type FileMove, moveWithSidecar } from '#disk/move-with-sidecar';
 import { MANIFEST, readManifest, saveManifest } from '#disk/trash/batch-manifest';
-import { moveWithoutReplacing } from '@prism/fs-native';
 import { isIgnored, mediaKind, PRISM_TRASH } from '@prism/media';
 import { errorMessage, type PrismTrashBatchInfo, type TrashCounts } from '@prism/shared';
 import { isNameTaken, isNotAllowed, isNotFound, isReadOnly } from '@prism/shared/fs-errors';
@@ -84,17 +84,22 @@ export async function deletePrismTrash(trash: string): Promise<void> {
 }
 
 /**
- * Moves an item back out of a batch without replacing an existing entry at `to`, drops it from
- * the manifest, and takes the batch away once it is empty.
+ * Moves `item` back out of a batch, with a photo's `sidecar`, without replacing an existing entry,
+ * drops it from the manifest, and takes the batch away once it is empty. If the sidecar can't go
+ * back, neither does the photo.
  */
-export async function restoreFromBatch(batch: string, landed: string, to: string) {
-  await moveWithoutReplacing(landed, to);
+export async function restoreFromBatch(
+  batch: string,
+  item: FileMove,
+  sidecar: FileMove | null = null,
+) {
+  await moveWithSidecar(item, sidecar);
   const manifest = await readManifest(batch).catch(() => null);
   if (manifest) {
-    const at = path.relative(batch, landed);
+    const at = path.relative(batch, item.from);
     await saveManifest(batch, {
       ...manifest,
-      items: manifest.items.filter((item) => item.at !== at),
+      items: manifest.items.filter((listed) => listed.at !== at),
     });
   }
   await dropEmptyBatch(batch);

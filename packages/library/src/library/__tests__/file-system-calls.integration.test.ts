@@ -223,8 +223,9 @@ test('renaming moves through the native addon without pre-checking, and lists it
   const library = launch(root, catalog, 60_000);
   const [photo = ''] = photosIn(1).slice(1);
   const calls = await callsOf(root, () => renameEntry(library, photo, 'renamed.jpg'));
-  // The move itself goes through `@prism/fs-native`, outside Node's `fs`.
-  expect(calls).toEqual({ lstat: 1, realpath: 2 });
+  // The move itself goes through `@prism/fs-native`, outside Node's `fs`. The catalog has no sidecar
+  // for the photo, so the two names one could have are looked at.
+  expect(calls).toEqual({ lstat: 1, realpath: 2, stat: 2 });
 });
 
 test('the watcher looks at each changed path once, with its spelling', async () => {
@@ -261,7 +262,7 @@ test("a run to Prism's Trash looks at each entry twice and moves it", async () =
         batch: batch.dir,
         keepSaved: () => batch.keepSaved(),
         kind: 'prism',
-        put: (file) => batch.put(file),
+        put: (file, sidecarName) => batch.putWithSidecar(file, sidecarName),
       },
       onProgress: () => null,
       plan: trashPlan(targets),

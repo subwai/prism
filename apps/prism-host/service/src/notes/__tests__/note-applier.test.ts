@@ -82,7 +82,7 @@ function openInMemoryApplier(
         const dir = from.includes('/') ? `${from.slice(0, from.lastIndexOf('/'))}/` : '';
         files.set(`${dir}${newName}`, found);
       }
-      return Promise.resolve();
+      return Promise.resolve(null);
     },
   };
   const notes = new NoteApplier({

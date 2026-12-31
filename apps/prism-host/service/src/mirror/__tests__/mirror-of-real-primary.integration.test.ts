@@ -23,7 +23,7 @@ import {
   OperationPageResponseSchema,
   SendNotesResponseSchema,
 } from '@prism/sync';
-import { mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, vi } from 'vitest';
 
@@ -37,6 +37,11 @@ test(
   { timeout: 60_000 },
   async () => {
     const primary = await startPrimary();
+    // Lightroom's edits of the photo, which its catalog keeps with the photo and not as an entry.
+    await writeFile(path.join(primary.library, 'Trips/beach.xmp'), 'edits');
+    await primary.host.library?.library.describeChanges([
+      { id: 'Trips/beach.xmp', parentId: 'Trips' },
+    ]);
     const { client: mirrorClient, host: mirrorHost } = await startOwnersHost(primary.owner, {
       controlServer: true,
     });
@@ -110,6 +115,7 @@ test(
 
     // The photo was there before the log began.
     await expectSameFile(beach);
+    await expectSameFile('Trips/beach.xmp');
     expect(await readdir(copy)).not.toContain('Summer');
     await edit({ file: await identityOf(primary.library, beach), kind: 'rate-file', rating: 5 });
     await vi.waitFor(async () => {
@@ -124,6 +130,8 @@ test(
       newName: 'sunset.jpg',
     });
     await expectSameFile('Trips/sunset.jpg');
+    await expectSameFile('Trips/sunset.xmp');
+    expect(await readdir(path.join(copy, 'Trips'))).not.toContain('beach.xmp');
     // The same file, moved rather than copied again.
     expect((await stat(path.join(copy, 'Trips/sunset.jpg'))).ino).toBe(ino);
 
@@ -156,7 +164,7 @@ test(
       firstMissingFiles: [],
       hasCompared: true,
       keptDays: 30,
-      lastApplied: { hash: expect.any(String), sequence: 2 },
+      lastApplied: { hash: expect.any(String), sequence: 3 },
       missingFiles: 0,
       primaryKey: primary.host.identity.spkiFingerprint,
       problem: null,

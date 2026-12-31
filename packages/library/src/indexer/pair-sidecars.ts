@@ -96,7 +96,8 @@ function pickSidecar(
   );
 }
 
-function toMetadata(photoId: string, sidecar: ListedSidecar): SidecarMetadata {
+/** `sidecar` as the catalog keeps it for the photo `photoId`. */
+export function sidecarMetadataOf(photoId: string, sidecar: ListedSidecar): SidecarMetadata {
   return {
     id: photoId,
     sidecarInode: sidecar.inode,
@@ -144,7 +145,7 @@ export function pairSidecars(
   for (const photo of photos) {
     const exact = pickSidecar(sidecarsByTarget.get(photo.name.toLowerCase()), photo.name, used);
     if (exact) {
-      paired.set(photo.id, toMetadata(photo.id, exact));
+      paired.set(photo.id, sidecarMetadataOf(photo.id, exact));
       used.add(exact);
     }
   }
@@ -165,7 +166,7 @@ export function pairSidecars(
     }
     const matched = pickSidecar(sidecarsByTarget.get(stem), stemOf(owner.name), used);
     if (matched) {
-      paired.set(owner.id, toMetadata(owner.id, matched));
+      paired.set(owner.id, sidecarMetadataOf(owner.id, matched));
       used.add(matched);
     }
   }

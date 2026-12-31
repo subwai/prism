@@ -1,4 +1,5 @@
 import type { AddToFile, FilingResult } from '#notes/uploads/upload-filer';
+import type { EntryMove } from '@prism/library';
 import type { Rating, TrashPlan, TrashRunSummary } from '@prism/shared';
 import type { ByteSlice, TrashScope } from '@prism/sync';
 
@@ -19,9 +20,9 @@ export interface TrashedFile extends FileState {
 /** What a Trash run did, and where it put each entry, by library paths. */
 export interface TrashRunResult {
   summary: TrashRunSummary;
-  /** Entries moved out of their folders before the run, so they stay. */
-  movedOut: { from: string; to: string }[];
-  /** Entries put in Prism's Trash, and their places there. */
+  /** Entries moved out of their folders before the run, so they stay, each before its sidecar. */
+  movedOut: EntryMove[];
+  /** Entries put in Prism's Trash, and their places there, each before its sidecar. */
   trashed: { from: string; trashPath: string }[];
 }
 
@@ -48,8 +49,18 @@ export interface NotesLibrary {
    * be a file's in Prism's Trash.
    */
   rate: (path: string, rating: Rating | null) => Promise<ByteSlice[] | null>;
-  /** Renames the file or folder at `path` to `newName`, a free name in the same folder. */
-  rename: (path: string, newName: string) => Promise<void>;
+  /** The name of the photo's sidecar, its `.xmp` file, or `null` if `path` has none. */
+  sidecarNameOf: (path: string) => Promise<string | null>;
+  /**
+   * Renames the file or folder at `path` to `newName`, a free name in the same folder, and a
+   * photo's sidecar with it. Returns the sidecar's move, or `null` if none was renamed.
+   */
+  rename: (path: string, newName: string) => Promise<EntryMove | null>;
+  /**
+   * Renames the sidecar of a photo that was renamed just before a crash, if that is still to be
+   * done. Returns the sidecar's move, now or before the crash, or `null` if it has none.
+   */
+  finishSidecarRename: (photo: EntryMove) => Promise<EntryMove | null>;
   /** What moving what `scope` covers to the Trash would move, as the catalog has it now. */
   planTrash: (scope: TrashScope) => Promise<TrashPlan>;
   /**

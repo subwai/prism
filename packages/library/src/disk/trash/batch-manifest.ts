@@ -8,6 +8,20 @@ import path from 'node:path';
 /** The name of the file beside a batch's items that records them. */
 export const MANIFEST = 'manifest.json';
 
+/** A file or folder in a batch, and where it came from. */
+export interface TrashedItem {
+  /** Its path where it was: a full path, or a library path in a version 2 file. */
+  from: string;
+  /** Its place in the batch, as a path from the batch's folder. */
+  at: string;
+  /**
+   * The name of the photo's sidecar, the `.xmp` file with its Lightroom edits, which went into the
+   * batch beside it. Older Prism builds don't know this field; they find the sidecar as a file the
+   * manifest doesn't list, by its place in the batch, and still put it back.
+   */
+  sidecarName?: string;
+}
+
 /**
  * A batch's manifest as the code works with it, whichever version is on the disk, with every path
  * as this connection names it.
@@ -25,7 +39,7 @@ export interface PrismTrashManifest {
    * Each item, by its full path where it was, and its place in the batch, a path from the batch,
    * both with this system's separators.
    */
-  items: { from: string; at: string }[];
+  items: TrashedItem[];
   /** What the run was of, its folder a path from `top`; batches made before this lack it. */
   view?: TrashedView;
   /**
@@ -50,7 +64,7 @@ type ManifestFile =
       version: 1;
       trashedAt: string;
       library: string;
-      items: { from: string; at: string }[];
+      items: TrashedItem[];
       view?: TrashedView;
       movingIntoLibrary?: true;
     }
@@ -64,7 +78,7 @@ type ManifestFile =
        */
       items: [];
       /** Each item, by its library path where it was and its library path in the batch. */
-      libraryItems: { from: string; at: string }[];
+      libraryItems: TrashedItem[];
       /** What the run was of, its folder a library path, or `''` for the library's top. */
       view?: TrashedView;
     };
@@ -87,6 +101,17 @@ function relativePathOf(libraryPath: string, paths: path.PlatformPath) {
   // Rejects full paths, `..` and empty names, so an item never goes back outside the library.
   requireLibraryPath(libraryPath);
   return paths.join(...libraryPath.split('/'));
+}
+
+/** `item` with `sidecarName`, once checked to be a plain name, or as it is if there is none. */
+function withSidecarName(item: TrashedItem, sidecarName: string | undefined): TrashedItem {
+  if (sidecarName === undefined) {
+    return item;
+  }
+  if (requireLibraryPath(sidecarName).exact.includes('/')) {
+    throw new Error(`“${sidecarName}” isn’t the name of a file.`);
+  }
+  return { ...item, sidecarName };
 }
 
 /** `view` with its folder turned by `turn`, the library's top staying `''`. */
@@ -122,10 +147,15 @@ export function encodeManifest(
     case 2: {
       return {
         items: [],
-        libraryItems: items.map(({ at, from }) => ({
-          at: libraryPathOf(at, paths),
-          from: libraryPathOf(paths.relative(top, from), paths),
-        })),
+        libraryItems: items.map(({ at, from, sidecarName }) =>
+          withSidecarName(
+            {
+              at: libraryPathOf(at, paths),
+              from: libraryPathOf(paths.relative(top, from), paths),
+            },
+            sidecarName,
+          ),
+        ),
         trashedAt,
         version,
         ...withViewFolder(view, (folder) => libraryPathOf(folder, paths)),
@@ -153,10 +183,12 @@ export function decodeManifest(
     }
     case 2: {
       return {
-        items: file.libraryItems.map(({ at, from }) => ({
-          at: relativePathOf(at, paths),
-          from: paths.join(top, relativePathOf(from, paths)),
-        })),
+        items: file.libraryItems.map(({ at, from, sidecarName }) =>
+          withSidecarName(
+            { at: relativePathOf(at, paths), from: paths.join(top, relativePathOf(from, paths)) },
+            sidecarName,
+          ),
+        ),
         top,
         trashedAt: file.trashedAt,
         version: 2,
@@ -226,7 +258,9 @@ export async function itemsOf(dir: string): Promise<PrismTrashManifest['items']>
   const top = path.dirname(path.dirname(dir));
   const unlisted = unlistedFiles(
     files,
-    listed.map(({ at }) => at),
+    listed.flatMap(({ at, sidecarName }) =>
+      sidecarName === undefined ? [at] : [at, path.join(path.dirname(at), sidecarName)],
+    ),
   ).map((at) => ({ at, from: path.join(top, at) }));
   return [...listed, ...unlisted];
 }

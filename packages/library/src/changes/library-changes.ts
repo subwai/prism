@@ -19,7 +19,9 @@ import {
 } from '#changes/sidecar-changes';
 import type { DetailsReader } from '#details/details-reader';
 import type { Share } from '#disk/share/share';
+import type { ListedSidecar } from '#disk/sidecar-file';
 import type { Indexer } from '#indexer/indexer';
+import { sidecarMetadataOf } from '#indexer/pair-sidecars';
 import { ALWAYS_VISIBLE } from '#scheduler/scheduler';
 import type { Catalog, ReadDetails } from '@prism/catalog';
 import {
@@ -42,6 +44,14 @@ export interface LibraryChangeSources {
   shownFiles: ShownFiles;
   /** Stops the reads of folders that changes bring in, as the library closes. */
   signal: AbortSignal;
+}
+
+/** What is on the disk after a move. */
+export interface MovedOnDisk {
+  /** The entry at its new place, or `null` if nothing is there to list. */
+  entry: PhotoEntry | null;
+  /** The photo's sidecar as it is now, if one moved along. */
+  sidecar: ListedSidecar | null;
 }
 
 /**
@@ -98,6 +108,11 @@ export class LibraryChanges {
     return catalog.committed();
   }
 
+  /** Settles once the moves the app is making are done, and the catalog has them. */
+  async ownMovesDone(): Promise<void> {
+    await this.moves.done();
+  }
+
   private async write(changes: PathChange[]): Promise<FolderChange[]> {
     const { adjustments, catalog, indexer, root, share, shownFiles } = this.sources;
     // Compared with every write so far, such as a rating's rewrite, which then changes nothing.
@@ -143,15 +158,20 @@ export class LibraryChanges {
    *   ratings, so nothing inside is read again. A moved folder is read again itself, to confirm.
    * - If the catalog cannot move them, as when it has something at `to` already, it learns of the
    *   move as of any change on disk, and reads what arrived in full.
+   * - A photo's sidecar that moved along stays paired with it, under the name it has now.
    * Returns the changes the window applies, or `null` if there is nothing at `to` to list.
    */
   move(
     from: string,
     to: string,
-    onDisk: () => Promise<PhotoEntry | null>,
-  ): Promise<{ entry: PhotoEntry; changes: FolderChange[] } | null> {
+    onDisk: () => Promise<MovedOnDisk>,
+  ): Promise<{
+    changes: FolderChange[];
+    entry: PhotoEntry;
+    sidecar: ListedSidecar | null;
+  } | null> {
     return this.moves.run(async () => {
-      const entry = await onDisk();
+      const { entry, sidecar } = await onDisk();
       if (!entry) {
         return null;
       }
@@ -167,8 +187,19 @@ export class LibraryChanges {
         },
       ];
       await this.moveRows(from, entry, changes);
-      return { changes, entry };
+      if (sidecar) {
+        await this.recordSidecar(entry.id, sidecar);
+      }
+      return { changes, entry, sidecar };
     });
+  }
+
+  /** Pairs `sidecar` with the photo `photoId` in the catalog, and has its adjustments read. */
+  private recordSidecar(photoId: string, sidecar: ListedSidecar): Promise<void> {
+    const { adjustments, catalog } = this.sources;
+    catalog.write({ kind: 'upsertSidecars', sidecars: [sidecarMetadataOf(photoId, sidecar)] });
+    adjustments.wake();
+    return catalog.committed();
   }
 
   private async moveRows(from: string, entry: PhotoEntry, changes: FolderChange[]) {

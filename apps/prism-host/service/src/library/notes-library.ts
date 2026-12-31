@@ -1,12 +1,20 @@
-import type { FoundEntry, NotesLibrary, TrashedFile } from '#notes/applying/notes-library';
+import type {
+  FoundEntry,
+  NotesLibrary,
+  TrashedFile,
+  TrashRunResult,
+} from '#notes/applying/notes-library';
 import type { HostUploads } from '#notes/uploads/host-uploads';
 import { type CatalogLookup, countCatalogFilesInside } from '@prism/catalog';
 import {
   batchFoldersIn,
+  findSidecar,
+  finishSidecarRename,
   libraryTrashOf,
   type PhotoLibrary,
   rateEntryWithRanges,
   renameEntry,
+  type TrashedEntry,
   trashService,
   writeRatingIntoFile,
 } from '@prism/library';
@@ -56,6 +64,7 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
     countFilesInside: (folderId) => countCatalogFilesInside(lookupDb, folderId),
     fileAdd: (add) => uploads.filer.file(add),
     filesInTrash: (path) => findFilesInTrash(library.root, path),
+    finishSidecarRename: (photo) => finishSidecarRename(library, photo),
     look: (path) => look(fileOfEntry(library.root, path)),
     namesIn: (folderPath) => readdir(fileOfEntry(library.root, folderPath)),
     onBackOnline: (listener) =>
@@ -86,7 +95,8 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       return toByteSlices(changedRanges);
     },
     rename: async (path, newName) => {
-      await renameEntry(library, path, newName);
+      const { sidecar } = await renameEntry(library, path, newName);
+      return sidecar;
     },
     runTrash: async (plan, scope) => {
       const summary = await trash.trashPlan({
@@ -105,15 +115,28 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       );
       const run = summary.runId === null ? null : trash.runOf(summary.runId);
       return {
-        movedOut: run?.moved ?? [],
+        movedOut: (run?.moved ?? []).flatMap(({ from, sidecar, to }) =>
+          sidecar ? [{ from, to }, sidecar] : [{ from, to }],
+        ),
         summary,
-        trashed: (run?.trashed ?? []).map(({ id, landed }) => ({
-          from: id,
-          trashPath: libraryPathOf(library.root, landed),
-        })),
+        trashed: (run?.trashed ?? []).flatMap((entry) => trashedFilesOf(library.root, entry)),
       };
     },
+    sidecarNameOf: async (path) => (await findSidecar(library, path))?.name ?? null,
   };
+}
+
+/** Where an entry a run put in the Trash was and is, by library paths, and then its sidecar. */
+function trashedFilesOf(
+  root: string,
+  { id, landed, sidecar }: TrashedEntry,
+): TrashRunResult['trashed'] {
+  const entry = { from: id, trashPath: libraryPathOf(root, landed) };
+  if (!sidecar) {
+    return [entry];
+  }
+  const from = joinEntryId(parentIdOf(id), sidecar.name);
+  return [entry, { from, trashPath: libraryPathOf(root, sidecar.landed) }];
 }
 
 /** Whether `path` is in Prism's Trash, which the catalog leaves out, so an edit is only of the file. */

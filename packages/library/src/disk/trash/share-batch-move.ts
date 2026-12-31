@@ -147,9 +147,9 @@ function viewInLibrary(manifest: PrismTrashManifest, libraryFolder: string) {
 function manifestInLibrary(manifest: PrismTrashManifest, move: BatchToMove): PrismTrashManifest {
   const { libraryFolder, libraryRoot } = move;
   return {
-    items: manifest.items.map(({ at }) => {
-      const inLibrary = path.relative(libraryFolder, at);
-      return { at: inLibrary, from: path.join(libraryRoot, inLibrary) };
+    items: manifest.items.map((item) => {
+      const inLibrary = path.relative(libraryFolder, item.at);
+      return { ...item, at: inLibrary, from: path.join(libraryRoot, inLibrary) };
     }),
     top: libraryRoot,
     trashedAt: manifest.trashedAt,

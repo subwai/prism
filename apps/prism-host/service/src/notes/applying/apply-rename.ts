@@ -2,12 +2,14 @@ import type { ApplyContext } from '#notes/applying/apply-context';
 import { checkFileEdit, checkFolderEdit } from '#notes/applying/edit-checks';
 import { applied, type EditOutcome, setAside } from '#notes/applying/edit-outcome';
 import { targetOf } from '#notes/applying/file-changes';
+import { type EntryMove, renamedSidecarName } from '@prism/library';
 import { joinEntryId, placeOf } from '@prism/shared';
 import {
   chooseFreeName,
   matchKeyOf,
   type Note,
   type NoteEdit,
+  type OperationChange,
   type OperationTarget,
 } from '@prism/sync';
 
@@ -66,7 +68,7 @@ export async function applyFolderRename(
  * Renames `path` to `desiredName`, or, if another entry of its folder has that name, to the first
  * free "name (2)", "name (3)"… Names are compared as the disk compares them, ignoring case and
  * Unicode form, and the entry's own name doesn't count as taken, so a rename of only its case
- * goes ahead.
+ * goes ahead. A photo's sidecar is renamed with it, so its new name has to be free too.
  */
 async function renameToFreeName(
   { library }: ApplyContext,
@@ -74,22 +76,28 @@ async function renameToFreeName(
 ): Promise<EditOutcome> {
   const { path, desiredName } = rename;
   const { name, parentId } = placeOf(path);
+  const sidecarName = await library.sidecarNameOf(path);
   const takenNames = new Set(
     (await library.namesIn(parentId))
-      .filter((other) => other !== name)
+      .filter((other) => other !== name && other !== sidecarName)
       .map((other) => matchKeyOf(other)),
   );
+  const isTaken = (other: string) => takenNames.has(matchKeyOf(other));
   const newName = chooseFreeName({
     desiredName,
-    isNameTaken: (candidate) => takenNames.has(matchKeyOf(candidate)),
+    isNameTaken: (candidate) =>
+      isTaken(candidate) ||
+      (sidecarName !== null &&
+        isTaken(renamedSidecarName({ newPhotoName: candidate, photoName: name, sidecarName }))),
   });
   if (newName === name) {
     return applied({});
   }
   const target = await targetAt({ library }, path);
-  await library.rename(path, newName);
+  const sidecar = await library.rename(path, newName);
   const to = joinEntryId(parentId, newName);
-  return renamed({ from: path, target, to });
+  const sidecarChanges = await sidecarMovesOf({ library }, sidecar);
+  return renamed({ from: path, sidecarChanges, target, to });
 }
 
 /** What is at `path`, as a move's target, or `null` if nothing is. */
@@ -98,19 +106,40 @@ async function targetAt({ library }: Pick<ApplyContext, 'library'>, path: string
   return found && targetOf(found, () => library.countFilesInside(path));
 }
 
-/** A rename applied: the name's clock and kept edits go with it, and the log gets the move. */
-function renamed(move: { from: string; target: OperationTarget | null; to: string }): EditOutcome {
-  const { from, target, to } = move;
+/** The move of a photo's sidecar for the operation log, or nothing if none moved. */
+async function sidecarMovesOf(
+  { library }: Pick<ApplyContext, 'library'>,
+  sidecar: EntryMove | null,
+): Promise<OperationChange[]> {
+  const target = sidecar && (await targetAt({ library }, sidecar.to));
+  return target ? [{ fromPath: sidecar.from, kind: 'move', target, toPath: sidecar.to }] : [];
+}
+
+/**
+ * A rename applied: the name's clock and kept edits go with it, and the log gets the move, and then
+ * that of the photo's sidecar.
+ */
+function renamed(move: {
+  from: string;
+  sidecarChanges: OperationChange[];
+  target: OperationTarget | null;
+  to: string;
+}): EditOutcome {
+  const { from, sidecarChanges, target, to } = move;
   return applied({
     editedValues: [{ path: to, value: 'name' }],
-    fileChanges: target ? [{ fromPath: from, kind: 'move', target, toPath: to }] : [],
+    fileChanges: [
+      ...(target ? [{ fromPath: from, kind: 'move', target, toPath: to } as const] : []),
+      ...sidecarChanges,
+    ],
     moved: { from, to },
   });
 }
 
 /**
  * The outcome of a rename a crash cut off after the entry was renamed: nothing is at `path`, and
- * the name asked for is in its folder. `null` otherwise.
+ * the name asked for is in its folder. The crash may have come before its sidecar was renamed, which
+ * is then done now. `null` otherwise.
  */
 async function findRenameDone(
   { library }: ApplyContext,
@@ -122,5 +151,10 @@ async function findRenameDone(
     return null;
   }
   const target = await targetAt({ library }, to);
-  return target ? renamed({ from: path, target, to }) : null;
+  if (!target) {
+    return null;
+  }
+  const sidecar = await library.finishSidecarRename({ from: path, to });
+  const sidecarChanges = await sidecarMovesOf({ library }, sidecar);
+  return renamed({ from: path, sidecarChanges, target, to });
 }

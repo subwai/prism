@@ -1,16 +1,17 @@
+import { besideFile, moveWithSidecar } from '#disk/move-with-sidecar';
 import {
   libraryPathOf,
   MANIFEST,
   type PrismTrashManifest,
   saveManifest,
 } from '#disk/trash/batch-manifest';
+import type { LandedInTrash } from '#disk/trash/entry-moves';
 import {
   batchName,
   claimFreeBatchFolder,
   dropEmptyBatch,
   volumeTopOf,
 } from '#disk/trash/prism-trash';
-import { moveWithoutReplacing } from '@prism/fs-native';
 import { PRISM_TRASH } from '@prism/media';
 import type { TrashedView } from '@prism/shared';
 import { mkdir, realpath } from 'node:fs/promises';
@@ -106,6 +107,15 @@ export class PrismTrashBatch {
    * the top. The item itself is not followed if it is a link.
    */
   async put(file: string): Promise<string> {
+    const { landed } = await this.putWithSidecar(file, null);
+    return landed;
+  }
+
+  /**
+   * Moves `file` into the batch as `put` does, and with it the sidecar beside it called
+   * `sidecarName`, if it has one. If the sidecar can't go, neither does the photo.
+   */
+  async putWithSidecar(file: string, sidecarName: string | null): Promise<LandedInTrash> {
     const at = path.relative(this.top, file);
     // The batch's manifest is saved over whatever has its name.
     if (at === MANIFEST) {
@@ -119,8 +129,16 @@ export class PrismTrashBatch {
     }
     const landed = path.join(this.dir, at);
     await this.makeFolder(path.dirname(landed));
-    await moveWithoutReplacing(file, landed);
-    this.items.push({ at, from: file });
+    const sidecar =
+      sidecarName === null
+        ? null
+        : { from: besideFile(file, sidecarName), to: besideFile(landed, sidecarName) };
+    const hasSidecar = await moveWithSidecar({ from: file, to: landed }, sidecar);
+    this.items.push({
+      at,
+      from: file,
+      ...(hasSidecar && sidecarName !== null && { sidecarName }),
+    });
     if (
       this.savesEachItem ||
       this.items.length - this.savedCount >= SAVE_EVERY_ITEMS ||
@@ -128,7 +146,7 @@ export class PrismTrashBatch {
     ) {
       await this.save();
     }
-    return landed;
+    return { landed, sidecarLanded: hasSidecar && sidecar ? sidecar.to : null };
   }
 
   /**

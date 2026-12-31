@@ -29,6 +29,35 @@ export function readSidecarText(
   return readFile(fileOfEntry(root, sidecarId), { encoding: 'utf8', signal });
 }
 
+/** What the disk records of the sidecar `name` in `directory`, or `null` if no file is there. */
+async function lookAtSidecar(directory: string, name: string): Promise<ListedSidecar | null> {
+  try {
+    const info = await statExactly(path.join(directory, name));
+    return info.isFile()
+      ? { inode: inodeOf(info), modifiedMs: info.mtimeMs, name, size: info.size }
+      : null;
+  } catch (error) {
+    if (isNotFoundOrNotAFolder(error)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * The sidecars in `folderId` called one of `names`. It looks at just those names, as listing a
+ * folder of 200,000 photos on a share takes seconds.
+ */
+export async function findSidecarsNamed(
+  root: string,
+  folderId: string,
+  names: readonly string[],
+): Promise<ListedSidecar[]> {
+  const directory = fileOfEntry(root, folderId);
+  const found = await Promise.all(names.map((name) => lookAtSidecar(directory, name)));
+  return found.filter((sidecar) => sidecar !== null);
+}
+
 /**
  * Lists regular files inside `folderId` whose name satisfies `matches`, calling `stat` only on
  * matching files so a watcher event on one `.xmp` never stats unrelated photos in a large folder.
@@ -50,25 +79,6 @@ export async function listMatchingSidecarsInFolder(
     throw error;
   }
   const matching = dirents.filter((dirent) => dirent.isFile() && matches(dirent.name));
-  const stats = await Promise.all(
-    matching.map(async (dirent): Promise<ListedSidecar | null> => {
-      try {
-        const info = await statExactly(path.join(directory, dirent.name));
-        return info.isFile()
-          ? {
-              inode: inodeOf(info),
-              modifiedMs: info.mtimeMs,
-              name: dirent.name,
-              size: info.size,
-            }
-          : null;
-      } catch (error) {
-        if (isNotFoundOrNotAFolder(error)) {
-          return null;
-        }
-        throw error;
-      }
-    }),
-  );
-  return stats.filter((item): item is ListedSidecar => item !== null);
+  const stats = await Promise.all(matching.map(({ name }) => lookAtSidecar(directory, name)));
+  return stats.filter((item) => item !== null);
 }

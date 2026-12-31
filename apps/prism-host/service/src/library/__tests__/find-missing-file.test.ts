@@ -6,14 +6,25 @@ import { expect, test } from 'vitest';
 
 const TAKEN = new Date('2026-07-01T10:00:00Z');
 
-/** What the catalog lists in each folder: a photo, and one in a subfolder beside an empty folder. */
+/**
+ * What the catalog lists in each folder: a photo with its sidecar, and one in a subfolder beside an
+ * empty folder.
+ */
 const LISTED: Record<string, ListedEntry[]> = {
   '.': [
-    { id: 'Trips', kind: 'directory', modifiedMs: null, size: null },
-    { id: 'Empty', kind: 'directory', modifiedMs: null, size: null },
-    { id: 'cat.jpg', kind: 'image', modifiedMs: TAKEN.getTime(), size: 3 },
+    { id: 'Trips', kind: 'directory', modifiedMs: null, sidecar: null, size: null },
+    { id: 'Empty', kind: 'directory', modifiedMs: null, sidecar: null, size: null },
+    {
+      id: 'cat.jpg',
+      kind: 'image',
+      modifiedMs: TAKEN.getTime(),
+      sidecar: { modifiedMs: TAKEN.getTime(), name: 'cat.xmp', size: 4 },
+      size: 3,
+    },
   ],
-  Trips: [{ id: 'Trips/beach.jpg', kind: 'image', modifiedMs: TAKEN.getTime(), size: 5 }],
+  Trips: [
+    { id: 'Trips/beach.jpg', kind: 'image', modifiedMs: TAKEN.getTime(), sidecar: null, size: 5 },
+  ],
 };
 
 /** A copy of the listed files, and a look through it for one that is missing. */
@@ -26,6 +37,7 @@ async function makeCopy() {
   };
   await mkdir(path.join(folder, 'Trips'));
   await write('cat.jpg', 'cat');
+  await write('cat.xmp', 'edit');
   await write('Trips/beach.jpg', 'beach');
   const find = () => findMissingFile(folder, (folderId) => LISTED[folderId] ?? []);
   return { find, folder, write };
@@ -48,4 +60,10 @@ test('names a file that isn’t there, or is another version', async () => {
 
   await rm(path.join(folder, 'Trips'), { recursive: true });
   expect(await find()).toBe('Trips/beach.jpg');
+});
+
+test('names a sidecar that wasn’t copied with its photo', async () => {
+  const { find, folder } = await makeCopy();
+  await rm(path.join(folder, 'cat.xmp'));
+  expect(await find()).toBe('cat.xmp');
 });

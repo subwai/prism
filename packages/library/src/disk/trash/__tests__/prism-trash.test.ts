@@ -129,7 +129,7 @@ test('a run into Prism’s Trash is undone, and the Trash goes once empty', asyn
       batch: batch.dir,
       keepSaved: () => batch.keepSaved(),
       kind: 'prism',
-      put: (file) => batch.put(file),
+      put: (file, sidecarName) => batch.putWithSidecar(file, sidecarName),
     },
     onProgress: vi.fn(),
     plan,
@@ -267,7 +267,7 @@ test('Undo of part of a batch leaves the rest listed', async () => {
   await batch.put(path.join(library, 'b.jpg'));
   await batch.keepSaved();
 
-  await restoreFromBatch(batch.dir, landed, path.join(library, 'a.jpg'));
+  await restoreFromBatch(batch.dir, { from: landed, to: path.join(library, 'a.jpg') });
 
   await expect(manifestOf(batch)).resolves.toMatchObject({
     items: [{ at: path.join('Photos', 'b.jpg') }],

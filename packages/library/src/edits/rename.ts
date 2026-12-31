@@ -2,14 +2,10 @@ import { ENTRY_GONE, NAME_TOO_LONG } from '#disk/refusal-messages';
 import { renameInFolder } from '#disk/rename-in-folder';
 import { requireEntryId } from '#library/input-checks';
 import type { PhotoLibrary } from '#library/library';
+import { findSidecar } from '#sidecars/find-sidecar';
+import { type MovedEntry, moveEntry } from '#sidecars/move-entry';
 import { isIgnored } from '@prism/media';
-import {
-  type FolderChange,
-  joinEntryId,
-  LIBRARY_FOLDER_ID,
-  parentIdOf,
-  type PhotoEntry,
-} from '@prism/shared';
+import { joinEntryId, LIBRARY_FOLDER_ID, parentIdOf } from '@prism/shared';
 import path from 'node:path';
 
 const MAX_NAME_BYTES = 255;
@@ -38,14 +34,15 @@ export function requireName(name: unknown): asserts name is string {
 }
 
 /**
- * Renames an entry of `library` within its folder. The changes it returns, which the window
- * applies at once, are remembered as seen, so the watcher's report of them changes nothing.
+ * Renames an entry of `library` within its folder, and a photo's sidecar with it: if either name
+ * is taken, neither is renamed. The changes it returns, which the window applies at once, are
+ * remembered as seen, so the watcher's report of them changes nothing.
  */
 export async function renameEntry(
   library: PhotoLibrary,
   entryId: string,
   name: string,
-): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
+): Promise<MovedEntry> {
   requireEntryId(entryId);
   requireName(name);
   if (entryId === LIBRARY_FOLDER_ID) {
@@ -59,12 +56,14 @@ export async function renameEntry(
     if (!entry) {
       throw new Error(ENTRY_GONE);
     }
-    return { changes: [], entry };
+    return { changes: [], entry, sidecar: null };
   }
-  // Its rows and kept ratings move with it, so nothing inside it is read again.
-  const moved = await library.move(entryId, id, async () => {
-    await renameInFolder(source, name);
-    return library.entryAt(id, parentId);
+  const moved = await moveEntry(library, {
+    files: { from: source, to: path.join(path.dirname(source), name) },
+    from: entryId,
+    moveFiles: (_files, sidecar) => renameInFolder(source, name, sidecar),
+    sidecar: await findSidecar(library, entryId),
+    to: id,
   });
   if (!moved) {
     throw new Error(ENTRY_GONE);
