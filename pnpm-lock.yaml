@@ -740,6 +740,22 @@ snapshots:
 			},
 		},
 
+		"packages/photo-calibration": {
+			"devDependencies": {
+				"@prism/photo-engine": "workspace:*",
+				"@prism/typescript-configs": "workspace:*",
+				"@prism/vitest-config": "workspace:*",
+				"@prism/xmp-adjustments": "workspace:*",
+				"@types/node": "catalog:",
+				"@vitest/ui": "catalog:",
+				"oxlint": "catalog:",
+				"sharp": "catalog:",
+				"typescript": "catalog:",
+				"vite": "catalog:",
+				"vitest": "catalog:",
+			},
+		},
+
 		"packages/photo-engine": {
 			"name": "@prism/photo-engine",
 			"devDependencies": {
