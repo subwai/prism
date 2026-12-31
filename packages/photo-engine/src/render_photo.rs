@@ -4,6 +4,7 @@ use crate::color::{apply_color, check_color};
 use crate::crop::{check_crop, crop_and_straighten};
 use crate::curves::{apply_curves, check_curves};
 use crate::encode::OutputFormat;
+use crate::masks::{apply_masks, check_masks};
 use crate::raw_photo::RawPhoto;
 use crate::resize::shrink_to_fit;
 use crate::tone::{apply_tone, check_tone};
@@ -35,6 +36,7 @@ pub fn render(bytes: &[u8], options: &RenderPhotoOptions) -> Result<RenderedPhot
   options.tone.as_ref().map(check_tone).transpose()?;
   options.curves.as_ref().map(check_curves).transpose()?;
   options.color.as_ref().map(check_color).transpose()?;
+  options.masks.as_deref().map(check_masks).transpose()?;
   options.vignette.as_ref().map(check_vignette).transpose()?;
 
   let DecodedPhoto {
@@ -52,6 +54,10 @@ pub fn render(bytes: &[u8], options: &RenderPhotoOptions) -> Result<RenderedPhot
   }
   if let Some(color) = &options.color {
     apply_color(&mut image, color);
+  }
+  // Before the crop, as masks are placed on the whole photo.
+  if let Some(masks) = &options.masks {
+    apply_masks(&mut image, masks);
   }
   if let Some(crop) = &options.crop {
     image = crop_and_straighten(image, crop)?;

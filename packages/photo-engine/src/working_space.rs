@@ -39,6 +39,14 @@ pub fn transform_white(matrix: Matrix3d) -> [f64; 3] {
   matrix.mul_vector(Vector3d { v: [1.0; 3] }).v
 }
 
+/// Scales a matrix so that it turns white, 1 in all channels, into exactly 1 in all of them.
+pub fn whiten(matrix: Matrix3d) -> Matrix3d {
+  let white = transform_white(matrix);
+  Matrix3d {
+    v: std::array::from_fn(|row| matrix.v[row].map(|value| value / white[row])),
+  }
+}
+
 /// Converts `image` from the colors its ICC profile describes. One with no profile, or one that
 /// can't be used, is taken as sRGB, as browsers do. Transparent parts turn white.
 pub fn convert_to_working_space(

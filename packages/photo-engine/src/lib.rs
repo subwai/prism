@@ -12,12 +12,16 @@ use napi_derive::napi;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 mod adjustments;
+mod brightness_stops;
 mod color;
 mod crop;
 mod curve_table;
 mod curves;
 mod display_p3;
 mod encode;
+mod guided_filter;
+mod image_rows;
+mod masks;
 mod raw_photo;
 mod render_photo;
 mod resize;
@@ -31,7 +35,7 @@ mod white_balance;
 mod working_space;
 
 use adjustments::{
-  ColorAdjustment, Crop, CurvesAdjustment, ToneAdjustment, VignetteAdjustment,
+  ColorAdjustment, Crop, CurvesAdjustment, MaskGroup, ToneAdjustment, VignetteAdjustment,
   WhiteBalanceAdjustment,
 };
 use raw_photo::RawPhoto;
@@ -49,6 +53,7 @@ pub struct RenderPhotoOptions {
   pub tone: Option<ToneAdjustment>,
   pub curves: Option<CurvesAdjustment>,
   pub color: Option<ColorAdjustment>,
+  pub masks: Option<Vec<MaskGroup>>,
   pub crop: Option<Crop>,
   pub vignette: Option<VignetteAdjustment>,
   pub max_edge: Option<f64>,

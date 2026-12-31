@@ -2,9 +2,7 @@
 //! It was published by Björn Ottosson in 2020, with the numbers in the two matrices here.
 
 use crate::srgb_curve::decode_light;
-use crate::working_space::{
-  to_pixel_matrix, transform_color, transform_white, working_space_to_xyz,
-};
+use crate::working_space::{to_pixel_matrix, transform_color, whiten, working_space_to_xyz};
 use moxcms::{Chromaticity, ColorProfile, Matrix3d, adaption_matrix_d};
 
 /// From CIE XYZ in daylight to how much each of the eye's three kinds of cones is stimulated.
@@ -55,6 +53,7 @@ impl OklabConversion {
   pub fn new() -> Self {
     // Oklab takes daylight for white, and the working space the warmer light prints are viewed in.
     let to_daylight = adaption_matrix_d(Chromaticity::D50.to_xyz(), Chromaticity::D65.to_xyz());
+    // The published numbers are rounded, which would give greys a trace of color.
     let light_to_cones = whiten(
       XYZ_TO_CONES
         .mat_mul(to_daylight)
@@ -110,13 +109,4 @@ fn strongest_srgb_color(degrees: f32) -> [f32; 3] {
     let stored = (2.0 - away / 60.0).clamp(0.0, 1.0);
     decode_light(f64::from(stored)) as f32
   })
-}
-
-/// Scales a matrix so that it turns white, 1 in all channels, into exactly 1 in all of them. Oklab's
-/// published numbers are rounded, which would give greys a trace of color.
-fn whiten(matrix: Matrix3d) -> Matrix3d {
-  let white = transform_white(matrix);
-  Matrix3d {
-    v: std::array::from_fn(|row| matrix.v[row].map(|value| value / white[row])),
-  }
 }

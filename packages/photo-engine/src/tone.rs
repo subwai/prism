@@ -4,19 +4,15 @@
 //! and leave the detail inside them alone. Last, one curve fits what is now brighter than white back
 //! in, and moves the whites, the blacks and the contrast. No setting can make a darker area come out
 //! brighter than a lighter one.
-//!
-//! Brightness is measured in stops here, as photographers do: each is a doubling of the light, and 0
-//! is white. Middle grey is at about -2.5.
-
-mod guided_filter;
 
 use crate::LinearImage;
 use crate::adjustments::ToneAdjustment;
+use crate::brightness_stops::measure_stops;
 use crate::curve_table::CurveTable;
+use crate::guided_filter::GuidedFilter;
+use crate::image_rows::{row_at, rows_mut};
 use crate::slider::{check_numbers, read_slider};
 use crate::smooth_step::smooth_step;
-use crate::working_space::luminance;
-use guided_filter::GuidedFilter;
 
 /// The furthest Lightroom's exposure goes, in stops either way.
 const MAX_EXPOSURE: f64 = 5.0;
@@ -29,8 +25,6 @@ const HIGHLIGHTS_STOPS: f32 = 0.9;
 const HIGHLIGHTS_AT_WHITE: f32 = 0.3;
 /// Differences in brightness well below this many stops are detail, and ones above it are edges.
 const DETAIL_STOPS: f32 = 0.4;
-/// Everything darker counts as this dark, as black itself is endlessly many stops down.
-const DARKEST_STOPS: f32 = -12.0;
 
 /// Up to this much light, brightening is exact. Above it, highlights start to be compressed.
 const SHOULDER_START: f32 = 0.5;
@@ -82,22 +76,72 @@ pub fn check_tone(tone: &ToneAdjustment) -> Result<(), String> {
 
 /// Applies the tone sliders to `image`. With all of them at 0 or left out, nothing changes.
 pub fn apply_tone(image: &mut LinearImage, tone: &ToneAdjustment) {
-  if tone_values(tone)
-    .iter()
-    .flatten()
-    .all(|value| *value == 0.0)
-  {
-    return;
+  if let Some(change) = ToneChange::new(image, tone) {
+    for (y, row) in rows_mut(image).enumerate() {
+      change.apply_to_row(y, row);
+    }
   }
-  let sliders = Sliders::new(tone);
-  if sliders.exposure != 0.0 {
-    let gain = sliders.exposure.exp2();
-    image.iter_mut().for_each(|value| *value *= gain);
+}
+
+/// The tone sliders, made ready for one photo.
+pub struct ToneChange {
+  sliders: Sliders,
+  /// How much light exposure leaves of each unit of light.
+  exposure_gain: f32,
+  /// The photo's areas, before exposure. `None` when highlights and shadows are at 0.
+  areas: Option<GuidedFilter>,
+  /// The curve that ends the step.
+  curve: CurveTable,
+}
+
+impl ToneChange {
+  /// Finds the areas of `image`, which isn't changed yet. `None` if all sliders are at 0 or left out.
+  pub fn new(image: &LinearImage, tone: &ToneAdjustment) -> Option<Self> {
+    if tone_values(tone)
+      .iter()
+      .flatten()
+      .all(|value| *value == 0.0)
+    {
+      return None;
+    }
+    let sliders = Sliders::new(tone);
+    let areas = (sliders.highlights != 0.0 || sliders.shadows != 0.0).then(|| {
+      let (width, height) = (image.width() as usize, image.height() as usize);
+      GuidedFilter::fit(width, height, DETAIL_STOPS, |y, stops| {
+        measure_stops(row_at(image, y), stops);
+      })
+    });
+    Some(Self {
+      exposure_gain: sliders.exposure.exp2(),
+      areas,
+      curve: tone_curve_for(&sliders),
+      sliders,
+    })
   }
-  if sliders.highlights != 0.0 || sliders.shadows != 0.0 {
-    apply_highlights_and_shadows(image, &sliders);
+
+  /// Applies the sliders to `row`, which is row `y` of the photo.
+  pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]]) {
+    if let Some(areas) = &self.areas {
+      self.apply_highlights_and_shadows(areas, y, row);
+    }
+    for color in row {
+      let exposed = color.map(|value| value * self.exposure_gain);
+      *color = self.curve.output_keeping_hue(exposed);
+    }
   }
-  tone_curve_for(&sliders).apply_keeping_hue(image);
+
+  /// Brightens or darkens each pixel by how bright the area around it is. The guided filter finds
+  /// that area without crossing edges, so a dark tree against the sky gets no halo.
+  fn apply_highlights_and_shadows(&self, areas: &GuidedFilter, y: usize, row: &mut [[f32; 3]]) {
+    let mut stops = vec![0.0; row.len()];
+    measure_stops(row, &mut stops);
+    areas.smooth_row(y, &mut stops);
+    for (color, area_stops) in row.iter_mut().zip(&stops) {
+      // The sliders go by how bright an area is once exposure has changed it.
+      let gain = stops_to_add(area_stops + self.sliders.exposure, &self.sliders).exp2();
+      *color = color.map(|value| value * gain);
+    }
+  }
 }
 
 fn tone_values(tone: &ToneAdjustment) -> [Option<f64>; 6] {
@@ -109,33 +153,6 @@ fn tone_values(tone: &ToneAdjustment) -> [Option<f64>; 6] {
     tone.whites,
     tone.blacks,
   ]
-}
-
-/// Brightens or darkens each pixel by how bright the area around it is. The guided filter finds that
-/// area without crossing edges, so a dark tree against the sky gets no halo.
-fn apply_highlights_and_shadows(image: &mut LinearImage, sliders: &Sliders) {
-  let (width, height) = (image.width() as usize, image.height() as usize);
-  let row_length = width * 3;
-  let areas = GuidedFilter::fit(width, height, DETAIL_STOPS, |y, stops| {
-    measure_stops(&image.as_raw()[y * row_length..][..row_length], stops);
-  });
-
-  let mut stops = vec![0.0; width];
-  for (y, row) in image.chunks_exact_mut(row_length).enumerate() {
-    measure_stops(row, &mut stops);
-    areas.smooth_row(y, &mut stops);
-    for (color, area_stops) in row.as_chunks_mut::<3>().0.iter_mut().zip(&stops) {
-      let gain = stops_to_add(*area_stops, sliders).exp2();
-      color.iter_mut().for_each(|value| *value *= gain);
-    }
-  }
-}
-
-/// Writes how bright each pixel of a row is, in stops.
-fn measure_stops(row: &[f32], stops: &mut [f32]) {
-  for (color, stops) in row.as_chunks::<3>().0.iter().zip(stops) {
-    *stops = luminance(*color).log2().max(DARKEST_STOPS);
-  }
 }
 
 /// How many stops highlights and shadows add to an area.

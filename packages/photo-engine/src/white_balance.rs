@@ -67,8 +67,7 @@ pub fn apply_white_balance(
       }
     }
     WhiteBalanceAdjustment::Relative { temperature, tint } => {
-      let light = shifted_daylight(temperature, tint);
-      let correction = correction_between(Chromaticity::D65, light);
+      let correction = relative_correction(temperature, tint);
       for pixel in image.pixels_mut() {
         pixel.0 = correct(&correction, pixel.0);
       }
@@ -76,7 +75,13 @@ pub fn apply_white_balance(
   }
 }
 
-fn correct(correction: &[[f32; 3]; 3], color: [f32; 3]) -> [f32; 3] {
+/// The matrix for Lightroom's relative sliders, which shift the colors a photo has.
+pub fn relative_correction(temperature: f64, tint: f64) -> [[f32; 3]; 3] {
+  correction_between(Chromaticity::D65, shifted_daylight(temperature, tint))
+}
+
+/// Applies the matrix of a white balance to a color.
+pub fn correct(correction: &[[f32; 3]; 3], color: [f32; 3]) -> [f32; 3] {
   // The strongest colors can end up outside the working space, below 0.
   transform_color(correction, color).map(|value| value.max(0.0))
 }

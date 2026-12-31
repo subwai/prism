@@ -126,3 +126,92 @@ pub struct VignetteAdjustment {
   pub feather: Option<f64>,
   pub highlights: Option<f64>,
 }
+
+/// How a shape changes the area selected so far.
+#[napi(string_enum = "lowercase")]
+pub enum MaskOp {
+  Add,
+  Subtract,
+  Intersect,
+}
+
+/// One round stamp of a brush.
+#[napi(object)]
+pub struct BrushDab {
+  pub center_x: f64,
+  pub center_y: f64,
+  pub radius: f64,
+  pub feather: f64,
+  pub flow: Option<f64>,
+  pub density: Option<f64>,
+}
+
+/// One shape of a mask group, and how it combines with the shapes before it.
+#[napi(discriminant = "kind", discriminant_case = "kebab-case")]
+pub enum MaskShape {
+  Linear {
+    op: MaskOp,
+    inverted: bool,
+    zero_x: f64,
+    zero_y: f64,
+    full_x: f64,
+    full_y: f64,
+  },
+  Radial {
+    op: MaskOp,
+    inverted: bool,
+    top: f64,
+    left: f64,
+    bottom: f64,
+    right: f64,
+    angle: f64,
+    feather: f64,
+    midpoint: f64,
+  },
+  Brush {
+    op: MaskOp,
+    inverted: bool,
+    dabs: Vec<BrushDab>,
+  },
+  LuminanceRange {
+    op: MaskOp,
+    inverted: bool,
+    min: f64,
+    max: f64,
+    falloff_low: f64,
+    falloff_high: f64,
+  },
+  ColorRange {
+    op: MaskOp,
+    inverted: bool,
+    samples: Vec<(f64, f64, f64)>,
+    amount: f64,
+  },
+}
+
+/// The sliders of a mask group.
+#[napi(object)]
+pub struct LocalAdjustments {
+  pub exposure: Option<f64>,
+  pub contrast: Option<f64>,
+  pub highlights: Option<f64>,
+  pub shadows: Option<f64>,
+  pub whites: Option<f64>,
+  pub blacks: Option<f64>,
+  pub temperature: Option<f64>,
+  pub tint: Option<f64>,
+  pub saturation: Option<f64>,
+  pub clarity: Option<f64>,
+  pub luminance_noise: Option<f64>,
+  pub sharpness: Option<f64>,
+}
+
+/// A mask: an area built from shapes, and the sliders applied to it.
+#[napi(object)]
+pub struct MaskGroup {
+  pub enabled: bool,
+  pub inverted: bool,
+  pub amount: f64,
+  pub shapes: Vec<MaskShape>,
+  pub adjustments: LocalAdjustments,
+}
