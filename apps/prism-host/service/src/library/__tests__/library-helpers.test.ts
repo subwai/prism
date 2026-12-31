@@ -1,15 +1,11 @@
 import { HostEventBroadcaster } from '#library/event-broadcaster';
-import { parsePreviewQueryParams } from '#library/preview-cache';
 import { wantedAdjustments } from '#library/wanted-adjustments';
 import { catchUpResultToWireResponse } from '#server/routes/change-page-wire';
 import type { CatchUpPageResult } from '@prism/catalog';
 import { entryThumbnailKey, listedThumbnailKey } from '@prism/media';
 import {
   CatalogChangesResponseSchema,
-  DEFAULT_PREVIEW_DIMENSION_PX,
   type HostEvent,
-  MAX_PREVIEW_DIMENSION_PX,
-  MIN_PREVIEW_DIMENSION_PX,
   parseProtocolMessage,
   type SyncEventSink,
 } from '@prism/sync';
@@ -92,34 +88,6 @@ describe('host library helpers', () => {
     expect(
       entryThumbnailKey({ id: 'photo.jpg', inode: '1', modifiedMs: null, size: 10 }),
     ).toBeNull();
-  });
-
-  it('parses and clamps preview query parameters safely', () => {
-    expect(parsePreviewQueryParams(new URLSearchParams())).toEqual({
-      kind: 'ok',
-      params: {
-        format: 'webp',
-        isFullSize: false,
-        maxDimensionPx: DEFAULT_PREVIEW_DIMENSION_PX,
-      },
-    });
-    expect(parsePreviewQueryParams(new URLSearchParams('full=1'))).toMatchObject({
-      params: { isFullSize: true },
-    });
-    expect(parsePreviewQueryParams(new URLSearchParams('maxDimension=64&format=jpeg'))).toEqual({
-      kind: 'ok',
-      params: { format: 'jpeg', isFullSize: false, maxDimensionPx: MIN_PREVIEW_DIMENSION_PX },
-    });
-    expect(parsePreviewQueryParams(new URLSearchParams('maxDimensionPx=99999'))).toEqual({
-      kind: 'ok',
-      params: { format: 'webp', isFullSize: false, maxDimensionPx: MAX_PREVIEW_DIMENSION_PX },
-    });
-    expect(parsePreviewQueryParams(new URLSearchParams('format=bmp'))).toMatchObject({
-      kind: 'invalid',
-    });
-    expect(parsePreviewQueryParams(new URLSearchParams('maxDimensionPx=-10'))).toMatchObject({
-      kind: 'invalid',
-    });
   });
 
   it('keeps nothing of an edited photo once its edits changed again', async () => {

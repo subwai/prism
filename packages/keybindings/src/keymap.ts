@@ -41,6 +41,7 @@ export const COMMANDS = {
   selectAll: 'Select every row the plan to move to the Trash shows',
   showOnTV: 'Show the photos of the current view on a Samsung Frame TV',
   slideshow: 'Start or stop the slideshow',
+  toggleBeforeAfter: 'Switch the photo between its Lightroom edits and the unedited original',
   toggleDepth:
     "Switch between the current folder's own photos and videos, and every one inside it, however deep",
   toggleFolderHidden: 'Hide or unhide the selected or current folder',

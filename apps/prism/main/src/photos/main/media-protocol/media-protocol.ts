@@ -8,6 +8,7 @@ import {
   type MediaContent,
   type OriginalMode,
   sizeToShow,
+  wantsUnedited,
 } from '#photos/main/media-protocol/local-media-response';
 import { type Session, sessionStorageKey, sessionWithId } from '#photos/main/sessions';
 import { mainThumbnailCache } from '#photos/main/thumbnail-directory';
@@ -157,6 +158,7 @@ async function originalOrPreviewResponse(options: {
         'originalToShow',
         options.entryId,
         sizeToShow(options.mode),
+        wantsUnedited(options.url),
       );
       return await localMediaResponse(content, options.request, options.headers);
     }

@@ -134,6 +134,7 @@ export function fakeAPI(listed: PhotoEntry[] = []) {
     rateEntry: vi.fn((_id: string, _rating: Rating | null) =>
       Promise.resolve<RateResult>({ error: 'Not rated.', kind: 'failed' }),
     ),
+    readAdjustments: vi.fn<PhotosAPI['readAdjustments']>(() => Promise.resolve(null)),
     readFileInfo: vi.fn<PhotosAPI['readFileInfo']>(() =>
       Promise.resolve<FileInfoResult>({ groups: [], kind: 'read' }),
     ),

@@ -75,6 +75,9 @@ describe('endpoint schemas', () => {
     expect(buildPreviewPath(10, { format: 'webp', maxDimensionPx: 2560 })).toBe(
       '/api/v1/previews/10?maxDimensionPx=2560&format=webp',
     );
+    expect(buildPreviewPath(10, { full: true, unedited: true })).toBe(
+      '/api/v1/previews/10?full=1&unedited=1',
+    );
     expect(buildOriginalPath(10)).toBe('/api/v1/originals/10');
   });
 });

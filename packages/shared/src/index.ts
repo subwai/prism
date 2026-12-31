@@ -46,7 +46,7 @@ export {
 } from '#entry-ids';
 export type { EntryMenuAction, EntryMenuOptions, MenuPosition } from '#entry-menu';
 export { errorMessage, mainProcessErrorMessage } from '#errors';
-export type { FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
+export type { AdjustmentsSummary, FileInfoField, FileInfoGroup, FileInfoResult } from '#file-info';
 export { formatBytes } from '#format-bytes';
 export { parsePositiveInteger } from '#positive-integers';
 export {

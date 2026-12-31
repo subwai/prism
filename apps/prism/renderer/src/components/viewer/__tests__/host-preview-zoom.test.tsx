@@ -21,8 +21,8 @@ vi.mock(import('#data/media/previews'), async (importOriginal) => {
   const original = await importOriginal();
   return {
     ...original,
-    previewURL(sessionId: string, entry: PhotoEntry, revision = 0) {
-      const protocolUrl = original.previewURL(sessionId, entry, revision);
+    previewURL(...args: Parameters<typeof original.previewURL>) {
+      const protocolUrl = original.previewURL(...args);
       requestedPreviews.push(protocolUrl);
       // Serve a real decodable image URL in browser tests while recording the real media://preview/ URL.
       return small;

@@ -14,6 +14,14 @@ export function sizeToShow(mode: OriginalMode): OriginalSize {
   return mode === 'preview' ? 'preview' : 'full';
 }
 
+/**
+ * Whether `url` asks for a photo as it was before the edits made to it in Lightroom, for the
+ * viewer's before and after.
+ */
+export function wantsUnedited(url: URL): boolean {
+  return url.searchParams.get('unedited') === '1';
+}
+
 /** Serves `content` from this Mac, or answers 404 when there is none. */
 export async function localMediaResponse(
   content: MediaContent | null,

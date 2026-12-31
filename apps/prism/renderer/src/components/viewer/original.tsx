@@ -124,11 +124,14 @@ function OriginalPhoto({
 export function Original({
   entry,
   active,
+  isUnedited = false,
   onFinished,
   onShown,
 }: {
   entry: PhotoEntry;
   active: boolean;
+  /** Shows a photo as it was before the edits made to it in Lightroom. */
+  isUnedited?: boolean;
   onFinished?: () => void;
   onShown?: () => void;
 }) {
@@ -141,7 +144,7 @@ export function Original({
   // through Suspense: React holds back revealing a boundary's content until 300 ms after its
   // fallback showed, which only the next render cuts short, so the last photo of a held arrow key
   // waited.
-  const url = useOriginalURL(entry, !fit || zoomedEntryId === entry.id);
+  const url = useOriginalURL(entry, !fit || zoomedEntryId === entry.id, isUnedited);
 
   return (
     <span ref={markOnScreen} className="contents">

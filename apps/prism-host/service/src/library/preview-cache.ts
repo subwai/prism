@@ -27,6 +27,8 @@ const MAX_FULL_SIZE_CACHE_BYTES = 64 * 1024 * 1024;
 export interface ParsedPreviewParams {
   /** Whether the photo is wanted at its full size, for zooming in, in whatever format suits it. */
   isFullSize: boolean;
+  /** Whether the photo is wanted without the edits made to it in Lightroom. */
+  isUnedited: boolean;
   format: PreviewFormat;
   maxDimensionPx: number;
 }
@@ -36,7 +38,7 @@ export interface CachedPreview extends ConvertedPhoto {
   etag: string;
 }
 
-/** Parses `full`, and parses and clamps `maxDimensionPx` (or `maxDimension`) and `format`. */
+/** Parses `full` and `unedited`, and parses and clamps `maxDimensionPx` (or `maxDimension`) and `format`. */
 export function parsePreviewQueryParams(
   query: URLSearchParams,
 ): { kind: 'ok'; params: ParsedPreviewParams } | { kind: 'invalid'; message: string } {
@@ -66,16 +68,30 @@ export function parsePreviewQueryParams(
   }
 
   const isFullSize = query.get('full') === '1';
-  return { kind: 'ok', params: { format, isFullSize, maxDimensionPx } };
+  const isUnedited = query.get('unedited') === '1';
+  return { kind: 'ok', params: { format, isFullSize, isUnedited, maxDimensionPx } };
 }
 
-/** Builds a stable cache key for an entry, with its edits, and preview parameters. */
+/** Names the edits a preview shows, or `null` when it shows none. */
+function shownAdjustmentsHash(
+  entry: NumberedCatalogEntry,
+  { isUnedited }: ParsedPreviewParams,
+): string | null {
+  return isUnedited ? null : (entry.adjustmentsHash ?? null);
+}
+
+/**
+ * Builds a stable cache key for an entry, with the edits shown, and preview parameters. An edited
+ * photo asked for without its edits has a key of its own, so neither replaces the other.
+ */
 export function previewCacheKeyFor(
   entry: NumberedCatalogEntry,
   params: ParsedPreviewParams,
 ): string {
+  const adjustmentsHash = shownAdjustmentsHash(entry, params);
   const base =
-    entryThumbnailKey(entry) ?? `${entry.entry}:${entry.size ?? 0}:${entry.modifiedMs ?? 0}`;
+    entryThumbnailKey({ ...entry, adjustmentsHash }) ??
+    `${entry.entry}:${entry.size ?? 0}:${entry.modifiedMs ?? 0}:${adjustmentsHash ?? ''}`;
   return params.isFullSize ? `${base}:full` : `${base}:${params.maxDimensionPx}:${params.format}`;
 }
 
@@ -125,7 +141,11 @@ export class HostPreviewCache {
     }
 
     const filePath = await library.resolve(entry.id);
-    const adjustments = await wantedAdjustments(library, entry.id, entry.adjustmentsHash);
+    const adjustments = await wantedAdjustments(
+      library,
+      entry.id,
+      shownAdjustmentsHash(entry, params),
+    );
     const onAbort = (): void => {
       library.scheduler.reschedule();
     };

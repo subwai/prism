@@ -25,6 +25,13 @@ export function summaryOf({ kind, metadata, exif, rating }: PhotoEntry): FileInf
   return fields.flatMap(([name, value]) => (value ? [{ name, value }] : []));
 }
 
+const ANY_OF = new Intl.ListFormat('en', { type: 'disjunction' });
+
+/** Says which of the photo's Lightroom edits Prism can't show, given their names. */
+export function describeUnsupported(features: string[]): string {
+  return `Prism can’t show ${ANY_OF.format(features)}, so this photo may look slightly different from Lightroom.`;
+}
+
 /** `text` without spaces and in lower case, so "datetimeoriginal" finds "Date Time Original". */
 function looseText(text: string) {
   return text.replaceAll(/\s/gu, '').toLowerCase();

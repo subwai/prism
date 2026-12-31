@@ -812,6 +812,15 @@ before the edits.
   at its full size. `GET /api/v1/originals/<entry>` always sends the file's own bytes, which copies
   and pinned originals rely on. With no host in reach, the Mac renders its pinned copy itself, with
   the edits its catalog has.
+- **Before and after:** the viewer turns a photo's edits off and on, with `\` or a button. Before,
+  the window asks for the photo with `unedited=1`, which `media:` URLs and a host's previews both
+  take: a JPEG or PNG then shows from its own file, and a RAW photo or TIFF is converted without the
+  edits. That picture is cached under the key of a photo nobody edited, beside the edited one, so
+  neither replaces the other. The picture shown stays up until the other has decoded, in the same
+  zoomed frame, so nothing flashes. Every photo opens with its edits: moving on turns them on again.
+- **Info panel:** it lists the edits the catalog has of the photo, and names the ones Prism can't
+  show, such as AI masks. The worker sends that list in words rather than the settings, as the
+  strokes of a brushed mask can be large, and only while the panel is open.
 - **Ratings:** RAW photos can't be rated, as Prism never writes into one.
 - **Not shown:** the edits of HEIF, WebP, AVIF and GIF photos, which the engine doesn't decode.
 

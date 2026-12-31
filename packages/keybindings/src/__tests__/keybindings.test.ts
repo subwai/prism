@@ -173,6 +173,14 @@ describe('keymap', () => {
     ).toBeNull();
   });
 
+  it('compares a photo with its unedited original with backslash, except while typing', () => {
+    const keymap = createKeymap('darwin', DEFAULTS);
+    const viewer = { viewerShown: true };
+    expect(resolveKey(keymap, chord('\\'), viewer)).toBe('toggleBeforeAfter');
+    expect(resolveKey(keymap, chord('\\'), { ...viewer, textInputFocus: true })).toBeNull();
+    expect(resolveKey(keymap, chord('\\'), { listFocus: true })).toBeNull();
+  });
+
   it('binds a key for every command by default', () => {
     const keymap = createKeymap('linux', DEFAULTS);
     for (const command of Object.keys(COMMANDS) as (keyof typeof COMMANDS)[]) {

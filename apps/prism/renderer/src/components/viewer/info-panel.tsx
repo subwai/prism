@@ -1,6 +1,6 @@
 import { useShareOffline } from '#data/activity/activity-store';
 import { useMinuteClock } from '#data/clocks';
-import { fileInfoAsText, filterFileInfo, summaryOf } from '#data/file-info';
+import { describeUnsupported, fileInfoAsText, filterFileInfo, summaryOf } from '#data/file-info';
 import { siteCountFields } from '#data/site-counts';
 import { useLibrary } from '#hooks/use-library';
 import { runCommand } from '#keyboard/commands';
@@ -107,10 +107,32 @@ function SiteCountsSection({ counts }: { counts: SiteCounts }) {
 }
 
 /**
+ * The edits made to the photo in Lightroom, as the catalog has them, and what of them Prism can't
+ * show.
+ */
+function LightroomEditsSection({ entry }: { entry: PhotoEntry }) {
+  const library = useLibrary();
+  const { data: summary } = useQuery(library.fileInfo.adjustmentsQuery(entry));
+  if (!summary) {
+    return null;
+  }
+  const { fields, unsupported } = summary;
+  return (
+    <InspectorSection title="Lightroom edits">
+      {fields.length > 0 && <Fields fields={fields} />}
+      {unsupported.length > 0 && (
+        <p className="text-label-secondary text-sm">{describeUnsupported(unsupported)}</p>
+      )}
+    </InspectorSection>
+  );
+}
+
+/**
  * Everything about the photo or video `entry`, beside it in the viewer. What the catalog knows,
- * the site's counts among it, shows at once; everything the file holds, its EXIF, XMP, IPTC, maker notes and tracks, is read
- * from the file as the panel shows it, and can be filtered and copied. The filter stays as the
- * viewer moves to the next photo, to compare one field across several.
+ * the site's counts and Lightroom's edits among it, shows at once; everything the file holds, its
+ * EXIF, XMP, IPTC, maker notes and tracks, is read from the file as the panel shows it, and can be
+ * filtered and copied. The filter stays as the viewer moves to the next photo, to compare one field
+ * across several.
  */
 export function InfoPanel({ entry }: { entry: PhotoEntry }) {
   const library = useLibrary();
@@ -132,6 +154,7 @@ export function InfoPanel({ entry }: { entry: PhotoEntry }) {
         <Fields fields={summaryOf(entry)} />
       </InspectorSection>
       {entry.exif?.siteCounts && <SiteCountsSection counts={entry.exif.siteCounts} />}
+      {entry.kind === 'image' && <LightroomEditsSection entry={entry} />}
       <InspectorSection title="Everything in the file">
         <FilterField label="Filter fields" value={filter} onChange={setFilter} />
         <ReadState result={result} />

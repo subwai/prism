@@ -21,3 +21,11 @@ export interface FileInfoField {
 export type FileInfoResult =
   | { kind: 'read'; groups: FileInfoGroup[] }
   | { kind: 'failed'; error: string };
+
+/** What the viewer's Info panel says of the edits made to a photo in Lightroom. */
+export interface AdjustmentsSummary {
+  /** The edits, in the order Lightroom lists them, such as "Exposure" with "+0.50". */
+  fields: FileInfoField[];
+  /** Features of Lightroom the photo uses that Prism can't show, in words, such as "AI masks". */
+  unsupported: string[];
+}

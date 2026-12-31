@@ -106,7 +106,10 @@ export function HiddenFoldersProvider({ children }: { children: ReactNode }) {
     library.queries
       .invalidateQueries({
         predicate: ({ queryKey: [kind] }) =>
-          kind === 'folderState' || kind === 'entry' || kind === 'fileInfo',
+          kind === 'folderState' ||
+          kind === 'entry' ||
+          kind === 'fileInfo' ||
+          kind === 'adjustments',
       })
       .catch(() => null);
     library.tree.rereadWholeTree().catch(() => null);

@@ -41,6 +41,7 @@ const METHODS: [string, ...unknown[]][] = [
   ['getEntry'],
   ['rate', 4],
   ['readFileInfo'],
+  ['readAdjustments'],
   ['rename', 'other.jpg'],
 ];
 

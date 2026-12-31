@@ -1,5 +1,5 @@
 import type { OriginalPlace } from '#photos/host-config';
-import type { OriginalMode } from '#photos/main/media-protocol/local-media-response';
+import { type OriginalMode, wantsUnedited } from '#photos/main/media-protocol/local-media-response';
 import { isPreviewFormat, parsePositiveInteger } from '@prism/shared';
 import {
   buildOriginalPath,
@@ -64,10 +64,11 @@ function previewDimension(raw: string | null): number {
  */
 function buildHostMediaPath(place: OriginalPlace, mode: OriginalMode, url: URL): string {
   const previewFlag = url.searchParams.get('preview');
+  const unedited = wantsUnedited(url);
   const wantsPreview = mode === 'preview' || previewFlag === '1' || previewFlag === 'true';
   if (!wantsPreview) {
     return place.needsConversion
-      ? buildPreviewPath(place.entry, { full: true })
+      ? buildPreviewPath(place.entry, { full: true, unedited })
       : buildOriginalPath(place.entry);
   }
   const maxDimensionPx = previewDimension(
@@ -79,6 +80,7 @@ function buildHostMediaPath(place: OriginalPlace, mode: OriginalMode, url: URL):
     format: isPreviewFormat(format) ? format : undefined,
     maxDimensionPx,
     thumbnailKey: thumbnailKey && thumbnailKey.length > 0 ? thumbnailKey : undefined,
+    unedited,
   });
 }
 

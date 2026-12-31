@@ -51,6 +51,37 @@ test("Cmd-I shows the previewed photo's info beside it, and hides it again", asy
   await expect.element(info).not.toBeInTheDocument();
 });
 
+test('the panel lists the photo’s Lightroom edits, and says which Prism can’t show', async () => {
+  const api = fakeFolder(PHOTOS);
+  api.readAdjustments.mockImplementation((entryId) =>
+    Promise.resolve(
+      entryId === 'landscape.jpg'
+        ? {
+            fields: [{ name: 'Exposure', value: '+0.50' }],
+            unsupported: ['AI masks', 'healing spots'],
+          }
+        : null,
+    ),
+  );
+  const { screen } = await renderApp({ api });
+  await preview(screen, 'landscape.jpg');
+  await userEvent.keyboard('{Meta>}i{/Meta}');
+  const info = screen.getByRole('complementary', { name: 'Info' });
+  await expect.element(info.getByRole('heading', { name: 'Lightroom edits' })).toBeVisible();
+  await expect.element(info.getByText('+0.50')).toBeVisible();
+  await expect
+    .element(info.getByText(/can’t show AI masks or healing spots, so this photo may look/u))
+    .toBeVisible();
+  // The next photo has none, so it has no such section.
+  await userEvent.keyboard('{ArrowRight}');
+  await expect
+    .element(info.getByRole('heading', { name: 'landscape.jpg' }))
+    .not.toBeInTheDocument();
+  await expect
+    .element(info.getByRole('heading', { name: 'Lightroom edits' }))
+    .not.toBeInTheDocument();
+});
+
 test('the filter narrows the fields, and typing in it never browses to another photo', async () => {
   const { screen } = await renderWithFileInfo();
   await preview(screen, 'landscape.jpg');

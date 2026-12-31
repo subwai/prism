@@ -63,6 +63,11 @@ test('with no host in reach, a pinned photo shows the edits this Mac’s catalog
     }),
     'full',
   );
+  // Before its edits, the photo is its own file, which the window shows as it is.
+  await expect(copies.originalToShow('Trips/edited.jpg', 'full', true)).resolves.toEqual({
+    file: copyPathOf(directory, 'Trips/edited.jpg'),
+    kind: 'file',
+  });
   await expect(copies.originalToShow('Trips/plain.jpg', 'full')).resolves.toMatchObject({
     kind: 'file',
   });
