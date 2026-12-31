@@ -79,16 +79,17 @@ function decodableCopy(photo: PhotoToRender): Promise<Buffer | null> {
     .catch(() => null);
 }
 
-/** The edits in `settings` the engine can show. The others are masks, and what Prism can't show. */
+/** The edits in `settings` the engine can show. The rest is what Prism can't show, and metadata. */
 function engineSettings({
   color,
   crop,
   curves,
+  masks,
   tone,
   vignette,
   whiteBalance,
 }: PhotoAdjustments): Partial<RenderPhotoOptions> {
-  return { color, crop, curves, tone, vignette, whiteBalance };
+  return { color, crop, curves, masks, tone, vignette, whiteBalance };
 }
 
 /** Renders `photo` with its edits, at the size and in the encoding `output` asks for. */

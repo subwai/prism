@@ -1,3 +1,7 @@
+import type { MaskGroup } from './mask-types.d.ts';
+
+export type * from './mask-types.d.ts';
+
 /** What a rendered photo is encoded as. */
 export type RenderedPhotoType = 'image/webp' | 'image/jpeg';
 
@@ -211,6 +215,8 @@ export interface RenderPhotoOptions {
   curves?: CurvesAdjustment;
   /** How its colors are changed. Defaults to leaving them as they are. */
   color?: ColorAdjustment;
+  /** Sliders for parts of the photo, applied in order. Defaults to none. */
+  masks?: MaskGroup[];
   /** The part of the photo to keep. Defaults to all of it. */
   crop?: PhotoCrop;
   /** Darker or brighter corners, after the crop. Defaults to none. */
@@ -244,8 +250,8 @@ export function extractRawPreview(rawBytes: Buffer): Promise<Buffer | null>;
 
 /**
  * Renders the RAW, JPEG, TIFF or PNG photo in `inputBytes`: turns it upright by its EXIF
- * orientation, adjusts its white balance, tone and colors, crops and straightens it, shrinks it, adds
- * its vignette, and encodes it in Display P3. Transparent parts turn white. Rejects when the photo
+ * orientation, adjusts its white balance, tone and colors, applies its masks, crops and straightens it,
+ * shrinks it, adds its vignette, and encodes it in Display P3. Transparent parts turn white. Rejects when the photo
  * can't be decoded or an option is out of range.
  *
  * `inputBytes` must not change until the promise settles, as they are read on another thread.

@@ -84,10 +84,30 @@ test.each(['a.nef', 'a.jpg', 'a.tiff', 'a.png'])('%s shows its crop', async (fil
 });
 
 test('every setting the engine can show reaches it, and what it can’t is left out', async () => {
+  const masks: PhotoAdjustments['masks'] = [
+    {
+      adjustments: { exposure: -0.5 },
+      amount: 1,
+      enabled: true,
+      inverted: false,
+      shapes: [
+        {
+          fullX: 0.5,
+          fullY: 0,
+          inverted: false,
+          kind: 'linear',
+          op: 'add',
+          zeroX: 0.5,
+          zeroY: 0.4,
+        },
+      ],
+    },
+  ];
   const shown = {
     color: { colorGrading: { shadowHue: 220, shadowSat: 20 }, vibrance: 30 },
     crop,
     curves: { parametric: { lights: 20 } },
+    masks,
     tone: { exposure: 0.5 },
     vignette: { amount: -20 },
     whiteBalance: { kind: 'absolute', temperature: 5200, tint: 8 },

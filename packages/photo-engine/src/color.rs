@@ -5,12 +5,12 @@
 //! is, close to how people see it. So a stronger color doesn't also look brighter, and a changed hue
 //! doesn't also look paler.
 
-mod color_changes;
+pub mod color_changes;
 mod color_grading;
 mod color_mixer;
 mod gray_mixer;
 mod hue_bands;
-mod oklab;
+pub mod oklab;
 
 use crate::LinearImage;
 use crate::adjustments::ColorAdjustment;
