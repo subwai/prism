@@ -4,6 +4,9 @@
 
 ### Minor Changes
 
+- Prism now shows camera RAW photos, such as CR3, NEF, ARW and DNG files, and shows photos cropped or straightened in Lightroom the way you left them, with an **Edited** badge on their thumbnails. This works in folders and in libraries on Prism Host. RAW photos can't be rated yet, as Prism never changes a camera's RAW files. In a folder you opened before, choose **File › Read Library Again** to have its RAW photos show up at once. <sub>by [@subwai](https://github.com/subwai) in [#580](https://github.com/subwai/prism/pull/580)</sub>
+- Renaming a photo, moving it to the Trash or putting it back now takes its Lightroom `.xmp` file along. Prism Host does the same, and its mirrors copy `.xmp` files. <sub>by [@subwai](https://github.com/subwai) in [#579](https://github.com/subwai/prism/pull/579)</sub>
+- Ship Prism Host on macOS as a drag-to-Applications `.dmg` menu-bar app instead of a `.pkg` installer and `launchd` agent: quitting Prism Host stops the host, **Start on login** uses macOS Login Items, and the window opens automatically during initial setup. <sub>by [@subwai](https://github.com/subwai) in [#578](https://github.com/subwai/prism/pull/578)</sub>
 - **View › Show on Frame TV…** shows the current folder's photos, as filtered, on a Samsung Frame TV in art mode, and changes the photo as often as you choose. This is experimental: it is made for Frame TVs from 2021 on, but has so far only been tested with a simulated one. <sub>by [@subwai](https://github.com/subwai) in [#532](https://github.com/subwai/prism/pull/532)</sub>
 - Prism Host now checks for and downloads updates automatically on macOS and Windows, with **Check for Updates** / **Restart to Update** in the menu bar and system tray, an in-window restart popup, and automatic restart once no users are connected. <sub>by [@subwai](https://github.com/subwai) in [#544](https://github.com/subwai/prism/pull/544)</sub>
 

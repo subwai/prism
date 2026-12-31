@@ -275,11 +275,12 @@ jobs:
           CSC_LINK: ${{ matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
         run: pnpm turbo dist:${{ matrix.platform }} -F @prism/host-packaging
+      # The pattern has no dash after "host", so it also matches Windows' prism-host.yml.
       - if: needs.draft.outputs.release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.draft.outputs.version }}
-        run: gh release upload "$TAG" out/release/prism-host-* --clobber
+        run: gh release upload "$TAG" out/release/prism-host* --clobber
 
   publish:
     needs: [draft, build, host-docker, host-installers]
