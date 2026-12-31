@@ -68,9 +68,9 @@ noise and sharpening, which Lightroom applies to RAW photos by default and Prism
 - **Histogram R / G / B**: which part of the pixels would have to change for both images to have the
   same histogram, from 0 to 1.
 
-Edits the engine has no step for yet are left out of Prism's output without a word, so check **Edits**
-under a photo in the report before blaming a bad score on the steps it has. The page names the ones
-Prism never shows, such as AI masks.
+Edits the engine has no step for, such as a mask's sharpness, are left out of Prism's output without
+a word, so check **Edits** under a photo in the report before blaming a bad score on the steps it
+has. The page names the ones Prism never shows, such as AI masks.
 
 ## How it is organized
 

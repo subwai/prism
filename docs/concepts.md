@@ -94,7 +94,8 @@ code itself.
   how pack files and compaction work.
 - **Screen-sized preview:** A sharp resized copy of a photo (up to 2560 pixels on the long edge,
   around 200 KB) sent to the viewer when browsing away from home—looking identical at fit-to-screen
-  size while loading much faster over a home upload link. Zooming in fetches the full original.
+  size while loading much faster over a home upload link. Zooming in fetches the full
+  original, or for a RAW photo or one edited in Lightroom, a full-size picture the host renders.
 - **Pinned public keys and PAKE pairing:** Instead of accounts, passwords or certificate
   authorities, devices pair once with a short one-time code and save each other's public-key
   fingerprint. Every connection after that verifies those saved keys directly. See `@prism/sync`'s

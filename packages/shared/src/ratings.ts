@@ -34,14 +34,6 @@ export function keepsRatingInFile(entry: Pick<PhotoEntry, 'kind'>): boolean {
 }
 
 /**
- * Why `entry` can't be rated, in words for the user, or `null` if it can. Every entry can: a RAW
- * photo's rating goes into its sidecar.
- */
-export function ratingRefusal(_entry: Pick<PhotoEntry, 'kind' | 'name'>): string | null {
-  return null;
-}
-
-/**
  * The choices of a view's rating filter, each as its search parameter's value: `min3` lets
  * through three stars or more, `max2` at most two stars (but not entries with no rating), and
  * `unrated` only entries with no rating. Most stars first, in the order the search field
