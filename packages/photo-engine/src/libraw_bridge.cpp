@@ -12,11 +12,11 @@
 
 namespace {
 
-// LibRaw's number for Display P3's primaries, as its `output_color`.
-constexpr int DISPLAY_P3 = 7;
-// The curve Display P3 shares with sRGB: a power of 2.4 with a straight start 12.92 steep.
-constexpr double DISPLAY_P3_POWER = 1 / 2.4;
-constexpr double DISPLAY_P3_START = 12.92;
+// LibRaw's number for ProPhoto RGB's primaries, as its `output_color`. They are those of
+// `working_space.rs`.
+constexpr int PRO_PHOTO_RGB = 4;
+// The power and the steepness at black of LibRaw's output curve. Both 1 keep the light linear.
+constexpr double LINEAR = 1;
 
 // The first of LibRaw's inset crops: the frame the camera and Lightroom show, which leaves out the
 // sensor's outermost pixels. The other is the aspect ratio picked in the camera.
@@ -113,8 +113,28 @@ void prism_libraw_free_preview(libraw_processed_image_t *preview) {
   LibRaw::dcraw_clear_mem(preview);
 }
 
-// Turns the sensor's data into an upright Display P3 image with 16 bits a channel, and gives its
-// size, for `prism_libraw_copy_pixels` to copy.
+// Gives the color, in linear sRGB, of the light the camera set its white balance for. False when the
+// file doesn't record one. Call it before `prism_libraw_develop`, which overwrites what this reads.
+bool prism_libraw_as_shot_white(const LibRaw *raw, float *linear_srgb) {
+  const auto &color = raw->imgdata.color;
+  // `cam_mul` holds what the camera multiplied each channel by to make that light grey, so the
+  // light itself is one over it. `pre_mul` and `rgb_cam` then turn it from the sensor's colors to
+  // sRGB, as they do for the photo.
+  for (int row = 0; row < 3; row++) {
+    linear_srgb[row] = 0;
+    for (int channel = 0; channel < 3; channel++) {
+      if (!(color.cam_mul[channel] > 0)) {
+        return false;
+      }
+      linear_srgb[row] +=
+          color.rgb_cam[row][channel] * color.pre_mul[channel] / color.cam_mul[channel];
+    }
+  }
+  return true;
+}
+
+// Turns the sensor's data into an upright image in linear ProPhoto RGB with 16 bits a channel, and
+// gives its size, for `prism_libraw_copy_pixels` to copy.
 int prism_libraw_develop(LibRaw *raw, bool half_size, uint32_t *width, uint32_t *height,
                          uint32_t *channels) {
   return without_exceptions([&]() -> int {
@@ -123,9 +143,9 @@ int prism_libraw_develop(LibRaw *raw, bool half_size, uint32_t *width, uint32_t 
     auto &settings = raw->imgdata.params;
     settings.half_size = half_size ? 1 : 0;
     settings.output_bps = 16;
-    settings.output_color = DISPLAY_P3;
-    settings.gamm[0] = DISPLAY_P3_POWER;
-    settings.gamm[1] = DISPLAY_P3_START;
+    settings.output_color = PRO_PHOTO_RGB;
+    settings.gamm[0] = LINEAR;
+    settings.gamm[1] = LINEAR;
     settings.use_camera_wb = 1;
     // LibRaw otherwise brightens each photo by its own histogram, which would shift the starting
     // point of every exposure setting.

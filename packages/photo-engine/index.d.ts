@@ -24,6 +24,51 @@ export interface PhotoCrop {
   angle: number;
 }
 
+/**
+ * What light a photo was taken in, which the photo then shows as white. Settings past the end of
+ * Lightroom's sliders count as their end.
+ */
+export type WhiteBalanceAdjustment =
+  | {
+      /** Keeps the white balance the camera chose, or the colors a JPEG, TIFF or PNG already has. */
+      kind: 'as-shot';
+    }
+  | {
+      /** Names the light. For RAW photos; others count as taken in daylight. */
+      kind: 'absolute';
+      /** The light's color temperature in kelvin, from 2000 to 50,000. Higher makes the photo warmer. */
+      temperature: number;
+      /** From -150, which makes the photo greener, to 150, which adds magenta. */
+      tint: number;
+    }
+  | {
+      /** Shifts the colors a photo has. For JPEG, TIFF and PNG photos. */
+      kind: 'relative';
+      /** From -100, cooler, to 100, warmer. */
+      temperature: number;
+      /** From -100, greener, to 100, more magenta. */
+      tint: number;
+    };
+
+/**
+ * Lightroom's basic tone sliders. Each goes from -100 to 100 but exposure, and settings past the end
+ * count as the end. One that is left out is 0, which changes nothing.
+ */
+export interface ToneAdjustment {
+  /** How much brighter the photo is, in stops from -5 to 5. Each stop doubles the light. */
+  exposure?: number;
+  /** Moves dark and bright tones apart, or together when negative. */
+  contrast?: number;
+  /** Brightens the bright areas, or brings back their detail when negative. */
+  highlights?: number;
+  /** Brightens the dark areas, or darkens them when negative. */
+  shadows?: number;
+  /** Moves the very brightest tones. */
+  whites?: number;
+  /** Moves the very darkest tones. */
+  blacks?: number;
+}
+
 /** How to render a photo. */
 export interface RenderPhotoOptions {
   /**
@@ -31,6 +76,10 @@ export interface RenderPhotoOptions {
    * ignore it. Defaults to `false`.
    */
   halfSize?: boolean;
+  /** What light the photo was taken in. Defaults to `'as-shot'`. */
+  whiteBalance?: WhiteBalanceAdjustment;
+  /** How bright the photo's tones are. Defaults to leaving them as they are. */
+  tone?: ToneAdjustment;
   /** The part of the photo to keep. Defaults to all of it. */
   crop?: PhotoCrop;
   /** The most pixels the longer edge may have, after the crop. A smaller photo isn't enlarged. */
@@ -62,8 +111,8 @@ export function extractRawPreview(rawBytes: Buffer): Promise<Buffer | null>;
 
 /**
  * Renders the RAW, JPEG, TIFF or PNG photo in `inputBytes`: turns it upright by its EXIF
- * orientation, crops and straightens it, shrinks it, and encodes it in Display P3. Transparent
- * parts turn white. Rejects when the photo can't be decoded or an option is out of range.
+ * orientation, adjusts its white balance and tone, crops and straightens it, shrinks it, and encodes
+ * it in Display P3. Transparent parts turn white. Rejects when the photo can't be decoded or an option is out of range.
  *
  * `inputBytes` must not change until the promise settles, as they are read on another thread.
  */

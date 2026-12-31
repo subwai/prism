@@ -2,7 +2,7 @@
 
 A cross-platform Node addon, written in Rust, that turns a photo's bytes into an image Prism can
 show. It reads camera RAW files, which neither Chromium nor Sharp can, and renders RAW, JPEG, TIFF
-and PNG photos the way Lightroom's crop and straighten settings say. Every call runs on libuv's
+and PNG photos the way Lightroom's white balance, tone, crop and straighten settings say. Every call runs on libuv's
 thread pool, so decoding never blocks JavaScript.
 
 It takes bytes rather than paths. The caller reads the file whole, once, so LibRaw's many small
@@ -20,12 +20,36 @@ an unedited RAW photo.
    width and height when asked. That takes about a third of the time: 0.3 s rather than 0.9 s for a
    24-megapixel photo on an Apple silicon Mac, and far less than that for Fujifilm's X-Trans sensors,
    whose full size takes 8 s.
-2. Crop and straighten it.
-3. Shrink it to a longest edge.
-4. Encode it as WebP or JPEG.
+2. Change its white balance.
+3. Change its tone: exposure, highlights, shadows, whites, blacks and contrast.
+4. Crop and straighten it.
+5. Shrink it to a longest edge.
+6. Convert it to Display P3, and encode it as WebP or JPEG with that profile.
 
-Everything from step 1 on is Display P3 with 16 bits a channel, and the result carries the
-Display P3 profile.
+Steps 1 to 5 work on 32-bit floating-point numbers in linear light, where twice the light is twice
+the number. The colors are those of ProPhoto RGB, which holds nearly everything a camera records, so
+that nothing is cut off before the last step. This takes 12 bytes a pixel: about 290 MB for a
+24-megapixel photo. A step whose settings are left out or all 0 is skipped.
+
+Tone and colors are adjusted before cropping, on the whole photo, so a crop never changes how the
+rest looks. Adjusting a 24-megapixel JPEG takes up to 0.4 s more than the 0.3 s it takes to decode,
+shrink and encode it.
+
+### White balance and tone
+
+The aim is to come close to Lightroom, not to match it exactly. The strengths of the sliders are
+estimates, kept as named constants at the top of each step's module, to be tuned against photos
+Lightroom exported.
+
+- **White balance** describes the light by its temperature and tint, and adapts the colors from the
+  light the photo was made for. For a RAW file, that is the light the camera measured. Parts of a RAW
+  photo that are blown out stay white, as they hold no color to correct.
+- **Exposure** doubles the light for each stop. The brighter tones bend over smoothly towards white,
+  rather than being cut off there, which would shift their hues.
+- **Highlights and shadows** change the brightness of whole areas and keep the detail inside them. A
+  guided filter, a kind of blur that stops at edges, finds the areas, so edges get no halos.
+- **Whites, blacks and contrast** bend the ends and the middle of the tones. No setting makes a dark
+  area brighter than a light one.
 
 ### Crop and straighten
 
@@ -50,9 +74,9 @@ different starting point for its exposure setting.
 
 `src/` holds the Rust, with one module per step, and the entry module with the calls Node sees. Each
 step takes and gives a whole image and knows nothing of the others, so a new step is a new module and
-a line in the module that lists the steps. Only one module calls LibRaw. It goes through a small C++
-file beside it, because LibRaw's settings are fields of C++ structs whose layout changes between
-versions.
+a line in the module that lists the steps. The algorithms a step is built from, such as a filter, go
+in a folder named for the step. Only one module calls LibRaw. It goes through a small C++ file beside
+it, because LibRaw's settings are fields of C++ structs whose layout changes between versions.
 
 `scripts/` holds the build, which first fetches LibRaw's source into `vendor/`. Never edit that
 source: the next fetch replaces it. Node loads the addon through the hand-written `index.js` and

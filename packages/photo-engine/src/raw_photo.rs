@@ -1,8 +1,9 @@
 //! Reads camera RAW files through LibRaw. This is the only module that calls `libraw_bridge.cpp`,
 //! and it wraps those calls in safe Rust.
 
-use crate::Rgb16Image;
+use crate::LinearImage;
 use image::{DynamicImage, ImageBuffer};
+use moxcms::{Chromaticity, Matrix3d, Vector3d, Xyz};
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::marker::PhantomData;
 use std::ptr;
@@ -10,6 +11,15 @@ use std::ptr;
 // Not called from Rust: naming the crates is what links libjpeg and zlib, which LibRaw calls.
 use libz_sys as _;
 use mozjpeg_sys as _;
+
+/// From linear sRGB to CIE XYZ, the space colors are measured in, both with daylight as their white.
+const SRGB_TO_XYZ: Matrix3d = Matrix3d {
+  v: [
+    [0.412_456_4, 0.357_576_1, 0.180_437_5],
+    [0.212_672_9, 0.715_152_2, 0.072_175],
+    [0.019_333_9, 0.119_192, 0.950_304_1],
+  ],
+};
 
 const SUCCESS: c_int = 0;
 /// LibRaw's `LIBRAW_FILE_UNSUPPORTED`: the bytes are not a RAW file it knows.
@@ -26,6 +36,7 @@ unsafe extern "C" {
     length: *mut usize,
   ) -> c_int;
   fn prism_libraw_free_preview(preview: *mut c_void);
+  fn prism_libraw_as_shot_white(raw: *const c_void, linear_srgb: *mut f32) -> bool;
   fn prism_libraw_develop(
     raw: *mut c_void,
     half_size: bool,
@@ -81,9 +92,32 @@ impl<'bytes> RawPhoto<'bytes> {
     Ok(Some(bytes))
   }
 
-  /// Develops the sensor's data into an upright Display P3 image, at half its width and height
-  /// with `half_size`, which takes about a third of the time.
-  pub fn develop(self, half_size: bool) -> Result<Rgb16Image, String> {
+  /// The color of the light the camera set its white balance for, which `develop` shows as white.
+  /// `None` when the file doesn't say, or LibRaw doesn't know the camera's colors.
+  pub fn as_shot_white(&self) -> Option<Chromaticity> {
+    let mut linear_srgb = [0.0_f32; 3];
+    // SAFETY: the handle is open, and `linear_srgb` has room for the three values.
+    if !unsafe { prism_libraw_as_shot_white(self.handle, linear_srgb.as_mut_ptr()) } {
+      return None;
+    }
+    let [x, y, z] = SRGB_TO_XYZ
+      .mul_vector(Vector3d {
+        v: linear_srgb.map(f64::from),
+      })
+      .v;
+    // Damaged metadata can name a light no eye could see.
+    let is_visible = [x, y, z]
+      .iter()
+      .all(|value| value.is_finite() && *value > 0.0);
+    if !is_visible {
+      return None;
+    }
+    Chromaticity::try_from(Xyz::new(x as f32, y as f32, z as f32)).ok()
+  }
+
+  /// Develops the sensor's data into an upright image in the working space, at half its width and
+  /// height with `half_size`, which takes about a third of the time.
+  pub fn develop(self, half_size: bool) -> Result<LinearImage, String> {
     let (mut width, mut height, mut channels) = (0, 0, 0);
     // SAFETY: the handle is open, and the other pointers are to the variables above.
     check(unsafe {
@@ -105,13 +139,15 @@ impl<'bytes> RawPhoto<'bytes> {
         row_length * size_of::<u16>(),
       )
     })?;
+    // Frees LibRaw's own copy of the image before the next one is made.
+    drop(self);
     match channels {
-      3 => ImageBuffer::from_raw(width, height, pixels),
+      3 => ImageBuffer::from_raw(width, height, pixels).map(DynamicImage::ImageRgb16),
       // A black-and-white camera's photo.
-      1 => ImageBuffer::from_raw(width, height, pixels)
-        .map(|grey| DynamicImage::ImageLuma16(grey).into_rgb16()),
+      1 => ImageBuffer::from_raw(width, height, pixels).map(DynamicImage::ImageLuma16),
       _ => None,
     }
+    .map(DynamicImage::into_rgb32f)
     .ok_or_else(|| format!("LibRaw gave a photo with {channels} color channels."))
   }
 }

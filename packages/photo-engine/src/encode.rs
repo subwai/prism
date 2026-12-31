@@ -1,9 +1,9 @@
 //! Encodes a finished image as a WebP or JPEG tagged with its color space, Display P3.
 
-use crate::Rgb16Image;
-use crate::display_p3::display_p3_profile;
+use crate::LinearImage;
+use crate::display_p3::{convert_to_display_p3, display_p3_profile};
+use image::RgbImage;
 use image::codecs::jpeg::JpegEncoder;
-use image::{DynamicImage, RgbImage};
 use img_parts::{Bytes, DynImage, ImageICC};
 
 const DEFAULT_QUALITY: f64 = 90.0;
@@ -42,8 +42,8 @@ impl OutputFormat {
     })
   }
 
-  pub fn encode(&self, image: Rgb16Image) -> Result<Vec<u8>, String> {
-    let image = DynamicImage::ImageRgb16(image).into_rgb8();
+  pub fn encode(&self, image: &LinearImage) -> Result<Vec<u8>, String> {
+    let image = convert_to_display_p3(image);
     let encoded = match self.codec {
       Codec::Jpeg => encode_jpeg(&image, self.quality)?,
       Codec::WebP => encode_webp(&image, self.quality)?,
