@@ -2,11 +2,16 @@ import type { CatalogDatabase } from '#database/catalog-database';
 import { setDetails, setUnreadable, type UnreadableFile } from '#repositories/entries/details';
 import { entryNumberOf } from '#repositories/entries/entries';
 import { setTags } from '#repositories/entry-tags';
+import { forgetNextBatch, startForgettingDetails } from '#services/details/forget-details';
 import {
   findReusableDetails,
   type PhotoFile,
   type ReadDetails,
 } from '#services/details/reusable-details';
+import { adoptHandedOverFiles } from '#services/hand-over/adopt-files';
+import type { WorkDone } from '#services/writes/commit-write';
+import { applyAdjustmentsWrite } from '#services/writes/write-adjustments';
+import type { CatalogWrite } from '#services/writes/write-catalog';
 import type { PhotoChanges } from '#services/writes/write-result';
 
 /**
@@ -28,7 +33,7 @@ export function storeDetails(
 }
 
 /** Stores what was read from photos' files. */
-export function storeReadDetails(
+function storeReadDetails(
   db: CatalogDatabase,
   library: number,
   reads: ReadDetails[],
@@ -44,7 +49,7 @@ export function storeReadDetails(
 }
 
 /** Marks photos whose details could not be read, noting those whose files changed since. */
-export function storeUnreadable(
+function storeUnreadable(
   db: CatalogDatabase,
   library: number,
   files: UnreadableFile[],
@@ -65,7 +70,7 @@ export function storeUnreadable(
  * Stores the details the catalog kept before of `files`, noting those it has none of; see
  * `findReusableDetails`.
  */
-export function storeReusableDetails(
+function storeReusableDetails(
   db: CatalogDatabase,
   library: number,
   files: PhotoFile[],
@@ -81,6 +86,74 @@ export function storeReusableDetails(
     const entry = storeDetails(db, library, { ...photo, exif }, changeNumber);
     if (entry !== undefined) {
       found.changedSinceRead.push(entry);
+    }
+  }
+}
+
+/** A catalog write that updates photo details, hand-overs, forgetting, or adjustments. */
+export type DetailsCatalogWrite = Extract<
+  CatalogWrite,
+  {
+    kind:
+      | 'storeDetails'
+      | 'markUnreadable'
+      | 'reuseDetails'
+      | 'adoptHandedOver'
+      | 'startForgettingDetails'
+      | 'forgetDetailsBatch'
+      | 'upsertSidecars'
+      | 'clearSidecars'
+      | 'storeAdjustments';
+  }
+>;
+
+/** Applies a photo-details or adjustments write inside a `writeCatalog` transaction. */
+export function applyDetailsWrite(
+  db: CatalogDatabase,
+  library: number,
+  options: {
+    write: DetailsCatalogWrite;
+    done: WorkDone;
+    changeNumber: number;
+    recordUnsynced: (write: () => void) => void;
+  },
+): void {
+  const { changeNumber, done, recordUnsynced, write } = options;
+  const { effects } = done;
+  switch (write.kind) {
+    case 'storeDetails': {
+      storeReadDetails(db, library, write.details, done, changeNumber);
+      return;
+    }
+    case 'markUnreadable': {
+      storeUnreadable(db, library, write.files, done, changeNumber);
+      return;
+    }
+    case 'reuseDetails': {
+      storeReusableDetails(db, library, write.photos, done, changeNumber);
+      return;
+    }
+    case 'adoptHandedOver': {
+      const { adopted, changedSinceRead, leftThumbnails } = adoptHandedOverFiles(db, {
+        changeNumber,
+        library,
+        photos: write.photos,
+      });
+      done.adopted.push(...adopted);
+      done.changedSinceRead.push(...changedSinceRead);
+      done.leftThumbnails.push(...leftThumbnails);
+      return;
+    }
+    case 'startForgettingDetails': {
+      recordUnsynced(() => startForgettingDetails(db));
+      return;
+    }
+    case 'forgetDetailsBatch': {
+      effects.unsynced += forgetNextBatch(db, changeNumber);
+      return;
+    }
+    default: {
+      applyAdjustmentsWrite(db, library, write, effects, changeNumber);
     }
   }
 }

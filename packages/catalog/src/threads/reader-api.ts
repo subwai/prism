@@ -1,6 +1,7 @@
 import type { CatalogMeta } from '#repositories/catalog-meta';
 import type { CatalogEntry, NumberedCatalogEntry } from '#repositories/entries/entries';
 import type { StoredSummary } from '#repositories/entries/folder-summaries';
+import type { EntryAdjustmentsRow } from '#repositories/entry-adjustments';
 import type { FullReads } from '#repositories/libraries';
 import type { ReadChangesOptions } from '#services/catch-up/read-changes';
 import type { RecommendCatchUpOptions } from '#services/catch-up/recommend';
@@ -29,6 +30,10 @@ export interface CatalogReaderAPI {
   entryAt: (entryId: string) => PhotoEntry | null;
   /** The numeric ID of the entry at `entryId`, or `null` if the catalog has none. */
   entryNumber: (entryId: string) => number | null;
+  /** Stored Lightroom adjustments for the entry at `entryId`, or `null` if none exists. */
+  entryAdjustmentsAt: (entryId: string) => EntryAdjustmentsRow | null;
+  /** Stored Lightroom adjustments for the entry numbered `entry`, or `null` if none exists. */
+  entryAdjustmentsByNumber: (entry: number) => EntryAdjustmentsRow | null;
   /** Whether the catalog has read `directoryId` to the end. */
   isIndexed: (directoryId: string) => boolean;
   /** The walks that read every folder of the library in full; see `FullReads`. */
@@ -86,6 +91,8 @@ export const READER_METHODS: ReadonlySet<string> = new Set<keyof CatalogReaderAP
   'catalogMeta',
   'changed',
   'closeView',
+  'entryAdjustmentsAt',
+  'entryAdjustmentsByNumber',
   'entryAt',
   'entryNumber',
   'filterTreeListingText',

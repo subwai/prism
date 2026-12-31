@@ -1,4 +1,5 @@
 import type { SyncEntryRow } from '#repositories/entries/sync-entries';
+import type { SyncEntryAdjustmentRow } from '#repositories/entry-adjustments';
 import type { SyncEntryTagRow } from '#repositories/entry-tags';
 import type { SyncFolderRatingRow } from '#repositories/folder-ratings';
 import type { SyncFolderRow } from '#repositories/folders';
@@ -26,6 +27,7 @@ export type CatchUpCursor =
   | { section: 'folders'; changeNumber: number; folder: number }
   | { section: 'entries'; changeNumber: number; entry: number }
   | { section: 'entryTags'; changeNumber: number; entry: number; tag: string }
+  | { section: 'entryAdjustments'; changeNumber: number; entry: number }
   | { section: 'folderRatings'; changeNumber: number; path: string }
   | { section: 'indexedFolders'; changeNumber: number; directoryId: string }
   | { section: 'removedRows'; changeNumber: number; id: number };
@@ -43,6 +45,7 @@ export interface CatchUpPage {
   folders: SyncFolderRow[];
   entries: SyncEntryRow[];
   entryTags: SyncEntryTagRow[];
+  entryAdjustments?: SyncEntryAdjustmentRow[];
   folderRatings: SyncFolderRatingRow[];
   indexedFolders: SyncIndexedFolderRow[];
   removedRows: SyncRemovedRow[];

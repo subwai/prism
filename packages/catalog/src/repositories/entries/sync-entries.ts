@@ -34,6 +34,8 @@ export interface SyncEntryRow {
   changeNumber: number;
   /** 1 if the last stamped change updated only photo details; 0 for file/folder changes. */
   detailsOnly: number;
+  /** Short SHA-256 hex digest of active Lightroom visual adjustments; `null` when unedited. */
+  adjustmentsHash?: string | null;
 }
 
 /** Reads one page of the changed entries of `library`, through `entries_change`. */
@@ -53,7 +55,7 @@ export function changedEntriesSince(
       ${entries.hasSubfolders} AS hasSubfolders, ${entries.covers} AS covers,
       ${entries.likeCount} AS likeCount, ${entries.viewCount} AS viewCount,
       ${entries.approvalPercent} AS approvalPercent, ${entries.changeNumber} AS changeNumber,
-      ${entries.detailsOnly} AS detailsOnly
+      ${entries.detailsOnly} AS detailsOnly, ${entries.adjustmentsHash} AS adjustmentsHash
     FROM ${entries} INDEXED BY entries_change
     WHERE ${entries.library} = ${library}
       AND ${isOnPage(entries, ['entry'], page)}
@@ -172,12 +174,14 @@ const replaceSyncedEntryStatement = preparedOnce((db) =>
       entry, library, parent, name, name_key, name_fold, kind, grp,
       size, created_ms, modified_ms, accessed_ms, exif_read, taken_ms,
       camera, lens, exif, rating, inode, has_entries, has_subfolders,
-      covers, like_count, view_count, approval_percent, change_number, details_only
+      covers, like_count, view_count, approval_percent, change_number, details_only,
+      adjustments_hash
     ) VALUES (
       ?, ?, ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?,
       ?, ?, ?, ?, ?, ?, ?,
-      ?, ?, ?, ?, ?, ?
+      ?, ?, ?, ?, ?, ?,
+      ?
     )`,
   ),
 );
@@ -215,6 +219,7 @@ export function upsertSyncedEntry(db: CatalogDatabase, library: number, row: Syn
     row.approvalPercent,
     row.changeNumber,
     row.detailsOnly,
+    row.adjustmentsHash ?? null,
   );
 }
 

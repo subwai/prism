@@ -3,6 +3,7 @@ import { type CatalogConnections, STANDALONE_ROOT } from '#database/connections'
 import { type CatalogMeta, ensureCatalogMeta, rotateEpoch } from '#repositories/catalog-meta';
 import { countDetailsReadOnly, detailsCount, keepDetailsCount } from '#repositories/details-count';
 import type { UnreadPhoto } from '#repositories/entries/details';
+import { type UnreadAdjustments, unreadAdjustmentsAfter } from '#repositories/entry-adjustments';
 import type { LastFolderRead } from '#repositories/indexed-folders';
 import { firstLibrary, registerLibrary } from '#repositories/libraries';
 import { applyCatchUpPages } from '#services/catch-up/apply-changes';
@@ -79,12 +80,7 @@ export class CatalogWriter implements CatalogWriterAPI {
     this.#emit = emit;
     if (this.#readOnly) {
       this.#library = firstLibrary(this.#db) ?? 1;
-      this.#stored = storedRatingsOf(connections, root, this.#library);
-      this.#overlay = overlayOf(connections, this.#library);
-      this.outbox = this.#outboxWriter(connections);
-      return;
-    }
-    if (connections.kind === 'standalone') {
+    } else if (connections.kind === 'standalone') {
       pruneRemovedDetails(this.#db);
       this.#library = firstLibrary(this.#db) ?? registerLibrary(this.#db, STANDALONE_ROOT);
       ensureCatalogMeta(this.#db);
@@ -96,9 +92,11 @@ export class CatalogWriter implements CatalogWriterAPI {
     this.#stored = storedRatingsOf(connections, root, this.#library);
     this.#overlay = overlayOf(connections, this.#library);
     this.outbox = this.#outboxWriter(connections);
-    this.#storeTreeListingLater();
-    if (forgetStatus(this.#db)) {
-      this.#forget.start();
+    if (!this.#readOnly) {
+      this.#storeTreeListingLater();
+      if (forgetStatus(this.#db)) {
+        this.#forget.start();
+      }
     }
   }
 
@@ -188,13 +186,14 @@ export class CatalogWriter implements CatalogWriterAPI {
       : detailsCount(this.#db);
     const was = this.#counted;
     if (
-      count.read !== was?.read ||
-      count.photos !== was.photos ||
-      count.unreadable !== was.unreadable
+      count.read === was?.read &&
+      count.photos === was.photos &&
+      count.unreadable === was.unreadable
     ) {
-      this.#counted = count;
-      this.#emit({ details: count, kind: 'details' });
+      return;
     }
+    this.#counted = count;
+    this.#emit({ details: count, kind: 'details' });
   }
 
   countDetails(): void {
@@ -215,7 +214,6 @@ export class CatalogWriter implements CatalogWriterAPI {
   folderBeforeRead(directoryId: string): FolderBeforeRead {
     return folderBeforeRead(this.#db, this.#library, directoryId);
   }
-
   move(from: string, to: string): boolean {
     this.#assertWritable();
     moveStored(this.#stored, from, to);
@@ -257,6 +255,10 @@ export class CatalogWriter implements CatalogWriterAPI {
     return nextUnread(this.#db, this.#library, { limit, queue: this.#details, views: this.#views });
   }
 
+  unreadAdjustments(after: number, limit: number): UnreadAdjustments[] {
+    return unreadAdjustmentsAfter(this.#db, this.#library, after, limit);
+  }
+
   listWholeTree(): string {
     return overlayTreeText(this.#overlay, wholeTreeListingText(this.#db, this.#library));
   }
@@ -287,12 +289,10 @@ export class CatalogWriter implements CatalogWriterAPI {
     this.#assertWritable();
     return pruneRemovedRows(this.#db, nowMs === undefined ? {} : { nowMs });
   }
-
   rotateEpoch(): CatalogMeta {
     this.#assertWritable();
     return rotateEpoch(this.#db);
   }
-
   buildSnapshot(options: BuildSnapshotOptions): Promise<SnapshotMetadata> {
     this.#assertWritable();
     return buildSnapshot(this.#db, options);

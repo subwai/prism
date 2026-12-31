@@ -12,6 +12,7 @@ export type RemovedEntityKind =
   | 'entry'
   | 'folder'
   | 'entry_tag'
+  | 'entry_adjustment'
   | 'folder_rating'
   | 'indexed_folder';
 

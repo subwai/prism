@@ -27,12 +27,15 @@ import {
 export const MAX_CATALOG_CHANGE_PAGE = 4096;
 
 const MAX_EXIF_JSON_LENGTH = 65_536;
+const MAX_ADJUSTMENTS_JSON_LENGTH = 262_144;
 const MAX_TAGS_PER_ENTRY = 512;
 
 const MigrationListSchema = pipe(array(NonEmptyShortText), maxLength(MAX_CATALOG_CHANGE_PAGE));
 const PageLimitSchema = pipe(PositiveInt, maxValue(MAX_CATALOG_CHANGE_PAGE));
 const CoversTextSchema = pipe(string(), maxLength(MAX_SHORT_TEXT));
 const ExifJsonTextSchema = pipe(string(), maxLength(MAX_EXIF_JSON_LENGTH));
+const AdjustmentsJsonTextSchema = pipe(string(), maxLength(MAX_ADJUSTMENTS_JSON_LENGTH));
+const AdjustmentsSourceSchema = picklist(['sidecar', 'embedded', 'none']);
 const ExifReadCodeSchema = pipe(NonNegativeInt, maxValue(2));
 const EntryKindCodeSchema = pipe(NonNegativeInt, maxValue(3));
 const TagListSchema = pipe(array(NonEmptyShortText), maxLength(MAX_TAGS_PER_ENTRY));
@@ -71,6 +74,11 @@ export const CatalogCatchUpCursorSchema = variant('section', [
   }),
   object({
     changeNumber: NonNegativeInt,
+    entry: PositiveInt,
+    section: literal('entryAdjustments'),
+  }),
+  object({
+    changeNumber: NonNegativeInt,
     path: PathText,
     section: literal('folderRatings'),
   }),
@@ -99,6 +107,7 @@ export type CatalogChangesRequest = InferOutput<typeof CatalogChangesRequestSche
 /** An entry row in a catalog change page, carrying the host's entry and parent folder numbers. */
 export const CatalogEntryChangeSchema = object({
   accessedMs: nullable(FiniteNumber),
+  adjustmentsHash: optional(nullable(NonEmptyShortText)),
   approvalPercent: nullable(FiniteNumber),
   camera: nullable(NonEmptyShortText),
   changeNumber: PositiveInt,
@@ -141,6 +150,20 @@ export const CatalogEntryTagChangeSchema = object({
   tag: NonEmptyShortText,
 });
 
+const CatalogEntryAdjustmentChangeSchema = object({
+  adjustmentsHash: nullable(NonEmptyShortText),
+  adjustmentsJson: nullable(AdjustmentsJsonTextSchema),
+  changeNumber: PositiveInt,
+  entry: PositiveInt,
+  hasUnsupported: boolean(),
+  readState: ExifReadCodeSchema,
+  sidecarInode: nullable(NonEmptyShortText),
+  sidecarModifiedMs: nullable(FiniteNumber),
+  sidecarName: nullable(NonEmptyShortText),
+  sidecarSize: nullable(NonNegativeInt),
+  source: AdjustmentsSourceSchema,
+});
+
 export const CatalogIndexedFolderChangeSchema = object({
   changeNumber: PositiveInt,
   directoryId: PathText,
@@ -157,7 +180,14 @@ export const CatalogRemovedRowSchema = object({
   changeNumber: PositiveInt,
   removedMs: NonNegativeInt,
   rowId: NonEmptyShortText,
-  table: picklist(['entries', 'folders', 'folder_ratings', 'entry_tags', 'indexed_folders']),
+  table: picklist([
+    'entries',
+    'folders',
+    'folder_ratings',
+    'entry_tags',
+    'entry_adjustments',
+    'indexed_folders',
+  ]),
 });
 export type CatalogRemovedRow = InferOutput<typeof CatalogRemovedRowSchema>;
 
@@ -175,6 +205,10 @@ const EntryChangeListSchema = pipe(
 );
 const EntryTagChangeListSchema = pipe(
   array(CatalogEntryTagChangeSchema),
+  maxLength(MAX_CATALOG_CHANGE_PAGE),
+);
+const EntryAdjustmentChangeListSchema = pipe(
+  array(CatalogEntryAdjustmentChangeSchema),
   maxLength(MAX_CATALOG_CHANGE_PAGE),
 );
 const FolderChangeListSchema = pipe(
@@ -197,6 +231,7 @@ const RemovedRowListSchema = pipe(
 export const CatalogChangesResponseSchema = object({
   catalogEpoch: NonEmptyShortText,
   entries: EntryChangeListSchema,
+  entryAdjustments: optional(EntryAdjustmentChangeListSchema),
   entryTags: optional(EntryTagChangeListSchema),
   folderRatings: FolderRatingChangeListSchema,
   folders: FolderChangeListSchema,

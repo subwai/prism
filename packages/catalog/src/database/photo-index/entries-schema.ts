@@ -76,6 +76,8 @@ export const entries = sqliteTable(
      * site counts), 0 if its file or folder tile changed.
      */
     detailsOnly: integer('details_only').notNull().default(0),
+    /** Short SHA-256 hex digest of active Lightroom visual adjustments; `NULL` when unedited. */
+    adjustmentsHash: text('adjustments_hash'),
   },
   (table) => [
     uniqueIndex('entries_name').on(table.parent, table.name),

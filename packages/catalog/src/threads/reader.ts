@@ -13,6 +13,11 @@ import { subfoldersOf } from '#repositories/entries/folder-contents';
 import type { StoredSummary } from '#repositories/entries/folder-summaries';
 import { entryAt } from '#repositories/entries/photo-entries';
 import { foldersWithMediaChangedSince } from '#repositories/entries/sync-entries';
+import {
+  entryAdjustmentsAt,
+  entryAdjustmentsByNumber,
+  type EntryAdjustmentsRow,
+} from '#repositories/entry-adjustments';
 import { isIndexed } from '#repositories/indexed-folders';
 import { type FullReads, fullReads } from '#repositories/libraries';
 import { type ReadChangesOptions, readChangesSince } from '#services/catch-up/read-changes';
@@ -147,18 +152,23 @@ export class CatalogReader implements CatalogReaderAPI {
     this.#tellOrders();
   }
 
+  #ifVisible<Value>(id: string, read: () => Value): Value | null {
+    return isPathHidden(this.#excludedSet, id) ? null : read();
+  }
+
   entryAt(entryId: string): PhotoEntry | null {
-    const found = isPathHidden(this.#excludedSet, entryId)
-      ? null
-      : entryAt(this.#db, this.#library, entryId);
+    const found = this.#ifVisible(entryId, () => entryAt(this.#db, this.#library, entryId));
     const rated = found && (withStoredRatings(this.#stored, [found])[0] ?? null);
     return entryWithPendingEdits(this.#overlay, entryId, rated);
   }
-
   entryNumber(entryId: string): number | null {
-    return isPathHidden(this.#excludedSet, entryId)
-      ? null
-      : (entryNumberOf(this.#db, this.#library, entryId) ?? null);
+    return this.#ifVisible(entryId, () => entryNumberOf(this.#db, this.#library, entryId) ?? null);
+  }
+  entryAdjustmentsAt(entryId: string): EntryAdjustmentsRow | null {
+    return this.#ifVisible(entryId, () => entryAdjustmentsAt(this.#db, this.#library, entryId));
+  }
+  entryAdjustmentsByNumber(entry: number): EntryAdjustmentsRow | null {
+    return entryAdjustmentsByNumber(this.#db, entry);
   }
 
   #visibleListing(
@@ -181,23 +191,13 @@ export class CatalogReader implements CatalogReaderAPI {
   fullReads(): FullReads {
     return fullReads(this.#db, this.#library);
   }
-
   isIndexed(directoryId: string): boolean {
     return isIndexed(this.#db, this.#library, directoryId);
   }
-
   storedTreeListing(): string | null {
     const text = storedTreeListing(this.#db, this.#library);
-    return text === null
-      ? null
-      : filterTreeText(
-          this.#db,
-          this.#library,
-          overlayTreeText(this.#overlay, text),
-          this.#excludedFolders,
-        );
+    return text === null ? null : this.filterTreeListingText(overlayTreeText(this.#overlay, text));
   }
-
   filterTreeListingText(text: string): string {
     return filterTreeText(this.#db, this.#library, text, this.#excludedFolders);
   }
@@ -205,15 +205,12 @@ export class CatalogReader implements CatalogReaderAPI {
   catalogEntriesAt(ids: string[]): CatalogEntry[] {
     return catalogEntriesAt(this.#db, this.#library, ids);
   }
-
   numberedEntriesAt(ids: string[]): NumberedCatalogEntry[] {
     return numberedEntriesAt(this.#db, this.#library, ids);
   }
-
   foldersWithMediaChangedSince(changeNumber: number): string[] {
     return foldersWithMediaChangedSince(this.#db, this.#library, changeNumber);
   }
-
   numberedEntriesIn(directoryId: string): NumberedCatalogEntry[] {
     return numberedEntriesIn(this.#db, this.#library, directoryId);
   }
@@ -248,9 +245,9 @@ export class CatalogReader implements CatalogReaderAPI {
   }
 
   tile(directoryId: string): StoredSummary | null {
-    return isPathHidden(this.#excludedSet, directoryId)
-      ? null
-      : tileOf(this.#db, this.#library, directoryId, this.#excludedFolders);
+    return this.#ifVisible(directoryId, () =>
+      tileOf(this.#db, this.#library, directoryId, this.#excludedFolders),
+    );
   }
 
   #requireThread(): ViewThread {
@@ -271,7 +268,6 @@ export class CatalogReader implements CatalogReaderAPI {
   viewIndexOf(viewId: string, version: number, entryId: string): number | null {
     return this.#views.indexOf(viewId, version, entryId);
   }
-
   viewFiles(viewId: string, start: number, end: number, limit: number): ViewFileRange | null {
     return this.#views.files(viewId, start, end, limit);
   }

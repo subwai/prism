@@ -1,6 +1,10 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { countEntries } from '#repositories/entries/entries';
 import { changedEntriesSince, type SyncEntryRow } from '#repositories/entries/sync-entries';
+import {
+  changedEntryAdjustmentsSince,
+  type SyncEntryAdjustmentRow,
+} from '#repositories/entry-adjustments';
 import { changedEntryTagsSince, type SyncEntryTagRow } from '#repositories/entry-tags';
 import { changedFolderRatingsSince, type SyncFolderRatingRow } from '#repositories/folder-ratings';
 import { changedFoldersSince, type SyncFolderRow } from '#repositories/folders';
@@ -35,6 +39,7 @@ const SECTION_ORDER: readonly CatchUpCursor['section'][] = [
   'folders',
   'entries',
   'entryTags',
+  'entryAdjustments',
   'folderRatings',
   'indexedFolders',
   'removedRows',
@@ -42,6 +47,7 @@ const SECTION_ORDER: readonly CatchUpCursor['section'][] = [
 
 interface PageAccumulator {
   entries: SyncEntryRow[];
+  entryAdjustments: SyncEntryAdjustmentRow[];
   entryTags: SyncEntryTagRow[];
   folderRatings: SyncFolderRatingRow[];
   folders: SyncFolderRow[];
@@ -80,6 +86,15 @@ function takeSectionRows<Row>(
   }
 }
 
+function cursorForSection<Section extends CatchUpCursor['section']>(
+  cursor: CatchUpCursor | undefined,
+  section: Section,
+): Extract<CatchUpCursor, { section: Section }> | undefined {
+  return cursor?.section === section
+    ? (cursor as Extract<CatchUpCursor, { section: Section }>)
+    : undefined;
+}
+
 function readSection(
   db: CatalogDatabase,
   library: number,
@@ -92,13 +107,18 @@ function readSection(
   },
 ): void {
   const { cursor, sinceChangeNumber, state, toChangeNumber } = params;
-  const fetchLimit = state.remaining === 0 ? 1 : state.remaining + 1;
-  const range = { limit: fetchLimit, sinceChangeNumber, upToChangeNumber: toChangeNumber };
+  const range = {
+    limit: state.remaining === 0 ? 1 : state.remaining + 1,
+    sinceChangeNumber,
+    upToChangeNumber: toChangeNumber,
+  };
 
   switch (section) {
     case 'folders': {
-      const after = cursor?.section === 'folders' ? cursor : undefined;
-      const rows = changedFoldersSince(db, library, { ...range, after });
+      const rows = changedFoldersSince(db, library, {
+        ...range,
+        after: cursorForSection(cursor, 'folders'),
+      });
       takeSectionRows(rows, state.folders, state, (row) => ({
         changeNumber: row.changeNumber,
         folder: row.folder,
@@ -107,8 +127,10 @@ function readSection(
       break;
     }
     case 'entries': {
-      const after = cursor?.section === 'entries' ? cursor : undefined;
-      const rows = changedEntriesSince(db, library, { ...range, after });
+      const rows = changedEntriesSince(db, library, {
+        ...range,
+        after: cursorForSection(cursor, 'entries'),
+      });
       takeSectionRows(rows, state.entries, state, (row) => ({
         changeNumber: row.changeNumber,
         entry: row.entry,
@@ -117,8 +139,10 @@ function readSection(
       break;
     }
     case 'entryTags': {
-      const after = cursor?.section === 'entryTags' ? cursor : undefined;
-      const rows = changedEntryTagsSince(db, library, { ...range, after });
+      const rows = changedEntryTagsSince(db, library, {
+        ...range,
+        after: cursorForSection(cursor, 'entryTags'),
+      });
       takeSectionRows(rows, state.entryTags, state, (row) => ({
         changeNumber: row.changeNumber,
         entry: row.entry,
@@ -127,9 +151,23 @@ function readSection(
       }));
       break;
     }
+    case 'entryAdjustments': {
+      const rows = changedEntryAdjustmentsSince(db, library, {
+        ...range,
+        after: cursorForSection(cursor, 'entryAdjustments'),
+      });
+      takeSectionRows(rows, state.entryAdjustments, state, (row) => ({
+        changeNumber: row.changeNumber,
+        entry: row.entry,
+        section: 'entryAdjustments',
+      }));
+      break;
+    }
     case 'folderRatings': {
-      const after = cursor?.section === 'folderRatings' ? cursor : undefined;
-      const rows = changedFolderRatingsSince(db, library, { ...range, after });
+      const rows = changedFolderRatingsSince(db, library, {
+        ...range,
+        after: cursorForSection(cursor, 'folderRatings'),
+      });
       takeSectionRows(rows, state.folderRatings, state, (row) => ({
         changeNumber: row.changeNumber,
         path: row.path,
@@ -138,8 +176,10 @@ function readSection(
       break;
     }
     case 'indexedFolders': {
-      const after = cursor?.section === 'indexedFolders' ? cursor : undefined;
-      const rows = changedIndexedFoldersSince(db, library, { ...range, after });
+      const rows = changedIndexedFoldersSince(db, library, {
+        ...range,
+        after: cursorForSection(cursor, 'indexedFolders'),
+      });
       takeSectionRows(rows, state.indexedFolders, state, (row) => ({
         changeNumber: row.changeNumber,
         directoryId: row.directoryId,
@@ -148,8 +188,10 @@ function readSection(
       break;
     }
     case 'removedRows': {
-      const after = cursor?.section === 'removedRows' ? cursor : undefined;
-      const rows = removedRowsSince(db, library, { ...range, after });
+      const rows = removedRowsSince(db, library, {
+        ...range,
+        after: cursorForSection(cursor, 'removedRows'),
+      });
       takeSectionRows(rows, state.removedRows, state, (row) => ({
         changeNumber: row.changeNumber,
         id: row.id,
@@ -200,6 +242,7 @@ export function readChangesSince(
 
   const state: PageAccumulator = {
     entries: [],
+    entryAdjustments: [],
     entryTags: [],
     folderRatings: [],
     folders: [],
@@ -226,6 +269,7 @@ export function readChangesSince(
     kind: 'page',
     page: {
       entries: state.entries,
+      entryAdjustments: state.entryAdjustments,
       entryTags: state.entryTags,
       epoch: meta.epoch,
       folderRatings: state.folderRatings,

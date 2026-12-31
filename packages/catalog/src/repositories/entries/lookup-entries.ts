@@ -19,6 +19,7 @@ const standaloneLibrary = sql`(SELECT ${libraries.library} FROM ${libraries}
 const isFile = sql`${entries.kind} <> ${sql.raw(String(KIND_CODES.directory))}`;
 
 const lookupColumns = {
+  adjustmentsHash: entries.adjustmentsHash,
   entry: entries.entry,
   id: joinedIdIn(folders.path, entries.name),
   inode: entries.inode,
@@ -30,6 +31,7 @@ const lookupColumns = {
 const lookupSelection = selectionOf(lookupColumns);
 
 interface LookupEntryRow {
+  adjustmentsHash: string | null;
   entry: number;
   id: string;
   inode: string | null;
@@ -39,7 +41,7 @@ interface LookupEntryRow {
 }
 
 function numberedEntryOf(row: LookupEntryRow): NumberedCatalogEntry {
-  return {
+  const entry: NumberedCatalogEntry = {
     entry: row.entry,
     id: row.id,
     inode: row.inode,
@@ -47,6 +49,10 @@ function numberedEntryOf(row: LookupEntryRow): NumberedCatalogEntry {
     modifiedMs: row.modifiedMs,
     size: row.size,
   };
+  if (row.adjustmentsHash !== null) {
+    entry.adjustmentsHash = row.adjustmentsHash;
+  }
+  return entry;
 }
 
 const entryByNumberQuery = preparedOnce((db) =>

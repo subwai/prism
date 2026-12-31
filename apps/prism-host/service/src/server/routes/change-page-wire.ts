@@ -8,6 +8,7 @@ import {
 
 const REMOVED_KIND_TO_TABLE: Record<RemovedEntityKind, CatalogRemovedRow['table']> = {
   entry: 'entries',
+  entry_adjustment: 'entry_adjustments',
   entry_tag: 'entry_tags',
   folder: 'folders',
   folder_rating: 'folder_ratings',
@@ -41,6 +42,23 @@ export function catchUpResultToWireResponse(options: {
   return {
     catalogEpoch: page.epoch,
     entries: page.entries.map((entry) => entryToWire(entry)),
+    ...(page.entryAdjustments === undefined
+      ? {}
+      : {
+          entryAdjustments: page.entryAdjustments.map((row) => ({
+            adjustmentsHash: row.adjustmentsHash,
+            adjustmentsJson: row.adjustmentsJson,
+            changeNumber: row.changeNumber,
+            entry: row.entry,
+            hasUnsupported: row.hasUnsupported === 1,
+            readState: row.readState,
+            sidecarInode: row.sidecarInode,
+            sidecarModifiedMs: row.sidecarModifiedMs,
+            sidecarName: row.sidecarName,
+            sidecarSize: row.sidecarSize,
+            source: row.source,
+          })),
+        }),
     entryTags: page.entryTags.map((row) => ({
       changeNumber: row.changeNumber,
       entry: row.entry,
@@ -117,6 +135,7 @@ type ChangedEntry = Extract<CatchUpPageResult, { kind: 'page' }>['page']['entrie
 function entryToWire(entry: ChangedEntry): CatalogChangesResponse['entries'][number] {
   return {
     accessedMs: entry.accessedMs,
+    ...(entry.adjustmentsHash === undefined ? {} : { adjustmentsHash: entry.adjustmentsHash }),
     approvalPercent: entry.approvalPercent,
     camera: entry.camera,
     changeNumber: entry.changeNumber,

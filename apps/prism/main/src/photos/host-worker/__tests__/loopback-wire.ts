@@ -24,6 +24,7 @@ import { onTestFinished } from 'vitest';
 
 const REMOVED_KIND_TO_TABLE = {
   entry: 'entries',
+  entry_adjustment: 'entry_adjustments',
   entry_tag: 'entry_tags',
   folder: 'folders',
   folder_rating: 'folder_ratings',
@@ -98,6 +99,7 @@ function pageToWireResponse(page: CatchUpPage, fromChangeNumber: number): Catalo
     catalogEpoch: page.epoch,
     entries: page.entries.map((entry) => ({
       accessedMs: entry.accessedMs,
+      ...(entry.adjustmentsHash === undefined ? {} : { adjustmentsHash: entry.adjustmentsHash }),
       approvalPercent: entry.approvalPercent,
       camera: entry.camera,
       changeNumber: entry.changeNumber,
@@ -122,6 +124,23 @@ function pageToWireResponse(page: CatchUpPage, fromChangeNumber: number): Catalo
       takenMs: entry.takenMs,
       viewCount: entry.viewCount,
     })),
+    ...(page.entryAdjustments === undefined
+      ? {}
+      : {
+          entryAdjustments: page.entryAdjustments.map((row) => ({
+            adjustmentsHash: row.adjustmentsHash,
+            adjustmentsJson: row.adjustmentsJson,
+            changeNumber: row.changeNumber,
+            entry: row.entry,
+            hasUnsupported: row.hasUnsupported === 1,
+            readState: row.readState,
+            sidecarInode: row.sidecarInode,
+            sidecarModifiedMs: row.sidecarModifiedMs,
+            sidecarName: row.sidecarName,
+            sidecarSize: row.sidecarSize,
+            source: row.source,
+          })),
+        }),
     entryTags: page.entryTags,
     folderRatings: page.folderRatings.map((row) => ({
       changeNumber: row.changeNumber,
