@@ -30,7 +30,10 @@ export function readSidecarText(
 }
 
 /** What the disk records of the sidecar `name` in `directory`, or `null` if no file is there. */
-async function lookAtSidecar(directory: string, name: string): Promise<ListedSidecar | null> {
+export async function lookAtSidecar(
+  directory: string,
+  name: string,
+): Promise<ListedSidecar | null> {
   try {
     const info = await statExactly(path.join(directory, name));
     return info.isFile()

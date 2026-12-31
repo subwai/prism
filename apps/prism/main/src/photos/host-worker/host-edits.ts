@@ -14,7 +14,6 @@ import {
   type PhotoEntry,
   type PhotoFilter,
   type Rating,
-  ratingRefusal,
   type SetAsideEdit,
   type TrashChoices,
   type TrashEntry,
@@ -128,10 +127,6 @@ export class HostEdits {
   async rate(entryId: string, rating: Rating | null): Promise<PhotoEntry> {
     this.#requireEditing();
     const entry = await this.#entryAt(entryId);
-    const refusal = ratingRefusal(entry);
-    if (refusal) {
-      throw new Error(refusal);
-    }
     await this.#addNote(
       entry.kind === 'directory'
         ? { folder: { fileIdHint: null, path: pathShownFor(entry) }, kind: 'rate-folder', rating }

@@ -1,3 +1,5 @@
+import type { AttributePosition, ElementPosition } from '#xml/positions';
+
 /** A single namespace-resolved XML attribute. */
 export interface XmlAttribute {
   /** Resolved namespace URI, or `''` for unprefixed attributes. */
@@ -6,6 +8,8 @@ export interface XmlAttribute {
   localName: string;
   /** Unescaped attribute value. */
   value: string;
+  /** Where it is in the source. */
+  position: AttributePosition;
 }
 
 /** A single namespace-resolved XML element node. */
@@ -20,6 +24,10 @@ export interface XmlElement {
   children: XmlElement[];
   /** Concatenated unescaped direct text content of this element. */
   text: string;
+  /** The prefixes bound where this element is, each with its namespace URI. */
+  namespaces: ReadonlyMap<string, string>;
+  /** Where it is in the source. */
+  position: ElementPosition;
 }
 
 /** Raw name/value attribute pair prior to namespace resolution. */
@@ -28,6 +36,8 @@ export interface RawAttribute {
   name: string;
   /** Unescaped attribute value. */
   value: string;
+  /** Where it is in the source. */
+  position: AttributePosition;
 }
 
 /** Parsed start or self-closing tag with cursor positioned after `>` or `/>`. */
@@ -171,13 +181,19 @@ export function resolveAttributes(
     const colonIndex = attribute.name.indexOf(':');
     if (colonIndex === -1) {
       // Per the XML Namespaces specification, unprefixed attributes do not inherit default xmlns.
-      resolved.push({ localName: attribute.name, namespace: '', value: attribute.value });
+      resolved.push({
+        localName: attribute.name,
+        namespace: '',
+        position: attribute.position,
+        value: attribute.value,
+      });
       continue;
     }
 
     resolved.push({
       localName: attribute.name.slice(colonIndex + 1),
       namespace: namespaces.get(attribute.name.slice(0, colonIndex)) ?? '',
+      position: attribute.position,
       value: attribute.value,
     });
   }
@@ -233,7 +249,11 @@ function parseSingleAttribute(
   }
 
   return {
-    attribute: { name: attrName, value: unescapeXml(source.slice(valueStart, valueEnd)) },
+    attribute: {
+      name: attrName,
+      position: { start: startCursor, valueEnd, valueStart },
+      value: unescapeXml(source.slice(valueStart, valueEnd)),
+    },
     nextCursor: valueEnd + 1,
   };
 }

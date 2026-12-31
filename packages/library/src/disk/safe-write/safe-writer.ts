@@ -1,3 +1,4 @@
+import { addNewFile } from '#disk/safe-write/add-new-file';
 import { readFreeBytes } from '#disk/safe-write/free-space';
 import {
   changeThroughLockedFile,
@@ -15,7 +16,8 @@ import path from 'node:path';
 // The one way Prism writes into an original photo or video: a change that keeps the file's length
 // is written in place under the narrow write lock (`in-place-change.ts`), video tag writes run
 // under the same lock (`withWriteLock`), and a photo rewrite writes a flushed temp copy and
-// atomically renames it into place (`swap-in-file.ts`).
+// atomically renames it into place (`swap-in-file.ts`). A photo's `.xmp` sidecar is rewritten the
+// same way, and a new one added whole (`add-new-file.ts`).
 //
 // Writes take turns at a steady pace, so a run of thousands, such as rating a whole folder, never
 // floods the disk, and a rewrite is refused while the disk is nearly full.
@@ -24,6 +26,10 @@ import path from 'node:path';
 export type WriteResult =
   | InPlaceOutcome
   | SwapOutcome
+  | {
+      /** The new file is in its place. */
+      kind: 'added';
+    }
   | {
       /** Another writer held the file for longer than the retries waited; nothing changed. */
       kind: 'busy';
@@ -123,11 +129,28 @@ export class SafeWriter {
   /** Writes a flushed new copy beside the file and atomically renames it into place. */
   async swapInNewFile(swap: NewFileSwap): Promise<WriteResult> {
     await this.#pace.waitForTurn();
-    const neededBytes = swap.expected.size + this.#minimumFreeBytes;
-    const freeBytes = await readFreeBytes(path.dirname(swap.file));
-    if (freeBytes < neededBytes) {
-      return { freeBytes, kind: 'low-on-space', neededBytes };
+    const shortage = await this.#findShortage(swap.file, swap.expected.size);
+    return shortage ?? swapInNewFile({ request: swap, retries: this.#retries });
+  }
+
+  /**
+   * Adds a file holding `bytes` at `file`, such as a photo's new sidecar, whole or not at all.
+   * Rejects with `EEXIST` if something is there.
+   */
+  async addFile(file: string, bytes: Uint8Array): Promise<WriteResult> {
+    await this.#pace.waitForTurn();
+    const shortage = await this.#findShortage(file, bytes.length);
+    if (shortage) {
+      return shortage;
     }
-    return swapInNewFile({ request: swap, retries: this.#retries });
+    await addNewFile(file, bytes);
+    return { kind: 'added' };
+  }
+
+  /** Says so if the disk `file` is on has too little room for `size` bytes more, else `null`. */
+  async #findShortage(file: string, size: number): Promise<WriteResult | null> {
+    const neededBytes = size + this.#minimumFreeBytes;
+    const freeBytes = await readFreeBytes(path.dirname(file));
+    return freeBytes < neededBytes ? { freeBytes, kind: 'low-on-space', neededBytes } : null;
   }
 }

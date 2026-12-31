@@ -12,7 +12,6 @@ import {
 interface OpenElement {
   element: XmlElement;
   rawName: string;
-  namespaces: ReadonlyMap<string, string>;
 }
 
 const MAX_XML_DEPTH = 64;
@@ -71,7 +70,10 @@ export function parseXml(source: string): XmlElement[] {
       if (endIndex === -1) {
         break;
       }
-      closeElement(stack, source.slice(cursor + 2, endIndex).trim());
+      closeElement(stack, source.slice(cursor + 2, endIndex).trim(), {
+        contentEnd: cursor,
+        end: endIndex + 1,
+      });
       cursor = endIndex + 1;
       continue;
     }
@@ -85,8 +87,8 @@ export function parseXml(source: string): XmlElement[] {
     if (parsedTag === undefined) {
       break;
     }
+    pushParsedElement(roots, stack, parsedTag, cursor);
     cursor = parsedTag.nextCursor;
-    pushParsedElement(roots, stack, parsedTag);
   }
 
   return roots;
@@ -111,8 +113,9 @@ function pushParsedElement(
   roots: XmlElement[],
   stack: OpenElement[],
   parsedTag: ParsedStartTag,
+  start: number,
 ): void {
-  const parentNamespaces = stack.at(-1)?.namespaces ?? BUILTIN_NAMESPACES;
+  const parentNamespaces = stack.at(-1)?.element.namespaces ?? BUILTIN_NAMESPACES;
   const namespaces = buildNamespaces(parentNamespaces, parsedTag.rawAttributes);
   const { localName, namespace } = resolveElementName(parsedTag.rawName, namespaces);
   const attributes = resolveAttributes(parsedTag.rawAttributes, namespaces);
@@ -122,6 +125,13 @@ function pushParsedElement(
     children: [],
     localName,
     namespace,
+    namespaces,
+    position: {
+      contentEnd: null,
+      end: parsedTag.isSelfClosing ? parsedTag.nextCursor : null,
+      start,
+      startTagEnd: parsedTag.nextCursor,
+    },
     text: '',
   };
 
@@ -133,7 +143,7 @@ function pushParsedElement(
   }
 
   if (!parsedTag.isSelfClosing && stack.length < MAX_XML_DEPTH) {
-    stack.push({ element, namespaces, rawName: parsedTag.rawName });
+    stack.push({ element, rawName: parsedTag.rawName });
   }
 }
 
@@ -165,9 +175,15 @@ function skipSpecialMarkup(source: string, cursor: number, stack: readonly OpenE
   return endIndex === -1 ? -1 : endIndex + 1;
 }
 
-function closeElement(stack: OpenElement[], closingName: string): void {
+function closeElement(
+  stack: OpenElement[],
+  closingName: string,
+  endTag: { contentEnd: number; end: number },
+): void {
   for (let index = stack.length - 1; index >= 0; index -= 1) {
-    if (stack[index]?.rawName === closingName) {
+    const open = stack[index];
+    if (open?.rawName === closingName) {
+      Object.assign(open.element.position, endTag);
       stack.length = index;
       return;
     }

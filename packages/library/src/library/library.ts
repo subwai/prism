@@ -243,7 +243,7 @@ export class PhotoLibrary {
     return this.changes.describe(changes);
   }
 
-  /** Runs `task`, which rewrites the file of `entryId`; see `LibraryChanges.rewrite`. */
+  /** Runs `task`, which rewrites the file of `entryId`, or a sidecar; see `LibraryChanges.rewrite`. */
   rewrite<Result>(entryId: string, task: () => Promise<Result>): Promise<Result> {
     return this.changes.rewrite(entryId, task);
   }
@@ -263,9 +263,9 @@ export class PhotoLibrary {
     return this.changes.move(...args);
   }
 
-  /** Settles once the moves the app is making are done; see `LibraryChanges.move`. */
-  ownMovesDone(): Promise<void> {
-    return this.changes.ownMovesDone();
+  /** Settles once the app's own moves, and rewrites of `ids`, are done; see `LibraryChanges`. */
+  ownChangesDone(ids: readonly string[]): Promise<void> {
+    return this.changes.ownChangesDone(ids);
   }
 
   /** Moves the ratings kept of `from`, and everything inside it, as it is renamed `to`. */

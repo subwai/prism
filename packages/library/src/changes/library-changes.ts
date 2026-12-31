@@ -65,7 +65,7 @@ export class LibraryChanges {
    * `move`.
    */
   private readonly moves = new OneAfterAnother();
-  /** The files the app is rewriting, by entry, which the watcher's reports wait for; see `rewrite`. */
+  /** The files the app is rewriting, by ID, which the watcher's reports wait for; see `rewrite`. */
   private readonly rewrites = new OneAfterAnotherPerKey<string>();
 
   constructor(private readonly sources: LibraryChangeSources) {}
@@ -77,18 +77,18 @@ export class LibraryChanges {
    * for.
    */
   async describe(changes: PathChange[]): Promise<FolderChange[]> {
-    // The watcher may have seen a move the app is making, which the catalog then has already.
-    await this.moves.done();
-    await Promise.all(changes.map(({ id }) => this.rewrites.done(id)));
+    // The watcher may have seen a move or rewrite the app is making, which the catalog then has
+    // already.
+    await this.ownChangesDone(changes.map(({ id }) => id));
     return this.write(changes);
   }
 
   /**
-   * Runs `task`, which rewrites the file of `entryId` without changing what it shows, as a rating
-   * does, after the rewrites before it of the same file. The watcher can see the new file before
-   * `task` has given it the old one's thumbnail and stored it. Its report waits until then, and
-   * finds nothing changed. Told earlier, the window would look for a thumbnail not there yet, and
-   * show an icon while the photo was read again to make it.
+   * Runs `task`, which rewrites the file of `entryId`, or the sidecar with that ID, without changing
+   * what it shows, as a rating does, after the rewrites before it of the same file. The watcher can
+   * see the new file before `task` has given it the old one's thumbnail and stored it. Its report
+   * waits until then, and finds nothing changed. Told earlier, the window would look for a thumbnail
+   * not there yet, and show an icon while the photo was read again to make it.
    */
   rewrite<Result>(entryId: string, task: () => Promise<Result>): Promise<Result> {
     return this.rewrites.run(entryId, task);
@@ -108,9 +108,13 @@ export class LibraryChanges {
     return catalog.committed();
   }
 
-  /** Settles once the moves the app is making are done, and the catalog has them. */
-  async ownMovesDone(): Promise<void> {
+  /**
+   * Settles once the moves the app is making, and its rewrites of the files `ids`, are done, and
+   * the catalog has them.
+   */
+  async ownChangesDone(ids: readonly string[]): Promise<void> {
     await this.moves.done();
+    await Promise.all(ids.map((id) => this.rewrites.done(id)));
   }
 
   private async write(changes: PathChange[]): Promise<FolderChange[]> {

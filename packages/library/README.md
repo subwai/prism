@@ -87,6 +87,10 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   stores parsed settings via `@prism/xmp-adjustments`, while `details/` parses any embedded XMP
   already loaded during a photo's EXIF read without a second read. Watcher events on `.xmp` files
   resync only the affected stems in that folder and report the paired photo's content change.
+- **RAW files are never written:** A RAW photo's rating goes into its sidecar, and nothing else in the
+  sidecar changes. `disk/` refuses to write a rating into a RAW file, whoever asks. The app's own
+  write of a sidecar runs as a rewrite of the sidecar's ID and stores it in the catalog as written, so
+  the watcher doesn't take it for another app's.
 - **Paired moves:** Every rename, rescue, Trash run and put-back of a photo moves its sidecar too.
   `sidecars/` finds the sidecar and works out its new name, and `disk/` moves the two: the photo
   first, then the sidecar, and the photo back again if the sidecar can't go. A new way to move a

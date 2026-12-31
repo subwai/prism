@@ -1,9 +1,11 @@
 import { writeRatingIntoFile } from '#disk/rating-file';
 import { ENTRY_GONE } from '#disk/refusal-messages';
+import { type RatedSidecar, rateInSidecar } from '#edits/rate-in-sidecar';
 import { requireEntryId, requireRating } from '#library/input-checks';
 import type { PhotoLibrary } from '#library/library';
 import { type ByteRange, readExif, thumbnailKey } from '@prism/media';
 import {
+  isRaw,
   keepsRatingInFile,
   LIBRARY_FOLDER_ID,
   parentIdOf,
@@ -29,10 +31,13 @@ export interface RatingRequest {
   stars: Rating | null;
 }
 
-/** A rated entry plus the exact byte ranges written in its file (`null` for folders or whole rewrites). */
+/** A rated entry, and what was written for it. */
 export interface RatedEntry {
   entry: PhotoEntry;
+  /** The bytes written in its own file: `null` if rewritten whole, or for a folder. */
   changedRanges: ByteRange[] | null;
+  /** The sidecar its rating was written into, if it is kept in one, as a RAW photo's is. */
+  sidecar: RatedSidecar | null;
 }
 
 /**
@@ -64,7 +69,25 @@ async function rateInFile(
     modifiedMs: after.mtimeMs,
     size: after.size,
   });
-  return { changedRanges, entry: { ...withRating(now, exif.rating ?? null), exif } };
+  return {
+    changedRanges,
+    entry: { ...withRating(now, exif.rating ?? null), exif },
+    sidecar: null,
+  };
+}
+
+/**
+ * Rates the RAW photo `entry` in its sidecar, as no byte of a camera's RAW file is ever changed. The
+ * entry comes back as the catalog shows it now: a photo rated in the camera has that rating again
+ * once its sidecar has none.
+ */
+async function rateRaw({ library, stars }: RatingRequest, entry: PhotoEntry): Promise<RatedEntry> {
+  const sidecar = await rateInSidecar(library, entry.id, stars);
+  return {
+    changedRanges: [],
+    entry: (await library.listedEntry(entry.id)) ?? withRating(entry, stars),
+    sidecar,
+  };
 }
 
 async function applyRating(request: RatingRequest): Promise<RatedEntry> {
@@ -73,17 +96,19 @@ async function applyRating(request: RatingRequest): Promise<RatedEntry> {
   if (!entry) {
     throw new Error(ENTRY_GONE);
   }
+  if (entry.kind === 'image' && isRaw(entry.name)) {
+    return rateRaw(request, entry);
+  }
   if (keepsRatingInFile(entry)) {
     return rateInFile(request, entry);
   }
   await library.keepRating(entryId, stars);
-  return { changedRanges: null, entry: withRating(entry, stars) };
+  return { changedRanges: null, entry: withRating(entry, stars), sidecar: null };
 }
 
 /**
  * Rates an entry of its library, after the ratings before it of the same entry, so the last one
- * chosen is the one it keeps. Returns both the updated entry and the exact byte ranges
- * written in its file (`null` when rewritten whole or for a folder).
+ * chosen is the one it keeps. Returns the updated entry, and what was written on the disk.
  */
 export function rateEntryWithRanges(request: RatingRequest): Promise<RatedEntry> {
   const { entryId, library, stars } = request;
@@ -97,8 +122,8 @@ export function rateEntryWithRanges(request: RatingRequest): Promise<RatedEntry>
 
 /**
  * Rates an entry of its library, or with `null` takes its rating away: a photo's or video's is
- * written into its file, and a folder's kept in the ratings file. Resolves with the entry as
- * rated, which the window shows at once.
+ * written into its file, or a RAW photo's into its sidecar, and a folder's kept in the ratings
+ * file. Resolves with the entry as rated, which the window shows at once.
  */
 export function rateEntry(request: RatingRequest): Promise<PhotoEntry> {
   return rateEntryWithRanges(request).then(({ entry }) => entry);

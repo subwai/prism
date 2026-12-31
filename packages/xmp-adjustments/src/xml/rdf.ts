@@ -6,6 +6,12 @@ const RDF_NAMESPACE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#';
 /** Namespace URI for Adobe Camera Raw settings (`crs:*`). */
 export const CRS_NAMESPACE = 'http://ns.adobe.com/camera-raw-settings/1.0/';
 
+/** Namespace URI for Adobe's basic properties (`xmp:*`), such as the rating. */
+export const XMP_NAMESPACE = 'http://ns.adobe.com/xap/1.0/';
+
+/** Namespace URI for Dublin Core (`dc:*`), which holds the keywords. */
+export const DC_NAMESPACE = 'http://purl.org/dc/elements/1.1/';
+
 /**
  * Collects every top-level `rdf:Description` element inside any `rdf:RDF` block.
  *

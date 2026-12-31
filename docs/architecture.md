@@ -821,7 +821,8 @@ before the edits.
 - **Info panel:** it lists the edits the catalog has of the photo, and names the ones Prism can't
   show, such as AI masks. The worker sends that list in words rather than the settings, as the
   strokes of a brushed mask can be large, and only while the panel is open.
-- **Ratings:** RAW photos can't be rated, as Prism never writes into one.
+- **Ratings:** a RAW photo is rated in its sidecar, as Prism never writes into a RAW file; see
+  [RAW photos' ratings](#raw-photos-ratings).
 - **Not shown:** the edits of HEIF, WebP, AVIF and GIF photos, which the engine doesn't decode.
 
 ### Old caches
@@ -1796,7 +1797,8 @@ first, past five million entries in all; the one opening is never pruned.
 An entry is rated from one to five stars, kept where it travels with the entry if it can be;
 `@prism/shared` says which kinds can keep it in their file. Photos and videos keep theirs in their
 files: a photo's goes through the library's [safe writer](#safe-writes-to-originals), and a
-video's through the media package's `writeVideoRating`.
+video's through the media package's `writeVideoRating`. A RAW photo's goes into its
+[sidecar](#raw-photos-ratings).
 
 A photo's rating is XMP's `xmp:Rating`. A write never rewrites the photo where it is, since a
 power cut or a dropped share partway through could leave it cut short:
@@ -1885,6 +1887,31 @@ several, an entry passes any. The views' filtering makes the set from every entr
 both places ratings are kept, so unrated is what neither rates. Unlike the other filters it keeps
 folders. Its facets count what each value lets through, unrated folders included, and the search
 field lists them under **At least** and **At most**, with **Unrated** apart.
+
+### RAW photos' ratings
+
+No byte of a camera's RAW file is ever changed. Its rating is kept as Lightroom keeps it, as
+`xmp:Rating` in the `.xmp` sidecar beside it:
+
+- **Writing:** `@prism/xmp-adjustments` changes only the characters of the rating, and reads the
+  result back to check it, so every edit Lightroom made stays byte for byte. A sidecar it can't
+  change safely, such as one that isn't valid XMP, is left alone and the rating fails with the
+  reason. The safe writer swaps the new sidecar in, or adds one to a photo that has none.
+- **A new sidecar's name:** `a.xmp` for `a.CR3`, as Lightroom names it, or `a.CR3.xmp` if `a.xmp`
+  would belong to another photo, such as an `a.ARW` in the same folder.
+- **Clearing:** takes the rating out of the sidecar, and makes none where there is none. A photo rated
+  in the camera then shows that rating again.
+- **After a write:** the catalog takes the sidecar in as written, with its size and time, so nothing
+  reads it again. The watcher's report of it waits for that, as for a photo's own file.
+- **On a host:** the operation log gets the sidecar's add or change, so mirrors copy it, and nothing
+  for the RAW file. In Prism's Trash a RAW photo can't be rated, so such a note is set aside.
+
+**Reading:** a photo's rating and keywords can be in its file, in its sidecar, or in both. The
+sidecar's count for a RAW photo, and the file's own for any other, since those are where Prism and
+other apps write them; either way the other fills in what the first doesn't say. Keywords come whole
+from one of the two, never mixed. The details in the catalog keep what the file itself says apart, so
+when a sidecar changes or goes, the photo isn't read again. They don't count as edits, so they change
+no thumbnail.
 
 ### Safe writes to originals
 
@@ -2029,7 +2056,8 @@ Mac's SSD at a load average of 16, however many files they hold. The file must m
 saw, as outside the Trash. A rating is then written into it where it lies, so Put Back brings it
 back with the edit, and is logged at its path in the Trash, where mirrors have it too. The edit's
 clock and the file's state are kept at the path it goes back to. The note is set aside if no file
-there matches or more than one does. A rename is also set aside, as Put Back goes by the names the
+there matches or more than one does. A RAW photo's rating is set aside, as its sidecar would have to
+be changed or added in the batch. A rename is also set aside, as Put Back goes by the names the
 Trash recorded, and so are edits of a folder that is gone: a note tells a folder only by its path,
 and a batch has a folder there too when only files inside it were trashed.
 

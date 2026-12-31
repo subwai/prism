@@ -1,6 +1,8 @@
 import type {
+  FileState,
   FoundEntry,
   NotesLibrary,
+  RatingWrite,
   TrashedFile,
   TrashRunResult,
 } from '#notes/applying/notes-library';
@@ -12,6 +14,7 @@ import {
   finishSidecarRename,
   libraryTrashOf,
   type PhotoLibrary,
+  type RatedEntry,
   rateEntryWithRanges,
   renameEntry,
   type TrashedEntry,
@@ -79,9 +82,9 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
       if (isInPrismTrash(path)) {
         const file = fileOfEntry(library.root, path);
         const written = await writeRatingIntoFile({ file, stars: rating, writer: library.writer });
-        return toByteSlices(written.changedRanges);
+        return { changedRanges: toByteSlices(written.changedRanges), sidecar: null };
       }
-      const { changedRanges } = await rateEntryWithRanges({
+      const rated = await rateEntryWithRanges({
         carryThumbnail: async ({ from, to }) => {
           const bytes = await packedStore.get(from);
           if (bytes) {
@@ -92,7 +95,7 @@ export function notesLibraryOf(sources: NotesSources): NotesLibrary {
         library,
         stars: rating,
       });
-      return toByteSlices(changedRanges);
+      return ratingWriteOf(rated);
     },
     rename: async (path, newName) => {
       const { sidecar } = await renameEntry(library, path, newName);
@@ -155,6 +158,22 @@ async function findFilesInTrash(root: string, path: string): Promise<TrashedFile
     }),
   );
   return looks.flat();
+}
+
+/** What rating an entry wrote, as the note applier takes it. */
+function ratingWriteOf({ changedRanges, sidecar }: RatedEntry): RatingWrite {
+  return {
+    changedRanges: toByteSlices(changedRanges),
+    sidecar: sidecar && {
+      after: fileStateOf(sidecar.after),
+      before: sidecar.before && fileStateOf(sidecar.before),
+      path: sidecar.id,
+    },
+  };
+}
+
+function fileStateOf({ modifiedMs, size }: { modifiedMs: number; size: number }): FileState {
+  return { modifiedTimeMs: modifiedMs, sizeBytes: size };
 }
 
 /** Converts `@prism/file-tags` byte ranges (`position`) to operation-log ranges (`offset`). */

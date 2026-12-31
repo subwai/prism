@@ -1,6 +1,5 @@
 import { isPhotoOrVideo } from '#entry-kinds';
 import type { PhotoEntry } from '#photos';
-import { isRaw } from '#raw';
 
 /** The stars an entry can be rated, from one to five. */
 export const RATINGS = [1, 2, 3, 4, 5] as const;
@@ -27,22 +26,19 @@ export function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry 
 
 /**
  * Whether `entry` keeps its rating in its own file, as XMP's `xmp:Rating`, which Lightroom,
- * Bridge and Windows Explorer read too. Photos and videos do. Folders have no file to keep it
- * in, so the app keeps theirs.
+ * Bridge and Windows Explorer read too. Photos and videos do, RAW photos in the `.xmp` sidecar
+ * beside them. Folders have no file to keep it in, so the app keeps theirs.
  */
 export function keepsRatingInFile(entry: Pick<PhotoEntry, 'kind'>): boolean {
   return isPhotoOrVideo(entry);
 }
 
 /**
- * Why `entry` can't be rated, in words for the user, or `null` if it can. A RAW photo keeps the
- * rating it was given elsewhere, as Prism would have to write its own into the file, and it never
- * writes into a camera's RAW file.
+ * Why `entry` can't be rated, in words for the user, or `null` if it can. Every entry can: a RAW
+ * photo's rating goes into its sidecar.
  */
-export function ratingRefusal(entry: Pick<PhotoEntry, 'kind' | 'name'>): string | null {
-  return entry.kind === 'image' && isRaw(entry.name)
-    ? 'RAW photos can’t be rated in Prism, as it never changes a camera’s RAW files.'
-    : null;
+export function ratingRefusal(_entry: Pick<PhotoEntry, 'kind' | 'name'>): string | null {
+  return null;
 }
 
 /**

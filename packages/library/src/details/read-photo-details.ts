@@ -24,7 +24,10 @@ export function parseEmbeddedAdjustments(
     return undefined;
   }
   try {
-    const { adjustments, adjustmentsHash } = parseXmpAdjustments(xmp, { source: 'embedded' });
+    const parsed = parseXmpAdjustments(xmp, { source: 'embedded' });
+    const { adjustmentsHash } = parsed;
+    // The rating and keywords are in the photo's details already, read from the same packet.
+    const { metadata: _inDetails, ...adjustments } = parsed.adjustments;
     const hasUnsupported = (adjustments.unsupported?.length ?? 0) > 0;
     if (adjustmentsHash === null && !hasUnsupported) {
       return undefined;
