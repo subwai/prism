@@ -5,6 +5,7 @@ import { matchAll, selectionOf } from '#repositories/queries/sql-helpers';
 import { joinEntryId, placeOf } from '@prism/shared';
 import { eq, gt, sql } from 'drizzle-orm';
 
+export { sidecarsInFolder } from '#repositories/folder-sidecars';
 export {
   changedEntryAdjustmentsSince,
   deleteSyncedEntryAdjustment,

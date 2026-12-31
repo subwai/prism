@@ -687,6 +687,7 @@ snapshots:
 				"@prism/shared": "workspace:*",
 				"@prism/sync": "workspace:*",
 				"@prism/trash": "workspace:*",
+				"@prism/xmp-adjustments": "workspace:*",
 				"p-limit": "catalog:",
 			},
 			"devDependencies": {
@@ -838,6 +839,7 @@ snapshots:
 		},
 
 		"packages/xmp-adjustments": {
+			"name": "@prism/xmp-adjustments",
 			"devDependencies": {
 				"@prism/typescript-configs": "workspace:*",
 				"@prism/vitest-config": "workspace:*",

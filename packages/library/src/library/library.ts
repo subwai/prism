@@ -1,3 +1,4 @@
+import { AdjustmentsReader } from '#adjustments/adjustments-reader';
 import type { PathChange } from '#changes/describe-changes';
 import { LibraryChanges } from '#changes/library-changes';
 import { type ContentInfo, noteShown, type ShownFiles } from '#changes/shown-files';
@@ -43,6 +44,8 @@ export class PhotoLibrary {
   readonly indexer: Indexer;
   /** Reads photos' EXIF details into the catalog. */
   readonly details: DetailsReader;
+  /** Reads companion `.xmp` sidecar adjustments into the catalog in the background. */
+  readonly adjustments: AdjustmentsReader;
   private readonly changes: LibraryChanges;
   /** Orders every disk read, the library's and the window's; waits while the share is offline. */
   readonly scheduler = new Scheduler(this.signal, (error) => this.share.failedOffline(error));
@@ -89,10 +92,12 @@ export class PhotoLibrary {
       share,
       signal,
     });
-    const { details, indexer } = this;
+    this.adjustments = new AdjustmentsReader({ catalog, root, scheduler, share, signal });
+    const { adjustments, details, indexer } = this;
     this.checkEveryFolder = () => indexer.passes.checkEveryFolder();
     this.readEveryFolder = () => indexer.passes.readEveryFolder();
     this.changes = new LibraryChanges({
+      adjustments,
       catalog,
       details,
       indexer,
@@ -103,21 +108,23 @@ export class PhotoLibrary {
     });
     const copyCheck = new LibraryCopyCheck(root, share);
     this.activity = libraryActivity({ catalog, copyCheck, indexer, scheduler, share });
-    // Wake the details reader after forgets, folder changes, or a share returning online.
+    // Wake readers after forgets, folder/sidecar changes, or a share returning online.
     catalog.onDetailsForgotten(() => details.wake());
     this.onFoldersChanged(() => details.wake());
+    indexer.onSidecarsChanged(() => adjustments.wake());
     share.onChange((state) => {
       scheduler.setPaused('offline', state === 'offline');
       if (state === 'online') {
         details.wake();
+        adjustments.retrySkipped();
         indexer.passes.checkEveryFolderAgain().catch(() => null);
       }
     });
+    adjustments.start();
   }
 
   /**
-   * Opens the folder at `root`, a canonical path; see `LibraryOptions`. Nothing here touches the
-   * disk, so a slow or offline share opens from its catalog.
+   * Opens the folder at `root`, a canonical path; see `LibraryOptions`. Nothing touches disk.
    */
   static open(root: string, options: LibraryOptions = {}): PhotoLibrary {
     requireString(root);
@@ -231,10 +238,7 @@ export class PhotoLibrary {
     return entryOnDisk(this.root, id, parentId);
   }
 
-  /**
-   * Looks at what the paths the watcher saw are now, and writes the changes to the catalog; see
-   * `LibraryChanges.describe`. Paths that changed nothing shown are left out.
-   */
+  /** Looks at what watched paths are now and writes changes to the catalog; see `LibraryChanges.describe`. */
   describeChanges(changes: PathChange[]): Promise<FolderChange[]> {
     return this.changes.describe(changes);
   }

@@ -1,3 +1,4 @@
+import type { AdjustmentsReader } from '#adjustments/adjustments-reader';
 import {
   changedFolders,
   describeChanges,
@@ -11,6 +12,11 @@ import {
   type ShownFiles,
   updateShownFiles,
 } from '#changes/shown-files';
+import {
+  applySidecarChanges,
+  mergeSidecarChanges,
+  splitSidecarChanges,
+} from '#changes/sidecar-changes';
 import type { DetailsReader } from '#details/details-reader';
 import type { Share } from '#disk/share/share';
 import type { Indexer } from '#indexer/indexer';
@@ -26,6 +32,7 @@ import {
 
 export interface LibraryChangeSources {
   root: string;
+  adjustments: AdjustmentsReader;
   catalog: Catalog;
   details: DetailsReader;
   indexer: Indexer;
@@ -92,26 +99,41 @@ export class LibraryChanges {
   }
 
   private async write(changes: PathChange[]): Promise<FolderChange[]> {
-    const { catalog, indexer, root, share, shownFiles } = this.sources;
+    const { adjustments, catalog, indexer, root, share, shownFiles } = this.sources;
     // Compared with every write so far, such as a rating's rewrite, which then changes nothing.
     await catalog.committed();
-    const observed = await observeChanges({
-      changes,
-      lookup: (ids) => catalog.call('catalogEntriesAt', ids),
-      root,
-      shown: shownFiles,
-    });
-    // Paths the watcher saw just before the volume went away cannot be looked at, and that says
-    // nothing about whether they are gone. When it comes back, that is sent as a change to
-    // everything.
-    if (observed.some(({ entry }) => entry === null) && !(await share.isVolumeThere())) {
-      return [];
+    const { regular, sidecars } = splitSidecarChanges(changes);
+    let described: FolderChange[] = [];
+    const removedFolders = new Set<string>();
+    if (regular.length > 0) {
+      const observed = await observeChanges({
+        changes: regular,
+        lookup: (ids) => catalog.call('catalogEntriesAt', ids),
+        root,
+        shown: shownFiles,
+      });
+      // Paths the watcher saw just before the volume went away cannot be looked at, and that says
+      // nothing about whether they are gone. When it comes back, that is sent as a change to
+      // everything.
+      if (observed.some(({ entry }) => entry === null) && !(await share.isVolumeThere())) {
+        return [];
+      }
+      for (const { entry, id, known } of observed) {
+        if (entry === null && known?.kind === 'directory') {
+          removedFolders.add(id);
+        }
+      }
+      described = describeChanges(observed);
+      updateShownFiles(shownFiles, described);
+      indexer.forget(changedFolders(described));
+      this.writeToCatalog(described);
     }
-    const described = describeChanges(observed);
-    updateShownFiles(shownFiles, described);
-    indexer.forget(changedFolders(described));
-    this.writeToCatalog(described);
-    return catalog.committed().then(() => described);
+    const sidecarDriven =
+      sidecars.length > 0
+        ? await applySidecarChanges({ adjustments, catalog, root, share }, sidecars, removedFolders)
+        : [];
+    const merged = mergeSidecarChanges(described, sidecarDriven);
+    return catalog.committed().then(() => merged);
   }
 
   /**

@@ -65,6 +65,11 @@ export class Indexer {
     return this.folderSync.onContentsChanged(listener);
   }
 
+  /** Calls `listener` whenever a folder read records new or updated `.xmp` sidecars. */
+  onSidecarsChanged(listener: () => void): () => void {
+    return this.folderSync.onSidecarsChanged(listener);
+  }
+
   /**
    * Reads the folders of `scope` the catalog may have wrong, until done or `signal` aborts: its
    * own folder at once, and the folders inside it ahead of the walker's other folders; see

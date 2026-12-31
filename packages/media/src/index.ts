@@ -1,4 +1,4 @@
-export { readExif } from '#exif';
+export { type PhotoExifWithXmp, readExif, readExifWithXmp } from '#exif';
 export {
   type ConversionRunner,
   type Conversions,

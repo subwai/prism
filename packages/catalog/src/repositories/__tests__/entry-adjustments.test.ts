@@ -8,6 +8,7 @@ import { entryAt } from '#repositories/entries/photo-entries';
 import {
   entryAdjustmentsAt,
   entryAdjustmentsByNumber,
+  sidecarsInFolder,
   unreadAdjustmentsAfter,
 } from '#repositories/entry-adjustments';
 import { registerLibrary } from '#repositories/libraries';
@@ -58,6 +59,17 @@ test('entry-adjustments queries use their named indexes with no temp B-tree', ()
   expect(byNumberPlans[0]).toMatch(
     /SEARCH entry_adjustments USING INTEGER PRIMARY KEY \(rowid=\?\)/u,
   );
+
+  const folderPlans = explainPlans(database, () => {
+    sidecarsInFolder(db, library, 'Trips');
+  });
+  expect(folderPlans).toHaveLength(1);
+  expect(folderPlans[0]).toMatch(/USING (?:COVERING )?INDEX folders_path/u);
+  expect(folderPlans[0]).toMatch(/USING (?:COVERING )?INDEX entries_parent/u);
+  expect(folderPlans[0]).toMatch(
+    /SEARCH entry_adjustments USING INTEGER PRIMARY KEY \(rowid=\?\)/u,
+  );
+  expect(folderPlans[0]).not.toMatch(/TEMP B-TREE/u);
 });
 
 test('sidecar upsert, unread batching, parsed adjustments, and staleness guard round-trip cleanly', () => {
@@ -225,6 +237,9 @@ test('embedded adjustments, clearSidecars tombstones, entry cascade, and removeL
   expect(entryAdjustmentsByNumber(db, entryB)?.source).toBe('embedded');
   // Embedded write never clobbers an existing sidecar row.
   expect(entryAdjustmentsByNumber(db, entryA)?.source).toBe('sidecar');
+  // `sidecarsInFolder` lists only `'sidecar'` rows in that folder, omitting `'embedded'` rows.
+  expect(sidecarsInFolder(db, library, 'Trips')).toEqual([sidecar('Trips/a.cr3', 'a.xmp')]);
+  expect(sidecarsInFolder(db, library, '.')).toEqual([]);
 
   // Clearing adjustments deletes the row, resets `entries.adjustments_hash`, and records a tombstone.
   writeCatalog(db, library, [{ ids: ['Trips/b.jpg'], kind: 'clearSidecars' }]);

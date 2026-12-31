@@ -26,6 +26,7 @@
     "@prism/shared": "workspace:*",
     "@prism/sync": "workspace:*",
     "@prism/trash": "workspace:*",
+    "@prism/xmp-adjustments": "workspace:*",
     "p-limit": "catalog:"
   },
   "devDependencies": {

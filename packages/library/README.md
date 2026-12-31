@@ -9,15 +9,15 @@ files carry no layer suffix.
 
 ## The layers
 
-| Folder                                                          | What it's for                                                                                                               |
-| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `library/`                                                      | The library as a whole: opening a folder, checks of what the window sends, activity reporting, and joining the parts below. |
-| `indexer/`, `details/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                                       |
-| `disk/`                                                         | Every call to the file system, as plain functions named for what they do on disk.                                           |
-| `disk/share/`                                                   | What only a network share does: whether it is online, and whether a folder is on one.                                       |
-| `disk/trash/`                                                   | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.                     |
-| `disk/safe-write/`                                              | The safe writer: every write into an original, in place or as a new copy.                                                   |
-| `scheduler/`                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.                    |
+| Folder                                                                          | What it's for                                                                                                               |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `library/`                                                                      | The library as a whole: opening a folder, checks of what the window sends, activity reporting, and joining the parts below. |
+| `indexer/`, `details/`, `adjustments/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                                       |
+| `disk/`                                                                         | Every call to the file system, as plain functions named for what they do on disk.                                           |
+| `disk/share/`                                                                   | What only a network share does: whether it is online, and whether a folder is on one.                                       |
+| `disk/trash/`                                                                   | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.                     |
+| `disk/safe-write/`                                                              | The safe writer: every write into an original, in place or as a new copy.                                                   |
+| `scheduler/`                                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.                    |
 
 `src/index.ts` is the package's entry point. The catalog has no folder here: the library reaches it
 only through `@prism/catalog`'s client, so no SQL lives in this package. Desktop views, window
@@ -79,6 +79,14 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   and the root folder's own file ID, which it saved in its private data as it was set up. That
   writes nothing into the library, which a read-only host may not do. Whenever the check fails,
   the library pauses as offline and removes nothing from the catalog.
+- **Sidecars and Lightroom adjustments:** Companion `.xmp` sidecar files are never inserted as
+  gallery entries. During each folder's existing listing, the indexer pairs `.xmp` files with their
+  photos in memory (making zero extra status calls), preferring exact `<filename>.xmp` over
+  `<stem>.xmp` and attaching a shared `<stem>.xmp` to a RAW photo ahead of a sibling non-RAW photo.
+  The background reader in `adjustments/` reads unread `.xmp` files through the scheduler and
+  stores parsed settings via `@prism/xmp-adjustments`, while `details/` parses any embedded XMP
+  already loaded during a photo's EXIF read without a second read. Watcher events on `.xmp` files
+  resync only the affected stems in that folder and report the paired photo's content change.
 - **Native directory listing:** Desktop SMB shares list folders with Node's standard folder and
   file-status calls. On a host's own local disk, opening two million files one by one lets Windows
   Defender inspect every open and takes tens of minutes. A host can instead pick the native folder
@@ -97,7 +105,7 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
 - **Only `disk/` touches the file system.** No other folder imports `node:fs`, `@prism/fs-native`,
   or `@prism/trash`. A service calls a `disk/` function instead, so it reads as the app's steps.
 - **Disk work that grows with the library goes through the scheduler.** That's reading folders,
-  reading photos' details, and thumbnails a consumer schedules on it. Actions the user asks for
+  reading photos' details and sidecar adjustments, and thumbnails a consumer schedules on it. Actions the user asks for
   once, such as a rename, a rating, reading one photo's info or a run to the Trash, call `disk/`
   straight away, as do the checks that the share is online and the folder watcher.
 - **A `disk/` function is a plain call.** It adds no wrapper object per entry and no extra look at

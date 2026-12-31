@@ -136,12 +136,11 @@ test('a launch’s check asks the catalog nothing for each folder it walks', asy
   await again.checkEveryFolder();
   // Only the library's own folder is read, as no other changed. The list of folders to walk
   // carries what the catalog kept of each, and is asked for once more as the walk ends.
-  expect(calls.filter((method) => method !== 'photosToRead').toSorted()).toEqual([
-    'folderBeforeRead',
-    'fullReads',
-    'lastReadsToWalk',
-    'lastReadsToWalk',
-  ]);
+  expect(
+    calls
+      .filter((method) => method !== 'photosToRead' && method !== 'unreadAdjustments')
+      .toSorted(),
+  ).toEqual(['folderBeforeRead', 'fullReads', 'lastReadsToWalk', 'lastReadsToWalk']);
 });
 
 /** Every value of whether work waits for a launch's check, as `library`'s activity changed. */
