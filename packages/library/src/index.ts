@@ -1,3 +1,4 @@
+export type { AdjustmentsReader } from '#adjustments/adjustments-reader';
 export type { DetailsHandOver } from '#details/details-hand-over';
 export type { DetailsReader } from '#details/details-reader';
 export { readVolumeIdentity, type VolumeIdentity } from '#disk/library-identity';

@@ -158,6 +158,15 @@ interface ExifrResult {
   exif: PhotoExif;
   /** Whether that includes the photo's XMP. If not, its rating and site counts are still to read. */
   includesXmp: boolean;
+  /** Raw embedded XMP packet text already read by exifr, if present. */
+  xmp?: string;
+}
+
+/** A photo's EXIF details together with any embedded XMP packet already read in the same pass. */
+export interface PhotoExifWithXmp {
+  exif: PhotoExif;
+  /** Raw embedded XMP packet text when the EXIF pass already read it; never triggers a second read. */
+  xmp?: string;
 }
 
 /** Whether `reader` reads XMP from the kind of photo it was given. This reads exifr's internals. */
@@ -179,8 +188,13 @@ async function parseExif(file: string | Buffer): Promise<ExifrResult> {
   try {
     await reader.read(file);
     const exif = exifFrom((await reader.parse()) as Fields | undefined);
-    const counted = withSiteCounts(exif, siteCountsInXmp(xmpPacketOf(reader)));
-    return { exif: counted, includesXmp: readsXmp(reader) };
+    const xmp = xmpPacketOf(reader);
+    const counted = withSiteCounts(exif, siteCountsInXmp(xmp));
+    return {
+      exif: counted,
+      includesXmp: readsXmp(reader),
+      ...(xmp === undefined ? {} : { xmp }),
+    };
   } catch (error) {
     if (error instanceof Error && 'code' in error) {
       throw error;
@@ -229,15 +243,16 @@ async function videoExif(file: string): Promise<PhotoExif> {
 /** The photo's details, with the rating and site counts in its XMP if exifr didn't read it. */
 async function completePhotoExif(
   file: string,
-  { exif, includesXmp }: ExifrResult,
-): Promise<PhotoExif> {
+  { exif, includesXmp, xmp }: ExifrResult,
+): Promise<PhotoExifWithXmp> {
   if (includesXmp) {
-    return exif;
+    return xmp === undefined ? { exif } : { exif, xmp };
   }
   // That failing, as ExifTool does without Perl, leaves the rest of the details as they are.
-  const { rating, siteCounts } = await readXmpOfPhoto(file).catch(() => ({}) as XmpOfPhoto);
-  const rated = rating ? { ...exif, rating } : exif;
-  return withSiteCounts(rated, siteCountsFrom(siteCounts));
+  const fromXmp = await readXmpOfPhoto(file).catch(() => ({}) as XmpOfPhoto);
+  const rated = fromXmp.rating ? { ...exif, rating: fromXmp.rating } : exif;
+  const completed = withSiteCounts(rated, siteCountsFrom(fromXmp.siteCounts));
+  return fromXmp.xmp === undefined ? { exif: completed } : { exif: completed, xmp: fromXmp.xmp };
 }
 
 /**
@@ -245,7 +260,18 @@ async function completePhotoExif(
  * as `readExif` so single-pass reads never touch the photo twice when exifr reads its XMP.
  */
 export async function readPhotoExifFromBytes(file: string, bytes: Buffer): Promise<PhotoExif> {
-  return completePhotoExif(file, await parseExif(bytes));
+  return (await completePhotoExif(file, await parseExif(bytes))).exif;
+}
+
+/**
+ * Reads `file`'s EXIF details and returns any embedded XMP packet that the same pass already read
+ * without making an additional disk read.
+ */
+export async function readExifWithXmp(file: string): Promise<PhotoExifWithXmp> {
+  if (mediaKind(file) === 'video') {
+    return { exif: await videoExif(file) };
+  }
+  return completePhotoExif(file, await exifOf(file));
 }
 
 /**
@@ -254,8 +280,5 @@ export async function readPhotoExifFromBytes(file: string, bytes: Buffer): Promi
  * failure to read the file at all rejects, so it is tried again later.
  */
 export async function readExif(file: string): Promise<PhotoExif> {
-  if (mediaKind(file) === 'video') {
-    return videoExif(file);
-  }
-  return completePhotoExif(file, await exifOf(file));
+  return (await readExifWithXmp(file)).exif;
 }

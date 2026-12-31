@@ -8,8 +8,15 @@ import type { Share } from '#disk/share/share';
 import { ShareOfflineError } from '#disk/share/share-offline-error';
 import type { FolderStates } from '#indexer/folder-states';
 import type { FolderRead } from '#indexer/index-run';
+import { diffSidecars, pairSidecars } from '#indexer/pair-sidecars';
 import { type EntriesRead, writeChangedEntries } from '#indexer/write-changed-entries';
-import type { Catalog, CatalogEntry, CatalogWrite, FolderTimes } from '@prism/catalog';
+import type {
+  Catalog,
+  CatalogEntry,
+  CatalogWrite,
+  FolderTimes,
+  SidecarMetadata,
+} from '@prism/catalog';
 import { depthOf, errorMessage, Listeners, type ReadError } from '@prism/shared';
 import { fileOfEntry } from '@prism/shared/entry-files';
 import { isNotFoundOrNotAFolder } from '@prism/shared/fs-errors';
@@ -49,14 +56,7 @@ function folderReaderOf(option: DirectoryReaderOption): FolderReader {
   if (typeof option === 'function') {
     return option;
   }
-  switch (option) {
-    case 'native': {
-      return readFolderNative;
-    }
-    default: {
-      return readFolder;
-    }
-  }
+  return option === 'native' ? readFolderNative : readFolder;
 }
 
 /** The folder a read is of, and when it began. */
@@ -70,6 +70,8 @@ interface ReadStart {
 interface CatalogBefore {
   /** The folder's entries, by ID. The read takes out each one it lists. */
   known: Map<string, CatalogEntry>;
+  /** Existing `'sidecar'` rows recorded for entries in the folder. */
+  sidecars: SidecarMetadata[];
   /** The IDs of its subfolders. */
   subfolders: Set<string>;
   /** Whether the catalog had read the folder to the end before. */
@@ -83,6 +85,7 @@ interface CatalogBefore {
  */
 export class FolderSync {
   readonly #contentsChangedListeners = new Listeners<string>();
+  readonly #sidecarsChangedListeners = new Listeners();
   /**
    * The number of the last write of each folder's rows. The window's reads of a folder wait for
    * it, because the catalog's reader only sees what has been written.
@@ -101,6 +104,11 @@ export class FolderSync {
    */
   onContentsChanged(listener: (folderId: string) => void): () => void {
     return this.#contentsChangedListeners.add(listener);
+  }
+
+  /** Calls `listener` whenever a folder read records new or updated `.xmp` sidecars. */
+  onSidecarsChanged(listener: () => void): () => void {
+    return this.#sidecarsChangedListeners.add(listener);
   }
 
   /** Settles once the rows of `folderId` written so far are in the catalog. */
@@ -139,12 +147,15 @@ export class FolderSync {
 
   /** What the catalog has of `folderId` now, before the read. */
   async #catalogBefore(folderId: string): Promise<CatalogBefore> {
-    const { entries, isIndexed } = await this.sources.catalog.call('folderBeforeRead', folderId);
+    const { entries, isIndexed, sidecars } = await this.sources.catalog.call(
+      'folderBeforeRead',
+      folderId,
+    );
     const known = new Map(entries.map((entry) => [entry.id, entry]));
     const subfolders = new Set(
       [...known.values()].filter((entry) => entry.kind === 'directory').map((entry) => entry.id),
     );
-    return { isIndexed, known, subfolders };
+    return { isIndexed, known, sidecars, subfolders };
   }
 
   /** Reads the entries of `folderId` from the disk, writing the ones that differ from `known`. */
@@ -208,11 +219,7 @@ export class FolderSync {
   async #finishRead(
     start: ReadStart,
     before: CatalogBefore,
-    {
-      errors,
-      subfolders,
-      times,
-    }: { errors: ReadError[]; subfolders: string[]; times: FolderTimes | null },
+    read: EntriesRead & { times: FolderTimes | null },
   ): Promise<FolderRead> {
     const { folderId } = start;
     // If the folder changed again while we read it, this read is incomplete, so the next read
@@ -225,17 +232,35 @@ export class FolderSync {
     }
     const wasFailed = this.states.clearFailure(folderId);
     if (complete) {
-      this.#markRead(start, before.known, times);
+      this.#markRead(start, before.known, read.times);
+      this.#syncSidecars(folderId, before, read);
     }
     // The subfolders differ from the ones the catalog had: there is one it did not have, or,
     // once the read is complete, there are fewer.
     const contentsChanged =
-      subfolders.some((id) => !before.subfolders.has(id)) ||
-      (complete && subfolders.length !== before.subfolders.size);
+      read.subfolders.some((id) => !before.subfolders.has(id)) ||
+      (complete && read.subfolders.length !== before.subfolders.size);
     if (contentsChanged || wasFailed || (complete && !before.isIndexed)) {
       this.#reportContentsChanged(folderId);
     }
-    return { error: null, errors, missing: false, subfolders };
+    return { error: null, errors: read.errors, missing: false, subfolders: read.subfolders };
+  }
+
+  /** Pairs `.xmp` sidecars collected during the folder read and writes only what changed. */
+  #syncSidecars(folderId: string, before: CatalogBefore, read: EntriesRead): void {
+    const paired = pairSidecars(read.photos, read.sidecars);
+    const { cleared, upserts } = diffSidecars(
+      before.sidecars,
+      paired,
+      new Set(before.known.keys()),
+    );
+    if (upserts.length > 0) {
+      this.#write(folderId, { kind: 'upsertSidecars', sidecars: upserts });
+      this.#sidecarsChangedListeners.tell();
+    }
+    if (cleared.length > 0 && !read.hasUnreadableSidecar) {
+      this.#write(folderId, { ids: cleared, kind: 'clearSidecars' });
+    }
   }
 
   /**

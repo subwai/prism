@@ -1,4 +1,6 @@
 import type { FolderReadPart } from '#disk/read-folder';
+import type { ListedSidecar } from '#disk/sidecar-file';
+import { isPairablePhoto, isSidecarName, type PairableEntry } from '#indexer/pair-sidecars';
 import type { CatalogEntry, CatalogWrite, FolderTimes } from '@prism/catalog';
 import { parentIdOf, type PhotoEntry, type ReadError } from '@prism/shared';
 
@@ -33,6 +35,12 @@ export function hasChanged(known: CatalogEntry | undefined, entry: PhotoEntry) {
 export interface EntriesRead {
   /** The entries that could not be read. */
   errors: ReadError[];
+  /** Whether any `.xmp` sidecar failed to stat during the read, so existing sidecars stay intact. */
+  hasUnreadableSidecar: boolean;
+  /** Pairable photos seen in the folder, for in-memory sidecar pairing. */
+  photos: PairableEntry[];
+  /** Companion `.xmp` sidecars seen in the folder; never inserted into `entries`. */
+  sidecars: ListedSidecar[];
   /** The folders listed. */
   subfolders: string[];
   /**
@@ -42,9 +50,22 @@ export interface EntriesRead {
   outcome: { kind: 'read'; times: FolderTimes | null } | { kind: 'failed'; error: unknown };
 }
 
+function sidecarFrom(entry: PhotoEntry): ListedSidecar | null {
+  if (!entry.metadata) {
+    return null;
+  }
+  return {
+    inode: entry.metadata.inode ?? null,
+    modifiedMs: entry.metadata.modifiedMs,
+    name: entry.name,
+    size: entry.metadata.size,
+  };
+}
+
 /**
  * Hands `write` the entries of a folder's read, `parts`, that differ from what the catalog has of
  * them in `known`, a chunk at a time, and returns what the read found.
+ * - `.xmp` sidecar files are collected in memory for pairing and never written to `entries`.
  * - Each listed entry is taken out of `known`, so what is left there is gone from the folder.
  * - What was read before a failure is still written and returned.
  */
@@ -54,45 +75,69 @@ export async function writeChangedEntries(
   write: (listed: PhotoEntry[]) => void,
 ): Promise<EntriesRead> {
   const errors: ReadError[] = [];
+  const photos: PairableEntry[] = [];
+  const sidecars: ListedSidecar[] = [];
   const subfolders: string[] = [];
   let changed: PhotoEntry[] = [];
+  let hasUnreadableSidecar = false;
   let times: FolderTimes | null = null;
   try {
     for await (const part of parts) {
-      switch (part.kind) {
-        case 'folder-times': {
-          ({ times } = part);
-          break;
-        }
-        case 'error': {
-          errors.push(part.error);
-          break;
-        }
-        default: {
-          const { entry } = part;
-          if (entry.kind === 'directory') {
-            subfolders.push(entry.id);
-          }
-          if (hasChanged(known.get(entry.id), entry)) {
-            changed.push(entry);
-          }
-          if (changed.length >= WRITE_CHUNK) {
-            write(changed);
-            changed = [];
-          }
-          known.delete(entry.id);
-        }
+      if (part.kind === 'folder-times') {
+        ({ times } = part);
+        continue;
       }
+      if (part.kind === 'error') {
+        errors.push(part.error);
+        continue;
+      }
+      const { entry } = part;
+      if (entry.kind !== 'directory' && isSidecarName(entry.name)) {
+        const listedSidecar = sidecarFrom(entry);
+        if (listedSidecar) {
+          sidecars.push(listedSidecar);
+        } else {
+          hasUnreadableSidecar = true;
+        }
+        continue;
+      }
+      if (entry.kind === 'directory') {
+        subfolders.push(entry.id);
+      } else if (isPairablePhoto(entry)) {
+        photos.push({ id: entry.id, kind: entry.kind, name: entry.name });
+      }
+      if (hasChanged(known.get(entry.id), entry)) {
+        changed.push(entry);
+      }
+      if (changed.length >= WRITE_CHUNK) {
+        write(changed);
+        changed = [];
+      }
+      known.delete(entry.id);
     }
   } catch (error) {
-    return { errors, outcome: { error, kind: 'failed' }, subfolders };
+    return {
+      errors,
+      hasUnreadableSidecar,
+      outcome: { error, kind: 'failed' },
+      photos,
+      sidecars,
+      subfolders,
+    };
   } finally {
     // What was read before a failure still holds.
     if (changed.length > 0) {
       write(changed);
     }
   }
-  return { errors, outcome: { kind: 'read', times }, subfolders };
+  return {
+    errors,
+    hasUnreadableSidecar,
+    outcome: { kind: 'read', times },
+    photos,
+    sidecars,
+    subfolders,
+  };
 }
 
 /**
@@ -104,8 +149,12 @@ export function foldersWrittenBy(writes: CatalogWrite[]): string[] {
       case 'list': {
         return write.entries.map((entry) => entry.parentId);
       }
-      case 'remove': {
+      case 'remove':
+      case 'clearSidecars': {
         return write.ids.map((id) => parentIdOf(id));
+      }
+      case 'upsertSidecars': {
+        return write.sidecars.map((sidecar) => parentIdOf(sidecar.id));
       }
       case 'markIndexed': {
         return [write.folderId];

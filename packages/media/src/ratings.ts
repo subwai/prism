@@ -23,6 +23,8 @@ export interface XmpOfPhoto {
   rating?: Rating;
   /** What the site it was saved from counted of it. */
   siteCounts?: SiteCounts;
+  /** Raw XMP packet text when the reader already loaded it. */
+  xmp?: string;
 }
 
 /** The XMP packet as ExifTool gives binary data with `-b`: as text, or as `base64:` and Base64. */
@@ -50,6 +52,7 @@ async function readXmpWithExifTool(file: string): Promise<XmpOfPhoto> {
   return {
     rating: ratingFrom(tags.Rating),
     siteCounts: packet === undefined ? undefined : readXmpSiteCounts(packet),
+    ...(packet === undefined ? {} : { xmp: packet }),
   };
 }
 

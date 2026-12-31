@@ -254,10 +254,16 @@ export class DetailsReader {
   async #readPhoto(photo: UnreadPhoto): Promise<void> {
     const { catalog, onDetailsWritten, root, scheduler, signal } = this.sources;
     try {
-      const details = await scheduler.run('details', photo.id, this.#priority, () =>
-        readDetailsFromDisk(root, photo),
+      const { details, embeddedAdjustments } = await scheduler.run(
+        'details',
+        photo.id,
+        this.#priority,
+        () => readDetailsFromDisk(root, photo),
       );
       catalog.write({ details: [details], kind: 'storeDetails' });
+      if (embeddedAdjustments) {
+        catalog.write({ adjustments: [embeddedAdjustments], kind: 'storeAdjustments' });
+      }
       onDetailsWritten?.();
     } catch (error) {
       if (!signal.aborted) {

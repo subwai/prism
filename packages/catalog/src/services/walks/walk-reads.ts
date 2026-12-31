@@ -1,5 +1,6 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { catalogEntriesIn, type CatalogEntry } from '#repositories/entries/entries';
+import { type SidecarMetadata, sidecarsInFolder } from '#repositories/entry-adjustments';
 import { lastReadsOfFoldersInside } from '#repositories/folders';
 import { isIndexed, lastFolderRead, type LastFolderRead } from '#repositories/indexed-folders';
 
@@ -22,6 +23,8 @@ export function lastReadsToWalk(
 export interface FolderBeforeRead {
   /** What the catalog holds directly inside the folder. */
   entries: CatalogEntry[];
+  /** Companion `.xmp` sidecars recorded for entries directly inside the folder. */
+  sidecars: SidecarMetadata[];
   /** Whether the catalog had read the folder to the end before. */
   isIndexed: boolean;
 }
@@ -35,5 +38,6 @@ export function folderBeforeRead(
   return {
     entries: catalogEntriesIn(db, library, directoryId),
     isIndexed: isIndexed(db, library, directoryId),
+    sidecars: sidecarsInFolder(db, library, directoryId),
   };
 }

@@ -1,4 +1,4 @@
-import { exifFrom, readExif } from '#exif';
+import { exifFrom, readExif, readExifWithXmp } from '#exif';
 import { writeTags } from '@prism/file-tags';
 import { copyFile, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -48,6 +48,12 @@ test('photos are read with the keywords editors write in XMP', async () => {
     camera: 'Canon EOS R5',
     tags: ['sunset', 'beach', 'family'],
   });
+  const withXmp = await readExifWithXmp(file);
+  expect(withXmp.exif).toEqual({
+    camera: 'Canon EOS R5',
+    tags: ['sunset', 'beach', 'family'],
+  });
+  expect(withXmp.xmp).toContain('<dc:subject>');
 });
 
 /** `jpeg` with segments of other software's data, about 64 KB each, before its details. */
