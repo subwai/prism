@@ -1,5 +1,6 @@
 import { HostEventBroadcaster } from '#library/event-broadcaster';
 import { parsePreviewQueryParams } from '#library/preview-cache';
+import { wantedAdjustments } from '#library/wanted-adjustments';
 import { catchUpResultToWireResponse } from '#server/routes/change-page-wire';
 import type { CatchUpPageResult } from '@prism/catalog';
 import { entryThumbnailKey, listedThumbnailKey } from '@prism/media';
@@ -96,15 +97,22 @@ describe('host library helpers', () => {
   it('parses and clamps preview query parameters safely', () => {
     expect(parsePreviewQueryParams(new URLSearchParams())).toEqual({
       kind: 'ok',
-      params: { format: 'webp', maxDimensionPx: DEFAULT_PREVIEW_DIMENSION_PX },
+      params: {
+        format: 'webp',
+        isFullSize: false,
+        maxDimensionPx: DEFAULT_PREVIEW_DIMENSION_PX,
+      },
+    });
+    expect(parsePreviewQueryParams(new URLSearchParams('full=1'))).toMatchObject({
+      params: { isFullSize: true },
     });
     expect(parsePreviewQueryParams(new URLSearchParams('maxDimension=64&format=jpeg'))).toEqual({
       kind: 'ok',
-      params: { format: 'jpeg', maxDimensionPx: MIN_PREVIEW_DIMENSION_PX },
+      params: { format: 'jpeg', isFullSize: false, maxDimensionPx: MIN_PREVIEW_DIMENSION_PX },
     });
     expect(parsePreviewQueryParams(new URLSearchParams('maxDimensionPx=99999'))).toEqual({
       kind: 'ok',
-      params: { format: 'webp', maxDimensionPx: MAX_PREVIEW_DIMENSION_PX },
+      params: { format: 'webp', isFullSize: false, maxDimensionPx: MAX_PREVIEW_DIMENSION_PX },
     });
     expect(parsePreviewQueryParams(new URLSearchParams('format=bmp'))).toMatchObject({
       kind: 'invalid',
@@ -112,6 +120,19 @@ describe('host library helpers', () => {
     expect(parsePreviewQueryParams(new URLSearchParams('maxDimensionPx=-10'))).toMatchObject({
       kind: 'invalid',
     });
+  });
+
+  it('keeps nothing of an edited photo once its edits changed again', async () => {
+    const adjustments = {
+      hash: 'new',
+      settings: { hasSettings: true, schemaVersion: 1 as const },
+    };
+    const library = { adjustmentsOf: vi.fn(() => Promise.resolve(adjustments)) };
+    await expect(wantedAdjustments(library, 'a.jpg', null)).resolves.toBeNull();
+    // Most photos have no edits, so they cost no look at the catalog.
+    expect(library.adjustmentsOf).not.toHaveBeenCalled();
+    await expect(wantedAdjustments(library, 'a.jpg', 'new')).resolves.toBe(adjustments);
+    await expect(wantedAdjustments(library, 'a.jpg', 'old')).rejects.toThrow(/edits changed/u);
   });
 
   it('throttles catalog-changed pushes, coalesces detailsOnly, and cleans up disconnected sinks', async () => {

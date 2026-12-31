@@ -96,6 +96,11 @@ export interface CatchUpApplyResult {
   appliedRows: number;
   structuralRows: number;
   onlyDetails: boolean;
+  /**
+   * Whether a photo already listed has other edits now, so its thumbnail is another one. It counts
+   * as `onlyDetails` too, as no view lists or sorts photos by their edits.
+   */
+  editsChanged: boolean;
   treeChanged: boolean;
   /**
    * The folders that an entry or a subfolder left, by their paths before the catch-up: removed,
@@ -121,6 +126,8 @@ export interface CatchUpProgress {
   appliedRows: number;
   structuralRows: number;
   onlyDetails: boolean;
+  /** See `CatchUpApplyResult.editsChanged`. */
+  editsChanged: boolean;
   treeChanged: boolean;
   /** See `CatchUpApplyResult.vacatedFolders`. */
   vacatedFolders: Set<string>;

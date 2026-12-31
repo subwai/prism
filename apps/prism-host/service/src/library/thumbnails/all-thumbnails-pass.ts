@@ -129,6 +129,7 @@ export class AllThumbnailsPass {
   async #makeThumbnail({ entry, key }: EntryToMake): Promise<void> {
     try {
       await this.#options.maker.make({
+        adjustmentsHash: entry.adjustmentsHash,
         entryId: entry.id,
         key,
         priority: () => (this.#mayGoOn() ? 'background' : null),

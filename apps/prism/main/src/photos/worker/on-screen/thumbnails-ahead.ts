@@ -158,8 +158,14 @@ export class ThumbnailsAhead {
     ) {
       return null;
     }
-    const { id, inode, modifiedMs, size } = listed;
-    const known = { file: fileOfEntry(this.sources.root, id), inode, modifiedMs, size };
+    const { adjustmentsHash, id, inode, modifiedMs, size } = listed;
+    const known = {
+      adjustmentsHash,
+      file: fileOfEntry(this.sources.root, id),
+      inode,
+      modifiedMs,
+      size,
+    };
     return { id, key: listedThumbnailKey(known, kind === 'video') };
   }
 

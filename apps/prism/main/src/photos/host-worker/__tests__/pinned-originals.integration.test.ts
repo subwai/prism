@@ -44,7 +44,11 @@ describe('pinned originals', () => {
       phase: 'idle',
       wait: null,
     });
-    expect(await pinned.copies.copyOf('Trips/beach.jpg')).toEqual({ file: beach, isCurrent: true });
+    expect(await pinned.copies.copyOf('Trips/beach.jpg')).toEqual({
+      file: beach,
+      isCurrent: true,
+      needsConversion: false,
+    });
     expect(await pinned.copies.copyOf('Work/desk.jpg')).toBeNull();
 
     await pinned.setFolderPinned('Trips', false);
@@ -90,7 +94,11 @@ describe('pinned originals', () => {
 
     const kept = path.join(copies, 'Trips', 'added.jpg');
     expect(await readFile(kept)).toEqual(Buffer.alloc(4096, 7));
-    expect(await pinned.copies.copyOf('Trips/added.jpg')).toEqual({ file: kept, isCurrent: true });
+    expect(await pinned.copies.copyOf('Trips/added.jpg')).toEqual({
+      file: kept,
+      isCurrent: true,
+      needsConversion: false,
+    });
     await expect(stat(added)).rejects.toThrow();
     expect(host.originalRequests).toEqual([await entryNumberOf(host, 'Trips/added.jpg')]);
   });

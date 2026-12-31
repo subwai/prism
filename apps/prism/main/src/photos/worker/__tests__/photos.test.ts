@@ -73,7 +73,7 @@ test('a cached thumbnail is found by its entry, without making one that is not',
   expect(generateThumbnail).not.toHaveBeenCalled();
   const made = await thumbnail('photo.png');
   const key = await backend.cachedThumbnail('photo.png');
-  expect(made).toEqual({ status: 'ready', url: `media://thumbnail/${key}.webp` });
+  expect(made).toMatchObject({ status: 'ready', url: `media://thumbnail/${key}.webp` });
 });
 
 test('the system renders still images of the videos it can read, and the window stores the rest', async () => {
@@ -105,7 +105,7 @@ test('the system renders still images of the videos it can read, and the window 
   });
   expect(stored.status).toBe('ready');
   const key = await backend.cachedThumbnail('clip.webm');
-  expect(stored).toEqual({ status: 'ready', url: `media://thumbnail/${key}.webp` });
+  expect(stored).toMatchObject({ status: 'ready', url: `media://thumbnail/${key}.webp` });
   expect(stillImage).toHaveBeenCalledOnce();
   await expect(
     backend.storeThumbnail({ entryId: 'clip.webm', image: 'not bytes' as never }),

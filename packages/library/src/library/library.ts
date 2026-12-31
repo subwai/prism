@@ -17,9 +17,15 @@ import {
   type ResolvedLibraryOptions,
   resolveLibraryOptions,
 } from '#library/library-options';
+import { findAdjustments, findListedFile } from '#library/listed-files';
 import { ALWAYS_VISIBLE, Scheduler } from '#scheduler/scheduler';
 import type { Catalog, ReadDetails } from '@prism/catalog';
-import { closeExifTool, type ListedFile, mediaKind, type ThumbnailSource } from '@prism/media';
+import {
+  type ActiveAdjustments,
+  closeExifTool,
+  type ListedFile,
+  type ThumbnailSource,
+} from '@prism/media';
 import type {
   FolderChange,
   FolderState,
@@ -27,9 +33,6 @@ import type {
   Rating,
   SerializedTreeListing,
 } from '@prism/shared';
-import { fileOfEntry } from '@prism/shared/entry-files';
-
-// A file's inode is its number on its disk, which a rename or move keeps.
 
 /** A folder opened as a library: its catalog, its indexer, its details reader, and what changes inside it. */
 export class PhotoLibrary {
@@ -153,34 +156,31 @@ export class PhotoLibrary {
     return canonical;
   }
 
-  /** Finds `entryId` on disk now, and notes it as shown, so the watcher reports changes. */
+  /** Finds `entryId` on disk now, with its edits, and notes it as shown, so the watcher reports changes. */
   async openMediaFile(entryId: string): Promise<ThumbnailSource> {
     this.share.throwIfOffline();
     const source = await lookAtMediaFile(await this.resolve(entryId));
     noteShown(this.shownFiles, entryId, source.info);
-    return source;
+    return { ...source, adjustments: await this.adjustmentsOf(entryId) };
+  }
+
+  /** The edits made to the photo `entryId` in Lightroom, or `null` if there are none to show. */
+  adjustmentsOf(entryId: string): Promise<ActiveAdjustments | null> {
+    return findAdjustments(this.catalog, entryId);
   }
 
   /**
-   * A photo or video as the catalog last listed it, without looking at the disk, which on a
-   * network share is the slow part of finding a thumbnail. `null` if the catalog has not listed it
-   * since it started keeping inodes; then a look at the disk is needed. Its thumbnail is as good
+   * A photo or video as the catalog last listed it; see `findListedFile`. Its thumbnail is as good
    * as shown, so it is noted as shown and the watcher reports a change to it.
    */
   async listedFile(entryId: string): Promise<ListedFile | null> {
     requireEntryId(entryId);
     this.signal.throwIfAborted();
-    const [known] = await this.catalog.call('catalogEntriesAt', [entryId]);
-    if (!known || !mediaKind(entryId) || known.kind === 'directory') {
-      return null;
+    const listed = await findListedFile(this.catalog, this.root, entryId);
+    if (listed) {
+      noteShown(this.shownFiles, entryId, { mtimeMs: listed.modifiedMs, size: listed.size });
     }
-    const { inode, modifiedMs, size } = known;
-    if (inode === null || modifiedMs === null || size === null) {
-      return null;
-    }
-    noteShown(this.shownFiles, entryId, { mtimeMs: modifiedMs, size });
-    // IDs are paths inside the canonical root, as folders list them, and links are not listed.
-    return { file: fileOfEntry(this.root, entryId), inode, modifiedMs, size };
+    return listed;
   }
 
   async original(entryId: string): Promise<string> {

@@ -114,7 +114,7 @@ export function listFoldersById(
  * because other builds that share the index may write a different shape. Change it whenever
  * `SerializedTreeListing` changes.
  */
-export const TREE_LISTING_FORMAT = 2;
+export const TREE_LISTING_FORMAT = 3;
 
 /**
  * The whole tree's listing as text, if one is stored. Reading it takes milliseconds, where

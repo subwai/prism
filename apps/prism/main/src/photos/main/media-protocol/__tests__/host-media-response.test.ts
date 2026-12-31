@@ -127,7 +127,8 @@ describe('Host session and media: protocol streaming', () => {
     const session = openHostSession(owner, {
       hostId: fixture.hostId,
       libraryId: 'lib-media-1',
-      locateOriginal: () => Promise.resolve({ entry: 99, hostId: fixture.hostId }),
+      locateOriginal: () =>
+        Promise.resolve({ entry: 99, hostId: fixture.hostId, needsConversion: false }),
     });
     onTestFinished(() => closeSession(owner));
 
@@ -166,7 +167,9 @@ describe('Host session and media: protocol streaming', () => {
       libraryId: 'lib-media-1',
       locateOriginal: (entryId) =>
         Promise.resolve(
-          entryId === 'Trips/clip.mp4' ? { entry: 42, hostId: fixture.hostId } : null,
+          entryId === 'Trips/clip.mp4'
+            ? { entry: 42, hostId: fixture.hostId, needsConversion: false }
+            : null,
         ),
     });
     onTestFinished(() => closeSession(owner));
@@ -235,7 +238,8 @@ describe('Host session and media: protocol streaming', () => {
     const session = openHostSession(owner, {
       hostId: fixture.hostId,
       libraryId: 'lib-media-1',
-      locateOriginal: () => Promise.resolve({ entry: 99, hostId: fixture.hostId }),
+      locateOriginal: () =>
+        Promise.resolve({ entry: 99, hostId: fixture.hostId, needsConversion: false }),
     });
     onTestFinished(() => closeSession(owner));
 
@@ -263,7 +267,8 @@ describe('Host session and media: protocol streaming', () => {
     const session = openHostSession(owner, {
       hostId: fixture.hostId,
       libraryId: 'lib-media-1',
-      locateOriginal: () => Promise.resolve({ entry: 99, hostId: fixture.hostId }),
+      locateOriginal: () =>
+        Promise.resolve({ entry: 99, hostId: fixture.hostId, needsConversion: false }),
     });
     onTestFinished(() => closeSession(owner));
 

@@ -118,7 +118,7 @@ function startHostWorker(config: HostWorkerConfig): ActiveHostWorker {
     // First, so an added file the host filed into a pinned folder is kept, not downloaded again.
     await outboxSync?.catalogUpdated();
     pinned?.catalogUpdated(update);
-    if (update.kind !== 'catchUp' || !update.onlyDetails) {
+    if (update.kind !== 'catchUp' || !update.onlyDetails || update.editsChanged) {
       thumbnails?.onCatalogUpdated();
     }
     const windowUpdate = libraryUpdateOf(update, refreshedViews);

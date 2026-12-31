@@ -1,11 +1,10 @@
 import { type ListVirtualizer, scrollOf } from '#components/capped-scroll/capped-scroll';
 import { Unavailable } from '#components/viewer/unavailable';
 import type { ReaderFit } from '#data/entries';
-import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
+import { useOriginalURL } from '#hooks/use-original-url';
 import { cn } from '@prism/design-system';
 import type { PhotoEntry } from '@prism/shared';
-import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 // A virtualizer, here TanStack Virtual's, mounts only the rows near the screen, so a long list
@@ -74,7 +73,7 @@ export function pageAt(virtualizer: ListVirtualizer) {
 /** The page's thumbnail, scaled to match `fit`: the cached one, or else one made now. */
 function PageThumbnail({ entry, fit }: { entry: PhotoEntry; fit: ReaderFit }) {
   const cached = useCachedThumbnail(entry);
-  const thumbnail = useThumbnailResult(entry.id);
+  const thumbnail = useThumbnailResult(entry);
   const [loaded, setLoaded] = useState<string | null>(null);
   const [missing, setMissing] = useState<string | null>(null);
   if (missing !== cached) {
@@ -153,19 +152,10 @@ function PageContent({
 /** A page's photo sized according to `fit`, or its thumbnail until it has decoded. */
 export function Page({ entry, fit }: { entry: PhotoEntry; fit: ReaderFit }) {
   const library = useLibrary();
-  const isHostPhoto = isHostLibrary(library.root) && entry.kind === 'image';
   // The original and thumbnail are read only while the page is rendered, so pages scrolled
   // past quickly leave the queue to the one the reader stops on.
   const markOnScreen = () => library.markEntryOnScreen(entry.id);
-  const preview = useQuery({
-    ...library.media.previewQuery(library.root.session, entry),
-    enabled: isHostPhoto,
-  });
-  const original = useQuery({
-    ...library.originalQuery(entry),
-    enabled: !isHostPhoto || preview.data === null,
-  });
-  const url = isHostPhoto ? (preview.data ?? original.data) : original.data;
+  const url = useOriginalURL(entry, false);
   return (
     <div ref={markOnScreen} className={WRAPPER_CLASS[fit]}>
       <PageContent entry={entry} fit={fit} url={url} />

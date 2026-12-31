@@ -7,6 +7,7 @@ import { defineConfig } from 'vite';
 // their own package folders alongside the built host.
 const NATIVE_EXTERNALS = [
   '@prism/fs-native',
+  '@prism/photo-engine',
   '@prism/trash',
   '@prism/windows-imaging',
   'exiftool-vendored',

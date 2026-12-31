@@ -1,16 +1,16 @@
+import { DECODING } from '#decoding';
+import {
+  cameraPreviewAsShown,
+  needsEngine,
+  type PhotoToRender,
+  renderWithEngine,
+} from '#rendering/render-with-engine';
 import { keepThumbnail, temporaryFile, type ThumbnailCache } from '#thumbnails/cache';
 import { EFFORT, QUALITY, THUMBNAIL_EDGE, type ThumbnailSource } from '#thumbnails/thumbnail-key';
-import { mkdir, readFile, rm, stat } from 'node:fs/promises';
-import sharp, { type SharpOptions } from 'sharp';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import sharp from 'sharp';
 
 // `stat` reads what the disk records of a file: its size, its times and its number on the disk.
-
-/**
- * How photos are decoded: those over 100 megapixels are refused, and a damaged one shows what
- * can be read of it, as Chromium shows a JPEG cut short. Sharp's default fails on any warning,
- * and libvips warns of a truncated JPEG, so such a photo had no thumbnail at all.
- */
-export const DECODING: SharpOptions = { failOn: 'none', limitInputPixels: 100_000_000 };
 
 /** Renders a still image of a video or photo as an encoded image, about `size` pixels. */
 export type StillImageReader = (
@@ -44,8 +44,8 @@ export interface ThumbnailRequest {
   decodeSlot?: DecodeSlot;
 }
 
-/** Sharp pipeline that turns `input` into a Display P3 WebP thumbnail. */
-function thumbnailPipeline(input: Uint8Array | undefined) {
+/** Shrinks the encoded image `input` into a Display P3 WebP thumbnail. */
+function shrinkToThumbnail(input: Uint8Array): Promise<Buffer> {
   return (
     sharp(input, DECODING)
       .autoOrient()
@@ -60,18 +60,26 @@ function thumbnailPipeline(input: Uint8Array | undefined) {
       // capture, and its profile is only half a kilobyte.
       .withIccProfile('p3')
       .webp({ effort: EFFORT, quality: QUALITY })
+      .toBuffer()
   );
 }
 
-/** Shrinks the encoded image `input` into a WebP thumbnail at `file`. */
-function encodeThumbnail(input: Uint8Array | undefined, file: string) {
-  return thumbnailPipeline(input).toFile(file);
-}
-
-/** Shrinks the encoded image `input` into WebP thumbnail bytes in memory. */
-export async function encodeThumbnailBuffer(input: Uint8Array): Promise<Uint8Array> {
-  const data = await thumbnailPipeline(input).toBuffer();
-  return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+/** A WebP thumbnail of `photo`, with its edits. */
+export async function encodeThumbnail(photo: PhotoToRender): Promise<Buffer> {
+  if (!needsEngine(photo)) {
+    return shrinkToThumbnail(photo.bytes);
+  }
+  const preview = await cameraPreviewAsShown(photo, THUMBNAIL_EDGE);
+  if (preview) {
+    return shrinkToThumbnail(preview);
+  }
+  const { data } = await renderWithEngine(photo, {
+    halfSize: true,
+    maxEdge: THUMBNAIL_EDGE,
+    quality: QUALITY,
+    type: 'image/webp',
+  });
+  return data;
 }
 
 /** Throws if `source` changed while its thumbnail was made, so the thumbnail is not kept. */
@@ -83,36 +91,48 @@ async function checkSourceUnchanged(source: ThumbnailSource) {
 }
 
 /**
- * Renders thumbnail `key` of `source`, or of the still image that `stillImage` reads from it. The
- * photo is read first, and decoded in the `decodeSlot` that follows; a still image is read and
- * decoded in the slot, as making one is work for the CPU too.
+ * Makes the thumbnail a request asks for. The photo is read first, and decoded in the `decodeSlot`
+ * that follows; a still image is read and decoded in the slot, as making one is work for the CPU too.
  */
+async function makeThumbnail({
+  source,
+  signal,
+  stillImage,
+  decodeSlot = (decode) => decode(),
+}: ThumbnailRequest): Promise<Buffer> {
+  const { adjustments, file } = source;
+  if (stillImage) {
+    return decodeSlot(async () => {
+      signal.throwIfAborted();
+      const size = { height: THUMBNAIL_EDGE, width: THUMBNAIL_EDGE };
+      return encodeThumbnail({ adjustments, bytes: await stillImage(file, size, signal), file });
+    });
+  }
+  // The photo is read whole before it is decoded, rather than handed to Sharp by its path:
+  // libvips reads a file a few kilobytes at a time, each a round trip to a network share, and
+  // a JPEG's thumbnail from a share was made 3–7 times faster read whole.
+  const bytes = await readFile(file, { signal });
+  return decodeSlot(() => {
+    signal.throwIfAborted();
+    return encodeThumbnail({ adjustments, bytes, file });
+  });
+}
+
+/** Renders thumbnail `key` of `source`, or of the still image that `stillImage` reads from it. */
 export async function generateThumbnail(
   cache: ThumbnailCache,
-  { source, key, signal, stillImage, decodeSlot = (decode) => decode() }: ThumbnailRequest,
+  request: ThumbnailRequest,
 ): Promise<void> {
+  const { key, signal, source } = request;
   signal.throwIfAborted();
   // Created for each write, as resetting the cache deletes the folder.
   await mkdir(cache.directory, { recursive: true });
   const temporary = temporaryFile(cache, key);
   try {
-    // The photo is read whole before Sharp decodes it, rather than handed to Sharp by its path:
-    // libvips reads a file a few kilobytes at a time, each a round trip to a network share, and
-    // a JPEG's thumbnail from a share was made 3–7 times faster read whole.
-    const read = stillImage ? undefined : await readFile(source.file, { signal });
-    const { size } = await decodeSlot(async () => {
-      signal.throwIfAborted();
-      const input =
-        read ??
-        (await stillImage?.(
-          source.file,
-          { height: THUMBNAIL_EDGE, width: THUMBNAIL_EDGE },
-          signal,
-        ));
-      return encodeThumbnail(input, temporary);
-    });
+    const thumbnail = await makeThumbnail(request);
+    await writeFile(temporary, thumbnail);
     await checkSourceUnchanged(source);
-    await keepThumbnail(cache, { key, size, temporary });
+    await keepThumbnail(cache, { key, size: thumbnail.byteLength, temporary });
   } finally {
     await rm(temporary, { force: true });
   }

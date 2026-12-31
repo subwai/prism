@@ -20,6 +20,7 @@ export { LiveRegion } from '#components/feedback/live-region';
 export { fontPreloads } from '#fonts';
 export { LoadingScreen } from '#components/feedback/loading-screen';
 export { LoadingState } from '#components/feedback/loading-state';
+export { EditedBadge } from '#components/media/edited-badge';
 export { MediaCaption } from '#components/media/media-caption';
 export { Placeholder } from '#components/media/placeholder';
 export { Property, PropertyList } from '#components/lists/property-list';

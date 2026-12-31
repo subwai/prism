@@ -151,6 +151,7 @@ test('streams a fresh thumbnail when a shown photo is rewritten (such as by rati
   expect(askedKeys[1]).not.toBe(askedKeys[0]);
   expect(updates).toHaveLength(2);
   expect(updates[1]).toEqual({
+    adjustmentsHash: null,
     entryId: 'a.jpg',
     status: 'ready',
     url: `media://thumbnail/${askedKeys[1]}.webp`,

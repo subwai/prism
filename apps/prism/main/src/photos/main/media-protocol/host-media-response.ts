@@ -1,4 +1,5 @@
 import type { OriginalPlace } from '#photos/host-config';
+import type { OriginalMode } from '#photos/main/media-protocol/local-media-response';
 import { isPreviewFormat, parsePositiveInteger } from '@prism/shared';
 import {
   buildOriginalPath,
@@ -43,7 +44,7 @@ export type HostMediaStreamOpener = (
 /** Parameters for streaming a remote original or screen-sized preview from a Prism Host. */
 export interface HostMediaResponseOptions {
   headers: Headers;
-  mode: 'original' | 'preview';
+  mode: OriginalMode;
   openStream: HostMediaStreamOpener;
   place: OriginalPlace;
   request: Request;
@@ -56,19 +57,25 @@ function previewDimension(raw: string | null): number {
   return dimensionPx === null ? DEFAULT_PREVIEW_DIMENSION_PX : clampPreviewDimension(dimensionPx);
 }
 
-/** Builds the versioned Host API path for an original or screen-sized preview request. */
-function buildHostMediaPath(entryNumber: number, mode: 'original' | 'preview', url: URL): string {
+/**
+ * Builds the versioned Host API path for an original or screen-sized preview request. The original
+ * of a photo the window can't show from its file is asked for as a preview of its full size, which
+ * the host converts.
+ */
+function buildHostMediaPath(place: OriginalPlace, mode: OriginalMode, url: URL): string {
   const previewFlag = url.searchParams.get('preview');
   const wantsPreview = mode === 'preview' || previewFlag === '1' || previewFlag === 'true';
   if (!wantsPreview) {
-    return buildOriginalPath(entryNumber);
+    return place.needsConversion
+      ? buildPreviewPath(place.entry, { full: true })
+      : buildOriginalPath(place.entry);
   }
   const maxDimensionPx = previewDimension(
     url.searchParams.get('maxDimensionPx') ?? url.searchParams.get('max'),
   );
   const format = url.searchParams.get('format') ?? '';
   const thumbnailKey = url.searchParams.get('thumbnailKey') ?? undefined;
-  return buildPreviewPath(entryNumber, {
+  return buildPreviewPath(place.entry, {
     format: isPreviewFormat(format) ? format : undefined,
     maxDimensionPx,
     thumbnailKey: thumbnailKey && thumbnailKey.length > 0 ? thumbnailKey : undefined,
@@ -124,7 +131,7 @@ function hasNoResponseBody(method: string, status: number): boolean {
  * whenever Chromium aborts or cancels the response body.
  */
 export async function hostMediaResponse(options: HostMediaResponseOptions): Promise<Response> {
-  const hostPath = buildHostMediaPath(options.place.entry, options.mode, options.url);
+  const hostPath = buildHostMediaPath(options.place, options.mode, options.url);
   const method = options.request.method === 'HEAD' ? 'HEAD' : 'GET';
   const upstreamHeaders = buildUpstreamRequestHeaders(options.request, options.url);
 

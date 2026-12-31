@@ -1,5 +1,6 @@
-import { isHostLibrary, shouldUseHostPreview } from '#data/hosts/host-media-urls';
+import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { decodeImage } from '#data/media/decode-image';
+import { showsPreviewFirst } from '#data/media/previews';
 import type { LibrarySession } from '#data/session/library-session';
 import { cachedThumbnailURL, type FolderCover, type PhotoEntry } from '@prism/shared';
 
@@ -63,7 +64,7 @@ export async function preloadPages(library: LibrarySession, pages: PhotoEntry[])
   const isHost = isHostLibrary(library.root);
   const loads = Promise.allSettled(
     pages.map((page) =>
-      shouldUseHostPreview({ entryKind: page.kind, isHost, wantsOriginal: false })
+      showsPreviewFirst(page, isHost)
         ? library.queries.fetchQuery(library.media.previewQuery(library.root.session, page))
         : library.queries.fetchQuery(library.originalQuery(page)),
     ),

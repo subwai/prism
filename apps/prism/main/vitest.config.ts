@@ -44,5 +44,6 @@ function stubElectron(): Plugin {
 }
 
 export default defineTestConfig({
+  isolated: ['src/photos/host-worker/pinned-originals/__tests__/held-copies.test.ts'],
   unit: { plugins: [stubElectron()] },
 });

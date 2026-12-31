@@ -23,6 +23,15 @@ async function backendFor(files: Record<string, Sharp>) {
   });
 }
 
+/** The image `backend` converts `entryId` to, at its full size. */
+async function convert(backend: WorkerBackend, entryId: string) {
+  const shown = await backend.originalToShow(entryId, 'full');
+  if (shown.kind !== 'bytes') {
+    throw new Error(`${entryId} was not converted.`);
+  }
+  return shown;
+}
+
 function blank(width: number, height: number, { alpha = 1, channels = 3 as 3 | 4 } = {}) {
   const background = `rgba(70, 120, 171, ${alpha})`;
   return sharp({ create: { background, channels, height, width } });
@@ -33,14 +42,14 @@ test('a TIFF photo opens as a full-size JPEG, turned upright', async () => {
     // Stored on its side, as a camera held upright writes it.
     'scan.tif': blank(800, 400).withMetadata({ orientation: 6 }).tiff(),
   });
-  const converted = await backend.convertedOriginal('scan.tif');
+  const converted = await convert(backend, 'scan.tif');
   expect(converted.type).toBe('image/jpeg');
   expect(await sharp(converted.data).metadata()).toMatchObject({
     format: 'jpeg',
     height: 800,
     width: 400,
   });
-  await expect(backend.convertedOriginal('scan.tif')).resolves.toBe(converted);
+  expect((await convert(backend, 'scan.tif')).data).toBe(converted.data);
 });
 
 test('a transparent TIFF photo opens as a PNG, keeping its transparency', async () => {
@@ -50,10 +59,10 @@ test('a transparent TIFF photo opens as a PNG, keeping its transparency', async 
     'opaque.tif': blank(64, 32, { channels: 4 }).tiff({ compression: 'lzw' }),
   });
   // An alpha channel that hides nothing makes a JPEG all the same.
-  await expect(backend.convertedOriginal('opaque.tif')).resolves.toMatchObject({
+  await expect(convert(backend, 'opaque.tif')).resolves.toMatchObject({
     type: 'image/jpeg',
   });
-  const converted = await backend.convertedOriginal('cutout.TIFF');
+  const converted = await convert(backend, 'cutout.TIFF');
   expect(converted.type).toBe('image/png');
   expect(await sharp(converted.data).metadata()).toMatchObject({
     format: 'png',
@@ -63,7 +72,9 @@ test('a transparent TIFF photo opens as a PNG, keeping its transparency', async 
   });
 });
 
-test('only HEIF and TIFF photos are converted', async () => {
+test('a photo the window can show is served from its file', async () => {
   const backend = await backendFor({ 'photo.png': blank(8, 8).png() });
-  await expect(backend.convertedOriginal('photo.png')).rejects.toThrow(/Only HEIF and TIFF/u);
+  await expect(backend.originalToShow('photo.png', 'full')).resolves.toMatchObject({
+    kind: 'file',
+  });
 });

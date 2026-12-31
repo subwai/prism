@@ -25,28 +25,30 @@ import {
 import {
   type Conversions,
   conversions,
-  type ConvertedPhoto,
   convertedPhoto,
   type StillImageReader,
   type ThumbnailCache,
   thumbnailCarrierOf,
 } from '@prism/media';
-import type {
-  FileInfoGroup,
-  FolderChange,
-  FolderState,
-  PhotoBackend,
-  PhotoEntry,
-  Rating,
-  ReadError,
-  ScreenContents,
-  SerializedTreeListing,
-  ThumbnailResult,
-  ThumbnailStillImage,
-  ViewFacets,
-  ViewSpec,
-  ViewState,
-  WorkerEvent,
+import {
+  type FileInfoGroup,
+  type FolderChange,
+  type FolderState,
+  needsConversion,
+  type OriginalSize,
+  type OriginalToShow,
+  type PhotoBackend,
+  type PhotoEntry,
+  type Rating,
+  type ReadError,
+  type ScreenContents,
+  type SerializedTreeListing,
+  type ThumbnailResult,
+  type ThumbnailStillImage,
+  type ViewFacets,
+  type ViewSpec,
+  type ViewState,
+  type WorkerEvent,
 } from '@prism/shared';
 
 // Facets are the values a view can be filtered by, such as its cameras, with how many photos have
@@ -134,11 +136,14 @@ export class WorkerBackend implements PhotoBackend {
     return await storeVideoStillImage(this.#library, this.#cache, stillImage);
   }
 
-  /** A conversion of the HEIF or TIFF photo `entryId`, which the window cannot read itself. */
-  async convertedOriginal(entryId: string): Promise<ConvertedPhoto> {
+  /** What the window shows for `entryId`: its file, or a conversion of a photo that needs one. */
+  async originalToShow(entryId: string, size: OriginalSize): Promise<OriginalToShow> {
     requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
-    return convertedPhoto(this.#conversions, await this.#library.openMediaFile(entryId));
+    const source = await this.#library.openMediaFile(entryId);
+    return needsConversion(entryId, source.adjustments?.hash)
+      ? { ...(await convertedPhoto(this.#conversions, source, size)), kind: 'bytes' }
+      : { file: source.file, kind: 'file' };
   }
 
   reportScreenContents(contents: ScreenContents): Promise<void> {

@@ -38,7 +38,7 @@ test('matches readExif and generateThumbnail byte-for-byte from a single photo r
   const source = { file, info: await stat(file) };
   const key = thumbnailKey(source, false);
   await generateThumbnail(cache, { key, signal, source });
-  const expectedThumbnail = new Uint8Array(await readFile(thumbnailFile(cache.directory, key)));
+  const expectedThumbnail = await readFile(thumbnailFile(cache.directory, key));
   const expectedExif = await readExif(file);
 
   const result = await readPhotoOnce(file, { signal });

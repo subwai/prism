@@ -264,6 +264,8 @@ export const EntryNumbersRequestSchema = object({
 });
 
 const NumberedFileSchema = object({
+  /** Names the photo's edits as this host has them; `null`, or left out by older hosts, without. */
+  adjustmentsHash: optional(nullable(NonEmptyShortText)),
   entry: PositiveInt,
   modifiedMs: FiniteNumber,
   path: PathText,
@@ -271,7 +273,10 @@ const NumberedFileSchema = object({
 });
 
 export const EntryNumbersResponseSchema = object({
-  /** The files the host has, with the size and modified time that say which version of each it has. */
+  /**
+   * The files the host has, with the size, modified time and edits that say which version of each
+   * it has.
+   */
   files: pipe(array(NumberedFileSchema), maxLength(MAX_ENTRY_NUMBERS)),
 });
 export type EntryNumbersResponse = InferOutput<typeof EntryNumbersResponseSchema>;

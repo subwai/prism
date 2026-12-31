@@ -2,7 +2,7 @@ import { answerLibraryOffline } from '#library/file-to-send';
 import type { HostLibraryRuntime } from '#library/host-library';
 import { streamOriginalEntry } from '#library/original-streamer';
 import {
-  type CachedScreenPreview,
+  type CachedPreview,
   type ParsedPreviewParams,
   parsePreviewQueryParams,
   previewCacheKeyFor,
@@ -109,7 +109,7 @@ export async function handlePreviewRoute(
     return true;
   }
   if (mediaKind(entry.id) !== 'image') {
-    response.sendError(415, 'Screen-sized previews are only supported for photos.');
+    response.sendError(415, 'Previews are only supported for photos.');
     return true;
   }
 
@@ -160,7 +160,7 @@ async function makePreview(
     request: SyncServerRequest;
     response: SyncServerResponse;
   },
-): Promise<CachedScreenPreview | null> {
+): Promise<CachedPreview | null> {
   const { library } = runtime;
   if (!(await runtime.checkOnline())) {
     answerLibraryOffline(library, response);

@@ -19,7 +19,7 @@ import {
   waitWithBackoff,
 } from '#photos/host-worker/sync-connection';
 import type { NumberedCatalogEntry } from '@prism/catalog';
-import { debug, errorMessage, Listeners } from '@prism/shared';
+import { debug, errorMessage, Listeners, needsConversion } from '@prism/shared';
 import {
   API_VERSION_HEADERS,
   EntryNumbersResponseSchema,
@@ -57,8 +57,8 @@ export function ownHost(
 
 /**
  * Asks another host for the numbers it gave `entries`, as each host numbers its own catalog. A file
- * it has in another version, such as one it hasn't copied the last change of, counts as missing:
- * its thumbnail would be kept as the newer version's.
+ * it has in another version, such as one it hasn't copied the last change or edits of, counts as
+ * missing: its thumbnail would be kept as the newer version's.
  */
 async function askForNumbers(
   client: SyncTransportClient,
@@ -76,7 +76,11 @@ async function askForNumbers(
   const numbers = new Map<string, number>();
   for (const file of body.files) {
     const entry = listed.get(file.path);
-    if (entry && isSameFile({ mtimeMs: file.modifiedMs, size: file.size }, entry)) {
+    const isSameVersion =
+      entry &&
+      isSameFile({ mtimeMs: file.modifiedMs, size: file.size }, entry) &&
+      (file.adjustmentsHash ?? null) === (entry.adjustmentsHash ?? null);
+    if (isSameVersion) {
       numbers.set(file.path, file.entry);
     }
   }
@@ -154,9 +158,11 @@ export class LibraryHosts {
     const host = this.current();
     const numbers = await host?.numbersOf([entry]).catch(() => null);
     const number = numbers?.get(entry.id);
-    return host && number !== undefined
-      ? { entry: number, hostId: host.hostId }
-      : { entry: entry.entry, hostId: this.#options.config.hostId };
+    const place =
+      host && number !== undefined
+        ? { entry: number, hostId: host.hostId }
+        : { entry: entry.entry, hostId: this.#options.config.hostId };
+    return { ...place, needsConversion: needsConversion(entry.id, entry.adjustmentsHash) };
   }
 
   /** Updates remembered addresses for any mirror host matching `updates` and wakes retries. */

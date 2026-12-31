@@ -58,7 +58,7 @@ test('an original asked for while the share is offline says so at once', async (
   await expect(backend.original('photo.png')).rejects.toThrow(
     'The share this library is on is offline.',
   );
-  await expect(backend.convertedOriginal('photo.png')).rejects.toThrow(
+  await expect(backend.originalToShow('photo.png', 'full')).rejects.toThrow(
     'The share this library is on is offline.',
   );
 });

@@ -25,6 +25,7 @@ export default defineConfig({
         external: [
           'sharp',
           '@prism/fs-native',
+          '@prism/photo-engine',
           '@prism/trash',
           '@prism/windows-imaging',
           'exiftool-vendored',

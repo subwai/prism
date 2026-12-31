@@ -1,5 +1,6 @@
-import { hostPreviewURL } from '#data/hosts/host-media-urls';
 import { decodeImage } from '#data/media/decode-image';
+import { beforeItsEditsChanged, originalKey, previewKey } from '#data/media/original-query-keys';
+import { previewURL, versionQuery } from '#data/media/previews';
 import { RequestQueue } from '#data/media/request-queue';
 import { captureOpeningStillImage, captureStillImage } from '#data/media/video-still-images';
 import { isQueryAbout } from '#data/session/queries';
@@ -13,14 +14,6 @@ const MAX_OPENING_STILL_IMAGES = 32;
 // thumbnail at once. This many at most, whatever the library's size: about 1-2 MB, as each is a
 // path and a URL.
 const MAX_KEPT_RESULTS = 10_000;
-
-function originalKey(entryId: string) {
-  return ['original', entryId] as const;
-}
-
-function previewKey(entryId: string) {
-  return ['preview', entryId] as const;
-}
 
 /** Options for `MediaCache` (used in tests to inject a small cap or fake still capture). */
 export interface MediaCacheOptions {
@@ -162,14 +155,14 @@ export class MediaCache {
    * A still image taken here, for a video the system's thumbnailer cannot read, cached for good.
    */
   private async captureThumbnail(entryId: string): Promise<ThumbnailResult> {
-    const image = await this.captureVideoStillImage(await this.originalURL(entryId));
+    const image = await this.captureVideoStillImage(await this.originalURL({ id: entryId }));
     return this.api.storeThumbnail({ entryId, image });
   }
 
-  /** The `?v=` part only stops the browser showing its cached copy from before a change. */
-  private async originalURL(entryId: string) {
-    const revision = this.revisions.get(entryId) ?? 0;
-    return `${await this.api.getOriginalURL(entryId)}${revision ? `?v=${revision}` : ''}`;
+  private async originalURL(entry: Pick<PhotoEntry, 'adjustmentsHash' | 'id'>) {
+    const query = versionQuery(entry, this.revisions.get(entry.id) ?? 0);
+    const url = await this.api.getOriginalURL(entry.id);
+    return query.size > 0 ? `${url}?${query.toString()}` : url;
   }
 
   /**
@@ -179,12 +172,13 @@ export class MediaCache {
    */
   originalQuery(entry: PhotoEntry) {
     return queryOptions({
+      placeholderData: beforeItsEditsChanged(entry),
       queryFn: ({ signal }) =>
         this.originals.run(
           entry.id,
           async () => {
             try {
-              const url = await this.originalURL(entry.id);
+              const url = await this.originalURL(entry);
               await (entry.kind === 'video'
                 ? this.captureOpening(entry.id, url)
                 : decodeImage(url));
@@ -195,24 +189,25 @@ export class MediaCache {
           },
           signal,
         ),
-      queryKey: originalKey(entry.id),
+      queryKey: originalKey(entry),
     });
   }
 
   /**
-   * Screen-sized (~2560 px) preview URL for a photo served by a Prism Host, `null` if it cannot
-   * be decoded. Settles once the preview has decoded so stepping through photos away from home is
-   * fast and upgrading to the full original on zoom never flashes blank.
+   * Screen-sized preview URL for a photo that `showsPreviewFirst`, `null` if it cannot be decoded.
+   * Settles once the preview has decoded so stepping through photos is fast and upgrading to the
+   * full original on zoom never flashes blank.
    */
   previewQuery(sessionId: string, entry: PhotoEntry) {
     return queryOptions({
+      placeholderData: beforeItsEditsChanged(entry),
       queryFn: ({ signal }) =>
         this.originals.run(
           entry.id,
           async () => {
             try {
               const revision = this.revisions.get(entry.id) ?? 0;
-              const url = hostPreviewURL(sessionId, entry.id, revision);
+              const url = previewURL(sessionId, entry, revision);
               await decodeImage(url);
               return url;
             } catch {
@@ -221,7 +216,7 @@ export class MediaCache {
           },
           signal,
         ),
-      queryKey: previewKey(entry.id),
+      queryKey: previewKey(entry),
     });
   }
 

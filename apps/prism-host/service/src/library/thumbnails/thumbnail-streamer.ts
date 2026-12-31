@@ -163,6 +163,7 @@ async function sendThumbnails(
     run: async ({ entry, key, priority }) => {
       try {
         const thumbnail = await maker.make({
+          adjustmentsHash: entry.adjustmentsHash,
           entryId: entry.id,
           key,
           priority: () => (signal.aborted ? null : mapStreamPriority(priority)),

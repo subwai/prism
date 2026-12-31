@@ -1,11 +1,18 @@
 import { fileResponse } from '#photos/main/media-protocol/file-response';
+import type { OriginalSize, OriginalToShow } from '@prism/shared';
 
 const NOT_FOUND = 404;
 
 /** What a local `media:` URL serves: a file on disk, or bytes the worker converted. */
-export type MediaContent =
-  | { kind: 'file'; file: string }
-  | { kind: 'bytes'; data: Uint8Array; type: string };
+export type MediaContent = OriginalToShow;
+
+/** What a URL names: `media://original/` a photo or video whole, `media://preview/` screen-sized. */
+export type OriginalMode = 'original' | 'preview';
+
+/** The size a photo is converted to for a URL of `mode`. */
+export function sizeToShow(mode: OriginalMode): OriginalSize {
+  return mode === 'preview' ? 'preview' : 'full';
+}
 
 /** Serves `content` from this Mac, or answers 404 when there is none. */
 export async function localMediaResponse(

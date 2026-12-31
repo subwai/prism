@@ -6,17 +6,13 @@ import { listedKeyOf, listedThumbnailFile } from '#photos/main/media-protocol/li
 import {
   localMediaResponse,
   type MediaContent,
+  type OriginalMode,
+  sizeToShow,
 } from '#photos/main/media-protocol/local-media-response';
-import {
-  type FolderSession,
-  type Session,
-  sessionStorageKey,
-  sessionWithId,
-} from '#photos/main/sessions';
+import { type Session, sessionStorageKey, sessionWithId } from '#photos/main/sessions';
 import { mainThumbnailCache } from '#photos/main/thumbnail-directory';
 import { rendererOrigin } from '#renderer-url';
 import { markUsed, type ThumbnailCache, thumbnailFile } from '@prism/media';
-import { needsConversion } from '@prism/shared';
 import { protocol } from 'electron';
 import { LRUCache } from 'lru-cache';
 
@@ -146,24 +142,10 @@ async function thumbnailContent(
   }
 }
 
-/**
- * The original a `media://original/` URL names in an open folder. A HEIF or TIFF original is an
- * image the worker converted, which the window can show.
- */
-async function folderOriginalContent(
-  session: FolderSession,
-  entryId: string,
-): Promise<MediaContent> {
-  if (needsConversion(entryId)) {
-    return { ...(await session.client.call('convertedOriginal', entryId)), kind: 'bytes' };
-  }
-  return { file: await session.client.call('original', entryId), kind: 'file' };
-}
-
 async function originalOrPreviewResponse(options: {
   entryId: string;
   headers: Headers;
-  mode: 'original' | 'preview';
+  mode: OriginalMode;
   openStream: HostMediaStreamOpener;
   request: Request;
   session: Session;
@@ -171,7 +153,11 @@ async function originalOrPreviewResponse(options: {
 }): Promise<Response> {
   switch (options.session.kind) {
     case 'folder': {
-      const content = await folderOriginalContent(options.session, options.entryId);
+      const content = await options.session.client.call(
+        'originalToShow',
+        options.entryId,
+        sizeToShow(options.mode),
+      );
       return await localMediaResponse(content, options.request, options.headers);
     }
     case 'host': {

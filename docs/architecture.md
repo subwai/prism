@@ -468,8 +468,8 @@ with; the rest appear as the worker makes them.
   spinner until it resolves, and then fades in its contents. The spinner itself waits a moment, so
   a view that arrives soon after shows none.
 - The filmstrip's loader also waits for its first photo, as the reader's does for its first pages,
-  unless it is HEIF or TIFF: converting one takes longer than a view should wait, so the viewer
-  shows its thumbnail, scaled up, until the photo is ready.
+  unless it needs converting, as HEIF, TIFF, RAW and edited photos do: that takes longer than a
+  view should wait, so the viewer shows its thumbnail, scaled up, until the photo is ready.
 - A re-sort or refresh of the same folder keeps showing it until the next is ready instead, as the
   view defers what it shows.
 
@@ -722,11 +722,12 @@ the index lacks is added when it is next found.
 ### Showing a thumbnail
 
 The window shows a cached thumbnail without asking for it first. It names it by its entry, as
-`media://thumbnail/<session>/<entry>?generation=…&size=…&modified=…&inode=…`. Entries carry their
-file's inode beside its size and time, as the catalog listed them, and those three name the
-thumbnail. So the main process finds the file itself and serves it or answers 404. No call
-reaches the library worker or its catalog, where each tile's used to wait its turn behind
-whatever they were reading, and nothing is asked of the disk the photo is on.
+`media://thumbnail/<session>/<entry>?generation=…&size=…&modified=…&inode=…`, with an
+`adjustments=…` that names its edits if it has any. Entries carry their file's inode beside its
+size and time, as the catalog listed them, and those name the thumbnail. So the main process finds
+the file itself and serves it or answers 404. No call reaches the library worker or its catalog,
+where each tile's used to wait its turn behind whatever they were reading, and nothing is asked of
+the disk the photo is on.
 
 Only an entry listed before the catalog kept inodes, or on a disk that reports none, is left to
 the worker, which looks in the catalog and then at the photo itself; the main process remembers
@@ -780,9 +781,39 @@ upright since it keeps no orientation, and in Display P3 like thumbnails: a JPEG
 photo is transparent, as an alpha channel that hides nothing is common in TIFFs. To tell, Prism
 reads only the alpha channel, as Sharp's `stats()` is ten times slower on a large photo.
 
-HEIF and TIFF originals share one path: `@prism/shared` says which files need a conversion, the
-media package makes it, the worker converts each once and keeps it in the same in-memory cache,
-and the `media:` protocol serves it with its media type.
+HEIF, TIFF, RAW and edited originals share one path: `@prism/shared` says which photos need a
+conversion, the media package makes it, the worker converts each once and keeps it in the same
+in-memory cache, and the `media:` protocol serves it with its media type.
+
+### RAW photos and Lightroom's edits
+
+Sharp can't decode a camera's RAW file, nor apply the edits Lightroom saves beside or inside a
+photo, so `@prism/photo-engine` renders both. So far it applies the crop and straightening. It is
+handed the bytes Prism already read, never a path, so a photo is still read from the share once.
+
+Developing RAW data takes seconds, while most RAW files hold a JPEG the camera made. So each size
+takes the quickest source that looks right:
+
+| Shown as                          | RAW photo without edits                                                 | Edited RAW, JPEG, PNG or TIFF photo |
+| --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------- |
+| Thumbnail                         | The camera's JPEG, or else the RAW data at half size                    | Rendered at half size               |
+| Preview, 2560 px on its long edge | The camera's JPEG if 2000 px or more, or else the RAW data at half size | Rendered at half size               |
+| Full size, once zoomed in         | The RAW data                                                            | Rendered at full size               |
+
+The viewer and the reader show the preview first, and the full size only once zoomed into, in a
+folder library as with a host. The camera's JPEG is never shown for an edited photo, as it was made
+before the edits.
+
+- **Cache keys:** a photo's edits have a hash, `adjustmentsHash`, on its catalog row. A thumbnail's
+  key ends with it and with the version of the rendering, so a changed edit, or a renderer that
+  shows more of the edits, makes a new thumbnail. A photo without edits keeps the key it always had,
+  so no thumbnail is made again for photos nobody edited.
+- **On a host:** `GET /api/v1/previews/<entry>` renders the edits, and with `full=1` gives the photo
+  at its full size. `GET /api/v1/originals/<entry>` always sends the file's own bytes, which copies
+  and pinned originals rely on. With no host in reach, the Mac renders its pinned copy itself, with
+  the edits its catalog has.
+- **Ratings:** RAW photos can't be rated, as Prism never writes into one.
+- **Not shown:** the edits of HEIF, WebP, AVIF and GIF photos, which the engine doesn't decode.
 
 ### Old caches
 
@@ -2527,8 +2558,9 @@ once the catalog next catches up, which brings the change. Pausing background wo
 
 **Serving.** For a pinned photo, `media://original/` serves an up-to-date copy at once, without
 asking the host. A copy that is out of date is kept until a new one replaces it, and is served
-only when the host can't be reached, so a photo changed on the host still opens offline. HEIF and
-TIFF copies are converted by the host worker, as a folder library's worker converts its own.
+only when the host can't be reached, so a photo changed on the host still opens offline. Copies
+of photos that need converting are converted by the host worker, as a folder library's worker
+converts its own.
 Mirror hosts confirming they hold a file's hash, which would let this Mac drop a copy it added,
 waits for the mirrors themselves.
 

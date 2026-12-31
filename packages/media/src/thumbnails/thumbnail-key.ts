@@ -1,3 +1,4 @@
+import type { ActiveAdjustments } from '#rendering/active-adjustments';
 import { createHash } from 'node:crypto';
 import type { Stats } from 'node:fs';
 
@@ -10,6 +11,11 @@ export const QUALITY = 75;
 export const EFFORT = 2;
 export const THUMBNAIL_EDGE = 384;
 const PIPELINE = 'webp-v4';
+/**
+ * The version of how photos' edits are rendered. Raise it when edits show differently, and only the
+ * thumbnails and previews of edited photos are made again.
+ */
+export const RENDER_PIPELINE_VERSION = 1;
 
 /** What Node's `stat` says of a file, with its inode exactly where Node's number rounds it. */
 export interface FileStats extends Stats {
@@ -21,6 +27,8 @@ export interface FileStats extends Stats {
 export interface ThumbnailSource {
   file: string;
   info: FileStats;
+  /** The edits its thumbnail shows; `null` or left out without any. */
+  adjustments?: ActiveAdjustments | null;
 }
 
 /** A photo or video as a read of its folder described it, which is enough to name its thumbnail. */
@@ -31,6 +39,8 @@ export interface ListedFile {
   inode: string;
   size: number;
   modifiedMs: number;
+  /** Names its edits, which its thumbnail shows; `null` or left out without any. */
+  adjustmentsHash?: string | null;
 }
 
 /**
@@ -50,12 +60,22 @@ export function inodeOf(info: Pick<FileStats, 'exactInode' | 'ino'>): string {
  * files can share an inode, but hardly their size and modification time to the fraction of a
  * millisecond as well.
  *
+ * Edits add to the key, so an edited photo gets a thumbnail of its own, and undoing the edit finds
+ * the old one again. A photo without edits must keep the key it had before Prism knew of edits:
+ * another key would make every thumbnail of the library again.
+ *
  * Whenever this changes, or `PIPELINE` does, raise the version of `THUMBNAIL_DIRECTORY_NAME` in
  * the main process's `thumbnail-directory.ts`.
  */
-export function thumbnailKey({ file, info }: ThumbnailSource, video: boolean): string {
+export function thumbnailKey({ adjustments, file, info }: ThumbnailSource, video: boolean): string {
   return listedThumbnailKey(
-    { file, inode: inodeOf(info), modifiedMs: info.mtimeMs, size: info.size },
+    {
+      adjustmentsHash: adjustments?.hash,
+      file,
+      inode: inodeOf(info),
+      modifiedMs: info.mtimeMs,
+      size: info.size,
+    },
     video,
   );
 }
@@ -65,10 +85,11 @@ export function thumbnailKey({ file, info }: ThumbnailSource, video: boolean): s
  * cached thumbnail is found without the disk the photo is on.
  */
 export function listedThumbnailKey(
-  { file, inode, size, modifiedMs }: ListedFile,
+  { adjustmentsHash, file, inode, size, modifiedMs }: ListedFile,
   video: boolean,
 ): string {
   const identity = inode === '0' ? file : `ino:${inode}`;
+  const edits = adjustmentsHash ? ['adj', adjustmentsHash, RENDER_PIPELINE_VERSION] : [];
   return createHash('sha256')
     .update(
       JSON.stringify([
@@ -78,6 +99,7 @@ export function listedThumbnailKey(
         THUMBNAIL_EDGE,
         QUALITY,
         video ? `${PIPELINE}-video` : PIPELINE,
+        ...edits,
       ]),
     )
     .digest('hex');

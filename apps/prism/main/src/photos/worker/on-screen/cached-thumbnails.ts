@@ -9,9 +9,15 @@ import {
 } from '@prism/media';
 import type { ThumbnailResult } from '@prism/shared';
 
-/** The answer for a thumbnail cached under `key`, which the `media:` protocol serves. */
-export function readyThumbnail(key: string): ThumbnailResult {
-  return { status: 'ready', url: `media://thumbnail/${key}.webp` };
+/**
+ * The answer for a thumbnail cached under `key`, which the `media:` protocol serves.
+ * `adjustmentsHash` names the edits it shows, if any.
+ */
+export function readyThumbnail(
+  key: string,
+  adjustmentsHash: string | null = null,
+): ThumbnailResult {
+  return { adjustmentsHash, status: 'ready', url: `media://thumbnail/${key}.webp` };
 }
 
 /**

@@ -177,3 +177,27 @@ test('a loaded cached thumbnail stays visible while a replacement streams after 
     servedCachedURLs.clear();
   }
 });
+
+test('an edited photo has a badge, and shows only thumbnails with its edits', async () => {
+  const api = fakeAPI();
+  const edited: PhotoEntry = { ...entry, adjustmentsHash: 'abc123' };
+  const { screen } = await renderInLibrary(<Rewritten updatedEntry={edited} />, { api });
+  await shown(api);
+  await expect.element(screen.getByRole('img', { name: 'Edited' })).not.toBeInTheDocument();
+  const withoutEdits = await madeThumbnail();
+  sendThumbnail(api, { entryId: entry.id, status: 'ready', url: withoutEdits });
+  const shownURL = () => screen.container.querySelector('img')?.getAttribute('src');
+  await expect.poll(shownURL).toBe(withoutEdits);
+
+  await screen.getByRole('button', { name: 'Rewrite' }).click();
+  await expect.element(screen.getByRole('img', { name: 'Edited' })).toBeVisible();
+  await expect.poll(shownURL).not.toBe(withoutEdits);
+  const withEdits = await madeThumbnail();
+  sendThumbnail(api, {
+    adjustmentsHash: 'abc123',
+    entryId: entry.id,
+    status: 'ready',
+    url: withEdits,
+  });
+  await expect.poll(shownURL).toBe(withEdits);
+});

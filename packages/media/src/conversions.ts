@@ -1,7 +1,11 @@
+import { DECODING } from '#decoding';
 import { convertHeif } from '#heif';
 import { isOpaque } from '#opacity';
-import { DECODING } from '#thumbnails/generate-thumbnail';
-import type { ThumbnailSource } from '#thumbnails/thumbnail-key';
+import { generatePreview } from '#previews';
+import type { ActiveAdjustments } from '#rendering/active-adjustments';
+import { needsEngine, type PhotoToRender, renderWithEngine } from '#rendering/render-with-engine';
+import type { DecodeSlot } from '#thumbnails/generate-thumbnail';
+import { RENDER_PIPELINE_VERSION, type ThumbnailSource } from '#thumbnails/thumbnail-key';
 import { isHeif, needsConversion } from '@prism/shared';
 import { LRUCache } from 'lru-cache';
 import { readFile } from 'node:fs/promises';
@@ -11,40 +15,73 @@ const QUALITY = 90;
 // A dozen or so 12-megapixel photos, enough to go back and forth between them.
 const REMEMBERED_BYTES = 64 * 1024 * 1024;
 
-/** A full-size photo the window can show, and its media type. */
+/** A photo the window can show, and its media type. */
 export interface ConvertedPhoto {
   data: Uint8Array;
-  type: 'image/jpeg' | 'image/png';
+  type: 'image/jpeg' | 'image/png' | 'image/webp';
 }
 
 /**
- * A full-size image of the TIFF photo `source`, which sharp decodes though Chromium does not.
+ * How large a photo is converted: a `preview` fills a screen and is quick to make, and `full` has
+ * every pixel, for zooming in.
+ */
+export type ConversionSize = 'full' | 'preview';
+
+/** How to convert a photo to its full size. */
+export interface ConvertPhotoOptions {
+  /** The edits to show; `null` or left out without any. */
+  adjustments?: ActiveAdjustments | null;
+  signal: AbortSignal;
+  /** Waits for a decode slot once the photo is read; without one, the decode runs at once. */
+  decodeSlot?: DecodeSlot;
+}
+
+/**
+ * A full-size image of a photo that sharp decodes though Chromium does not, as it does a TIFF.
  * It is turned upright, as the converted photo keeps no orientation, and is a PNG if it is
  * transparent, which a JPEG cannot be. Many TIFFs have an alpha channel that hides nothing,
  * so they are JPEGs too. It is in Display P3, which clips far less of a wide-gamut scan, such as
- * an Adobe RGB one, than sRGB does; see `generateThumbnail`.
+ * an Adobe RGB one, than sRGB does; see `shrinkToThumbnail`.
  */
-async function convertTiff(source: string, signal: AbortSignal): Promise<ConvertedPhoto> {
-  signal.throwIfAborted();
-  // Read the file whole once rather than handing Sharp its path twice: libvips reads a file a
-  // few kilobytes at a time, each a round trip to a network share; see `generateThumbnail`.
-  const bytes = await readFile(source, { signal });
-  signal.throwIfAborted();
+async function convertWithSharp(bytes: Uint8Array, signal: AbortSignal): Promise<ConvertedPhoto> {
   const transparent = !(await isOpaque(sharp(bytes, DECODING)));
   signal.throwIfAborted();
   const image = sharp(bytes, DECODING).autoOrient().withIccProfile('p3');
-  const converted = transparent
-    ? { data: await image.png().toBuffer(), type: 'image/png' as const }
-    : { data: await image.jpeg({ quality: QUALITY }).toBuffer(), type: 'image/jpeg' as const };
-  signal.throwIfAborted();
-  return converted;
+  return transparent
+    ? { data: await image.png().toBuffer(), type: 'image/png' }
+    : { data: await image.jpeg({ quality: QUALITY }).toBuffer(), type: 'image/jpeg' };
 }
 
-async function convert(source: string, signal: AbortSignal): Promise<ConvertedPhoto> {
-  if (isHeif(source)) {
-    return { data: await convertHeif(source, signal), type: 'image/jpeg' };
+/** A full-size image of a photo already read, with its edits. */
+async function convertBytes(photo: PhotoToRender, signal: AbortSignal): Promise<ConvertedPhoto> {
+  if (!needsEngine(photo)) {
+    return convertWithSharp(photo.bytes, signal);
   }
-  return convertTiff(source, signal);
+  const { data, type } = await renderWithEngine(photo, { quality: QUALITY, type: 'image/jpeg' });
+  return { data, type };
+}
+
+/**
+ * A full-size image of the photo `file` that the window can show, with the photo's edits. It is
+ * not kept; see `convertedPhoto`.
+ */
+export async function convertPhoto(
+  file: string,
+  { adjustments, signal, decodeSlot = (decode) => decode() }: ConvertPhotoOptions,
+): Promise<ConvertedPhoto> {
+  signal.throwIfAborted();
+  if (isHeif(file)) {
+    return decodeSlot(async () => ({ data: await convertHeif(file, signal), type: 'image/jpeg' }));
+  }
+  // The file is read whole once rather than handed to a decoder by its path: libvips reads a file
+  // a few kilobytes at a time, each a round trip to a network share; see `generateThumbnail`.
+  const bytes = await readFile(file, { signal });
+  return decodeSlot(async () => {
+    signal.throwIfAborted();
+    const converted = await convertBytes({ adjustments, bytes, file }, signal);
+    signal.throwIfAborted();
+    return converted;
+  });
 }
 
 /**
@@ -57,13 +94,13 @@ export type ConversionRunner = (
 ) => Promise<ConvertedPhoto>;
 
 /**
- * Full-size conversions of the photos the viewer opens that the window cannot read itself; see
+ * Conversions of the photos the viewer opens that the window cannot read itself; see
  * `needsConversion`. They are kept in memory rather than on disk, where they would crowd
  * thumbnails out of the cache's budget: a session converts each photo it opens once, until the
  * ones opened longest ago make room for new ones.
  */
 export interface Conversions {
-  /** Photos converted, by the file, its size and its modification time. */
+  /** Photos converted, by the file as it was, its edits and the size it was converted to. */
   readonly photos: LRUCache<string, ConvertedPhoto>;
   /** Runs each conversion in its turn. */
   readonly run: ConversionRunner;
@@ -80,21 +117,37 @@ export function conversions(run: ConversionRunner): Conversions {
   };
 }
 
-/** The conversion of `source`, converted again if it changed since it last was. */
+/** Converts `source` to `size`, with its edits. */
+async function convertTo(
+  size: ConversionSize,
+  { adjustments, file }: ThumbnailSource,
+  signal: AbortSignal,
+): Promise<ConvertedPhoto> {
+  if (size === 'full') {
+    return convertPhoto(file, { adjustments, signal });
+  }
+  const { data, type } = await generatePreview(file, { adjustments, signal });
+  return { data, type };
+}
+
+/** The conversion of `source` to `size`, made again if the photo or its edits changed since. */
 export function convertedPhoto(
   { photos, run }: Conversions,
-  { file, info }: ThumbnailSource,
+  source: ThumbnailSource,
+  size: ConversionSize,
 ): Promise<ConvertedPhoto> {
-  if (!needsConversion(file)) {
-    return Promise.reject(new Error('Only HEIF and TIFF photos are converted.'));
+  const { adjustments, file, info } = source;
+  if (!needsConversion(file, adjustments?.hash)) {
+    return Promise.reject(new Error('The window shows this photo without converting it.'));
   }
-  const key = JSON.stringify([file, info.size, info.mtimeMs]);
+  const edits = adjustments ? [adjustments.hash, RENDER_PIPELINE_VERSION] : [];
+  const key = JSON.stringify([file, info.size, info.mtimeMs, size, ...edits]);
   const known = photos.get(key);
   if (known) {
     return Promise.resolve(known);
   }
   return run(key, async (signal) => {
-    const photo = await convert(file, signal);
+    const photo = await convertTo(size, source, signal);
     photos.set(key, photo);
     return photo;
   });

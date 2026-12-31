@@ -7,9 +7,10 @@ import {
 import {
   localMediaResponse,
   type MediaContent,
+  type OriginalMode,
+  sizeToShow,
 } from '#photos/main/media-protocol/local-media-response';
 import type { HostSession } from '#photos/main/sessions';
-import { needsConversion } from '@prism/shared';
 
 /**
  * What a host stream answers when the host or its library can't be reached, rather than when it
@@ -25,16 +26,20 @@ const UNREACHABLE_STATUSES = new Set([502, 503, 504]);
 export async function hostOriginalResponse(options: {
   entryId: string;
   headers: Headers;
-  mode: 'original' | 'preview';
+  mode: OriginalMode;
   openStream: HostMediaStreamOpener;
   request: Request;
   session: HostSession;
   url: URL;
 }): Promise<Response> {
-  const { entryId, headers, request, session } = options;
+  const { entryId, headers, mode, request, session } = options;
   const copy = (await session.pinnedCopy?.(entryId).catch(() => null)) ?? null;
   const serveCopy = async (held: PinnedCopy) =>
-    await localMediaResponse(await pinnedCopyContent(session, entryId, held), request, headers);
+    await localMediaResponse(
+      await pinnedCopyContent({ copy: held, entryId, mode, session }),
+      request,
+      headers,
+    );
   if (copy?.isCurrent) {
     return await serveCopy(copy);
   }
@@ -65,16 +70,21 @@ async function streamFromHost(
 }
 
 /**
- * The copy this Mac keeps of a pinned original. A HEIF or TIFF photo is converted by the host
- * worker, as it is for a folder library, since the window can't show it.
+ * The copy this Mac keeps of a pinned original. A photo the window can't show from its file is
+ * converted by the host worker, as it is for a folder library.
  */
-async function pinnedCopyContent(
-  session: HostSession,
-  entryId: string,
-  copy: PinnedCopy,
-): Promise<MediaContent> {
-  if (needsConversion(entryId) && session.client) {
-    return { ...(await session.client.call('convertedOriginal', entryId)), kind: 'bytes' };
-  }
-  return { file: copy.file, kind: 'file' };
+async function pinnedCopyContent({
+  copy,
+  entryId,
+  mode,
+  session,
+}: {
+  copy: PinnedCopy;
+  entryId: string;
+  mode: OriginalMode;
+  session: HostSession;
+}): Promise<MediaContent> {
+  return copy.needsConversion && session.client
+    ? await session.client.call('originalToShow', entryId, sizeToShow(mode))
+    : { file: copy.file, kind: 'file' };
 }

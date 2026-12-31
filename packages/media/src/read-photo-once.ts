@@ -2,14 +2,16 @@ import { readPhotoExifFromBytes } from '#exif';
 import { heifThumbnail } from '#heif';
 import { mediaKind } from '#kinds';
 import {
-  generatePreviewFromBuffer,
+  encodePreview,
   PREVIEW_MAX_EDGE,
   type PreviewOptions,
   type ScreenPreview,
 } from '#previews';
+import type { ActiveAdjustments } from '#rendering/active-adjustments';
+import type { PhotoToRender } from '#rendering/render-with-engine';
 import {
   type DecodeSlot,
-  encodeThumbnailBuffer,
+  encodeThumbnail,
   type StillImageReader,
 } from '#thumbnails/generate-thumbnail';
 import { THUMBNAIL_EDGE } from '#thumbnails/thumbnail-key';
@@ -20,6 +22,8 @@ import { readFile } from 'node:fs/promises';
 export interface ReadPhotoOnceOptions {
   /** Aborts reading or decoding when cancelled. */
   signal: AbortSignal;
+  /** The edits the thumbnail and preview show; `null` or left out without any. */
+  adjustments?: ActiveAdjustments | null;
   /** Also encodes a screen-sized preview from the same buffer when `true` or an options object. */
   preview?: boolean | PreviewOptions;
   /** Renders a decodable image for formats Sharp cannot decode directly (such as HEIF). */
@@ -47,19 +51,19 @@ function previewOptionsOf(
   return preview === true ? {} : preview;
 }
 
-/** Encodes thumbnail and optional preview from one already-decodable image buffer. */
+/** Encodes thumbnail and optional preview from one already-read photo. */
 async function encodeOutputs(
-  input: Uint8Array,
+  photo: PhotoToRender,
   previewOptions: PreviewOptions | undefined,
   signal: AbortSignal,
 ): Promise<{ thumbnail: Uint8Array; preview?: ScreenPreview }> {
   signal.throwIfAborted();
-  const thumbnail = await encodeThumbnailBuffer(input);
+  const thumbnail = await encodeThumbnail(photo);
   signal.throwIfAborted();
   if (!previewOptions) {
     return { thumbnail };
   }
-  const preview = await generatePreviewFromBuffer(input, { ...previewOptions, signal });
+  const preview = await encodePreview(photo, { ...previewOptions, signal });
   return { preview, thumbnail };
 }
 
@@ -78,7 +82,7 @@ export async function readPhotoOnce(
   if (mediaKind(file) !== 'image') {
     throw new Error(`readPhotoOnce only supports photo files: ${file}`);
   }
-  const { signal, stillImage, decodeSlot = (decode) => decode() } = options;
+  const { adjustments, signal, stillImage, decodeSlot = (decode) => decode() } = options;
   const previewOptions = previewOptionsOf(options.preview);
   const targetEdge = previewOptions ? (previewOptions.maxEdge ?? PREVIEW_MAX_EDGE) : THUMBNAIL_EDGE;
 
@@ -91,7 +95,7 @@ export async function readPhotoOnce(
   const { thumbnail, preview } = await decodeSlot(async () => {
     signal.throwIfAborted();
     try {
-      return await encodeOutputs(bytes, previewOptions, signal);
+      return await encodeOutputs({ adjustments, bytes, file }, previewOptions, signal);
     } catch (error) {
       signal.throwIfAborted();
       const fallback = stillImage ?? (isHeif(file) ? heifThumbnail : undefined);
@@ -100,8 +104,9 @@ export async function readPhotoOnce(
       }
       // Sharp could not decode `bytes` directly (for example HEVC-encoded HEIF on prebuilt Sharp
       // binaries); fall back to `stillImage` or the platform HEIF decoder.
-      const rendered = await fallback(file, { height: targetEdge, width: targetEdge }, signal);
-      return encodeOutputs(rendered, previewOptions, signal);
+      const size = { height: targetEdge, width: targetEdge };
+      const converted = await fallback(file, size, signal);
+      return encodeOutputs({ bytes: converted, file }, previewOptions, signal);
     }
   });
 

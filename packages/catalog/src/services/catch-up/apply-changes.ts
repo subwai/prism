@@ -50,6 +50,7 @@ export function startCatchUpProgress(epoch: string, changeNumber: number): Catch
   return {
     appliedRows: 0,
     batches: 0,
+    editsChanged: false,
     epoch,
     onlyDetails: true,
     renamedFolders: [],
@@ -92,6 +93,34 @@ function fileOrPlaceChanged(before: SyncedEntryBefore, next: SyncEntryRow): bool
   );
 }
 
+function applyEntry(
+  db: CatalogDatabase,
+  library: number,
+  row: SyncEntryRow,
+  progress: CatchUpProgress,
+): void {
+  const before = syncedEntryBefore(db, row.entry);
+  if (before && before.parent !== row.parent) {
+    const oldFolder = pathOfFolder(db, before.parent);
+    if (oldFolder !== null) {
+      progress.vacatedFolders.add(oldFolder);
+    }
+  }
+  upsertSyncedEntry(db, library, row);
+  // Check the local row too: a host file change followed by a separate details write before
+  // this client caught up arrives stamped details-only, yet still changes the thumbnail key.
+  if (!before || row.detailsOnly === 0 || fileOrPlaceChanged(before, row)) {
+    progress.structuralRows += 1;
+    progress.onlyDetails = false;
+  }
+  if (before && before.adjustmentsHash !== (row.adjustmentsHash ?? null)) {
+    progress.editsChanged = true;
+  }
+  if (row.kind === KIND_CODES.directory) {
+    progress.treeChanged = true;
+  }
+}
+
 function applyOperation(
   db: CatalogDatabase,
   library: number,
@@ -112,23 +141,7 @@ function applyOperation(
       break;
     }
     case 'entry': {
-      const before = syncedEntryBefore(db, op.row.entry);
-      if (before && before.parent !== op.row.parent) {
-        const oldFolder = pathOfFolder(db, before.parent);
-        if (oldFolder !== null) {
-          progress.vacatedFolders.add(oldFolder);
-        }
-      }
-      upsertSyncedEntry(db, library, op.row);
-      // Check the local row too: a host file change followed by a separate details write before
-      // this client caught up arrives stamped details-only, yet still changes the thumbnail key.
-      if (!before || op.row.detailsOnly === 0 || fileOrPlaceChanged(before, op.row)) {
-        progress.structuralRows += 1;
-        progress.onlyDetails = false;
-      }
-      if (op.row.kind === KIND_CODES.directory) {
-        progress.treeChanged = true;
-      }
+      applyEntry(db, library, op.row, progress);
       break;
     }
     case 'entryTag': {
@@ -225,6 +238,7 @@ export function finishCatchUp(
   return {
     appliedRows: progress.appliedRows,
     batches: progress.batches,
+    editsChanged: progress.editsChanged,
     epoch: progress.epoch,
     onlyDetails: progress.onlyDetails,
     renamedFolders: progress.renamedFolders,
@@ -256,6 +270,7 @@ export function applyCatchUpPages(
     return {
       appliedRows: 0,
       batches: 0,
+      editsChanged: false,
       epoch: progress.epoch,
       onlyDetails: true,
       renamedFolders: [],

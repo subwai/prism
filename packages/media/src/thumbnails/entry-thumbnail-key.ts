@@ -11,6 +11,8 @@ export interface EntryWithFileState {
   modifiedMs: number | null;
   /** The file's size in bytes, or `null` if the catalog doesn't know. */
   size: number | null;
+  /** Names the photo's edits; `null` or left out without any. */
+  adjustmentsHash?: string | null;
 }
 
 /**
@@ -19,10 +21,13 @@ export interface EntryWithFileState {
  * cache, so both sides must make them here: a difference would have every thumbnail sent again.
  */
 export function entryThumbnailKey(entry: EntryWithFileState): string | null {
-  const { id, inode, modifiedMs, size } = entry;
+  const { adjustmentsHash, id, inode, modifiedMs, size } = entry;
   const kind = mediaKind(id);
   if (size === null || modifiedMs === null || !kind) {
     return null;
   }
-  return listedThumbnailKey({ file: id, inode: inode ?? '0', modifiedMs, size }, kind === 'video');
+  return listedThumbnailKey(
+    { adjustmentsHash, file: id, inode: inode ?? '0', modifiedMs, size },
+    kind === 'video',
+  );
 }

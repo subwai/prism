@@ -20,8 +20,10 @@
   },
   "dependencies": {
     "@prism/file-tags": "workspace:*",
+    "@prism/photo-engine": "workspace:*",
     "@prism/shared": "workspace:*",
     "@prism/windows-imaging": "workspace:*",
+    "@prism/xmp-adjustments": "workspace:*",
     "drizzle-orm": "catalog:",
     "exifr": "catalog:",
     "exiftool-vendored": "catalog:",

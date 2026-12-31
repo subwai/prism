@@ -17,12 +17,12 @@ vi.mock(import('#data/media/video-still-images'), () => ({
 
 const requestedPreviews: string[] = [];
 
-vi.mock(import('#data/hosts/host-media-urls'), async (importOriginal) => {
+vi.mock(import('#data/media/previews'), async (importOriginal) => {
   const original = await importOriginal();
   return {
     ...original,
-    hostPreviewURL(sessionId: string, entryId: string, revision = 0) {
-      const protocolUrl = original.hostPreviewURL(sessionId, entryId, revision);
+    previewURL(sessionId: string, entry: PhotoEntry, revision = 0) {
+      const protocolUrl = original.previewURL(sessionId, entry, revision);
       requestedPreviews.push(protocolUrl);
       // Serve a real decodable image URL in browser tests while recording the real media://preview/ URL.
       return small;
@@ -57,7 +57,7 @@ afterEach(() => {
   setViewerPreferences({ fit: true, muted: false, showInfo: false, volume: 1 });
 });
 
-describe('host viewer preview-to-original zoom upgrade', () => {
+describe('viewer preview-to-original zoom upgrade', () => {
   test('loads screen-sized preview at fit-to-screen and upgrades to full original on zoom', async () => {
     const api = fakeAPI([PHOTO]);
     api.getOriginalURL.mockResolvedValue(landscape);
@@ -79,6 +79,21 @@ describe('host viewer preview-to-original zoom upgrade', () => {
     // Zooming in (Shift-F / actual size) seamlessly upgrades to the full original.
     await userEvent.keyboard('{Shift>}F{/Shift}');
     await expect.poll(() => api.getOriginalURL.mock.calls.length).toBe(1);
+    await expect.element(image).toHaveAttribute('src', landscape);
+  });
+
+  test('a RAW photo in a folder library shows a preview first too, as rendering it whole takes seconds', async () => {
+    const raw: PhotoEntry = { ...PHOTO, id: 'Trips/IMG_1.CR3', name: 'IMG_1.CR3' };
+    const api = fakeAPI([raw]);
+    api.getOriginalURL.mockResolvedValue(landscape);
+    const { screen } = await renderInLibrary(
+      <ImageViewer browsing={{ count: 1, index: 0 }} selected={raw} autoFocus />,
+      { api },
+    );
+    const image = screen.getByRole('img', { name: raw.name });
+    await expect.element(image).toHaveAttribute('src', small);
+    expect(api.getOriginalURL).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Shift>}F{/Shift}');
     await expect.element(image).toHaveAttribute('src', landscape);
   });
 

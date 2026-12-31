@@ -142,12 +142,17 @@ export type HostPhotoBackend = PhotoBackend & {
 export interface OriginalPlace {
   entry: number;
   hostId: string;
+  /** Whether the window can't show the file itself, so the host is asked for a converted one. */
+  needsConversion: boolean;
 }
 
-/** A copy of an original this Mac keeps, and whether it is the version the catalog lists. */
+/** A copy of an original this Mac keeps. */
 export interface PinnedCopy {
   file: string;
+  /** Whether it is the version the catalog lists. */
   isCurrent: boolean;
+  /** Whether the window can't show the file itself, so the host worker converts it. */
+  needsConversion: boolean;
 }
 
 /** Validates and returns a `HostWorkerConfig` sent over the parent IPC port. */

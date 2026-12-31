@@ -12,6 +12,7 @@ import type { PhotoEntry } from '#photos';
  * The query holds what the cache names a thumbnail by: the file's inode, size and modified
  * time, as a read of its folder found them. That lets the main process find the cached file
  * without asking the worker or the catalog. Without an inode, the worker looks it up instead.
+ * An edited photo's thumbnail is named by its edits too.
  * The URL changes when the file does, and when `generation` goes up, which a refresh does so
  * the window loads every thumbnail again.
  */
@@ -29,6 +30,9 @@ export function cachedThumbnailURL(
   if (metadata?.inode !== undefined) {
     query.set('inode', metadata.inode);
   }
+  if (entry.adjustmentsHash) {
+    query.set('adjustments', entry.adjustmentsHash);
+  }
   return `media://thumbnail/${session}/${encodeURIComponent(entry.id)}?${query.toString()}`;
 }
 
@@ -41,7 +45,15 @@ export interface ThumbnailStillImage {
 
 /** What asking for a thumbnail gives. */
 export type ThumbnailResult =
-  | { status: 'ready'; url: string }
+  | {
+      status: 'ready';
+      url: string;
+      /**
+       * Names the edits the thumbnail shows; `null` or left out without any. The window skips a
+       * thumbnail that shows other edits than the photo has now.
+       */
+      adjustmentsHash?: string | null;
+    }
   /**
    * A video the system cannot take a still image of. The window can, and sends it with
    * `storeThumbnail`.
