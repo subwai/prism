@@ -126,6 +126,8 @@ test('host catch-up syncs entry_adjustments across paged cursors and applies tom
   // Adjustments-only updates stay details-only and never count as structural changes.
   expect(adjApplied.onlyDetails).toBe(true);
   expect(adjApplied.structuralRows).toBe(0);
+  // The photos' thumbnails are other ones now, though.
+  expect(adjApplied.editsChanged).toBe(true);
 
   expect(entryAt(clientDb, clientLibrary, 'Trips/a.cr3')?.adjustmentsHash).toBe('hash-a');
   expect(entryAdjustmentsAt(clientDb, clientLibrary, 'Trips/b.cr3')).toMatchObject({

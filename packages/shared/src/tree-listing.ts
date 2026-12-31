@@ -8,7 +8,8 @@ import type { FolderCover } from '#folders';
 
 /**
  * A `FolderCover` packed as a tuple. `inode`, the file's number on its disk, is `null` when the
- * catalog does not know it.
+ * catalog does not know it. `adjustmentsHash` is left out for a photo without edits, as almost
+ * every cover is, to keep the listing small.
  */
 export type TreeFolderCover = [
   id: string,
@@ -16,6 +17,7 @@ export type TreeFolderCover = [
   size: number,
   modifiedMs: number,
   inode: string | null,
+  adjustmentsHash?: string,
 ];
 
 /**
@@ -32,17 +34,23 @@ export type TreeFolderTile =
 export const NO_COVERS = -1;
 
 /** Packs a cover into the listing's tuple. `unpackCover` turns it back. */
-export function packCover({ id, kind, metadata }: FolderCover): TreeFolderCover {
-  return [id, kind, metadata.size, metadata.modifiedMs, metadata.inode ?? null];
+export function packCover({ id, kind, metadata, adjustmentsHash }: FolderCover): TreeFolderCover {
+  const { inode = null, modifiedMs, size } = metadata;
+  return adjustmentsHash
+    ? [id, kind, size, modifiedMs, inode, adjustmentsHash]
+    : [id, kind, size, modifiedMs, inode];
 }
 
 /** The cover `packCover` packed into `cover`. */
-function unpackCover([id, kind, size, modifiedMs, inode]: TreeFolderCover): FolderCover {
+function unpackCover(cover: TreeFolderCover): FolderCover {
+  const [id, kind, size, modifiedMs, inode, adjustmentsHash] = cover;
   const metadata: FolderCover['metadata'] = { modifiedMs, size };
   if (inode !== null) {
     metadata.inode = inode;
   }
-  return { id, kind, metadata };
+  return adjustmentsHash === undefined
+    ? { id, kind, metadata }
+    : { adjustmentsHash, id, kind, metadata };
 }
 
 /** A tile's fields, as `packTile` packs them. */

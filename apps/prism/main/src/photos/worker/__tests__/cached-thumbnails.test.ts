@@ -38,5 +38,5 @@ test('a listed photo and one looked at on disk name the same thumbnail', async (
   await library.readFolder('.');
   const listed = await backend.cachedThumbnail('photo.png');
   expect(listed).toBe(onDisk);
-  expect(made).toEqual({ status: 'ready', url: `media://thumbnail/${listed}.webp` });
+  expect(made).toMatchObject({ status: 'ready', url: `media://thumbnail/${listed}.webp` });
 });

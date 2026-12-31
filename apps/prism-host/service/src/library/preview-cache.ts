@@ -1,6 +1,14 @@
+import { wantedAdjustments } from '#library/wanted-adjustments';
 import type { NumberedCatalogEntry } from '@prism/catalog';
 import type { PhotoLibrary } from '@prism/library';
-import { entryThumbnailKey, generatePreview, mediaKind, type ScreenPreview } from '@prism/media';
+import {
+  type ConvertedPhoto,
+  convertPhoto,
+  type DecodeSlot,
+  entryThumbnailKey,
+  generatePreview,
+  mediaKind,
+} from '@prism/media';
 import { isPreviewFormat, parsePositiveInteger, type PreviewFormat } from '@prism/shared';
 import { clampPreviewDimension, DEFAULT_PREVIEW_DIMENSION_PX } from '@prism/sync';
 import { LRUCache } from 'lru-cache';
@@ -9,23 +17,26 @@ import { LRUCache } from 'lru-cache';
 const DEFAULT_MAX_PREVIEW_CACHE_BYTES = 32 * 1024 * 1024;
 /** Upper bound on cached preview entries regardless of byte size. */
 const DEFAULT_MAX_PREVIEW_CACHE_ITEMS = 128;
+/**
+ * Memory cap for full-size previews (64 MiB), a few photos to go back and forth between. They are
+ * kept apart, as a single one would push out dozens of screen-sized previews.
+ */
+const MAX_FULL_SIZE_CACHE_BYTES = 64 * 1024 * 1024;
 
-/** Parsed and clamped query parameters for a screen-sized preview request. */
+/** Parsed and clamped query parameters for a preview request. */
 export interface ParsedPreviewParams {
+  /** Whether the photo is wanted at its full size, for zooming in, in whatever format suits it. */
+  isFullSize: boolean;
   format: PreviewFormat;
   maxDimensionPx: number;
 }
 
-/** Cached screen-sized preview payload with its deterministic ETag. */
-export interface CachedScreenPreview {
-  data: Uint8Array;
+/** Cached preview payload with its deterministic ETag. */
+export interface CachedPreview extends ConvertedPhoto {
   etag: string;
-  height: number;
-  type: 'image/webp' | 'image/jpeg';
-  width: number;
 }
 
-/** Parses and clamps `maxDimensionPx` (or `maxDimension`) and `format` query parameters. */
+/** Parses `full`, and parses and clamps `maxDimensionPx` (or `maxDimension`) and `format`. */
 export function parsePreviewQueryParams(
   query: URLSearchParams,
 ): { kind: 'ok'; params: ParsedPreviewParams } | { kind: 'invalid'; message: string } {
@@ -54,28 +65,33 @@ export function parsePreviewQueryParams(
     maxDimensionPx = clampPreviewDimension(dimensionPx);
   }
 
-  return { kind: 'ok', params: { format, maxDimensionPx } };
+  const isFullSize = query.get('full') === '1';
+  return { kind: 'ok', params: { format, isFullSize, maxDimensionPx } };
 }
 
-/**
- * Generates and caches screen-sized photo previews through `PhotoLibrary.scheduler`, bounded to a
- * fixed byte cap so host memory stays constant regardless of library size.
- */
-/** Builds a stable cache key for an entry + preview parameters. */
+/** Builds a stable cache key for an entry, with its edits, and preview parameters. */
 export function previewCacheKeyFor(
   entry: NumberedCatalogEntry,
   params: ParsedPreviewParams,
 ): string {
   const base =
     entryThumbnailKey(entry) ?? `${entry.entry}:${entry.size ?? 0}:${entry.modifiedMs ?? 0}`;
-  return `${base}:${params.maxDimensionPx}:${params.format}`;
+  return params.isFullSize ? `${base}:full` : `${base}:${params.maxDimensionPx}:${params.format}`;
 }
 
+/**
+ * Generates and caches photo previews through `PhotoLibrary.scheduler`, bounded to a fixed byte cap
+ * so host memory stays constant regardless of library size.
+ */
 export class HostPreviewCache {
-  readonly #cache: LRUCache<string, CachedScreenPreview>;
+  readonly #screenSized: LRUCache<string, CachedPreview>;
+  readonly #fullSize = new LRUCache<string, CachedPreview>({
+    maxSize: MAX_FULL_SIZE_CACHE_BYTES,
+    sizeCalculation: (value) => Math.max(1, value.data.byteLength),
+  });
 
   constructor(options: { maxBytes?: number; maxItems?: number } = {}) {
-    this.#cache = new LRUCache<string, CachedScreenPreview>({
+    this.#screenSized = new LRUCache<string, CachedPreview>({
       max: options.maxItems ?? DEFAULT_MAX_PREVIEW_CACHE_ITEMS,
       maxSize: options.maxBytes ?? DEFAULT_MAX_PREVIEW_CACHE_BYTES,
       sizeCalculation: (value) => Math.max(1, value.data.byteLength),
@@ -83,12 +99,12 @@ export class HostPreviewCache {
   }
 
   /** Returns a cached preview if present, without touching disk. */
-  get(cacheKey: string): CachedScreenPreview | undefined {
-    return this.#cache.get(cacheKey);
+  get(cacheKey: string): CachedPreview | undefined {
+    return this.#screenSized.get(cacheKey) ?? this.#fullSize.get(cacheKey);
   }
 
   /**
-   * Generates a screen-sized preview for `entry` through `library.scheduler` (sharing work across
+   * Generates a preview for `entry` through `library.scheduler` (sharing work across
    * concurrent requests for the same key) and stores it in the bounded LRU cache.
    */
   async getOrGenerate(options: {
@@ -96,25 +112,26 @@ export class HostPreviewCache {
     library: PhotoLibrary;
     params: ParsedPreviewParams;
     signal: AbortSignal;
-  }): Promise<CachedScreenPreview> {
+  }): Promise<CachedPreview> {
     const { entry, library, params, signal } = options;
     if (mediaKind(entry.id) !== 'image') {
-      throw new Error('Screen-sized previews are only supported for photo entries.');
+      throw new Error('Previews are only supported for photo entries.');
     }
 
     const cacheKey = previewCacheKeyFor(entry, params);
-    const cached = this.#cache.get(cacheKey);
+    const cached = this.get(cacheKey);
     if (cached) {
       return cached;
     }
 
     const filePath = await library.resolve(entry.id);
+    const adjustments = await wantedAdjustments(library, entry.id, entry.adjustmentsHash);
     const onAbort = (): void => {
       library.scheduler.reschedule();
     };
     signal.addEventListener('abort', onAbort, { once: true });
 
-    let generated: ScreenPreview;
+    let generated: ConvertedPhoto;
     try {
       generated = await library.scheduler.run(
         'conversion',
@@ -122,37 +139,39 @@ export class HostPreviewCache {
         () => (signal.aborted ? null : 'visible'),
         (jobSignal) => {
           const combinedSignal = AbortSignal.any([jobSignal, signal]);
-          return generatePreview(filePath, {
-            decodeSlot: (decode) =>
-              library.scheduler.run(
-                'decode',
-                `preview-decode:${cacheKey}`,
-                () => (combinedSignal.aborted ? null : 'visible'),
-                decode,
-              ),
-            format: params.format,
-            maxEdge: params.maxDimensionPx,
-            signal: combinedSignal,
-          });
+          const decodeSlot: DecodeSlot = (decode) =>
+            library.scheduler.run(
+              'decode',
+              `preview-decode:${cacheKey}`,
+              () => (combinedSignal.aborted ? null : 'visible'),
+              decode,
+            );
+          const howToRead = { adjustments, decodeSlot, signal: combinedSignal };
+          return params.isFullSize
+            ? convertPhoto(filePath, howToRead)
+            : generatePreview(filePath, {
+                ...howToRead,
+                format: params.format,
+                maxEdge: params.maxDimensionPx,
+              });
         },
       );
     } finally {
       signal.removeEventListener('abort', onAbort);
     }
 
-    const record: CachedScreenPreview = {
+    const record: CachedPreview = {
       data: generated.data,
       etag: `"${cacheKey}"`,
-      height: generated.height,
       type: generated.type,
-      width: generated.width,
     };
-    this.#cache.set(cacheKey, record);
+    (params.isFullSize ? this.#fullSize : this.#screenSized).set(cacheKey, record);
     return record;
   }
 
   /** Clears all cached previews (for example when switching library roots). */
   clear(): void {
-    this.#cache.clear();
+    this.#screenSized.clear();
+    this.#fullSize.clear();
   }
 }

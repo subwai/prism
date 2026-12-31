@@ -30,4 +30,6 @@ export interface FolderCover {
   kind: 'image' | 'video';
   /** What the cache names its thumbnail by, as in `PhotoMetadata`. */
   metadata: Pick<PhotoMetadata, 'size' | 'modifiedMs' | 'inode'>;
+  /** Names its edits, which its thumbnail shows; `null` or left out without any. */
+  adjustmentsHash?: string | null;
 }

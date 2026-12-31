@@ -154,7 +154,8 @@ export async function handleEntryNumbersRoute(
   for (const path of paths) {
     const found = runtime.findEntryByPath(path);
     if (found && found.size !== null && found.modifiedMs !== null) {
-      files.push({ entry: found.entry, modifiedMs: found.modifiedMs, path, size: found.size });
+      const { adjustmentsHash = null, entry, modifiedMs, size } = found;
+      files.push({ adjustmentsHash, entry, modifiedMs, path, size });
     }
   }
   response.sendJson(200, { files } satisfies EntryNumbersResponse, API_VERSION_HEADERS);

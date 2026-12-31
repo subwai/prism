@@ -1,5 +1,6 @@
 import { isPhotoOrVideo } from '#entry-kinds';
 import type { PhotoEntry } from '#photos';
+import { isRaw } from '#raw';
 
 /** The stars an entry can be rated, from one to five. */
 export const RATINGS = [1, 2, 3, 4, 5] as const;
@@ -31,6 +32,17 @@ export function withRating(entry: PhotoEntry, stars: Rating | null): PhotoEntry 
  */
 export function keepsRatingInFile(entry: Pick<PhotoEntry, 'kind'>): boolean {
   return isPhotoOrVideo(entry);
+}
+
+/**
+ * Why `entry` can't be rated, in words for the user, or `null` if it can. A RAW photo keeps the
+ * rating it was given elsewhere, as Prism would have to write its own into the file, and it never
+ * writes into a camera's RAW file.
+ */
+export function ratingRefusal(entry: Pick<PhotoEntry, 'kind' | 'name'>): string | null {
+  return entry.kind === 'image' && isRaw(entry.name)
+    ? 'RAW photos can’t be rated in Prism, as it never changes a camera’s RAW files.'
+    : null;
 }
 
 /**

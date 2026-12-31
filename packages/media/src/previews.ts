@@ -1,5 +1,13 @@
+import { DECODING } from '#decoding';
 import { heifThumbnail } from '#heif';
-import { type DecodeSlot, DECODING, type StillImageReader } from '#thumbnails/generate-thumbnail';
+import type { ActiveAdjustments } from '#rendering/active-adjustments';
+import {
+  cameraPreviewAsShown,
+  needsEngine,
+  type PhotoToRender,
+  renderWithEngine,
+} from '#rendering/render-with-engine';
+import type { DecodeSlot, StillImageReader } from '#thumbnails/generate-thumbnail';
 import { isHeif, type PreviewFormat } from '@prism/shared';
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
@@ -12,6 +20,12 @@ export const PREVIEW_QUALITY = 82;
 
 /** WebP compression effort (0–6) for on-demand remote previews. */
 const PREVIEW_EFFORT = 4;
+
+/**
+ * How many pixels the longer edge of the camera's own JPEG in a RAW photo needs, to be shown as the
+ * photo's preview. A smaller one looks soft on a large screen, so the RAW data is developed instead.
+ */
+const LEAST_CAMERA_PREVIEW_EDGE = 2000;
 
 /** Options controlling preview dimensions and encoding. */
 export interface PreviewOptions {
@@ -27,6 +41,8 @@ export interface PreviewOptions {
 export interface GeneratePreviewOptions extends PreviewOptions {
   /** Aborts reading or decoding if the user navigated past the photo. */
   signal: AbortSignal;
+  /** The edits to show; `null` or left out without any. */
+  adjustments?: ActiveAdjustments | null;
   /** Optional still-image reader for formats Sharp cannot decode directly (such as HEIF). */
   stillImage?: StillImageReader;
   /** Waits for a decode slot before running CPU-heavy image decoding. */
@@ -98,6 +114,36 @@ export async function generatePreviewFromBuffer(
 }
 
 /**
+ * Encodes a screen-sized preview of an already-read photo, with its edits. A RAW photo without
+ * edits shows the camera's own JPEG where that is large enough; see `cameraPreviewAsShown`.
+ */
+export async function encodePreview(
+  photo: PhotoToRender,
+  options: PreviewOptions & { signal: AbortSignal },
+): Promise<ScreenPreview> {
+  if (!needsEngine(photo)) {
+    return generatePreviewFromBuffer(photo.bytes, options);
+  }
+  const { signal } = options;
+  signal.throwIfAborted();
+  const { format, maxEdge, quality } = validatePreviewOptions(options);
+  const leastEdge = Math.min(LEAST_CAMERA_PREVIEW_EDGE, maxEdge);
+  const cameraPreview = await cameraPreviewAsShown(photo, leastEdge);
+  signal.throwIfAborted();
+  if (cameraPreview) {
+    return generatePreviewFromBuffer(cameraPreview, options);
+  }
+  const rendered = await renderWithEngine(photo, {
+    halfSize: true,
+    maxEdge,
+    quality: Math.round(quality),
+    type: format === 'jpeg' ? 'image/jpeg' : 'image/webp',
+  });
+  signal.throwIfAborted();
+  return rendered;
+}
+
+/**
  * Generates a screen-sized preview for photo `source`, reading it once and decoding inside
  * `decodeSlot`. Falls back to `stillImage` (or the platform HEIF decoder for HEIF photos) only
  * when Sharp cannot decode the file directly.
@@ -106,7 +152,7 @@ export async function generatePreview(
   source: string,
   options: GeneratePreviewOptions,
 ): Promise<ScreenPreview> {
-  const { signal, stillImage, decodeSlot = (decode) => decode() } = options;
+  const { adjustments, signal, stillImage, decodeSlot = (decode) => decode() } = options;
   const { format, maxEdge, quality } = validatePreviewOptions(options);
   signal.throwIfAborted();
 
@@ -114,7 +160,8 @@ export async function generatePreview(
   return decodeSlot(async () => {
     signal.throwIfAborted();
     try {
-      return await generatePreviewFromBuffer(read, { format, maxEdge, quality, signal });
+      const photo = { adjustments, bytes: read, file: source };
+      return await encodePreview(photo, { format, maxEdge, quality, signal });
     } catch (error) {
       signal.throwIfAborted();
       const fallback = stillImage ?? (isHeif(source) ? heifThumbnail : undefined);

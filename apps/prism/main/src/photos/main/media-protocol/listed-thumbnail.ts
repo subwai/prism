@@ -24,7 +24,13 @@ export function listedKeyOf(url: URL, entryId: string): string | null {
   }
   // The path is left out of a key that goes by inode.
   return listedThumbnailKey(
-    { file: entryId, inode, modifiedMs, size },
+    {
+      adjustmentsHash: url.searchParams.get('adjustments'),
+      file: entryId,
+      inode,
+      modifiedMs,
+      size,
+    },
     mediaKind(entryId) === 'video',
   );
 }

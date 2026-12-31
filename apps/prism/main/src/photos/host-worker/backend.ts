@@ -17,12 +17,13 @@ import {
   requireOpIds,
   requireScreenContents,
 } from '#photos/validate';
-import type { ConvertedPhoto } from '@prism/media';
 import type {
   AddFilesResult,
   FileInfoGroup,
   FolderChange,
   FolderState,
+  OriginalSize,
+  OriginalToShow,
   PhotoEntry,
   Rating,
   ReadError,
@@ -112,11 +113,11 @@ export class HostWorkerBackend implements HostPhotoBackend {
     return Promise.reject(new Error(this.#refusals.thumbnailStore));
   }
 
-  /** A conversion of the pinned copy of the HEIF or TIFF photo `entryId`, which main serves. */
-  convertedOriginal(entryId: string): Promise<ConvertedPhoto> {
+  /** What the window shows for the pinned copy of `entryId`; main streams the rest from the host. */
+  originalToShow(entryId: string, size: OriginalSize): Promise<OriginalToShow> {
     requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
-    return this.#pinned.copies.convertedCopy(entryId);
+    return this.#pinned.copies.originalToShow(entryId, size);
   }
 
   pinnedCopy(entryId: string): Promise<PinnedCopy | null> {

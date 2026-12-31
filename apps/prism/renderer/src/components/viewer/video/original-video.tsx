@@ -35,7 +35,7 @@ export function OriginalVideo({
 }) {
   const library = useLibrary();
   const { muted } = useViewerPreferences();
-  const thumbnail = useThumbnailResult(entry.id);
+  const thumbnail = useThumbnailResult(entry);
   const cached = useCachedThumbnail(entry);
   // The still image it starts on, so nothing jumps as it plays; the thumbnail, from further in,
   // only when that could not be read: one made this session, or else the cached one, if any.

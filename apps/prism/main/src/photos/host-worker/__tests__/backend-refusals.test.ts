@@ -32,8 +32,8 @@ describe('a host library’s refusals', () => {
     const pinned = {
       close: () => Promise.resolve(),
       copies: {
-        convertedCopy: () => Promise.reject(new Error('This Mac keeps no copy of that photo.')),
         copyOf: () => Promise.resolve(null),
+        originalToShow: () => Promise.reject(new Error('This Mac keeps no copy of that photo.')),
       },
       setFolderPinned: () => Promise.resolve([]),
     } as unknown as PinnedOriginals;
@@ -66,7 +66,7 @@ describe('a host library’s refusals', () => {
     await expect(backend.forgetDetails()).rejects.toThrow(/reads its photos’ details/u);
     // With nothing pinned, this Mac keeps no copy to show or convert.
     expect(await backend.pinnedCopy('photo.jpg')).toBeNull();
-    await expect(backend.convertedOriginal('photo.heic')).rejects.toThrow(/keeps no copy/u);
+    await expect(backend.originalToShow('photo.heic', 'full')).rejects.toThrow(/keeps no copy/u);
     expect(await backend.prismTrash()).toBeNull();
     expect(await backend.getTrashLocation()).toEqual({
       destination: 'prism',

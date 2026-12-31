@@ -45,6 +45,13 @@ export interface HostThumbnailStreamerOptions {
   sendThumbnail: (update: ThumbnailUpdate) => void;
 }
 
+/** A thumbnail asked of the host. */
+interface ExpectedThumbnail {
+  /** The photo or video it is of, with the edits it shows. */
+  entry: NumberedCatalogEntry;
+  thumbnailKey: string;
+}
+
 /**
  * Streams uncached thumbnails in screen order from Prism Host into the local 5 GB `ThumbnailCache`,
  * cancelling stale streams immediately whenever the user scrolls so the visible screen never waits
@@ -152,7 +159,7 @@ export class HostThumbnailStreamer {
     candidates: readonly PrioritizedThumbnailCandidate[],
     generation: number,
   ): Promise<{
-    expectedByNumber: Map<number, { entryId: string; thumbnailKey: string }>;
+    expectedByNumber: Map<number, ExpectedThumbnail>;
     items: ThumbnailStreamItem[];
   }> {
     const numbered = await this.#options.catalogStore.withCatalog((catalog) =>
@@ -162,8 +169,7 @@ export class HostThumbnailStreamer {
       ),
     );
     const byId = new Map(numbered.map((entry) => [entry.id, entry]));
-    const uncached: { entry: NumberedCatalogEntry; item: Omit<ThumbnailStreamItem, 'entry'> }[] =
-      [];
+    const uncached: (ExpectedThumbnail & Pick<ThumbnailStreamItem, 'priority'>)[] = [];
     for (const candidate of candidates) {
       if (generation !== this.#generation) {
         break;
@@ -176,18 +182,18 @@ export class HostThumbnailStreamer {
       if (await hasThumbnail(this.#options.cache, key).catch(() => false)) {
         continue;
       }
-      uncached.push({ entry, item: { priority: candidate.priority, thumbnailKey: key } });
+      uncached.push({ entry, priority: candidate.priority, thumbnailKey: key });
     }
 
     const items: ThumbnailStreamItem[] = [];
-    const expectedByNumber = new Map<number, { entryId: string; thumbnailKey: string }>();
+    const expectedByNumber = new Map<number, ExpectedThumbnail>();
     const numbers =
       uncached.length > 0 ? await host.numbersOf(uncached.map(({ entry }) => entry)) : null;
-    for (const { entry, item } of uncached) {
+    for (const { entry, priority, thumbnailKey } of uncached) {
       const number = numbers?.get(entry.id);
       if (number !== undefined) {
-        items.push({ ...item, entry: number });
-        expectedByNumber.set(number, { entryId: entry.id, thumbnailKey: item.thumbnailKey });
+        items.push({ entry: number, priority, thumbnailKey });
+        expectedByNumber.set(number, { entry, thumbnailKey });
       }
     }
     return { expectedByNumber, items };
@@ -249,7 +255,7 @@ export class HostThumbnailStreamer {
 
   async #consumeFrames(params: {
     body: Parameters<typeof readBinaryFrames>[0];
-    expectedByNumber: ReadonlyMap<number, { entryId: string; thumbnailKey: string }>;
+    expectedByNumber: ReadonlyMap<number, ExpectedThumbnail>;
     generation: number;
     signal: AbortSignal;
   }): Promise<void> {
@@ -271,15 +277,15 @@ export class HostThumbnailStreamer {
         case 'thumbnail': {
           await storeThumbnailBytes(this.#options.cache, expected.thumbnailKey, frame.payload);
           this.#options.sendThumbnail({
-            entryId: expected.entryId,
-            ...readyThumbnail(expected.thumbnailKey),
+            entryId: expected.entry.id,
+            ...readyThumbnail(expected.thumbnailKey, expected.entry.adjustmentsHash),
           });
           break;
         }
         case 'missing': {
           this.#missing.set(expected.thumbnailKey, true);
           this.#options.sendThumbnail({
-            entryId: expected.entryId,
+            entryId: expected.entry.id,
             message: 'Thumbnail is not available on the host.',
             status: 'failed',
           });

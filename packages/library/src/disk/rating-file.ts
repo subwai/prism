@@ -9,7 +9,7 @@ import {
   writeNewPhotoWithRating,
   writeVideoRatingToOpenFile,
 } from '@prism/media';
-import { errorMessage, type Rating } from '@prism/shared';
+import { errorMessage, type Rating, ratingRefusal } from '@prism/shared';
 
 const FAILURE_MESSAGES = refusalMessages('change');
 
@@ -129,9 +129,14 @@ async function writeRatingOrExplain(
 /**
  * Writes `stars` into the photo or video at `file`, or with `null` takes its rating out. Returns
  * the file as it was before and after, which name its thumbnail before and after the rewrite,
- * along with the exact byte ranges changed (or `null` if rewritten whole).
+ * along with the exact byte ranges changed (or `null` if rewritten whole). A RAW photo is refused,
+ * as Prism never writes into one.
  */
 export async function writeRatingIntoFile(rating: RatingInFile): Promise<RatingRewrite> {
+  const refusal = ratingRefusal({ kind: 'image', name: rating.file });
+  if (refusal) {
+    throw new Error(refusal);
+  }
   const before = await statExactly(rating.file);
   const changedRanges = await writeRatingOrExplain(rating, before);
   const after = await statExactly(rating.file);

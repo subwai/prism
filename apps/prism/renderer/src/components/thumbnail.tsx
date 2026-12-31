@@ -4,7 +4,7 @@ import { useVisible } from '#components/use-visible';
 import { mayTileChange } from '#data/tree/folder-summary';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
 import { useRating } from '#hooks/use-rating';
-import { cn, MediaCaption, RatingBadge } from '@prism/design-system';
+import { cn, EditedBadge, MediaCaption, RatingBadge } from '@prism/design-system';
 import type { FolderCover, FolderSummary, PhotoEntry } from '@prism/shared';
 import { File, Film, Folder, Image, ImageOff, Video } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -47,7 +47,7 @@ function ThumbnailImage({
   );
   // One made this session shows at once, as a tile scrolled back on screen would stand empty while
   // its cached one fails. A tile with an icon keeps it until the image made for it has loaded.
-  const madeThisSession = useThumbnailResult(entry.id);
+  const madeThisSession = useThumbnailResult(entry);
   if (madeThisSession?.status === 'ready') {
     const icon = missing === cached ? keptWhileMaking : placeholder;
     return <LoadedImage src={madeThisSession.url} placeholder={icon} fade={!lastLoaded} />;
@@ -89,7 +89,7 @@ function MadeThumbnail({
 }: ThumbnailImageProps) {
   const library = useLibrary();
   const markOnScreen = visible ? () => library.markEntryOnScreen(entry.id) : undefined;
-  const result = useThumbnailResult(entry.id);
+  const result = useThumbnailResult(entry);
   let shown: ReactNode = whileMaking;
   const [next, ...rest] = fallbacks ?? [];
   if (result?.status === 'ready') {
@@ -244,6 +244,7 @@ export function Thumbnail({
       {!compact && <Caption entry={entry} named={named} />}
       {!compact && folder && <HiddenBadge folderId={entry.id} />}
       {!compact && <Stars entry={entry} />}
+      {!compact && entry.adjustmentsHash && <EditedBadge />}
     </div>
   );
 }

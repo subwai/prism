@@ -36,9 +36,12 @@ async function sessionWithCopy(isCurrent: boolean) {
   const session = openHostSession(owner, {
     hostId: 'host-pinned',
     libraryId: 'lib-pinned',
-    locateOriginal: () => Promise.resolve({ entry: 7, hostId: 'host-pinned' }),
+    locateOriginal: () =>
+      Promise.resolve({ entry: 7, hostId: 'host-pinned', needsConversion: false }),
     pinnedCopy: (entryId) =>
-      Promise.resolve(entryId === 'Trips/IMG_1.jpg' ? { file, isCurrent } : null),
+      Promise.resolve(
+        entryId === 'Trips/IMG_1.jpg' ? { file, isCurrent, needsConversion: false } : null,
+      ),
   });
   onTestFinished(() => closeSession(owner));
   return session;
@@ -91,8 +94,8 @@ describe('pinned originals', () => {
 test('an original comes from a mirror once its host can’t be reached', async () => {
   // The host goes away before anything noticed; by the time that fails, a mirror was found.
   const places = [
-    { entry: 7, hostId: 'primary' },
-    { entry: 31, hostId: 'mirror' },
+    { entry: 7, hostId: 'primary', needsConversion: false },
+    { entry: 31, hostId: 'mirror', needsConversion: false },
   ];
   const asked: string[] = [];
   const owner = 9200;
@@ -117,4 +120,25 @@ test('an original comes from a mirror once its host can’t be reached', async (
   );
   expect(await response.text()).toBe('from-mirror');
   expect(asked).toEqual(['primary /api/v1/originals/7', 'mirror /api/v1/originals/31']);
+});
+
+test('a RAW or edited photo is asked for converted, screen-sized to look at and whole to zoom in', async () => {
+  const owner = 9300;
+  const session = openHostSession(owner, {
+    hostId: 'primary',
+    libraryId: 'lib-1',
+    locateOriginal: () => Promise.resolve({ entry: 7, hostId: 'primary', needsConversion: true }),
+  });
+  onTestFinished(() => closeSession(owner));
+  const host = fakeHost('converted');
+  const original = originalURL(session.id, 'Trips/IMG_1.CR3');
+  await handleMediaRequest(new Request(original), host.deps);
+  await handleMediaRequest(
+    new Request(`${original.replace('original', 'preview')}?maxDimensionPx=2560`),
+    host.deps,
+  );
+  expect(host.asked).toEqual([
+    '/api/v1/previews/7?full=1',
+    '/api/v1/previews/7?maxDimensionPx=2560',
+  ]);
 });

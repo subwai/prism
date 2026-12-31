@@ -3,9 +3,12 @@ export {
   type ConversionRunner,
   type Conversions,
   conversions,
+  type ConversionSize,
   type ConvertedPhoto,
   convertedPhoto,
+  convertPhoto,
 } from '#conversions';
+export { type ActiveAdjustments, activeAdjustments } from '#rendering/active-adjustments';
 export { heifThumbnail } from '#heif';
 export {
   isIgnored,

@@ -1,4 +1,4 @@
-import { DECODING } from '#thumbnails/generate-thumbnail';
+import { DECODING } from '#decoding';
 import sharp from 'sharp';
 
 /** The size of a 4K TV's screen, which it shows a picture of without scaling it. */

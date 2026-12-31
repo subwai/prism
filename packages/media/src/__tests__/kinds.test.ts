@@ -36,8 +36,10 @@ test('lists each name once, even when the system lists it again', async () => {
 
 test('knows each file type the library shows by its extension, whatever its case', () => {
   expect(
-    ['IMG_1.JPG', 'scan.tiff', 'clip.MOV', 'clip.webm', 'notes.txt'].map((file) => mediaKind(file)),
-  ).toEqual(['image', 'image', 'video', 'video', null]);
+    ['IMG_1.JPG', 'scan.tiff', 'IMG_2.CR3', 'clip.MOV', 'clip.webm', 'notes.txt'].map((file) =>
+      mediaKind(file),
+    ),
+  ).toEqual(['image', 'image', 'image', 'video', 'video', null]);
   expect(
     ['IMG_1.JPG', 'clip.mov', 'thumb.webp', 'notes.txt'].map((file) => mediaType(file)),
   ).toEqual(['image/jpeg', 'video/quicktime', 'image/webp', 'application/octet-stream']);

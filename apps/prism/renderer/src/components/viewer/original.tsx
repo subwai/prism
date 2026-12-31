@@ -2,13 +2,12 @@ import { PhotoZoom, ZoomedPhoto, zoomToFit } from '#components/viewer/photo-zoom
 import { PreviewImage } from '#components/viewer/preview-image';
 import { Unavailable } from '#components/viewer/unavailable';
 import { OriginalVideo } from '#components/viewer/video/original-video';
-import { isHostLibrary, shouldUseHostPreview } from '#data/hosts/host-media-urls';
 import { setViewerPreferences, useViewerPreferences } from '#data/preferences/viewer-preferences';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
+import { useOriginalURL } from '#hooks/use-original-url';
 import { runCommand, useCommands } from '#keyboard/commands';
 import { cn, LoadingState } from '@prism/design-system';
 import { HEIF_CODECS_MISSING_MESSAGE, isHeif, type PhotoEntry } from '@prism/shared';
-import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import type { ReactZoomPanPinchContentRef } from 'react-zoom-pan-pinch';
 
@@ -31,7 +30,7 @@ function OriginalPhoto({
 }) {
   const { fit } = useViewerPreferences();
   const zoom = useRef<ReactZoomPanPinchContentRef>(null);
-  const thumbnail = useThumbnailResult(entry.id);
+  const thumbnail = useThumbnailResult(entry);
   const cached = useCachedThumbnail(entry);
   // The thumbnail made this session, or else the cached one.
   const placeholder = thumbnail?.status === 'ready' ? thumbnail.url : cached;
@@ -119,9 +118,8 @@ function OriginalPhoto({
  * during a slideshow, moves on once a video has played through. `onShown` is called once the
  * photo has decoded or the video has a frame to show, or either has failed.
  *
- * For photos served by a Prism Host, fit-to-screen loads the fast screen-sized preview first and
- * upgrades seamlessly to the full original as soon as the user zooms in. Direct local/SMB folder
- * libraries and videos always load the original URL directly.
+ * A photo whose original is slow to get, such as a RAW one, shows a screen-sized preview while it
+ * fits the window, and its original as soon as the user zooms in; see `useOriginalURL`.
  */
 export function Original({
   entry,
@@ -139,33 +137,11 @@ export function Original({
   const [zoomedEntryId, setZoomedEntryId] = useState<string | null>(null);
   const markOnScreen = () => library.markEntryOnScreen(entry.id);
 
-  const isHost = isHostLibrary(library.root);
-  const isHostPhoto = isHost && entry.kind === 'image';
-  const wantsOriginal = !fit || zoomedEntryId === entry.id;
-  const usePreviewFirst = shouldUseHostPreview({
-    entryKind: entry.kind,
-    isHost,
-    wantsOriginal,
-  });
-
-  // Its preview/original is read once it is wanted on screen, as a thumbnail is. It is not read
+  // Its preview or original is read once it is wanted on screen, as a thumbnail is. It is not read
   // through Suspense: React holds back revealing a boundary's content until 300 ms after its
   // fallback showed, which only the next render cuts short, so the last photo of a held arrow key
   // waited.
-  const preview = useQuery({
-    ...library.media.previewQuery(library.root.session, entry),
-    enabled: isHostPhoto,
-  });
-  const original = useQuery({
-    ...library.originalQuery(entry),
-    enabled: !usePreviewFirst || preview.data === null,
-  });
-
-  // For a host photo, keep the decoded preview visible while the full original decodes on zoom so
-  // upgrading never flashes blank. If the preview failed, fall back to the original result.
-  const url = isHostPhoto
-    ? (original.data ?? (preview.data === null ? original.data : preview.data))
-    : original.data;
+  const url = useOriginalURL(entry, !fit || zoomedEntryId === entry.id);
 
   return (
     <span ref={markOnScreen} className="contents">
@@ -183,7 +159,7 @@ export function Original({
           key={entry.id}
           entry={entry}
           url={url}
-          onZoomIn={isHostPhoto ? () => setZoomedEntryId(entry.id) : undefined}
+          onZoomIn={() => setZoomedEntryId(entry.id)}
           onShown={onShown}
         />
       )}

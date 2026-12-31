@@ -1,5 +1,5 @@
 import { conversions, convertedPhoto } from '#conversions';
-import { DECODING } from '#thumbnails/generate-thumbnail';
+import { DECODING } from '#decoding';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -22,7 +22,7 @@ const fixture = (name: string) => path.join(fixtureDir, name);
 async function convertFile(name: string, controller = new AbortController()) {
   const file = fixture(name);
   const store = conversions((_key, work) => work(controller.signal));
-  return { converted: await convertedPhoto(store, { file, info: await stat(file) }), file };
+  return { converted: await convertedPhoto(store, { file, info: await stat(file) }, 'full'), file };
 }
 
 beforeAll(async () => {
@@ -133,14 +133,14 @@ test('caches converted TIFFs and rejects missing or unsupported files', async ()
   const store = conversions((_key, work) => work(new AbortController().signal));
   const source = { file: fixture('rotated.tif'), info: await stat(fixture('rotated.tif')) };
 
-  const first = await convertedPhoto(store, source);
-  expect(await convertedPhoto(store, source)).toBe(first);
+  const first = await convertedPhoto(store, source, 'full');
+  expect(await convertedPhoto(store, source, 'full')).toBe(first);
   expect(vi.mocked(readFile)).toHaveBeenCalledTimes(1);
 
   await expect(
-    convertedPhoto(store, { file: fixture('photo.jpg'), info: source.info }),
-  ).rejects.toThrow(/Only HEIF and TIFF/u);
+    convertedPhoto(store, { file: fixture('photo.jpg'), info: source.info }, 'full'),
+  ).rejects.toThrow(/without converting/u);
   await expect(
-    convertedPhoto(store, { file: fixture('missing.tif'), info: source.info }),
+    convertedPhoto(store, { file: fixture('missing.tif'), info: source.info }, 'full'),
   ).rejects.toMatchObject({ code: 'ENOENT' });
 });

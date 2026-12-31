@@ -51,10 +51,11 @@ async function rateInFile(
     writer: library.writer,
   });
   const exif = await readExif(file);
+  const adjustments = await library.adjustmentsOf(entry.id);
   const isVideo = entry.kind === 'video';
   await carryThumbnail({
-    from: thumbnailKey({ file, info: before }, isVideo),
-    to: thumbnailKey({ file, info: after }, isVideo),
+    from: thumbnailKey({ adjustments, file, info: before }, isVideo),
+    to: thumbnailKey({ adjustments, file, info: after }, isVideo),
   }).catch(() => null);
   const now = (await library.entryAt(entry.id, entry.parentId)) ?? entry;
   await library.storeRewrite(now, after, {

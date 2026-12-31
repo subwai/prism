@@ -40,6 +40,8 @@ export type CatalogSyncUpdate =
       hasRemovedFolders: boolean;
       kind: 'catchUp';
       onlyDetails: boolean;
+      /** See `CatchUpApplyResult.editsChanged`. */
+      editsChanged: boolean;
       tiles: string[];
       treeChanged: boolean;
       /** See `CatchUpApplyResult.vacatedFolders`. */
@@ -211,6 +213,7 @@ export async function runCatalogSyncPass(
       return {
         kind: 'updated',
         update: {
+          editsChanged: outcome.result.editsChanged,
           folders: [...affected.folders],
           hasRemovedFolders: affected.hasRemovedFolders,
           kind: 'catchUp',

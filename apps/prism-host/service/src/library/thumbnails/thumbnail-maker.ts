@@ -1,4 +1,5 @@
 import { renderVideoThumbnail } from '#library/thumbnails/render-video-thumbnail';
+import { wantedAdjustments } from '#library/wanted-adjustments';
 import type { CurrentPriority, PhotoLibrary, Priority } from '@prism/library';
 import {
   mediaKind,
@@ -21,6 +22,8 @@ export interface ThumbnailMakerOptions {
 export interface WantedThumbnail {
   /** The photo's or video's path inside the library. */
   entryId: string;
+  /** Names the edits it shows; `null` or left out without any. */
+  adjustmentsHash?: string | null;
   /** The key to store it under; see `entryThumbnailKey`. */
   key: string;
   /** How much it matters now, or `null` once nothing wants it any more. */
@@ -48,7 +51,8 @@ export class ThumbnailMaker {
    * is offline. Rejects with `NoLongerWantedError` if it was dropped, or with what went wrong if
    * the file can't be read.
    */
-  make({ entryId, key, priority }: WantedThumbnail): Promise<Uint8Array> {
+  make(wanted: WantedThumbnail): Promise<Uint8Array> {
+    const { key, priority } = wanted;
     const { library, onThumbnailPacked, packedStore } = this.#options;
     return library.scheduler.run('thumbnail', key, priority, async (signal, currentPriority) => {
       // It may have been stored while this waited its turn.
@@ -59,7 +63,7 @@ export class ThumbnailMaker {
       // The file is read by now, so it is decoded even if nothing wants it any more.
       const decodePriority = (): Priority =>
         currentPriority() === 'visible' ? 'visible' : 'ahead';
-      const thumbnail = await this.#render(entryId, decodePriority, signal);
+      const thumbnail = await this.#render(wanted, decodePriority, signal);
       await packedStore.put(key, thumbnail);
       onThumbnailPacked?.();
       return thumbnail;
@@ -67,7 +71,7 @@ export class ThumbnailMaker {
   }
 
   async #render(
-    entryId: string,
+    { adjustmentsHash, entryId }: WantedThumbnail,
     decodePriority: CurrentPriority,
     signal: AbortSignal,
   ): Promise<Uint8Array> {
@@ -78,6 +82,8 @@ export class ThumbnailMaker {
     if (mediaKind(entryId) === 'video') {
       return await inDecodeSlot(() => renderVideoThumbnail(file, signal, ffmpeg));
     }
-    return (await readPhotoOnce(file, { decodeSlot: inDecodeSlot, signal })).thumbnail;
+    const adjustments = await wantedAdjustments(library, entryId, adjustmentsHash);
+    const read = await readPhotoOnce(file, { adjustments, decodeSlot: inDecodeSlot, signal });
+    return read.thumbnail;
   }
 }

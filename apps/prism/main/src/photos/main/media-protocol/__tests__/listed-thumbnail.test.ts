@@ -43,6 +43,17 @@ function keyOf(entry: PhotoEntry) {
   return listedKeyOf(url, entry.id);
 }
 
+test('the URL of an edited photo names the thumbnail that shows its edits', async () => {
+  const { entry, file, info } = await listed('photo.jpg');
+  const adjustments = {
+    hash: 'abc123',
+    settings: { hasSettings: true, schemaVersion: 1 as const },
+  };
+  const edited = keyOf({ ...entry, adjustmentsHash: 'abc123' });
+  expect(edited).toBe(thumbnailKey({ adjustments, file, info }, false));
+  expect(edited).not.toBe(keyOf(entry));
+});
+
 test('an entry listed without an inode, or on a disk that reports none, is left to the worker', async () => {
   const { entry } = await listed('photo.jpg');
   const { inode: _inode, ...metadata } = entry.metadata ?? {};

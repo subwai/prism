@@ -151,6 +151,7 @@ describe('host-worker initial snapshot, incremental catch-up, epoch rotation, an
     expect(await backend.locateOriginal('Trips/beach.jpg')).toEqual({
       entry: hostBeachNumber,
       hostId: 'host-1',
+      needsConversion: false,
     });
     expect(
       (await backend.readFileInfo('Trips/beach.jpg')).some((group) => group.name === 'Camera'),

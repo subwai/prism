@@ -1,24 +1,6 @@
 import type { ListedSidecar } from '#disk/sidecar-file';
 import type { SidecarMetadata } from '@prism/catalog';
-import type { PhotoEntry } from '@prism/shared';
-
-// Camera RAW extensions paired with `.xmp` sidecars ahead of sibling JPEGs/PNGs/TIFFs.
-// Listed here so sidecar pairing already prioritizes RAW files before RAW formats are wired into
-// `@prism/media`'s viewer formats.
-const RAW_EXTENSIONS = new Set([
-  '.arw',
-  '.cr2',
-  '.cr3',
-  '.dng',
-  '.nef',
-  '.nrw',
-  '.orf',
-  '.pef',
-  '.raf',
-  '.raw',
-  '.rw2',
-  '.srw',
-]);
+import { isRaw, type PhotoEntry } from '@prism/shared';
 
 const SIDECAR_EXTENSION = '.xmp';
 
@@ -48,15 +30,12 @@ export function stemOf(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-/** Whether `name` carries a camera RAW extension. */
-function isRawPhotoName(name: string): boolean {
-  const dot = name.lastIndexOf('.');
-  return dot > 0 && RAW_EXTENSIONS.has(name.slice(dot).toLowerCase());
-}
-
-/** Whether `entry` is a photo (non-RAW image or camera RAW file) that can pair with a `.xmp` sidecar. */
+/**
+ * Whether `entry` is a photo, which can pair with a `.xmp` sidecar. A folder last read before Prism
+ * showed RAW photos has them in the catalog as other files, so those are told by their names.
+ */
 export function isPairablePhoto(entry: Pick<PhotoEntry, 'kind' | 'name'>): boolean {
-  return entry.kind === 'image' || (entry.kind !== 'directory' && isRawPhotoName(entry.name));
+  return entry.kind === 'image' || (entry.kind !== 'directory' && isRaw(entry.name));
 }
 
 function compareText(left: string, right: string): number {
@@ -67,7 +46,7 @@ function compareText(left: string, right: string): number {
 }
 
 function comparePhotoPriority(left: PairableEntry, right: PairableEntry): number {
-  const rawDelta = Number(isRawPhotoName(right.name)) - Number(isRawPhotoName(left.name));
+  const rawDelta = Number(isRaw(right.name)) - Number(isRaw(left.name));
   if (rawDelta !== 0) {
     return rawDelta;
   }

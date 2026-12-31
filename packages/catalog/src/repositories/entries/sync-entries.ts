@@ -126,6 +126,7 @@ const entryFolderQuery = preparedOnce((db) =>
 
 /** What the local catalog held of an entry before catch-up overwrites it. */
 export interface SyncedEntryBefore {
+  adjustmentsHash: string | null;
   inode: string | null;
   kind: number;
   modifiedMs: number | null;
@@ -137,6 +138,7 @@ export interface SyncedEntryBefore {
 const syncedEntryBeforeQuery = preparedOnce((db) =>
   db
     .select({
+      adjustmentsHash: entries.adjustmentsHash,
       inode: entries.inode,
       kind: entries.kind,
       modifiedMs: entries.modifiedMs,

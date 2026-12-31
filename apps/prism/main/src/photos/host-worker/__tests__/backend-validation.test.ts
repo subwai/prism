@@ -20,7 +20,7 @@ function makeHostBackend() {
     hosts: { close: () => null, locate: forbidden },
     libraryName: 'Family Photos',
     pinned: {
-      copies: { convertedCopy: forbidden, copyOf: forbidden },
+      copies: { copyOf: forbidden, originalToShow: forbidden },
       setFolderPinned: forbidden,
     } as unknown as PinnedOriginals,
     syncClient: {} as HostSyncClient,
@@ -34,7 +34,7 @@ const METHODS: [string, ...unknown[]][] = [
   ['addFiles', ['/tmp/photo.jpg']],
   ['locateOriginal'],
   ['cachedThumbnail'],
-  ['convertedOriginal'],
+  ['originalToShow', 'full'],
   ['pinnedCopy'],
   ['setFolderPinned', true],
   ['getFolderState'],

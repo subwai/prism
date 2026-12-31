@@ -4,8 +4,17 @@ import { copyPathOf } from '#photos/host-worker/pinned-originals/copies-folder';
 import { moveInAsCopy } from '#photos/host-worker/pinned-originals/local-copies';
 import { isSameFile } from '#photos/host-worker/same-file';
 import type { SettledAdd } from '@prism/catalog';
-import { conversions, type ConvertedPhoto, convertedPhoto } from '@prism/media';
-import { debug, errorMessage, joinEntryId, parentIdOf, pinnedFolderHolding } from '@prism/shared';
+import { activeAdjustments, conversions, convertedPhoto } from '@prism/media';
+import {
+  debug,
+  errorMessage,
+  joinEntryId,
+  needsConversion,
+  type OriginalSize,
+  type OriginalToShow,
+  parentIdOf,
+  pinnedFolderHolding,
+} from '@prism/shared';
 import { stat } from 'node:fs/promises';
 
 const log = debug('host-worker:pinned');
@@ -18,7 +27,7 @@ export class HeldCopies {
   readonly #catalogStore: HostCatalogStore;
   readonly #copiesFolder: string;
   readonly #pinnedFolders: () => readonly string[];
-  /** HEIF and TIFF copies converted for the window, as a folder library's worker converts its own. */
+  /** Copies converted for the window, as a folder library's worker converts its own. */
   readonly #conversions = conversions((_key, work) => work(new AbortController().signal));
 
   constructor(options: {
@@ -50,18 +59,36 @@ export class HeldCopies {
       typeof listed?.size === 'number' &&
       listed.modifiedMs !== null &&
       isSameFile(copy, { modifiedMs: listed.modifiedMs, size: listed.size });
-    return { file, isCurrent };
+    return {
+      file,
+      isCurrent,
+      needsConversion: needsConversion(entryId, listed?.adjustmentsHash),
+    };
   }
 
-  /** The copy of the HEIF or TIFF photo `entryId`, converted for the window. */
-  async convertedCopy(entryId: string): Promise<ConvertedPhoto> {
+  /**
+   * What the window shows for the copy of `entryId`: the copy itself, or an image converted from
+   * it here, with the edits this Mac's catalog has, so it shows with no host in reach.
+   */
+  async originalToShow(entryId: string, size: OriginalSize): Promise<OriginalToShow> {
     const copy = await this.copyOf(entryId);
     if (!copy) {
       throw new Error(
         'This Mac keeps no copy of that photo: its folder isn’t pinned, or it isn’t here yet.',
       );
     }
-    return convertedPhoto(this.#conversions, { file: copy.file, info: await stat(copy.file) });
+    if (!copy.needsConversion) {
+      return { file: copy.file, kind: 'file' };
+    }
+    const stored = await this.#catalogStore.withCatalog((catalog) =>
+      catalog.call('entryAdjustmentsAt', entryId),
+    );
+    const source = {
+      adjustments: activeAdjustments(stored),
+      file: copy.file,
+      info: await stat(copy.file),
+    };
+    return { ...(await convertedPhoto(this.#conversions, source, size)), kind: 'bytes' };
   }
 
   /**

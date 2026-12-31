@@ -28,14 +28,19 @@ export function useCachedThumbnail(entry: PhotoEntry | FolderCover) {
 
 /**
  * The worker's result for the entry's thumbnail, sent since the entry was on screen or this
- * hook read it. A tile shows it when its cached thumbnail is missing. `undefined` until sent.
+ * hook read it. A tile shows it when its cached thumbnail is missing. `undefined` until sent, and
+ * for a thumbnail that shows other edits than the photo has now.
  */
-export function useThumbnailResult(entryId: string): ThumbnailResult | undefined {
+export function useThumbnailResult(entry: PhotoEntry | FolderCover): ThumbnailResult | undefined {
   const { media } = useLibrary();
-  return useSyncExternalStore(
-    (listener) => media.subscribeThumbnail(entryId, listener),
-    () => media.thumbnailResult(entryId),
+  const result = useSyncExternalStore(
+    (listener) => media.subscribeThumbnail(entry.id, listener),
+    () => media.thumbnailResult(entry.id),
   );
+  const showsOtherEdits =
+    result?.status === 'ready' &&
+    (result.adjustmentsHash ?? null) !== (entry.adjustmentsHash ?? null);
+  return showsOtherEdits ? undefined : result;
 }
 
 /** The library's pending edits, which every place showing an entry lays over it. */

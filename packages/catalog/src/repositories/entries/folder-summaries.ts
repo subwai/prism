@@ -164,6 +164,7 @@ export function tilesAt(
 export function coversByNumber(db: CatalogDatabase, numbers: number[]): Map<number, FolderCover> {
   const rows = db
     .select({
+      adjustmentsHash: entries.adjustmentsHash,
       entry: entries.entry,
       inode: entries.inode,
       kind: entries.kind,
@@ -184,8 +185,15 @@ export function coversByNumber(db: CatalogDatabase, numbers: number[]): Map<numb
       if (row.inode !== null) {
         metadata.inode = row.inode;
       }
-      const kind = row.kind === KIND_CODES.video ? 'video' : 'image';
-      return [row.entry, { id: joinEntryId(row.parentId, row.name), kind, metadata }];
+      const cover: FolderCover = {
+        id: joinEntryId(row.parentId, row.name),
+        kind: row.kind === KIND_CODES.video ? 'video' : 'image',
+        metadata,
+      };
+      if (row.adjustmentsHash !== null) {
+        cover.adjustmentsHash = row.adjustmentsHash;
+      }
+      return [row.entry, cover];
     }),
   );
 }

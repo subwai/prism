@@ -1,0 +1,97 @@
+import { DECODING } from '#decoding';
+import type { ActiveAdjustments } from '#rendering/active-adjustments';
+import {
+  extractRawPreview,
+  type RenderedPhoto,
+  renderPhoto,
+  type RenderPhotoOptions,
+} from '@prism/photo-engine';
+import { canShowEdits, isRaw } from '@prism/shared';
+import sharp from 'sharp';
+
+// Sharp decodes most photos. Two kinds go through `@prism/photo-engine`, Prism's own renderer: RAW
+// photos, which Sharp can't decode, and photos with edits, which Sharp can't apply. The engine is
+// handed bytes that were already read, so it never reads the disk or share itself.
+
+/** A photo to make an image of, already read. */
+export interface PhotoToRender {
+  /** Its path or name, which tells its format. */
+  file: string;
+  /** The whole file. */
+  bytes: Uint8Array;
+  /** The edits to show, or `null` or left out to show the photo as its file has it. */
+  adjustments?: ActiveAdjustments | null;
+}
+
+/** The size and encoding of an image the engine makes. */
+export type EngineOutput = Pick<RenderPhotoOptions, 'halfSize' | 'maxEdge' | 'quality' | 'type'>;
+
+/** Whether the engine renders `photo`, because it is a RAW photo or has edits to show. */
+export function needsEngine({ file, adjustments }: Omit<PhotoToRender, 'bytes'>): boolean {
+  return isRaw(file) || (Boolean(adjustments) && canShowEdits(file));
+}
+
+/** `bytes` as the engine takes them, without copying them. */
+function asBuffer(bytes: Uint8Array): Buffer {
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+
+/** The JPEG the camera put inside a RAW photo, or `null` if it has none or can't be read. */
+function cameraPreview({ bytes }: PhotoToRender): Promise<Buffer | null> {
+  return extractRawPreview(asBuffer(bytes)).catch(() => null);
+}
+
+/**
+ * The camera's own JPEG of the RAW `photo`, if its longer edge has at least `leastEdge` pixels.
+ * Reading it takes milliseconds, where developing the RAW data takes seconds. It is `null` for an
+ * edited photo, as the camera made it before the edits, and for a photo that isn't RAW.
+ */
+export async function cameraPreviewAsShown(
+  photo: PhotoToRender,
+  leastEdge: number,
+): Promise<Buffer | null> {
+  if (photo.adjustments || !isRaw(photo.file)) {
+    return null;
+  }
+  const preview = await cameraPreview(photo);
+  if (!preview) {
+    return null;
+  }
+  const { height, width } = await sharp(preview, DECODING).metadata();
+  return Math.max(height, width) >= leastEdge ? preview : null;
+}
+
+/**
+ * Another image of `photo` for the engine, when it can't decode the photo itself: the camera's
+ * preview of a RAW photo, or what Sharp decodes of any other, such as a TIFF compressed as JPEG or
+ * a JPEG cut short. `null` if there is none.
+ */
+function decodableCopy(photo: PhotoToRender): Promise<Buffer | null> {
+  if (isRaw(photo.file)) {
+    return cameraPreview(photo);
+  }
+  return sharp(photo.bytes, DECODING)
+    .autoOrient()
+    .withIccProfile('p3')
+    .png({ compressionLevel: 1 })
+    .toBuffer()
+    .catch(() => null);
+}
+
+/** Renders `photo` with its edits, at the size and in the encoding `output` asks for. */
+export async function renderWithEngine(
+  photo: PhotoToRender,
+  output: EngineOutput,
+): Promise<RenderedPhoto> {
+  const crop = photo.adjustments?.settings.crop;
+  const options: RenderPhotoOptions = crop ? { ...output, crop } : output;
+  try {
+    return await renderPhoto(asBuffer(photo.bytes), options);
+  } catch (error) {
+    const copy = await decodableCopy(photo);
+    if (!copy) {
+      throw error;
+    }
+    return renderPhoto(copy, options);
+  }
+}

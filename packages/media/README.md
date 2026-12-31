@@ -17,6 +17,7 @@ into the app is in [docs/architecture.md](../../docs/architecture.md).
 | Where                             | What it holds                                                                                                                                                                                |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/`                            | Loose files here each know one thing about media files, such as formats, EXIF details, ratings, format conversion, screen-sized previews, ffmpeg video stills, or single-pass photo reading. |
+| `src/rendering/`                  | Rendering of RAW photos and of photos with Lightroom edits, through `@prism/photo-engine`.                                                                                                   |
 | `src/thumbnails/`                 | Thumbnail encoding, key naming, and the desktop local disk cache (kept within its 5 GB budget).                                                                                              |
 | `src/thumbnails/thumbnail-index/` | The desktop cache's SQLite index, with its schema, migrations and queries, so pruning finds the thumbnails used longest ago without reading the folder.                                      |
 | `src/thumbnails/pack/`            | The append-only packed thumbnail store for Prism Host: bounded ~128 MiB pack files, a bounded pool of read handles, compaction, and its SQLite index with migrations and queries.            |
@@ -41,6 +42,9 @@ make its next migration; after changing the packed store's schema, run
 - **Screen-sized previews:** A 2560 px long-edge WebP/JPEG (~200 KB) rendered for viewing photos
   away from home so stepping through photos stays fast on a home upload link without upscaling
   smaller images.
+- **RAW photos and edits:** Sharp can't decode RAW files or apply Lightroom's edits, so
+  `@prism/photo-engine` renders those photos from bytes already read. A RAW photo without edits shows
+  the JPEG its camera put inside it where that is large enough, as developing RAW data takes seconds.
 - **Frame pictures:** A 3840 × 2160 sRGB JPEG for a TV that hangs as a picture frame. A photo close
   to the TV's shape fills it, and any other is shown whole on a mat.
 
@@ -53,7 +57,9 @@ make its next migration; after changing the packed store's schema, run
 - **Know a format in one place.** What a file is, how it's read and how it's converted live here,
   so the worker, the main process, and the host ask rather than checking extensions themselves.
 - **Thumbnail keys never change by accident.** A thumbnail's key includes how it was made, so
-  changing its size or quality makes new keys and leaves the old thumbnails to be pruned.
+  changing its size or quality makes new keys and leaves the old thumbnails to be pruned. An edited
+  photo's key also has its edits and the rendering's version, which is raised when edits render
+  differently. A photo without edits must keep the key it has: a test compares it with fixed keys.
 - **One query per function** in both SQLite indexes (`thumbnail-index/` and `pack/`), as in the
   catalog's repositories, and the cache or store combines them. Every query that sorts or
   searches by a secondary index names it (`INDEXED BY`), and a query-plan test checks it.

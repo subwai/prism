@@ -5,11 +5,10 @@ import {
   ZOOM_TRANSITION_MS,
 } from '#components/gallery/reader/zoom-transition';
 import { Unavailable } from '#components/viewer/unavailable';
-import { isHostLibrary } from '#data/hosts/host-media-urls';
 import { useCachedThumbnail, useLibrary, useThumbnailResult } from '#hooks/use-library';
+import { useOriginalURL } from '#hooks/use-original-url';
 import { cn } from '@prism/design-system';
 import type { PhotoEntry } from '@prism/shared';
-import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   type ReactZoomPanPinchContentRef,
@@ -141,24 +140,13 @@ export function PageZoom({
 }) {
   const { entry } = request;
   const library = useLibrary();
-  const isHostPhoto = isHostLibrary(library.root) && entry.kind === 'image';
   const markOnScreen = () => library.markEntryOnScreen(entry.id);
-  const preview = useQuery({
-    ...library.media.previewQuery(library.root.session, entry),
-    enabled: isHostPhoto,
-  });
-  // Zoomed in, always fetch the full original so details stay sharp on Prism Host libraries too.
-  const original = useQuery({
-    ...library.originalQuery(entry),
-    enabled: true,
-  });
+  // Zoomed in, the original always loads, so details are sharp.
+  const originalURL = useOriginalURL(entry, true);
   const cached = useCachedThumbnail(entry);
-  const thumbnail = useThumbnailResult(entry.id);
+  const thumbnail = useThumbnailResult(entry);
   const fallback = thumbnail?.status === 'ready' ? thumbnail.url : cached;
-  const mediaUrl = isHostPhoto
-    ? (original.data ?? (preview.data === null ? original.data : preview.data))
-    : original.data;
-  const src = mediaUrl ?? fallback;
+  const src = originalURL ?? fallback;
 
   const zoomRef = useRef<ReactZoomPanPinchContentRef>(null);
   const applied = useRef(false);
@@ -252,10 +240,10 @@ export function PageZoom({
         ref={markOnScreen}
         className={cn(
           'ease-swift relative size-full transition-opacity duration-240',
-          closing && (targetLost || mediaUrl === null) ? 'opacity-0' : 'opacity-100',
+          closing && (targetLost || originalURL === null) ? 'opacity-0' : 'opacity-100',
         )}
       >
-        {mediaUrl === null ? (
+        {originalURL === null ? (
           <Unavailable
             title="Unable to display this page"
             shortTitle="Can’t open this page"

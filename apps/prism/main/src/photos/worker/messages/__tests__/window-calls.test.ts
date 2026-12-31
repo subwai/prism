@@ -82,7 +82,7 @@ test('the window may not call methods meant for the main process, or that are no
   for (const method of [
     'resolve',
     'original',
-    'convertedOriginal',
+    'originalToShow',
     'cachedThumbnail',
     'readEveryFolder',
     'forgetDetails',
@@ -191,10 +191,10 @@ describe('malformed IDs fail with validation errors even when hidden folders are
     ...(
       [
         ['cachedThumbnail', []],
-        ['convertedOriginal', []],
         ['getFolderState', []],
         ['getEntry', []],
         ['original', []],
+        ['originalToShow', ['full']],
         ['rate', [3]],
         ['readFileInfo', []],
         ['rename', ['other.jpg']],

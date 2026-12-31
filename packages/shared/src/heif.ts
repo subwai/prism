@@ -9,14 +9,6 @@ export function isHeif(name: string): boolean {
 }
 
 /**
- * Whether the window must be shown a converted copy of the photo `name` instead of the file
- * itself. That is true for HEIF, and for TIFF, which Chromium cannot decode either.
- */
-export function needsConversion(name: string): boolean {
-  return isHeif(name) || /\.tiff?$/iu.test(name);
-}
-
-/**
  * Shown on Windows when a HEIF photo can't be decoded, as the codecs come from the Microsoft Store.
  */
 export const HEIF_CODECS_MISSING_MESSAGE =

@@ -72,6 +72,19 @@ export interface PhotoWorkerAPI
 }
 
 /**
+ * How large a photo the window needs: a `preview` fills the screen and is quick to make, and
+ * `full` has every pixel, for zooming in. It matters only to a photo that is converted.
+ */
+export type OriginalSize = 'full' | 'preview';
+
+/** What the window shows for a photo or video. */
+export type OriginalToShow =
+  /** Its own file, at this path. */
+  | { kind: 'file'; file: string }
+  /** An image converted from it, and its media type. */
+  | { kind: 'bytes'; data: Uint8Array; type: string };
+
+/**
  * Everything the worker can do: the window's methods, plus those only the main process may
  * call, to find files and to convert photos the window cannot decode.
  */
@@ -80,8 +93,11 @@ export type PhotoBackend = PhotoWorkerAPI & {
   resolve: (entryId: string) => Promise<string>;
   /** The path of the file of the photo or video `entryId`. */
   original: (entryId: string) => Promise<string>;
-  /** A full-size image of the photo `entryId`, for one that `needsConversion`, and its media type. */
-  convertedOriginal: (entryId: string) => Promise<{ data: Uint8Array; type: string }>;
+  /**
+   * What the window shows for the photo or video `entryId`: its file, or an image converted from
+   * it when the photo `needsConversion`.
+   */
+  originalToShow: (entryId: string, size: OriginalSize) => Promise<OriginalToShow>;
   /** The name of `entryId`'s cached thumbnail, or `null` if it has none yet. It never makes one. */
   cachedThumbnail: (entryId: string) => Promise<string | null>;
   /**

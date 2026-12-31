@@ -86,13 +86,21 @@ test('reads from a mirror, by its own numbers, only while the library’s host i
   ]);
   const entry = numbered(beach, 700);
   expect(hosts.current()?.hostId).toBe(OWN_HOST);
-  expect(await hosts.locate(entry)).toEqual({ entry: 700, hostId: OWN_HOST });
+  expect(await hosts.locate(entry)).toEqual({
+    entry: 700,
+    hostId: OWN_HOST,
+    needsConversion: false,
+  });
 
   goOffline();
   await vi.waitFor(() => expect(hosts.otherHostName()).toBe('Attic Mirror'), { interval: 5 });
   const mirrorsNumber = await mirror.catalog.call('entryNumber', beach.id);
   expect(mirrorsNumber).not.toBe(700);
-  expect(await hosts.locate(entry)).toEqual({ entry: mirrorsNumber, hostId: MIRROR });
+  expect(await hosts.locate(entry)).toEqual({
+    entry: mirrorsNumber,
+    hostId: MIRROR,
+    needsConversion: false,
+  });
 
   comeBack();
   expect(hosts.current()?.hostId).toBe(OWN_HOST);
@@ -116,5 +124,9 @@ test('takes a file from a mirror only in the version the catalog lists', async (
   expect((await host?.numbersOf([roundedByDisk]))?.size).toBe(1);
   expect((await host?.numbersOf([changedSince, notCopied]))?.size).toBe(0);
   // It has nowhere else to come from, so opening it says the library's own host is offline.
-  expect(await hosts.locate(changedSince)).toEqual({ entry: 700, hostId: OWN_HOST });
+  expect(await hosts.locate(changedSince)).toEqual({
+    entry: 700,
+    hostId: OWN_HOST,
+    needsConversion: false,
+  });
 });

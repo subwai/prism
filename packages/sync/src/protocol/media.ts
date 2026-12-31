@@ -160,16 +160,29 @@ const PreviewDimensionSchema = pipe(
 export const PreviewRequestSchema = object({
   entry: PositiveInt,
   format: optional(picklist(PREVIEW_FORMATS)),
+  /** Asks for the photo at its full size, for zooming in; `maxDimensionPx` is ignored then. */
+  full: optional(boolean()),
   maxDimensionPx: PreviewDimensionSchema,
   thumbnailKey: optional(NonEmptyShortText),
 });
 
-/** Returns the versioned Host API path for a screen-sized preview of `entry`. */
+/**
+ * Returns the versioned Host API path for a preview of `entry`: screen-sized, or with `full` at its
+ * full size, for a photo no browser shows from its own file, such as a RAW or edited one.
+ */
 export function buildPreviewPath(
   entry: number,
-  options: { format?: PreviewFormat; maxDimensionPx?: number; thumbnailKey?: string } = {},
+  options: {
+    format?: PreviewFormat;
+    full?: boolean;
+    maxDimensionPx?: number;
+    thumbnailKey?: string;
+  } = {},
 ): string {
   const params = new URLSearchParams();
+  if (options.full) {
+    params.set('full', '1');
+  }
   if (options.maxDimensionPx !== undefined) {
     params.set('maxDimensionPx', String(options.maxDimensionPx));
   }

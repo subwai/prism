@@ -126,8 +126,8 @@ async function openGallery({ library, spec, mode, signal }: GalleryRequest) {
   signal.throwIfAborted();
   // Waiting for the cached thumbnails it opens with means the view fades to them, not to empty
   // tiles that fill in a moment later. The reader opens on its first pages instead, and the
-  // filmstrip on its first photo above them, unless it is HEIF or TIFF: that is converted first,
-  // which takes longer than a view should wait, so the viewer shows its thumbnail until then.
+  // filmstrip on its first photo above them, unless it needs converting first, as a RAW one does:
+  // that takes longer than a view should wait, so the viewer shows its thumbnail until then.
   if (mode === 'reader') {
     await preloadPages(library, await view.entries(0, 2));
     return view;
@@ -138,7 +138,7 @@ async function openGallery({ library, spec, mode, signal }: GalleryRequest) {
     mode === 'filmstrip' &&
       preloadPages(
         library,
-        tiles.slice(0, 1).filter((tile) => !needsConversion(tile.name)),
+        tiles.slice(0, 1).filter((tile) => !needsConversion(tile.name, tile.adjustmentsHash)),
       ),
   ]);
   return view;

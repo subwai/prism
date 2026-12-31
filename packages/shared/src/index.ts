@@ -58,7 +58,9 @@ export {
   type ThumbnailStillImage,
   type ThumbnailUpdate,
 } from '#thumbnails';
-export { HEIF_CODECS_MISSING_MESSAGE, isHeif, needsConversion } from '#heif';
+export { HEIF_CODECS_MISSING_MESSAGE, isHeif } from '#heif';
+export { canShowEdits, needsConversion } from '#needs-conversion';
+export { isRaw } from '#raw';
 export { findStaleEntryIds } from '#photos';
 export * from '#frame-tv';
 export {
@@ -216,6 +218,7 @@ export {
   isRatingFilter,
   toggleRating,
   passesRatingFilter,
+  ratingRefusal,
   RATING_FILTERS,
   RATINGS,
   type Rating,
@@ -280,6 +283,8 @@ export type {
   TrashUndoResult,
 } from '#trash';
 export {
+  type OriginalSize,
+  type OriginalToShow,
   type PhotoBackend,
   type PhotoWorkerAPI,
   type StillImageRequest,

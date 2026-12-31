@@ -79,18 +79,19 @@ test('a HEIF photo opens as a converted JPEG kept in memory, and converts again 
     views: new LibraryViews(library),
   });
 
-  const converted = await backend.convertedOriginal('photo.heic');
-  expect(converted.type).toBe('image/jpeg');
-  expect(Buffer.from(converted.data).toString()).toBe('converted-1');
+  const show = async () => {
+    const shown = await backend.originalToShow('photo.heic', 'full');
+    return shown.kind === 'bytes' ? `${shown.type} ${Buffer.from(shown.data).toString()}` : null;
+  };
+  await expect(show()).resolves.toBe('image/jpeg converted-1');
   // Converted once, and not written to the cache, where it would crowd out thumbnails.
-  await expect(backend.convertedOriginal('photo.heic')).resolves.toBe(converted);
+  await expect(show()).resolves.toBe('image/jpeg converted-1');
   expect(calls).toBe(1);
   await expect(readdir(path.join(root, 'cache')).catch(() => [])).resolves.toEqual([]);
 
   // A changed mtime invalidates the in-memory entry and converts again.
   const later = new Date(Date.now() + 10_000);
   await utimes(file, later, later);
-  const changed = await backend.convertedOriginal('photo.heic');
+  await expect(show()).resolves.toBe('image/jpeg converted-2');
   expect(calls).toBe(2);
-  expect(Buffer.from(changed.data).toString()).toBe('converted-2');
 });

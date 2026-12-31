@@ -7,7 +7,7 @@ export interface EntryRating {
   choose: (stars: Rating) => void;
   /** Why the last rating did not take. */
   error?: string;
-  /** The library takes no edits, so the stars only show the rating. */
+  /** The library takes no edits or the photo no rating, so the stars only show the rating. */
   readOnly?: boolean;
 }
 

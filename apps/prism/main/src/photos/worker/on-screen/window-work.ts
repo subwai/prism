@@ -127,9 +127,8 @@ export class WindowWork {
       // window shows.
       const decodeSlot: DecodeSlot = (decode) =>
         library.scheduler.run('decode', job, () => jobPriority() ?? 'ahead', decode);
-      const result = await this.#generate(entryId, signal, decodeSlot).then(
-        readyThumbnail,
-        async (error: unknown) => {
+      const result = await this.#generate(entryId, signal, decodeSlot).catch(
+        async (error: unknown): Promise<ThumbnailResult> => {
           // Made once the share is back, rather than reported as failed.
           if (await library.share.failedOffline(error)) {
             throw new ShareOfflineError();
@@ -146,10 +145,15 @@ export class WindowWork {
   }
 
   /**
-   * Makes the thumbnail of `entryId` unless it is cached, decoding it in `decodeSlot`; resolves
-   * with its key.
+   * Makes the thumbnail of `entryId` unless it is cached, decoding it in `decodeSlot`. If the
+   * photo's edits changed while it was made, as they are read just after a photo is first listed,
+   * it is made again: the window skips one that shows the edits before.
    */
-  async #generate(entryId: string, signal: AbortSignal, decodeSlot: DecodeSlot): Promise<string> {
+  async #generate(
+    entryId: string,
+    signal: AbortSignal,
+    decodeSlot: DecodeSlot,
+  ): Promise<ThumbnailResult> {
     const { cache, library } = this.sources;
     const source = await library.openMediaFile(entryId);
     // A still image the window stored earlier is cached like any other, so it is found first.
@@ -163,8 +167,12 @@ export class WindowWork {
         source,
         stillImage: this.#readerFor(source),
       });
+      const edits = await library.adjustmentsOf(entryId);
+      if (edits?.hash !== source.adjustments?.hash) {
+        return this.#generate(entryId, signal, decodeSlot);
+      }
     }
-    return made;
+    return readyThumbnail(made, source.adjustments?.hash);
   }
 
   /**
