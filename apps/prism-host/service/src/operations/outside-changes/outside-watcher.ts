@@ -39,8 +39,9 @@ export async function describeAndRecordWatcherChanges(options: {
     await library.describeChanges([...changed]);
     return;
   }
-  // A move Prism is making has its sidecar's new name in the catalog once it is done.
-  await library.ownMovesDone();
+  // Once a change Prism is making is done, the catalog has a moved sidecar's new name, and one it
+  // rated as it is now, so neither is taken for a change made outside.
+  await library.ownChangesDone(changed.map(({ id }) => id));
   const before = await snapshotWatchedEntries({ changes: changed, lookupDb, root: library.root });
   const sidecarsBefore = findRecordedSidecars(changed, lookupDb);
   const changedIds = new Set(changed.map(({ id }) => id));

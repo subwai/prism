@@ -8,7 +8,7 @@ import { identityOf, makeNote, pairDevice, sendNotes } from '#notes/__tests__/te
 import { keepTestPrimaryRecord, readLoggedEntries } from '#operations/__tests__/test-operations';
 import { defaultTrashChoices } from '@prism/shared';
 import { hashTrashPlan, type NoteEdit } from '@prism/sync';
-import { readdir, rm, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, test, vi } from 'vitest';
@@ -97,6 +97,34 @@ test('a photo goes to the Trash with its sidecar, and logs both', async () => {
     },
   ]);
 });
+
+test('rating a RAW photo writes only its sidecar, and logs that once for the mirrors', async () => {
+  const { apply, logged, names, root } = await openLibraryOf(['a.CR3', 'b.jpg']);
+  const photo = await identityOf(root, 'a.CR3');
+  // The system's file watching takes a moment to start.
+  await sleep(150);
+
+  await apply({ file: photo, kind: 'rate-file', rating: 4 });
+  await apply({ file: photo, kind: 'rate-file', rating: 5 });
+  // Once a later change made outside is logged, the watcher has seen Prism's own writes too.
+  await writeFile(path.join(root, 'b.xmp'), EDITS);
+  await vi.waitFor(
+    () => {
+      expect(logged()).toContainEqual(expect.objectContaining({ source: 'outside' }));
+    },
+    { interval: 20, timeout: 10_000 },
+  );
+
+  expect(logged()).toMatchObject([
+    { change: { kind: 'add-file', path: 'a.xmp' }, source: 'prism' },
+    { change: { changedRanges: null, kind: 'change-file', path: 'a.xmp' }, source: 'prism' },
+    { change: { kind: 'add-file', path: 'b.xmp' }, source: 'outside' },
+  ]);
+  expect(await names()).toEqual(['a.CR3', 'a.xmp', 'b.jpg', 'b.xmp']);
+  expect(await identityOf(root, 'a.CR3')).toEqual(photo);
+  await expect(readFile(path.join(root, 'a.CR3'))).resolves.toEqual(MEDIA.photo);
+  await expect(readFile(path.join(root, 'a.xmp'), 'utf8')).resolves.toContain('xmp:Rating="5"');
+}, 20_000);
 
 test('a sidecar Lightroom adds, changes and deletes is logged as an outside change', async () => {
   const { logged, root } = await openLibraryOf(['a.jpg']);

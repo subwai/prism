@@ -68,6 +68,8 @@ export interface PhotoExif {
   rating?: Rating;
   /** What the site it was saved from counted of it, if its file says when they were counted. */
   siteCounts?: SiteCounts;
+  /** The rating and tags in the photo's own file, only if its `.xmp` sidecar has it show others. */
+  inFile?: Pick<PhotoExif, 'rating' | 'tags'>;
 }
 
 export interface PhotoFolder {

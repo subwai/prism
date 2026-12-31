@@ -26,6 +26,22 @@ export interface TrashRunResult {
   trashed: { from: string; trashPath: string }[];
 }
 
+/** What rating an entry wrote. */
+export interface RatingWrite {
+  /** The bytes written into its own file, or `null` if rewritten whole, or for a folder. */
+  changedRanges: ByteSlice[] | null;
+  /** The sidecar the rating is in instead, as a RAW photo's is, or `null` if none was written. */
+  sidecar: SidecarWrite | null;
+}
+
+/** A sidecar a rating was written into. */
+export interface SidecarWrite {
+  path: string;
+  /** The sidecar before, or `null` if the rating made it. */
+  before: FileState | null;
+  after: FileState;
+}
+
 /** The library as the note applier works with it; Prism Host's library runtime provides it. */
 export interface NotesLibrary {
   /** Whether the library's folder can be reached now. */
@@ -44,11 +60,10 @@ export interface NotesLibrary {
   /** How many files, not folders, the catalog holds inside the folder, at any depth. */
   countFilesInside: (folderPath: string) => number;
   /**
-   * Rates the file or folder at `path`, or with `null` takes its rating away. Returns the exact
-   * byte ranges written into the file, or `null` when rewritten whole (or for a folder). `path` may
-   * be a file's in Prism's Trash.
+   * Rates the file or folder at `path`, or with `null` takes its rating away, and says what it
+   * wrote. `path` may be a file's in Prism's Trash, but not a RAW photo's there.
    */
-  rate: (path: string, rating: Rating | null) => Promise<ByteSlice[] | null>;
+  rate: (path: string, rating: Rating | null) => Promise<RatingWrite>;
   /** The name of the photo's sidecar, its `.xmp` file, or `null` if `path` has none. */
   sidecarNameOf: (path: string) => Promise<string | null>;
   /**

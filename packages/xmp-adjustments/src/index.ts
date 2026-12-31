@@ -1,3 +1,4 @@
+export { withSidecarRating } from '#edit/sidecar-rating';
 export { computeAdjustmentsHash, hasVisualAdjustments } from '#hash';
 export type {
   BrushDab,
@@ -26,6 +27,7 @@ export type {
   ParsedAdjustments,
   ParseXmpOptions,
   PhotoAdjustments,
+  PhotoMetadata,
   ToneAdjustment,
   UnsupportedAdjustment,
   VignetteAdjustment,

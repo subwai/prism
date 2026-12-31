@@ -1,10 +1,10 @@
+import { parsedSidecarOf } from '#adjustments/parsed-sidecar';
 import { PHOTOS_READ_TOGETHER } from '#details/details-batch-size';
 import { filesOwnFailures, type Share } from '#disk/share/share';
 import { readSidecarText } from '#disk/sidecar-file';
 import type { Scheduler } from '#scheduler/scheduler';
-import type { Catalog, ParsedAdjustmentsWrite, UnreadAdjustments } from '@prism/catalog';
+import type { Catalog, UnreadAdjustments } from '@prism/catalog';
 import { debug, errorMessage, runAFewAtATime } from '@prism/shared';
-import { parseXmpAdjustments } from '@prism/xmp-adjustments';
 
 const log = debug('library:adjustments');
 
@@ -27,30 +27,10 @@ export interface AdjustmentsReaderSources {
   onAdjustmentsWritten?: (() => void) | undefined;
 }
 
-/** Parses `.xmp` sidecar text into a `storeAdjustments` payload guarded by its listed stats. */
-function buildSidecarAdjustmentsWrite(
-  item: UnreadAdjustments,
-  xmpText: string,
-): ParsedAdjustmentsWrite {
-  const { adjustments, adjustmentsHash } = parseXmpAdjustments(xmpText, { source: 'sidecar' });
-  const hasUnsupported = (adjustments.unsupported?.length ?? 0) > 0;
-  return {
-    adjustmentsHash,
-    adjustmentsJson:
-      adjustmentsHash !== null || hasUnsupported ? JSON.stringify(adjustments) : null,
-    hasUnsupported,
-    id: item.id,
-    readState: 1,
-    sidecarModifiedMs: item.sidecarModifiedMs,
-    sidecarSize: item.sidecarSize,
-    source: 'sidecar',
-  };
-}
-
 /**
  * Reads unread `.xmp` sidecars in the background, parses Lightroom `crs:*` adjustments via
  * `@prism/xmp-adjustments`, and writes the results into `entry_adjustments` (and
- * `entries.adjustments_hash`).
+ * `entries.adjustments_hash`). The rating and keywords in them go along, and the photo shows them.
  */
 export class AdjustmentsReader {
   #woken: PromiseWithResolvers<null> | null = null;
@@ -194,7 +174,7 @@ export class AdjustmentsReader {
         this.#priority,
         async (jobSignal) => {
           const text = await readSidecarText(root, item.id, sidecarName, jobSignal);
-          return buildSidecarAdjustmentsWrite(item, text);
+          return parsedSidecarOf(item, text);
         },
       );
       catalog.write({ adjustments: [write], kind: 'storeAdjustments' });

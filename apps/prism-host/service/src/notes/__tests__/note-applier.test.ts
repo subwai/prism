@@ -73,7 +73,7 @@ function openInMemoryApplier(
         found.rating = rating;
         found.modifiedTimeMs += 10;
       }
-      return Promise.resolve([]);
+      return Promise.resolve({ changedRanges: [], sidecar: null });
     },
     rename: (from, newName) => {
       const found = files.get(from);

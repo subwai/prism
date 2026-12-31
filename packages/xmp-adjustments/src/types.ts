@@ -182,6 +182,17 @@ export interface VignetteAdjustment {
   highlights?: number;
 }
 
+/** The stars a photo can be rated, from one to five. */
+export type Rating = 1 | 2 | 3 | 4 | 5;
+
+/** What the XMP says of the photo besides how to show it. */
+export interface PhotoMetadata {
+  /** The stars in `xmp:Rating`. Left out for 0, not rated, and for -1, Adobe's "rejected". */
+  rating?: Rating;
+  /** The keywords in `dc:subject`, each once, in the order they are listed. */
+  keywords?: string[];
+}
+
 /** Normalized Lightroom non-destructive develop settings parsed from XMP. */
 export interface PhotoAdjustments {
   /** Schema version for forward-compatible serialization. */
@@ -208,6 +219,8 @@ export interface PhotoAdjustments {
   masks?: MaskGroup[];
   /** Named features present in the XMP that Prism cannot reproduce yet. */
   unsupported?: UnsupportedAdjustment[];
+  /** The rating and keywords, which change no pixel, so they are no part of the hash. */
+  metadata?: PhotoMetadata;
 }
 
 /** Options controlling how XMP text is interpreted. */

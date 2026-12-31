@@ -1,6 +1,7 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { setDetails, setUnreadable, type UnreadableFile } from '#repositories/entries/details';
 import { entryNumberOf } from '#repositories/entries/entries';
+import { sidecarTagsOf } from '#repositories/entry-sidecar-tags';
 import { setTags } from '#repositories/entry-tags';
 import { forgetNextBatch, startForgettingDetails } from '#services/details/forget-details';
 import {
@@ -8,15 +9,17 @@ import {
   type PhotoFile,
   type ReadDetails,
 } from '#services/details/reusable-details';
+import { refreshSidecarTags, withSidecarTags } from '#services/details/sidecar-tags';
 import { adoptHandedOverFiles } from '#services/hand-over/adopt-files';
 import type { WorkDone } from '#services/writes/commit-write';
 import { applyAdjustmentsWrite } from '#services/writes/write-adjustments';
 import type { CatalogWrite } from '#services/writes/write-catalog';
 import type { PhotoChanges } from '#services/writes/write-result';
+import { nameOf } from '@prism/shared';
 
 /**
- * Stores a photo's details and its tags. Returns the photo's number if its file changed since
- * they were read, so they were left out, and the catalog has it.
+ * Stores a photo's details and its tags, with what its sidecar says of them. Returns the photo's
+ * number if its file changed since they were read, so they were left out, and the catalog has it.
  */
 export function storeDetails(
   db: CatalogDatabase,
@@ -24,10 +27,14 @@ export function storeDetails(
   details: ReadDetails,
   changeNumber: number,
 ) {
-  const outcome = setDetails(db, library, details, changeNumber);
   const entry = entryNumberOf(db, library, details.id);
+  const exif = withSidecarTags(details.exif, {
+    name: nameOf(details.id),
+    sidecar: entry === undefined ? null : sidecarTagsOf(db, entry),
+  });
+  const outcome = setDetails(db, library, { ...details, exif }, changeNumber);
   if (outcome !== 'stale' && entry !== undefined) {
-    setTags(db, library, entry, details.exif.tags ?? [], changeNumber);
+    setTags(db, library, entry, exif.tags ?? [], changeNumber);
   }
   return outcome === 'stale' ? entry : undefined;
 }
@@ -57,10 +64,15 @@ function storeUnreadable(
   changeNumber: number,
 ): void {
   for (const file of files) {
-    const entry = setUnreadable(db, library, file, changeNumber)
-      ? undefined
-      : entryNumberOf(db, library, file.id);
-    if (entry !== undefined) {
+    const isStored = setUnreadable(db, library, file, changeNumber);
+    const entry = entryNumberOf(db, library, file.id);
+    if (entry === undefined) {
+      continue;
+    }
+    if (isStored) {
+      // Its sidecar can still give it a rating and keywords.
+      refreshSidecarTags(db, library, { entry, id: file.id }, changeNumber);
+    } else {
       photos.changedSinceRead.push(entry);
     }
   }

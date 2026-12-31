@@ -46,7 +46,7 @@ export function makeFakeNotesLibrary(): FakeNotesLibrary {
         totalBytes: 0,
         totalCount: 0,
       } as never),
-    rate: () => Promise.resolve([]),
+    rate: () => Promise.resolve({ changedRanges: [], sidecar: null }),
     rename: (from, newName) => {
       const entry = files.get(from);
       if (entry) {

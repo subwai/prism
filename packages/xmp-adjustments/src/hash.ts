@@ -16,7 +16,7 @@ export function hasVisualAdjustments(adjustments: PhotoAdjustments): boolean {
  * Computes a deterministic 32-char SHA-256 hex digest of the active visual adjustments,
  * or `null` when no visual adjustments apply (including when `alreadyApplied` is true).
  *
- * Non-rendering metadata (`hasSettings`, `processVersion`, `unsupported`) is excluded so
+ * Non-rendering metadata (`hasSettings`, `metadata`, `processVersion`, `unsupported`) is excluded so
  * cache keys only change when rendered pixels would change.
  */
 export function computeAdjustmentsHash(adjustments: PhotoAdjustments): string | null {

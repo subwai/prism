@@ -9,7 +9,7 @@ import {
   writeNewPhotoWithRating,
   writeVideoRatingToOpenFile,
 } from '@prism/media';
-import { errorMessage, type Rating, ratingRefusal } from '@prism/shared';
+import { errorMessage, isRaw, type Rating } from '@prism/shared';
 
 const FAILURE_MESSAGES = refusalMessages('change');
 
@@ -31,13 +31,14 @@ interface RatingInFile {
 }
 
 /**
- * Throws, in words, for a write that didn't leave the rating in the photo; `writeRatingOrExplain`
- * puts "It could not be rated:" before them.
+ * Throws, in words, for a write that didn't leave the rating on the disk; `withRatingFailure` puts
+ * "It could not be rated:" before them.
  */
-function requireWritten(result: WriteResult) {
+export function requireWritten(result: WriteResult) {
   switch (result.kind) {
     case 'written':
-    case 'swapped': {
+    case 'swapped':
+    case 'added': {
       return;
     }
     case 'file-changed': {
@@ -106,18 +107,10 @@ async function rateVideo({ file, stars, writer }: RatingInFile): Promise<ByteRan
   return result.value;
 }
 
-/**
- * Writes `stars` into the photo or video, saying why in words if the system refuses. Both photos
- * and videos take the narrow write lock through the library's safe writer.
- */
-async function writeRatingOrExplain(
-  rating: RatingInFile,
-  before: FileStats,
-): Promise<ByteRange[] | null> {
+/** Runs `write`, which writes a rating, and says why in words if the system refuses. */
+export async function withRatingFailure<Written>(write: () => Promise<Written>): Promise<Written> {
   try {
-    return await (mediaKind(rating.file) === 'video'
-      ? rateVideo(rating)
-      : ratePhoto(rating, before));
+    return await write();
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code ?? '';
     throw new Error(FAILURE_MESSAGES[code] ?? `It could not be rated: ${errorMessage(error)}`, {
@@ -129,16 +122,18 @@ async function writeRatingOrExplain(
 /**
  * Writes `stars` into the photo or video at `file`, or with `null` takes its rating out. Returns
  * the file as it was before and after, which name its thumbnail before and after the rewrite,
- * along with the exact byte ranges changed (or `null` if rewritten whole). A RAW photo is refused,
- * as Prism never writes into one.
+ * along with the exact byte ranges changed (or `null` if rewritten whole). Both photos and videos
+ * take the narrow write lock through the library's safe writer. A RAW photo is refused, as Prism
+ * never writes into one: its rating goes into its sidecar (`sidecar-rating.ts`).
  */
 export async function writeRatingIntoFile(rating: RatingInFile): Promise<RatingRewrite> {
-  const refusal = ratingRefusal({ kind: 'image', name: rating.file });
-  if (refusal) {
-    throw new Error(refusal);
+  if (isRaw(rating.file)) {
+    throw new Error('Prism never changes a camera’s RAW files.');
   }
   const before = await statExactly(rating.file);
-  const changedRanges = await writeRatingOrExplain(rating, before);
+  const changedRanges = await withRatingFailure(() =>
+    mediaKind(rating.file) === 'video' ? rateVideo(rating) : ratePhoto(rating, before),
+  );
   const after = await statExactly(rating.file);
   return { after, before, changedRanges };
 }

@@ -3,6 +3,7 @@ import { parseColor, parseVignette } from '#parse/color';
 import { parseCrop } from '#parse/crop';
 import { parseCurves } from '#parse/curves';
 import { parseMasks } from '#parse/masks/groups';
+import { parseMetadata } from '#parse/metadata';
 import { detectUnsupportedAdjustments } from '#parse/unsupported';
 import type {
   ParsedAdjustments,
@@ -36,7 +37,7 @@ const WHITE_BALANCE_PRESETS: Readonly<Record<string, { temperature: number; tint
 };
 
 /**
- * Parses Adobe Camera Raw (`crs:*`) settings from an `.xmp` sidecar or embedded XMP packet
+ * Parses Adobe Camera Raw (`crs:*`) settings, the rating and the keywords from an `.xmp` sidecar or embedded XMP packet
  * into a normalized `PhotoAdjustments` object and its deterministic `adjustmentsHash`.
  */
 export function parseXmpAdjustments(xmpText: string, options?: ParseXmpOptions): ParsedAdjustments {
@@ -51,6 +52,7 @@ export function parseXmpAdjustments(xmpText: string, options?: ParseXmpOptions):
   const processVersion = readCrsText(descriptions, 'ProcessVersion');
   const rawHasSettings = readCrsBoolean(descriptions, 'HasSettings');
   const rawAlreadyApplied = readCrsBoolean(descriptions, 'AlreadyApplied');
+  const metadata = parseMetadata(descriptions);
 
   if (rawAlreadyApplied === true && options?.source !== 'sidecar') {
     const adjustments: PhotoAdjustments = {
@@ -58,11 +60,15 @@ export function parseXmpAdjustments(xmpText: string, options?: ParseXmpOptions):
       hasSettings: rawHasSettings ?? false,
       schemaVersion: 1,
       ...(processVersion === undefined ? {} : { processVersion }),
+      ...(metadata === undefined ? {} : { metadata }),
     };
     return { adjustments, adjustmentsHash: null };
   }
 
-  const adjustments = buildActiveAdjustments(descriptions, processVersion, rawHasSettings);
+  const adjustments: PhotoAdjustments = {
+    ...buildActiveAdjustments(descriptions, processVersion, rawHasSettings),
+    ...(metadata === undefined ? {} : { metadata }),
+  };
   return {
     adjustments,
     adjustmentsHash: computeAdjustmentsHash(adjustments),

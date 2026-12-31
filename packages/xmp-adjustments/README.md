@@ -1,7 +1,8 @@
 # @prism/xmp-adjustments
 
 Parses Adobe Camera Raw (`crs:*`) develop settings from standalone `.xmp` sidecars and embedded XMP
-packets into a normalized `PhotoAdjustments` object and a deterministic `adjustmentsHash`.
+packets into a normalized `PhotoAdjustments` object and a deterministic `adjustmentsHash`. It also
+reads the rating and keywords beside them, and changes the rating in a sidecar's text.
 
 ## What it is for
 
@@ -24,10 +25,13 @@ twice.
 - `src/xml/` holds the single-pass, namespace-aware XML/RDF parser and property readers.
 - `src/parse/` holds the Adobe Camera Raw (`crs:*`) normalizers and unsupported-feature detection.
   `src/parse/masks/` turns Lightroom's mask groups into shapes and local sliders.
+- `src/edit/` holds the changes Prism makes to a sidecar's text, by the positions `src/xml/` notes
+  as it parses.
 - `src/__tests__/` holds the unit tests.
 
 Everything outside the package imports from `src/index.ts`. `src/xml/` knows nothing about Camera
-Raw semantics; `src/parse/` builds on `src/xml/` and `src/hash.ts`.
+Raw semantics; `src/parse/` builds on `src/xml/` and `src/hash.ts`, and `src/edit/` on `src/xml/` and
+`src/parse/`.
 
 ## Rules
 
@@ -38,5 +42,10 @@ Raw semantics; `src/parse/` builds on `src/xml/` and `src/hash.ts`.
   `null` `adjustmentsHash`.
 - **A mask never covers more than it did in Lightroom.** Where a shape can't be drawn, such as an AI
   mask, leave it out if the area only gets smaller, and drop the whole mask group if it would grow.
-- **Separate parsing from rendering.** This package only parses and normalizes metadata; pixel math
-  belongs in `@prism/photo-engine`.
+- **The hash is of the edits alone.** The rating and keywords change no pixel, so they stay out of
+  `adjustmentsHash`, or rating a photo would make its thumbnails again.
+- **An edit changes only what it is for.** Never write a sidecar out again from what was parsed:
+  splice the new text into the old bytes, read the result back, and throw rather than guess. Prism
+  writes no `crs:*` settings.
+- **Separate metadata from rendering.** This package never touches pixels; pixel math belongs in
+  `@prism/photo-engine`.
