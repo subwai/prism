@@ -11,6 +11,7 @@ import { sql } from 'drizzle-orm';
 
 const entryColumns = {
   accessedMs: entries.accessedMs,
+  adjustmentsHash: entries.adjustmentsHash,
   createdMs: entries.createdMs,
   entry: entries.entry,
   exif: entries.exif,
@@ -57,6 +58,9 @@ function entryOf(row: EntryColumns): PhotoEntry {
   }
   if (isRating(row.rating)) {
     entry.rating = row.rating;
+  }
+  if (row.adjustmentsHash !== null) {
+    entry.adjustmentsHash = row.adjustmentsHash;
   }
   return entry;
 }

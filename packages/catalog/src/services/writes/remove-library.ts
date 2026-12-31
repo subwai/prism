@@ -1,5 +1,6 @@
 import type { CatalogDatabase } from '#database/catalog-database';
 import { deleteEntriesOfLibrary } from '#repositories/entries/entries';
+import { deleteAdjustmentsOfLibrary } from '#repositories/entry-adjustments';
 import { deleteTagsOfLibrary } from '#repositories/entry-tags';
 import { deleteFolderRatingsOfLibrary } from '#repositories/folder-ratings';
 import { deleteFoldersOfLibrary } from '#repositories/folders';
@@ -16,6 +17,7 @@ import { forgetHandOver } from '#services/hand-over/keep-pages';
 export function removeLibrary(db: CatalogDatabase, library: number): void {
   deleteLibrary(db, library);
   deleteTagsOfLibrary(db, library);
+  deleteAdjustmentsOfLibrary(db, library);
   deleteEntriesOfLibrary(db, library);
   deleteFoldersOfLibrary(db, library);
   deleteIndexedFoldersOfLibrary(db, library);

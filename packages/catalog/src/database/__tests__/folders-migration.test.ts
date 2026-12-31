@@ -122,7 +122,7 @@ test('the folders’ migration keeps every entry’s ID, folder, name, details a
   ]);
   expect(
     database.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' ORDER BY name").all(),
-  ).toHaveLength(13);
+  ).toHaveLength(14);
 });
 
 test('the folders’ migration copies the entries through its index of paths, in order of number', () => {

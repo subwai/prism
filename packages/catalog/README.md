@@ -86,8 +86,9 @@ on the writer's connection, so outbox writes queue with the catalog's and never 
 - **Change numbers:** Every write that actually adds or changes a synced row stamps it with the
   catalog's next monotonic change number. Launch checks and weekly full reads that find unchanged
   files or folders stamp nothing, so clients never re-download rows that did not change.
-- **Tombstones (`removed_rows`):** When a synced entry, folder, tag, folder rating or indexed-folder
-  mark is deleted, a trigger records a small tombstone row with its change number and deletion time.
+- **Tombstones (`removed_rows`):** When a synced entry, folder, tag, entry adjustments row, folder
+  rating or indexed-folder mark is deleted, a trigger records a small tombstone row with its change
+  number and deletion time.
   Tombstones are kept for 90 days so a device offline for weeks can still catch up incrementally.
   When older tombstones are pruned, the catalog records the highest pruned change number so any
   client behind that point knows it missed deletions and must take a fresh snapshot.

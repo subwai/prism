@@ -181,3 +181,65 @@ test('entries_structural_change migration upgrades an older DB without losing da
     /SEARCH entries USING COVERING INDEX entries_structural_change \(library=\? AND change_number>\?\)/u,
   );
 });
+
+test('entry-adjustments migrations upgrade an older DB, keep rows intact, and install indexes and triggers', async () => {
+  const schemaMigration = '20261231121626_entry-adjustments';
+  const triggerMigration = '20261231121630_entry-adjustments-triggers';
+  const file = await indexFile();
+  const before = indexBefore(file, schemaMigration);
+  before.prepare("INSERT INTO libraries (library, root, used_ms) VALUES (1, '/photos', 0)").run();
+  before.prepare("INSERT INTO folders (folder, library, path, key) VALUES (1, 1, '.', '')").run();
+  before
+    .prepare(
+      'INSERT INTO entries (library, parent, name, name_key, name_fold, kind, grp) VALUES (1, 1, ?, ?, ?, 1, 1)',
+    )
+    .run('IMG_0001.CR3', nameKey('IMG_0001.CR3'), nameFold('IMG_0001.CR3'));
+  before.close();
+
+  expect(prepareIndex(file)).toBe(file);
+  const migrated = openIndexToWrite(file);
+  onTestFinished(() => migrated.close());
+
+  const applied = migrationsOf(migrated);
+  expect(applied).toContain(schemaMigration);
+  expect(applied).toContain(triggerMigration);
+
+  // Existing entries keep `adjustments_hash = NULL`.
+  expect(migrated.prepare('SELECT entry, name, adjustments_hash FROM entries').all()).toEqual([
+    { adjustments_hash: null, entry: 1, name: 'IMG_0001.CR3' },
+  ]);
+
+  // Both indexes and the tombstone trigger exist.
+  expect(
+    migrated
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'index' AND name IN ('entry_adjustments_unread', 'entry_adjustments_change') ORDER BY name",
+      )
+      .all(),
+  ).toEqual([{ name: 'entry_adjustments_change' }, { name: 'entry_adjustments_unread' }]);
+  expect(
+    migrated
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name = 'entry_adjustments_tombstone'",
+      )
+      .get(),
+  ).toEqual({ name: 'entry_adjustments_tombstone' });
+
+  // Deleting an entry cascades to `entry_adjustments` without creating a redundant adjustment tombstone.
+  migrated
+    .prepare(
+      "INSERT INTO entry_adjustments (entry, library, source, sidecar_name, read_state) VALUES (1, 1, 'sidecar', 'IMG_0001.xmp', 0)",
+    )
+    .run();
+  migrated.prepare('DELETE FROM entries WHERE entry = 1').run();
+  expect(migrated.prepare('SELECT count(*) AS total FROM entry_adjustments').get()).toEqual({
+    total: 0,
+  });
+  expect(
+    migrated
+      .prepare(
+        "SELECT entity_kind, entity_key FROM removed_rows WHERE entity_kind IN ('entry', 'entry_adjustment') ORDER BY id",
+      )
+      .all(),
+  ).toEqual([{ entity_key: '1', entity_kind: 'entry' }]);
+});

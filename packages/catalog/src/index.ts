@@ -22,6 +22,16 @@ export { knownIndexMigrations, type MigrationCheck } from '#database/migrate';
 export type { CatalogMeta } from '#repositories/catalog-meta';
 export type { UnreadableFile, UnreadPhoto } from '#repositories/entries/details';
 export type { SyncEntryRow } from '#repositories/entries/sync-entries';
+export {
+  type AdjustmentsReadState,
+  type AdjustmentsSource,
+  entryAdjustmentsByNumber,
+  type EntryAdjustmentsRow,
+  type ParsedAdjustmentsWrite,
+  type SidecarMetadata,
+  type SyncEntryAdjustmentRow,
+  type UnreadAdjustments,
+} from '#repositories/entry-adjustments';
 export type { SyncEntryTagRow } from '#repositories/entry-tags';
 export type { SyncFolderRatingRow } from '#repositories/folder-ratings';
 export type { SyncFolderRow } from '#repositories/folders';

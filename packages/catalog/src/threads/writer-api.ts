@@ -1,6 +1,7 @@
 import type { OutboxState } from '#database/connections';
 import type { CatalogMeta } from '#repositories/catalog-meta';
 import type { UnreadPhoto } from '#repositories/entries/details';
+import type { UnreadAdjustments } from '#repositories/entry-adjustments';
 import type { LastFolderRead } from '#repositories/indexed-folders';
 import type { SettledAdd, UnfiledAdd } from '#repositories/outbox/adds';
 import type { OutboxNote } from '#repositories/outbox/notes';
@@ -49,6 +50,8 @@ export interface CatalogWriterAPI {
   /** What the catalog has of `directoryId` before a read of it; see `FolderBeforeRead`. */
   folderBeforeRead: (directoryId: string) => FolderBeforeRead;
   photosToRead: (limit: number) => UnreadPhoto[];
+  /** Up to `limit` entries whose adjustments have yet to be read, numbered after `after`. */
+  unreadAdjustments: (after: number, limit: number) => UnreadAdjustments[];
   /**
    * Reuses details the catalog already read for `photos`, from before a move or from another
    * library; see `findReusableDetails`. Returns the IDs of the photos it had none for, whose

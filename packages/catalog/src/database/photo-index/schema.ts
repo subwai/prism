@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   index,
   integer,
@@ -104,6 +105,40 @@ export const entryTags = sqliteTable(
     primaryKey({ columns: [table.library, table.tag, table.entry] }),
     index('entry_tags_entry').on(table.entry),
     index('entry_tags_change').on(table.library, table.changeNumber, table.entry, table.tag),
+  ],
+);
+
+/**
+ * Lightroom visual adjustments per photo, 1:0..1 with `entries`. Unedited photos with no `.xmp`
+ * sidecar have no row here. Holds sidecar file stats, background read state, and canonical
+ * `PhotoAdjustments` JSON for the worker, Prism Host, and Info panel.
+ */
+export const entryAdjustments = sqliteTable(
+  'entry_adjustments',
+  {
+    entry: integer('entry').primaryKey(),
+    library: integer('library').notNull(),
+    /** Where adjustments came from: `'sidecar'`, `'embedded'`, or `'none'`. */
+    source: text('source').notNull(),
+    /** Exact filename of the companion `.xmp` sidecar on disk, e.g. `'IMG_0001.xmp'`. */
+    sidecarName: text('sidecar_name'),
+    sidecarSize: integer('sidecar_size'),
+    sidecarModifiedMs: real('sidecar_modified_ms'),
+    sidecarInode: text('sidecar_inode'),
+    /** 0 unread, 1 read, 2 unreadable; see `DETAILS_CODES`. */
+    readState: integer('read_state').notNull().default(0),
+    adjustmentsHash: text('adjustments_hash'),
+    adjustmentsJson: text('adjustments_json'),
+    /** 1 if the XMP contains adjustments Prism cannot reproduce (such as AI masks), 0 otherwise. */
+    hasUnsupported: integer('has_unsupported').notNull().default(0),
+    /** The catalog change number when this adjustments row was last added or changed. */
+    changeNumber: integer('change_number').notNull().default(0),
+  },
+  (table) => [
+    index('entry_adjustments_unread')
+      .on(table.library, table.entry)
+      .where(sql`${table.readState} = 0`),
+    index('entry_adjustments_change').on(table.library, table.changeNumber, table.entry),
   ],
 );
 

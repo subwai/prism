@@ -4,6 +4,10 @@ import {
   folderOfEntry,
   hasEntryNumber,
 } from '#repositories/entries/sync-entries';
+import {
+  deleteAdjustmentsOfEntry,
+  deleteSyncedEntryAdjustment,
+} from '#repositories/entry-adjustments';
 import { deleteSyncedEntryTag, deleteTagsOfEntry } from '#repositories/entry-tags';
 import { deleteSyncedFolderRating } from '#repositories/folder-ratings';
 import { deleteSyncedFolder, pathOfFolder } from '#repositories/folders';
@@ -30,9 +34,10 @@ export function applyRemovedRow(
         if (deleteSyncedEntry(db, entry, row.changeNumber) && before) {
           progress.vacatedFolders.add(before.path);
         }
-        // `entries_deleted` trigger is suppressed, so clean up orphaned tags explicitly.
+        // `entries_deleted` trigger is suppressed, so clean up orphaned tags and adjustments explicitly.
         if (!hasEntryNumber(db, entry)) {
           deleteTagsOfEntry(db, entry);
+          deleteAdjustmentsOfEntry(db, entry);
         }
       }
       progress.structuralRows += 1;
@@ -56,6 +61,13 @@ export function applyRemovedRow(
     case 'entry_tag': {
       const [entry, tag] = JSON.parse(row.entityKey) as [number, string];
       deleteSyncedEntryTag(db, library, entry, tag, row.changeNumber);
+      break;
+    }
+    case 'entry_adjustment': {
+      const entry = Number(row.entityKey);
+      if (!Number.isNaN(entry)) {
+        deleteSyncedEntryAdjustment(db, library, entry, row.changeNumber);
+      }
       break;
     }
     case 'folder_rating': {

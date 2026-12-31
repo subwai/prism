@@ -26,6 +26,8 @@ export interface CatalogEntry {
   modifiedMs: number | null;
   /** The file's inode, `'0'` where the disk reports none; `null` if no read has kept it yet. */
   inode: string | null;
+  /** Short SHA-256 hex digest of active Lightroom visual adjustments; omitted when unedited. */
+  adjustmentsHash?: string | null;
 }
 
 /** A `CatalogEntry` paired with its host/catalog numeric entry ID. */
@@ -36,6 +38,7 @@ export interface NumberedCatalogEntry extends CatalogEntry {
 type EntryRow = typeof entries.$inferSelect;
 
 const knownColumns = {
+  adjustmentsHash: entries.adjustmentsHash,
   inode: entries.inode,
   kind: entries.kind,
   modifiedMs: entries.modifiedMs,
@@ -47,14 +50,17 @@ const knownColumns = {
 const knownSelection = selectionOf(knownColumns);
 
 function catalogEntryOf({
+  adjustmentsHash,
   parentId,
   name,
   kind,
   ...row
-}: Pick<EntryRow, 'inode' | 'kind' | 'modifiedMs' | 'name' | 'size'> & {
+}: Pick<EntryRow, 'adjustmentsHash' | 'inode' | 'kind' | 'modifiedMs' | 'name' | 'size'> & {
   parentId: string;
 }): CatalogEntry {
-  return { ...row, id: joinEntryId(parentId, name), kind: kindOf(kind) };
+  return adjustmentsHash === null
+    ? { ...row, id: joinEntryId(parentId, name), kind: kindOf(kind) }
+    : { ...row, adjustmentsHash, id: joinEntryId(parentId, name), kind: kindOf(kind) };
 }
 
 /**

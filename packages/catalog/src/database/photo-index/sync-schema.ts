@@ -57,7 +57,7 @@ export const removedRows = sqliteTable(
   {
     id: integer('id').primaryKey({ autoIncrement: true }),
     library: integer('library').notNull(),
-    /** Which synced entity was removed: `'entry'`, `'folder'`, `'entry_tag'`, `'folder_rating'`, or `'indexed_folder'`. */
+    /** Which synced entity was removed: `'entry'`, `'folder'`, `'entry_tag'`, `'entry_adjustment'`, `'folder_rating'`, or `'indexed_folder'`. */
     entityKind: text('entity_kind').notNull(),
     /** Key of the removed row: entry/folder number as text, `[entry, tag]` JSON, or relative path. */
     entityKey: text('entity_key').notNull(),

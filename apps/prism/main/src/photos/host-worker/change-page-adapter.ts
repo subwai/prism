@@ -7,6 +7,7 @@ import {
   nameKey,
   parentKey,
   type RemovedEntityKind,
+  type SyncEntryAdjustmentRow,
   type SyncEntryRow,
   type SyncEntryTagRow,
   type SyncFolderRatingRow,
@@ -41,6 +42,7 @@ export interface AffectedTreeFolders {
 
 const REMOVED_TABLE_TO_KIND: Record<CatalogRemovedRow['table'], RemovedEntityKind> = {
   entries: 'entry',
+  entry_adjustments: 'entry_adjustment',
   entry_tags: 'entry_tag',
   folder_ratings: 'folder_rating',
   folders: 'folder',
@@ -84,6 +86,7 @@ function nullableBoolToInt(value: boolean | null): number | null {
 function toSyncEntryRow(row: CatalogEntryChange): SyncEntryRow {
   return {
     accessedMs: row.accessedMs,
+    adjustmentsHash: row.adjustmentsHash ?? null,
     approvalPercent: row.approvalPercent,
     camera: row.camera,
     changeNumber: row.changeNumber,
@@ -127,6 +130,22 @@ function toSyncEntryTags(response: CatalogChangesResponse): SyncEntryTagRow[] {
     }
   }
   return derived;
+}
+
+function toSyncEntryAdjustments(response: CatalogChangesResponse): SyncEntryAdjustmentRow[] {
+  return (response.entryAdjustments ?? []).map((row) => ({
+    adjustmentsHash: row.adjustmentsHash,
+    adjustmentsJson: row.adjustmentsJson,
+    changeNumber: row.changeNumber,
+    entry: row.entry,
+    hasUnsupported: row.hasUnsupported ? 1 : 0,
+    readState: row.readState,
+    sidecarInode: row.sidecarInode,
+    sidecarModifiedMs: row.sidecarModifiedMs,
+    sidecarName: row.sidecarName,
+    sidecarSize: row.sidecarSize,
+    source: row.source,
+  }));
 }
 
 function splitFolderRatings(rows: readonly CatalogFolderRatingChange[]): {
@@ -248,6 +267,7 @@ export function toCatchUpPageResult(
   const { ratings, removals: ratingRemovals } = splitFolderRatings(response.folderRatings);
   const page: CatchUpPage = {
     entries: response.entries.map(toSyncEntryRow),
+    entryAdjustments: toSyncEntryAdjustments(response),
     entryTags: toSyncEntryTags(response),
     epoch: response.catalogEpoch,
     folderRatings: ratings,

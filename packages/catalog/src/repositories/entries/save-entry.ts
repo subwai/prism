@@ -1,4 +1,4 @@
-import { type CatalogDatabase, preparedOnce } from '#database/catalog-database';
+import { type CatalogDatabase, preparedOnce, prepareStatement } from '#database/catalog-database';
 import { entries } from '#database/photo-index/schema';
 import { folderNumber } from '#repositories/folders';
 import { KIND_CODES, nameFold, nameKey } from '#repositories/queries/codes';
@@ -148,4 +148,35 @@ export function saveEntry(
     throw new Error('The catalog returned no row for a save.');
   }
   return { ...before, outcome: 'unchanged' };
+}
+
+const setAdjustmentsHashStatement = preparedOnce((db) =>
+  prepareStatement(
+    db,
+    `UPDATE entries
+    SET adjustments_hash = ?,
+      change_number = ?,
+      details_only = iif(change_number = ? AND details_only = 0, 0, 1)
+    WHERE entry = ? AND adjustments_hash IS NOT ?`,
+  ),
+);
+
+/**
+ * Updates `entries.adjustments_hash` for `entry` when it differs from `adjustmentsHash`,
+ * stamping `changeNumber` only if it actually changed. Returns whether the row was updated.
+ */
+export function setEntryAdjustmentsHash(
+  db: CatalogDatabase,
+  entry: number,
+  adjustmentsHash: string | null,
+  changeNumber = 0,
+): boolean {
+  const { changes } = setAdjustmentsHashStatement(db).run(
+    adjustmentsHash,
+    changeNumber,
+    changeNumber,
+    entry,
+    adjustmentsHash,
+  );
+  return Number(changes) > 0;
 }

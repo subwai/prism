@@ -11,6 +11,10 @@ import {
   type SyncEntryRow,
   upsertSyncedEntry,
 } from '#repositories/entries/sync-entries';
+import {
+  type SyncEntryAdjustmentRow,
+  upsertSyncedEntryAdjustment,
+} from '#repositories/entry-adjustments';
 import { type SyncEntryTagRow, upsertSyncedEntryTag } from '#repositories/entry-tags';
 import { replaceFolderRating, type SyncFolderRatingRow } from '#repositories/folder-ratings';
 import { pathOfFolder, type SyncFolderRow, upsertSyncedFolder } from '#repositories/folders';
@@ -35,6 +39,7 @@ type CatchUpOperation =
   | { kind: 'folder'; row: SyncFolderRow }
   | { kind: 'entry'; row: SyncEntryRow }
   | { kind: 'entryTag'; row: SyncEntryTagRow }
+  | { kind: 'entryAdjustment'; row: SyncEntryAdjustmentRow }
   | { kind: 'folderRating'; row: SyncFolderRatingRow }
   | { kind: 'indexedFolder'; row: SyncIndexedFolderRow }
   | { kind: 'removedRow'; row: SyncRemovedRow }
@@ -61,6 +66,10 @@ function operationsOf(page: CatchUpPage): CatchUpOperation[] {
     ...page.folders.map((row): CatchUpOperation => ({ kind: 'folder', row })),
     ...page.entries.map((row): CatchUpOperation => ({ kind: 'entry', row })),
     ...page.entryTags.map((row): CatchUpOperation => ({ kind: 'entryTag', row })),
+    ...(page.entryAdjustments ?? []).map((row): CatchUpOperation => ({
+      kind: 'entryAdjustment',
+      row,
+    })),
     ...page.folderRatings.map((row): CatchUpOperation => ({ kind: 'folderRating', row })),
     ...page.indexedFolders.map((row): CatchUpOperation => ({ kind: 'indexedFolder', row })),
     ...page.removedRows.map((row): CatchUpOperation => ({ kind: 'removedRow', row })),
@@ -124,6 +133,10 @@ function applyOperation(
     }
     case 'entryTag': {
       upsertSyncedEntryTag(db, library, op.row);
+      break;
+    }
+    case 'entryAdjustment': {
+      upsertSyncedEntryAdjustment(db, library, op.row);
       break;
     }
     case 'folderRating': {

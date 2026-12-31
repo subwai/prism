@@ -6,6 +6,7 @@ import {
   countStructuralEntryChangesSince,
   foldersWithMediaChangedSince,
 } from '#repositories/entries/sync-entries';
+import { changedEntryAdjustmentsSince } from '#repositories/entry-adjustments';
 import { changedEntryTagsSince } from '#repositories/entry-tags';
 import { changedFolderRatingsSince } from '#repositories/folder-ratings';
 import { changedFoldersSince } from '#repositories/folders';
@@ -60,6 +61,22 @@ test('all catch-up range queries use their named change-number indexes with no t
         changedEntryTagsSince(db, 1, { limit: 4096, sinceChangeNumber: 0, upToChangeNumber: 100 });
         changedEntryTagsSince(db, 1, {
           after: { changeNumber: 5, entry: 10, tag: 'beach' },
+          limit: 4096,
+          sinceChangeNumber: 0,
+          upToChangeNumber: 100,
+        });
+      },
+    },
+    {
+      index: 'entry_adjustments_change',
+      run: () => {
+        changedEntryAdjustmentsSince(db, 1, {
+          limit: 4096,
+          sinceChangeNumber: 0,
+          upToChangeNumber: 100,
+        });
+        changedEntryAdjustmentsSince(db, 1, {
+          after: { changeNumber: 5, entry: 10 },
           limit: 4096,
           sinceChangeNumber: 0,
           upToChangeNumber: 100,

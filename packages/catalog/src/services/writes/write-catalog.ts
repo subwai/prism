@@ -2,6 +2,7 @@ import { type CatalogDatabase, totalChanges } from '#database/catalog-database';
 import type { UnreadableFile } from '#repositories/entries/details';
 import { removeEntry } from '#repositories/entries/entries';
 import { type SavedEntry, saveEntry } from '#repositories/entries/save-entry';
+import type { ParsedAdjustmentsWrite, SidecarMetadata } from '#repositories/entry-adjustments';
 import {
   type FolderTimes,
   keepFolderTimes,
@@ -11,20 +12,14 @@ import {
 } from '#repositories/indexed-folders';
 import { markFullRead, markFullReadStarted } from '#repositories/libraries';
 import { KIND_CODES, KINDS_WITH_DETAILS } from '#repositories/queries/codes';
-import { forgetNextBatch, startForgettingDetails } from '#services/details/forget-details';
 import type { PhotoFile, ReadDetails } from '#services/details/reusable-details';
-import { adoptHandedOverFiles } from '#services/hand-over/adopt-files';
 import {
   commitWrite,
   noEffects,
   type WorkDone,
   type WriteEffects,
 } from '#services/writes/commit-write';
-import {
-  storeReadDetails,
-  storeReusableDetails,
-  storeUnreadable,
-} from '#services/writes/write-details';
+import { applyDetailsWrite } from '#services/writes/write-details';
 import type { WriteResult } from '#services/writes/write-result';
 import { parentIdOf, type PhotoEntry } from '@prism/shared';
 
@@ -59,15 +54,24 @@ export type CatalogWrite =
    */
   | { kind: 'startForgettingDetails' }
   /** Forget the details of the next batch of photos, if a forget is under way. */
-  | { kind: 'forgetDetailsBatch' };
+  | { kind: 'forgetDetailsBatch' }
+  /** Companion `.xmp` sidecar metadata paired with photos during folder reads or watcher events. */
+  | { kind: 'upsertSidecars'; sidecars: SidecarMetadata[] }
+  /** Entry IDs whose companion `.xmp` sidecar was removed on disk. */
+  | { kind: 'clearSidecars'; ids: string[] }
+  /** Parsed Lightroom adjustments (or unreadable states) to store in `entry_adjustments`. */
+  | { kind: 'storeAdjustments'; adjustments: ParsedAdjustmentsWrite[] };
 
 /** The writes that change only photos' details, which most views' orders never read. */
 const DETAILS_KINDS = new Set<CatalogWrite['kind']>([
   'adoptHandedOver',
+  'clearSidecars',
   'forgetDetailsBatch',
   'markUnreadable',
   'reuseDetails',
+  'storeAdjustments',
   'storeDetails',
+  'upsertSidecars',
 ]);
 
 /** How many entries a write holds, to tell when enough are waiting. */
@@ -88,6 +92,15 @@ export function sizeOf(write: CatalogWrite): number {
     case 'reuseDetails':
     case 'adoptHandedOver': {
       return write.photos.length;
+    }
+    case 'upsertSidecars': {
+      return write.sidecars.length;
+    }
+    case 'clearSidecars': {
+      return write.ids.length;
+    }
+    case 'storeAdjustments': {
+      return write.adjustments.length;
     }
     case 'markIndexed':
     case 'folder-times':
@@ -178,7 +191,6 @@ function applyWrite(
       for (const id of write.ids) {
         const folder = removeEntry(db, library, id);
         unmarkIndexedInside(db, library, id);
-        // IDs are paths inside the library's folder, so a removed entry's folder is its path's.
         effects.folders.add(parentIdOf(id));
         if (folder) {
           effects.subfolders.add(parentIdOf(id));
@@ -196,7 +208,6 @@ function applyWrite(
     case 'folder-times': {
       recordUnsynced(db, effects, () => keepFolderTimes(db, library, write.folderId, write.times));
       if (write.times !== null) {
-        // Every read of a folder changes when it was read; count as unshown and unsynced.
         recordUnsynced(
           db,
           effects,
@@ -214,37 +225,14 @@ function applyWrite(
       recordUnsynced(db, effects, () => markFullRead(db, library, write.at));
       return;
     }
-    case 'storeDetails': {
-      storeReadDetails(db, library, write.details, done, changeNumber);
-      return;
-    }
-    case 'markUnreadable': {
-      storeUnreadable(db, library, write.files, done, changeNumber);
-      return;
-    }
-    case 'reuseDetails': {
-      storeReusableDetails(db, library, write.photos, done, changeNumber);
-      return;
-    }
-    case 'adoptHandedOver': {
-      const { adopted, changedSinceRead, leftThumbnails } = adoptHandedOverFiles(db, {
+    default: {
+      applyDetailsWrite(db, library, {
         changeNumber,
-        library,
-        photos: write.photos,
+        done,
+        recordUnsynced: (fn) => recordUnsynced(db, effects, fn),
+        write,
       });
-      done.adopted.push(...adopted);
-      done.changedSinceRead.push(...changedSinceRead);
-      done.leftThumbnails.push(...leftThumbnails);
-      return;
     }
-    case 'startForgettingDetails': {
-      recordUnsynced(db, effects, () => startForgettingDetails(db));
-      return;
-    }
-    case 'forgetDetailsBatch': {
-      effects.unsynced += forgetNextBatch(db, changeNumber);
-    }
-    // No default
   }
 }
 

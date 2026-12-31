@@ -31,6 +31,8 @@ export interface PhotoEntry {
    * entries, and on folders the catalog has not worked it out for yet.
    */
   summary?: FolderSummary;
+  /** Short SHA-256 hex digest of active Lightroom visual adjustments; absent or `null` when unedited. */
+  adjustmentsHash?: string | null;
 }
 
 /** What the file system says about an entry's file. */

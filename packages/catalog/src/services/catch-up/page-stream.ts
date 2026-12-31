@@ -49,6 +49,7 @@ export function pageIsEmpty(page: CatchUpPage): boolean {
     page.folders.length === 0 &&
     page.entries.length === 0 &&
     page.entryTags.length === 0 &&
+    (page.entryAdjustments?.length ?? 0) === 0 &&
     page.folderRatings.length === 0 &&
     page.indexedFolders.length === 0 &&
     page.removedRows.length === 0 &&
