@@ -30,10 +30,10 @@ HTTP/2 + mTLS API.
 
 - **One-time setup code and owner role:** When a new host starts with no owner yet, it opens a
   single-use pairing window and prints a short setup code. While that window is open it also
-  writes the code to `setup-code.json` in its data folder, for the installers' helpers to show:
-  the Windows installer's last page and Start menu, and `prism-host setup-code` on a Mac. Docker
-  hosts show it in the container's log. A code lasts five minutes, so the helpers restart the host
-  for a new one. The first device to complete PAKE
+  writes the code to `setup-code.json` in its data folder, for the Windows installer's last page
+  and Start menu to show; on macOS and Windows, the Prism Host menu-bar or tray app shows the code
+  directly. Docker hosts show it in the container's log. A code lasts five minutes, so the Windows
+  helper restarts the host for a new one. The first device to complete PAKE
   pairing becomes an _owner_—the only role allowed to pick the library folder, open new pairing
   windows, and rename, change roles of, or revoke other devices—and the setup code stops working
   immediately.
@@ -225,9 +225,10 @@ HTTP/2 + mTLS API.
   (auto-started on desktop sign-in), keeping `host.db` and `host-settings.json` in
   `%ProgramData%\Prism Host\data` (readable only by LocalService, SYSTEM and Administrators) while
   placing `control.json` in `%ProgramData%\Prism Host\control` with read-only access for locally
-  signed-in desktop users (`INTERACTIVE`). The Mac installer runs the host as a launchd agent for
-  the user who installed it, installs `Prism Host.app` into `/Applications` for menu-bar access,
-  and keeps data in `~/Library/Application Support/Prism Host`. The Docker image keeps data in
+  signed-in desktop users (`INTERACTIVE`). The Mac disk image ships `Prism Host.app` (drag into
+  Applications), which runs the bundled host directly while open in the menu bar, offers Start on
+  login through macOS Login Items, stops the host when quit, and keeps data in
+  `~/Library/Application Support/Prism Host`. The Docker image keeps data in
   `/data` and reads the library from `/library`. Installers and images are unsigned, as Prism's
   test builds are.
 

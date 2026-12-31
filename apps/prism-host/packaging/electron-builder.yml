@@ -30,6 +30,9 @@ mac:
   # Sharp and native addons ship separate arm64/x64 .node files side-by-side in host/app/node_modules.
   x64ArchFiles: Contents/Resources/host/**
   target:
+    - target: dmg
+      arch:
+        - universal
     - target: zip
       arch:
         - universal

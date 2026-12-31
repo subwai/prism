@@ -28,7 +28,8 @@ function formatInteger(value: number): string {
   return value.toLocaleString('en-US');
 }
 
-function hasActiveOwner(status: HostControlStatus): boolean {
+/** Returns true once the host has at least one active (non-revoked) owner device. */
+export function hasActiveOwner(status: HostControlStatus): boolean {
   return status.devices.some((device) => device.role === 'owner' && device.revokedAtMs === null);
 }
 

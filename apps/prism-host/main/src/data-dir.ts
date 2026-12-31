@@ -94,7 +94,7 @@ function findWindowsServiceDirectories(options: {
  * - Honors explicit `--data-dir` / `PRISM_HOST_DATA_DIR` for standalone/dev overrides.
  * - On Windows Service installs, except in a `dev:host` run, uses `%ProgramData%\Prism Host\control` for `control.json` so
  *   the non-elevated desktop app never needs access to `%ProgramData%\Prism Host\data\host.db`.
- * - Defaults `controlDir` to `dataDir` everywhere else (macOS LaunchAgent, standalone/dev mode).
+ * - Defaults `controlDir` to `dataDir` everywhere else (macOS, standalone/dev mode).
  * - Names the default folder `Prism Host`, or `Prism Host (dev)` in a `dev:host` run.
  */
 export function resolveHostDirectories(

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 
-/** Runs a packaging tool, such as makensis or pkgbuild, showing its output, and throws if it fails. */
+/** Runs a packaging tool, such as makensis or lipo, showing its output, and throws if it fails. */
 export function runCommand(command: string, args: readonly string[]): void {
   const { error, status } = spawnSync(command, args, { stdio: 'inherit' });
   if (error) {

@@ -301,7 +301,7 @@ jobs:
           assets=$(gh release view "$TAG" --json assets --jq '.assets[].name')
           for file in latest.yml latest-mac.yml latest-linux.yml \
             prism-host.yml prism-host-mac.yml \
-            "prism-host-$VERSION-mac-universal.pkg" \
+            "prism-host-$VERSION-mac-universal.dmg" \
             "prism-host-$VERSION-mac-universal.zip" \
             "prism-host-$VERSION-win-x64.exe"; do
             grep -qx "$file" <<< "$assets" || { echo "::error::$TAG is missing $file"; exit 1; }

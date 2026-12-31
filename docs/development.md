@@ -254,7 +254,7 @@ apps/
     preload/         #   and ipc, the types and channel names they share
     renderer/
     ipc/
-    packaging/       # macOS .pkg, Windows NSIS, and Docker packaging (@prism/host-packaging)
+    packaging/       # macOS .dmg, Windows NSIS, and Docker packaging (@prism/host-packaging)
 packages/            # Shared workspaces, such as the design system, the IPC types and the app icons
 e2e/                 # End-to-end tests against the built app
 scripts/             # Build tooling, such as the dev runners

@@ -1,6 +1,7 @@
 import {
   buildDesktopAppManifest,
   desktopAppBuilderArgs,
+  macReleaseArtifacts,
   resolveLocalElectronDist,
 } from '../stage-desktop-app.ts';
 import path from 'node:path';
@@ -101,5 +102,19 @@ describe('staging the Prism Host desktop app', () => {
         platform: 'mac',
       }),
     ).toBeNull();
+  });
+
+  it('lists the macOS universal DMG, update ZIP, blockmaps, and update metadata', () => {
+    expect(macReleaseArtifacts('0.21.0')).toEqual({
+      optional: [
+        'prism-host-0.21.0-mac-universal.dmg.blockmap',
+        'prism-host-0.21.0-mac-universal.zip.blockmap',
+      ],
+      required: [
+        'prism-host-0.21.0-mac-universal.dmg',
+        'prism-host-0.21.0-mac-universal.zip',
+        'prism-host-mac.yml',
+      ],
+    });
   });
 });

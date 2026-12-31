@@ -18,14 +18,14 @@ import type { HostAppState, HostConnectionState } from '@prism/host-ipc';
 import type { ControlFileInfo, HostLogEntry } from '@prism/host-service/control';
 import { OneAfterAnother } from '@prism/shared';
 
-export type { ManagedHostProcess } from '#supervisor/host-process';
+export type { ManagedHostProcess } from '#supervisor/host-launch';
 export type { ControlStreamHandle, HostSupervisorOptions } from '#supervisor/supervisor-helpers';
 
 /**
  * Supervises the desktop app's connection to Prism Host: attaches to an existing service via
- * `control.json`, controls an installed Windows Service / macOS LaunchAgent when present, or
- * spawns a managed local host child process in dev/standalone mode. External services always keep
- * running when the desktop app quits.
+ * `control.json`, controls an installed Windows Service when present, or spawns a managed local
+ * host child process on macOS and in dev/standalone mode. External services keep running when the
+ * desktop app quits; a managed child stops on quit.
  */
 export class HostSupervisor {
   readonly #options: ResolvedSupervisorOptions;

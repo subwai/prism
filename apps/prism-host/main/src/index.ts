@@ -4,8 +4,8 @@ import { resolveHostDirectories } from '#data-dir';
 import { IdleAutoRestart } from '#idle-auto-restart';
 import { readStartOnLogin, registerIpcHandlers } from '#ipc';
 import { StatusIcon } from '#status-icon/status-icon';
+import { hasActiveOwner } from '#status-icon/status-menu';
 import { HostSupervisor } from '#supervisor/host-supervisor';
-import { syncMacLaunchAgentAfterUpdate } from '#supervisor/mac-service-sync';
 import { createHostServiceController, isWindowsProcessElevated } from '#supervisor/service-control';
 import { type HostAutoUpdater, startHostAutoUpdater } from '#updater';
 import { SettingsWindowController } from '#window';
@@ -50,7 +50,7 @@ async function startApp(): Promise<void> {
 
   let quitState: 'ready-to-quit' | 'running' | 'shutting-down' = 'running';
   let installingUpdate = false;
-  let syncedLaunchAgentAfterUpdate = false;
+  let openedForInitialSetup = false;
   let updater: HostAutoUpdater | null = null;
 
   const openWindow = (): void => {
@@ -117,22 +117,14 @@ async function startApp(): Promise<void> {
     statusIcon.update(state);
     idleAutoRestart.setHostState(state);
     if (
-      !syncedLaunchAgentAfterUpdate &&
+      !openedForInitialSetup &&
       quitState === 'running' &&
       state.connection.kind === 'connected' &&
-      !state.startedByApp
+      !hasActiveOwner(state.connection.status)
     ) {
-      syncedLaunchAgentAfterUpdate = true;
-      syncMacLaunchAgentAfterUpdate({
-        appVersion: app.getVersion(),
-        isPackaged: app.isPackaged,
-        resourcesPath: process.resourcesPath,
-        restartService: () => supervisor.restart(),
-        runningHostVersion: state.connection.status.prismVersion,
-        startedByApp: state.startedByApp,
-      }).catch((error: unknown) => {
-        process.stderr.write(`Prism Host LaunchAgent refresh failed: ${errorMessage(error)}\n`);
-      });
+      // Open the window automatically before an owner is paired so the setup code is immediately visible.
+      openedForInitialSetup = true;
+      openWindow();
     }
   });
   const unregisterIpc = registerIpcHandlers({ supervisor, windowController });

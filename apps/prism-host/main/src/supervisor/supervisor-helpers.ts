@@ -3,7 +3,7 @@ import {
   HostControlClient,
   type HostControlClientOptions,
 } from '#control/control-client';
-import { type ManagedHostProcess, spawnManagedHostProcess } from '#supervisor/host-process';
+import { type ManagedHostProcess, spawnManagedHostProcess } from '#supervisor/host-launch';
 import type { HostServiceController } from '#supervisor/service-control';
 import { MAX_LOG_ENTRIES } from '@prism/host-ipc';
 import {
@@ -54,7 +54,7 @@ export interface HostSupervisorOptions {
   initialStartOnLogin?: boolean;
   pollIntervalMs?: number;
   readControl?: (controlDir: string) => ControlFileInfo | null;
-  /** OS service controller when Prism Host is installed as a Windows Service or macOS LaunchAgent. */
+  /** OS service controller when Prism Host is installed as a Windows Service. */
   serviceController?: HostServiceController | null;
   sleep?: (ms: number) => Promise<void>;
   spawnHost?: (options: SpawnHostProcessOptions) => ManagedHostProcess;
