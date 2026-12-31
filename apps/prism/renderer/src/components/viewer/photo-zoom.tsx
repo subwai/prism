@@ -115,7 +115,13 @@ export function ZoomedPhoto({
           return fit
             ? undefined
             : zoom.onInit((controls) => {
-                controls.centerView(actualScale(controls), 0);
+                const scale = actualScale(controls);
+                controls.centerView(scale, 0);
+                // The user can zoom in before the first layout. That zoom's animation would go on
+                // from the fitted photo, so this one, which moves nothing, takes its place.
+                if (controls.instance.animation) {
+                  controls.centerView(scale, 1);
+                }
               });
         }}
         className={cn(
