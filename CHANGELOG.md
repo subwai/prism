@@ -1,5 +1,24 @@
 # prism
 
+## 0.22.0
+
+### Minor Changes
+
+- **View › Show on Frame TV…** shows the current folder's photos, as filtered, on a Samsung Frame TV in art mode, and changes the photo as often as you choose. This is experimental: it is made for Frame TVs from 2021 on, but has so far only been tested with a simulated one. <sub>by [@subwai](https://github.com/subwai) in [#532](https://github.com/subwai/prism/pull/532)</sub>
+- Prism Host now checks for and downloads updates automatically on macOS and Windows, with **Check for Updates** / **Restart to Update** in the menu bar and system tray, an in-window restart popup, and automatic restart once no users are connected. <sub>by [@subwai](https://github.com/subwai) in [#544](https://github.com/subwai/prism/pull/544)</sub>
+
+### Patch Changes
+
+- The filmstrip and grid no longer flash as photos load in: a tile keeps its icon until its picture is ready, and a view never goes blank while it catches up. A photo's stars no longer flash when you rate it. <sub>by [@subwai](https://github.com/subwai) in [#559](https://github.com/subwai/prism/pull/559)</sub>
+- Prism reads and writes the ratings of GIF and WebP photos itself rather than through ExifTool, and copies their images and animations byte for byte. <sub>by [@subwai](https://github.com/subwai) in [#537](https://github.com/subwai/prism/pull/537)</sub>
+- Prism reads and writes the ratings of HEIC, HEIF and AVIF photos itself rather than through ExifTool, and copies the image and the rest of the file byte for byte. <sub>by [@subwai](https://github.com/subwai) in [#539](https://github.com/subwai/prism/pull/539)</sub>
+- Prism writes a JPEG photo's first rating itself rather than through ExifTool, which is quicker. Previews, HDR data and motion photo videos stored after the image are still found afterwards. A JPEG that Windows rated is now rated in place if it has room. <sub>by [@subwai](https://github.com/subwai) in [#540](https://github.com/subwai/prism/pull/540)</sub>
+- Photos whose names end in the wrong format, such as a WebP saved from a site as `.jpg`, can be rated, and their ratings are read back. <sub>by [@subwai](https://github.com/subwai) in [#542](https://github.com/subwai/prism/pull/542)</sub>
+- Prism writes a PNG photo's rating itself rather than through ExifTool, and copies the image and the rest of the file byte for byte. <sub>by [@subwai](https://github.com/subwai) in [#535](https://github.com/subwai/prism/pull/535)</sub>
+- A photo's thumbnail no longer turns into an icon for a moment after you rate it. <sub>by [@subwai](https://github.com/subwai) in [#560](https://github.com/subwai/prism/pull/560)</sub>
+- Prism writes a TIFF photo's rating itself rather than through ExifTool, and leaves the image data and every page where they are in the file. <sub>by [@subwai](https://github.com/subwai) in [#538](https://github.com/subwai/prism/pull/538)</sub>
+- WebM videos show the keywords kept in their files, and are found by them in a search. Videos Prism has already read show theirs once **File › Reset Photo Details** has read them again. <sub>by [@subwai](https://github.com/subwai) in [#533](https://github.com/subwai/prism/pull/533)</sub>
+
 ## 0.21.0
 
 ### Minor Changes
