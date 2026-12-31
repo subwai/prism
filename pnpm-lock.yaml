@@ -819,6 +819,18 @@ snapshots:
 				"vitest": "catalog:",
 			},
 		},
+
+		"packages/xmp-adjustments": {
+			"devDependencies": {
+				"@prism/typescript-configs": "workspace:*",
+				"@prism/vitest-config": "workspace:*",
+				"@types/node": "catalog:",
+				"@vitest/ui": "catalog:",
+				"oxlint": "catalog:",
+				"typescript": "catalog:",
+				"vitest": "catalog:",
+			},
+		},
 	},
 
 	"packages": {
