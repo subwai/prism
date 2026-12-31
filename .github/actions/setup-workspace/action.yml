@@ -77,9 +77,5 @@ runs:
       if: inputs.rust == 'true'
       uses: Swatinem/rust-cache@v2
       with:
-        workspaces: |
-          packages/fs-native
-          packages/trash
-          ${{ runner.os == 'Windows' && 'packages/windows-imaging' || '' }}
-        shared-key: ${{ runner.os == 'Windows' && 'windows-imaging' || 'trash' }}
+        shared-key: native-addons
         save-if: ${{ inputs.save-rust-cache }}

@@ -271,10 +271,15 @@ when you move things.
 
 ### Native addons
 
-Three packages are Node addons written in Rust with [napi-rs](https://napi.rs). Their `build`
+Four packages are Node addons written in Rust with [napi-rs](https://napi.rs). Their `build`
 tasks run Cargo, and the app ships what they build, so people using Prism need no Rust. The
-Checks workflow builds and tests all three on a Windows runner, and the cross-platform addons on
+Checks workflow builds and tests all four on a Windows runner, and the cross-platform addons on
 Linux too.
+
+The root `Cargo.toml` makes them one Cargo workspace, so they share a `Cargo.lock`, a `target/`
+folder and the release settings. A crate that more than one of them uses is pinned there, and each
+addon takes it with `workspace = true`, adding the features it needs. A change to the root
+`Cargo.toml` or `Cargo.lock` rebuilds them all.
 
 - `packages/fs-native` provides file-system calls Node's `node:fs` cannot do safely or quickly:
   non-replacing moves on macOS (`renamex_np` with `RENAME_EXCL` and a safe fallback for SMB),
@@ -282,6 +287,9 @@ Linux too.
   safe fallback) while keeping case-only renames allowed; batched directory listings with exact
   file IDs (avoiding per-file opens on Windows); and volume-plus-root identity lookups for
   read-only hosts. On macOS, `build` makes one universal addon with `lipo`.
+- `packages/photo-engine` reads camera RAW files with LibRaw, whose source it compiles in, and
+  renders photos with Lightroom's crop and straighten settings, in Display P3. It compiles C++, so
+  Linux needs a C++ compiler such as `g++`; macOS and Windows have one with the tools above.
 - `packages/trash` moves files to the system's Trash and back: the Trash of the file's volume on
   macOS, through `NSFileManager`; the Recycle Bin on Windows, through the shell's
   `IFileOperation`; and the [freedesktop.org Trash](https://specifications.freedesktop.org/trash-spec/latest/)
@@ -291,15 +299,14 @@ Linux too.
 - `packages/windows-imaging` calls Windows' imaging component to convert HEIF photos. Its
   `build` task runs Cargo on Windows only and does nothing elsewhere.
 
-To type-check the Rust for another platform, add its target with rustup and check against it:
+`cargo check` at the root type-checks the cross-platform addons. To type-check the Rust for another
+platform, add its target with rustup and check against it. `photo-engine` is left out, as its C and
+C++ need a compiler for that platform:
 
 ```sh
 rustup target add x86_64-pc-windows-msvc x86_64-unknown-linux-gnu
-cargo check --manifest-path packages/windows-imaging/Cargo.toml --target x86_64-pc-windows-msvc
-cargo check --manifest-path packages/fs-native/Cargo.toml --target x86_64-pc-windows-msvc
-cargo check --manifest-path packages/fs-native/Cargo.toml --target x86_64-unknown-linux-gnu
-cargo check --manifest-path packages/trash/Cargo.toml --target x86_64-pc-windows-msvc
-cargo check --manifest-path packages/trash/Cargo.toml --target x86_64-unknown-linux-gnu
+cargo check -p prism-windows-imaging -p prism-fs-native -p prism-trash --target x86_64-pc-windows-msvc
+cargo check -p prism-fs-native -p prism-trash --target x86_64-unknown-linux-gnu
 ```
 
 ## TypeScript, ESM and imports

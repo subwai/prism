@@ -256,6 +256,7 @@ snapshots:
 		".": {
 			"dependencies": {
 				"@prism/fs-native": "workspace:*",
+				"@prism/photo-engine": "workspace:*",
 				"@prism/trash": "workspace:*",
 				"@prism/windows-imaging": "workspace:*",
 				"exiftool-vendored": "catalog:",
@@ -393,6 +394,7 @@ snapshots:
 			"name": "@prism/host-service",
 			"dependencies": {
 				"@prism/fs-native": "workspace:*",
+				"@prism/photo-engine": "workspace:*",
 				"@prism/trash": "workspace:*",
 				"@prism/windows-imaging": "workspace:*",
 				"exiftool-vendored": "catalog:",
@@ -731,6 +733,21 @@ snapshots:
 				"oxlint": "catalog:",
 				"typescript": "catalog:",
 				"vite": "catalog:",
+				"vitest": "catalog:",
+			},
+		},
+
+		"packages/photo-engine": {
+			"name": "@prism/photo-engine",
+			"devDependencies": {
+				"@napi-rs/cli": "catalog:",
+				"@prism/typescript-configs": "workspace:*",
+				"@prism/vitest-config": "workspace:*",
+				"@types/node": "catalog:",
+				"@vitest/ui": "catalog:",
+				"oxlint": "catalog:",
+				"sharp": "catalog:",
+				"typescript": "catalog:",
 				"vitest": "catalog:",
 			},
 		},

@@ -8,24 +8,19 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-napi = { version = "=3.17.0", default-features = false, features = ["napi4"] }
-# Without generated types, which would replace the hand-written index.d.ts.
-napi-derive = { version = "=3.8.0", default-features = false, features = ["strict"] }
+napi = { workspace = true }
+napi-derive = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "=0.6.1"
-objc2 = "=0.6.5"
-objc2-foundation = { version = "=0.3.2", default-features = false, features = [
-  "std",
-  "NSError",
-  "NSString",
-] }
+objc2 = { workspace = true }
+objc2-foundation = { workspace = true, features = ["NSError", "NSString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { version = "=0.62.2", default-features = false, features = [
+windows = { workspace = true, features = [
   "Foundation",
   "Security_Credentials_UI",
   "Win32_Foundation",
@@ -35,11 +30,7 @@ windows = { version = "=0.62.2", default-features = false, features = [
   "Win32_System_SystemServices",
   "Win32_System_Threading",
 ] }
-windows-core = "=0.62.2"
+windows-core = { workspace = true }
 
 [build-dependencies]
-napi-build = "=2.7.0"
-
-[profile.release]
-lto = true
-strip = "symbols"
+napi-build = { workspace = true }

@@ -1,0 +1,27 @@
+[package]
+name = "prism-photo-engine"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+fast_image_resize = { version = "=6.2.0", features = ["image"] }
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "tiff"] }
+img-parts = "=0.4.1"
+# libjpeg and zlib, compiled in from source, for LibRaw to read lossy and floating-point DNGs. No
+# Rust code calls them. libjpeg goes without its assembly, which would need NASM installed.
+libz-sys = { version = "=1.1.31", default-features = false, features = ["libc", "static"] }
+# The version `image` uses, so there is only one.
+moxcms = "=0.8.2"
+mozjpeg-sys = { version = "=2.2.3", default-features = false, features = ["parallel", "unwinding"] }
+napi = { workspace = true }
+napi-derive = { workspace = true }
+tiff = "=0.11.3"
+webp = { version = "=0.3.1", default-features = false }
+
+[build-dependencies]
+cc = { version = "=1.14.0", features = ["parallel"] }
+napi-build = { workspace = true }

@@ -62,13 +62,14 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   pnpm --config.enable-global-virtual-store=false install --frozen-lockfile --no-runtime --cpu current
 COPY --from=prune /repo/out/full/ ./
 COPY --from=prune /repo/LICENSE ./
+# The native addons' shared Cargo workspace, which Turborepo doesn't know to keep.
+COPY --from=prune /repo/Cargo.toml /repo/Cargo.lock ./
 COPY --from=prune /repo/scripts/build-rust-addon.ts ./scripts/build-rust-addon.ts
 COPY --from=prune /repo/apps/prism-host/packaging/stage-host.ts ./apps/prism-host/packaging/stage-host.ts
 RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
   --mount=type=cache,id=cargo-registry,target=/usr/local/cargo/registry \
   --mount=type=cache,id=cargo-git,target=/usr/local/cargo/git \
-  --mount=type=cache,id=cargo-target-fs-native,target=/repo/packages/fs-native/target \
-  --mount=type=cache,id=cargo-target-trash,target=/repo/packages/trash/target \
+  --mount=type=cache,id=cargo-target,target=/repo/target \
   pnpm turbo build -F @prism/host-service && node apps/prism-host/packaging/stage-host.ts /stage
 
 # What runs: Node.js, the staged host, and the programs it calls. Sharp brings its own libvips.

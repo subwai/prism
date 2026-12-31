@@ -15,6 +15,8 @@ files:
   - '**/node_modules/@prism/windows-imaging/{package.json,index.js,*.node}'
   - '!**/node_modules/@prism/fs-native/**'
   - '**/node_modules/@prism/fs-native/{package.json,index.js,*.node}'
+  - '!**/node_modules/@prism/photo-engine/**'
+  - '**/node_modules/@prism/photo-engine/{package.json,index.js,*.node}'
   - '!**/node_modules/@prism/trash/**'
   - '**/node_modules/@prism/trash/{package.json,index.js,*.node}'
 asarUnpack:
@@ -22,6 +24,7 @@ asarUnpack:
   - '**/node_modules/@img/**'
   - '**/node_modules/@prism/windows-imaging/*.node'
   - '**/node_modules/@prism/fs-native/*.node'
+  - '**/node_modules/@prism/photo-engine/*.node'
   - '**/node_modules/@prism/trash/*.node'
   # ExifTool runs from outside the archive, which exiftool-vendored looks for.
   - '**/node_modules/exiftool-vendored.pl/**'

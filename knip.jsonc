@@ -9,6 +9,7 @@
       // process loads these from there.
       "ignoreDependencies": [
         "@prism/fs-native",
+        "@prism/photo-engine",
         "@prism/trash",
         "@prism/windows-imaging",
         "exiftool-vendored",
@@ -26,6 +27,7 @@
     "apps/prism-host/service": {
       // The host's build leaves these out, and its packaging ships them from `dependencies`.
       "ignoreDependencies": [
+        "@prism/photo-engine",
         "@prism/trash",
         "@prism/windows-imaging",
         "exiftool-vendored",
@@ -33,6 +35,10 @@
       ],
     },
     "packages/fs-native": {
+      // `scripts/build-rust-addon.ts` runs its `napi` command through the shell.
+      "ignoreDependencies": ["@napi-rs/cli"],
+    },
+    "packages/photo-engine": {
       // `scripts/build-rust-addon.ts` runs its `napi` command through the shell.
       "ignoreDependencies": ["@napi-rs/cli"],
     },

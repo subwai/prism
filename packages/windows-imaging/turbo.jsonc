@@ -3,7 +3,14 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": ["src/**/*.rs", "Cargo.toml", "Cargo.lock", "build.rs", "scripts/build.ts"],
+      "inputs": [
+        "src/**/*.rs",
+        "Cargo.toml",
+        "build.rs",
+        "scripts/build.ts",
+        "$TURBO_ROOT$/Cargo.toml",
+        "$TURBO_ROOT$/Cargo.lock",
+      ],
       "outputs": ["*.node"],
       // Where Rust is installed, when it isn't in the home folder, as in the Docker image. Only
       // passed through, so the cache doesn't depend on it.

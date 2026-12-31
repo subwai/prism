@@ -1,0 +1,63 @@
+use std::path::{Path, PathBuf};
+use std::{env, fs};
+
+const LIBRAW: &str = "vendor/LibRaw";
+const BRIDGE: &str = "src/libraw_bridge.cpp";
+
+fn main() {
+  napi_build::setup();
+  println!("cargo:rerun-if-changed={LIBRAW}");
+  println!("cargo:rerun-if-changed={BRIDGE}");
+  compile_libraw();
+  if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+    // LibRaw swaps bytes with Winsock's `ntohs`.
+    println!("cargo:rustc-link-lib=ws2_32");
+  }
+}
+
+/// Compiles LibRaw and the bridge the Rust code calls it through into this addon.
+fn compile_libraw() {
+  let mut build = cc::Build::new();
+  build
+    .cpp(true)
+    .std("c++17")
+    .include(LIBRAW)
+    .files(cpp_files(&Path::new(LIBRAW).join("src")))
+    .file(BRIDGE)
+    // On Windows, LibRaw is otherwise declared as a DLL's.
+    .define("LIBRAW_NODLL", None)
+    .define("USE_JPEG", None)
+    .define("USE_ZLIB", None)
+    .includes(include_folders("DEP_JPEG_INCLUDE"))
+    .includes(include_folders("DEP_Z_INCLUDE"))
+    // LibRaw's own warnings, which are not ours to fix.
+    .warnings(false);
+  if build.get_compiler().is_like_msvc() {
+    // MSVC only unwinds C++ exceptions, which LibRaw throws for a damaged file, when asked to.
+    build.flag("/EHsc").define("_CRT_SECURE_NO_WARNINGS", None);
+  } else {
+    build.flag("-w");
+  }
+  build.compile("prism_libraw");
+}
+
+/// Every C++ file under `folder`, in a fixed order.
+fn cpp_files(folder: &Path) -> Vec<PathBuf> {
+  let mut files = Vec::new();
+  for entry in fs::read_dir(folder).expect("LibRaw's source is in vendor/LibRaw") {
+    let path = entry.expect("LibRaw's source can be read").path();
+    if path.is_dir() {
+      files.extend(cpp_files(&path));
+    } else if path.extension().is_some_and(|extension| extension == "cpp") {
+      files.push(path);
+    }
+  }
+  files.sort();
+  files
+}
+
+/// The header folders a crate that compiles a C library names in `variable`.
+fn include_folders(variable: &str) -> Vec<PathBuf> {
+  let folders = env::var_os(variable).unwrap_or_else(|| panic!("{variable} is not set"));
+  env::split_paths(&folders).collect()
+}

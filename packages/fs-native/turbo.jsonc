@@ -6,8 +6,9 @@
       "inputs": [
         "src/**/*.rs",
         "Cargo.toml",
-        "Cargo.lock",
         "build.rs",
+        "$TURBO_ROOT$/Cargo.toml",
+        "$TURBO_ROOT$/Cargo.lock",
         "$TURBO_ROOT$/scripts/build-rust-addon.ts",
       ],
       "outputs": ["*.node"],

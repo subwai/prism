@@ -1,2 +1,4 @@
 # Git's autocrlf would check text out with CRLF on Windows, which Oxfmt then reports.
 * text=auto eol=lf
+# LibRaw's source, kept byte for byte as its release has it, so an update shows only its changes.
+packages/photo-engine/vendor/** -text linguist-vendored

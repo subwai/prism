@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@prism/fs-native": "workspace:*",
+    "@prism/photo-engine": "workspace:*",
     "@prism/trash": "workspace:*",
     "@prism/windows-imaging": "workspace:*",
     "exiftool-vendored": "catalog:",
