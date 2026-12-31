@@ -1,3 +1,5 @@
+import { canonicalizeMasks } from '#canonicalize-masks';
+import type { MaskGroup } from '#mask-types';
 import type {
   ColorAdjustment,
   ColorBand,
@@ -25,6 +27,7 @@ export interface VisualPayload {
   curves?: CurvesAdjustment;
   color?: ColorAdjustment;
   vignette?: VignetteAdjustment;
+  masks?: MaskGroup[];
 }
 
 /** Extracts canonical active visual adjustments, or `undefined` when nothing needs rendering. */
@@ -37,6 +40,7 @@ export function extractVisualPayload(adjustments: PhotoAdjustments): VisualPaylo
     color: canonicalizeColor(adjustments.color),
     crop: canonicalizeCrop(adjustments.crop),
     curves: canonicalizeCurves(adjustments.curves),
+    masks: canonicalizeMasks(adjustments.masks),
     tone: canonicalizeTone(adjustments.tone),
     vignette: canonicalizeVignette(adjustments.vignette),
     whiteBalance: canonicalizeWhiteBalance(adjustments.whiteBalance),

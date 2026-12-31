@@ -169,6 +169,14 @@ export function normalizeZero(value: number): number {
   return Object.is(value, -0) ? 0 : value;
 }
 
+/**
+ * Rounds away the noise of decimal math, such as 0.07 * 100 = 7.000000000000001, so equal settings
+ * always serialize and hash the same.
+ */
+export function roundToMillionths(value: number): number {
+  return normalizeZero(Math.round(value * 1_000_000) / 1_000_000);
+}
+
 /** Returns `true` when `value` is a finite non-zero number. */
 export function isNonZeroFinite(value: number | undefined): value is number {
   return value !== undefined && Number.isFinite(value) && value !== 0;

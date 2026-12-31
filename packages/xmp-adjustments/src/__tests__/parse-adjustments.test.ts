@@ -88,6 +88,24 @@ describe('parseXmpAdjustments', () => {
       expected: undefined,
       name: 'inverted bounds are ignored',
     },
+    {
+      attributes:
+        'crs:HasCrop="True" crs:CropTop="0.1" crs:CropLeft="0.6" crs:CropBottom="0.9" crs:CropRight="0.4" crs:CropAngle="40"',
+      expected: { angle: 40, bottom: 0.9, left: 0.6, right: 0.4, top: 0.1 },
+      name: 'tall crop turned clockwise until left passes right',
+    },
+    {
+      attributes:
+        'crs:HasCrop="True" crs:CropTop="0.6" crs:CropLeft="0.1" crs:CropBottom="0.4" crs:CropRight="0.9" crs:CropAngle="-40"',
+      expected: { angle: -40, bottom: 0.4, left: 0.1, right: 0.9, top: 0.6 },
+      name: 'wide crop turned counterclockwise until top passes bottom',
+    },
+    {
+      attributes:
+        'crs:HasCrop="True" crs:CropTop="0.5" crs:CropLeft="0.6" crs:CropBottom="0.5" crs:CropRight="0.4" crs:CropAngle="40"',
+      expected: undefined,
+      name: 'turned crop without any area is ignored',
+    },
   ])('crop: $name', ({ attributes, expected }) => {
     const parsed = parseXmpAdjustments(wrapCrs(attributes));
     expect(parsed.adjustments.crop).toEqual(expected);

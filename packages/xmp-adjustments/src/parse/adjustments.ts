@@ -1,9 +1,10 @@
 import { computeAdjustmentsHash } from '#hash';
 import { parseColor, parseVignette } from '#parse/color';
+import { parseCrop } from '#parse/crop';
 import { parseCurves } from '#parse/curves';
+import { parseMasks } from '#parse/masks/groups';
 import { detectUnsupportedAdjustments } from '#parse/unsupported';
 import type {
-  CropAdjustment,
   ParsedAdjustments,
   ParseXmpOptions,
   PhotoAdjustments,
@@ -23,7 +24,6 @@ import {
 } from '#xml/rdf';
 import type { XmlElement } from '#xml/tags';
 
-const CROP_EPSILON = 1e-6;
 const PV2012_MAJOR_MINOR = 6.7;
 
 const WHITE_BALANCE_PRESETS: Readonly<Record<string, { temperature: number; tint: number }>> = {
@@ -81,6 +81,7 @@ function buildActiveAdjustments(
   const curves = parseCurves(descriptions, usesPv2012);
   const color = parseColor(descriptions);
   const vignette = parseVignette(descriptions);
+  const masks = parseMasks(descriptions);
   const unsupported = detectUnsupportedAdjustments(descriptions);
 
   const hasVisual =
@@ -89,7 +90,8 @@ function buildActiveAdjustments(
     tone !== undefined ||
     curves !== undefined ||
     color !== undefined ||
-    vignette !== undefined;
+    vignette !== undefined ||
+    masks !== undefined;
 
   return {
     hasSettings: rawHasSettings === true || hasVisual,
@@ -101,32 +103,9 @@ function buildActiveAdjustments(
     ...(curves === undefined ? {} : { curves }),
     ...(color === undefined ? {} : { color }),
     ...(vignette === undefined ? {} : { vignette }),
+    ...(masks === undefined ? {} : { masks }),
     ...(unsupported === undefined ? {} : { unsupported }),
   };
-}
-
-function parseCrop(descriptions: readonly XmlElement[]): CropAdjustment | undefined {
-  if (readCrsBoolean(descriptions, 'HasCrop') !== true) {
-    return undefined;
-  }
-
-  const top = clampUnit(readCrsNumber(descriptions, 'CropTop') ?? 0);
-  const left = clampUnit(readCrsNumber(descriptions, 'CropLeft') ?? 0);
-  const bottom = clampUnit(readCrsNumber(descriptions, 'CropBottom') ?? 1);
-  const right = clampUnit(readCrsNumber(descriptions, 'CropRight') ?? 1);
-  const angle = normalizeZero(readCrsNumber(descriptions, 'CropAngle') ?? 0);
-
-  if (bottom <= top || right <= left) {
-    return undefined;
-  }
-
-  const isIdentity =
-    Math.abs(top) < CROP_EPSILON &&
-    Math.abs(left) < CROP_EPSILON &&
-    Math.abs(bottom - 1) < CROP_EPSILON &&
-    Math.abs(right - 1) < CROP_EPSILON &&
-    Math.abs(angle) < CROP_EPSILON;
-  return isIdentity ? undefined : { angle, bottom, left, right, top };
 }
 
 function parseWhiteBalance(
@@ -278,14 +257,4 @@ function isLegacyProcessVersion(processVersion: string | undefined): boolean {
   }
   const versionNumber = Number(processVersion);
   return Number.isFinite(versionNumber) && versionNumber < PV2012_MAJOR_MINOR;
-}
-
-function clampUnit(value: number): number {
-  if (value <= 0) {
-    return 0;
-  }
-  if (value >= 1) {
-    return 1;
-  }
-  return normalizeZero(value);
 }

@@ -1,3 +1,5 @@
+import type { MaskGroup } from '#mask-types';
+
 /** Where a photo's adjustments came from. */
 export type AdjustmentsSource = 'sidecar' | 'embedded' | 'none';
 
@@ -21,7 +23,12 @@ export type UnsupportedAdjustment =
   | 'red-eye'
   | 'transform';
 
-/** Normalized crop rectangle and straighten angle in the post-EXIF-orientation frame. */
+/**
+ * Normalized crop rectangle and straighten angle in the post-EXIF-orientation frame.
+ *
+ * The edges are the crop's own top left and bottom right corners as they lie on the photo once the
+ * crop is turned, so on a tall, strongly turned crop `left` can be greater than `right`.
+ */
 export interface CropAdjustment {
   /** Top edge as a fraction from 0 to 1. */
   top: number;
@@ -197,6 +204,8 @@ export interface PhotoAdjustments {
   color?: ColorAdjustment;
   /** Post-crop vignette. */
   vignette?: VignetteAdjustment;
+  /** Local adjustments, each limited to a masked area. */
+  masks?: MaskGroup[];
   /** Named features present in the XMP that Prism cannot reproduce yet. */
   unsupported?: UnsupportedAdjustment[];
 }
