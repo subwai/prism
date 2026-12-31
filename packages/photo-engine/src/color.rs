@@ -12,7 +12,6 @@ mod gray_mixer;
 mod hue_bands;
 pub mod oklab;
 
-use crate::LinearImage;
 use crate::adjustments::ColorAdjustment;
 use crate::slider::{check_numbers, read_slider};
 use crate::smooth_step::smooth_step;
@@ -68,28 +67,45 @@ pub fn check_color(color: &ColorAdjustment) -> Result<(), String> {
   Ok(())
 }
 
-/// Applies the color settings to `image`. With all of them at 0 or left out, nothing changes.
-pub fn apply_color(image: &mut LinearImage, color: &ColorAdjustment) {
-  let conversion = OklabConversion::new();
-  let treatment = Treatment::new(color, &conversion);
-  let grading = color
-    .color_grading
-    .as_ref()
-    .and_then(|grading| ColorGrading::new(grading, &conversion));
-  if treatment.is_none() && grading.is_none() {
-    return;
+/// The color settings, made ready for any photo.
+pub struct ColorChange {
+  conversion: OklabConversion,
+  /// `None` when it leaves the colors as they are.
+  treatment: Option<Treatment>,
+  /// `None` when it tints nothing.
+  grading: Option<ColorGrading>,
+}
+
+impl ColorChange {
+  /// `None` if all settings are at 0 or left out.
+  pub fn new(color: &ColorAdjustment) -> Option<Self> {
+    let conversion = OklabConversion::new();
+    let treatment = Treatment::new(color, &conversion);
+    let grading = color
+      .color_grading
+      .as_ref()
+      .and_then(|grading| ColorGrading::new(grading, &conversion));
+    (treatment.is_some() || grading.is_some()).then_some(Self {
+      conversion,
+      treatment,
+      grading,
+    })
   }
-  for pixel in image.pixels_mut() {
-    let mut color = conversion.to_oklab(pixel.0);
-    match &treatment {
-      Some(Treatment::Color(sliders)) => color = sliders.apply(color),
-      Some(Treatment::BlackAndWhite(mixer)) => color = mixer.to_grey(color, pixel.0),
-      None => {}
+
+  /// Applies the settings to the colors of a row.
+  pub fn apply_to_row(&self, row: &mut [[f32; 3]]) {
+    for pixel in row {
+      let mut color = self.conversion.to_oklab(*pixel);
+      match &self.treatment {
+        Some(Treatment::Color(sliders)) => color = sliders.apply(color),
+        Some(Treatment::BlackAndWhite(mixer)) => color = mixer.to_grey(color, *pixel),
+        None => {}
+      }
+      if let Some(grading) = &self.grading {
+        color = grading.apply(color);
+      }
+      *pixel = self.conversion.to_light(color);
     }
-    if let Some(grading) = &grading {
-      color = grading.apply(color);
-    }
-    pixel.0 = conversion.to_light(color);
   }
 }
 

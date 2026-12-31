@@ -8,8 +8,11 @@ pub fn row_at(image: &LinearImage, y: usize) -> &[[f32; 3]] {
   &image.as_raw().as_chunks::<3>().0[y * width..][..width]
 }
 
-/// The rows from top to bottom, to change them in place.
-pub fn rows_mut(image: &mut LinearImage) -> impl Iterator<Item = &mut [[f32; 3]]> {
+/// Changes each row in place with `change`, which is given the row's `y` and its colors.
+pub fn change_rows(image: &mut LinearImage, mut change: impl FnMut(usize, &mut [[f32; 3]])) {
   let width = image.width() as usize;
-  image.as_chunks_mut::<3>().0.chunks_exact_mut(width)
+  let rows = image.as_chunks_mut::<3>().0.chunks_exact_mut(width);
+  for (y, row) in rows.enumerate() {
+    change(y, row);
+  }
 }

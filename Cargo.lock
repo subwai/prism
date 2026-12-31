@@ -579,6 +579,7 @@ dependencies = [
  "fast_image_resize",
  "image",
  "img-parts",
+ "libc",
  "libz-sys",
  "moxcms",
  "mozjpeg-sys",

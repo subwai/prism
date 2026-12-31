@@ -6,15 +6,14 @@
 //! way.
 
 use super::brush::Brush;
-use super::color_range::ColorRange;
+use super::color_range::{ColorExtent, ColorRange};
 use super::linear_gradient::LinearGradient;
 use super::luminance_range::LuminanceRange;
 use super::radial_gradient::RadialGradient;
-use crate::LinearImage;
 use crate::adjustments::{MaskGroup, MaskOp, MaskShape};
 use crate::slider::check_numbers;
 
-/// The area of a group, made ready for one photo.
+/// The area of a group, made ready for photos of one size.
 pub struct Selection<'a> {
   shapes: Vec<Shape<'a>>,
   /// Whether the finished area is turned inside out.
@@ -85,30 +84,39 @@ pub fn check(shape: &MaskShape) -> Result<(), String> {
 }
 
 impl<'a> Selection<'a> {
-  /// Places the shapes of `group` on `image`.
-  pub fn new(group: &'a MaskGroup, image: &LinearImage) -> Self {
+  /// Places the shapes of `group` on a photo of a width and height in pixels.
+  pub fn new(group: &'a MaskGroup, size: (u32, u32)) -> Self {
     Self {
       shapes: group
         .shapes
         .iter()
-        .map(|shape| Shape::new(shape, image))
+        .map(|shape| Shape::new(shape, size))
         .collect(),
       inverted: group.inverted,
     }
   }
 
-  /// Writes how strongly each pixel of row `y` is selected, whose colors are `row`.
-  /// `shape_strengths` is room to work in, as long as the row.
+  /// Whether a shape goes by the photo's colors, and so needs their extent.
+  pub fn needs_color_extent(&self) -> bool {
+    self
+      .shapes
+      .iter()
+      .any(|shape| matches!(shape.area, Area::Color(_)))
+  }
+
+  /// Writes how strongly each pixel of row `y` is selected, whose colors are `row`, in a photo whose
+  /// colors span `extent`. `shape_strengths` is room to work in, as long as the row.
   pub fn fill_row(
     &self,
     y: usize,
     row: &[[f32; 3]],
+    extent: &ColorExtent,
     selected: &mut [f32],
     shape_strengths: &mut [f32],
   ) {
     selected.fill(0.0);
     for shape in &self.shapes {
-      shape.area.fill_row(y, row, shape_strengths);
+      shape.area.fill_row(y, row, extent, shape_strengths);
       for (selected, strength) in selected.iter_mut().zip(&*shape_strengths) {
         // Numbers too large to calculate with can end as "not a number", which this turns to 0.
         let strength = strength.max(0.0).min(1.0);
@@ -133,8 +141,8 @@ fn invert_if(inverted: bool, strength: f32) -> f32 {
 }
 
 impl<'a> Shape<'a> {
-  fn new(shape: &'a MaskShape, image: &LinearImage) -> Self {
-    let size = (f64::from(image.width()), f64::from(image.height()));
+  fn new(shape: &'a MaskShape, (width, height): (u32, u32)) -> Self {
+    let size = (f64::from(width), f64::from(height));
     let (op, inverted, area) = match shape {
       MaskShape::Linear {
         op,
@@ -182,7 +190,7 @@ impl<'a> Shape<'a> {
         samples,
         amount,
       } => {
-        let range = ColorRange::new(samples, *amount, image);
+        let range = ColorRange::new(samples, *amount);
         (op, inverted, Area::Color(range))
       }
     };
@@ -195,13 +203,13 @@ impl<'a> Shape<'a> {
 }
 
 impl Area {
-  fn fill_row(&self, y: usize, row: &[[f32; 3]], strengths: &mut [f32]) {
+  fn fill_row(&self, y: usize, row: &[[f32; 3]], extent: &ColorExtent, strengths: &mut [f32]) {
     match self {
       Self::Linear(gradient) => gradient.fill_row(y, strengths),
       Self::Radial(gradient) => gradient.fill_row(y, strengths),
       Self::Brush(brush) => brush.fill_row(y, strengths),
       Self::Luminance(range) => range.fill_row(row, strengths),
-      Self::Color(range) => range.fill_row(row, strengths),
+      Self::Color(range) => range.fill_row(row, extent, strengths),
     }
   }
 }
