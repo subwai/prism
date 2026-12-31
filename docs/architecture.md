@@ -788,8 +788,9 @@ in-memory cache, and the `media:` protocol serves it with its media type.
 ### RAW photos and Lightroom's edits
 
 Sharp can't decode a camera's RAW file, nor apply the edits Lightroom saves beside or inside a
-photo, so `@prism/photo-engine` renders both. So far it applies the crop and straightening. It is
-handed the bytes Prism already read, never a path, so a photo is still read from the share once.
+photo, so `@prism/photo-engine` renders both. It applies the crop and straightening, white balance,
+tone, tone curves, colors and vignette, but not yet the masks. It is handed the bytes Prism already
+read, never a path, so a photo is still read from the share once.
 
 Developing RAW data takes seconds, while most RAW files hold a JPEG the camera made. So each size
 takes the quickest source that looks right:

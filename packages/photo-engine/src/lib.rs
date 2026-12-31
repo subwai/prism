@@ -11,17 +11,29 @@ use napi::{Env, Error, Result, Task};
 use napi_derive::napi;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+mod adjustments;
+mod color;
 mod crop;
+mod curve_table;
+mod curves;
 mod display_p3;
 mod encode;
 mod raw_photo;
 mod render_photo;
 mod resize;
+mod slider;
+mod smooth_step;
+mod srgb_curve;
 mod standard_photo;
 mod tone;
+mod vignette;
 mod white_balance;
 mod working_space;
 
+use adjustments::{
+  ColorAdjustment, Crop, CurvesAdjustment, ToneAdjustment, VignetteAdjustment,
+  WhiteBalanceAdjustment,
+};
 use raw_photo::RawPhoto;
 use render_photo::render;
 
@@ -29,42 +41,16 @@ use render_photo::render;
 /// white, and can go over 1 between two steps, so no step loses detail the next one needs.
 type LinearImage = Rgb32FImage;
 
-/// The part of a photo to keep. `index.d.ts` says how its corners and angle work.
-#[napi(object)]
-pub struct Crop {
-  pub top: f64,
-  pub left: f64,
-  pub bottom: f64,
-  pub right: f64,
-  pub angle: f64,
-}
-
-/// What light a photo was taken in. `index.d.ts` explains the settings.
-#[napi(discriminant = "kind", discriminant_case = "kebab-case")]
-pub enum WhiteBalanceAdjustment {
-  AsShot,
-  Absolute { temperature: f64, tint: f64 },
-  Relative { temperature: f64, tint: f64 },
-}
-
-/// The basic tone sliders, as `index.d.ts` describes.
-#[napi(object)]
-pub struct ToneAdjustment {
-  pub exposure: Option<f64>,
-  pub contrast: Option<f64>,
-  pub highlights: Option<f64>,
-  pub shadows: Option<f64>,
-  pub whites: Option<f64>,
-  pub blacks: Option<f64>,
-}
-
 /// How to render a photo, as `index.d.ts` describes.
 #[napi(object)]
 pub struct RenderPhotoOptions {
   pub half_size: Option<bool>,
   pub white_balance: Option<WhiteBalanceAdjustment>,
   pub tone: Option<ToneAdjustment>,
+  pub curves: Option<CurvesAdjustment>,
+  pub color: Option<ColorAdjustment>,
   pub crop: Option<Crop>,
+  pub vignette: Option<VignetteAdjustment>,
   pub max_edge: Option<f64>,
   #[napi(js_name = "type")]
   pub media_type: String,

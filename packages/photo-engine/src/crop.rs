@@ -15,7 +15,8 @@
 //!               right, bottom
 //! ```
 
-use crate::{Crop, LinearImage};
+use crate::LinearImage;
+use crate::adjustments::Crop;
 use image::{Rgb, imageops};
 
 /// The furthest Lightroom can turn a crop, in degrees either way.

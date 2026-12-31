@@ -2,6 +2,7 @@
 //! cameras capture, where sRGB would dull it.
 
 use crate::LinearImage;
+use crate::srgb_curve::encode_light;
 use crate::working_space::{to_pixel_matrix, transform_color};
 use image::{Rgb, RgbImage};
 use moxcms::ColorProfile;
@@ -33,18 +34,9 @@ fn encode_channel(light: f32) -> u8 {
   // Fine enough for the darkest colors, where 20 steps of light share one stored value.
   static STORED_VALUES: LazyLock<Vec<u8>> = LazyLock::new(|| {
     (0..=u16::MAX)
-      .map(|step| (display_p3_curve(f64::from(step) / f64::from(u16::MAX)) * 255.0).round() as u8)
+      .map(|step| (encode_light(f64::from(step) / f64::from(u16::MAX)) * 255.0).round() as u8)
       .collect()
   });
   // Rust's conversion keeps a value outside 0 to 65,535 within it.
   STORED_VALUES[usize::from((light * f32::from(u16::MAX)).round() as u16)]
-}
-
-/// The curve Display P3 shares with sRGB: a power of 2.4 with a straight start.
-fn display_p3_curve(light: f64) -> f64 {
-  if light <= 0.003_130_8 {
-    light * 12.92
-  } else {
-    1.055 * light.powf(1.0 / 2.4) - 0.055
-  }
 }

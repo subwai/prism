@@ -9,17 +9,17 @@
 //! is white. Middle grey is at about -2.5.
 
 mod guided_filter;
-mod tone_curve;
 
+use crate::LinearImage;
+use crate::adjustments::ToneAdjustment;
+use crate::curve_table::CurveTable;
+use crate::slider::{check_numbers, read_slider};
+use crate::smooth_step::smooth_step;
 use crate::working_space::luminance;
-use crate::{LinearImage, ToneAdjustment};
 use guided_filter::GuidedFilter;
-use tone_curve::ToneCurve;
 
 /// The furthest Lightroom's exposure goes, in stops either way.
 const MAX_EXPOSURE: f64 = 5.0;
-/// The furthest the other sliders go either way.
-const MAX_SLIDER: f64 = 100.0;
 
 /// How many stops shadows at 100 brightens the darkest areas.
 const SHADOWS_STOPS: f32 = 1.5;
@@ -58,15 +58,14 @@ struct Sliders {
 
 impl Sliders {
   fn new(tone: &ToneAdjustment) -> Self {
-    let limit = |value: Option<f64>, max: f64| value.unwrap_or(0.0).clamp(-max, max);
-    let from_slider = |value| (limit(value, MAX_SLIDER) / MAX_SLIDER) as f32;
+    let exposure = tone.exposure.unwrap_or(0.0);
     Self {
-      exposure: limit(tone.exposure, MAX_EXPOSURE) as f32,
-      contrast: from_slider(tone.contrast),
-      highlights: from_slider(tone.highlights),
-      shadows: from_slider(tone.shadows),
-      whites: from_slider(tone.whites),
-      blacks: from_slider(tone.blacks),
+      exposure: exposure.clamp(-MAX_EXPOSURE, MAX_EXPOSURE) as f32,
+      contrast: read_slider(tone.contrast),
+      highlights: read_slider(tone.highlights),
+      shadows: read_slider(tone.shadows),
+      whites: read_slider(tone.whites),
+      blacks: read_slider(tone.blacks),
     }
   }
 
@@ -78,12 +77,7 @@ impl Sliders {
 
 /// Checks what can be checked without the photo.
 pub fn check_tone(tone: &ToneAdjustment) -> Result<(), String> {
-  let is_number = |value: &f64| value.is_finite();
-  if tone_values(tone).iter().flatten().all(is_number) {
-    Ok(())
-  } else {
-    Err("The tone settings must be numbers.".into())
-  }
+  check_numbers("tone", &tone_values(tone))
 }
 
 /// Applies the tone sliders to `image`. With all of them at 0 or left out, nothing changes.
@@ -103,7 +97,7 @@ pub fn apply_tone(image: &mut LinearImage, tone: &ToneAdjustment) {
   if sliders.highlights != 0.0 || sliders.shadows != 0.0 {
     apply_highlights_and_shadows(image, &sliders);
   }
-  tone_curve_for(&sliders).apply(image);
+  tone_curve_for(&sliders).apply_keeping_hue(image);
 }
 
 fn tone_values(tone: &ToneAdjustment) -> [Option<f64>; 6] {
@@ -158,17 +152,11 @@ fn stops_to_add(area_stops: f32, sliders: &Sliders) -> f32 {
     + sliders.highlights * HIGHLIGHTS_STOPS * in_highlights
 }
 
-/// Rises smoothly from 0 at `start` to 1 at `end`, and stays level outside them.
-fn smooth_step(start: f32, end: f32, value: f32) -> f32 {
-  let t = ((value - start) / (end - start)).clamp(0.0, 1.0);
-  t * t * (3.0 - 2.0 * t)
-}
-
 /// The curve that ends the tone step, from linear light of any brightness to at most white.
-fn tone_curve_for(sliders: &Sliders) -> ToneCurve {
+fn tone_curve_for(sliders: &Sliders) -> CurveTable {
   let raised_by_highlights = sliders.highlights.max(0.0) * HIGHLIGHTS_STOPS * HIGHLIGHTS_AT_WHITE;
   let brightest = (sliders.white_stops() + raised_by_highlights).exp2();
-  ToneCurve::new(brightest, |light| {
+  CurveTable::new(brightest, |light| {
     let mut tone = compress_highlights(light, brightest).powf(1.0 / PERCEPTUAL_POWER);
     tone = move_whites(tone, sliders.whites);
     tone = move_blacks(tone, sliders.blacks);
