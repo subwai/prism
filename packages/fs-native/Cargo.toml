@@ -20,16 +20,7 @@ objc2 = { workspace = true }
 objc2-foundation = { workspace = true, features = ["NSError", "NSString"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows = { workspace = true, features = [
-  "Foundation",
-  "Security_Credentials_UI",
-  "Win32_Foundation",
-  "Win32_Security",
-  "Win32_Storage_FileSystem",
-  "Win32_System_Power",
-  "Win32_System_SystemServices",
-  "Win32_System_Threading",
-] }
+windows = { workspace = true }
 windows-core = { workspace = true }
 
 [build-dependencies]

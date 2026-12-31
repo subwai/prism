@@ -73,9 +73,48 @@ runs:
         key: turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
         restore-keys: turbo-build-${{ runner.os }}-${{ runner.arch }}-
 
+    # Keeps Windows Defender from scanning every `.obj`, `.rlib` and `.lib` file Cargo and MSVC
+    # write during native builds.
+    - name: Exclude Rust build output from Windows Defender
+      if: runner.os == 'Windows' && inputs.rust == 'true'
+      shell: pwsh
+      run: |
+        $paths = @(
+          (Join-Path $env:GITHUB_WORKSPACE 'target'),
+          (Join-Path $env:GITHUB_WORKSPACE 'packages/photo-engine/vendor')
+        )
+        try {
+          Add-MpPreference -ExclusionPath $paths -ErrorAction Stop
+        } catch {
+          Write-Warning "Could not add Windows Defender exclusions: $_"
+        }
+
     - name: Restore Rust cache
       if: inputs.rust == 'true'
       uses: Swatinem/rust-cache@v2
       with:
         shared-key: native-addons
         save-if: ${{ inputs.save-rust-cache }}
+
+    # `Swatinem/rust-cache` strips workspace crate build outputs, which would force every PR
+    # touching `@prism/photo-engine` to recompile all of LibRaw C++. Cache its compiled static
+    # archive and headers separately, keyed on LibRaw's build inputs and the C++ compiler version.
+    - id: libraw-cache-key
+      name: Compute LibRaw cache key
+      if: inputs.rust == 'true'
+      shell: bash
+      run: echo "key=$(node packages/photo-engine/scripts/libraw-cache.ts --key)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache prebuilt LibRaw
+      if: inputs.rust == 'true' && inputs.save-rust-cache == 'true'
+      uses: actions/cache@v6
+      with:
+        path: packages/photo-engine/vendor/libraw-prebuilt
+        key: libraw-${{ runner.os }}-${{ runner.arch }}-${{ steps.libraw-cache-key.outputs.key }}
+
+    - name: Restore prebuilt LibRaw
+      if: inputs.rust == 'true' && inputs.save-rust-cache != 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: packages/photo-engine/vendor/libraw-prebuilt
+        key: libraw-${{ runner.os }}-${{ runner.arch }}-${{ steps.libraw-cache-key.outputs.key }}
