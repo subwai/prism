@@ -287,9 +287,10 @@ addon takes it with `workspace = true`, adding the features it needs. A change t
   safe fallback) while keeping case-only renames allowed; batched directory listings with exact
   file IDs (avoiding per-file opens on Windows); and volume-plus-root identity lookups for
   read-only hosts. On macOS, `build` makes one universal addon with `lipo`.
-- `packages/photo-engine` reads camera RAW files with LibRaw, whose source it compiles in, and
-  renders photos with Lightroom's crop and straighten settings, in Display P3. It compiles C++, so
-  Linux needs a C++ compiler such as `g++`; macOS and Windows have one with the tools above.
+- `packages/photo-engine` reads camera RAW files with LibRaw and renders photos with Lightroom's
+  crop and straighten settings, in Display P3. Its `build` downloads LibRaw's source, the first time
+  in a checkout, and compiles it in. That is C++, so Linux needs a C++ compiler such as `g++`; macOS
+  and Windows have one with the tools above.
 - `packages/trash` moves files to the system's Trash and back: the Trash of the file's volume on
   macOS, through `NSFileManager`; the Recycle Bin on Windows, through the shell's
   `IFileOperation`; and the [freedesktop.org Trash](https://specifications.freedesktop.org/trash-spec/latest/)
@@ -299,9 +300,10 @@ addon takes it with `workspace = true`, adding the features it needs. A change t
 - `packages/windows-imaging` calls Windows' imaging component to convert HEIF photos. Its
   `build` task runs Cargo on Windows only and does nothing elsewhere.
 
-`cargo check` at the root type-checks the cross-platform addons. To type-check the Rust for another
-platform, add its target with rustup and check against it. `photo-engine` is left out, as its C and
-C++ need a compiler for that platform:
+`cargo check` at the root type-checks the cross-platform addons. It needs LibRaw's source, which
+`pnpm -F @prism/photo-engine build` fetches. To type-check the Rust for another platform, add its
+target with rustup and check against it. `photo-engine` is left out, as its C and C++ need a
+compiler for that platform:
 
 ```sh
 rustup target add x86_64-pc-windows-msvc x86_64-unknown-linux-gnu

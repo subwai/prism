@@ -1,2 +1,4 @@
 # The addon napi-rs builds.
 *.node
+# LibRaw's source, which the build fetches.
+vendor/

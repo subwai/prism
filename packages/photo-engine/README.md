@@ -54,8 +54,9 @@ a line in the module that lists the steps. Only one module calls LibRaw. It goes
 file beside it, because LibRaw's settings are fields of C++ structs whose layout changes between
 versions.
 
-`vendor/` holds LibRaw's source, never edited here. Node loads the addon through the hand-written
-`index.js` and `index.d.ts` at the package's root, so update `index.d.ts` when a call changes.
+`scripts/` holds the build, which first fetches LibRaw's source into `vendor/`. Never edit that
+source: the next fetch replaces it. Node loads the addon through the hand-written `index.js` and
+`index.d.ts` at the package's root, so update `index.d.ts` when a call changes.
 
 The tests make their own small photos, RAW ones included, so no camera files are kept here.
 
@@ -70,19 +71,21 @@ with `lipo`. [docs/development.md](../../docs/development.md#native-addons) says
 CI builds and tests the addon on Windows and Linux, not on macOS, so run its tests on a Mac after
 changing it.
 
-### Updating LibRaw
+### LibRaw's source
 
-`vendor/LibRaw` is release 0.22.3 of [LibRaw](https://github.com/LibRaw/LibRaw), from the source
-archive of its GitHub tag (SHA-256
-`7edf96c5b70cff88980a02ab0fc8af125cb6a4a377985573c654439d9d02355c`). It keeps the `.cpp` and `.h`
-files of `src/`, `internal/` and `libraw/`, and the license files. The `*_ph.cpp` files are left out,
-as they are empty stand-ins for the files they are named after. To update it, replace the folder with
-the same files of the new release, and change the version and checksum here.
+LibRaw's source isn't in Git. The build downloads a release's source archive from
+[LibRaw's GitHub](https://github.com/LibRaw/LibRaw), checks its SHA-256, and unpacks what the addon
+needs into `vendor/LibRaw`, which Git ignores. It stays there, so only the first build in a checkout
+needs the network. Plain `cargo` commands need the source too. If it's missing, fetch it with
+`pnpm -F @prism/photo-engine build`: through `turbo`, a build that is already cached fetches nothing.
+
+`scripts/fetch-libraw.ts` names the release and its SHA-256. To update LibRaw, change both.
 
 ## Credits
 
 RAW decoding is by [LibRaw](https://www.libraw.org), Copyright © 2008–2025 LibRaw LLC, which is based
 on Dave Coffin's dcraw. LibRaw is offered under the GNU LGPL 2.1 or the CDDL 1.0, and Prism uses it
-under the LGPL 2.1. Its license files and copyright notices are in `vendor/LibRaw`.
+under the LGPL 2.1. Its license files and copyright notices are in its source archive, and in
+`vendor/LibRaw` after a build.
 
 This software is based in part on the work of the Independent JPEG Group.

@@ -2,12 +2,19 @@ use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 const LIBRAW: &str = "vendor/LibRaw";
+/// Written by `scripts/fetch-libraw.ts` once all of LibRaw's source is in place.
+const LIBRAW_STAMP: &str = "vendor/LibRaw/.fetched";
 const BRIDGE: &str = "src/libraw_bridge.cpp";
 
 fn main() {
   napi_build::setup();
   println!("cargo:rerun-if-changed={LIBRAW}");
   println!("cargo:rerun-if-changed={BRIDGE}");
+  assert!(
+    Path::new(LIBRAW_STAMP).exists(),
+    "LibRaw's source isn't in packages/photo-engine/vendor/LibRaw yet. \
+     Fetch it with `pnpm -F @prism/photo-engine build`."
+  );
   compile_libraw();
   if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
     // LibRaw swaps bytes with Winsock's `ntohs`.
@@ -47,19 +54,32 @@ fn compile_libraw() {
   build.compile("prism_libraw");
 }
 
-/// Every C++ file under `folder`, in a fixed order.
+/// Every C++ file under `folder` that belongs in the addon, in a fixed order.
+///
+/// Files named `*_ph.cpp` are left out. They are stand-ins, for building LibRaw without the files
+/// they are named after.
 fn cpp_files(folder: &Path) -> Vec<PathBuf> {
   let mut files = Vec::new();
   for entry in fs::read_dir(folder).expect("LibRaw's source is in vendor/LibRaw") {
     let path = entry.expect("LibRaw's source can be read").path();
     if path.is_dir() {
       files.extend(cpp_files(&path));
-    } else if path.extension().is_some_and(|extension| extension == "cpp") {
+    } else if is_cpp_file(&path) && !is_stand_in(&path) {
       files.push(path);
     }
   }
   files.sort();
   files
+}
+
+fn is_cpp_file(path: &Path) -> bool {
+  path.extension().is_some_and(|extension| extension == "cpp")
+}
+
+fn is_stand_in(path: &Path) -> bool {
+  path
+    .file_stem()
+    .is_some_and(|name| name.to_string_lossy().ends_with("_ph"))
 }
 
 /// The header folders a crate that compiles a C library names in `variable`.

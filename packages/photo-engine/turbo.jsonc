@@ -7,7 +7,8 @@
       "inputs": [
         "src/**/*.rs",
         "src/**/*.cpp",
-        "vendor/**",
+        // Names the LibRaw release to fetch, and its checksum.
+        "scripts/**",
         "Cargo.toml",
         "build.rs",
         "$TURBO_ROOT$/Cargo.toml",
