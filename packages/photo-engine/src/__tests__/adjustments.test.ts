@@ -1,51 +1,21 @@
-import { type Color, readMiddleRow } from './expect-color';
+import type { Color } from './expect-color';
 import {
+  type Adjustments,
+  GREY,
+  movedGreys,
+  photoOf,
+  renderGreys,
+  renderPatches,
+  renderRow,
+} from './render-colors';
+import {
+  type CurvePoint,
   renderPhoto,
   type RenderPhotoOptions,
   type ToneAdjustment,
   type WhiteBalanceAdjustment,
 } from '@prism/photo-engine';
-import sharp from 'sharp';
 import { describe, expect, test } from 'vitest';
-
-type Adjustments = Pick<RenderPhotoOptions, 'tone' | 'whiteBalance'>;
-
-const PATCH_WIDTH = 16;
-const PHOTO_HEIGHT = 16;
-const GREY: Color = [118, 118, 118];
-
-/** A PNG whose every row holds `colors`, one a pixel. */
-function photoOf(colors: Color[]): Promise<Buffer> {
-  const row = Buffer.from(colors.flat());
-  const pixels = Buffer.concat(Array.from({ length: PHOTO_HEIGHT }, () => row));
-  const raw = { channels: 3, height: PHOTO_HEIGHT, width: colors.length } as const;
-  return sharp(pixels, { raw }).png().toBuffer();
-}
-
-/** Renders a photo whose every row holds `colors`, and gives the row it became. */
-async function renderRow(colors: Color[], adjustments: Adjustments): Promise<Color[]> {
-  const { data } = await renderPhoto(await photoOf(colors), {
-    ...adjustments,
-    quality: 100,
-    type: 'image/jpeg',
-  });
-  return readMiddleRow(data);
-}
-
-/** Renders a photo of wide patches side by side, and gives the color at the middle of each. */
-async function renderPatches(patches: Color[], adjustments: Adjustments): Promise<Color[]> {
-  const colors = patches.flatMap((color) => Array.from({ length: PATCH_WIDTH }, () => color));
-  const row = await renderRow(colors, adjustments);
-  return [...patches.keys()].map(
-    (patch) => row[patch * PATCH_WIDTH + PATCH_WIDTH / 2] ?? [0, 0, 0],
-  );
-}
-
-/** Renders patches of grey, and gives how bright each became, from 0 to 255. */
-async function renderGreys(levels: number[], tone: ToneAdjustment): Promise<number[]> {
-  const patches = levels.map((level): Color => [level, level, level]);
-  return (await renderPatches(patches, { tone })).map(([, green]) => green);
-}
 
 /** The light a stored value stands for, by the curve sRGB and Display P3 share. */
 function toLight(stored: number): number {
@@ -62,9 +32,24 @@ test('changes nothing with every setting at its default', async () => {
   const photo = await photoOf([[0, 0, 0], [200, 40, 90], GREY, [255, 255, 255]]);
   const output = { quality: 100, type: 'image/jpeg' } as const;
   const plain = await renderPhoto(photo, output);
+  const straight: CurvePoint[] = [
+    [0, 0],
+    [90, 90],
+    [255, 255],
+  ];
   const neutral = await renderPhoto(photo, {
     ...output,
+    color: {
+      colorGrading: { balance: 40, blending: 100, shadowHue: 200, shadowSat: 0 },
+      convertToGrayscale: false,
+      grayMixer: { red: 50 },
+      hsl: { blue: { hue: 0, luminance: 0, saturation: 0 } },
+      saturation: 0,
+      vibrance: 0,
+    },
+    curves: { blue: straight, parametric: { lights: 0, shadowSplit: 10 }, rgb: straight },
     tone: { blacks: 0, contrast: 0, exposure: 0, highlights: 0, shadows: 0, whites: 0 },
+    vignette: { amount: 0, feather: 10, midpoint: 0 },
     whiteBalance: { kind: 'as-shot' },
   });
   expect(neutral.data.equals(plain.data)).toBe(true);
@@ -103,14 +88,14 @@ describe('white balance', () => {
 describe('exposure', () => {
   test.for([1, -1])('%i stop doubles or halves the light', async (exposure) => {
     const levels = [60, 118];
-    const rendered = await renderGreys(levels, { exposure });
+    const rendered = await renderGreys(levels, { tone: { exposure } });
     for (const [index, level] of levels.entries()) {
       expect(stopsBetween(level, rendered[index] ?? 0)).toBeCloseTo(exposure, 1);
     }
   });
 
   test('keeps highlights apart, and the hue of a bright color, as they near white', async () => {
-    const greys = await renderGreys([180, 210, 235, 255], { exposure: 2 });
+    const greys = await renderGreys([180, 210, 235, 255], { tone: { exposure: 2 } });
     expect(greys).toEqual([...new Set(greys)].toSorted((one, other) => one - other));
     expect(greys.at(-1)).toBeGreaterThanOrEqual(254);
 
@@ -127,8 +112,7 @@ describe('highlights and shadows', () => {
   test('change their own end of the tones', async () => {
     const levels = [0, 30, 225, 255];
     const [black = 0, dark = 0, bright = 0, white = 0] = await renderGreys(levels, {
-      highlights: -100,
-      shadows: 100,
+      tone: { highlights: -100, shadows: 100 },
     });
     expect(black).toBeLessThanOrEqual(1);
     expect(dark).toBeGreaterThan(45);
@@ -174,37 +158,55 @@ test.for<{ tone: ToneAdjustment; changes: number[] }>([
   { changes: [1, 1, 1, 0, 0], tone: { blacks: 60 } },
   { changes: [0, -1, -1, 0, 0], tone: { blacks: -60 } },
 ])('$tone moves the right tones', async ({ changes, tone }) => {
-  const levels = [0, 50, 118, 225, 255];
-  const rendered = await renderGreys(levels, tone);
-  const moved = rendered.map((level, index) => level - (levels[index] ?? 0));
-  // Up to 2 levels is not a visible change.
-  expect(moved.map((change) => (Math.abs(change) <= 2 ? 0 : Math.sign(change)))).toEqual(changes);
+  await expect(movedGreys([0, 50, 118, 225, 255], { tone })).resolves.toEqual(changes);
 });
 
-test.for<ToneAdjustment>([
-  { blacks: 100, highlights: -100, shadows: 100, whites: -100 },
-  { blacks: -100, contrast: 100, highlights: 100, shadows: 100, whites: 100 },
-  { contrast: -100, exposure: 5, highlights: -100, shadows: 100 },
+test.for<Adjustments>([
+  { tone: { blacks: 100, highlights: -100, shadows: 100, whites: -100 } },
+  { tone: { blacks: -100, contrast: 100, highlights: 100, shadows: 100, whites: 100 } },
+  { tone: { contrast: -100, exposure: 5, highlights: -100, shadows: 100 } },
   // Past the end of the sliders.
-  { contrast: 1e9, exposure: -1e9, highlights: 1e9, shadows: -1e9 },
-])('never makes a darker tone brighter than a lighter one with %o', async (tone) => {
+  { tone: { contrast: 1e9, exposure: -1e9, highlights: 1e9, shadows: -1e9 } },
+  { curves: { parametric: { darks: -100, highlights: -100, lights: 100, shadows: 100 } } },
+  // An ordinary spline would swing below the first of these points and above the last.
+  {
+    curves: {
+      rgb: [
+        [0, 40],
+        [120, 45],
+        [130, 200],
+        [255, 205],
+      ],
+    },
+  },
+  { color: { colorGrading: { blending: 0, highlightLum: -100, shadowLum: 100 } } },
+])('never makes a darker tone brighter than a lighter one with %o', async (adjustments) => {
   const ramp = [...Array.from({ length: 256 }).keys()].flatMap((level): Color[] => [
     [level, level, level],
     [level, level, level],
   ]);
-  const levels = (await renderRow(ramp, { tone })).map(([, green]) => green);
+  const levels = (await renderRow(ramp, adjustments)).map(([, green]) => green);
   const falls = levels.map((level, column) => (levels[column - 1] ?? 0) - level);
   // JPEG moves a pixel by a level or two of its own.
   expect(Math.max(...falls)).toBeLessThanOrEqual(2);
 });
 
-test.for<{ adjustments: Adjustments; error: string }>([
-  { adjustments: { tone: { exposure: Number.NaN } }, error: 'must be numbers' },
-  { adjustments: { tone: { shadows: Number.POSITIVE_INFINITY } }, error: 'must be numbers' },
+const { NaN: notANumber } = Number;
+
+test.for<{ error: string; options: Partial<RenderPhotoOptions> }>([
+  { error: 'must be numbers', options: { tone: { exposure: notANumber } } },
+  { error: 'must be numbers', options: { tone: { shadows: Number.POSITIVE_INFINITY } } },
   {
-    adjustments: { whiteBalance: { kind: 'absolute', temperature: Number.NaN, tint: 0 } },
     error: 'must be numbers',
+    options: { whiteBalance: { kind: 'absolute', temperature: notANumber, tint: 0 } },
   },
-])('rejects $adjustments', async ({ adjustments, error }) => {
-  await expect(renderPatches([GREY], adjustments)).rejects.toThrow(error);
+  { error: 'must be numbers', options: { curves: { parametric: { darks: notANumber } } } },
+  { error: 'must be numbers', options: { curves: { red: [[0, notANumber]] } } },
+  { error: 'must have points', options: { curves: { rgb: [] } } },
+  { error: 'must be numbers', options: { color: { hsl: { aqua: { hue: notANumber } } } } },
+  { error: 'must be numbers', options: { color: { colorGrading: { balance: notANumber } } } },
+  { error: 'must be numbers', options: { vignette: { feather: notANumber } } },
+])('rejects $options', async ({ error, options }) => {
+  const photo = await photoOf([GREY]);
+  await expect(renderPhoto(photo, { ...options, type: 'image/jpeg' })).rejects.toThrow(error);
 });

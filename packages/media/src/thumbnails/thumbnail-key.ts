@@ -15,7 +15,7 @@ const PIPELINE = 'webp-v4';
  * The version of how photos' edits are rendered. Raise it when edits show differently, and only the
  * thumbnails and previews of edited photos are made again.
  */
-export const RENDER_PIPELINE_VERSION = 1;
+export const RENDER_PIPELINE_VERSION = 2;
 
 /** What Node's `stat` says of a file, with its inode exactly where Node's number rounds it. */
 export interface FileStats extends Stats {

@@ -7,6 +7,7 @@ import {
   type RenderPhotoOptions,
 } from '@prism/photo-engine';
 import { canShowEdits, isRaw } from '@prism/shared';
+import type { PhotoAdjustments } from '@prism/xmp-adjustments';
 import sharp from 'sharp';
 
 // Sharp decodes most photos. Two kinds go through `@prism/photo-engine`, Prism's own renderer: RAW
@@ -78,13 +79,27 @@ function decodableCopy(photo: PhotoToRender): Promise<Buffer | null> {
     .catch(() => null);
 }
 
+/** The edits in `settings` the engine can show. The others are masks, and what Prism can't show. */
+function engineSettings({
+  color,
+  crop,
+  curves,
+  tone,
+  vignette,
+  whiteBalance,
+}: PhotoAdjustments): Partial<RenderPhotoOptions> {
+  return { color, crop, curves, tone, vignette, whiteBalance };
+}
+
 /** Renders `photo` with its edits, at the size and in the encoding `output` asks for. */
 export async function renderWithEngine(
   photo: PhotoToRender,
   output: EngineOutput,
 ): Promise<RenderedPhoto> {
-  const crop = photo.adjustments?.settings.crop;
-  const options: RenderPhotoOptions = crop ? { ...output, crop } : output;
+  const settings = photo.adjustments?.settings;
+  const options: RenderPhotoOptions = settings
+    ? { ...output, ...engineSettings(settings) }
+    : output;
   try {
     return await renderPhoto(asBuffer(photo.bytes), options);
   } catch (error) {
@@ -92,6 +107,9 @@ export async function renderWithEngine(
     if (!copy) {
       throw error;
     }
-    return renderPhoto(copy, options);
+    // The camera's preview of a RAW photo already has the camera's white balance, but doesn't say
+    // what light that was for. Setting another would correct the colors twice.
+    const copyOptions = isRaw(photo.file) ? { ...options, whiteBalance: undefined } : options;
+    return renderPhoto(copy, copyOptions);
   }
 }

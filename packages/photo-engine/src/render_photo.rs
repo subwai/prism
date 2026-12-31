@@ -1,10 +1,13 @@
 //! The steps from a photo's bytes to the image Prism shows.
 
+use crate::color::{apply_color, check_color};
 use crate::crop::{check_crop, crop_and_straighten};
+use crate::curves::{apply_curves, check_curves};
 use crate::encode::OutputFormat;
 use crate::raw_photo::RawPhoto;
 use crate::resize::shrink_to_fit;
 use crate::tone::{apply_tone, check_tone};
+use crate::vignette::{apply_vignette, check_vignette};
 use crate::white_balance::{apply_white_balance, check_white_balance};
 use crate::{LinearImage, RenderPhotoOptions, RenderedPhoto, standard_photo};
 use moxcms::Chromaticity;
@@ -30,6 +33,9 @@ pub fn render(bytes: &[u8], options: &RenderPhotoOptions) -> Result<RenderedPhot
     .map(check_white_balance)
     .transpose()?;
   options.tone.as_ref().map(check_tone).transpose()?;
+  options.curves.as_ref().map(check_curves).transpose()?;
+  options.color.as_ref().map(check_color).transpose()?;
+  options.vignette.as_ref().map(check_vignette).transpose()?;
 
   let DecodedPhoto {
     mut image,
@@ -41,11 +47,21 @@ pub fn render(bytes: &[u8], options: &RenderPhotoOptions) -> Result<RenderedPhot
   if let Some(tone) = &options.tone {
     apply_tone(&mut image, tone);
   }
+  if let Some(curves) = &options.curves {
+    apply_curves(&mut image, curves);
+  }
+  if let Some(color) = &options.color {
+    apply_color(&mut image, color);
+  }
   if let Some(crop) = &options.crop {
     image = crop_and_straighten(image, crop)?;
   }
   if let Some(max_edge) = max_edge {
     image = shrink_to_fit(image, max_edge)?;
+  }
+  // Last, as it follows the frame of the finished photo rather than the photo as it was taken.
+  if let Some(vignette) = &options.vignette {
+    apply_vignette(&mut image, vignette);
   }
   let (width, height) = image.dimensions();
   Ok(RenderedPhoto {

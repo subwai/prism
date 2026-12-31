@@ -3,6 +3,7 @@ import { encodePreview } from '#previews';
 import { type ActiveAdjustments, activeAdjustments } from '#rendering/active-adjustments';
 import { encodeThumbnail } from '#thumbnails/generate-thumbnail';
 import { extractRawPreview, renderPhoto } from '@prism/photo-engine';
+import type { PhotoAdjustments } from '@prism/xmp-adjustments';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -80,6 +81,38 @@ test.each(['a.nef', 'a.jpg', 'a.tiff', 'a.png'])('%s shows its crop', async (fil
   );
   // The camera made its JPEG before the crop.
   expect(extractRawPreview).not.toHaveBeenCalled();
+});
+
+test('every setting the engine can show reaches it, and what it can’t is left out', async () => {
+  const shown = {
+    color: { colorGrading: { shadowHue: 220, shadowSat: 20 }, vibrance: 30 },
+    crop,
+    curves: { parametric: { lights: 20 } },
+    tone: { exposure: 0.5 },
+    vignette: { amount: -20 },
+    whiteBalance: { kind: 'absolute', temperature: 5200, tint: 8 },
+  } as const;
+  const settings: PhotoAdjustments = {
+    ...shown,
+    hasSettings: true,
+    metadata: { rating: 4 },
+    schemaVersion: 1,
+    unsupported: ['healing'],
+  };
+  await encodeThumbnail({ adjustments: { hash: 'abc123', settings }, bytes, file: 'a.dng' });
+  const output = { halfSize: true, maxEdge: 384, quality: 75, type: 'image/webp' };
+  expect(renderPhoto).toHaveBeenLastCalledWith(bytes, { ...output, ...shown });
+
+  // The camera's own JPEG already has a white balance, so it gets all the others.
+  const cameraJpeg = await jpeg(500);
+  vi.mocked(extractRawPreview).mockResolvedValue(cameraJpeg);
+  vi.mocked(renderPhoto).mockRejectedValueOnce(new Error('Can’t decode this photo.'));
+  await encodeThumbnail({ adjustments: { hash: 'abc123', settings }, bytes, file: 'a.dng' });
+  expect(renderPhoto).toHaveBeenLastCalledWith(cameraJpeg, {
+    ...output,
+    ...shown,
+    whiteBalance: undefined,
+  });
 });
 
 test('a photo with no edits, or in a format the engine can’t decode, never reaches the engine', async () => {

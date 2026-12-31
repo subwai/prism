@@ -1,4 +1,4 @@
-//! A curve from how bright a pixel is to how bright it should be, applied without shifting its hue.
+//! A curve from how bright light is to how bright it should be, kept as a table.
 
 use crate::LinearImage;
 
@@ -6,7 +6,7 @@ use crate::LinearImage;
 const STEPS: usize = 4096;
 
 /// A curve kept as a table, as working it out for every pixel would be slow.
-pub struct ToneCurve {
+pub struct CurveTable {
   /// The brightest input the table holds. Anything brighter gives the same as this.
   brightest: f32,
   /// Outputs for inputs from 0 to `brightest`, spaced by their square root so that the dark tones,
@@ -14,8 +14,8 @@ pub struct ToneCurve {
   outputs: Vec<f32>,
 }
 
-impl ToneCurve {
-  /// Tabulates `curve`, which takes and gives linear light and must never fall.
+impl CurveTable {
+  /// Tabulates `curve`, which takes and gives linear light.
   pub fn new(brightest: f32, curve: impl Fn(f32) -> f32) -> Self {
     let outputs = (0..=STEPS)
       .map(|step| {
@@ -26,13 +26,13 @@ impl ToneCurve {
     Self { brightest, outputs }
   }
 
-  /// Applies the curve to every pixel.
+  /// Applies the curve to every pixel without shifting its hue.
   ///
   /// Putting each channel through the curve on its own would shift hues: an orange highlight turns
   /// yellow when its red stops rising before its green. So the curve moves only the strongest and
   /// the weakest channel, and the middle one keeps its place between them, as in Adobe's DNG SDK.
   /// Bright colors still fade towards white, as the curve brings their channels together there.
-  pub fn apply(&self, image: &mut LinearImage) {
+  pub fn apply_keeping_hue(&self, image: &mut LinearImage) {
     for pixel in image.pixels_mut() {
       let [red, green, blue] = pixel.0;
       let strongest = red.max(green).max(blue);
@@ -45,6 +45,14 @@ impl ToneCurve {
       let new_weakest = self.output(weakest);
       let scale = (new_strongest - new_weakest) / (strongest - weakest);
       pixel.0 = pixel.0.map(|value| new_weakest + (value - weakest) * scale);
+    }
+  }
+
+  /// Applies the curve to one channel: 0 for red, 1 for green and 2 for blue. This shifts hues, which
+  /// is what a curve for one color is for.
+  pub fn apply_to_channel(&self, image: &mut LinearImage, channel: usize) {
+    for pixel in image.pixels_mut() {
+      pixel.0[channel] = self.output(pixel.0[channel]);
     }
   }
 

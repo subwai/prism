@@ -5,10 +5,11 @@
 //! tint is how far it lies to the green side of that line. Telling Prism the light was bluer than
 //! the camera thought makes the photo warmer, and telling it the light was greener adds magenta.
 
+use crate::LinearImage;
+use crate::adjustments::WhiteBalanceAdjustment;
 use crate::working_space::{
   luminance, to_pixel_matrix, transform_color, transform_white, working_space_to_xyz,
 };
-use crate::{LinearImage, WhiteBalanceAdjustment};
 use moxcms::{Chromaticity, Matrix3d, adaption_matrix_d};
 
 /// The temperatures Lightroom's slider goes between, in kelvin.

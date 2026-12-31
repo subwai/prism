@@ -2,8 +2,8 @@
 
 A cross-platform Node addon, written in Rust, that turns a photo's bytes into an image Prism can
 show. It reads camera RAW files, which neither Chromium nor Sharp can, and renders RAW, JPEG, TIFF
-and PNG photos the way Lightroom's white balance, tone, crop and straighten settings say. Every call runs on libuv's
-thread pool, so decoding never blocks JavaScript.
+and PNG photos the way Lightroom's white balance, tone, curve, color, crop, straighten and vignette
+settings say. Every call runs on libuv's thread pool, so decoding never blocks JavaScript.
 
 It takes bytes rather than paths. The caller reads the file whole, once, so LibRaw's many small
 reads never each become a round trip to a network share.
@@ -22,20 +22,28 @@ an unedited RAW photo.
    whose full size takes 8 s.
 2. Change its white balance.
 3. Change its tone: exposure, highlights, shadows, whites, blacks and contrast.
-4. Crop and straighten it.
-5. Shrink it to a longest edge.
-6. Convert it to Display P3, and encode it as WebP or JPEG with that profile.
+4. Put it through the tone curves.
+5. Change its colors: the color mixer, vibrance and saturation, or black and white instead, and then
+   color grading.
+6. Crop and straighten it.
+7. Shrink it to a longest edge.
+8. Add the vignette.
+9. Convert it to Display P3, and encode it as WebP or JPEG with that profile.
 
-Steps 1 to 5 work on 32-bit floating-point numbers in linear light, where twice the light is twice
+Steps 1 to 8 work on 32-bit floating-point numbers in linear light, where twice the light is twice
 the number. The colors are those of ProPhoto RGB, which holds nearly everything a camera records, so
 that nothing is cut off before the last step. This takes 12 bytes a pixel: about 290 MB for a
 24-megapixel photo. A step whose settings are left out or all 0 is skipped.
 
 Tone and colors are adjusted before cropping, on the whole photo, so a crop never changes how the
-rest looks. Adjusting a 24-megapixel JPEG takes up to 0.4 s more than the 0.3 s it takes to decode,
-shrink and encode it.
+rest looks. The vignette comes after, as it follows the frame of the finished photo, and there are
+fewer pixels left by then.
 
-### White balance and tone
+White balance and tone add up to 0.4 s to the 0.3 s it takes to decode, shrink and encode a
+24-megapixel JPEG. Curves add about 0.1 s, and the color settings from 0.6 s for vibrance alone to
+1.5 s for all of them together, measured on a busy Mac.
+
+### White balance, tone, curves and colors
 
 The aim is to come close to Lightroom, not to match it exactly. The strengths of the sliders are
 estimates, kept as named constants at the top of each step's module, to be tuned against photos
@@ -50,6 +58,17 @@ Lightroom exported.
   guided filter, a kind of blur that stops at edges, finds the areas, so edges get no halos.
 - **Whites, blacks and contrast** bend the ends and the middle of the tones. No setting makes a dark
   area brighter than a light one.
+- **Tone curves** are drawn on the scale stored sRGB values have, as in Lightroom. A curve goes
+  smoothly through its points and never swings past them. The curve for all channels keeps hues, and
+  the ones for red, green and blue change them.
+- **The color mixer, vibrance, saturation and color grading** work in Oklab, a color space made to
+  match how people see, so a stronger color doesn't also look brighter. The mixer's eight bands of
+  hues overlap, so a setting fades out between them. Vibrance changes pale colors most, and skin
+  less. The stronger a color already is, the less it is strengthened, so it keeps its detail.
+- **Black and white** goes by how bright each color looks, and the mixer then brightens or darkens
+  each band of hues.
+- **The vignette** darkens the corners as if less light fell on them, or mixes them with white. It
+  is always applied the way of Lightroom's "Highlight Priority" style.
 
 ### Crop and straighten
 
@@ -75,7 +94,8 @@ different starting point for its exposure setting.
 `src/` holds the Rust, with one module per step, and the entry module with the calls Node sees. Each
 step takes and gives a whole image and knows nothing of the others, so a new step is a new module and
 a line in the module that lists the steps. The algorithms a step is built from, such as a filter, go
-in a folder named for the step. Only one module calls LibRaw. It goes through a small C++ file beside
+in a folder named for the step. What several steps use, such as a curve kept as a table, has a module
+of its own beside them. Only one module calls LibRaw. It goes through a small C++ file beside
 it, because LibRaw's settings are fields of C++ structs whose layout changes between versions.
 
 `scripts/` holds the build, which first fetches LibRaw's source into `vendor/`. Never edit that

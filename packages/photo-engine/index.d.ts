@@ -69,6 +69,133 @@ export interface ToneAdjustment {
   blacks?: number;
 }
 
+/** A point a tone curve goes through: its input and its output, from 0 for black to 255 for white. */
+export type CurvePoint = [input: number, output: number];
+
+/**
+ * The sliders that shape a tone curve. Each moves its own part of the tones, from -100, darker, to
+ * 100, brighter. One that is left out is 0. The splits say where the parts meet, from 0 to 100.
+ */
+export interface ParametricCurve {
+  /** Moves the darkest tones. */
+  shadows?: number;
+  /** Moves the tones between the shadows and the middle. */
+  darks?: number;
+  /** Moves the tones between the middle and the highlights. */
+  lights?: number;
+  /** Moves the brightest tones. */
+  highlights?: number;
+  /** Where the shadows meet the darks. Defaults to 25. */
+  shadowSplit?: number;
+  /** Where the darks meet the lights. Defaults to 50. */
+  midtoneSplit?: number;
+  /** Where the lights meet the highlights. Defaults to 75. */
+  highlightSplit?: number;
+}
+
+/**
+ * Lightroom's tone curves. A curve is smooth, goes through all of its points, and stays level before
+ * the first and after the last. One that is left out changes nothing.
+ */
+export interface CurvesAdjustment {
+  /** The curve made with sliders. It is applied first. */
+  parametric?: ParametricCurve;
+  /** The curve for all three channels together, which keeps hues. */
+  rgb?: CurvePoint[];
+  /** The curve for red alone. */
+  red?: CurvePoint[];
+  /** The curve for green alone. */
+  green?: CurvePoint[];
+  /** The curve for blue alone. */
+  blue?: CurvePoint[];
+}
+
+/** The bands of hues that have sliders of their own. Neighboring bands overlap. */
+export type ColorBand =
+  | 'red'
+  | 'orange'
+  | 'yellow'
+  | 'green'
+  | 'aqua'
+  | 'blue'
+  | 'purple'
+  | 'magenta';
+
+/** The color mixer's sliders for one band of hues, from -100 to 100. One that is left out is 0. */
+export interface HslBandAdjustment {
+  /** Turns the band's hue: towards the next band in `ColorBand` when positive, or the one before. */
+  hue?: number;
+  /** Makes the band's colors stronger, or paler when negative. -100 makes them grey. */
+  saturation?: number;
+  /** Makes the band's colors brighter, or darker when negative. */
+  luminance?: number;
+}
+
+/**
+ * Lightroom's color grading, which tints the dark, middle and bright tones. Its older form, split
+ * toning, is the same without the midtones. Hues are in degrees: 0 is red, 120 green and 240 blue.
+ */
+export interface ColorGradingAdjustment {
+  /** The hue of the tint in the shadows. */
+  shadowHue?: number;
+  /** How strong the tint in the shadows is, from 0 to 100. */
+  shadowSat?: number;
+  /** How much brighter the shadows are, from -100 to 100. */
+  shadowLum?: number;
+  /** The hue of the tint in the midtones. */
+  midtoneHue?: number;
+  /** How strong the tint in the midtones is, from 0 to 100. */
+  midtoneSat?: number;
+  /** How much brighter the midtones are, from -100 to 100. */
+  midtoneLum?: number;
+  /** The hue of the tint in the highlights. */
+  highlightHue?: number;
+  /** How strong the tint in the highlights is, from 0 to 100. */
+  highlightSat?: number;
+  /** How much brighter the highlights are, from -100 to 100. */
+  highlightLum?: number;
+  /** Counts more tones as highlights, up to 100, or as shadows, down to -100. Defaults to 0. */
+  balance?: number;
+  /** How far the three ranges fade into each other, from 0 to 100. Defaults to 50. */
+  blending?: number;
+}
+
+/**
+ * Lightroom's color settings. Sliders go from -100 to 100, and settings past the end count as the
+ * end. One that is left out is 0, which changes nothing.
+ */
+export interface ColorAdjustment {
+  /** Makes pale colors stronger, or paler when negative, and changes strong colors and skin less. */
+  vibrance?: number;
+  /** Makes all colors stronger, or paler when negative. -100 makes the photo grey. */
+  saturation?: number;
+  /** Shows the photo in black and white. `vibrance`, `saturation` and `hsl` then do nothing. */
+  convertToGrayscale?: boolean;
+  /** The color mixer: sliders for each band of hues. */
+  hsl?: Partial<Record<ColorBand, HslBandAdjustment>>;
+  /** How bright each band of hues becomes in black and white. Does nothing for a photo in color. */
+  grayMixer?: Partial<Record<ColorBand, number>>;
+  /** Tints for the dark, middle and bright tones, in color and in black and white. */
+  colorGrading?: ColorGradingAdjustment;
+}
+
+/** Lightroom's vignette, which follows the frame of the cropped photo. */
+export interface VignetteAdjustment {
+  /** Darkens the corners, down to -100, or brightens them, up to 100. Defaults to 0, no vignette. */
+  amount?: number;
+  /** How far from the center it begins, from 0 to 100. Defaults to 50. */
+  midpoint?: number;
+  /**
+   * Its shape: from -100, nearly a rectangle, over 0, an ellipse as wide and tall as the photo, to
+   * 100, a circle. Defaults to 0.
+   */
+  roundness?: number;
+  /** How soft its edge is, from 0 to 100. Defaults to 50. */
+  feather?: number;
+  /** How much a dark vignette spares bright areas, from 0 to 100. Defaults to 0. */
+  highlights?: number;
+}
+
 /** How to render a photo. */
 export interface RenderPhotoOptions {
   /**
@@ -80,8 +207,14 @@ export interface RenderPhotoOptions {
   whiteBalance?: WhiteBalanceAdjustment;
   /** How bright the photo's tones are. Defaults to leaving them as they are. */
   tone?: ToneAdjustment;
+  /** The tone curves. Defaults to none. */
+  curves?: CurvesAdjustment;
+  /** How its colors are changed. Defaults to leaving them as they are. */
+  color?: ColorAdjustment;
   /** The part of the photo to keep. Defaults to all of it. */
   crop?: PhotoCrop;
+  /** Darker or brighter corners, after the crop. Defaults to none. */
+  vignette?: VignetteAdjustment;
   /** The most pixels the longer edge may have, after the crop. A smaller photo isn't enlarged. */
   maxEdge?: number;
   /** What to encode the photo as. A WebP can't have an edge over 16,383 pixels. */
@@ -111,8 +244,9 @@ export function extractRawPreview(rawBytes: Buffer): Promise<Buffer | null>;
 
 /**
  * Renders the RAW, JPEG, TIFF or PNG photo in `inputBytes`: turns it upright by its EXIF
- * orientation, adjusts its white balance and tone, crops and straightens it, shrinks it, and encodes
- * it in Display P3. Transparent parts turn white. Rejects when the photo can't be decoded or an option is out of range.
+ * orientation, adjusts its white balance, tone and colors, crops and straightens it, shrinks it, adds
+ * its vignette, and encodes it in Display P3. Transparent parts turn white. Rejects when the photo
+ * can't be decoded or an option is out of range.
  *
  * `inputBytes` must not change until the promise settles, as they are read on another thread.
  */

@@ -17,6 +17,13 @@ export async function readMiddleRow(encoded: Buffer): Promise<Color[]> {
   });
 }
 
+/** Reads the color of one pixel of an encoded photo. */
+export async function readColor(encoded: Buffer, column: number, row: number): Promise<Color> {
+  const { data, info } = await decodePixels(encoded);
+  const start = (row * info.width + column) * info.channels;
+  return [data[start] ?? 0, data[start + 1] ?? 0, data[start + 2] ?? 0];
+}
+
 function decodePixels(encoded: Buffer) {
   // Without its profile, or Sharp would convert the colors to sRGB.
   return sharp(encoded, { ignoreIcc: true }).raw().toBuffer({ resolveWithObject: true });

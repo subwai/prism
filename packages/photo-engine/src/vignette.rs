@@ -1,0 +1,144 @@
+//! Lightroom's post-crop vignette: darkens or brightens a photo towards its corners.
+
+use crate::LinearImage;
+use crate::adjustments::VignetteAdjustment;
+use crate::slider::{check_numbers, read_one_way_slider, read_slider};
+use crate::smooth_step::smooth_step;
+
+/// How many stops amount at -100 darkens the corners.
+const DARKENING_STOPS: f32 = 4.0;
+/// Turns the amount into how much of the way to white the light goes. Over 1, as light that is halfway
+/// between black and white looks much brighter than halfway.
+const BRIGHTENING_POWER: f32 = 2.2;
+
+/// Where the midpoint and feather are when the photo doesn't say.
+const DEFAULT_MIDPOINT: f64 = 50.0;
+const DEFAULT_FEATHER: f64 = 50.0;
+/// Where the vignette is at half its strength, with midpoint at 0 and at 100. The photo's center is 0
+/// and its corners are 1.
+const HALFWAY: (f32, f32) = (0.4, 1.0);
+/// How far to each side of that it fades, with feather at 0 and at 100. Never 0, which would leave a
+/// jagged edge.
+const FADES: (f32, f32) = (0.01, 0.6);
+/// How square the shape is at roundness -100. An ellipse is 2, and more is squarer.
+const SQUAREST_POWER: f32 = 8.0;
+/// How bright a pixel must be, by its strongest channel, for highlights to start sparing it. White is
+/// spared fully with highlights at 100.
+const HIGHLIGHTS_START: f32 = 0.3;
+
+/// The shape of the vignette on a photo: how far out each of its pixels is.
+struct Shape {
+  /// Half the photo's width, in pixels.
+  center_x: f32,
+  /// Half its height, in pixels.
+  center_y: f32,
+  /// How wide the shape is.
+  radius_x: f32,
+  /// How tall the shape is.
+  radius_y: f32,
+  /// 2 for an ellipse, and more for a rectangle with round corners.
+  power: f32,
+  /// How far out the photo's corners are, by the radii alone.
+  corner: f32,
+}
+
+/// Checks what can be checked without the photo.
+pub fn check_vignette(vignette: &VignetteAdjustment) -> Result<(), String> {
+  let values = [
+    vignette.amount,
+    vignette.midpoint,
+    vignette.roundness,
+    vignette.feather,
+    vignette.highlights,
+  ];
+  check_numbers("vignette", &values)
+}
+
+/// Applies the vignette to `image`, which is already cropped. With the amount at 0 or left out,
+/// nothing changes.
+pub fn apply_vignette(image: &mut LinearImage, vignette: &VignetteAdjustment) {
+  let amount = read_slider(vignette.amount);
+  if amount == 0.0 {
+    return;
+  }
+  let between = |(least, most): (f32, f32), fraction: f32| least + (most - least) * fraction;
+  let halfway = between(
+    HALFWAY,
+    read_one_way_slider(vignette.midpoint, DEFAULT_MIDPOINT),
+  );
+  let fade = between(
+    FADES,
+    read_one_way_slider(vignette.feather, DEFAULT_FEATHER),
+  );
+  // The center is never changed, however soft the edge.
+  let start = (halfway - fade).max(0.0);
+  let highlights = read_one_way_slider(vignette.highlights, 0.0);
+  let shape = Shape::new(
+    image.width(),
+    image.height(),
+    read_slider(vignette.roundness),
+  );
+
+  for (x, y, pixel) in image.enumerate_pixels_mut() {
+    let strength = smooth_step(start, halfway + fade, shape.distance_out(x, y));
+    if strength > 0.0 {
+      pixel.0 = if amount < 0.0 {
+        darken(pixel.0, -amount * strength, highlights)
+      } else {
+        brighten(pixel.0, amount * strength)
+      };
+    }
+  }
+}
+
+impl Shape {
+  /// `roundness` goes from -1, nearly a rectangle, over 0, an ellipse as wide and tall as the photo,
+  /// to 1, a circle.
+  fn new(width: u32, height: u32, roundness: f32) -> Self {
+    let (center_x, center_y) = (width as f32 / 2.0, height as f32 / 2.0);
+    let circle_radius = (center_x * center_y).sqrt();
+    let to_circle = roundness.max(0.0);
+    let mut shape = Self {
+      center_x,
+      center_y,
+      radius_x: center_x + (circle_radius - center_x) * to_circle,
+      radius_y: center_y + (circle_radius - center_y) * to_circle,
+      power: 2.0 + (SQUAREST_POWER - 2.0) * (-roundness).max(0.0),
+      corner: 1.0,
+    };
+    shape.corner = shape.distance(center_x, center_y);
+    shape
+  }
+
+  /// How far out a pixel is, from 0 at the photo's center to 1 at its corners.
+  fn distance_out(&self, x: u32, y: u32) -> f32 {
+    self.distance(
+      (x as f32 + 0.5 - self.center_x).abs(),
+      (y as f32 + 0.5 - self.center_y).abs(),
+    ) / self.corner
+  }
+
+  /// How far out a point is, by the radii alone, from how far across and down it is from the center.
+  fn distance(&self, across: f32, down: f32) -> f32 {
+    let (across, down) = (across / self.radius_x, down / self.radius_y);
+    if self.power == 2.0 {
+      return across.hypot(down);
+    }
+    (across.powf(self.power) + down.powf(self.power)).powf(1.0 / self.power)
+  }
+}
+
+/// Darkens a color by `amount`, from 0 to 1, as if less light fell on it. `highlights`, from 0 to 1,
+/// spares bright pixels, so lamps and a bright sky keep their shine.
+fn darken(color: [f32; 3], amount: f32, highlights: f32) -> [f32; 3] {
+  let strongest = color[0].max(color[1]).max(color[2]);
+  let spared = highlights * smooth_step(HIGHLIGHTS_START, 1.0, strongest);
+  let gain = (-DARKENING_STOPS * amount * (1.0 - spared)).exp2();
+  color.map(|value| value * gain)
+}
+
+/// Mixes a color with white by `amount`, from 0 to 1.
+fn brighten(color: [f32; 3], amount: f32) -> [f32; 3] {
+  let white = amount.powf(BRIGHTENING_POWER);
+  color.map(|value| value + (1.0 - value) * white)
+}
