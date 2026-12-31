@@ -19,10 +19,11 @@ twice.
 
 ## Layout
 
-- `src/` holds the package entry point (`index.ts`), the `PhotoAdjustments` types, canonicalization,
-  and deterministic hashing.
+- `src/` holds the package entry point (`index.ts`), the `PhotoAdjustments` and mask types,
+  canonicalization, and deterministic hashing.
 - `src/xml/` holds the single-pass, namespace-aware XML/RDF parser and property readers.
 - `src/parse/` holds the Adobe Camera Raw (`crs:*`) normalizers and unsupported-feature detection.
+  `src/parse/masks/` turns Lightroom's mask groups into shapes and local sliders.
 - `src/__tests__/` holds the unit tests.
 
 Everything outside the package imports from `src/index.ts`. `src/xml/` knows nothing about Camera
@@ -35,5 +36,7 @@ Raw semantics; `src/parse/` builds on `src/xml/` and `src/hash.ts`.
 - **Keep neutral defaults out of the output.** Omitting zeroed sliders, identity curves, and
   as-shot white balance keeps serialized catalog rows small and ensures unedited photos keep a
   `null` `adjustmentsHash`.
+- **A mask never covers more than it did in Lightroom.** Where a shape can't be drawn, such as an AI
+  mask, leave it out if the area only gets smaller, and drop the whole mask group if it would grow.
 - **Separate parsing from rendering.** This package only parses and normalizes metadata; pixel math
   belongs in `@prism/photo-engine`.

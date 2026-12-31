@@ -1,3 +1,9 @@
+import {
+  hasDepthRange,
+  isAiMask,
+  readActiveCorrections,
+  readActiveMasks,
+} from '#parse/masks/corrections';
 import type { UnsupportedAdjustment } from '#types';
 import {
   CRS_NAMESPACE,
@@ -7,19 +13,6 @@ import {
   unwrapRdfResource,
 } from '#xml/rdf';
 import type { XmlElement } from '#xml/tags';
-
-const AI_MASK_TYPES = new Set([
-  'mask/ai',
-  'mask/background',
-  'mask/face',
-  'mask/image',
-  'mask/landscape',
-  'mask/object',
-  'mask/people',
-  'mask/person',
-  'mask/sky',
-  'mask/subject',
-]);
 
 /**
  * Detects Lightroom features present in `descriptions` that Prism cannot reproduce.
@@ -58,44 +51,15 @@ export function detectUnsupportedAdjustments(
 }
 
 function hasAiMasks(descriptions: readonly XmlElement[]): boolean {
-  const corrections = readPropertyElement(descriptions, CRS_NAMESPACE, 'MaskGroupBasedCorrections');
-  const groups = readRdfContainerItems(corrections);
-
-  for (const item of groups) {
-    const group = unwrapRdfResource(item);
-    if (isExplicitlyDisabled(readPropertyText([group], CRS_NAMESPACE, 'CorrectionActive'))) {
-      continue;
-    }
-    if (containsActiveAiMask(group)) {
-      return true;
-    }
-  }
-
-  return false;
+  return readActiveCorrections(descriptions).some(
+    (correction) => hasDepthRange(correction) || containsActiveAiMask(correction),
+  );
 }
 
 function containsActiveAiMask(container: XmlElement): boolean {
-  const masksElement = readPropertyElement([container], CRS_NAMESPACE, 'CorrectionMasks');
-  const masks = readRdfContainerItems(masksElement);
-
-  for (const item of masks) {
-    const mask = unwrapRdfResource(item);
-    if (isExplicitlyDisabled(readPropertyText([mask], CRS_NAMESPACE, 'MaskActive'))) {
-      continue;
-    }
-
-    const maskType = readPropertyText([mask], CRS_NAMESPACE, 'What')?.toLowerCase();
-    if (maskType !== undefined && AI_MASK_TYPES.has(maskType)) {
-      return true;
-    }
-
-    // Compound and intersected masks nest child masks under their own `CorrectionMasks`.
-    if (containsActiveAiMask(mask)) {
-      return true;
-    }
-  }
-
-  return false;
+  return readActiveMasks(container).some(
+    (mask) => isAiMask(mask) || hasDepthRange(mask) || containsActiveAiMask(mask),
+  );
 }
 
 function hasHealing(descriptions: readonly XmlElement[]): boolean {

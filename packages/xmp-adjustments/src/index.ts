@@ -1,4 +1,17 @@
 export { computeAdjustmentsHash, hasVisualAdjustments } from '#hash';
+export type {
+  BrushDab,
+  BrushMaskShape,
+  ColorRangeMaskShape,
+  LinearMaskShape,
+  LocalAdjustments,
+  LuminanceRangeMaskShape,
+  MaskGroup,
+  MaskOp,
+  MaskShape,
+  MaskShapeCombination,
+  RadialMaskShape,
+} from '#mask-types';
 export { parseXmpAdjustments } from '#parse/adjustments';
 export type {
   AdjustmentsSource,
