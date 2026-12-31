@@ -57,6 +57,7 @@ async function runPlan(context: ApplyContext, trash: Trash, plan: TrashPlan): Pr
     ...plan.targets,
   ]);
   const run = await library.runTrash(plan, trash.scope);
+  await addSidecarTargets(context, run, targets);
   const fileChanges = changesOf(run, targets);
   const { error } = run.summary;
   if (error === undefined) {
@@ -84,6 +85,30 @@ async function targetsBefore(
     }
   }
   return targets;
+}
+
+/**
+ * Adds what each photo's sidecar is to `targets`. The plan doesn't name sidecars, so they are looked
+ * at where the run put them, as a rename leaves a file's size and modified time as they were.
+ */
+async function addSidecarTargets(
+  { library }: ApplyContext,
+  run: TrashRunResult,
+  targets: Map<string, OperationTarget>,
+): Promise<void> {
+  const landed = [
+    ...run.movedOut,
+    ...run.trashed.map(({ from, trashPath }) => ({ from, to: trashPath })),
+  ];
+  for (const { from, to } of landed) {
+    const found = targets.has(from) ? null : await library.look(to);
+    if (found) {
+      targets.set(
+        from,
+        targetOf(found, () => 0),
+      );
+    }
+  }
 }
 
 /** The run's moves out of folders, then its entries put in the Trash, in the order it made them. */

@@ -14,6 +14,7 @@ import {
   findCatalogEntryByNumber,
   findCatalogEntryInFolder,
   findCatalogFilesOfSize,
+  findCatalogSidecarInFolder,
   listCatalogEntriesAfter,
   listCatalogEntriesInFolder,
   readMediaEntriesPage,
@@ -35,7 +36,7 @@ test('every lookup query uses its named index or primary key without scanning or
     'SEARCH entries USING INTEGER PRIMARY KEY (rowid=?)\nSEARCH folders USING INTEGER PRIMARY KEY (rowid=?)',
   );
   expect(planOf(() => listCatalogEntriesAfter(db, { after: 4096, limit: 4096 }))).toBe(
-    'SEARCH entries USING INTEGER PRIMARY KEY (rowid>?)\nSEARCH folders USING INTEGER PRIMARY KEY (rowid=?)',
+    'SEARCH entries USING INTEGER PRIMARY KEY (rowid>?)\nSEARCH folders USING INTEGER PRIMARY KEY (rowid=?)\nSEARCH entry_adjustments USING INTEGER PRIMARY KEY (rowid=?) LEFT-JOIN',
   );
 
   const planChecks: [() => void, RegExp[], RegExp[]][] = [
@@ -57,6 +58,15 @@ test('every lookup query uses its named index or primary key without scanning or
       [
         /SEARCH folders USING (?:COVERING )?INDEX folders_path/u,
         /SEARCH entries USING (?:COVERING )?INDEX entries_name/u,
+      ],
+      [],
+    ],
+    [
+      () => findCatalogSidecarInFolder(db, { folderId: 'Trips/2026', sidecarName: 'IMG_1.xmp' }),
+      [
+        /SEARCH folders USING (?:COVERING )?INDEX folders_path/u,
+        /SEARCH entries USING (?:COVERING )?INDEX entries_name \(parent=\? AND name>\? AND name<\?\)/u,
+        /SEARCH entry_adjustments USING INTEGER PRIMARY KEY/u,
       ],
       [],
     ],

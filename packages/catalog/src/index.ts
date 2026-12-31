@@ -42,11 +42,14 @@ export type {
 } from '#repositories/indexed-folders';
 export type { CatalogEntry, NumberedCatalogEntry } from '#repositories/entries/entries';
 export {
+  type CatalogSidecar,
   countCatalogFilesInside,
+  type EntryWithSidecar,
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
   findCatalogEntryInFolder,
   findCatalogFilesOfSize,
+  findCatalogSidecarInFolder,
   listCatalogEntriesAfter,
   listCatalogEntriesInFolder,
   type MediaEntriesPage,

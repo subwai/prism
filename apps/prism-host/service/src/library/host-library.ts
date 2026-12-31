@@ -7,6 +7,7 @@ import {
   openHostLibraryResources,
 } from '#library/host-library-setup';
 import { closeHostPrimary, type HostPrimary } from '#library/host-primary';
+import { isInCatalog } from '#library/is-in-catalog';
 import type { HostPreviewCache } from '#library/preview-cache';
 import type { HostThumbnails } from '#library/thumbnails/host-thumbnails';
 import type { MirrorPuller } from '#mirror/mirror-puller';
@@ -17,6 +18,7 @@ import {
   type CatalogLookup,
   type CatalogMeta,
   closeCatalogLookup,
+  type EntryWithSidecar,
   findCatalogEntriesByNumbers,
   findCatalogEntryByNumber,
   findCatalogEntryInFolder,
@@ -144,17 +146,18 @@ export class HostLibraryRuntime {
     return this.#closed ? null : findCatalogEntryInFolder(this.#lookupDb, { folderId, name });
   }
 
+  /** Whether the catalog has `id`, as an entry or as a photo's sidecar. */
   isInCatalog(id: string): boolean {
-    return this.findEntryByPath(id) !== null;
+    return !this.#closed && isInCatalog(this.#lookupDb, id);
   }
 
   /** Up to `limit` of the catalog's files and folders numbered after `after`, in that order. */
-  listEntriesAfter(after: number, limit: number): NumberedCatalogEntry[] {
+  listEntriesAfter(after: number, limit: number): EntryWithSidecar[] {
     return this.#closed ? [] : listCatalogEntriesAfter(this.#lookupDb, { after, limit });
   }
 
   /** What is directly in the folder `folderId`. Throws once closed: empty would mislead a check. */
-  listEntriesInFolder(folderId: string): NumberedCatalogEntry[] {
+  listEntriesInFolder(folderId: string): EntryWithSidecar[] {
     return listCatalogEntriesInFolder(this.#lookupDb, folderId);
   }
 

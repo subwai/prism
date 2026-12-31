@@ -218,13 +218,13 @@ export class WorkerBackend implements PhotoBackend {
   ): Promise<{ entry: PhotoEntry; changes: FolderChange[] }> {
     requireEntryId(entryId);
     this.#hidden.assertVisible(entryId);
-    const result = await editUnlessCopy(this.#library.root, () =>
+    const { changes, entry } = await editUnlessCopy(this.#library.root, () =>
       renameEntry(this.#library, entryId, name),
     );
-    if (result.entry.kind === 'directory' && result.entry.id !== entryId) {
-      this.#onFolderRenamed?.(entryId, result.entry.id);
+    if (entry.kind === 'directory' && entry.id !== entryId) {
+      this.#onFolderRenamed?.(entryId, entry.id);
     }
-    return result;
+    return { changes, entry };
   }
   resolve(entryId: string): Promise<string> {
     requireEntryId(entryId);

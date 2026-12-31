@@ -39,10 +39,10 @@ test('restoreFromBatch refuses with EEXIST instead of overwriting an existing fi
   await mkdir(path.join(library, 'Trips'));
 
   await expect(
-    restoreFromBatch(batch.dir, landedFile, path.join(library, 'a.jpg')),
+    restoreFromBatch(batch.dir, { from: landedFile, to: path.join(library, 'a.jpg') }),
   ).rejects.toMatchObject({ code: 'EEXIST' });
   await expect(
-    restoreFromBatch(batch.dir, landedFolder, path.join(library, 'Trips')),
+    restoreFromBatch(batch.dir, { from: landedFolder, to: path.join(library, 'Trips') }),
   ).rejects.toMatchObject({ code: 'EEXIST' });
 
   await expect(readFile(path.join(library, 'a.jpg'), 'utf8')).resolves.toBe('replacement');

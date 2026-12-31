@@ -259,12 +259,13 @@ export class PhotoLibrary {
   }
 
   /** Moves an entry on disk, and its rows in the catalog with it; see `LibraryChanges.move`. */
-  move(
-    from: string,
-    to: string,
-    onDisk: () => Promise<PhotoEntry | null>,
-  ): Promise<{ entry: PhotoEntry; changes: FolderChange[] } | null> {
-    return this.changes.move(from, to, onDisk);
+  move(...args: Parameters<LibraryChanges['move']>): ReturnType<LibraryChanges['move']> {
+    return this.changes.move(...args);
+  }
+
+  /** Settles once the moves the app is making are done; see `LibraryChanges.move`. */
+  ownMovesDone(): Promise<void> {
+    return this.changes.ownMovesDone();
   }
 
   /** Moves the ratings kept of `from`, and everything inside it, as it is renamed `to`. */

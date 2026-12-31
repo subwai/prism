@@ -9,15 +9,15 @@ files carry no layer suffix.
 
 ## The layers
 
-| Folder                                                                          | What it's for                                                                                                               |
-| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `library/`                                                                      | The library as a whole: opening a folder, checks of what the window sends, activity reporting, and joining the parts below. |
-| `indexer/`, `details/`, `adjustments/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                                       |
-| `disk/`                                                                         | Every call to the file system, as plain functions named for what they do on disk.                                           |
-| `disk/share/`                                                                   | What only a network share does: whether it is online, and whether a folder is on one.                                       |
-| `disk/trash/`                                                                   | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.                     |
-| `disk/safe-write/`                                                              | The safe writer: every write into an original, in place or as a new copy.                                                   |
-| `scheduler/`                                                                    | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.                    |
+| Folder                                                                                       | What it's for                                                                                                               |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `library/`                                                                                   | The library as a whole: opening a folder, checks of what the window sends, activity reporting, and joining the parts below. |
+| `indexer/`, `details/`, `adjustments/`, `sidecars/`, `changes/`, `edits/`, `info/`, `trash/` | The services, a folder per feature. Each reads as short steps in the app's own words.                                       |
+| `disk/`                                                                                      | Every call to the file system, as plain functions named for what they do on disk.                                           |
+| `disk/share/`                                                                                | What only a network share does: whether it is online, and whether a folder is on one.                                       |
+| `disk/trash/`                                                                                | Moving entries to the system Trash or Prism's Trash, and putting them back, without replacing anything.                     |
+| `disk/safe-write/`                                                                           | The safe writer: every write into an original, in place or as a new copy.                                                   |
+| `scheduler/`                                                                                 | Orders the disk work by priority: what is on screen first, then what is just ahead, then the background.                    |
 
 `src/index.ts` is the package's entry point. The catalog has no folder here: the library reaches it
 only through `@prism/catalog`'s client, so no SQL lives in this package. Desktop views, window
@@ -87,6 +87,10 @@ screen-tracking, and Electron message ports live in `@prism/main`'s photo worker
   stores parsed settings via `@prism/xmp-adjustments`, while `details/` parses any embedded XMP
   already loaded during a photo's EXIF read without a second read. Watcher events on `.xmp` files
   resync only the affected stems in that folder and report the paired photo's content change.
+- **Paired moves:** Every rename, rescue, Trash run and put-back of a photo moves its sidecar too.
+  `sidecars/` finds the sidecar and works out its new name, and `disk/` moves the two: the photo
+  first, then the sidecar, and the photo back again if the sidecar can't go. A new way to move a
+  photo goes through these rather than moving the photo alone.
 - **Native directory listing:** Desktop SMB shares list folders with Node's standard folder and
   file-status calls. On a host's own local disk, opening two million files one by one lets Windows
   Defender inspect every open and takes tens of minutes. A host can instead pick the native folder

@@ -29,6 +29,7 @@ function batchAt(root: string, paths: path.PlatformPath): PrismTrashManifest {
       {
         at: paths.join('2019', 'Beach', 'a.jpg'),
         from: paths.join(root, '2019', 'Beach', 'a.jpg'),
+        sidecarName: 'a.xmp',
       },
       { at: DECOMPOSED, from: paths.join(root, DECOMPOSED) },
     ],
@@ -59,7 +60,7 @@ test('a batch a Windows host wrote is read on a Mac by its own path to the libra
   expect(written).toEqual({
     items: [],
     libraryItems: [
-      { at: '2019/Beach/a.jpg', from: '2019/Beach/a.jpg' },
+      { at: '2019/Beach/a.jpg', from: '2019/Beach/a.jpg', sidecarName: 'a.xmp' },
       { at: DECOMPOSED, from: DECOMPOSED },
     ],
     trashedAt: TRASHED_AT,
@@ -91,6 +92,15 @@ test('a manifest that names a place outside the library is refused, never follow
     const written = {
       items: [] as [],
       libraryItems: [{ at: 'a.jpg', from: unsafe }],
+      trashedAt: TRASHED_AT,
+      version: 2 as const,
+    };
+    expect(() => decodeManifest(written, MAC_ROOT, path.posix)).toThrow();
+  }
+  for (const unsafe of ['../a.xmp', 'Trips/a.xmp', '/a.xmp']) {
+    const written = {
+      items: [] as [],
+      libraryItems: [{ at: 'a.jpg', from: 'a.jpg', sidecarName: unsafe }],
       trashedAt: TRASHED_AT,
       version: 2 as const,
     };

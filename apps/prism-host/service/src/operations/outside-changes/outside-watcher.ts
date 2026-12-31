@@ -1,6 +1,10 @@
 import type { OutsideChange } from '#operations/outside-changes/coalesce-outside-change';
 import type { OutsideChangeQueue } from '#operations/outside-changes/outside-change-queue';
 import {
+  findRecordedSidecars,
+  findSidecarChanges,
+} from '#operations/outside-changes/outside-sidecars';
+import {
   type CatalogLookup,
   countCatalogFilesInside,
   findCatalogEntryInFolder,
@@ -31,15 +35,23 @@ export async function describeAndRecordWatcherChanges(options: {
   outsideChanges: OutsideChangeQueue | null;
 }): Promise<void> {
   const { changed, library, lookupDb, outsideChanges } = options;
-  const before = outsideChanges
-    ? await snapshotWatchedEntries({ changes: changed, lookupDb, root: library.root })
-    : null;
-  const described = await library.describeChanges([...changed]);
-  if (outsideChanges && before && described.length > 0) {
-    outsideChanges.record(
-      await outsideChangesFromDescribed({ before, described, root: library.root }),
-    );
+  if (!outsideChanges) {
+    await library.describeChanges([...changed]);
+    return;
   }
+  // A move Prism is making has its sidecar's new name in the catalog once it is done.
+  await library.ownMovesDone();
+  const before = await snapshotWatchedEntries({ changes: changed, lookupDb, root: library.root });
+  const sidecarsBefore = findRecordedSidecars(changed, lookupDb);
+  const changedIds = new Set(changed.map(({ id }) => id));
+  // A changed sidecar is described as a change of its photo, whose own file didn't change.
+  const described = (await library.describeChanges([...changed])).filter(({ id }) =>
+    changedIds.has(id),
+  );
+  outsideChanges.record([
+    ...(await outsideChangesFromDescribed({ before, described, root: library.root })),
+    ...(await findSidecarChanges(library, sidecarsBefore)),
+  ]);
 }
 
 /**

@@ -1,15 +1,21 @@
+import { besideFile } from '#disk/move-with-sidecar';
 import { deleteOnVolume } from '#disk/trash/delete-on-volume';
-import { deviceOf } from '#disk/trash/entry-moves';
+import { deviceOf, type LandedInTrash } from '#disk/trash/entry-moves';
 import { PrismTrashBatch } from '#disk/trash/prism-trash-batch';
 import { moveToSystemTrash } from '#disk/trash/system-trash';
 import type { TrashPlace } from '#trash/trash-place';
 import { errorMessage, type TrashedView, type TrashLocation } from '@prism/shared';
+import { isNotFound } from '@prism/shared/fs-errors';
+import path from 'node:path';
 
 /** Where a run's entries go: the system's Trash, a batch of Prism's Trash, or nowhere. */
 export interface TrashDestination {
   kind: TrashLocation['destination'];
-  /** Moves `file` there, or deletes it; resolves with where it is now. */
-  put: (file: string) => Promise<string>;
+  /**
+   * Moves `file` there, or deletes it, with the photo's sidecar beside it called `sidecarName`, if
+   * it has one. Resolves with where they are now.
+   */
+  put: (file: string, sidecarName: string | null) => Promise<LandedInTrash>;
   /** The batch of Prism's Trash they go into, or `null` for the system's, or for none. */
   batch: string | null;
   /**
@@ -28,6 +34,20 @@ export const SYSTEM_TRASH: TrashDestination = {
   put: moveToSystemTrash,
 };
 
+/** Deletes the sidecar of a photo that was just deleted, unless it is gone already. */
+async function deleteSidecar(sidecar: string, dev: number): Promise<void> {
+  try {
+    await deleteOnVolume(sidecar, dev);
+  } catch (error) {
+    if (!isNotFound(error)) {
+      throw new Error(
+        `It’s gone, but its sidecar “${path.basename(sidecar)}” is still there: ${errorMessage(error)}`,
+        { cause: error },
+      );
+    }
+  }
+}
+
 /** Where a run of the library at `root` goes when Prism can keep no Trash there: nowhere. */
 export async function deleteForGood(root: string): Promise<TrashDestination> {
   const dev = await deviceOf(root);
@@ -35,9 +55,12 @@ export async function deleteForGood(root: string): Promise<TrashDestination> {
     batch: null,
     keepSaved: NOTHING_TO_RECORD,
     kind: 'delete',
-    put: async (file) => {
+    put: async (file, sidecarName) => {
       await deleteOnVolume(file, dev);
-      return file;
+      if (sidecarName !== null) {
+        await deleteSidecar(besideFile(file, sidecarName), dev);
+      }
+      return { landed: file, sidecarLanded: null };
     },
   };
 }
@@ -64,7 +87,7 @@ export async function trashDestinationFor(
       batch: batch.dir,
       keepSaved: () => batch.keepSaved(),
       kind: 'prism',
-      put: (file) => batch.put(file),
+      put: (file, sidecarName) => batch.putWithSidecar(file, sidecarName),
     };
   } catch (error) {
     throw new Error(`Prism can’t keep its Trash here: ${errorMessage(error)}`, {

@@ -1732,6 +1732,16 @@ cannot make so, as when it still has something at the new path that has gone fro
 nothing at the old one, is described as any change on disk is instead, and what came is read in
 full.
 
+**A photo's sidecar goes with it.** Lightroom keeps a RAW photo's edits in an `.xmp` file beside
+it, paired with the photo by name, so a photo moved alone would lose them. Every rename and move of
+a photo takes its sidecar along, named after the photo in the style it had: `a.CR3` renamed to
+`b.CR3` takes `a.xmp` to `b.xmp`, or `a.CR3.xmp` to `b.CR3.xmp`. The photo moves first and the
+sidecar second, neither replacing another file. If the sidecar can't move, as when its new name is
+taken, the photo goes back and the rename fails, naming the sidecar. A rename asks the catalog for
+the sidecar and, if it knows of none, looks for the two names on the disk. A run to the Trash asks
+only the catalog, as two more looks for each photo would add minutes to a large run on a share, so
+a sidecar the catalog hasn't heard of yet stays behind.
+
 The watcher's events are compared with what the catalog holds of each path, which leaves out
 writes that changed nothing. The worker remembers only which files' contents the window was shown,
 and as what, so a rewrite of one of those also reads its contents again.
@@ -1989,13 +1999,15 @@ plan is made on the catalog's writer thread, never its reader, which serves clie
 the change feed. Measured on a copy of the installed app's catalog (1.89M entries) at a load average
 of about 4: a folder of 361 entries took 20 ms, and the whole library 15 s, during which 2,435 reads
 on the reader took at most 0.5 ms (69 s and 6 ms at a load average of 11.5). Writes wait meanwhile;
-on a host they are background work. A rename to a taken name takes the first free "name (2)".
+on a host they are background work. A rename to a taken name takes the first free "name (2)", for
+which a photo's sidecar has to find its own new name free too. The log gets the sidecar's move, or
+its move to the Trash, as an entry of its own after the photo's.
 
 Every write into an original goes through the safe writer ([Safe writes to originals](#safe-writes-to-originals)).
 A note's row is marked just before its write starts; a note found marked after a crash may have
 reached the library already, so a file that changed is taken as its own write rather than set
-aside, a rename already made counts as done, and a Trash run goes on with what it planned and is
-still there.
+aside, a rename already made counts as done once the photo's sidecar is renamed too, and a Trash
+run goes on with what it planned and is still there.
 
 The note's result, its outcome and the host catalog's epoch and change number that hold it, is
 kept in `note_results` in the same transaction that ends its turn and deletes it. Kept with it are
@@ -2179,7 +2191,7 @@ flowchart TD
 
 **Comparing with the primary.** The log starts when the host became the primary, so it doesn't name
 the files that were there before. A new mirror first asks for every file and folder in the
-primary's catalog, 4,096 at a time, and puts those it lacks, or has at another size or modified
+primary's catalog, with photos' sidecars, up to 4,096 at a time, and puts those it lacks, or has at another size or modified
 time, in `missing_files`. It then follows the log from where that was at the first page, which
 covers what changed meanwhile; an entry the listing already showed is left alone. The primary keeps
 the log from that point on, and answers only once it has checked its own folders since it started.
@@ -2559,8 +2571,9 @@ the code that reads the catalog:
   conflict keeps everything inside it, and what inside it matches on its own is a row too, also
   kept by default.
 - **A folder everything inside is leaving goes too**, from the deepest up, unless it is rated,
-  which says to keep it. Kept, only the folder stays; its contents still go. Sidecars (`.xmp`,
-  `.aae`) and AppleDouble files go, or move, with what they belong to, and an AppleDouble file of
+  which says to keep it. Kept, only the folder stays; its contents still go. Photos' `.xmp`
+  sidecars aren't entries, so a plan doesn't name them: a run moves each with its photo. Other
+  sidecars (`.aae`) and AppleDouble files go, or move, with what they belong to, and an AppleDouble file of
   nothing goes with its folder. Any other file, such as a RAW file, is a row that keeps its folder
   unless trashed.
 - **A match kept keeps everything it stands for.**
@@ -2604,6 +2617,11 @@ run was of: its folder, from the top, and the search and filters that filtered i
 - A run stopped between writes anyway, as by a crash or a worker that didn't answer in time,
   leaves files the manifest doesn't list, and Put Back finds those by their place in the batch,
   which mirrors where they were.
+- A photo's sidecar goes into the batch beside it, and its item in the manifest names it, in both
+  versions of the manifest, so Undo and Put Back restore the two together. If either's place was
+  taken, both come back under the restored name, as `photo (restored).jpg` and
+  `photo (restored).xmp`. Older builds ignore that field: they find the sidecar as a file the
+  manifest doesn't list, and put it back on its own.
 - Undo renames them back, and takes the batch away once nothing is left in it, and the Trash once
   it holds no batch.
 - `.prism-trash` is an ignored name, so no folder's contents, view or count shows it, and the

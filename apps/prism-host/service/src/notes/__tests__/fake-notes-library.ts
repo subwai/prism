@@ -29,6 +29,7 @@ export function makeFakeNotesLibrary(): FakeNotesLibrary {
     countFilesInside: () => 0,
     fileAdd: () => Promise.resolve({ kind: 'not-uploaded' }),
     filesInTrash: () => Promise.resolve([]),
+    finishSidecarRename: () => Promise.resolve(null),
     look: (entryPath) => {
       const found = files.get(entryPath);
       return Promise.resolve(found ? { kind: 'file', ...found } : null);
@@ -53,7 +54,7 @@ export function makeFakeNotesLibrary(): FakeNotesLibrary {
         const dir = from.includes('/') ? `${from.slice(0, from.lastIndexOf('/'))}/` : '';
         files.set(`${dir}${newName}`, entry);
       }
-      return Promise.resolve();
+      return Promise.resolve(null);
     },
     runTrash: () =>
       Promise.resolve({
@@ -71,5 +72,6 @@ export function makeFakeNotesLibrary(): FakeNotesLibrary {
     seedFile: (entryPath, sizeBytes = 64, modifiedTimeMs = 1000) => {
       files.set(entryPath, { modifiedTimeMs, sizeBytes });
     },
+    sidecarNameOf: () => Promise.resolve(null),
   };
 }
