@@ -1,10 +1,19 @@
-import type { Pixels } from './metrics/score-pixels';
+import type { Pixels } from '#metrics/score-pixels';
 import sharp from 'sharp';
 
 /** Width and height in pixels. */
 export interface Size {
   width: number;
   height: number;
+}
+
+/** Lightroom's export, ready to compare. */
+interface Reference {
+  /** The encoded image, in Display P3. */
+  image: Buffer;
+  size: Size;
+  /** Whether the export was in another color space, and had to be converted. */
+  isConverted: boolean;
 }
 
 const PROFILE_NAME = 'Display P3';
@@ -15,13 +24,27 @@ function isDisplayP3(profile: Buffer): boolean {
   return profile.includes(PROFILE_NAME, 0, 'latin1') || profile.includes(twoByteName);
 }
 
-/** The size of an encoded image, which must be in Display P3. */
-export async function readDisplayP3Size(image: Buffer): Promise<Size> {
-  const { height, icc, width } = await sharp(image).metadata();
-  if (!icc || !isDisplayP3(icc)) {
-    throw new Error('The reference is not in Display P3. Export it again with that color space.');
-  }
-  return { height, width };
+/**
+ * Converts an image to Display P3 by its color profile, or from sRGB if it has none. Going through
+ * XYZ, which holds every color, stops Sharp cutting the colors down to sRGB on the way.
+ */
+function convertToDisplayP3(image: Buffer): Promise<Buffer> {
+  return sharp(image)
+    .pipelineColourspace('xyz')
+    .withIccProfile('p3')
+    .png({ compressionLevel: 1 })
+    .toBuffer();
+}
+
+/** Prepares Lightroom's export. One in Display P3 is used as it is, so that converting changes nothing. */
+export async function prepareReference(exported: Buffer): Promise<Reference> {
+  const { height, icc, width } = await sharp(exported).metadata();
+  const isConverted = !icc || !isDisplayP3(icc);
+  return {
+    image: isConverted ? await convertToDisplayP3(exported) : exported,
+    isConverted,
+    size: { height, width },
+  };
 }
 
 /** Shrinks or stretches an image to `size`. Keeping its profile stops Sharp converting it to sRGB. */

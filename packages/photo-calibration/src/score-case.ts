@@ -1,8 +1,8 @@
-import { makeReportImage, readDisplayP3Size, readPixels, type Size } from './display-p3-images';
-import type { CalibrationCase } from './find-cases';
-import { type PixelScores, scorePixels } from './metrics/score-pixels';
-import { readAdjustments } from './read-adjustments';
-import { drawHeatmap } from './report/heatmap';
+import { makeReportImage, prepareReference, readPixels, type Size } from '#display-p3-images';
+import type { CalibrationCase } from '#find-cases';
+import { type PixelScores, scorePixels } from '#metrics/score-pixels';
+import { readAdjustments } from '#read-adjustments';
+import { drawHeatmap } from '#report/heatmap';
 import { renderPhoto, type RenderPhotoOptions } from '@prism/photo-engine';
 import type { PhotoAdjustments } from '@prism/xmp-adjustments';
 import { readFile } from 'node:fs/promises';
@@ -13,6 +13,8 @@ export interface ScoredCase {
   name: string;
   /** The Lightroom edits it was rendered with. */
   adjustments: PhotoAdjustments;
+  /** Whether Lightroom's export was in another color space than Display P3. */
+  isReferenceConverted: boolean;
   /** How many pixels wider and taller Prism's image is than Lightroom's, at full size. */
   sizeDifference: Size;
   scores: PixelScores;
@@ -68,8 +70,7 @@ export async function scoreCase(photo: CalibrationCase): Promise<CaseResult> {
 }
 
 async function compareWithReference(photo: CalibrationCase): Promise<ScoredCase> {
-  const reference = await readFile(photo.reference);
-  const referenceSize = await readDisplayP3Size(reference);
+  const reference = await prepareReference(await readFile(photo.reference));
   const original = await readFile(photo.original);
   const adjustments = await readAdjustments(photo, original);
 
@@ -84,9 +85,9 @@ async function compareWithReference(photo: CalibrationCase): Promise<ScoredCase>
     quality: 90,
   });
 
-  const size = comparedSize(referenceSize);
+  const size = comparedSize(reference.size);
   const scores = scorePixels(
-    await readPixels(reference, size),
+    await readPixels(reference.image, size),
     await readPixels(rendered.data, size),
   );
   return {
@@ -94,15 +95,16 @@ async function compareWithReference(photo: CalibrationCase): Promise<ScoredCase>
     images: {
       heatmap: await drawHeatmap(scores.colorDifference.perPixel, size),
       original: unedited.data,
-      reference: await makeReportImage(reference, size),
+      reference: await makeReportImage(reference.image, size),
       rendered: await makeReportImage(rendered.data, comparedSize(rendered)),
     },
+    isReferenceConverted: reference.isConverted,
     kind: 'scored',
     name: photo.name,
     scores,
     sizeDifference: {
-      height: rendered.height - referenceSize.height,
-      width: rendered.width - referenceSize.width,
+      height: rendered.height - reference.size.height,
+      width: rendered.width - reference.size.width,
     },
   };
 }

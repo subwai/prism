@@ -1,4 +1,4 @@
-import type { Size } from '../display-p3-images';
+import type { Size } from '#display-p3-images';
 import sharp from 'sharp';
 
 /** The ΔE shown as the brightest color. Anything more different looks the same. */

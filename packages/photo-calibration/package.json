@@ -1,0 +1,32 @@
+{
+  "name": "@prism/photo-calibration",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#*": [
+      "./src/*",
+      "./src/*.ts"
+    ]
+  },
+  "scripts": {
+    "calibrate": "node src/run.ts",
+    "check": "tsc",
+    "lint": "oxlint",
+    "test": "vitest run",
+    "test:ui": "vitest watch --ui"
+  },
+  "devDependencies": {
+    "@prism/photo-engine": "workspace:*",
+    "@prism/typescript-configs": "workspace:*",
+    "@prism/vitest-config": "workspace:*",
+    "@prism/xmp-adjustments": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/ui": "catalog:",
+    "oxlint": "catalog:",
+    "sharp": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

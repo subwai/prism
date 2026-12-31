@@ -1,5 +1,5 @@
-import type { CaseResult } from '../score-case';
-import { SCORE_COLUMNS } from './score-columns';
+import { SCORE_COLUMNS } from '#report/score-columns';
+import type { CaseResult } from '#score-case';
 
 /** The scores as lines of text in even columns, a photo each, with what went wrong for the others. */
 export function summaryTable(results: CaseResult[]): string {

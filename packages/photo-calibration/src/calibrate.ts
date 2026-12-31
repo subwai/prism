@@ -1,16 +1,16 @@
-import { findCases } from './find-cases';
-import { writeContactSheet } from './report/contact-sheet';
-import { summaryTable } from './report/summary-table';
-import { type CaseResult, scoreCase } from './score-case';
+import { findCases } from '#find-cases';
+import { writeContactSheet } from '#report/contact-sheet';
+import { summaryTable } from '#report/summary-table';
+import { type CaseResult, scoreCase } from '#score-case';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
 const USAGE =
-  'Usage: pnpm -F @prism/photo-engine calibrate <folder> [--out <folder>]\n' +
+  'Usage: pnpm -F @prism/photo-calibration calibrate <folder> [--out <folder>]\n' +
   'PRISM_CALIBRATION_DIR can name the folder of photos instead.';
 
 /** Git ignores folders named `out`. */
-const DEFAULT_OUT = path.join(import.meta.dirname, 'out');
+const DEFAULT_OUT = path.resolve(import.meta.dirname, '../out');
 
 function print(line: string): void {
   process.stdout.write(`${line}\n`);
@@ -51,7 +51,11 @@ export async function calibrate(commandLine: string[]): Promise<void> {
   const results: CaseResult[] = [];
   for (const photo of cases) {
     print(`Rendering ${photo.name}…`);
-    results.push(await scoreCase(photo));
+    const result = await scoreCase(photo);
+    if (result.kind === 'scored' && result.isReferenceConverted) {
+      print('  Its reference is not in Display P3, so it was converted.');
+    }
+    results.push(result);
   }
   if (results.length === 0) {
     printProblem('Found no photo with a Lightroom export beside it.');

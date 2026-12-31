@@ -1,4 +1,4 @@
-import type { ScoredCase } from '../score-case';
+import type { ScoredCase } from '#score-case';
 
 /** One column of scores, which the printed table and the report's page share. */
 interface ScoreColumn {

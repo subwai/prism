@@ -1,4 +1,4 @@
-# Lightroom calibration
+# @prism/photo-calibration
 
 Compares what Prism makes of a photo's Lightroom edits with what Lightroom itself makes of them. It
 gives each photo a few scores, and writes a page to compare the images by eye. Use it to tune the
@@ -27,7 +27,8 @@ In Lightroom Classic:
 3. Export them to another folder with these settings, then move the exports in beside the originals
    as `<name>.reference.jpg`:
    - **Image Format:** JPEG, quality 100
-   - **Color Space:** Display P3. Other color spaces are refused.
+   - **Color Space:** Display P3. An export in another color space is converted, and the
+     command says so, but sRGB has already lost the most vivid colors, which then score as different.
    - **Resize to Fit:** off, so the size of a crop can be checked to the pixel
    - **Output Sharpening** and **Watermarking:** off
 
@@ -38,7 +39,7 @@ clear which one the export is of, and the photo is skipped.
 
 ```sh
 pnpm turbo build -F @prism/photo-engine
-pnpm -F @prism/photo-engine calibrate ~/Pictures/calibration --out ~/Desktop/calibration
+pnpm -F @prism/photo-calibration calibrate ~/Pictures/calibration --out ~/Desktop/calibration
 ```
 
 Build first after every change to the Rust code, or the scores are those of the last build. The
@@ -73,12 +74,16 @@ Prism never shows, such as AI masks.
 
 ## How it is organized
 
-`run.ts` is the command. It loads the rest through Vite, as the XMP parser is TypeScript that Node
+`src/run.ts` is the command. It loads the rest through Vite, as the XMP parser is TypeScript that Node
 can't load by itself. The files beside it are the steps, from finding the photos to scoring one.
 
-- `metrics/` holds the arithmetic of the scores. It works on plain arrays of pixels, and knows nothing
+- `src/metrics/` holds the arithmetic of the scores. It works on plain arrays of pixels, and knows nothing
   of files, Sharp or the engine, so its tests are quick and need no photos.
-- `report/` holds what the command prints and writes. It takes scores and works out none.
+- `src/report/` holds what the command prints and writes. It takes scores and works out none.
 
 Photos are rendered one at a time, as a large RAW photo takes hundreds of megabytes. Tests here cover
 the arithmetic only. Never add one that decodes a photo, as CI runs them on every change.
+
+No other package may depend on this one. Turborepo counts what `@prism/photo-engine` depends on as part
+of the root package, so with this harness or the XMP parser among it, every change to them would run
+every check and compile the Rust again.

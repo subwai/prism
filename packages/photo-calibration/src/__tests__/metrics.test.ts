@@ -1,6 +1,6 @@
-import { ciede2000 } from '../metrics/ciede2000';
-import { displayP3ToLab, type Lab } from '../metrics/lab';
-import { type Pixels, scorePixels } from '../metrics/score-pixels';
+import { ciede2000 } from '#metrics/ciede2000';
+import { displayP3ToLab, type Lab } from '#metrics/lab';
+import { type Pixels, scorePixels } from '#metrics/score-pixels';
 import { expect, test } from 'vitest';
 
 const EDGE = 16;

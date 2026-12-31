@@ -1,4 +1,4 @@
-import type { CalibrationCase } from './find-cases';
+import type { CalibrationCase } from '#find-cases';
 import { parseXmpAdjustments, type PhotoAdjustments } from '@prism/xmp-adjustments';
 import { readFile } from 'node:fs/promises';
 

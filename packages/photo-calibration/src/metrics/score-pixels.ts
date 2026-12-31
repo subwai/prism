@@ -1,7 +1,7 @@
-import { type ChannelDifference, compareChannel } from './channels';
-import { ciede2000 } from './ciede2000';
-import { displayP3ToLab } from './lab';
-import { structuralSimilarity } from './ssim';
+import { type ChannelDifference, compareChannel } from '#metrics/channels';
+import { ciede2000 } from '#metrics/ciede2000';
+import { displayP3ToLab } from '#metrics/lab';
+import { structuralSimilarity } from '#metrics/ssim';
 
 /** A decoded Display P3 image. */
 export interface Pixels {

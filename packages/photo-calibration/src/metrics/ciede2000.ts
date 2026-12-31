@@ -1,4 +1,4 @@
-import type { Lab } from './lab';
+import type { Lab } from '#metrics/lab';
 
 const FULL_TURN = 360;
 const HALF_TURN = 180;

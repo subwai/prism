@@ -1,6 +1,6 @@
-import type { CaseResult, ScoredCase } from '../score-case';
-import { HEATMAP_COLORS, HEATMAP_LIMIT } from './heatmap';
-import { SCORE_COLUMNS } from './score-columns';
+import { HEATMAP_COLORS, HEATMAP_LIMIT } from '#report/heatmap';
+import { SCORE_COLUMNS } from '#report/score-columns';
+import type { CaseResult, ScoredCase } from '#score-case';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
