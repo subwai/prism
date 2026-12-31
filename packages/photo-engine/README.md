@@ -75,8 +75,10 @@ changing it.
 
 LibRaw's source isn't in Git. The build downloads a release's source archive from
 [LibRaw's GitHub](https://github.com/LibRaw/LibRaw), checks its SHA-256, and unpacks what the addon
-needs into `vendor/LibRaw`, which Git ignores. It stays there, so only the first build in a checkout
-needs the network. Plain `cargo` commands need the source too. If it's missing, fetch it with
+needs into `vendor/LibRaw`, which Git ignores. Once LibRaw is compiled, its static library and
+headers are kept in `vendor/libraw-prebuilt` (cached across CI runs too), so edits to the Rust code
+or the C++ bridge skip downloading and recompiling LibRaw. Plain `cargo` commands need either the
+source or the prebuilt cache. If both are missing, build once with
 `pnpm -F @prism/photo-engine build`: through `turbo`, a build that is already cached fetches nothing.
 
 `scripts/fetch-libraw.ts` names the release and its SHA-256. To update LibRaw, change both.
