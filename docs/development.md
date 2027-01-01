@@ -287,9 +287,10 @@ addon takes it with `workspace = true`, adding the features it needs. A change t
   safe fallback) while keeping case-only renames allowed; batched directory listings with exact
   file IDs (avoiding per-file opens on Windows); and volume-plus-root identity lookups for
   read-only hosts. On macOS, `build` makes one universal addon with `lipo`.
-- `packages/photo-engine` reads camera RAW files with LibRaw and renders photos with Lightroom's
-  tone, color, mask, crop, straighten and vignette settings, in Display P3. Its `build` downloads LibRaw's
-  source, the first time in a checkout, and compiles it in. That is C++, so Linux needs a C++
+- `packages/photo-engine` reads camera RAW files with LibRaw, develops most of them itself, on several
+  cores or the graphics card, and renders photos with Lightroom's tone, color, mask, crop, straighten and
+  vignette settings, in Display P3. Its `build` downloads LibRaw's source, the first time in a checkout,
+  and compiles it in. That is C++, so Linux needs a C++
   compiler such as `g++`; macOS and Windows have one with the tools above. Its support for graphics
   cards, through [wgpu](https://wgpu.rs), needs nothing installed on any system.
 - `packages/trash` moves files to the system's Trash and back: the Trash of the file's volume on

@@ -130,7 +130,7 @@ impl<'a> Masks<'a> {
     let uses_tone_areas = scene_light.tone.uses_areas();
     if uses_clarity || uses_tone_areas {
       // Measured once for both.
-      render.measure_windows(commands, &self.programs.measure_cells, adjusted);
+      render.measure_windows(commands, &self.programs.measure_cells, &[(2, adjusted)]);
     }
     if uses_clarity {
       let lines = &render.areas.clarity_lines;

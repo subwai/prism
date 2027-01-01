@@ -66,6 +66,11 @@ pub fn for_each_row<Value: Send, Room>(
   });
 }
 
+/// Calls `work` with each number from 0 to `count`, several at once, for work that doesn't come in rows.
+pub fn run_numbered_tasks(count: u32, work: impl Fn(u32) + Send + Sync) {
+  run_on_threads(|| (0..count).into_par_iter().for_each(work));
+}
+
 #[cfg(test)]
 mod tests {
   use super::*;

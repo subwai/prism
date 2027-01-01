@@ -54,24 +54,20 @@ fn cell_count(grid: &CellGrid) -> u32 {
 }
 
 impl Render<'_> {
-  /// Measures how bright the window around each cell is. `measure_cells` is the program that reads
-  /// `pixels`.
+  /// Measures how bright the window around each cell is. `measure_cells` is the program that reads the
+  /// photo from `sources`.
   pub fn measure_windows(
     &self,
     commands: &mut CommandEncoder,
     measure_cells: &Program,
-    pixels: &Buffer,
+    sources: &[(u32, &Buffer)],
   ) {
     let windows = &self.areas.windows;
+    let others = [(0, &self.settings), (1, &self.tables), (3, windows)];
     measure_cells.run(
       self.device,
       commands,
-      &[
-        (0, &self.settings),
-        (1, &self.tables),
-        (2, pixels),
-        (3, windows),
-      ],
+      &[&others, sources].concat(),
       cell_count(&self.grid),
     );
     self.average_windows(commands, windows);

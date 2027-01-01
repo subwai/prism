@@ -16,11 +16,10 @@ an unedited RAW photo.
 
 **Rendering a photo**, in this order:
 
-1. Decode it. LibRaw develops RAW files, at half their
-   width and height when asked. That takes about a third of the time: 0.3 s rather than 0.9 s for a
-   24-megapixel photo on an Apple silicon Mac, and far less than that for Fujifilm's X-Trans sensors,
-   whose full size takes 8 s. libjpeg decodes a JPEG straight to a smaller size, down to an eighth,
-   where the finished image needs no more.
+1. Decode it. LibRaw reads a RAW file's sensor data, which the engine then turns into colors, at half
+   the width and height when asked; see [How RAW photos are developed](#how-raw-photos-are-developed).
+   libjpeg decodes a JPEG straight to a smaller size, down to an eighth, where the finished image needs
+   no more.
 2. Go back from the finished photo a JPEG, TIFF or PNG holds to the light of the scene, if step 3 or 4
    changes it. A RAW file holds that light already.
 3. Change its white balance.
@@ -42,7 +41,7 @@ at full size, to look at the photo up close, uses every pixel.
 Steps 1 to 10 work on 32-bit floating-point numbers in linear light, where twice the light is twice
 the number. The colors are those of ProPhoto RGB, which holds nearly everything a camera records, so
 that nothing is cut off before the last step. This takes 12 bytes a pixel: about 290 MB for a
-24-megapixel photo. A step whose settings are left out or all 0 is skipped.
+24-megapixel photo on the processor. A step whose settings are left out or all 0 is skipped.
 
 Tone, colors and masks are applied before cropping, on the whole photo, so a crop never changes how
 the rest looks, and masks lie where Lightroom placed them. The vignette comes after, as it follows the
@@ -64,7 +63,8 @@ A photo's rows don't depend on each other, so the steps work on several rows at 
 share one group of threads: two fewer than the computer has processor cores, and at most six, so that
 the app's window and its file reads always have cores of their own. Images under about 360 × 360
 pixels are done on the calling thread, sooner than the others would have woken up. Decoding and
-encoding use one thread each.
+encoding use one thread each, but for Canon's CR3 files: those hold the pixels behind each of the four
+filters apart, so four threads read them, in 50 ms rather than 190 for 24 megapixels.
 
 `PRISM_ENGINE_THREADS` sets the number of threads instead, to compare timings. With `1`, a render
 works on one row at a time.
@@ -87,21 +87,24 @@ rather than 0.39 s as a preview, and 0.04 s rather than 0.07 s as a thumbnail. T
 to 0.4 s longer, as it compiles the programs. Those for masks are compiled by the first photo that has one.
 
 - **The photo goes to the card once, and the finished image comes back once.** A JPEG or PNG goes as
-  the 3 bytes a pixel it is stored with, and comes back with 3. Nothing in between is copied back.
+  the 3 bytes a pixel it is stored with, a RAW photo as the 2 its sensor recorded, and the image comes
+  back with 3. Nothing in between is copied back.
 - **Both ways give the same colors.** The programs take every table, matrix and constant from the steps
   for the processor, so tuning a slider changes both. Tests compare the two for each edit.
 - **Memory is the slow part.** Making room for a whole photo at full precision, 384 MB for 24
   megapixels, takes longer than any edit. So where a photo is neither straightened nor shrunk and has no
-  masks, one program does everything, from the stored bytes to the finished ones. Masks change the photo
+  masks, one program does everything, from the stored bytes to the finished ones. That one works out a RAW
+  photo's colors a pixel at a time, as it edits them. Masks change the photo
   in place, one after the other, so more of them take no more room.
 - **A brush is cut into tiles.** The processor lists the dabs that reach each square of 16 × 16 pixels, in
   the order they were painted, and a pixel goes only through its own tile's. So the time a brush takes
   depends on how much its dabs overlap: 5,000 of them on 24 megapixels take about 1 ms if they are 120
   pixels wide, 9 ms at 240 and 58 ms at 600, where the processor takes 20, 60 and 330 ms.
-- **The processor keeps what it does as fast.** That is a photo of under a megapixel, which most
-  thumbnails are made from, one without edits, and a RAW photo with no more than white balance and
+- **The processor keeps what it does as fast.** That is a photo edited at under a megapixel, as most
+  thumbnails are, one without edits, and one that LibRaw developed with no more than white balance and
   tone: its pixels are floating-point numbers, which take longer to load. Masks are slower work, so a
   photo with any goes to the card from a quarter of a megapixel on, thumbnails included.
+- **Every other RAW photo goes to the card**, edited or not, as working out its colors is work, too.
 
 The card is only ever a help, so a computer without one renders everything all the same:
 
@@ -184,6 +187,36 @@ angle, the frame's width isn't `right - left`: `src/crop.rs` has a drawing and t
 corners are fractions of the photo as it is stored, before its EXIF orientation. So for a photo taken
 with the camera turned, the crop's left edge can be the top of the photo as people see it.
 
+### How RAW photos are developed
+
+Nearly every camera's sensor has a Bayer pattern: each pixel lies behind a red, a green or a blue filter,
+and records only that color. LibRaw reads those numbers from the file, and nothing more. Finding the two
+colors each pixel is missing, called demosaicing, is the engine's own step, as LibRaw does it on one
+thread. It runs on several threads or on the graphics card, along with the edits:
+
+- **At full size**, a missing color is the mean of the nearest pixels that recorded it, corrected by how
+  much the pixel's own color changes around there. This is the method of Malvar, He and Cutler.
+- **At half size**, every 2 × 2 pixels make one, as together they recorded every color.
+- **Blown-out highlights keep what the sensor still knows.** Green mostly fills up first. Where it has,
+  it is taken to be as bright as red and blue, so a bright cloud stays grey rather than turning pink,
+  and a lower exposure or highlights slider brings its detail back. Only where all three are full is
+  there nothing left to bring back.
+
+LibRaw still develops what isn't such a pattern or needs more than that: Fujifilm's X-Trans sensors,
+Foveon's, black-and-white cameras, DNGs that hold every color already, sensors with pixels that aren't
+square, and a few models with quirks of their own. Those take as long as they did: 8 s at full size for
+X-Trans.
+
+On an M3 Mac, a 24-megapixel CR3 photo takes 0.18 s at full size with the graphics card and 0.22 s without,
+where LibRaw took 0.82 s. A 2560-pixel preview of it at half size takes 0.24 s rather than 0.41 s, of which
+encoding the WebP is 0.14 s, and a thumbnail 0.08 s rather than 0.27 s. What is left is mostly reading the
+file, which only CR3 files let several threads do: a 16-megapixel NEF photo takes 0.15 s to read, and
+0.23 s in all at full size rather than 0.59 s.
+
+The frame the camera shows is cut out only after the sensor's data is read. Many of LibRaw's decoders
+count the rows they read from the sensor's top rather than the frame's, so with the frame cut out first,
+they leave its last rows unread. That showed as a strip of random pixels under photos from older Nikons.
+
 ### How RAW photos look
 
 A RAW file is developed with the camera's white balance, and then gets what Lightroom gives every RAW
@@ -197,8 +230,8 @@ photo before its first edit:
   Crops are measured on that JPEG's frame, so the rest is left out.
 
 It looks like Lightroom's "Adobe Standard" profile, so its colors can differ from the camera's preview.
-LibRaw can also brighten each photo by its own histogram, and take its brightest pixel for white. Both
-are turned off: they would give every photo a different starting point for its exposure setting.
+LibRaw can also brighten each photo by its own histogram, and take its brightest pixel for white. Neither
+is done: they would give every photo a different starting point for its exposure setting.
 
 ### What it can't read
 

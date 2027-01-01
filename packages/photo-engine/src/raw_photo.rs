@@ -2,12 +2,16 @@
 //! and it wraps those calls in safe Rust.
 
 use crate::LinearImage;
+use crate::bayer::BayerMosaic;
+use crate::parallel_rows::{for_each_row, run_numbered_tasks};
+use crate::photo_pixels::PhotoPixels;
 use crate::sensor_colors::SensorColors;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageBuffer};
 use moxcms::Matrix3d;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::marker::PhantomData;
+use std::mem::MaybeUninit;
 use std::ptr;
 
 // Not called from Rust: naming the crate is what links zlib, which LibRaw calls. It also calls
@@ -30,8 +34,30 @@ const SUCCESS: c_int = 0;
 /// LibRaw's `LIBRAW_FILE_UNSUPPORTED`: the bytes are not a RAW file it knows.
 const FILE_UNSUPPORTED: c_int = -2;
 
+/// Does one part of some work of LibRaw's, the one with this number.
+type Task = unsafe extern "C" fn(work: *mut c_void, number: u32);
+
+/// What the bridge says of a sensor with a Bayer pattern. It has the same fields, and explains them.
+#[repr(C)]
+struct RecordedMosaic {
+  values: *const u16,
+  stride: usize,
+  width: u32,
+  height: u32,
+  filters: [u32; 4],
+  black: [f32; 4],
+  white: f32,
+  white_balance: [f32; 4],
+  to_pro_photo: [[f32; 3]; 3],
+}
+
 unsafe extern "C" {
-  fn prism_libraw_open(bytes: *const u8, length: usize, error: *mut c_int) -> *mut c_void;
+  fn prism_libraw_open(
+    bytes: *const u8,
+    length: usize,
+    run_on_threads: extern "C" fn(Task, *mut c_void, u32),
+    error: *mut c_int,
+  ) -> *mut c_void;
   fn prism_libraw_close(raw: *mut c_void);
   fn prism_libraw_error_message(error: c_int) -> *const c_char;
   fn prism_libraw_read_preview(
@@ -48,6 +74,8 @@ unsafe extern "C" {
   ) -> bool;
   fn prism_libraw_baseline_exposure(raw: *const c_void) -> f32;
   fn prism_libraw_orientation(raw: *const c_void) -> c_int;
+  fn prism_libraw_unpack(raw: *mut c_void) -> c_int;
+  fn prism_libraw_read_bayer(raw: *mut c_void, mosaic: *mut RecordedMosaic) -> bool;
   fn prism_libraw_develop(
     raw: *mut c_void,
     half_size: bool,
@@ -76,7 +104,8 @@ impl<'bytes> RawPhoto<'bytes> {
   pub fn open(bytes: &'bytes [u8]) -> Result<Option<Self>, String> {
     let mut error = SUCCESS;
     // SAFETY: the bytes outlive the handle, by this type's lifetime.
-    let handle = unsafe { prism_libraw_open(bytes.as_ptr(), bytes.len(), &mut error) };
+    let handle =
+      unsafe { prism_libraw_open(bytes.as_ptr(), bytes.len(), run_on_threads, &mut error) };
     if error == FILE_UNSUPPORTED {
       return Ok(None);
     }
@@ -150,9 +179,59 @@ impl<'bytes> RawPhoto<'bytes> {
       .unwrap_or(Orientation::NoTransforms)
   }
 
-  /// Develops the sensor's data into an image in the working space, at half its width and height with
-  /// `half_size`, which takes about a third of the time. It lies as the sensor did, not upright.
-  pub fn develop(self, half_size: bool) -> Result<LinearImage, String> {
+  /// Reads the sensor's data, for an image in the working space that lies as the sensor did, not upright.
+  /// With `half_size`, that has half the width and height.
+  ///
+  /// Nearly all cameras have a sensor with a Bayer pattern, whose data is turned into colors later, along
+  /// with the edits. LibRaw does it here for the others, such as Fujifilm's X-Trans.
+  pub fn develop(mut self, half_size: bool) -> Result<PhotoPixels, String> {
+    // SAFETY: the handle is open.
+    check(unsafe { prism_libraw_unpack(self.handle) })?;
+    match self.read_mosaic() {
+      Some(mosaic) => Ok(PhotoPixels::Bayer { mosaic, half_size }),
+      None => Ok(PhotoPixels::Converted(self.develop_with_libraw(half_size)?)),
+    }
+  }
+
+  /// Copies what the sensor recorded inside the camera's frame, once it was read. `None` if its data is
+  /// for LibRaw to develop.
+  fn read_mosaic(&mut self) -> Option<BayerMosaic> {
+    let mut recorded = MaybeUninit::uninit();
+    // SAFETY: the handle is open, and the bridge writes every field where it says the mosaic is one.
+    let recorded: RecordedMosaic = unsafe {
+      if !prism_libraw_read_bayer(self.handle, recorded.as_mut_ptr()) {
+        return None;
+      }
+      recorded.assume_init()
+    };
+    let (width, height) = (recorded.width as usize, recorded.height as usize);
+    // SAFETY: the bridge checked that the frame lies on the sensor, and `self` keeps its data.
+    let sensor = unsafe {
+      std::slice::from_raw_parts(recorded.values, (height - 1) * recorded.stride + width)
+    };
+    let mut values = vec![0; width * height];
+    for_each_row(
+      &mut values,
+      width,
+      || (),
+      |(), y, row| row.copy_from_slice(&sensor[y * recorded.stride..][..width]),
+    );
+    Some(BayerMosaic {
+      values,
+      width: recorded.width,
+      height: recorded.height,
+      filters: recorded.filters.map(|color| color as usize),
+      black: recorded.black,
+      gains: recorded
+        .white_balance
+        .map(|multiplier| multiplier / recorded.white),
+      brightest: recorded.white_balance,
+      to_working_space: recorded.to_pro_photo,
+    })
+  }
+
+  /// Has LibRaw develop the sensor's data, once it was read.
+  fn develop_with_libraw(self, half_size: bool) -> Result<LinearImage, String> {
     let (mut width, mut height, mut channels) = (0, 0, 0);
     // SAFETY: the handle is open, and the other pointers are to the variables above.
     check(unsafe {
@@ -198,4 +277,20 @@ fn check(error: c_int) -> Result<(), String> {
     "LibRaw can't read this RAW photo: {}.",
     message.to_string_lossy()
   ))
+}
+
+/// Does the parts numbered from 0 to `count` of some work of LibRaw's on the shared threads.
+extern "C" fn run_on_threads(task: Task, work: *mut c_void, count: u32) {
+  /// The work, which the bridge makes safe to do from several threads.
+  #[derive(Clone, Copy)]
+  struct SharedWork(*mut c_void);
+  // SAFETY: the bridge's tasks work on separate parts, and take a lock to read the file.
+  unsafe impl Sync for SharedWork {}
+
+  let work = SharedWork(work);
+  run_numbered_tasks(count, |number| {
+    let SharedWork(work) = &work;
+    // SAFETY: the bridge keeps the work until this returns, and its tasks let no exception out.
+    unsafe { task(*work, number) }
+  });
 }

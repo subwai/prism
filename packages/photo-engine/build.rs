@@ -85,6 +85,9 @@ fn new_cpp_build(include_root: &Path) -> cc::Build {
     .define("LIBRAW_NODLL", None)
     .define("USE_JPEG", None)
     .define("USE_ZLIB", None)
+    // The list LibRaw otherwise keeps of the memory it takes for a CR3 file isn't safe to use from
+    // several threads, which the bridge reads those with. Without it, LibRaw frees each piece itself.
+    .define("LIBRAW_NO_CR3_MEMPOOL", None)
     .includes(include_folders("DEP_JPEG_INCLUDE"))
     .includes(include_folders("DEP_Z_INCLUDE"))
     // LibRaw's own warnings, which are not ours to fix.

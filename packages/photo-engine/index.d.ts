@@ -215,8 +215,8 @@ export type RenderAcceleration = 'auto' | 'gpu' | 'cpu';
 /** How to render a photo. */
 export interface RenderPhotoOptions {
   /**
-   * Decodes a RAW photo at half its width and height, in about a third of the time. Other photos
-   * ignore it. Defaults to `false`.
+   * Develops a RAW photo at half its width and height, for a small image. That takes less time and
+   * memory. Other photos ignore it. Defaults to `false`.
    */
   halfSize?: boolean;
   /** What light the photo was taken in. Defaults to `'as-shot'`. */

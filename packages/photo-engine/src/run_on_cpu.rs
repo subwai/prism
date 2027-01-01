@@ -9,8 +9,9 @@ use crate::prepared_pipeline::PreparedPipeline;
 use crate::resize::shrink_to;
 use crate::scene_light::restore_scene_light;
 
-/// Edits `photo`, which has the size `edits` were prepared for, and crops and shrinks it.
-pub fn run_on_cpu(mut photo: LinearImage, edits: &PreparedPipeline) -> Result<LinearImage, String> {
+/// Shrinks `photo` to the size it is edited at, edits it, and crops and shrinks it.
+pub fn run_on_cpu(photo: LinearImage, edits: &PreparedPipeline) -> Result<LinearImage, String> {
+  let mut photo = shrink_to(photo, edits.photo_size)?;
   change_whole_photo(&mut photo, edits);
   apply_masks(&mut photo, &edits.masks);
   if let Some(frame) = &edits.frame {

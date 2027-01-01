@@ -7,10 +7,11 @@
 mod areas;
 mod buffers;
 mod image_places;
-mod lanczos_weights;
 pub mod masks;
+mod photo_source;
 pub mod programs;
 mod settings;
+mod shrinking;
 mod tables;
 
 use super::program::Program;
@@ -21,13 +22,14 @@ use crate::photo_pixels::PhotoPixels;
 use crate::prepared_pipeline::PreparedPipeline;
 use crate::tone::ToneChange;
 use areas::AreaBuffers;
-use buffers::{load_numbers, load_pixels, load_settings, make_buffer, make_image};
-use bytemuck::cast_slice;
+use buffers::{load_numbers, load_settings, make_buffer, make_image};
 use image::RgbImage;
-use image_places::{ImagePlace, ImagePlaces};
+use image_places::ImagePlaces;
 use masks::Masks;
+use photo_source::PhotoSource;
 use programs::EditPrograms;
 use settings::Settings;
+use shrinking::Shrinking;
 use tables::Tables;
 use wgpu::{Buffer, CommandEncoder, CommandEncoderDescriptor, Device};
 
@@ -35,7 +37,7 @@ use wgpu::{Buffer, CommandEncoder, CommandEncoderDescriptor, Device};
 const PIXELS_AT_ONCE: u32 = 4;
 const BYTES_AT_ONCE: u64 = 12;
 
-/// Edits `photo`, crops and shrinks it, and gives it in Display P3.
+/// Shrinks `photo` to the size it is edited at, edits it, crops and shrinks it, and gives it in Display P3.
 pub fn edit_photo(
   renderer: &GpuRenderer,
   photo: &PhotoPixels,
@@ -45,20 +47,29 @@ pub fn edit_photo(
   check_fits(renderer, &places)?;
   let programs = renderer.edit_programs()?;
   let mut tables = Tables::default();
+  let photo_shrinking = Shrinking::new(&places.decoded, &places.photo, &mut tables);
+  let source_settings = photo.source_settings(&mut tables);
   let masks = Masks::new(renderer, &edits.masks, &places.photo, &mut tables)?;
 
   // Kept until the finished image is back, when all the buffers are dropped, too.
   let _turn = renderer.wait_for_turn();
   let device = &renderer.device;
-  let render = Render::new(device, programs, photo, edits, places, tables);
-  let photo = load_pixels(device, &renderer.queue, photo.as_bytes())?;
+  let render = Render::new(device, programs, edits, places, tables);
+  let mut photo = PhotoSource::load(renderer, photo, &source_settings)?;
   let mut commands = device.create_command_encoder(&CommandEncoderDescriptor::default());
+  if let Some(shrinking) = &photo_shrinking {
+    photo = render.shrink_photo(&mut commands, &photo, shrinking);
+  }
   if edits.tone.as_ref().is_some_and(ToneChange::uses_areas) {
-    render.measure_windows(&mut commands, &programs.measure_cells, &photo);
+    render.measure_windows(
+      &mut commands,
+      &programs.measure_cells,
+      &[(2, &photo.pixels), (6, &photo.settings)],
+    );
     let tone_lines = &render.areas.tone_lines;
     render.fit_lines(&mut commands, &programs.fit_tone_lines, tone_lines);
   }
-  let stored = if masks.is_some() || render.places.is_turned || render.places.shrinks() {
+  let stored = if masks.is_some() || render.places.is_turned || render.shrinking.is_some() {
     let adjusted = render.adjust_whole_photo(&mut commands, &photo);
     if let Some(masks) = &masks {
       masks.apply(&render, &mut commands, &adjusted);
@@ -73,8 +84,8 @@ pub fn edit_photo(
 
 /// Fails if an image on the way is too large for one of the card's buffers, as a wide panorama can be.
 fn check_fits(renderer: &GpuRenderer, places: &ImagePlaces) -> Result<(), String> {
-  // The finished image is never larger than the cropped one.
-  for place in [&places.photo, &places.cropped] {
+  // No other image on the way is larger than both of these.
+  for place in [&places.decoded, &places.cropped] {
     if !renderer.can_fit_rgba32f(place.width, place.height) {
       return Err(format!(
         "a photo of {} × {} pixels is too large for its memory.",
@@ -101,6 +112,8 @@ struct Render<'a> {
   grid: CellGrid,
   /// Room for those areas.
   areas: AreaBuffers,
+  /// How to shrink what the crop leaves, or `None` if that has its finished size already.
+  shrinking: Option<Shrinking>,
   settings: Buffer,
   tables: Buffer,
 }
@@ -109,16 +122,17 @@ impl<'a> Render<'a> {
   fn new(
     device: &'a Device,
     programs: &'a EditPrograms,
-    photo: &PhotoPixels,
     edits: &PreparedPipeline,
     places: ImagePlaces,
     mut tables: Tables,
   ) -> Self {
     let grid = CellGrid::for_picture(places.photo.width as usize, places.photo.height as usize);
-    let settings = Settings::new(photo, edits, &places, &grid, &mut tables);
+    let settings = Settings::new(edits, &places, &grid, &mut tables);
+    let shrinking = Shrinking::new(&places.cropped, &places.finished, &mut tables);
     Self {
       device,
       programs,
+      shrinking,
       places,
       areas: AreaBuffers::new(device, &grid),
       grid,
@@ -128,7 +142,7 @@ impl<'a> Render<'a> {
   }
 
   /// Applies white balance, tone, curves and colors to the photo.
-  fn adjust_whole_photo(&self, commands: &mut CommandEncoder, photo: &Buffer) -> Buffer {
+  fn adjust_whole_photo(&self, commands: &mut CommandEncoder, photo: &PhotoSource) -> Buffer {
     let adjusted = make_image(self.device, &self.places.photo);
     self.programs.adjust_whole_photo.run(
       self.device,
@@ -136,9 +150,10 @@ impl<'a> Render<'a> {
       &[
         (0, &self.settings),
         (1, &self.tables),
-        (2, photo),
+        (2, &photo.pixels),
         (3, &self.areas.tone_lines),
         (4, &adjusted),
+        (6, &photo.settings),
       ],
       self.places.photo.pixel_count(),
     );
@@ -164,44 +179,24 @@ impl<'a> Render<'a> {
   /// finishes it.
   fn crop_and_finish(&self, commands: &mut CommandEncoder, adjusted: Buffer) -> Buffer {
     let cropped = self.straighten(commands, adjusted);
-    if self.places.shrinks() {
-      let narrower = self.shrink_across(commands, &cropped);
-      self.finish(
-        commands,
-        &self.programs.shrink_and_finish,
-        &[(2, &narrower)],
-      )
-    } else {
-      self.finish(commands, &self.programs.finish_cropped, &[(2, &cropped)])
+    match &self.shrinking {
+      Some(shrinking) => self.shrink_and_finish(commands, &cropped, shrinking),
+      None => self.finish(commands, &self.programs.finish_cropped, &[(2, &cropped)]),
     }
-  }
-
-  /// Shrinks the cropped image to its finished width. It keeps its height.
-  fn shrink_across(&self, commands: &mut CommandEncoder, cropped: &Buffer) -> Buffer {
-    let size = ImagePlace::whole((self.places.finished.width, self.places.cropped.height));
-    let narrower = make_image(self.device, &size);
-    self.programs.shrink_across.run(
-      self.device,
-      commands,
-      &[
-        (0, &self.settings),
-        (1, &self.tables),
-        (2, cropped),
-        (3, &narrower),
-      ],
-      size.pixel_count(),
-    );
-    narrower
   }
 
   /// Does everything to the photo in one program. A 24-megapixel photo then never takes the 384 MB it
   /// does between two programs, and making room for those takes longer than any of the edits.
-  fn adjust_and_finish(&self, commands: &mut CommandEncoder, photo: &Buffer) -> Buffer {
+  fn adjust_and_finish(&self, commands: &mut CommandEncoder, photo: &PhotoSource) -> Buffer {
     let program = &self.programs.adjust_and_finish;
     self.finish(
       commands,
       program,
-      &[(2, photo), (3, &self.areas.tone_lines)],
+      &[
+        (2, &photo.pixels),
+        (3, &self.areas.tone_lines),
+        (6, &photo.settings),
+      ],
     )
   }
 
@@ -218,15 +213,5 @@ impl<'a> Render<'a> {
     let buffers = [&others, sources].concat();
     program.run(self.device, commands, &buffers, run_count);
     stored
-  }
-}
-
-impl PhotoPixels {
-  /// The pixels as `unpack_srgb_p3.wgsl` reads them.
-  fn as_bytes(&self) -> &[u8] {
-    match self {
-      Self::Converted(image) => cast_slice(image),
-      Self::Stored { image, .. } => image,
-    }
   }
 }
