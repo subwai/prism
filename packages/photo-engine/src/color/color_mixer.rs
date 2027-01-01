@@ -14,20 +14,20 @@ const HUE_REACH: f32 = 0.66;
 const LUMINANCE_STRENGTH: f32 = 0.55;
 
 /// What the sliders do to one hue.
-struct HueChange {
+pub struct HueChange {
   /// Sine of the angle its hue turns by.
-  sin: f32,
+  pub sin: f32,
   /// Cosine of the angle its hue turns by.
-  cos: f32,
+  pub cos: f32,
   /// How much stronger or paler it gets, from -1 to 1.
-  strength: f32,
+  pub strength: f32,
   /// How much brighter or darker it gets, from -1 to 1.
-  brightness: f32,
+  pub brightness: f32,
 }
 
 /// The color mixer's sliders, worked out for every hue.
 pub struct ColorMixer {
-  changes: HueTable<HueChange>,
+  pub changes: HueTable<HueChange>,
 }
 
 /// Checks what can be checked without the photo.

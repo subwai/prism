@@ -25,27 +25,27 @@ const FADES: (f32, f32) = (0.1, 0.4);
 const DEFAULT_BLENDING: f64 = 50.0;
 
 /// What the sliders do to one range of tones.
-struct Grade {
+pub struct Grade {
   /// What a full tint adds to a color's `a`.
-  tint_a: f32,
+  pub tint_a: f32,
   /// What a full tint adds to a color's `b`.
-  tint_b: f32,
+  pub tint_b: f32,
   /// How much brighter or darker the range gets, from -1 to 1.
-  brightness: f32,
+  pub brightness: f32,
 }
 
 /// Color grading, made ready for any photo.
 pub struct ColorGrading {
   conversion: OklabConversion,
-  shadows: Grade,
-  midtones: Grade,
-  highlights: Grade,
+  pub shadows: Grade,
+  pub midtones: Grade,
+  pub highlights: Grade,
   /// The lightness where the shadows are half faded out.
-  shadows_end: f32,
+  pub shadows_end: f32,
   /// The lightness where the highlights are half faded in.
-  highlights_start: f32,
+  pub highlights_start: f32,
   /// How far to each side of those the ranges fade.
-  fade: f32,
+  pub fade: f32,
 }
 
 /// Checks what can be checked without the photo.

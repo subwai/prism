@@ -28,14 +28,14 @@ pub struct Frame {
   /// The size of the image it lies on.
   image_width: u32,
   image_height: u32,
-  center_x: f64,
-  center_y: f64,
+  pub center_x: f64,
+  pub center_y: f64,
   width: f64,
   height: f64,
   /// Sine of the clockwise angle.
-  sin: f64,
+  pub sin: f64,
   /// Cosine of the clockwise angle.
-  cos: f64,
+  pub cos: f64,
 }
 
 /// Checks what can be checked without the photo.
@@ -93,17 +93,18 @@ impl Frame {
     }
   }
 
-  fn is_turned(&self) -> bool {
+  /// Whether the photo is straightened, and not only cropped.
+  pub fn is_turned(&self) -> bool {
     self.sin != 0.0
   }
 
   /// The first column of the image, and the number of columns, in a frame that isn't turned.
-  fn columns(&self) -> (u32, u32) {
+  pub fn columns(&self) -> (u32, u32) {
     whole_pixels(self.center_x, self.width, self.image_width)
   }
 
   /// The first row and the number of rows.
-  fn rows(&self) -> (u32, u32) {
+  pub fn rows(&self) -> (u32, u32) {
     whole_pixels(self.center_y, self.height, self.image_height)
   }
 }

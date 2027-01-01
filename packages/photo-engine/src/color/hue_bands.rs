@@ -14,10 +14,10 @@ const MIDDLES: [f32; 8] = [0.0, 50.0, 95.0, 140.0, 195.0, 264.0, 294.0, 328.0];
 
 /// How strong a color must be for its hue to count fully. Below this it counts less and less, down to
 /// nothing for grey, whose hue is only noise.
-const CLEAR_HUE_CHROMA: f32 = 0.1;
+pub const CLEAR_HUE_CHROMA: f32 = 0.1;
 
 /// Steps in a table over all hues. Each is under a third of a degree, too small to see.
-const STEPS: usize = 2048;
+pub const STEPS: usize = 2048;
 
 /// A setting for each band, from red to magenta.
 pub type BandValues = [f32; 8];
@@ -61,7 +61,7 @@ impl HueBands {
 ///
 /// Its steps go around a square standing on its corner rather than around a circle, as finding where
 /// a color lies on a square takes no trigonometry.
-pub struct HueTable<T>(Vec<T>);
+pub struct HueTable<T>(pub Vec<T>);
 
 impl<T> HueTable<T> {
   /// Tabulates `value_at`, which takes a hue as an angle.

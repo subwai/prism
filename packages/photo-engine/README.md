@@ -75,10 +75,26 @@ with the standard library's. They change the finished image by at most one level
 
 ### The graphics card
 
-A graphics card can work on a photo's pixels much faster than the processor. The engine can start one
-and calculate on it, but for now the processor still runs every edit: the edits have no programs for
-the card yet. It is reached through [wgpu](https://wgpu.rs), so one set of programs, written in WGSL,
-will do for Metal on macOS, Direct3D 12 on Windows and Vulkan on Linux.
+A graphics card can work on a photo's pixels much faster than the processor. It has a program for
+every step but decoding, encoding and masks, so a photo with masks is for the processor. It is reached
+through [wgpu](https://wgpu.rs), so one set of programs, written in WGSL, does for Metal on macOS,
+Direct3D 12 on Windows and Vulkan on Linux.
+
+On an M3 Mac, a 24-megapixel JPEG with every edit but masks takes 0.16 s at full size, rather than the
+processor's 0.40 s, and 0.19 s rather than 0.24 s as a 2560-pixel preview. Nearly all the rest of that
+time goes to decoding and encoding, which the processor does either way. The first render takes up to
+0.4 s longer, as it compiles the programs.
+
+- **The photo goes to the card once, and the finished image comes back once.** A JPEG or PNG goes as
+  the 3 bytes a pixel it is stored with, and comes back with 3. Nothing in between is copied back.
+- **Both ways give the same colors.** The programs take every table, matrix and constant from the steps
+  for the processor, so tuning a slider changes both. Tests compare the two for each edit.
+- **Memory is the slow part.** Making room for a whole photo at full precision, 384 MB for 24
+  megapixels, takes longer than any edit. So where a photo is neither straightened nor shrunk, one
+  program does everything, from the stored bytes to the finished ones.
+- **The processor keeps what it does as fast.** That is a photo of under a megapixel, which most
+  thumbnails are made from, one without edits, and a RAW photo with no more than white balance and
+  tone: its pixels are floating-point numbers, which take longer to load.
 
 The card is only ever a help, so a computer without one renders everything all the same:
 
@@ -185,7 +201,7 @@ are turned off: they would give every photo a different starting point for its e
 `src/` holds the Rust, with one module per step, and the entry module with the calls Node sees.
 Rendering has two halves. Preparing turns the settings into matrices, tables and places on the photo,
 without looking at a pixel, and running applies them. So another way to run the edits, such as on the
-graphics card, can start from the same numbers. A step knows nothing of the others: it has a type that
+graphics card, starts from the same numbers. A step knows nothing of the others: it has a type that
 holds what it prepared, with a function that changes a row of the photo. A new step is a new module, a
 field where the steps are prepared, and a line where they are run. The algorithms a step is built from, such as a filter, go
 in a folder named for the step. What several steps use, such as a curve kept as a table, has a module
@@ -193,7 +209,10 @@ of its own beside them. Only one module calls LibRaw. It goes through a small C+
 it, because LibRaw's settings are fields of C++ structs whose layout changes between versions. The
 calls to libjpeg have a folder of their own, which turns its errors into Rust's: left alone, libjpeg
 ends the process over a damaged file. Only the graphics card's folder uses wgpu. The programs the card
-runs are `.wgsl` files there, each beside the Rust that starts it.
+runs are `.wgsl` files there, each beside the Rust that starts it. WGSL can't include one file in
+another, so each program is a list of files that are joined, and what several share has a folder of its
+own. A change to how a step works needs the same change in its program. Never write a tuned number in
+WGSL: declare it there with `override`, and pass it from the step's Rust.
 
 `scripts/` holds the build, which first fetches LibRaw's source into `vendor/`. Never edit that
 source: the next fetch replaces it. Node loads the addon through the hand-written `index.js` and

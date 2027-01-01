@@ -12,7 +12,7 @@ use crate::working_space::luminance;
 /// The mixer's sliders, worked out for every hue.
 pub struct GrayMixer {
   /// How much brighter or darker each hue gets, from -1 to 1.
-  brightness: HueTable<f32>,
+  pub brightness: HueTable<f32>,
 }
 
 /// Checks what can be checked without the photo.

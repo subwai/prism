@@ -1,9 +1,9 @@
 //! Decodes JPEG, TIFF and PNG photos.
 
-use crate::LinearImage;
 use crate::jpeg::{StoredPhoto, decode_smaller_jpeg};
+use crate::photo_pixels::PhotoPixels;
 use crate::working_size::WorkingSize;
-use crate::working_space::convert_to_working_space;
+use crate::working_space::interpret_colors;
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use std::io::Cursor;
@@ -37,12 +37,11 @@ fn is_greyscale_tiff(bytes: &[u8]) -> bool {
   is_greyscale && matches!(decoder.find_tag(Tag::SubIfd), Ok(None))
 }
 
-/// Decodes the photo in `bytes` into the working space, as it is stored, and says how to turn it
-/// upright. A JPEG comes out smaller where that leaves the pixels `working_size` needs.
+/// Decodes the photo in `bytes`, as it is stored, and says how to turn it upright. A JPEG comes out smaller where that leaves the pixels `working_size` needs.
 pub fn decode(
   bytes: &[u8],
   working_size: &WorkingSize,
-) -> Result<(LinearImage, Orientation), String> {
+) -> Result<(PhotoPixels, Orientation), String> {
   let StoredPhoto {
     image,
     orientation,
@@ -51,8 +50,8 @@ pub fn decode(
     Some(photo) => photo,
     None => decode_at_full_size(bytes)?,
   };
-  let image = convert_to_working_space(image, color_profile.as_deref())?;
-  Ok((image, orientation.unwrap_or(Orientation::NoTransforms)))
+  let pixels = interpret_colors(image, color_profile.as_deref())?;
+  Ok((pixels, orientation.unwrap_or(Orientation::NoTransforms)))
 }
 
 /// Decodes a JPEG at less than its full size. `None` for a photo of another format, and for a JPEG

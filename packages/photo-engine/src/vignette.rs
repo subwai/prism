@@ -11,10 +11,10 @@ use crate::slider::{check_numbers, read_one_way_slider, read_slider};
 use crate::smooth_step::smooth_step;
 
 /// How many stops amount at -100 darkens the corners, in the light of the scene.
-const DARKENING_STOPS: f32 = 4.0;
+pub const DARKENING_STOPS: f32 = 4.0;
 /// Turns the amount into how much of the way to white the light goes. Over 1, as light that is halfway
 /// between black and white looks much brighter than halfway.
-const BRIGHTENING_POWER: f32 = 2.2;
+pub const BRIGHTENING_POWER: f32 = 2.2;
 
 /// Where the midpoint and feather are when the photo doesn't say.
 const DEFAULT_MIDPOINT: f64 = 50.0;
@@ -29,22 +29,22 @@ const FADES: (f32, f32) = (0.01, 0.6);
 const SQUAREST_POWER: f32 = 8.0;
 /// How bright a pixel must be, by its strongest channel, for highlights to start sparing it, and to
 /// be spared fully with highlights at 100.
-const HIGHLIGHTS: (f32, f32) = (0.6, 1.0);
+pub const SPARED_HIGHLIGHTS: (f32, f32) = (0.6, 1.0);
 
 /// The shape of the vignette on a photo: how far out each of its pixels is.
-struct Shape {
+pub struct Shape {
   /// Half the photo's width, in pixels.
-  center_x: f32,
+  pub center_x: f32,
   /// Half its height, in pixels.
-  center_y: f32,
+  pub center_y: f32,
   /// How wide the shape is.
-  radius_x: f32,
+  pub radius_x: f32,
   /// How tall the shape is.
-  radius_y: f32,
+  pub radius_y: f32,
   /// 2 for an ellipse, and more for a rectangle with round corners.
-  power: f32,
+  pub power: f32,
   /// How far out the photo's corners are, by the radii alone.
-  corner: f32,
+  pub corner: f32,
 }
 
 /// Checks what can be checked without the photo.
@@ -62,14 +62,14 @@ pub fn check_vignette(vignette: &VignetteAdjustment) -> Result<(), String> {
 /// The vignette, made ready for one image.
 pub struct VignetteChange {
   /// From -1, dark, to 1, bright.
-  amount: f32,
+  pub amount: f32,
   /// How far out it starts. The image's center is 0 and its corners are 1.
-  start: f32,
+  pub start: f32,
   /// How far out it is at its full strength.
-  end: f32,
+  pub end: f32,
   /// How much a dark vignette spares bright pixels, from 0 to 1.
-  highlights: f32,
-  shape: Shape,
+  pub highlights: f32,
+  pub shape: Shape,
 }
 
 impl VignetteChange {
@@ -166,7 +166,7 @@ fn darken(colors: &mut [[f32; 3]], strengths: &[f32], highlights: f32) {
   restore_scene_light(darkened);
   for ((light, [red, green, blue]), strength) in darkened.iter_mut().zip(&*colors).zip(strengths) {
     let strongest = red.max(*green).max(*blue);
-    let spared = highlights * smooth_step(HIGHLIGHTS.0, HIGHLIGHTS.1, strongest);
+    let spared = highlights * smooth_step(SPARED_HIGHLIGHTS.0, SPARED_HIGHLIGHTS.1, strongest);
     let gain = fast_exp2(-DARKENING_STOPS * strength * (1.0 - spared));
     *light = light.map(|value| value * gain);
   }

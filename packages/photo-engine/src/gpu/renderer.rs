@@ -1,5 +1,6 @@
 //! The process's one connection to the graphics card.
 
+use super::edits::programs::EditPrograms;
 use super::semaphore::{Permit, Semaphore};
 use super::smoke_check::check_compute;
 use crate::GpuStatus;
@@ -32,6 +33,8 @@ pub struct GpuRenderer {
   adapter: AdapterInfo,
   buffer_limits: BufferLimits,
   renders: Semaphore,
+  /// Compiled by the first render that needs them, and kept, as that takes longer than a render.
+  edit_programs: OnceLock<EditPrograms>,
   /// The first thing that went wrong with the card. Once set, the process never uses the card again,
   /// so a broken driver costs one failed render rather than one for each photo.
   failure: Arc<OnceLock<String>>,
@@ -85,6 +88,7 @@ impl GpuRenderer {
       adapter: info,
       buffer_limits,
       renders: Semaphore::new(MOST_RENDERS),
+      edit_programs: OnceLock::new(),
       failure,
     })
   }
@@ -97,12 +101,17 @@ impl GpuRenderer {
 
   /// Whether the card can hold an image of `width` × `height` pixels in one buffer, at full precision.
   /// A larger one, such as a wide panorama, is for the processor.
-  #[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the edits don't run on the card yet")
-  )]
   pub fn can_fit_rgba32f(&self, width: u32, height: u32) -> bool {
     self.buffer_limits.can_fit_rgba32f(width, height)
+  }
+
+  /// The programs that edit photos.
+  pub fn edit_programs(&self) -> Result<&EditPrograms, String> {
+    let programs = self
+      .edit_programs
+      .get_or_init(|| EditPrograms::compile(&self.device));
+    self.check_working()?;
+    Ok(programs)
   }
 
   /// Fails with what went wrong, if the card stopped working.

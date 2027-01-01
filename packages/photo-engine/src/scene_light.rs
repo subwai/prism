@@ -38,11 +38,11 @@ const POINTS: [(f64, f64); 12] = [
 static CURVE: LazyLock<MonotoneSpline> =
   LazyLock::new(|| MonotoneSpline::through(&POINTS.map(to_fractions)));
 /// The same curve, drawn from its output to its input.
-static INVERSE: LazyLock<CurveTable> =
+pub static INVERSE: LazyLock<CurveTable> =
   LazyLock::new(|| CurveTable::new(1.0, |light| find_scene_light(f64::from(light)) as f32));
 
 /// The curve itself, for whole rows.
-static FINISH: LazyLock<CurveTable> = LazyLock::new(|| CurveTable::new(1.0, finish_light));
+pub static FINISH: LazyLock<CurveTable> = LazyLock::new(|| CurveTable::new(1.0, finish_light));
 
 /// How often the range that holds an answer is halved. That leaves less than one in 10 million.
 const HALVINGS: usize = 24;
