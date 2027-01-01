@@ -31,14 +31,16 @@ impl ImagePlace {
     self.width * self.height
   }
 
-  fn has_size_of(&self, other: &Self) -> bool {
+  pub fn has_size_of(&self, other: &Self) -> bool {
     (self.width, self.height) == (other.width, other.height)
   }
 }
 
 /// Each image of a render.
 pub struct ImagePlaces {
-  /// The whole photo.
+  /// The photo as it was decoded.
+  pub decoded: ImagePlace,
+  /// The whole photo at the size it is edited at.
   pub photo: ImagePlace,
   /// What the crop keeps. Unless the crop is turned, it is a part of the photo and stays there.
   pub cropped: ImagePlace,
@@ -49,11 +51,12 @@ pub struct ImagePlaces {
 }
 
 impl ImagePlaces {
-  /// For a photo of a width and height.
-  pub fn new(photo_size: (u32, u32), edits: &PreparedPipeline) -> Self {
-    let photo = ImagePlace::whole(photo_size);
+  /// For a photo that was decoded at a width and height.
+  pub fn new(decoded_size: (u32, u32), edits: &PreparedPipeline) -> Self {
+    let photo = ImagePlace::whole(edits.photo_size);
     let turned_frame = edits.frame.as_ref().filter(|frame| frame.is_turned());
     Self {
+      decoded: ImagePlace::whole(decoded_size),
       photo,
       cropped: match (&edits.frame, turned_frame) {
         (_, Some(frame)) => ImagePlace::whole(frame.cropped_size()),
@@ -63,11 +66,6 @@ impl ImagePlaces {
       finished: ImagePlace::whole(edits.finished_size),
       is_turned: turned_frame.is_some(),
     }
-  }
-
-  /// Whether the cropped image is larger than the finished one.
-  pub fn shrinks(&self) -> bool {
-    !self.cropped.has_size_of(&self.finished)
   }
 }
 

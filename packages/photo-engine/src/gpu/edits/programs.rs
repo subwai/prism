@@ -3,6 +3,7 @@
 //! A file's constants come from the step for the processor that it repeats. So each is written down
 //! once, and both ways to render use the same.
 
+use super::photo_source::PHOTO_SOURCE;
 use crate::gpu::program::{Program, SourceFile};
 use crate::working_space::LUMINANCE_WEIGHTS;
 use crate::{
@@ -18,10 +19,6 @@ pub const SETTINGS: SourceFile = SourceFile {
 pub const CURVE_TABLE: SourceFile = SourceFile {
   text: include_str!("shared/curve_table.wgsl"),
   constants: &[("CURVE_STEPS", curve_table::STEPS as f64)],
-};
-const UNPACK: SourceFile = SourceFile {
-  text: include_str!("shared/unpack_srgb_p3.wgsl"),
-  constants: &[],
 };
 pub const WHITE_BALANCE: SourceFile = SourceFile {
   text: include_str!("shared/white_balance.wgsl"),
@@ -93,16 +90,35 @@ const GLOBAL_ADJUSTMENTS: SourceFile = SourceFile {
     ("SKIN_PROTECTION", color::SKIN_PROTECTION as f64),
   ],
 };
+const CONVERT_PHOTO: SourceFile = SourceFile {
+  text: include_str!("photo_source/convert_photo.wgsl"),
+  constants: &[],
+};
 const STRAIGHTEN: SourceFile = SourceFile {
   text: include_str!("straighten.wgsl"),
   constants: &[],
 };
 const SHRINK_ACROSS: SourceFile = SourceFile {
-  text: include_str!("shrink_across.wgsl"),
+  text: concat!(
+    include_str!("shrinking/settings.wgsl"),
+    include_str!("shrinking/shrink_across.wgsl"),
+  ),
   constants: &[],
 };
+/// Shrinks that down, for the file after it to store.
 const SHRINK_DOWN: SourceFile = SourceFile {
-  text: include_str!("shrink_down.wgsl"),
+  text: concat!(
+    include_str!("shrinking/settings.wgsl"),
+    include_str!("shrinking/shrink_down.wgsl"),
+  ),
+  constants: &[],
+};
+const STORE_SHRUNK_PHOTO: SourceFile = SourceFile {
+  text: include_str!("shrinking/store_shrunk_photo.wgsl"),
+  constants: &[],
+};
+const FINISH_SHRUNK: SourceFile = SourceFile {
+  text: include_str!("shrinking/finish_shrunk.wgsl"),
   constants: &[],
 };
 const READ_CROPPED: SourceFile = SourceFile {
@@ -139,7 +155,7 @@ const FINISH_PHOTO: SourceFile = SourceFile {
 const ADJUST: [SourceFile; 11] = [
   SETTINGS,
   CURVE_TABLE,
-  UNPACK,
+  PHOTO_SOURCE,
   WHITE_BALANCE,
   SCENE_LIGHT,
   LUMINANCE,
@@ -151,6 +167,9 @@ const ADJUST: [SourceFile; 11] = [
 ];
 
 pub struct EditPrograms {
+  /// The steps that shrink the photo before its edits, with `shrink_across` between them.
+  pub convert_photo: Program,
+  pub store_shrunk_photo: Program,
   /// The steps that find the areas highlights and shadows go by.
   pub measure_cells: Program,
   pub average_windows: Program,
@@ -163,7 +182,7 @@ pub struct EditPrograms {
   pub shrink_across: Program,
   /// The last program adds the vignette and color grading, and stores the photo in Display P3. It also
   /// does what is left to do before those, as a program of its own for that would take one more large
-  /// buffer. This one does the second step that shrinks an image.
+  /// buffer. This one does the second step that shrinks the cropped photo.
   pub shrink_and_finish: Program,
   /// The last program for a photo that isn't shrunk, with nothing left to do.
   pub finish_cropped: Program,
@@ -178,17 +197,29 @@ impl EditPrograms {
     let measure_cells = [
       SETTINGS,
       CURVE_TABLE,
-      UNPACK,
+      PHOTO_SOURCE,
       WHITE_BALANCE,
       SCENE_LIGHT,
       LUMINANCE,
       BRIGHTNESS_STOPS,
       MEASURE_CELLS,
     ];
-    let shrink_and_finish = [SETTINGS, CURVE_TABLE, OKLAB, SHRINK_DOWN, FINISH_PHOTO];
+    let shrink_and_finish = [
+      SETTINGS,
+      CURVE_TABLE,
+      OKLAB,
+      SHRINK_DOWN,
+      FINISH_SHRUNK,
+      FINISH_PHOTO,
+    ];
     let finish_cropped = [SETTINGS, CURVE_TABLE, OKLAB, READ_CROPPED, FINISH_PHOTO];
     let adjust_and_finish = [&ADJUST[..], &[ADJUST_FINISHED, FINISH_PHOTO]].concat();
     Self {
+      convert_photo: compile("convert_photo", &[SETTINGS, PHOTO_SOURCE, CONVERT_PHOTO]),
+      store_shrunk_photo: compile(
+        "store_shrunk_photo",
+        &[SETTINGS, SHRINK_DOWN, STORE_SHRUNK_PHOTO],
+      ),
       measure_cells: compile("measure_cells", &measure_cells),
       average_windows: compile("average_windows", &[AVERAGE_WINDOWS]),
       fit_tone_lines: compile("fit_lines", &[SETTINGS, FIT_TONE_LINES]),

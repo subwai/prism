@@ -43,20 +43,20 @@ const TAGS = {
 const UNCOMPRESSED = 1;
 const JPEG_COMPRESSED = 7;
 /** What a pixel's values mean, as `PhotometricInterpretation`. */
-const PIXELS = { blackAndWhite: 1, colorFilters: 32_803, jpegColors: 6 };
+const PIXELS = { blackAndWhite: 1, colorFilters: 32_803, jpegColors: 6, linear: 34_892 };
 
 type Field = [tag: keyof typeof TAGS, type: keyof typeof FIELD_TYPES, values: number[]];
 
 /** What to put in the DNG. */
 interface DngContents {
-  /** Width in pixels, before orientation; even, as the color filters repeat every two pixels. */
+  /** Width in pixels, before orientation. */
   width: number;
-  /** Height in pixels, before orientation; even, too. */
+  /** Height in pixels, before orientation. */
   height: number;
   /** EXIF's number for how to turn the photo upright. */
   orientation: number;
-  /** The scene's red, green and blue at a column of pixels, from 0 to 1, in linear sRGB. */
-  colorAt: (column: number) => readonly [number, number, number];
+  /** The scene's red, green and blue at a pixel, from 0 to 1, in linear sRGB. */
+  colorAt: (column: number, row: number) => readonly [number, number, number];
   /**
    * The light the camera set its white balance for, as the red, green and blue of a grey card in
    * linear sRGB. Defaults to daylight, where they are equal.
@@ -64,6 +64,16 @@ interface DngContents {
   asShotNeutral?: readonly [number, number, number];
   /** How many stops the camera asks for the photo to be brightened by. Not recorded by default. */
   baselineExposure?: number;
+  /**
+   * What the sensor records at each pixel: the one color a filter lets through, all three colors, or
+   * only how bright it is, as a black-and-white camera does. Defaults to one color.
+   */
+  records?: 'brightness' | 'color' | 'one color';
+  /**
+   * The filters over the sensor's first two by two pixels, as indexes into red, green and blue. They
+   * repeat. Defaults to red and green above green and blue.
+   */
+  filters?: readonly number[];
   /** A JPEG to embed as the camera's preview. */
   preview?: Buffer;
   /** The preview's width and height in pixels. Defaults to the sensor's. */
@@ -72,7 +82,6 @@ interface DngContents {
 
 // From the CIE's XYZ to linear sRGB: this camera sees exactly the colors of sRGB.
 const XYZ_TO_SRGB = [3.2406, -1.5372, -0.4986, -0.9689, 1.8758, 0.0415, 0.0557, -0.204, 1.057];
-/** The sensor's repeating two by two filters, as indexes into red, green and blue. */
 const COLOR_FILTERS = [0, 1, 1, 2];
 const DAYLIGHT_NEUTRAL = [1, 1, 1] as const;
 /** EXIF's number for daylight, the light the color matrix is for. */
@@ -99,17 +108,63 @@ function text(value: string): number[] {
   return [...Buffer.from(`${value}\0`)];
 }
 
-/** What the sensor records: the one color its filter lets through at each pixel. */
-function sensorData({ colorAt, height, width }: DngContents): Buffer {
-  const data = Buffer.alloc(width * height * 2);
+/** The numbers the sensor records: three a pixel if it sees all colors there, and otherwise one. */
+function sensorData(contents: DngContents): Buffer {
+  const { colorAt, filters = COLOR_FILTERS, height, records = 'one color', width } = contents;
+  const values: number[] = [];
   for (let row = 0; row < height; row += 1) {
     for (let column = 0; column < width; column += 1) {
-      const filter = COLOR_FILTERS[(row % 2) * 2 + (column % 2)] ?? 0;
-      const light = colorAt(column)[filter] ?? 0;
-      data.writeUInt16LE(Math.round(light * 65_535), (row * width + column) * 2);
+      const color = colorAt(column, row);
+      if (records === 'color') {
+        values.push(...color);
+      } else {
+        // The scenes for a black-and-white camera are grey, so any color tells how bright they are.
+        const filter = filters[(row % 2) * 2 + (column % 2)] ?? 0;
+        values.push(color[filter] ?? 0);
+      }
     }
   }
+  const data = Buffer.alloc(values.length * 2);
+  for (const [index, light] of values.entries()) {
+    data.writeUInt16LE(Math.round(light * 65_535), index * 2);
+  }
   return data;
+}
+
+/** The fields that say what the sensor's numbers mean. */
+function sensorFields({
+  asShotNeutral = DAYLIGHT_NEUTRAL,
+  filters = COLOR_FILTERS,
+  records = 'one color',
+}: DngContents): Field[] {
+  if (records === 'brightness') {
+    return [
+      ['BitsPerSample', 'short', [16]],
+      ['PhotometricInterpretation', 'short', [PIXELS.linear]],
+      ['SamplesPerPixel', 'short', [1]],
+    ];
+  }
+  const colors: Field[] = [
+    ['ColorMatrix1', 'signedRational', XYZ_TO_SRGB],
+    ['AsShotNeutral', 'rational', [...asShotNeutral]],
+    ['CalibrationIlluminant1', 'short', [DAYLIGHT]],
+  ];
+  if (records === 'color') {
+    return [
+      ...colors,
+      ['BitsPerSample', 'short', [16, 16, 16]],
+      ['PhotometricInterpretation', 'short', [PIXELS.linear]],
+      ['SamplesPerPixel', 'short', [3]],
+    ];
+  }
+  return [
+    ...colors,
+    ['BitsPerSample', 'short', [16]],
+    ['PhotometricInterpretation', 'short', [PIXELS.colorFilters]],
+    ['SamplesPerPixel', 'short', [1]],
+    ['CFARepeatPatternDim', 'short', [2, 2]],
+    ['CFAPattern', 'byte', [...filters]],
+  ];
 }
 
 /** The directory of `fields`, to lie at `start` in the file, followed by their longer values. */
@@ -152,8 +207,8 @@ function header(directoryStart: number): Buffer {
 const HEADER_LENGTH = 8;
 
 /**
- * The smallest DNG, Adobe's open RAW format, that LibRaw decodes as it does a camera's: one value a
- * pixel behind red, green and blue filters, and a JPEG preview. So the tests need no real photo.
+ * The smallest DNG, Adobe's open RAW format, that LibRaw reads as it does a camera's, mostly with one
+ * value a pixel behind red, green and blue filters. So the tests need no real photo.
  */
 export function makeDng(contents: DngContents): Buffer {
   const { height, orientation, width } = contents;
@@ -187,24 +242,17 @@ export function makeDng(contents: DngContents): Buffer {
     ['NewSubfileType', 'long', [0]],
     ['ImageWidth', 'long', [width]],
     ['ImageLength', 'long', [height]],
-    ['BitsPerSample', 'short', [16]],
     ['Compression', 'short', [UNCOMPRESSED]],
-    ['PhotometricInterpretation', 'short', [PIXELS.colorFilters]],
     ['Make', 'text', text('Prism')],
     ['Model', 'text', text('Test Camera')],
     ['StripOffsets', 'long', [HEADER_LENGTH]],
     ['Orientation', 'short', [orientation]],
-    ['SamplesPerPixel', 'short', [1]],
     ['RowsPerStrip', 'long', [height]],
     ['StripByteCounts', 'long', [sensor.length]],
-    ['CFARepeatPatternDim', 'short', [2, 2]],
-    ['CFAPattern', 'byte', COLOR_FILTERS],
     ['DNGVersion', 'byte', [1, 4, 0, 0]],
     ['UniqueCameraModel', 'text', text('Prism Test Camera')],
     ['WhiteLevel', 'long', [65_535]],
-    ['ColorMatrix1', 'signedRational', XYZ_TO_SRGB],
-    ['AsShotNeutral', 'rational', [...(contents.asShotNeutral ?? DAYLIGHT_NEUTRAL)]],
-    ['CalibrationIlluminant1', 'short', [DAYLIGHT]],
+    ...sensorFields(contents),
   ];
   if (contents.baselineExposure !== undefined) {
     mainDirectory.push(['BaselineExposure', 'signedRational', [contents.baselineExposure]]);

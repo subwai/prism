@@ -792,8 +792,9 @@ photo, so `@prism/photo-engine` renders both. It applies the crop and straighten
 tone, tone curves, colors, masks and vignette. It is handed the bytes Prism already read, never a
 path, so a photo is still read from the share once.
 
-Developing RAW data takes seconds, while most RAW files hold a JPEG the camera made. So each size
-takes the quickest source that looks right:
+Developing RAW data takes a fifth of a second for most cameras, and several seconds for a few, while
+nearly all RAW files hold a JPEG the camera made. So each size takes the quickest source that looks
+right:
 
 | Shown as                          | RAW photo without edits                                                 | Edited RAW, JPEG, PNG or TIFF photo |
 | --------------------------------- | ----------------------------------------------------------------------- | ----------------------------------- |
@@ -826,8 +827,8 @@ unmentioned until the user steps to it.
   zoomed frame, so nothing flashes. Every photo opens with its edits: moving on turns them on again.
 - **Graphics card:** the engine runs a photo's edits, masks included, on the computer's graphics card
   where that is faster: for photos of a megapixel and more, and for those with masks from a quarter of
-  one. Using it is always optional: without one that works, as on most hosts, the processor does
-  the work, and a card that fails once isn't tried again until the process restarts. **File › Use
+  one. It also works out the colors of RAW photos there, edited or not. Using it is always optional:
+  without one that works, as on most hosts, the processor does the work, and a card that fails once isn't tried again until the process restarts. **File › Use
   Graphics Card for Photo Edits** turns it off for the whole app. The main process remembers the
   choice, and sends it to every library worker as it changes and as each starts, before the worker
   renders anything. Nothing looks for a card at launch. On a host, `PRISM_GPU=off` does the same. Either way a photo looks the same, so thumbnails keep their keys.

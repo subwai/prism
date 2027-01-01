@@ -81,18 +81,6 @@ struct Frame {
   cos: f32,
 }
 
-struct WeightsPlace {
-  per_pixel: u32,
-  first_start: u32,
-  first_weight: u32,
-  unused: u32,
-}
-
-struct Shrinking {
-  columns: WeightsPlace,
-  rows: WeightsPlace,
-}
-
 struct Vignette {
   is_used: u32,
   amount: f32,
@@ -129,7 +117,6 @@ struct Settings {
   photo: ImagePlace,
   cropped: ImagePlace,
   finished: ImagePlace,
-  screen_to_working_space: ColorMatrix,
   working_space_to_display_p3: ColorMatrix,
   oklab: OklabMatrices,
   working_space_to_xyz: ColorMatrix,
@@ -141,13 +128,12 @@ struct Settings {
   curves: Curves,
   color: Color,
   frame: Frame,
-  shrinking: Shrinking,
   vignette: Vignette,
   color_grading: ColorGrading,
   restores_scene_light: u32,
-  first_screen_light: u32,
-  is_stored: u32,
   color_step: u32,
+  unused_1: u32,
+  unused_2: u32,
 }
 
 @group(0) @binding(0) var<uniform> settings: Settings;

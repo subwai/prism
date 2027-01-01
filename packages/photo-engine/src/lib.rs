@@ -12,6 +12,7 @@ use napi_derive::napi;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 mod adjustments;
+mod bayer;
 mod brightness_stops;
 mod color;
 mod crop;

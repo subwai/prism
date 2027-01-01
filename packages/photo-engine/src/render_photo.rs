@@ -10,7 +10,7 @@ use crate::photo_pixels::PhotoPixels;
 use crate::prepared_pipeline::{PhotoLight, PhotoToEdit, PreparedPipeline};
 use crate::raw_photo::RawPhoto;
 use crate::render_acceleration::RenderAcceleration;
-use crate::resize::{shrink_to, size_that_fits};
+use crate::resize::size_that_fits;
 use crate::run_edits::run_edits;
 use crate::sensor_colors::SensorColors;
 use crate::tone::check_tone;
@@ -47,16 +47,14 @@ pub fn render(bytes: &[u8], options: &RenderPhotoOptions) -> Result<RenderedPhot
 
   let working_size = WorkingSize::new(options, max_edge);
   let DecodedPhoto {
-    mut pixels,
+    pixels,
     orientation,
     light,
   } = decode(bytes, options.half_size.unwrap_or(false), &working_size)?;
-  if let Some(edge) = working_size.edge_before_edits(pixels.dimensions())? {
-    let size = size_that_fits(pixels.dimensions(), edge);
-    pixels = PhotoPixels::Converted(shrink_to(pixels.into_working_space(), size)?);
-  }
+  let decoded_size = pixels.dimensions();
+  let edge_before_edits = working_size.edge_before_edits(decoded_size)?;
   let photo = PhotoToEdit {
-    size: pixels.dimensions(),
+    size: edge_before_edits.map_or(decoded_size, |edge| size_that_fits(decoded_size, edge)),
     light,
   };
   let edits = PreparedPipeline::new(options, max_edge, &photo)?;
@@ -103,7 +101,7 @@ fn turn_upright(image: RgbImage, orientation: Orientation) -> RgbImage {
   image.into_rgb8()
 }
 
-/// Decodes a RAW photo with LibRaw, and any other with the decoder for its format, which can make it
+/// Decodes a RAW photo, and any other with the decoder for its format, which can make it
 /// smaller but keeps what `working_size` needs.
 fn decode(
   bytes: &[u8],
@@ -124,7 +122,7 @@ fn decode(
           .unwrap_or_else(SensorColors::of_finished_photo),
         baseline_exposure: raw.baseline_exposure(),
       },
-      pixels: PhotoPixels::Converted(raw.develop(half_size)?),
+      pixels: raw.develop(half_size)?,
     }),
     None => decode_standard(bytes, working_size),
   }

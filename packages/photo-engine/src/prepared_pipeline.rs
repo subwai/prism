@@ -18,9 +18,10 @@ use crate::tone::{ToneChange, changes_tone};
 use crate::vignette::VignetteChange;
 use crate::white_balance::WhiteBalanceChange;
 
-/// The photo the edits are for, as its decoder left it.
+/// The photo the edits are for.
 pub struct PhotoToEdit {
-  /// Its width and height in pixels, before it is turned upright.
+  /// The width and height in pixels it is edited at, before it is turned upright. Its decoder can leave it
+  /// larger.
   pub size: (u32, u32),
   /// What its numbers stand for.
   pub light: PhotoLight,
@@ -40,6 +41,8 @@ pub enum PhotoLight {
 
 /// The edits of one photo, in the order they are applied. One that changes nothing is `None`.
 pub struct PreparedPipeline<'a> {
+  /// The width and height to shrink the photo to before any of them.
+  pub photo_size: (u32, u32),
   /// Whether to go back from a finished photo to the scene's light, for the two steps below.
   pub restores_scene_light: bool,
   pub white_balance: Option<WhiteBalanceChange>,
@@ -77,6 +80,7 @@ impl<'a> PreparedPipeline<'a> {
     let finished_size = max_edge.map_or(cropped_size, |edge| size_that_fits(cropped_size, edge));
     let (white_balance, tone) = prepare_scene_light(options, &photo.light);
     Ok(Self {
+      photo_size,
       restores_scene_light: tone.is_some() && matches!(photo.light, PhotoLight::Finished),
       white_balance,
       tone,

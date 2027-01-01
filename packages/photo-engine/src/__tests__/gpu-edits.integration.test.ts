@@ -35,6 +35,30 @@ function colorfulPhoto(width: number, height: number) {
   return sharp(pixels, { raw: { channels: 3, height, width } }).jpeg({ quality: 95 });
 }
 
+/** A RAW photo of many hues, with fine detail, hard edges and a light too bright for the sensor. */
+function colorfulDng(filters?: readonly number[], records?: 'color') {
+  const [width, height] = [481, 321];
+  return makeDng({
+    asShotNeutral: [0.5, 1, 0.7],
+    baselineExposure: 0.5,
+    colorAt: (column, row) => {
+      const isDarkTile = (Math.floor(column / 45) + Math.floor(row / 35)) % 3 === 0;
+      const isDarkStitch = (Math.floor(column / 2) + Math.floor(row / 2)) % 2 === 0;
+      const light =
+        (1.6 - (1.5 * row) / height) * (isDarkTile ? 0.4 : 1) * (isDarkStitch ? 0.8 : 1);
+      const across = column / width;
+      const color = [0.5 * across, 0.4 + 0.5 * Math.sin(across * 9) ** 2, 0.7 * (1 - across)];
+      const [red = 0, green = 0, blue = 0] = color.map((part) => Math.min(1, part * light));
+      return [red, green, blue];
+    },
+    ...(filters && { filters }),
+    ...(records && { records }),
+    height,
+    orientation: 1,
+    width,
+  });
+}
+
 /** Renders on both, and checks that the images have one size and nearly the same colors. */
 async function expectSameOnBoth(photo: Buffer, edits: Edits) {
   const options = { quality: 100, ...edits, type: 'image/jpeg' } as const;
@@ -141,6 +165,14 @@ const ALL_EDITS: Edits = {
   },
 };
 
+const RAW_EDITS: { edits: Edits; name: string }[] = [
+  { edits: {}, name: 'without edits' },
+  { edits: { tone: { exposure: -1, highlights: -100, shadows: 60 } }, name: 'with highlights' },
+  { edits: { ...ALL_EDITS, masks: EXAMPLE_MASKS['several groups'] }, name: 'with every edit' },
+  { edits: { ...ALL_EDITS, crop: STRAIGHTENED, maxEdge: 200 }, name: 'straightened and shrunk' },
+  { edits: { maxEdge: 100 }, name: 'as a thumbnail' },
+];
+
 describe.skipIf(!available)('the graphics card gives the same photo as the processor', () => {
   test.each(Object.entries(EDITS).map(([name, edits]) => ({ edits, name })))(
     'with $name',
@@ -188,15 +220,22 @@ describe.skipIf(!available)('the graphics card gives the same photo as the proce
     );
   });
 
-  test('for a RAW photo', async () => {
-    const photo = makeDng({
-      baselineExposure: 0.5,
-      colorAt: (column) => [column / 480, 0.3, 1 - column / 480],
-      height: 320,
-      orientation: 1,
-      width: 480,
-    });
-    await expectSameOnBoth(photo, { ...ALL_EDITS, masks: EXAMPLE_MASKS['several groups'] });
+  describe.each([{ halfSize: false }, { halfSize: true }])(
+    'for a RAW photo with halfSize: $halfSize',
+    ({ halfSize }) => {
+      test.each(RAW_EDITS)('$name', async ({ edits }) => {
+        for (const filters of [
+          [0, 1, 1, 2],
+          [1, 2, 0, 1],
+        ]) {
+          await expectSameOnBoth(colorfulDng(filters), { ...edits, halfSize });
+        }
+      });
+    },
+  );
+
+  test('for a RAW photo that recorded every color', async () => {
+    await expectSameOnBoth(colorfulDng(undefined, 'color'), ALL_EDITS);
   });
 
   test.each([

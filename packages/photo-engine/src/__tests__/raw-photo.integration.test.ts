@@ -157,3 +157,83 @@ test('measures an absolute white balance from the light the camera chose', async
   expect(green - blue).toBeGreaterThan(40);
   await expectColor(inDaylight, [0.75, 0.5], [255, 255, 255]);
 });
+
+const FILTERS = [
+  { filters: [0, 1, 1, 2], name: 'red first' },
+  { filters: [2, 1, 1, 0], name: 'blue first' },
+  { filters: [1, 0, 2, 1], name: 'green, then red' },
+  { filters: [1, 2, 0, 1], name: 'green, then blue' },
+];
+
+test.each(FILTERS)('finds the colors behind filters with $name', async ({ filters }) => {
+  // The sensor ends in the middle of its pattern, as some do.
+  const [width, height] = [97, 65];
+  const dng = makeDng({
+    colorAt: (column, row) => {
+      if (row >= 32) {
+        return [0.2, 0.2, 0.2];
+      }
+      return column < 48 ? [1, 0, 0] : [0, 0, 1];
+    },
+    filters,
+    height,
+    orientation: 1,
+    width,
+  });
+  for (const halfSize of [false, true]) {
+    const rendered = await renderPhoto(dng, { halfSize, quality: 100, type: 'image/jpeg' });
+    expect(rendered).toMatchObject(halfSize ? { height: 33, width: 49 } : { height, width });
+    await expectColor(rendered.data, [0.25, 0.25], P3_RED);
+    await expectColor(rendered.data, [0.75, 0.25], P3_BLUE);
+    // Up to the last row and both corners, a fifth of the light is the same grey.
+    for (const across of [0, 0.5, 0.999]) {
+      await expectColor(rendered.data, [across, 0.999], [174, 174, 174]);
+    }
+  }
+});
+
+test('brings back the detail in a cloud that is too bright for green alone', async () => {
+  // In daylight, green fills up first here. Red and blue still tell the cloud's two halves apart.
+  const sensor = [0.5, 1, 0.6] as const;
+  const cloud = (light: number) =>
+    [Math.min(1, light * sensor[0]), Math.min(1, light), Math.min(1, light * sensor[2])] as const;
+  const dng = makeDng({
+    asShotNeutral: sensor,
+    colorAt: (column) => (column < 48 ? cloud(1.05) : cloud(1.5)),
+    height: 64,
+    orientation: 1,
+    width: 96,
+  });
+  for (const halfSize of [false, true]) {
+    const { data } = await renderPhoto(dng, {
+      halfSize,
+      quality: 100,
+      tone: { exposure: -1, highlights: -100 },
+      type: 'image/jpeg',
+    });
+    const { height, width } = await sharp(data).metadata();
+    const darker = await readColor(data, width / 4, height / 2);
+    const brighter = await readColor(data, (width * 3) / 4, height / 2);
+    expect(brighter[1] - darker[1]).toBeGreaterThan(15);
+    // And it stays grey, where cutting only green off would turn it pink.
+    for (const color of [darker, brighter]) {
+      expect(Math.max(...color) - Math.min(...color)).toBeLessThan(4);
+    }
+  }
+});
+
+test.each([
+  { expected: P3_RED, name: 'that recorded every color', records: 'color' },
+  { expected: [255, 255, 255], name: 'from a black-and-white camera', records: 'brightness' },
+] as const)('leaves a RAW photo $name to LibRaw', async ({ expected, records }) => {
+  const dng = makeDng({
+    colorAt: () => (records === 'color' ? [1, 0, 0] : [1, 1, 1]),
+    height: 64,
+    orientation: 1,
+    records,
+    width: 96,
+  });
+  const rendered = await renderPhoto(dng, { quality: 100, type: 'image/jpeg' });
+  expect(rendered).toMatchObject({ height: 64, width: 96 });
+  await expectColor(rendered.data, [0.5, 0.5], expected);
+});

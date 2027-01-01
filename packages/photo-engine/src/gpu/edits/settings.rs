@@ -5,8 +5,7 @@
 //! unused fields, without which this doesn't compile: `Pod` refuses a type with gaps.
 
 use super::image_places::{ImagePlace, ImagePlaces};
-use super::lanczos_weights::LanczosWeights;
-use super::tables::{CurvePlace, Tables, WeightsPlace};
+use super::tables::{CurvePlace, Tables};
 use crate::color::color_grading::{self, ColorGrading};
 use crate::color::color_mixer::HueChange;
 use crate::color::oklab::OklabConversion;
@@ -17,16 +16,14 @@ use crate::display_p3::working_space_to_display_p3;
 use crate::guided_filter::CellGrid;
 use crate::masks::cie_lab::LabConversion;
 use crate::masks::color_range::ColorExtent;
-use crate::photo_pixels::PhotoPixels;
 use crate::prepared_pipeline::PreparedPipeline;
-use crate::screen_colors::ScreenColors;
 use crate::tone::ToneChange;
 use crate::vignette::VignetteChange;
 use crate::{scene_light, white_balance};
 use bytemuck::{Pod, Zeroable};
 
 /// The rows of a matrix for colors. The fourth number of each row is unused.
-type ColorMatrix = [[f32; 4]; 3];
+pub type ColorMatrix = [[f32; 4]; 3];
 
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -34,8 +31,6 @@ pub struct Settings {
   photo: ImagePlace,
   cropped: ImagePlace,
   finished: ImagePlace,
-  /// From the light of a stored photo's red, green and blue. Only for one that is still stored.
-  screen_to_working_space: ColorMatrix,
   working_space_to_display_p3: ColorMatrix,
   oklab: OklabMatrices,
   /// To CIE XYZ, with white at 1 in all three. For the color ranges of masks.
@@ -50,17 +45,13 @@ pub struct Settings {
   curves: Curves,
   color: Color,
   frame: TurnedFrame,
-  shrinking: Shrinking,
   vignette: Vignette,
   color_grading: Grading,
   /// Whether the steps for the scene's light must go back to it first.
   restores_scene_light: u32,
-  /// Where the light of each stored value is among the tables: 256 for red, then green, then blue.
-  first_screen_light: u32,
-  /// Whether the photo comes as the bytes it is stored as, rather than in the working space.
-  is_stored: u32,
   /// Every how many pixels one is measured, to find the extent of the photo's colors.
   color_step: u32,
+  unused: [u32; 2],
 }
 
 #[repr(C, align(16))]
@@ -147,14 +138,6 @@ struct TurnedFrame {
   cos: f32,
 }
 
-/// The weights to shrink the cropped image with. Unused if it has its finished size already.
-#[repr(C, align(16))]
-#[derive(Clone, Copy, Default, Pod, Zeroable)]
-struct Shrinking {
-  columns: WeightsPlace,
-  rows: WeightsPlace,
-}
-
 /// The fields are those of `VignetteChange` and its shape.
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
@@ -199,23 +182,15 @@ struct Grading {
 impl Settings {
   /// Puts the tables the edits need in `tables`. `grid` is the one their areas are found on.
   pub fn new(
-    photo: &PhotoPixels,
     edits: &PreparedPipeline,
     places: &ImagePlaces,
     grid: &CellGrid,
     tables: &mut Tables,
   ) -> Self {
-    let screen_colors = match photo {
-      PhotoPixels::Stored { colors, .. } => Some(colors),
-      PhotoPixels::Converted(_) => None,
-    };
     Self {
       photo: places.photo,
       cropped: places.cropped,
       finished: places.finished,
-      screen_to_working_space: screen_colors.map_or_else(ColorMatrix::default, |colors| {
-        pad_rows(&colors.to_working_space)
-      }),
       working_space_to_display_p3: pad_rows(&working_space_to_display_p3()),
       oklab: OklabMatrices::new(),
       working_space_to_xyz: pad_rows(&LabConversion::new().to_xyz),
@@ -227,13 +202,11 @@ impl Settings {
       curves: map_or_unused(&edits.curves, |curves| Curves::new(curves, tables)),
       color: map_or_unused(&edits.color, |color| Color::new(&color.treatment, tables)),
       frame: map_or_unused(&edits.frame, TurnedFrame::new),
-      shrinking: Shrinking::new(places, tables),
       vignette: map_or_unused(&edits.vignette, Vignette::new),
       color_grading: map_or_unused(&edits.color_grading, Grading::new),
       restores_scene_light: edits.restores_scene_light.into(),
-      first_screen_light: screen_colors.map_or(0, |colors| add_screen_light(colors, tables)),
-      is_stored: screen_colors.is_some().into(),
-      color_step: ColorExtent::measured_step(photo.dimensions()) as u32,
+      color_step: ColorExtent::measured_step(edits.photo_size) as u32,
+      unused: [0; 2],
     }
   }
 }
@@ -246,12 +219,8 @@ pub fn map_or_unused<Step, Settings: Default>(
   step.as_ref().map(settings_of).unwrap_or_default()
 }
 
-fn pad_rows(matrix: &[[f32; 3]; 3]) -> ColorMatrix {
+pub fn pad_rows(matrix: &[[f32; 3]; 3]) -> ColorMatrix {
   matrix.map(|[red, green, blue]| [red, green, blue, 0.0])
-}
-
-fn add_screen_light(colors: &ScreenColors, tables: &mut Tables) -> u32 {
-  tables.add(colors.light.iter().flat_map(|light| light.iter().copied()))
 }
 
 impl OklabMatrices {
@@ -369,19 +338,6 @@ impl TurnedFrame {
       center_y: frame.center_y as f32,
       sin: frame.sin as f32,
       cos: frame.cos as f32,
-    }
-  }
-}
-
-impl Shrinking {
-  fn new(places: &ImagePlaces, tables: &mut Tables) -> Self {
-    let (from, to) = (places.cropped, places.finished);
-    if !places.shrinks() {
-      return Self::default();
-    }
-    Self {
-      columns: tables.add_weights(&LanczosWeights::new(from.width, to.width)),
-      rows: tables.add_weights(&LanczosWeights::new(from.height, to.height)),
     }
   }
 }

@@ -1,6 +1,6 @@
 //! Puts all the tables of a render after each other in one buffer, as a program can use only a few.
 
-use super::lanczos_weights::LanczosWeights;
+use super::shrinking::lanczos_weights::LanczosWeights;
 use crate::curve_table::CurveTable;
 use bytemuck::{Pod, Zeroable};
 
