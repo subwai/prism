@@ -22,7 +22,7 @@ import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/message
 import { activityReports } from '#photos/worker/messages/activity-reports';
 import { WindowPorts } from '#photos/worker/messages/window-ports';
 import { Catalog } from '@prism/catalog';
-import { thumbnailCache } from '@prism/media';
+import { setRenderAcceleration, thumbnailCache } from '@prism/media';
 import { debug, type LibraryUpdate, serve, type ViewState } from '@prism/shared';
 import type { HostCapabilities } from '@prism/sync';
 import path from 'node:path';
@@ -278,6 +278,10 @@ port.on('message', (event) => {
     }
     case 'pauseBackgroundWork': {
       active?.setPaused(message.paused);
+      break;
+    }
+    case 'setRenderAcceleration': {
+      setRenderAcceleration(message.acceleration);
       break;
     }
     case 'updateHostAddresses': {

@@ -7,6 +7,8 @@
       "inputs": [
         "src/**/*.rs",
         "src/**/*.cpp",
+        // The programs for the graphics card.
+        "src/**/*.wgsl",
         // Names the LibRaw release to fetch, and its checksum.
         "scripts/**",
         "Cargo.toml",

@@ -5,6 +5,7 @@ import {
   KeepAwakeModeSchema,
   readHostSettings,
 } from '#settings';
+import type { RenderAcceleration } from '@prism/media';
 import { DEFAULT_HOST_PORT, MAX_PORT } from '@prism/shared';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -36,6 +37,8 @@ export interface HostCliConfig {
   name?: string;
   port: number;
   remoteAccess: boolean;
+  /** What runs the edits of the photos the host renders. */
+  renderAcceleration: RenderAcceleration;
 }
 
 interface ParsedCliOverrides {
@@ -94,6 +97,19 @@ function parseOptionalKeepAwake(rawValue: string | undefined): KeepAwakeMode | u
     );
   }
   return parsed.output;
+}
+
+/** Reads `PRISM_GPU`: whether the host may use a graphics card for photo edits. */
+function parseRenderAcceleration(rawValue: string | undefined): RenderAcceleration {
+  const normalized = rawValue?.trim().toLowerCase() || 'auto';
+  if (normalized === 'auto' || normalized === 'cpu') {
+    return normalized;
+  }
+  const isAllowed = parseOptionalBooleanFlag(normalized);
+  if (isAllowed === undefined) {
+    throw new Error(`Invalid PRISM_GPU "${rawValue}": expected "auto" or "off".`);
+  }
+  return isAllowed ? 'auto' : 'cpu';
 }
 
 function readNextArg(argv: readonly string[], index: number, flag: string): string {
@@ -257,5 +273,6 @@ export function loadHostConfig(
       [cli.remoteAccess, envOverrides.remoteAccess, persisted.remoteAccess],
       true,
     ),
+    renderAcceleration: parseRenderAcceleration(env.PRISM_GPU),
   };
 }

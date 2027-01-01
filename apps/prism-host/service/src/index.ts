@@ -3,6 +3,7 @@ import { type HostCliConfig, loadHostConfig } from '#config';
 import { closeHostDatabase, HOST_DB_FILE_NAME, openHostDatabase } from '#database/open';
 import { type PrismHost, startPrismHost } from '#server/host-server';
 import { HOST_PRISM_VERSION } from '#version';
+import { setRenderAcceleration } from '@prism/media';
 import { errorMessage } from '@prism/shared';
 import { realpathSync } from 'node:fs';
 import path from 'node:path';
@@ -80,6 +81,7 @@ function resetOwnership(dataDir: string): void {
 }
 
 async function serve(config: HostCliConfig): Promise<void> {
+  setRenderAcceleration(config.renderAcceleration);
   let host: PrismHost | null = null;
   let shuttingDown = false;
 

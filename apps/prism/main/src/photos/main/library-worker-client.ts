@@ -1,5 +1,6 @@
 import { waitForWorkerStart } from '#photos/main/worker-start';
 import type { HostMainMessage, OpenedRoot, WorkerMessage } from '#photos/messages';
+import type { RenderAcceleration } from '@prism/media';
 import { type debug, Listeners, WorkerClient } from '@prism/shared';
 import { MessageChannelMain, type MessagePortMain, type UtilityProcess } from 'electron';
 
@@ -67,6 +68,14 @@ export class LibraryWorkerClient<
       () => this.send({ kind: 'pauseBackgroundWork', paused }),
       () => null,
     );
+  }
+
+  /**
+   * Sends the worker what runs the edits of the photos it renders. It is sent at once rather than when
+   * the library is open, so it gets there before the worker renders its first photo.
+   */
+  setRenderAcceleration(acceleration: RenderAcceleration): void {
+    this.send({ acceleration, kind: 'setRenderAcceleration' });
   }
 
   stop(): void {

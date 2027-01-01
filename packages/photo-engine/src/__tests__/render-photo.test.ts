@@ -114,6 +114,10 @@ test.for<{ error: string; options: Partial<RenderPhotoOptions> }>([
   { error: 'crop is empty', options: { crop: { ...WHOLE, left: 0.5, right: 0.5 } } },
   { error: 'maxEdge', options: { maxEdge: 0 } },
   { error: 'quality', options: { quality: 101 } },
+  {
+    error: 'acceleration',
+    options: { acceleration: 'fast' as unknown as RenderPhotoOptions['acceleration'] },
+  },
 ])('rejects $options', async ({ error, options }) => {
   const photo = await halves(8, 8, 'right').png().toBuffer();
   await expect(renderPhoto(photo, { ...JPEG, ...options })).rejects.toThrow(error);

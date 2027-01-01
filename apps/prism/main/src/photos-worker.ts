@@ -13,7 +13,7 @@ import {
   PhotoLibrary,
   watchFolder,
 } from '@prism/library';
-import { thumbnailCache, thumbnailCarrierOf } from '@prism/media';
+import { setRenderAcceleration, thumbnailCache, thumbnailCarrierOf } from '@prism/media';
 import { debug, serve, type WorkerRequest } from '@prism/shared';
 import path from 'node:path';
 
@@ -111,6 +111,10 @@ port.on('message', (event) => {
     }
     case 'pauseBackgroundWork': {
       library.scheduler.setPaused('user', message.paused);
+      break;
+    }
+    case 'setRenderAcceleration': {
+      setRenderAcceleration(message.acceleration);
       break;
     }
     default: {

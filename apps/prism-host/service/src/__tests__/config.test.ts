@@ -14,6 +14,7 @@ afterEach(() => {
 describe('host CLI config parsing', () => {
   it('reads environment variables and lets CLI flags override them', () => {
     const fromEnv = loadHostConfig([], {
+      PRISM_GPU: 'off',
       PRISM_HOST_BIND: '127.0.0.1',
       PRISM_HOST_BROWSE_ROOTS: ['/photos', '/videos'].join(path.delimiter),
       PRISM_HOST_CONTROL: '0',
@@ -40,6 +41,7 @@ describe('host CLI config parsing', () => {
       name: 'Env Host',
       port: 9443,
       remoteAccess: false,
+      renderAcceleration: 'cpu',
     });
 
     const overridden = loadHostConfig(
@@ -76,6 +78,7 @@ describe('host CLI config parsing', () => {
       name: 'Flag Host',
       port: 0,
       remoteAccess: false,
+      renderAcceleration: 'auto',
     });
   });
 
@@ -167,5 +170,16 @@ describe('host CLI config parsing', () => {
     expect(() => loadHostConfig(['--data-dir'], {})).toThrow();
     expect(() => loadHostConfig(['--control-dir'], {})).toThrow();
     expect(() => loadHostConfig([], { PRISM_HOST_KEEP_AWAKE: 'bogus' })).toThrow();
+  });
+
+  it.each([
+    ...['', 'auto', 'on', '1', 'TRUE'].map((value) => ({ acceleration: 'auto', value })),
+    ...['off', ' cpu ', '0', 'False'].map((value) => ({ acceleration: 'cpu', value })),
+  ])('renders on $acceleration with PRISM_GPU "$value"', ({ acceleration, value }) => {
+    expect(loadHostConfig([], { PRISM_GPU: value }).renderAcceleration).toBe(acceleration);
+  });
+
+  it('rejects a PRISM_GPU it does not know', () => {
+    expect(() => loadHostConfig([], { PRISM_GPU: 'cuda' })).toThrow('Invalid PRISM_GPU "cuda"');
   });
 });

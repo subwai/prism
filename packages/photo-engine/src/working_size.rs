@@ -136,6 +136,7 @@ mod tests {
       max_edge: None,
       media_type: "image/webp".into(),
       quality: None,
+      acceleration: None,
     }
   }
 

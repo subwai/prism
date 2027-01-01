@@ -23,6 +23,10 @@ function loaded() {
   return addon;
 }
 
+export async function gpuStatus() {
+  return await loaded().gpuStatus();
+}
+
 export async function extractRawPreview(rawBytes) {
   return await loaded().extractRawPreview(rawBytes);
 }

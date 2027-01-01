@@ -73,6 +73,28 @@ Cube roots, powers and logarithms in the steps that need them for every pixel ar
 right to about one part in a million. The processor works on several of those at once, which it can't
 with the standard library's. They change the finished image by at most one level out of 255.
 
+### The graphics card
+
+A graphics card can work on a photo's pixels much faster than the processor. The engine can start one
+and calculate on it, but for now the processor still runs every edit: the edits have no programs for
+the card yet. It is reached through [wgpu](https://wgpu.rs), so one set of programs, written in WGSL,
+will do for Metal on macOS, Direct3D 12 on Windows and Vulkan on Linux.
+
+The card is only ever a help, so a computer without one renders everything all the same:
+
+- **Nothing looks for a card until it is asked for.** The first call that needs it starts it, for the
+  whole process, and has it do a small calculation, as some drivers start but don't work. A render
+  with `acceleration: 'cpu'` never starts it.
+- **A card imitated in software doesn't count.** The engine's own code for the processor is faster.
+- **One failure ends its use.** After an error, a lost card or one that takes over 10 s to answer, the
+  process doesn't try again until it restarts, so a broken driver can't slow down every photo.
+- **Two renders use it at once.** Each keeps whole photos in the card's memory, and others wait.
+- **A photo must fit in one buffer**, of at most 1 GiB or what the card allows, which is 67 megapixels
+  at 16 bytes a pixel. A larger one, such as a wide panorama, is for the processor.
+
+With `acceleration: 'gpu'`, a render fails where no card works, for tests and measurements.
+`gpuStatus()` names the card, or says why there is none.
+
 ### White balance, tone, curves and colors
 
 The aim is to come close to Lightroom, not to match it exactly. The strengths of the sliders are kept
@@ -170,7 +192,8 @@ in a folder named for the step. What several steps use, such as a curve kept as 
 of its own beside them. Only one module calls LibRaw. It goes through a small C++ file beside
 it, because LibRaw's settings are fields of C++ structs whose layout changes between versions. The
 calls to libjpeg have a folder of their own, which turns its errors into Rust's: left alone, libjpeg
-ends the process over a damaged file.
+ends the process over a damaged file. Only the graphics card's folder uses wgpu. The programs the card
+runs are `.wgsl` files there, each beside the Rust that starts it.
 
 `scripts/` holds the build, which first fetches LibRaw's source into `vendor/`. Never edit that
 source: the next fetch replaces it. Node loads the addon through the hand-written `index.js` and
@@ -179,14 +202,17 @@ in a file of their own beside it.
 
 The tests make their own small photos, RAW ones included, so no camera files are kept here. What
 JavaScript can't see, such as the size a photo is edited at, has tests beside the Rust. Run those with
-`cargo test -p prism-photo-engine`; CI doesn't.
+`cargo test -p prism-photo-engine`; CI doesn't. Tests of the graphics card pass without checking
+anything on a computer that has none, as CI's don't, so run them on one that does.
 
 ## Building
 
 `pnpm turbo build -F @prism/photo-engine` runs Cargo through [napi-rs](https://napi.rs) and writes a
 `.node` file beside `index.js`; the tests build it first. LibRaw, libjpeg, zlib and libwebp are
 compiled from source into the addon, so nothing needs installing but Rust and the system's C++
-compiler. A first build takes a minute or two, and Turborepo reuses it until the Rust, the C++ or a
+compiler. On Linux, the addon looks for the system's Vulkan library when it starts a graphics card, so
+neither building nor running it needs one. `--no-default-features` leaves graphics cards out, and
+Cargo then builds without wgpu. A first build takes a minute or two, and Turborepo reuses it until the Rust, the C++ or a
 dependency changes. On macOS it builds for Apple silicon and Intel and joins the two into one addon
 with `lipo`. [docs/development.md](../../docs/development.md#native-addons) says how to install Rust.
 CI builds and tests the addon on Windows and Linux, not on macOS, so run its tests on a Mac after

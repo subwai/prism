@@ -121,6 +121,10 @@ HTTP/2 + mTLS API.
   `PRISM_HOST_MAKE_ALL_THUMBNAILS=1`, the host makes the thumbnails nobody has viewed yet, once
   photos' details are read, after what clients ask for. It goes through the catalog in the order
   entries changed, so it looks at each entry once, and then only at what is new.
+- **Graphics card (`PRISM_GPU`):** By default, `auto`, the host may use the computer's graphics card to
+  render photos' edits, where there is one that works. `PRISM_GPU=off` keeps that to the processor and
+  never starts the card. Any other value stops the host from starting. The Docker image has no
+  graphics drivers, so there the processor does it all.
 - **Clearing the stored thumbnails:** `DELETE /control/thumbnails`, or Clear Thumbnails in the
   desktop app. It starts an empty store, then deletes the old pack files. Clients keep their own
   copies. In Docker, where no desktop app runs, stop the container and delete `thumbnails/` in its
