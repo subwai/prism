@@ -8,10 +8,10 @@ use crate::adjustments::{HslAdjustment, HslBandAdjustment};
 use crate::slider::{check_numbers, read_slider};
 
 /// How far a hue slider at 100 turns the middle of its band, as a fraction of the way to the middle
-/// of the band beside it. Under two thirds, or hues just past the middle would be overtaken by it.
-const HUE_REACH: f32 = 0.6;
+/// of the band beside it. Not over two thirds, or hues just past the middle would be overtaken by it.
+const HUE_REACH: f32 = 0.66;
 /// How much of the most a color can be brightened or darkened a luminance slider at 100 does.
-const LUMINANCE_STRENGTH: f32 = 0.75;
+const LUMINANCE_STRENGTH: f32 = 0.55;
 
 /// What the sliders do to one hue.
 struct HueChange {

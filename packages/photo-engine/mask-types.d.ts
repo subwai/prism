@@ -13,8 +13,9 @@ export interface MaskShapeCombination {
 }
 
 /**
- * A gradient that fades between two points, given as fractions of the upright photo's size before
- * its crop. They can lie outside the photo.
+ * A gradient that fades between two points, given as fractions of the size of the photo as it is
+ * stored: before its crop, and before its EXIF orientation turns it upright. They can lie outside the
+ * photo.
  */
 export interface LinearMaskShape extends MaskShapeCombination {
   kind: 'linear';
@@ -31,8 +32,8 @@ export interface LinearMaskShape extends MaskShapeCombination {
 /**
  * An ellipse, given by the box around it. As with `PhotoCrop`, the four edges are two of the box's
  * corners, where they lie on the photo once the box is turned by `angle`. So `bottom` can be above
- * `top` when the ellipse is turned. The edges are fractions of the upright photo before its crop,
- * and can lie outside it.
+ * `top` when the ellipse is turned. The edges are fractions of the photo as it is stored, before
+ * its crop and its EXIF orientation, and can lie outside it.
  */
 export interface RadialMaskShape extends MaskShapeCombination {
   kind: 'radial';
@@ -52,7 +53,10 @@ export interface RadialMaskShape extends MaskShapeCombination {
   midpoint: number;
 }
 
-/** One round stamp of a brush. A stroke is many dabs, close enough together to overlap. */
+/**
+ * One round stamp of a brush. A stroke is many dabs, close enough together to overlap. Its width and
+ * height are those of the photo as it is stored, before its crop and its EXIF orientation.
+ */
 export interface BrushDab {
   /** Its center, as a fraction of the photo's width. */
   centerX: number;

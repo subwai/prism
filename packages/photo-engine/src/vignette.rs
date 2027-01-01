@@ -1,10 +1,16 @@
 //! Lightroom's post-crop vignette: darkens or brightens a photo towards its corners.
+//!
+//! A dark one takes away light of the scene, as a lens does, so bright tones lose less than dark ones
+//! in the finished photo.
 
 use crate::adjustments::VignetteAdjustment;
+use crate::fast_math::fast_exp2;
+use crate::image_rows::PIXELS_AT_ONCE;
+use crate::scene_light::{finish_scene_light, restore_scene_light};
 use crate::slider::{check_numbers, read_one_way_slider, read_slider};
 use crate::smooth_step::smooth_step;
 
-/// How many stops amount at -100 darkens the corners.
+/// How many stops amount at -100 darkens the corners, in the light of the scene.
 const DARKENING_STOPS: f32 = 4.0;
 /// Turns the amount into how much of the way to white the light goes. Over 1, as light that is halfway
 /// between black and white looks much brighter than halfway.
@@ -21,9 +27,9 @@ const HALFWAY: (f32, f32) = (0.4, 1.0);
 const FADES: (f32, f32) = (0.01, 0.6);
 /// How square the shape is at roundness -100. An ellipse is 2, and more is squarer.
 const SQUAREST_POWER: f32 = 8.0;
-/// How bright a pixel must be, by its strongest channel, for highlights to start sparing it. White is
-/// spared fully with highlights at 100.
-const HIGHLIGHTS_START: f32 = 0.3;
+/// How bright a pixel must be, by its strongest channel, for highlights to start sparing it, and to
+/// be spared fully with highlights at 100.
+const HIGHLIGHTS: (f32, f32) = (0.6, 1.0);
 
 /// The shape of the vignette on a photo: how far out each of its pixels is.
 struct Shape {
@@ -95,14 +101,20 @@ impl VignetteChange {
 
   /// Applies the vignette to `row`, which is row `y` of the image.
   pub fn apply_to_row(&self, y: usize, row: &mut [[f32; 3]]) {
-    for (x, color) in row.iter_mut().enumerate() {
-      let strength = smooth_step(self.start, self.end, self.shape.distance_out(x, y));
-      if strength > 0.0 {
-        *color = if self.amount < 0.0 {
-          darken(*color, -self.amount * strength, self.highlights)
-        } else {
-          brighten(*color, self.amount * strength)
-        };
+    let mut strengths = [0.0; PIXELS_AT_ONCE];
+    for (part, colors) in row.chunks_mut(PIXELS_AT_ONCE).enumerate() {
+      let strengths = &mut strengths[..colors.len()];
+      for (column, strength) in strengths.iter_mut().enumerate() {
+        let distance = self.shape.distance_out(part * PIXELS_AT_ONCE + column, y);
+        *strength = self.amount.abs() * smooth_step(self.start, self.end, distance);
+      }
+      if strengths.iter().all(|strength| *strength == 0.0) {
+        continue;
+      }
+      if self.amount < 0.0 {
+        darken(colors, strengths, self.highlights);
+      } else {
+        brighten(colors, strengths);
       }
     }
   }
@@ -145,17 +157,32 @@ impl Shape {
   }
 }
 
-/// Darkens a color by `amount`, from 0 to 1, as if less light fell on it. `highlights`, from 0 to 1,
-/// spares bright pixels, so lamps and a bright sky keep their shine.
-fn darken(color: [f32; 3], amount: f32, highlights: f32) -> [f32; 3] {
-  let strongest = color[0].max(color[1]).max(color[2]);
-  let spared = highlights * smooth_step(HIGHLIGHTS_START, 1.0, strongest);
-  let gain = (-DARKENING_STOPS * amount * (1.0 - spared)).exp2();
-  color.map(|value| value * gain)
+/// Darkens each color by its strength, from 0 to 1, as if less light had fallen on the scene there.
+/// `highlights`, from 0 to 1, spares bright pixels, so lamps and a bright sky keep their shine.
+fn darken(colors: &mut [[f32; 3]], strengths: &[f32], highlights: f32) {
+  let mut darkened = [[0.0; 3]; PIXELS_AT_ONCE];
+  let darkened = &mut darkened[..colors.len()];
+  darkened.copy_from_slice(colors);
+  restore_scene_light(darkened);
+  for ((light, [red, green, blue]), strength) in darkened.iter_mut().zip(&*colors).zip(strengths) {
+    let strongest = red.max(*green).max(*blue);
+    let spared = highlights * smooth_step(HIGHLIGHTS.0, HIGHLIGHTS.1, strongest);
+    let gain = fast_exp2(-DARKENING_STOPS * strength * (1.0 - spared));
+    *light = light.map(|value| value * gain);
+  }
+  finish_scene_light(darkened);
+  for ((color, darkened), strength) in colors.iter_mut().zip(darkened).zip(strengths) {
+    // What the vignette doesn't reach stays exactly as it is.
+    if *strength > 0.0 {
+      *color = *darkened;
+    }
+  }
 }
 
-/// Mixes a color with white by `amount`, from 0 to 1.
-fn brighten(color: [f32; 3], amount: f32) -> [f32; 3] {
-  let white = amount.powf(BRIGHTENING_POWER);
-  color.map(|value| value + (1.0 - value) * white)
+/// Mixes each color with white by its strength, from 0 to 1.
+fn brighten(colors: &mut [[f32; 3]], strengths: &[f32]) {
+  for (color, strength) in colors.iter_mut().zip(strengths) {
+    let white = strength.powf(BRIGHTENING_POWER);
+    *color = color.map(|value| value + (1.0 - value) * white);
+  }
 }

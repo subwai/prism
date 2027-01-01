@@ -4,7 +4,8 @@
 use crate::LinearImage;
 use crate::fast_math::fast_log2;
 use crate::guided_filter::WindowMeans;
-use crate::image_rows::row_at;
+use crate::image_rows::{PIXELS_AT_ONCE, row_at};
+use crate::scene_light::restore_scene_light;
 use crate::working_space::luminance;
 
 /// Everything darker counts as this dark, as black itself is endlessly many stops down.
@@ -40,5 +41,20 @@ pub fn measure_areas(image: &LinearImage) -> WindowMeans {
   let (width, height) = (image.width() as usize, image.height() as usize);
   WindowMeans::measure(width, height, |y, stops| {
     measure_stops(row_at(image, y), stops);
+  })
+}
+
+/// The same for the scene's light in `image`, which is a finished photo.
+pub fn measure_scene_areas(image: &LinearImage) -> WindowMeans {
+  let (width, height) = (image.width() as usize, image.height() as usize);
+  WindowMeans::measure(width, height, |y, stops| {
+    let mut scene_light = [[0.0; 3]; PIXELS_AT_ONCE];
+    let rows = row_at(image, y).chunks(PIXELS_AT_ONCE);
+    for (colors, stops) in rows.zip(stops.chunks_mut(PIXELS_AT_ONCE)) {
+      let scene_light = &mut scene_light[..colors.len()];
+      scene_light.copy_from_slice(colors);
+      restore_scene_light(scene_light);
+      measure_stops(scene_light, stops);
+    }
   })
 }

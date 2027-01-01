@@ -60,12 +60,14 @@ describe('crop', () => {
     await expectColor(rendered.data, [0.9, 0.5], P3_BLUE);
   });
 
-  test('is measured on the photo turned upright by its EXIF orientation', async () => {
+  test('is measured on the photo as it is stored, before its EXIF orientation', async () => {
     // Stored on its side: orientation 6 turns it a quarter clockwise, which brings blue to the bottom.
     const photo = await halves(80, 40, 'right').withMetadata({ orientation: 6 }).jpeg().toBuffer();
-    const crop = { angle: 0, bottom: 1, left: 0, right: 1, top: 0.6 };
+    const crop = { angle: 0, bottom: 1, left: 0.25, right: 1, top: 0.2 };
     const rendered = await renderPhoto(photo, { ...JPEG, crop });
-    expect(rendered).toMatchObject({ height: 32, width: 40 });
+    expect(rendered).toMatchObject({ height: 60, width: 32 });
+    // The photo's middle, where blue starts, is a third of the way down the crop.
+    await expectColor(rendered.data, [0.5, 0.2], P3_RED);
     await expectColor(rendered.data, [0.5, 0.5], P3_BLUE);
   });
 });

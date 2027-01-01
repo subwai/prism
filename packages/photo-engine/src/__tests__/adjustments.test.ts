@@ -60,20 +60,29 @@ describe('white balance', () => {
     { strongest: 'red', whiteBalance: { kind: 'relative', temperature: 40, tint: 0 } },
     { strongest: 'blue', whiteBalance: { kind: 'relative', temperature: -40, tint: 0 } },
     { strongest: 'red', whiteBalance: { kind: 'absolute', temperature: 9000, tint: 0 } },
-    { strongest: 'blue', whiteBalance: { kind: 'absolute', temperature: 4500, tint: 0 } },
+    { strongest: 'blue', whiteBalance: { kind: 'absolute', temperature: 3500, tint: 0 } },
   ])('$whiteBalance makes grey more $strongest', async ({ strongest, whiteBalance }) => {
     const [[red, green, blue] = GREY] = await renderPatches([GREY], { whiteBalance });
     const warmth = strongest === 'red' ? [blue, green, red] : [red, green, blue];
     expect(warmth).toEqual(warmth.toSorted((one, other) => one - other));
     expect(Math.abs(red - blue)).toBeGreaterThan(15);
-    // The photo doesn't get brighter or darker.
-    expect(Math.abs(green - GREY[1])).toBeLessThan(6);
+  });
+
+  test('keeps white white, and turns no other tone into it', async () => {
+    const white: Color = [255, 255, 255];
+    const nearWhite: Color = [235, 235, 235];
+    for (const temperature of [-60, 60]) {
+      const whiteBalance = { kind: 'relative', temperature, tint: 0 } as const;
+      const [brightest, next = white] = await renderPatches([white, nearWhite], { whiteBalance });
+      expect(brightest).toEqual(white);
+      expect(Math.min(...next)).toBeLessThan(250);
+    }
   });
 
   test.for(['absolute', 'relative'] as const)(
     '%s tint goes from green to magenta',
     async (kind) => {
-      const temperature = kind === 'absolute' ? 6504 : 0;
+      const temperature = kind === 'absolute' ? 5003 : 0;
       const greenness = async (tint: number) => {
         const whiteBalance = { kind, temperature, tint };
         const [[red, green, blue] = GREY] = await renderPatches([GREY], { whiteBalance });
@@ -86,11 +95,16 @@ describe('white balance', () => {
 });
 
 describe('exposure', () => {
-  test.for([1, -1])('%i stop doubles or halves the light', async (exposure) => {
-    const levels = [60, 118];
-    const rendered = await renderGreys(levels, { tone: { exposure } });
-    for (const [index, level] of levels.entries()) {
-      expect(stopsBetween(level, rendered[index] ?? 0)).toBeCloseTo(exposure, 1);
+  test('changes the light of the scene, so middle tones move more than bright ones', async () => {
+    const levels = [60, 118, 200, 220];
+    const darker = await renderGreys(levels, { tone: { exposure: -1 } });
+    // What Lightroom made of the same greys in a JPEG it exported with this exposure.
+    for (const [index, expected] of [35, 76, 150, 177].entries()) {
+      expect(Math.abs((darker[index] ?? 0) - expected)).toBeLessThanOrEqual(5);
+    }
+    const back = await renderGreys(darker, { tone: { exposure: 1 } });
+    for (const [index, level] of levels.slice(0, 3).entries()) {
+      expect(Math.abs((back[index] ?? 0) - level)).toBeLessThanOrEqual(3);
     }
   });
 

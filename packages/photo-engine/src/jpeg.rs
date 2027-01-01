@@ -6,5 +6,5 @@ mod decode_jpeg;
 mod encode_jpeg;
 mod libjpeg_errors;
 
-pub use decode_jpeg::{JpegPhoto, decode_smaller_jpeg};
+pub use decode_jpeg::{StoredPhoto, decode_smaller_jpeg};
 pub use encode_jpeg::encode_jpeg;

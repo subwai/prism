@@ -1,7 +1,6 @@
 //! Encodes a finished image as a WebP or JPEG tagged with its color space, Display P3.
 
-use crate::LinearImage;
-use crate::display_p3::{convert_to_display_p3, display_p3_profile};
+use crate::display_p3::display_p3_profile;
 use crate::jpeg::encode_jpeg;
 use crate::working_size::LARGEST_THUMBNAIL;
 use image::RgbImage;
@@ -47,13 +46,13 @@ impl OutputFormat {
     })
   }
 
-  pub fn encode(&self, image: &LinearImage) -> Result<Vec<u8>, String> {
-    let image = convert_to_display_p3(image);
+  /// Encodes an image whose colors are in Display P3.
+  pub fn encode(&self, image: &RgbImage) -> Result<Vec<u8>, String> {
     // Without its profile, the image would show as sRGB.
     let color_profile = display_p3_profile()?;
     match self.codec {
-      Codec::Jpeg => encode_jpeg(&image, self.quality, &color_profile),
-      Codec::WebP => encode_webp(&image, self.quality, color_profile),
+      Codec::Jpeg => encode_jpeg(image, self.quality, &color_profile),
+      Codec::WebP => encode_webp(image, self.quality, color_profile),
     }
   }
 }

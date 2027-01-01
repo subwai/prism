@@ -42,6 +42,12 @@ test('darkens or brightens the corners, and leaves the center', async () => {
   expect(bright.topLeft).toBeGreaterThan(GREY + 25);
 });
 
+test('darkens bright tones less than dark ones, as less light on the scene does', async () => {
+  const bright = await renderGrey({ amount: -50 }, { level: 200 });
+  const middle = await renderGrey({ amount: -50 });
+  expect(bright.topLeft / 200).toBeGreaterThan(middle.topLeft / GREY + 0.1);
+});
+
 test('follows the frame of the cropped photo', async () => {
   // The bottom right quarter, whose top left corner is the center of the photo.
   const crop = { angle: 0, bottom: 1, left: 0.5, right: 1, top: 0.5 };
@@ -55,7 +61,7 @@ test('spares highlights when asked to', async () => {
   const bright = { level: 240 };
   const plain = await renderGrey({ amount: -50 }, bright);
   const spared = await renderGrey({ amount: -50, highlights: 100 }, bright);
-  expect(plain.topLeft).toBeLessThan(150);
+  expect(plain.topLeft).toBeLessThan(170);
   expect(spared.topLeft).toBeGreaterThan(200);
 });
 

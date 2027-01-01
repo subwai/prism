@@ -16,6 +16,7 @@ const FIELD_TYPES = {
 /** The numbers of the fields used here, by their names in the TIFF and DNG specifications. */
 const TAGS = {
   AsShotNeutral: 50_728,
+  BaselineExposure: 50_730,
   BitsPerSample: 258,
   CFAPattern: 33_422,
   CFARepeatPatternDim: 33_421,
@@ -61,8 +62,12 @@ interface DngContents {
    * linear sRGB. Defaults to daylight, where they are equal.
    */
   asShotNeutral?: readonly [number, number, number];
+  /** How many stops the camera asks for the photo to be brightened by. Not recorded by default. */
+  baselineExposure?: number;
   /** A JPEG to embed as the camera's preview. */
   preview?: Buffer;
+  /** The preview's width and height in pixels. Defaults to the sensor's. */
+  previewSize?: readonly [width: number, height: number];
 }
 
 // From the CIE's XYZ to linear sRGB: this camera sees exactly the colors of sRGB.
@@ -153,6 +158,7 @@ const HEADER_LENGTH = 8;
 export function makeDng(contents: DngContents): Buffer {
   const { height, orientation, width } = contents;
   const sensor = sensorData(contents);
+  const [previewWidth, previewHeight] = contents.previewSize ?? [width, height];
   // Every part starts at an even byte, as TIFF asks.
   const preview = Buffer.concat([
     contents.preview ?? Buffer.alloc(0),
@@ -164,14 +170,14 @@ export function makeDng(contents: DngContents): Buffer {
     [
       // 1 is a smaller copy of the photo.
       ['NewSubfileType', 'long', [1]],
-      ['ImageWidth', 'long', [width]],
-      ['ImageLength', 'long', [height]],
+      ['ImageWidth', 'long', [previewWidth]],
+      ['ImageLength', 'long', [previewHeight]],
       ['BitsPerSample', 'short', [8, 8, 8]],
       ['Compression', 'short', [JPEG_COMPRESSED]],
       ['PhotometricInterpretation', 'short', [PIXELS.jpegColors]],
       ['StripOffsets', 'long', [previewStart]],
       ['SamplesPerPixel', 'short', [3]],
-      ['RowsPerStrip', 'long', [height]],
+      ['RowsPerStrip', 'long', [previewHeight]],
       ['StripByteCounts', 'long', [preview.length]],
     ],
     previewDirectoryStart,
@@ -200,6 +206,9 @@ export function makeDng(contents: DngContents): Buffer {
     ['AsShotNeutral', 'rational', [...(contents.asShotNeutral ?? DAYLIGHT_NEUTRAL)]],
     ['CalibrationIlluminant1', 'short', [DAYLIGHT]],
   ];
+  if (contents.baselineExposure !== undefined) {
+    mainDirectory.push(['BaselineExposure', 'signedRational', [contents.baselineExposure]]);
+  }
   if (contents.preview) {
     mainDirectory.push(['SubIFDs', 'long', [previewDirectoryStart]]);
   }

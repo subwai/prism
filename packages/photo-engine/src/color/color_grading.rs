@@ -1,5 +1,8 @@
 //! Color grading: a tint for the shadows, one for the midtones and one for the highlights. Split
 //! toning, its older form, is the same without the midtones.
+//!
+//! It goes by how bright a tone is after the vignette, so a sky the vignette darkens gets the tint of
+//! the midtones or shadows.
 
 use super::color_changes::change_brightness;
 use super::oklab::{Oklab, OklabConversion};
@@ -8,12 +11,12 @@ use crate::slider::{check_numbers, read_one_way_slider, read_slider};
 use crate::smooth_step::smooth_step;
 
 /// How strong, as Oklab measures it, a tint at 100 is in the middle tones.
-const TINT_CHROMA: f32 = 0.15;
+const TINT_CHROMA: f32 = 0.095;
 /// How much of the most a color can be brightened or darkened a luminance slider at 100 does.
-const LUMINANCE_STRENGTH: f32 = 0.5;
+const LUMINANCE_STRENGTH: f32 = 0.35;
 
 /// The lightness where the shadows give way to the midtones, and those to the highlights.
-const RANGE_ENDS: (f32, f32) = (0.33, 0.67);
+const RANGE_ENDS: (f32, f32) = (0.48, 0.76);
 /// How far balance at 100 moves both down, which makes more of the photo highlights.
 const BALANCE_SHIFT: f32 = 0.3;
 /// How far to each side of its end a range fades out, with blending at 0 and at 100.
@@ -31,7 +34,9 @@ struct Grade {
   brightness: f32,
 }
 
+/// Color grading, made ready for any photo.
 pub struct ColorGrading {
+  conversion: OklabConversion,
   shadows: Grade,
   midtones: Grade,
   highlights: Grade,
@@ -63,7 +68,8 @@ pub fn check(grading: &ColorGradingAdjustment) -> Result<(), String> {
 
 impl ColorGrading {
   /// `None` if the settings neither tint nor brighten anything.
-  pub fn new(grading: &ColorGradingAdjustment, conversion: &OklabConversion) -> Option<Self> {
+  pub fn new(grading: &ColorGradingAdjustment) -> Option<Self> {
+    let conversion = OklabConversion::new();
     let grade = |hue: Option<f64>, saturation: Option<f64>, luminance: Option<f64>| {
       let hue = conversion.wheel_hue(hue.unwrap_or(0.0) as f32);
       let chroma = read_one_way_slider(saturation, 0.0) * TINT_CHROMA;
@@ -90,6 +96,7 @@ impl ColorGrading {
       shadows_end: RANGE_ENDS.0 - shift,
       highlights_start: RANGE_ENDS.1 - shift,
       fade: FADES.0 + (FADES.1 - FADES.0) * blending,
+      conversion,
     };
     let changes_colors = color_grading
       .ranges()
@@ -98,10 +105,12 @@ impl ColorGrading {
     changes_colors.then_some(color_grading)
   }
 
-  pub fn apply(&self, colors: &mut [Oklab]) {
-    for color in colors {
-      *color = self.grade(*color);
-    }
+  pub fn apply_to_row(&self, row: &mut [[f32; 3]]) {
+    self.conversion.change_row(row, |colors, _| {
+      for color in colors {
+        *color = self.grade(*color);
+      }
+    });
   }
 
   fn grade(&self, color: Oklab) -> Oklab {
