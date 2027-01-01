@@ -7,6 +7,11 @@ import { openDefaultKeybindings, openKeybindings, startKeybindings } from '#keyb
 import { createMenu } from '#menu';
 import { registerPhotosAPI } from '#photos/main/ipc';
 import {
+  changeGraphicsCardUse,
+  restoreGraphicsCardUse,
+  usesGraphicsCard,
+} from '#photos/main/remembered/graphics-card';
+import {
   isBackgroundWorkPaused,
   onBackgroundWorkPaused,
   pauseBackgroundWork,
@@ -93,16 +98,20 @@ async function startApplication(): Promise<void> {
       return;
     }
     Menu.setApplicationMenu(
-      createMenu(
-        keymap,
-        {
+      createMenu({
+        backgroundWork: { pause: pauseBackgroundWork, paused: isBackgroundWorkPaused() },
+        graphicsCard: {
+          changeUse: (isUsed) => changeGraphicsCardUse(isUsed).catch(() => null),
+          isUsed: usesGraphicsCard(),
+        },
+        hidden: { unlocked: hiddenFolders.isUnlocked() },
+        keybindings: {
           openDefaults: () => openDefaultKeybindings().catch(() => null),
           openOwn: () => openKeybindings().catch(() => null),
         },
-        { check: checkForUpdates, install: installUpdate, state: updateState },
-        { pause: pauseBackgroundWork, paused: isBackgroundWorkPaused() },
-        { unlocked: hiddenFolders.isUnlocked() },
-      ),
+        keymap,
+        updates: { check: checkForUpdates, install: installUpdate, state: updateState },
+      }),
     );
   }
   onBackgroundWorkPaused(() => setMenu());
@@ -111,6 +120,8 @@ async function startApplication(): Promise<void> {
       setMenu();
     }
   });
+  // Before the first window, so no photo renders on a card the user turned off.
+  await restoreGraphicsCardUse();
   await startKeybindings((state) => {
     keymap = createKeymap(process.platform, state.defaults, state.user);
     setMenu();

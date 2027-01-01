@@ -60,14 +60,17 @@ afterAll(() => {
 const defaultRules = readKeybindings(DEFAULTS).rules;
 const keymap = createKeymap(process.platform, defaultRules, []);
 
-function buildMenu(paused = false, pause = vi.fn()) {
-  const template = createMenu(
+function buildMenu({ isGraphicsCardUsed = true, paused = false } = {}) {
+  const pause = vi.fn();
+  const changeUse = vi.fn();
+  const template = createMenu({
+    backgroundWork: { pause, paused },
+    graphicsCard: { changeUse, isUsed: isGraphicsCardUsed },
+    keybindings: { openDefaults: vi.fn(), openOwn: vi.fn() },
     keymap,
-    { openDefaults: vi.fn(), openOwn: vi.fn() },
-    { check: vi.fn(), install: vi.fn(), state: 'idle' },
-    { pause, paused },
-  ) as unknown as MenuItemConstructorOptions[];
-  return { pause, template };
+    updates: { check: vi.fn(), install: vi.fn(), state: 'idle' },
+  }) as unknown as MenuItemConstructorOptions[];
+  return { changeUse, pause, template };
 }
 
 function findItem(
@@ -154,18 +157,27 @@ describe('createMenu', () => {
   });
 
   test('toggles pause-background-work label and callback between paused states', () => {
-    const first = buildMenu(false);
+    const first = buildMenu({ paused: false });
     const pauseItem = findItem(first.template, 'pause-background-work');
     expect(pauseItem?.accelerator).toBe(`${mod}+Shift+P`);
     expect(pauseItem?.label).toBe('Pause Background Work');
     clickItem(pauseItem);
     expect(first.pause).toHaveBeenCalledWith(true);
 
-    const second = buildMenu(true);
+    const second = buildMenu({ paused: true });
     const resumeItem = findItem(second.template, 'pause-background-work');
     expect(resumeItem?.label).toBe('Resume Background Work');
     clickItem(resumeItem);
     expect(second.pause).toHaveBeenCalledWith(false);
+  });
+
+  test.each([true, false])('checks the graphics card item when its use is %s', (isUsed) => {
+    const { changeUse, template } = buildMenu({ isGraphicsCardUsed: isUsed });
+    const item = findItem(template, 'use-graphics-card');
+    expect(item).toMatchObject({ checked: isUsed, type: 'checkbox' });
+    // Electron moves the check mark before it calls `click`.
+    clickItem({ ...item, checked: !isUsed });
+    expect(changeUse).toHaveBeenCalledWith(!isUsed);
   });
 });
 
@@ -177,6 +189,7 @@ describe('pauseBackgroundWork propagation', () => {
       call: vi.fn(),
       connect: vi.fn(),
       pauseBackgroundWork: vi.fn(),
+      setRenderAcceleration: vi.fn(),
       stop: vi.fn(),
     };
     openHostSession(1, {
@@ -196,6 +209,7 @@ describe('pauseBackgroundWork propagation', () => {
       call: vi.fn(),
       connect: vi.fn(),
       pauseBackgroundWork: vi.fn(),
+      setRenderAcceleration: vi.fn(),
       stop: vi.fn(),
     };
     openHostSession(2, {

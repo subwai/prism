@@ -7,19 +7,34 @@ import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'elect
 
 const SEPARATOR = { type: 'separator' } as const;
 
+/** What the menu bar shows, and what its items do. */
+interface MenuOptions {
+  keymap: Keymap;
+  /** Opens the user's own keybindings, or Prism's defaults. */
+  keybindings: { openOwn: () => void; openDefaults: () => void };
+  updates: { state: UpdateState; check: () => void; install: () => void };
+  backgroundWork: { paused: boolean; pause: (paused: boolean) => void };
+  /** Whether the graphics card may render photos' edits. */
+  graphicsCard: { isUsed: boolean; changeUse: (isUsed: boolean) => void };
+  /** Whether hidden folders show. Left out, they don't. */
+  hidden?: { unlocked: boolean };
+}
+
 /**
  * The menu bar, showing the keys `keymap` gives its commands. The renderer handles those keys
  * itself, where it knows what has focus, so the menu only shows them and sends clicks on.
  * It offers to check for an update, shows one being fetched, and once one has downloaded, offers
- * to restart into it. Its item to pause background work says whether it is paused.
+ * to restart into it. Its item to pause background work says whether it is paused, and the one for
+ * the graphics card has a check mark while photos' edits may use it.
  */
-export function createMenu(
-  keymap: Keymap,
-  keybindings: { openOwn: () => void; openDefaults: () => void },
-  updates: { state: UpdateState; check: () => void; install: () => void },
-  backgroundWork: { paused: boolean; pause: (paused: boolean) => void },
-  hidden?: { unlocked: boolean },
-) {
+export function createMenu({
+  backgroundWork,
+  graphicsCard,
+  hidden,
+  keybindings,
+  keymap,
+  updates,
+}: MenuOptions) {
   function shortcut(name: Command) {
     const chord = keyFor(keymap, name);
     return chord ? toAccelerator(chord) : undefined;
@@ -125,6 +140,14 @@ export function createMenu(
           click: () => backgroundWork.pause(!backgroundWork.paused),
           id: 'pause-background-work',
           label: backgroundWork.paused ? 'Resume Background Work' : 'Pause Background Work',
+        },
+        {
+          checked: graphicsCard.isUsed,
+          // Electron has moved the check mark by now.
+          click: ({ checked }) => graphicsCard.changeUse(checked),
+          id: 'use-graphics-card',
+          label: 'Use Graphics Card for Photo Edits',
+          type: 'checkbox',
         },
         {
           // For changes each launch's check misses, as it reads only folders whose times moved.

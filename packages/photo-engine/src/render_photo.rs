@@ -5,9 +5,11 @@ use crate::crop::check_crop;
 use crate::curves::check_curves;
 use crate::display_p3::convert_to_display_p3;
 use crate::encode::OutputFormat;
+use crate::gpu::check_gpu_works;
 use crate::masks::check_masks;
 use crate::prepared_pipeline::{PhotoLight, PhotoToEdit, PreparedPipeline};
 use crate::raw_photo::RawPhoto;
+use crate::render_acceleration::RenderAcceleration;
 use crate::resize::{shrink_to, size_that_fits};
 use crate::run_on_cpu::run_on_cpu;
 use crate::sensor_colors::SensorColors;
@@ -38,6 +40,10 @@ pub fn render(bytes: &[u8], options: &RenderPhotoOptions) -> Result<RenderedPhot
   let output = OutputFormat::new(&options.media_type, options.quality)?;
   let max_edge = options.max_edge.map(check_max_edge).transpose()?;
   check_edits(options)?;
+  let acceleration = RenderAcceleration::new(options.acceleration.as_deref())?;
+  if acceleration == RenderAcceleration::Gpu {
+    check_gpu_works()?;
+  }
 
   let working_size = WorkingSize::new(options, max_edge);
   let DecodedPhoto {
@@ -54,6 +60,9 @@ pub fn render(bytes: &[u8], options: &RenderPhotoOptions) -> Result<RenderedPhot
     light,
   };
   let edits = PreparedPipeline::new(options, max_edge, &photo)?;
+  // The processor runs the edits whatever `acceleration` says, until they can run on the graphics card.
+  // That is piece B2 of the plan for speeding up the engine: `run_on_gpu` goes here, for `Gpu`, and for
+  // `Auto` where a card works and the photo fits in its memory.
   let finished = run_on_cpu(image, &edits)?;
   let finished = turn_upright(convert_to_display_p3(&finished), orientation);
 

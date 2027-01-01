@@ -201,6 +201,16 @@ export interface VignetteAdjustment {
   highlights?: number;
 }
 
+/**
+ * What runs a photo's edits:
+ * - `auto`: the graphics card where there is one that can, or else the processor;
+ * - `gpu`: the graphics card, or the render fails, for tests and measurements;
+ * - `cpu`: the processor. Nothing even looks for a graphics card.
+ *
+ * For now the processor runs them all. `gpu` only checks that a graphics card works.
+ */
+export type RenderAcceleration = 'auto' | 'gpu' | 'cpu';
+
 /** How to render a photo. */
 export interface RenderPhotoOptions {
   /**
@@ -228,6 +238,8 @@ export interface RenderPhotoOptions {
   type: RenderedPhotoType;
   /** The encoder's quality, a whole number from 1 to 100. Defaults to 90. */
   quality?: number;
+  /** What runs the edits. Defaults to `auto`. */
+  acceleration?: RenderAcceleration;
 }
 
 /** A photo rendered upright in Display P3 and tagged with its ICC profile. */
@@ -241,6 +253,28 @@ export interface RenderedPhoto {
   /** What `data` is encoded as. */
   type: RenderedPhotoType;
 }
+
+/** The graphics card renders can use. All but `available` and `reason` are left out without one. */
+export interface GpuStatus {
+  /** Whether renders can use a graphics card. One imitated in software doesn't count. */
+  available: boolean;
+  /** Why they can't. */
+  reason?: string;
+  /** How the system reaches the card. */
+  backend?: 'dx12' | 'metal' | 'vulkan';
+  /** The card's name, such as `Apple M3`. */
+  adapterName?: string;
+  /** The largest buffer a render can make on the card, in bytes. */
+  maxBufferSize?: number;
+  /** The largest part of a buffer a program on the card can use, in bytes. */
+  maxStorageBufferBindingSize?: number;
+}
+
+/**
+ * Says whether renders can use a graphics card. The first call in a process starts the card, which
+ * takes a moment, so don't make the user wait for it.
+ */
+export function gpuStatus(): Promise<GpuStatus>;
 
 /**
  * Extracts the largest JPEG the camera embedded in a RAW photo, or `null` when it has none. The JPEG

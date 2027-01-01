@@ -2,6 +2,7 @@ import { DECODING } from '#decoding';
 import type { ActiveAdjustments } from '#rendering/active-adjustments';
 import {
   extractRawPreview,
+  type RenderAcceleration,
   type RenderedPhoto,
   renderPhoto,
   type RenderPhotoOptions,
@@ -25,7 +26,25 @@ export interface PhotoToRender {
 }
 
 /** The size and encoding of an image the engine makes. */
-export type EngineOutput = Pick<RenderPhotoOptions, 'halfSize' | 'maxEdge' | 'quality' | 'type'>;
+export type EngineOutput = Pick<
+  RenderPhotoOptions,
+  'acceleration' | 'halfSize' | 'maxEdge' | 'quality' | 'type'
+>;
+
+let renderAcceleration: RenderAcceleration = 'auto';
+
+/** What runs the edits of the photos this process renders. */
+export function getRenderAcceleration(): RenderAcceleration {
+  return renderAcceleration;
+}
+
+/**
+ * Sets what runs the edits of the photos this process renders from now on. Each process has a
+ * setting of its own, `auto` until this is called.
+ */
+export function setRenderAcceleration(acceleration: RenderAcceleration): void {
+  renderAcceleration = acceleration;
+}
 
 /** Whether the engine renders `photo`, because it is a RAW photo or has edits to show. */
 export function needsEngine({ file, adjustments }: Omit<PhotoToRender, 'bytes'>): boolean {
@@ -98,9 +117,11 @@ export async function renderWithEngine(
   output: EngineOutput,
 ): Promise<RenderedPhoto> {
   const settings = photo.adjustments?.settings;
-  const options: RenderPhotoOptions = settings
-    ? { ...output, ...engineSettings(settings) }
-    : output;
+  const options: RenderPhotoOptions = {
+    acceleration: renderAcceleration,
+    ...output,
+    ...(settings && engineSettings(settings)),
+  };
   try {
     return await renderPhoto(asBuffer(photo.bytes), options);
   } catch (error) {

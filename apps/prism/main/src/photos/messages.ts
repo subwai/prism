@@ -1,4 +1,5 @@
 import type { HostAddressUpdate, HostWorkerConfig } from '#photos/host-config';
+import type { RenderAcceleration } from '@prism/media';
 import type {
   PhotoRoot,
   StillImageRequest,
@@ -39,13 +40,15 @@ export type WorkerMessage =
  * - `call`: a call of one of the worker's methods;
  * - `stillImageResponse`: the still image the worker asked for;
  * - `connect`: a window's port, which comes with the message;
- * - `pauseBackgroundWork`: whether the user paused background work.
+ * - `pauseBackgroundWork`: whether the user paused background work;
+ * - `setRenderAcceleration`: what runs the edits of the photos the worker renders.
  */
 export type MainMessage =
   | { kind: 'call'; request: WorkerRequest }
   | StillImageResponse
   | { kind: 'connect' }
-  | { kind: 'pauseBackgroundWork'; paused: boolean };
+  | { kind: 'pauseBackgroundWork'; paused: boolean }
+  | { acceleration: RenderAcceleration; kind: 'setRenderAcceleration' };
 
 /**
  * What the main process sends `host-worker`: `init` once on startup with the host's connection and

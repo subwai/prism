@@ -7,6 +7,11 @@ publish = false
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+default = ["gpu"]
+# Runs edits on the graphics card. Without it, the processor renders everything.
+gpu = ["dep:pollster", "dep:wgpu"]
+
 [dependencies]
 # With `rayon`, it shrinks on the threads that call it.
 fast_image_resize = { version = "=6.2.0", features = ["image", "rayon"] }
@@ -29,9 +34,32 @@ mozjpeg-sys = { version = "=2.2.3", default-features = false, features = [
 ] }
 napi = { workspace = true }
 napi-derive = { workspace = true }
+# Waits for `wgpu`'s async calls, without an async runtime.
+pollster = { version = "=1.0.3", optional = true }
 rayon = "=1.12.0"
 tiff = "=0.11.3"
 webp = { version = "=0.3.1", default-features = false }
+
+# `wgpu` reaches the graphics card in the system's own way: Metal, Direct3D 12 or Vulkan. Only that one
+# is compiled in, and `wgsl`, the language of the programs the card runs. Nothing needs installing to
+# build it, as Vulkan is only looked for when Prism runs.
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "=31.0.1", default-features = false, features = [
+  "metal",
+  "wgsl",
+], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+wgpu = { version = "=31.0.1", default-features = false, features = [
+  "dx12",
+  "wgsl",
+], optional = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wgpu = { version = "=31.0.1", default-features = false, features = [
+  "vulkan",
+  "wgsl",
+], optional = true }
 
 [build-dependencies]
 cc = { version = "=1.14.0", features = ["parallel"] }

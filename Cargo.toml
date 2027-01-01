@@ -23,7 +23,8 @@ napi-derive = { version = "=3.8.0", default-features = false, features = ["stric
 objc2 = "=0.6.5"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std"] }
 # Every feature any Windows addon needs, unified so Cargo compiles `windows` once across the
-# workspace instead of once per addon. Unused bindings are stripped at link time.
+# workspace instead of once per addon. Unused bindings are stripped at link time. Only `photo-engine`
+# isn't part of this: it gets `windows` through `wgpu`, with features of its own.
 windows = { version = "=0.62.2", default-features = false, features = [
   "Foundation",
   "Security_Credentials_UI",

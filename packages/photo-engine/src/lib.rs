@@ -20,6 +20,7 @@ mod curves;
 mod display_p3;
 mod encode;
 mod fast_math;
+mod gpu;
 mod guided_filter;
 mod image_rows;
 mod jpeg;
@@ -28,6 +29,7 @@ mod monotone_spline;
 mod parallel_rows;
 mod prepared_pipeline;
 mod raw_photo;
+mod render_acceleration;
 mod render_photo;
 mod resize;
 mod run_on_cpu;
@@ -70,6 +72,7 @@ pub struct RenderPhotoOptions {
   #[napi(js_name = "type")]
   pub media_type: String,
   pub quality: Option<f64>,
+  pub acceleration: Option<String>,
 }
 
 /// A rendered photo, encoded.
@@ -80,6 +83,18 @@ pub struct RenderedPhoto {
   pub height: u32,
   #[napi(js_name = "type")]
   pub media_type: String,
+}
+
+/// The graphics card renders can use, as `index.d.ts` describes.
+#[napi(object)]
+#[derive(Default)]
+pub struct GpuStatus {
+  pub available: bool,
+  pub reason: Option<String>,
+  pub backend: Option<String>,
+  pub adapter_name: Option<String>,
+  pub max_buffer_size: Option<f64>,
+  pub max_storage_buffer_binding_size: Option<f64>,
 }
 
 /// Runs `work` on libuv's thread pool, turning a failure into an error JavaScript sees. A decoder
@@ -142,4 +157,25 @@ pub fn render_photo(input_bytes: Buffer, options: RenderPhotoOptions) -> AsyncTa
     input_bytes,
     options,
   })
+}
+
+pub struct ReadingGpuStatus;
+
+impl Task for ReadingGpuStatus {
+  type Output = GpuStatus;
+  type JsValue = GpuStatus;
+
+  fn compute(&mut self) -> Result<Self::Output> {
+    attempt(|| Ok(gpu::read_gpu_status()))
+  }
+
+  fn resolve(&mut self, _env: Env, status: Self::Output) -> Result<Self::JsValue> {
+    Ok(status)
+  }
+}
+
+/// Says whether renders can use the graphics card. On another thread, as starting the card takes time.
+#[napi]
+pub fn gpu_status() -> AsyncTask<ReadingGpuStatus> {
+  AsyncTask::new(ReadingGpuStatus)
 }

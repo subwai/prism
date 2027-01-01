@@ -9,6 +9,8 @@ export {
   convertPhoto,
 } from '#conversions';
 export { type ActiveAdjustments, activeAdjustments } from '#rendering/active-adjustments';
+export { getRenderAcceleration, setRenderAcceleration } from '#rendering/render-with-engine';
+export type { RenderAcceleration } from '@prism/photo-engine';
 export { heifThumbnail } from '#heif';
 export {
   isIgnored,

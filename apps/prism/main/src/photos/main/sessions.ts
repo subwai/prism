@@ -5,6 +5,11 @@ import { PhotoBackendClient } from '#photos/main/client';
 import { HostBackendClient } from '#photos/main/host-client';
 import { thumbnailDirectory } from '#photos/main/thumbnail-directory';
 import type { Command } from '@prism/keybindings';
+import {
+  getRenderAcceleration,
+  type RenderAcceleration,
+  setRenderAcceleration,
+} from '@prism/media';
 import { type AddFilesResult, COMMAND_CHANNEL, Listeners, type SavedHost } from '@prism/shared';
 import type { EditingRoles } from '@prism/sync';
 import { type MessagePortMain, webContents } from 'electron';
@@ -15,6 +20,7 @@ interface LibrarySessionClient {
   call: PhotoBackendClient['call'];
   connect: () => Promise<MessagePortMain>;
   pauseBackgroundWork: (paused: boolean) => void;
+  setRenderAcceleration: (acceleration: RenderAcceleration) => void;
   stop: () => void;
 }
 
@@ -92,6 +98,17 @@ export function onBackgroundWorkPaused(listener: (paused: boolean) => void): () 
   return backgroundPauseListeners.add(listener);
 }
 
+/**
+ * Sets what runs the edits of the photos Prism renders, in the main process and in every library
+ * worker, now and as each opens.
+ */
+export function setRenderAccelerationEverywhere(acceleration: RenderAcceleration): void {
+  setRenderAcceleration(acceleration);
+  for (const session of sessions.values()) {
+    session.client?.setRenderAcceleration(acceleration);
+  }
+}
+
 export function closeSession(owner: number): void {
   sessions.get(owner)?.client?.stop();
   sessions.delete(owner);
@@ -115,6 +132,7 @@ export function openSession(owner: number, root: string, upgrading: () => void):
     root,
   };
   session.client.pauseBackgroundWork(backgroundPaused);
+  session.client.setRenderAcceleration(getRenderAcceleration());
   session.client.onDetailsForgotten(() => refreshOtherWindows(owner));
   session.client.onFolderRenamed(({ from, to }) => {
     hiddenFolders.renameFolder(sessionStorageKey(session), from, to).catch(() => null);
@@ -191,6 +209,7 @@ export function openHostSession(owner: number, options: OpenHostSessionOptions):
     ...(options.pinnedCopy ? { pinnedCopy: options.pinnedCopy } : {}),
   };
   session.client?.pauseBackgroundWork(backgroundPaused);
+  session.client?.setRenderAcceleration(getRenderAcceleration());
   sessions.set(owner, session);
   return session;
 }

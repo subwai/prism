@@ -1,6 +1,11 @@
 import { conversions, convertedPhoto } from '#conversions';
 import { encodePreview } from '#previews';
 import { type ActiveAdjustments, activeAdjustments } from '#rendering/active-adjustments';
+import {
+  getRenderAcceleration,
+  renderWithEngine,
+  setRenderAcceleration,
+} from '#rendering/render-with-engine';
 import { encodeThumbnail } from '#thumbnails/generate-thumbnail';
 import { extractRawPreview, renderPhoto } from '@prism/photo-engine';
 import type { PhotoAdjustments } from '@prism/xmp-adjustments';
@@ -54,6 +59,7 @@ test('a RAW photo without edits shows the JPEG its camera made', async () => {
 test('a RAW photo is developed at half size when its camera made no JPEG large enough', async () => {
   await encodeThumbnail({ bytes, file: 'a.dng' });
   expect(renderPhoto).toHaveBeenLastCalledWith(bytes, {
+    acceleration: 'auto',
     halfSize: true,
     maxEdge: 384,
     quality: 75,
@@ -63,6 +69,7 @@ test('a RAW photo is developed at half size when its camera made no JPEG large e
   vi.mocked(extractRawPreview).mockResolvedValue(await jpeg(1600));
   await encodePreview({ bytes, file: 'a.dng' }, { format: 'jpeg', signal });
   expect(renderPhoto).toHaveBeenLastCalledWith(bytes, {
+    acceleration: 'auto',
     halfSize: true,
     maxEdge: 2560,
     quality: 82,
@@ -120,7 +127,13 @@ test('every setting the engine can show reaches it, and what it can’t is left 
     unsupported: ['healing'],
   };
   await encodeThumbnail({ adjustments: { hash: 'abc123', settings }, bytes, file: 'a.dng' });
-  const output = { halfSize: true, maxEdge: 384, quality: 75, type: 'image/webp' };
+  const output = {
+    acceleration: 'auto',
+    halfSize: true,
+    maxEdge: 384,
+    quality: 75,
+    type: 'image/webp',
+  };
   expect(renderPhoto).toHaveBeenLastCalledWith(bytes, { ...output, ...shown });
 
   // The camera's own JPEG already has a white balance, so it gets all the others.
@@ -133,6 +146,23 @@ test('every setting the engine can show reaches it, and what it can’t is left 
     ...shown,
     whiteBalance: undefined,
   });
+});
+
+test('photos render on what the process was told to use, unless a render asks otherwise', async () => {
+  onTestFinished(() => setRenderAcceleration('auto'));
+  expect(getRenderAcceleration()).toBe('auto');
+  setRenderAcceleration('cpu');
+  const photo = { adjustments: cropped, bytes, file: 'a.jpg' };
+  await encodeThumbnail(photo);
+  expect(renderPhoto).toHaveBeenLastCalledWith(
+    bytes,
+    expect.objectContaining({ acceleration: 'cpu', crop }),
+  );
+  await renderWithEngine(photo, { acceleration: 'gpu', type: 'image/webp' });
+  expect(renderPhoto).toHaveBeenLastCalledWith(
+    bytes,
+    expect.objectContaining({ acceleration: 'gpu', crop }),
+  );
 });
 
 test('a photo with no edits, or in a format the engine can’t decode, never reaches the engine', async () => {
@@ -162,7 +192,12 @@ test('the viewer’s conversions are kept apart by size and edits', async () => 
   const source = { adjustments: cropped, file, info: await stat(file) };
 
   const full = await convertedPhoto(store, source, 'full');
-  expect(renderPhoto).toHaveBeenLastCalledWith(bytes, { crop, quality: 90, type: 'image/jpeg' });
+  expect(renderPhoto).toHaveBeenLastCalledWith(bytes, {
+    acceleration: 'auto',
+    crop,
+    quality: 90,
+    type: 'image/jpeg',
+  });
   await expect(convertedPhoto(store, source, 'full')).resolves.toBe(full);
   await expect(convertedPhoto(store, source, 'preview')).resolves.not.toBe(full);
   const editedAgain = { ...source, adjustments: { ...cropped, hash: 'def456' } };

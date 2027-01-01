@@ -824,6 +824,13 @@ unmentioned until the user steps to it.
   edits. That picture is cached under the key of a photo nobody edited, beside the edited one, so
   neither replaces the other. The picture shown stays up until the other has decoded, in the same
   zoomed frame, so nothing flashes. Every photo opens with its edits: moving on turns them on again.
+- **Graphics card:** the engine can start the computer's graphics card, though the processor still
+  renders every edit for now. Using it is always optional: without one that works, as on most hosts,
+  the processor does the work, and a card that fails once isn't tried again until the process
+  restarts. **File › Use Graphics Card for Photo Edits** turns it off for the whole app. The main
+  process remembers the choice, and sends it to every library worker as it changes and as each
+  starts, before the worker renders anything. Nothing looks for a card at launch. On a host,
+  `PRISM_GPU=off` does the same. Either way a photo looks the same, so thumbnails keep their keys.
 - **Info panel:** it lists the edits the catalog has of the photo, and names the ones Prism can't
   show, such as AI masks. The worker sends that list in words rather than the settings, as the
   strokes of a brushed mask can be large, and only while the panel is open.
