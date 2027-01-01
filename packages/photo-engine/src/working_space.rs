@@ -5,6 +5,7 @@
 //! cut colors off that a later step would have brought back. Lightroom works in the same colors.
 
 use crate::LinearImage;
+use crate::photo_pixels::PhotoPixels;
 use crate::screen_colors::ScreenColors;
 use image::{DynamicImage, Rgba};
 use moxcms::{
@@ -13,7 +14,7 @@ use moxcms::{
 
 /// How much red, green and blue each add to a color's luminance, how bright it looks. This is the
 /// second row of `working_space_to_xyz`, kept as a constant because every pixel needs it.
-const LUMINANCE_WEIGHTS: [f32; 3] = [0.288_040_2, 0.711_874_1, 0.000_085_7];
+pub const LUMINANCE_WEIGHTS: [f32; 3] = [0.288_040_2, 0.711_874_1, 0.000_085_7];
 
 /// How bright a color looks, from 0 for black to 1 for white.
 pub fn luminance([red, green, blue]: [f32; 3]) -> f32 {
@@ -48,12 +49,13 @@ pub fn whiten(matrix: Matrix3d) -> Matrix3d {
   }
 }
 
-/// Converts `image` from the colors its ICC profile describes. One with no profile, or one that
-/// can't be used, is taken as sRGB, as browsers do. Transparent parts turn white.
-pub fn convert_to_working_space(
+/// Converts `image` from the colors its ICC profile describes, unless it is in the ones of a screen,
+/// which can be converted quickly later. One with no profile, or one that can't be used, is taken as
+/// sRGB, as browsers do. Transparent parts turn white.
+pub fn interpret_colors(
   image: DynamicImage,
   color_profile: Option<&[u8]>,
-) -> Result<LinearImage, String> {
+) -> Result<PhotoPixels, String> {
   let is_greyscale = !image.color().has_color();
   let profile = color_profile
     .and_then(|bytes| ColorProfile::new_from_slice(bytes).ok())
@@ -65,14 +67,14 @@ pub fn convert_to_working_space(
     })
     .unwrap_or_else(ColorProfile::new_srgb);
 
-  if let DynamicImage::ImageRgb8(stored) = &image
-    && let Some(colors) = ScreenColors::recognize(&profile)
-  {
-    return Ok(colors.convert(stored));
+  match (image, ScreenColors::recognize(&profile)) {
+    (DynamicImage::ImageRgb8(image), Some(colors)) => Ok(PhotoPixels::Stored { image, colors }),
+    (image, _) => {
+      let mut image = flatten_onto_white(image);
+      convert_colors(&mut image, &profile)?;
+      Ok(PhotoPixels::Converted(image))
+    }
   }
-  let mut image = flatten_onto_white(image);
-  convert_colors(&mut image, &profile)?;
-  Ok(image)
 }
 
 /// Converts every pixel of `image` from `profile` in place, a row at a time, so that a large photo

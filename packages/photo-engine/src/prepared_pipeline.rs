@@ -1,8 +1,8 @@
 //! Everything the edits of a photo need that can be worked out before its first pixel is changed:
 //! matrices, curves and tables, where masks lie, and the crop's frame.
 //!
-//! Preparing reads the settings, and running changes the pixels. A second way to run the edits, such
-//! as on the graphics card, can then start from the same numbers. What depends on the pixels isn't
+//! Preparing reads the settings, and running changes the pixels. So the processor and the graphics card
+//! start from the same numbers. What depends on the pixels isn't
 //! here: the areas that highlights, shadows and clarity go by, and the extent of the photo's colors.
 //! Each step measures those in what the steps before it made of the photo.
 
@@ -100,6 +100,19 @@ impl<'a> PreparedPipeline<'a> {
         .and_then(|color| color.color_grading.as_ref())
         .and_then(ColorGrading::new),
     })
+  }
+
+  /// Whether white balance or tone change the photo. They always do for a RAW photo, which tone finishes.
+  pub fn changes_scene_light(&self) -> bool {
+    self.white_balance.is_some() || self.tone.is_some()
+  }
+
+  /// Whether any of the steps that change the colors of the finished photo do, leaving out its masks.
+  pub fn changes_finished_colors(&self) -> bool {
+    self.curves.is_some()
+      || self.color.is_some()
+      || self.vignette.is_some()
+      || self.color_grading.is_some()
   }
 }
 

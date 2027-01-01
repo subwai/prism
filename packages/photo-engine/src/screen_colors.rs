@@ -16,9 +16,9 @@ const TOLERANCE: f32 = 0.001;
 /// The colors of a screen: how much light each stored value stands for, and which red, green and blue.
 pub struct ScreenColors {
   /// The light, from 0 to 1, of each stored value of red, of green and of blue.
-  light: [Box<[f32; 256]>; 3],
+  pub light: [Box<[f32; 256]>; 3],
   /// From that light to the working space.
-  to_working_space: [[f32; 3]; 3],
+  pub to_working_space: [[f32; 3]; 3],
 }
 
 impl ScreenColors {

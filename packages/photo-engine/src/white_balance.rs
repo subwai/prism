@@ -25,7 +25,7 @@ const MAX_RELATIVE: f64 = 100.0;
 const DAYLIGHT_TEMPERATURE: f64 = 5003.0;
 
 /// Where a pixel starts to count as blown out: all its channels are at least this bright.
-const NEARLY_BLOWN_OUT: f32 = 0.9;
+pub const NEARLY_BLOWN_OUT: f32 = 0.9;
 
 /// A color on the CIE 1960 diagram, where Lightroom measures tint.
 #[derive(Clone, Copy)]
@@ -51,9 +51,9 @@ pub fn check_white_balance(white_balance: &WhiteBalanceAdjustment) -> Result<(),
 /// A change of white balance, made ready for one photo.
 pub struct WhiteBalanceChange {
   /// The matrix that changes the colors.
-  correction: [[f32; 3]; 3],
+  pub correction: [[f32; 3]; 3],
   /// Whether what is blown out stays white.
-  spares_blown_out: bool,
+  pub spares_blown_out: bool,
 }
 
 impl WhiteBalanceChange {

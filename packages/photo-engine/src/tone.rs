@@ -18,17 +18,17 @@ use crate::smooth_step::smooth_step;
 const MAX_EXPOSURE: f64 = 5.0;
 
 /// How many stops shadows at 100 brightens the darkest areas.
-const SHADOWS_STOPS: f32 = 1.6;
+pub const SHADOWS_STOPS: f32 = 1.6;
 /// Between these many stops of the scene's light, shadows fades out from the darkest areas.
-const SHADOWS_RANGE: (f32, f32) = (-8.5, -2.0);
+pub const SHADOWS_RANGE: (f32, f32) = (-8.5, -2.0);
 /// How many stops highlights at -100 darkens the areas it changes most.
-const HIGHLIGHTS_STOPS: f32 = 0.55;
+pub const HIGHLIGHTS_STOPS: f32 = 0.55;
 /// And between these, highlights fades in.
-const HIGHLIGHTS_RANGE: (f32, f32) = (-3.5, -2.0);
+pub const HIGHLIGHTS_RANGE: (f32, f32) = (-3.5, -2.0);
 /// How much of that reaches an area that is pure white, so a blown-out sky doesn't turn grey.
-const HIGHLIGHTS_AT_WHITE: f32 = 0.3;
+pub const HIGHLIGHTS_AT_WHITE: f32 = 0.3;
 /// Differences in brightness well below this many stops are detail, and ones above it are edges.
-const DETAIL_STOPS: f32 = 0.4;
+pub const DETAIL_STOPS: f32 = 0.4;
 
 /// Up to this much of the scene's light, brightening is exact. Above it, highlights start to be
 /// compressed.
@@ -46,11 +46,11 @@ const ENDPOINT_PULL: f32 = 0.8;
 const CONTRAST_STRENGTH: f32 = 1.6;
 
 /// The sliders with nothing left out: exposure in stops, and the others from -1 to 1.
-struct Sliders {
-  exposure: f32,
+pub struct Sliders {
+  pub exposure: f32,
   contrast: f32,
-  highlights: f32,
-  shadows: f32,
+  pub highlights: f32,
+  pub shadows: f32,
   whites: f32,
   blacks: f32,
 }
@@ -71,7 +71,7 @@ impl Sliders {
   }
 
   /// How bright, in stops, white became when exposure raised it. Lowering exposure leaves it at 0.
-  fn white_stops(&self) -> f32 {
+  pub fn white_stops(&self) -> f32 {
     self.exposure.max(0.0)
   }
 }
@@ -92,11 +92,11 @@ pub fn changes_tone(tone: &ToneAdjustment) -> bool {
 /// The tone sliders, made ready for any photo. They take the light of the scene, and leave that of a
 /// finished photo.
 pub struct ToneChange {
-  sliders: Sliders,
+  pub sliders: Sliders,
   /// How much light exposure leaves of each unit of light.
-  exposure_gain: f32,
+  pub exposure_gain: f32,
   /// The curve that ends the step.
-  curve: CurveTable,
+  pub curve: CurveTable,
 }
 
 impl ToneChange {

@@ -1,9 +1,11 @@
 //! Gets what the graphics card worked out back into the computer's memory.
 
 use super::renderer::GpuRenderer;
-use std::sync::mpsc;
+use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
-use wgpu::{Buffer, BufferDescriptor, BufferUsages, CommandEncoder, MapMode, PollType};
+use wgpu::{
+  Buffer, BufferAsyncError, BufferDescriptor, BufferUsages, CommandEncoder, MapMode, PollType,
+};
 
 /// How long a card may take. A render takes well under a second, so one that takes this long hangs.
 const LONGEST_WAIT: Duration = Duration::from_secs(10);
@@ -40,6 +42,14 @@ pub fn run_and_read_back(
     renderer.give_up(format!("The graphics card didn't answer. {error}"));
   }
   renderer.check_working()?;
+  read_bytes(&receiver, &readable).inspect_err(|error| renderer.give_up(error.clone()))
+}
+
+/// Copies the bytes of `readable` once `receiver` hears that the processor may read them.
+fn read_bytes(
+  receiver: &Receiver<Result<(), BufferAsyncError>>,
+  readable: &Buffer,
+) -> Result<Vec<u8>, String> {
   // Another render that waits for the card can be the one to hear that this buffer is ready, and so
   // tell us a moment later.
   receiver

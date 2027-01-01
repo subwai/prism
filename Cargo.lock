@@ -969,6 +969,7 @@ dependencies = [
 name = "prism-photo-engine"
 version = "0.0.0"
 dependencies = [
+ "bytemuck",
  "cc",
  "fast_image_resize",
  "image",

@@ -8,9 +8,9 @@
 
 pub mod color_changes;
 pub mod color_grading;
-mod color_mixer;
-mod gray_mixer;
-mod hue_bands;
+pub mod color_mixer;
+pub mod gray_mixer;
+pub mod hue_bands;
 pub mod oklab;
 
 use crate::adjustments::ColorAdjustment;
@@ -23,34 +23,34 @@ use hue_bands::HueBands;
 use oklab::{Oklab, OklabConversion};
 
 /// How much vibrance at 100 strengthens the palest colors, where saturation at 100 is 1.
-const VIBRANCE_STRENGTHENING: f32 = 1.25;
+pub const VIBRANCE_STRENGTHENING: f32 = 1.25;
 /// How much vibrance at -100 weakens them. Under 1, so it leaves them some color.
-const VIBRANCE_WEAKENING: f32 = 0.8;
+pub const VIBRANCE_WEAKENING: f32 = 0.8;
 /// The hue of skin of any shade, on Lightroom's color wheel, in degrees.
 const SKIN_HUE: f32 = 30.0;
 /// How near a hue must be to that of skin to be protected at all, as the cosine of the angle between
 /// them. This is about 45 degrees.
-const SKIN_REACH: f32 = 0.7;
+pub const SKIN_REACH: f32 = 0.7;
 /// How much less vibrance changes skin than other colors.
-const SKIN_PROTECTION: f32 = 0.6;
+pub const SKIN_PROTECTION: f32 = 0.6;
 
 /// What to do with the colors of a photo.
-enum Treatment {
+pub enum Treatment {
   /// Keep them, but change them by the sliders for color.
   Color(ColorSliders),
   /// Turn them to grey.
   BlackAndWhite(GrayMixer),
 }
 
-struct ColorSliders {
+pub struct ColorSliders {
   /// `None` when all its sliders are at 0.
-  mixer: Option<ColorMixer>,
+  pub mixer: Option<ColorMixer>,
   /// From -1 to 1.
-  vibrance: f32,
+  pub vibrance: f32,
   /// From -1 to 1.
-  saturation: f32,
+  pub saturation: f32,
   /// The hue of skin, as a color of strength 1.
-  skin: Oklab,
+  pub skin: Oklab,
 }
 
 /// Checks what can be checked without the photo.
@@ -71,7 +71,7 @@ pub fn check_color(color: &ColorAdjustment) -> Result<(), String> {
 /// The color settings but color grading, made ready for any photo.
 pub struct ColorChange {
   conversion: OklabConversion,
-  treatment: Treatment,
+  pub treatment: Treatment,
 }
 
 impl ColorChange {

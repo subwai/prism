@@ -16,15 +16,37 @@ const MAX_GRID_EDGE: usize = 1024;
 /// How far a window reaches to each side of its middle, as one part in this many of the longer edge.
 const WINDOW_REACH: usize = 64;
 
+/// The grid a picture is averaged on.
+#[derive(Clone, Copy)]
+pub struct CellGrid {
+  /// Pixels along each side of a cell.
+  pub cell_edge: usize,
+  /// Cells in each row.
+  pub columns: usize,
+  /// Cells in each column.
+  pub rows: usize,
+  /// How many cells a window reaches to each side of its middle.
+  pub radius: usize,
+}
+
+impl CellGrid {
+  /// For a picture of `width` by `height` values.
+  pub fn for_picture(width: usize, height: usize) -> Self {
+    let longer_edge = width.max(height);
+    let cell_edge = longer_edge.div_ceil(MAX_GRID_EDGE);
+    Self {
+      cell_edge,
+      columns: width.div_ceil(cell_edge),
+      rows: height.div_ceil(cell_edge),
+      radius: (longer_edge.div_ceil(cell_edge) / WINDOW_REACH).max(1),
+    }
+  }
+}
+
 /// What lines are fitted to: the means of a picture around each cell of the grid. Filters that keep
 /// edges of different sizes can share them, as measuring takes longer than fitting.
 pub struct WindowMeans {
-  /// Pixels along each side of a grid cell.
-  cell_edge: usize,
-  /// Cells in each row of the grid.
-  columns: usize,
-  /// How many cells a window reaches to each side of its middle.
-  radius: usize,
+  grid: CellGrid,
   /// The mean of the values in the window around each cell, row after row.
   values: Vec<f32>,
   /// The mean of their squares.
@@ -38,29 +60,20 @@ impl WindowMeans {
     height: usize,
     fill_row: impl Fn(usize, &mut [f32]) + Send + Sync,
   ) -> Self {
-    let longer_edge = width.max(height);
-    let cell_edge = longer_edge.div_ceil(MAX_GRID_EDGE);
-    let columns = width.div_ceil(cell_edge);
-    let radius = (longer_edge.div_ceil(cell_edge) / WINDOW_REACH).max(1);
-
-    let values = average_cells(width, height, cell_edge, fill_row);
+    let grid = CellGrid::for_picture(width, height);
+    let values = average_cells(width, height, grid.cell_edge, fill_row);
     let squares: Vec<f32> = values.iter().map(|value| value * value).collect();
     Self {
-      cell_edge,
-      columns,
-      radius,
-      values: window_means(&values, columns, radius),
-      squares: window_means(&squares, columns, radius),
+      grid,
+      values: window_means(&values, grid.columns, grid.radius),
+      squares: window_means(&squares, grid.columns, grid.radius),
     }
   }
 }
 
 /// The lines fitted to a picture, from which it can be smoothed row by row.
 pub struct GuidedFilter {
-  /// Pixels along each side of a grid cell.
-  cell_edge: usize,
-  /// Cells in each row of the grid.
-  columns: usize,
+  grid: CellGrid,
   /// Each cell's slope, row after row.
   slopes: Vec<f32>,
   /// Each cell's offset, row after row.
@@ -72,9 +85,7 @@ impl GuidedFilter {
   /// well above it are kept as edges.
   pub fn fit(means: &WindowMeans, detail_size: f32) -> Self {
     let WindowMeans {
-      cell_edge,
-      columns,
-      radius,
+      grid,
       values,
       squares,
     } = means;
@@ -88,36 +99,35 @@ impl GuidedFilter {
       })
       .unzip();
     Self {
-      cell_edge: *cell_edge,
-      columns: *columns,
+      grid: *grid,
       // Every window that covers a cell has a say in its line.
-      slopes: window_means(&slopes, *columns, *radius),
-      offsets: window_means(&offsets, *columns, *radius),
+      slopes: window_means(&slopes, grid.columns, grid.radius),
+      offsets: window_means(&offsets, grid.columns, grid.radius),
     }
   }
 
   /// Smooths part of a row in place. `x` and `y` are the place of its first value.
   pub fn smooth_row(&self, (x, y): (usize, usize), values: &mut [f32]) {
-    let rows = self.slopes.len() / self.columns;
+    let CellGrid { columns, rows, .. } = self.grid;
     let (top, down) = self.cell_before(y, rows);
     let bottom = (top + 1).min(rows - 1);
     // Blends the four nearest cells, or the grid's cells would show in the picture. Those above and
     // below are blended first, once for all the pixels between them.
     let mut lines = [(0.0, 0.0); MAX_GRID_EDGE];
-    let lines = &mut lines[..self.columns];
+    let lines = &mut lines[..columns];
     for (column, line) in lines.iter_mut().enumerate() {
       let blend = |cells: &[f32]| {
         mix(
-          cells[top * self.columns + column],
-          cells[bottom * self.columns + column],
+          cells[top * columns + column],
+          cells[bottom * columns + column],
           down,
         )
       };
       *line = (blend(&self.slopes), blend(&self.offsets));
     }
     for (x, value) in (x..).zip(values) {
-      let (left, across) = self.cell_before(x, self.columns);
-      let (left_line, right_line) = (lines[left], lines[(left + 1).min(self.columns - 1)]);
+      let (left, across) = self.cell_before(x, columns);
+      let (left_line, right_line) = (lines[left], lines[(left + 1).min(columns - 1)]);
       let slope = mix(left_line.0, right_line.0, across);
       let offset = mix(left_line.1, right_line.1, across);
       *value = slope * *value + offset;
@@ -127,7 +137,7 @@ impl GuidedFilter {
   /// The last of `count` cells whose middle is before a pixel, and how far the pixel is from there
   /// to the next cell's middle, from 0 to 1.
   fn cell_before(&self, pixel: usize, count: usize) -> (usize, f32) {
-    let place = (pixel as f32 + 0.5) / self.cell_edge as f32 - 0.5;
+    let place = (pixel as f32 + 0.5) / self.grid.cell_edge as f32 - 0.5;
     let place = place.clamp(0.0, (count - 1) as f32);
     (place as usize, place.fract())
   }

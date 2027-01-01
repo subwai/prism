@@ -10,9 +10,11 @@ crate-type = ["cdylib"]
 [features]
 default = ["gpu"]
 # Runs edits on the graphics card. Without it, the processor renders everything.
-gpu = ["dep:pollster", "dep:wgpu"]
+gpu = ["dep:bytemuck", "dep:pollster", "dep:wgpu"]
 
 [dependencies]
+# Gives the graphics card numbers as the bytes they are in memory. `wgpu` uses it, too.
+bytemuck = { version = "=1.25.2", features = ["derive"], optional = true }
 # With `rayon`, it shrinks on the threads that call it.
 fast_image_resize = { version = "=6.2.0", features = ["image", "rayon"] }
 image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "tiff"] }

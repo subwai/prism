@@ -3,7 +3,7 @@
 use crate::image_rows::PIXELS_AT_ONCE;
 
 /// Steps in the table. Values between two of them are interpolated.
-const STEPS: usize = 4096;
+pub const STEPS: usize = 4096;
 
 /// The weakest and strongest channel of a color.
 #[derive(Clone, Copy, Default)]
@@ -21,10 +21,10 @@ struct Ends {
 /// A curve kept as a table, as working it out for every pixel would be slow.
 pub struct CurveTable {
   /// The brightest input the table holds. Anything brighter gives the same as this.
-  brightest: f32,
+  pub brightest: f32,
   /// Outputs for inputs from 0 to `brightest`, spaced by their square root so that the dark tones,
   /// where the eye sees smaller differences, get more of the steps.
-  outputs: Vec<f32>,
+  pub outputs: Vec<f32>,
 }
 
 impl CurveTable {

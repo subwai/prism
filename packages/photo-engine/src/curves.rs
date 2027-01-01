@@ -42,9 +42,9 @@ pub fn check_curves(curves: &CurvesAdjustment) -> Result<(), String> {
 /// The tone curves, made ready for any photo. A curve that is straight or left out is `None`.
 pub struct CurvesChange {
   /// The curve for all channels, which keeps hues.
-  all_channels: Option<CurveTable>,
+  pub all_channels: Option<CurveTable>,
   /// The curves for red, green and blue, which shift hues, as that is what they are for.
-  single_channels: [Option<CurveTable>; 3],
+  pub single_channels: [Option<CurveTable>; 3],
 }
 
 impl CurvesChange {

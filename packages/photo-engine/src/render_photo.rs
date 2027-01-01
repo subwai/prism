@@ -3,29 +3,29 @@
 use crate::color::check_color;
 use crate::crop::check_crop;
 use crate::curves::check_curves;
-use crate::display_p3::convert_to_display_p3;
 use crate::encode::OutputFormat;
 use crate::gpu::check_gpu_works;
 use crate::masks::check_masks;
+use crate::photo_pixels::PhotoPixels;
 use crate::prepared_pipeline::{PhotoLight, PhotoToEdit, PreparedPipeline};
 use crate::raw_photo::RawPhoto;
 use crate::render_acceleration::RenderAcceleration;
 use crate::resize::{shrink_to, size_that_fits};
-use crate::run_on_cpu::run_on_cpu;
+use crate::run_edits::run_edits;
 use crate::sensor_colors::SensorColors;
 use crate::tone::check_tone;
 use crate::vignette::check_vignette;
 use crate::white_balance::check_white_balance;
 use crate::working_size::WorkingSize;
-use crate::{LinearImage, RenderPhotoOptions, RenderedPhoto, standard_photo};
+use crate::{RenderPhotoOptions, RenderedPhoto, standard_photo};
 use image::metadata::Orientation;
 use image::{DynamicImage, RgbImage};
 
 /// A photo's pixels, before any adjustment.
 struct DecodedPhoto {
-  /// The photo in the working space, with the light it was taken in shown as white. It lies as it is
-  /// stored, not turned upright yet.
-  image: LinearImage,
+  /// The photo with the light it was taken in shown as white. It lies as it is stored, not turned
+  /// upright yet.
+  pixels: PhotoPixels,
   /// How to turn it upright.
   orientation: Orientation,
   light: PhotoLight,
@@ -47,24 +47,20 @@ pub fn render(bytes: &[u8], options: &RenderPhotoOptions) -> Result<RenderedPhot
 
   let working_size = WorkingSize::new(options, max_edge);
   let DecodedPhoto {
-    mut image,
+    mut pixels,
     orientation,
     light,
   } = decode(bytes, options.half_size.unwrap_or(false), &working_size)?;
-  if let Some(edge) = working_size.edge_before_edits(image.dimensions())? {
-    let size = size_that_fits(image.dimensions(), edge);
-    image = shrink_to(image, size)?;
+  if let Some(edge) = working_size.edge_before_edits(pixels.dimensions())? {
+    let size = size_that_fits(pixels.dimensions(), edge);
+    pixels = PhotoPixels::Converted(shrink_to(pixels.into_working_space(), size)?);
   }
   let photo = PhotoToEdit {
-    size: image.dimensions(),
+    size: pixels.dimensions(),
     light,
   };
   let edits = PreparedPipeline::new(options, max_edge, &photo)?;
-  // The processor runs the edits whatever `acceleration` says, until they can run on the graphics card.
-  // That is piece B2 of the plan for speeding up the engine: `run_on_gpu` goes here, for `Gpu`, and for
-  // `Auto` where a card works and the photo fits in its memory.
-  let finished = run_on_cpu(image, &edits)?;
-  let finished = turn_upright(convert_to_display_p3(&finished), orientation);
+  let finished = turn_upright(run_edits(pixels, &edits, acceleration)?, orientation);
 
   let (width, height) = finished.dimensions();
   Ok(RenderedPhoto {
@@ -128,16 +124,16 @@ fn decode(
           .unwrap_or_else(SensorColors::of_finished_photo),
         baseline_exposure: raw.baseline_exposure(),
       },
-      image: raw.develop(half_size)?,
+      pixels: PhotoPixels::Converted(raw.develop(half_size)?),
     }),
     None => decode_standard(bytes, working_size),
   }
 }
 
 fn decode_standard(bytes: &[u8], working_size: &WorkingSize) -> Result<DecodedPhoto, String> {
-  let (image, orientation) = standard_photo::decode(bytes, working_size)?;
+  let (pixels, orientation) = standard_photo::decode(bytes, working_size)?;
   Ok(DecodedPhoto {
-    image,
+    pixels,
     orientation,
     light: PhotoLight::Finished,
   })

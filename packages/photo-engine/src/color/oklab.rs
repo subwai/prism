@@ -55,10 +55,10 @@ impl Oklab {
 
 /// Converts colors between the working space and Oklab.
 pub struct OklabConversion {
-  light_to_cones: [[f32; 3]; 3],
-  cone_roots_to_oklab: [[f32; 3]; 3],
-  oklab_to_cone_roots: [[f32; 3]; 3],
-  cones_to_light: [[f32; 3]; 3],
+  pub light_to_cones: [[f32; 3]; 3],
+  pub cone_roots_to_oklab: [[f32; 3]; 3],
+  pub oklab_to_cone_roots: [[f32; 3]; 3],
+  pub cones_to_light: [[f32; 3]; 3],
 }
 
 impl OklabConversion {

@@ -9,7 +9,7 @@ use crate::scene_light::restore_scene_light;
 use crate::working_space::luminance;
 
 /// Everything darker counts as this dark, as black itself is endlessly many stops down.
-const DARKEST_STOPS: f32 = -12.0;
+pub const DARKEST_STOPS: f32 = -12.0;
 
 /// Room for the brightness of a row's pixels, kept from row to row so that they needn't allocate it.
 pub struct StopsRoom {

@@ -8,10 +8,10 @@ use super::oklab::Oklab;
 pub const STRONGEST_CHROMA: f32 = 0.5;
 
 /// The part of its lightness a color loses at -1. That takes four stops of light.
-const MOST_DARKENING: f32 = 0.6;
+pub const MOST_DARKENING: f32 = 0.6;
 /// How far a dark color's lightness rises at 1, compared with itself. Brighter ones rise less, and
 /// white not at all. Not over 1, so a darker color never overtakes a lighter one.
-const MOST_BRIGHTENING: f32 = 1.0;
+pub const MOST_BRIGHTENING: f32 = 1.0;
 
 /// Makes a color stronger or paler by `amount`: -1 turns it grey, and 1 doubles the strength of a pale
 /// color.
