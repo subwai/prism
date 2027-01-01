@@ -1,5 +1,15 @@
 # prism
 
+## 0.23.0
+
+### Minor Changes
+
+- Prism now uses the graphics card to show photos edited in Lightroom, so large ones appear up to twice as fast, and ones with several masks up to three times as fast. A computer without a suitable graphics card still uses the processor. Photos look the same either way. RAW photos also load up to four times as fast, with or without a graphics card, and lowering exposure or highlights brings back more detail in their brightest areas. The last rows of photos from older Nikon cameras no longer show as a strip of random pixels. To turn the graphics card off, uncheck File › Use Graphics Card for Photo Edits. <sub>by [@subwai](https://github.com/subwai) in [#594](https://github.com/subwai/prism/pull/594)</sub>
+- Photos edited in Lightroom now show their white balance, exposure and other tone settings, tone curves, colors, black and white, color grading, vignette and masks, not only their crop. Masks can be linear and radial gradients, brushes, and luminance and color ranges, but not the ones Lightroom's AI makes. Colors come close to Lightroom's but don't match them exactly. <sub>by [@subwai](https://github.com/subwai) in [#587](https://github.com/subwai/prism/pull/587)</sub>
+- The viewer loads the next photo while you look at the current one, so stepping to it is quicker. Photos edited in Lightroom also appear up to eight times faster. <sub>by [@subwai](https://github.com/subwai) in [#591](https://github.com/subwai/prism/pull/591)</sub>
+- You can now rate camera RAW photos. Prism never changes a RAW file: it keeps the rating in an `.xmp` file beside it, as Lightroom does, and leaves any edits in that file as they are. Ratings and keywords Lightroom saved in `.xmp` files now show in Prism too, and you can search and filter by them. This works in folders and in libraries on Prism Host. <sub>by [@subwai](https://github.com/subwai) in [#584](https://github.com/subwai/prism/pull/584)</sub>
+- Press `\` in the viewer, or use its new button, to see a photo edited in Lightroom without its edits, and again to see it with them. The Info panel lists a photo's Lightroom edits and says which of them Prism can't show, such as AI masks. <sub>by [@subwai](https://github.com/subwai) in [#582](https://github.com/subwai/prism/pull/582)</sub>
+
 ## 0.22.0
 
 ### Minor Changes
