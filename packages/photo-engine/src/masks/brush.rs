@@ -20,21 +20,21 @@ const FULL: f64 = 100.0;
 
 /// The dabs on a photo, in the order they were painted.
 pub struct Brush {
-  dabs: Vec<PlacedDab>,
+  pub dabs: Vec<PlacedDab>,
 }
 
 /// A dab in pixels, with its settings from 0 to 1.
-struct PlacedDab {
-  center_x: f32,
-  center_y: f32,
-  radius: f32,
+pub struct PlacedDab {
+  pub center_x: f32,
+  pub center_y: f32,
+  pub radius: f32,
   /// How much of the radius is at full strength.
-  center_part: f32,
+  pub center_part: f32,
   /// How much a soft brush gathers its strength in the middle.
-  softness: f32,
+  pub softness: f32,
   /// How far the center goes towards the density.
-  deposit: f32,
-  density: f32,
+  pub deposit: f32,
+  pub density: f32,
 }
 
 impl Brush {

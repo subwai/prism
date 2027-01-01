@@ -5,11 +5,11 @@ use crate::smooth_step::smooth_step;
 /// A gradient on a photo. Its `progress` is 0 where it has faded to nothing, and 1 where it is full.
 pub struct LinearGradient {
   /// The progress at the middle of the photo's first pixel.
-  first: f32,
+  pub first: f32,
   /// How much the progress grows with each pixel to the right.
-  per_column: f32,
+  pub per_column: f32,
   /// How much it grows with each pixel down.
-  per_row: f32,
+  pub per_row: f32,
 }
 
 impl LinearGradient {

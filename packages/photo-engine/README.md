@@ -76,25 +76,32 @@ with the standard library's. They change the finished image by at most one level
 ### The graphics card
 
 A graphics card can work on a photo's pixels much faster than the processor. It has a program for
-every step but decoding, encoding and masks, so a photo with masks is for the processor. It is reached
-through [wgpu](https://wgpu.rs), so one set of programs, written in WGSL, does for Metal on macOS,
-Direct3D 12 on Windows and Vulkan on Linux.
+every step but decoding and encoding. It is reached through [wgpu](https://wgpu.rs), so one set of
+programs, written in WGSL, does for Metal on macOS, Direct3D 12 on Windows and Vulkan on Linux.
 
 On an M3 Mac, a 24-megapixel JPEG with every edit but masks takes 0.16 s at full size, rather than the
 processor's 0.40 s, and 0.19 s rather than 0.24 s as a 2560-pixel preview. Nearly all the rest of that
-time goes to decoding and encoding, which the processor does either way. The first render takes up to
-0.4 s longer, as it compiles the programs.
+time goes to decoding and encoding, which the processor does either way. With three masks of six sliders
+each as well, a brush of 500 dabs among them, it takes 0.23 s at full size rather than 0.81 s, 0.20 s
+rather than 0.39 s as a preview, and 0.04 s rather than 0.07 s as a thumbnail. The first render takes up
+to 0.4 s longer, as it compiles the programs. Those for masks are compiled by the first photo that has one.
 
 - **The photo goes to the card once, and the finished image comes back once.** A JPEG or PNG goes as
   the 3 bytes a pixel it is stored with, and comes back with 3. Nothing in between is copied back.
 - **Both ways give the same colors.** The programs take every table, matrix and constant from the steps
   for the processor, so tuning a slider changes both. Tests compare the two for each edit.
 - **Memory is the slow part.** Making room for a whole photo at full precision, 384 MB for 24
-  megapixels, takes longer than any edit. So where a photo is neither straightened nor shrunk, one
-  program does everything, from the stored bytes to the finished ones.
+  megapixels, takes longer than any edit. So where a photo is neither straightened nor shrunk and has no
+  masks, one program does everything, from the stored bytes to the finished ones. Masks change the photo
+  in place, one after the other, so more of them take no more room.
+- **A brush is cut into tiles.** The processor lists the dabs that reach each square of 16 × 16 pixels, in
+  the order they were painted, and a pixel goes only through its own tile's. So the time a brush takes
+  depends on how much its dabs overlap: 5,000 of them on 24 megapixels take about 1 ms if they are 120
+  pixels wide, 9 ms at 240 and 58 ms at 600, where the processor takes 20, 60 and 330 ms.
 - **The processor keeps what it does as fast.** That is a photo of under a megapixel, which most
   thumbnails are made from, one without edits, and a RAW photo with no more than white balance and
-  tone: its pixels are floating-point numbers, which take longer to load.
+  tone: its pixels are floating-point numbers, which take longer to load. Masks are slower work, so a
+  photo with any goes to the card from a quarter of a megapixel on, thumbnails included.
 
 The card is only ever a help, so a computer without one renders everything all the same:
 
@@ -107,6 +114,8 @@ The card is only ever a help, so a computer without one renders everything all t
 - **Two renders use it at once.** Each keeps whole photos in the card's memory, and others wait.
 - **A photo must fit in one buffer**, of at most 1 GiB or what the card allows, which is 67 megapixels
   at 16 bytes a pixel. A larger one, such as a wide panorama, is for the processor.
+- **The lists of a photo's brushes can take 128 MB.** Thousands of dabs as large as the photo take more, and
+  are for the processor.
 
 With `acceleration: 'gpu'`, a render fails where no card works, for tests and measurements.
 `gpuStatus()` names the card, or says why there is none.
@@ -151,8 +160,9 @@ A mask group builds an area out of shapes, and applies its own sliders there. Gr
 order, each to what the one before made of the photo. The sliders are the steps for the whole photo
 again, and clarity. Two are accepted but do nothing: luminance noise and sharpness.
 
-The rows of the photo are masked one at a time. So a mask adds no copy of the photo to memory, nor a
-picture of its area, however many groups, shapes and brush dabs there are.
+The processor masks the rows of the photo one at a time, and the graphics card each pixel by itself. So a
+mask adds no copy of the photo to memory, nor a picture of its area, however many groups, shapes and brush
+dabs there are.
 
 Adobe documents little of how masks are recorded. These are the assumptions, each explained where it
 is used:

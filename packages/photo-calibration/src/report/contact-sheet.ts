@@ -1,6 +1,8 @@
+import { ACCELERATION_TEXT } from '#report/acceleration-text';
 import { HEATMAP_COLORS, HEATMAP_LIMIT } from '#report/heatmap';
 import { SCORE_COLUMNS } from '#report/score-columns';
 import type { CaseResult, ScoredCase } from '#score-case';
+import type { RenderAcceleration } from '@prism/photo-engine';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -68,7 +70,7 @@ function heatmapScale(): string {
   <div class="scale" style="background: linear-gradient(to right, ${colors})"></div>`;
 }
 
-function page(results: CaseResult[]): string {
+function page(results: CaseResult[], acceleration: RenderAcceleration): string {
   const scored = results.filter((result) => result.kind === 'scored');
   const failed = results.filter((result) => result.kind === 'failed');
   return `<!doctype html>
@@ -77,6 +79,7 @@ function page(results: CaseResult[]): string {
 <title>Lightroom calibration</title>
 <style>${STYLES}</style>
 <h1>Lightroom calibration</h1>
+<p>${ACCELERATION_TEXT[acceleration]}</p>
 ${scoresTable(scored, ({ name }) => `<a href="#${encodeURIComponent(name)}">${escapeHtml(name)}</a>`)}
 ${failed.map(({ name, reason }) => `<p>${escapeHtml(name)} couldn't be scored: ${escapeHtml(reason)}</p>`).join('\n')}
 ${heatmapScale()}
@@ -85,10 +88,17 @@ ${scored.map((result) => caseSection(result)).join('\n')}
 `;
 }
 
-/** Writes `report.html` into `folder`, and gives its path. The page needs no other file. */
-export async function writeContactSheet(folder: string, results: CaseResult[]): Promise<string> {
+/**
+ * Writes `report.html` into `folder`, and gives its path. The page needs no other file. `acceleration`
+ * says what ran the edits.
+ */
+export async function writeContactSheet(
+  folder: string,
+  results: CaseResult[],
+  acceleration: RenderAcceleration,
+): Promise<string> {
   await mkdir(folder, { recursive: true });
   const file = path.join(folder, 'report.html');
-  await writeFile(file, page(results));
+  await writeFile(file, page(results, acceleration));
   return file;
 }

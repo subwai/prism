@@ -4,9 +4,11 @@
 //! program that reads one buffer and writes the next. The steps come in the same order as in
 //! `run_on_cpu.rs`, and give the same colors.
 
+mod areas;
 mod buffers;
 mod image_places;
 mod lanczos_weights;
+pub mod masks;
 pub mod programs;
 mod settings;
 mod tables;
@@ -18,19 +20,17 @@ use crate::guided_filter::CellGrid;
 use crate::photo_pixels::PhotoPixels;
 use crate::prepared_pipeline::PreparedPipeline;
 use crate::tone::ToneChange;
+use areas::AreaBuffers;
 use buffers::{load_numbers, load_pixels, load_settings, make_buffer, make_image};
-use bytemuck::{Pod, Zeroable, cast_slice};
+use bytemuck::cast_slice;
 use image::RgbImage;
 use image_places::{ImagePlace, ImagePlaces};
+use masks::Masks;
 use programs::EditPrograms;
 use settings::Settings;
 use tables::Tables;
 use wgpu::{Buffer, CommandEncoder, CommandEncoderDescriptor, Device};
 
-/// A cell of the grid that areas are found on holds two numbers.
-const BYTES_PER_CELL: u64 = size_of::<[f32; 2]>() as u64;
-/// How many cells `average_windows.wgsl` averages in one run.
-const CELLS_IN_RUN: u32 = 32;
 /// How many pixels `finish_photo.wgsl` stores at once, and in how many bytes.
 const PIXELS_AT_ONCE: u32 = 4;
 const BYTES_AT_ONCE: u64 = 12;
@@ -44,19 +44,28 @@ pub fn edit_photo(
   let places = ImagePlaces::new(photo.dimensions(), edits);
   check_fits(renderer, &places)?;
   let programs = renderer.edit_programs()?;
+  let mut tables = Tables::default();
+  let masks = Masks::new(renderer, &edits.masks, &places.photo, &mut tables)?;
 
   // Kept until the finished image is back, when all the buffers are dropped, too.
   let _turn = renderer.wait_for_turn();
   let device = &renderer.device;
-  let render = Render::new(device, programs, photo, edits, places);
+  let render = Render::new(device, programs, photo, edits, places, tables);
   let photo = load_pixels(device, &renderer.queue, photo.as_bytes())?;
   let mut commands = device.create_command_encoder(&CommandEncoderDescriptor::default());
-  let areas = render.find_areas(&mut commands, &photo, edits);
-  let stored = if render.places.is_turned || render.places.shrinks() {
-    let adjusted = render.adjust_whole_photo(&mut commands, &photo, &areas);
+  if edits.tone.as_ref().is_some_and(ToneChange::uses_areas) {
+    render.measure_windows(&mut commands, &programs.measure_cells, &photo);
+    let tone_lines = &render.areas.tone_lines;
+    render.fit_lines(&mut commands, &programs.fit_tone_lines, tone_lines);
+  }
+  let stored = if masks.is_some() || render.places.is_turned || render.places.shrinks() {
+    let adjusted = render.adjust_whole_photo(&mut commands, &photo);
+    if let Some(masks) = &masks {
+      masks.apply(&render, &mut commands, &adjusted);
+    }
     render.crop_and_finish(&mut commands, adjusted)
   } else {
-    render.adjust_and_finish(&mut commands, &photo, &areas)
+    render.adjust_and_finish(&mut commands, &photo)
   };
   let bytes = run_and_read_back(renderer, commands, &stored)?;
   to_image(bytes, edits.finished_size)
@@ -90,18 +99,10 @@ struct Render<'a> {
   places: ImagePlaces,
   /// The grid the photo's areas are found on.
   grid: CellGrid,
+  /// Room for those areas.
+  areas: AreaBuffers,
   settings: Buffer,
   tables: Buffer,
-}
-
-/// The grid of one run of `average_windows.wgsl`, as it declares it.
-#[repr(C, align(16))]
-#[derive(Clone, Copy, Pod, Zeroable)]
-struct WindowGrid {
-  columns: u32,
-  rows: u32,
-  radius: u32,
-  unused: u32,
 }
 
 impl<'a> Render<'a> {
@@ -111,87 +112,23 @@ impl<'a> Render<'a> {
     photo: &PhotoPixels,
     edits: &PreparedPipeline,
     places: ImagePlaces,
+    mut tables: Tables,
   ) -> Self {
     let grid = CellGrid::for_picture(places.photo.width as usize, places.photo.height as usize);
-    let mut tables = Tables::default();
     let settings = Settings::new(photo, edits, &places, &grid, &mut tables);
     Self {
       device,
       programs,
       places,
+      areas: AreaBuffers::new(device, &grid),
       grid,
       settings: load_settings(device, &settings),
       tables: load_numbers(device, tables.values()),
     }
   }
 
-  /// Finds the areas highlights and shadows go by: a slope and an offset for each cell of the grid.
-  /// Without those sliders nothing reads them, so they are left empty.
-  fn find_areas(
-    &self,
-    commands: &mut CommandEncoder,
-    photo: &Buffer,
-    edits: &PreparedPipeline,
-  ) -> Buffer {
-    let cell_count = (self.grid.columns * self.grid.rows) as u32;
-    let cells = make_buffer(self.device, u64::from(cell_count) * BYTES_PER_CELL);
-    if !edits.tone.as_ref().is_some_and(ToneChange::uses_areas) {
-      return cells;
-    }
-    self.programs.measure_cells.run(
-      self.device,
-      commands,
-      &[
-        (0, &self.settings),
-        (1, &self.tables),
-        (2, photo),
-        (3, &cells),
-      ],
-      cell_count,
-    );
-    self.average_windows(commands, &cells);
-    self.programs.fit_lines.run(
-      self.device,
-      commands,
-      &[(0, &self.settings), (3, &cells)],
-      cell_count,
-    );
-    // Every window that covers a cell has a say in its line.
-    self.average_windows(commands, &cells);
-    cells
-  }
-
-  /// Replaces each cell with the mean of the square window around it: first along the rows, then along
-  /// what were the columns.
-  fn average_windows(&self, commands: &mut CommandEncoder, cells: &Buffer) {
-    let turned = make_buffer(self.device, cells.size());
-    let (columns, rows) = (self.grid.columns as u32, self.grid.rows as u32);
-    for (from, to, columns, rows) in [
-      (cells, &turned, columns, rows),
-      (&turned, cells, rows, columns),
-    ] {
-      let grid = WindowGrid {
-        columns,
-        rows,
-        radius: self.grid.radius as u32,
-        unused: 0,
-      };
-      self.programs.average_windows.run(
-        self.device,
-        commands,
-        &[(0, &load_settings(self.device, &grid)), (1, from), (2, to)],
-        columns.div_ceil(CELLS_IN_RUN) * rows,
-      );
-    }
-  }
-
   /// Applies white balance, tone, curves and colors to the photo.
-  fn adjust_whole_photo(
-    &self,
-    commands: &mut CommandEncoder,
-    photo: &Buffer,
-    areas: &Buffer,
-  ) -> Buffer {
+  fn adjust_whole_photo(&self, commands: &mut CommandEncoder, photo: &Buffer) -> Buffer {
     let adjusted = make_image(self.device, &self.places.photo);
     self.programs.adjust_whole_photo.run(
       self.device,
@@ -200,7 +137,7 @@ impl<'a> Render<'a> {
         (0, &self.settings),
         (1, &self.tables),
         (2, photo),
-        (3, areas),
+        (3, &self.areas.tone_lines),
         (4, &adjusted),
       ],
       self.places.photo.pixel_count(),
@@ -235,11 +172,7 @@ impl<'a> Render<'a> {
         &[(2, &narrower)],
       )
     } else {
-      self.finish(
-        commands,
-        &self.programs.finish_straightened,
-        &[(2, &cropped)],
-      )
+      self.finish(commands, &self.programs.finish_cropped, &[(2, &cropped)])
     }
   }
 
@@ -263,14 +196,13 @@ impl<'a> Render<'a> {
 
   /// Does everything to the photo in one program. A 24-megapixel photo then never takes the 384 MB it
   /// does between two programs, and making room for those takes longer than any of the edits.
-  fn adjust_and_finish(
-    &self,
-    commands: &mut CommandEncoder,
-    photo: &Buffer,
-    areas: &Buffer,
-  ) -> Buffer {
+  fn adjust_and_finish(&self, commands: &mut CommandEncoder, photo: &Buffer) -> Buffer {
     let program = &self.programs.adjust_and_finish;
-    self.finish(commands, program, &[(2, photo), (3, areas)])
+    self.finish(
+      commands,
+      program,
+      &[(2, photo), (3, &self.areas.tone_lines)],
+    )
   }
 
   /// Runs the last program of a render, which stores the finished image it makes from `sources`.

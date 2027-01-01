@@ -1,4 +1,5 @@
 import { measureColorDifference } from './color-difference';
+import { EXAMPLE_MASKS } from './example-masks';
 import { makeDng } from './make-tiffs';
 import { ADDED, maskGroup } from './render-masks';
 import { gpuStatus, renderPhoto, type RenderPhotoOptions } from '@prism/photo-engine';
@@ -148,10 +149,36 @@ describe.skipIf(!available)('the graphics card gives the same photo as the proce
     },
   );
 
+  test.each(Object.entries(EXAMPLE_MASKS).map(([name, masks]) => ({ masks, name })))(
+    'with a mask of $name',
+    async ({ masks }) => {
+      await expectSameOnBoth(await colorfulPhoto(960, 640).toBuffer(), { masks });
+    },
+  );
+
   test('for a photo stored on its side, straightened', async () => {
     const photo = await colorfulPhoto(960, 640).withMetadata({ orientation: 6 }).toBuffer();
     const { height, width } = await expectSameOnBoth(photo, { ...ALL_EDITS, crop: STRAIGHTENED });
     expect(height).toBeGreaterThan(width);
+  });
+
+  test('for a photo stored on its side, masked, straightened and shrunk', async () => {
+    const photo = await colorfulPhoto(1500, 1000).withMetadata({ orientation: 6 }).toBuffer();
+    const { height, width } = await expectSameOnBoth(photo, {
+      ...ALL_EDITS,
+      crop: STRAIGHTENED,
+      masks: EXAMPLE_MASKS['several groups'],
+      maxEdge: 900,
+    });
+    expect(height).toBe(900);
+    expect(height).toBeGreaterThan(width);
+  });
+
+  test('for a masked photo with a level crop', async () => {
+    await expectSameOnBoth(await colorfulPhoto(960, 640).toBuffer(), {
+      ...EDITS['a level crop'],
+      masks: EXAMPLE_MASKS['several groups'],
+    });
   });
 
   test('for a photo in Display P3', async () => {
@@ -169,7 +196,7 @@ describe.skipIf(!available)('the graphics card gives the same photo as the proce
       orientation: 1,
       width: 480,
     });
-    await expectSameOnBoth(photo, ALL_EDITS);
+    await expectSameOnBoth(photo, { ...ALL_EDITS, masks: EXAMPLE_MASKS['several groups'] });
   });
 
   test.each([
@@ -178,19 +205,18 @@ describe.skipIf(!available)('the graphics card gives the same photo as the proce
     { maxEdge: undefined, name: 'at full size', size: { height: 2000, width: 3000 } },
   ])('$name', async ({ maxEdge, size }) => {
     const photo = await colorfulPhoto(3000, 2000).toBuffer();
-    await expect(expectSameOnBoth(photo, { ...ALL_EDITS, maxEdge })).resolves.toEqual(size);
+    await expect(
+      expectSameOnBoth(photo, { ...ALL_EDITS, masks: EXAMPLE_MASKS['several groups'], maxEdge }),
+    ).resolves.toEqual(size);
   });
 });
 
-test.skipIf(!available)('leaves photos with masks to the processor', async () => {
-  const photo = await colorfulPhoto(1500, 1000).toBuffer();
-  const gradient = { ...ADDED, fullX: 0, fullY: 0, kind: 'linear', zeroX: 1, zeroY: 1 } as const;
-  const options: Omit<RenderPhotoOptions, 'acceleration'> = {
-    masks: [maskGroup([gradient], { adjustments: { exposure: -2 } })],
-    type: 'image/jpeg',
-  };
-  await expect(renderPhoto(photo, { ...options, acceleration: 'gpu' })).rejects.toThrow('masks');
-  await expect(renderPhoto(photo, { ...options, acceleration: 'auto' })).resolves.toEqual(
-    await renderPhoto(photo, { ...options, acceleration: 'cpu' }),
-  );
+test.skipIf(!available)('refuses brushes that would fill the card with their dabs', async () => {
+  const photo = await colorfulPhoto(3000, 2000).toBuffer();
+  const dab = { centerX: 0.5, centerY: 0.5, feather: 0, flow: 1, radius: 2 };
+  const dabs = Array.from({ length: 2000 }, () => dab);
+  const masks = [maskGroup([{ ...ADDED, dabs, kind: 'brush' }])];
+  await expect(
+    renderPhoto(photo, { acceleration: 'gpu', masks, type: 'image/jpeg' }),
+  ).rejects.toThrow('brushes');
 });

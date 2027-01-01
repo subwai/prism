@@ -1,5 +1,6 @@
 //! The process's one connection to the graphics card.
 
+use super::edits::masks::programs::MaskPrograms;
 use super::edits::programs::EditPrograms;
 use super::semaphore::{Permit, Semaphore};
 use super::smoke_check::check_compute;
@@ -35,6 +36,8 @@ pub struct GpuRenderer {
   renders: Semaphore,
   /// Compiled by the first render that needs them, and kept, as that takes longer than a render.
   edit_programs: OnceLock<EditPrograms>,
+  /// The same for masks, which few photos have.
+  mask_programs: OnceLock<MaskPrograms>,
   /// The first thing that went wrong with the card. Once set, the process never uses the card again,
   /// so a broken driver costs one failed render rather than one for each photo.
   failure: Arc<OnceLock<String>>,
@@ -89,6 +92,7 @@ impl GpuRenderer {
       buffer_limits,
       renders: Semaphore::new(MOST_RENDERS),
       edit_programs: OnceLock::new(),
+      mask_programs: OnceLock::new(),
       failure,
     })
   }
@@ -110,6 +114,15 @@ impl GpuRenderer {
     let programs = self
       .edit_programs
       .get_or_init(|| EditPrograms::compile(&self.device));
+    self.check_working()?;
+    Ok(programs)
+  }
+
+  /// The programs that apply masks.
+  pub fn mask_programs(&self) -> Result<&MaskPrograms, String> {
+    let programs = self
+      .mask_programs
+      .get_or_init(|| MaskPrograms::compile(&self.device));
     self.check_working()?;
     Ok(programs)
   }

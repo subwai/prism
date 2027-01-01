@@ -37,13 +37,8 @@ pub fn check_gpu_works() -> Result<(), String> {
 }
 
 /// Edits `photo` on the graphics card, crops and shrinks it, and gives it in Display P3. Fails where
-/// no card works, for a photo too large for its memory, and for masks, which have no programs yet.
+/// no card works, and for a photo or brushes too large for its memory.
 pub fn run_on_gpu(photo: &PhotoPixels, edits: &PreparedPipeline) -> Result<RgbImage, String> {
-  if !edits.masks.is_empty() {
-    return Err(cannot_render(
-      "it has no programs for masks yet.".to_string(),
-    ));
-  }
   edit_photo(photo, edits).map_err(cannot_render)
 }
 

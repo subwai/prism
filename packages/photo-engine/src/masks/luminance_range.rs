@@ -6,20 +6,20 @@ use crate::working_space::luminance;
 
 /// Which root of the light the brightnesses are. Adobe does not document its scale. This is measured on
 /// one photo that Lightroom exported, at both ends of a range.
-const BRIGHTNESS_ROOT: f32 = 3.3;
+pub const BRIGHTNESS_ROOT: f32 = 3.3;
 /// The least fade at either end, so that a range without one has no jagged edge.
 const LEAST_FADE: f64 = 0.002;
 
 /// Brightnesses from 0, black, to 1, white, in about even steps for the eye: middle grey is at 0.6.
 pub struct LuminanceRange {
   /// Where the selection starts to fade in.
-  fade_in_start: f32,
+  pub fade_in_start: f32,
   /// The darkest brightness that is fully selected.
-  min: f32,
+  pub min: f32,
   /// The brightest one.
-  max: f32,
+  pub max: f32,
   /// Where the selection has faded out.
-  fade_out_end: f32,
+  pub fade_out_end: f32,
 }
 
 impl LuminanceRange {
