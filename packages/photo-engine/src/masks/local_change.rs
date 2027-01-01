@@ -19,17 +19,17 @@ use std::cell::LazyCell;
 
 /// The sliders of a group, made ready for any photo. A part is `None` when its sliders are at 0.
 pub struct LocalChange {
-  scene_light: Option<SceneLightChange>,
-  saturation: Option<Saturation>,
+  pub scene_light: Option<SceneLightChange>,
+  pub saturation: Option<Saturation>,
 }
 
 /// The sliders that change the light of the scene.
-struct SceneLightChange {
-  clarity: Option<Clarity>,
+pub struct SceneLightChange {
+  pub clarity: Option<Clarity>,
   /// The matrix that shifts the colors.
-  white_balance: Option<[[f32; 3]; 3]>,
+  pub white_balance: Option<[[f32; 3]; 3]>,
   /// Also turns the scene's light into that of a finished photo, so it is there with its sliders at 0.
-  tone: ToneChange,
+  pub tone: ToneChange,
 }
 
 /// The areas of a photo that the sliders of a group go by. One is `None` when no slider needs it.
@@ -38,9 +38,10 @@ pub struct LocalAreas {
   for_tone: Option<GuidedFilter>,
 }
 
-struct Saturation {
+/// How much stronger or paler the colors get.
+pub struct Saturation {
   /// From -1 to 1.
-  amount: f32,
+  pub amount: f32,
   conversion: OklabConversion,
 }
 

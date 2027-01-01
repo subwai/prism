@@ -19,18 +19,18 @@ const MIDPOINTS: (f32, f32) = (0.05, 0.95);
 /// An ellipse on a photo.
 pub struct RadialGradient {
   /// The center, in pixels.
-  center: (f32, f32),
+  pub center: (f32, f32),
   /// How far across and down a pixel is from the center, turned back and measured in the ellipse's
   /// own width and height, for each pixel to the right.
-  per_column: (f32, f32),
+  pub per_column: (f32, f32),
   /// The same for each pixel down.
-  per_row: (f32, f32),
+  pub per_row: (f32, f32),
   /// How far out the fade begins. The center is 0, and the ellipse itself is 1.
-  fade_start: f32,
+  pub fade_start: f32,
   /// How far out it ends.
-  fade_end: f32,
+  pub fade_end: f32,
   /// Bends the fade so that it is halfway at the midpoint. 1 leaves it as it is.
-  fade_power: f32,
+  pub fade_power: f32,
 }
 
 impl RadialGradient {

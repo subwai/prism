@@ -1,13 +1,6 @@
 // Applies the edits for the whole photo: white balance, tone, the tone curves and colors.
 // Each does what the Rust module of its name does for the processor.
 
-override SHADOWS_STOPS: f32;
-override SHADOWS_RANGE_START: f32;
-override SHADOWS_RANGE_END: f32;
-override HIGHLIGHTS_STOPS: f32;
-override HIGHLIGHTS_RANGE_START: f32;
-override HIGHLIGHTS_RANGE_END: f32;
-override HIGHLIGHTS_AT_WHITE: f32;
 override HUE_STEPS: u32;
 override CLEAR_HUE_CHROMA: f32;
 override VIBRANCE_STRENGTHENING: f32;
@@ -18,51 +11,30 @@ override SKIN_PROTECTION: f32;
 // How many numbers the mixer's table has for each hue: a sine, a cosine, a strength and a brightness.
 const NUMBERS_PER_HUE_CHANGE = 4u;
 
-// The slope and the offset of the line of each cell, from `find_areas.wgsl`.
+// The slope and the offset of the line of each cell, from `fit_lines.wgsl`.
 @group(0) @binding(3) var<storage, read> lines: array<vec2f>;
 @group(0) @binding(4) var<storage, read_write> adjusted: array<vec4f>;
 
-// The last cell whose middle is before a pixel, and how far the pixel is to the next one's middle.
-fn cell_before(pixel: u32, cells: u32) -> vec2f {
-  let place = (f32(pixel) + 0.5) / f32(settings.areas.cell_edge) - 0.5;
-  let inside = clamp(place, 0.0, f32(cells - 1u));
-  return vec2f(floor(inside), fract(inside));
-}
-
-// Smooths how bright a pixel is with the lines of the four cells around it.
+// How bright the area around a pixel is, in stops.
 fn area_stops(pixel: vec2u, pixel_stops: f32) -> f32 {
-  let columns = settings.areas.columns;
-  let across = cell_before(pixel.x, columns);
-  let down = cell_before(pixel.y, settings.areas.rows);
-  let left = u32(across.x);
-  let right = min(left + 1u, columns - 1u);
-  let top = u32(down.x) * columns;
-  let bottom = min(u32(down.x) + 1u, settings.areas.rows - 1u) * columns;
-  let line = mix(
-    mix(lines[top + left], lines[bottom + left], down.y),
-    mix(lines[top + right], lines[bottom + right], down.y),
-    across.y,
+  let cells = nearest_cells(pixel);
+  let nearest = NearestLines(
+    lines[cells.top_left],
+    lines[cells.bottom_left],
+    lines[cells.top_right],
+    lines[cells.bottom_right],
   );
-  return line.x * pixel_stops + line.y;
-}
-
-// How many stops highlights and shadows add to an area.
-fn stops_to_add(area: f32) -> f32 {
-  let in_shadows = 1.0 - smoothstep(SHADOWS_RANGE_START, SHADOWS_RANGE_END, area);
-  let below_white = area - settings.tone.white_stops;
-  let in_highlights = smoothstep(HIGHLIGHTS_RANGE_START, HIGHLIGHTS_RANGE_END, area)
-    * (1.0 - (1.0 - HIGHLIGHTS_AT_WHITE) * smoothstep(-1.0, 0.0, below_white));
-  return settings.tone.shadows * SHADOWS_STOPS * in_shadows
-    + settings.tone.highlights * HIGHLIGHTS_STOPS * in_highlights;
+  return smooth_stops(cells, nearest, pixel_stops);
 }
 
 fn change_tone(pixel: vec2u, scene_light: vec3f) -> vec3f {
+  let tone = settings.tone;
   var color = scene_light;
-  if settings.tone.uses_areas != 0u {
+  if tone.uses_areas != 0u {
     let area = area_stops(pixel, brightness_in_stops(color));
-    color *= exp2(stops_to_add(area + settings.tone.exposure));
+    color = change_highlights_and_shadows(tone, color, area);
   }
-  return apply_keeping_hue(settings.tone.curve, color * settings.tone.exposure_gain);
+  return finish_tone(tone, color);
 }
 
 fn apply_curves(photo_color: vec3f) -> vec3f {
@@ -143,7 +115,7 @@ fn change_colors(light: vec3f) -> vec3f {
 // The photo's color at a pixel, with all of these edits.
 fn adjusted_color(pixel: vec2u) -> vec3f {
   let number = pixel.y * settings.photo.width + pixel.x;
-  var color = balanced_scene_light(photo_color(number));
+  var color = scene_light_at(number);
   if settings.tone.curve.is_used != 0u {
     color = change_tone(pixel, color);
   }

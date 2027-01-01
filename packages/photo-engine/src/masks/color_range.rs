@@ -18,10 +18,10 @@ use crate::smooth_step::smooth_step;
 /// strong green are about 1 apart. An estimate, to be tuned against Lightroom.
 const REACH: (f32, f32) = (0.05, 0.6);
 /// How much of that is fully selected, before it fades out.
-const FULL_PART: f32 = 0.5;
+pub const FULL_PART: f32 = 0.5;
 /// How much a difference in lightness counts, compared with one in color. Little, so the shaded side
 /// of a red car is selected with the rest.
-const LIGHTNESS_WEIGHT: f32 = 0.3;
+pub const LIGHTNESS_WEIGHT: f32 = 0.3;
 /// About how many pixels are looked at along the longer edge, to find the photo's range of colors.
 const MEASURED_EDGE: usize = 1024;
 /// Turns the amount, from 0 to 1, into a slider's scale.
@@ -31,9 +31,9 @@ const PERCENT: f64 = 100.0;
 pub struct ColorRange {
   conversion: LabConversion,
   /// Each from 0 for the least of a part of Lab in the photo to 1 for the most.
-  samples: Vec<Lab>,
+  pub samples: Vec<Lab>,
   /// How different the last selected color is.
-  reach: f32,
+  pub reach: f32,
 }
 
 /// The least and the most of each part of Lab in a photo, the scale its samples are on.
@@ -80,11 +80,16 @@ fn difference(one: Lab, other: Lab) -> f32 {
 }
 
 impl ColorExtent {
+  /// Every how many pixels one is measured, across and down, in an image of a width and height.
+  pub fn measured_step((width, height): (u32, u32)) -> usize {
+    (width.max(height) as usize).div_ceil(MEASURED_EDGE)
+  }
+
   /// Measures some of the pixels of `image`.
   pub fn measure(image: &LinearImage) -> Self {
     let conversion = LabConversion::new();
-    let (width, height) = (image.width() as usize, image.height() as usize);
-    let step = width.max(height).div_ceil(MEASURED_EDGE);
+    let step = Self::measured_step(image.dimensions());
+    let height = image.height() as usize;
     let (mut least, mut most) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
     for y in (0..height).step_by(step) {
       for color in row_at(image, y).iter().step_by(step) {

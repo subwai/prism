@@ -7,19 +7,19 @@ use crate::smooth_step::smooth_step;
 
 /// How much stronger clarity at 100 makes detail, and how much weaker at -100. Under 1, so detail is
 /// never lost altogether.
-const STRENGTH: f32 = 0.6;
+pub const STRENGTH: f32 = 0.6;
 /// Differences in brightness well below this many stops are detail, and ones above it are edges,
 /// which stay as they are. An edge that got stronger would have a halo.
-const DETAIL_STOPS: f32 = 0.8;
+pub const DETAIL_STOPS: f32 = 0.8;
 /// Between these many stops below white, clarity fades in from the darkest tones.
-const DARK_END: (f32, f32) = (-9.0, -5.0);
+pub const DARK_END: (f32, f32) = (-9.0, -5.0);
 /// And between these, it fades out towards white.
-const BRIGHT_END: (f32, f32) = (-1.0, 0.0);
+pub const BRIGHT_END: (f32, f32) = (-1.0, 0.0);
 
 /// Clarity, made ready for any photo.
 pub struct Clarity {
   /// From -1 to 1.
-  amount: f32,
+  pub amount: f32,
 }
 
 impl Clarity {

@@ -15,6 +15,8 @@ use crate::crop::Frame;
 use crate::curves::CurvesChange;
 use crate::display_p3::working_space_to_display_p3;
 use crate::guided_filter::CellGrid;
+use crate::masks::cie_lab::LabConversion;
+use crate::masks::color_range::ColorExtent;
 use crate::photo_pixels::PhotoPixels;
 use crate::prepared_pipeline::PreparedPipeline;
 use crate::screen_colors::ScreenColors;
@@ -36,6 +38,8 @@ pub struct Settings {
   screen_to_working_space: ColorMatrix,
   working_space_to_display_p3: ColorMatrix,
   oklab: OklabMatrices,
+  /// To CIE XYZ, with white at 1 in all three. For the color ranges of masks.
+  working_space_to_xyz: ColorMatrix,
   /// From a finished photo to the scene's light.
   restore_curve: CurvePlace,
   /// From the scene's light to a finished photo.
@@ -55,7 +59,8 @@ pub struct Settings {
   first_screen_light: u32,
   /// Whether the photo comes as the bytes it is stored as, rather than in the working space.
   is_stored: u32,
-  unused: u32,
+  /// Every how many pixels one is measured, to find the extent of the photo's colors.
+  color_step: u32,
 }
 
 #[repr(C, align(16))]
@@ -69,7 +74,7 @@ struct OklabMatrices {
 
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
-struct WhiteBalance {
+pub struct WhiteBalance {
   correction: ColorMatrix,
   is_used: u32,
   /// Whether what is blown out stays white.
@@ -79,7 +84,7 @@ struct WhiteBalance {
 
 #[repr(C, align(16))]
 #[derive(Clone, Copy, Default, Pod, Zeroable)]
-struct Tone {
+pub struct Tone {
   /// The curve that ends the step. There is one whenever the step is used.
   curve: CurvePlace,
   /// In stops.
@@ -213,6 +218,7 @@ impl Settings {
       }),
       working_space_to_display_p3: pad_rows(&working_space_to_display_p3()),
       oklab: OklabMatrices::new(),
+      working_space_to_xyz: pad_rows(&LabConversion::new().to_xyz),
       restore_curve: tables.add_curve(&scene_light::INVERSE),
       finish_curve: tables.add_curve(&scene_light::FINISH),
       white_balance: map_or_unused(&edits.white_balance, WhiteBalance::new),
@@ -227,13 +233,13 @@ impl Settings {
       restores_scene_light: edits.restores_scene_light.into(),
       first_screen_light: screen_colors.map_or(0, |colors| add_screen_light(colors, tables)),
       is_stored: screen_colors.is_some().into(),
-      unused: 0,
+      color_step: ColorExtent::measured_step(photo.dimensions()) as u32,
     }
   }
 }
 
 /// The settings of a step, or all 0 for one that isn't used.
-fn map_or_unused<Step, Settings: Default>(
+pub fn map_or_unused<Step, Settings: Default>(
   step: &Option<Step>,
   settings_of: impl FnOnce(&Step) -> Settings,
 ) -> Settings {
@@ -263,16 +269,23 @@ impl OklabMatrices {
 impl WhiteBalance {
   fn new(change: &white_balance::WhiteBalanceChange) -> Self {
     Self {
-      correction: pad_rows(&change.correction),
-      is_used: 1,
       spares_blown_out: change.spares_blown_out.into(),
-      unused: [0; 2],
+      ..Self::everywhere(&change.correction)
+    }
+  }
+
+  /// One that also changes what is blown out.
+  pub fn everywhere(correction: &[[f32; 3]; 3]) -> Self {
+    Self {
+      correction: pad_rows(correction),
+      is_used: 1,
+      ..Self::default()
     }
   }
 }
 
 impl Tone {
-  fn new(tone: &ToneChange, tables: &mut Tables) -> Self {
+  pub fn new(tone: &ToneChange, tables: &mut Tables) -> Self {
     Self {
       curve: tables.add_curve(&tone.curve),
       exposure: tone.sliders.exposure,

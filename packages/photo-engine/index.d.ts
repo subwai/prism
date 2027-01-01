@@ -207,8 +207,8 @@ export interface VignetteAdjustment {
  * - `gpu`: the graphics card, or the render fails, for tests and measurements;
  * - `cpu`: the processor. Nothing even looks for a graphics card.
  *
- * Both give the same colors. The graphics card can't apply masks yet, so `auto` leaves photos with masks
- * to the processor, and `gpu` rejects them.
+ * Both give the same colors. `auto` leaves a photo or brush strokes too large for the card's memory to the
+ * processor, and `gpu` rejects them.
  */
 export type RenderAcceleration = 'auto' | 'gpu' | 'cpu';
 

@@ -132,6 +132,7 @@ struct Settings {
   screen_to_working_space: ColorMatrix,
   working_space_to_display_p3: ColorMatrix,
   oklab: OklabMatrices,
+  working_space_to_xyz: ColorMatrix,
   restore_curve: CurvePlace,
   finish_curve: CurvePlace,
   white_balance: WhiteBalance,
@@ -146,7 +147,7 @@ struct Settings {
   restores_scene_light: u32,
   first_screen_light: u32,
   is_stored: u32,
-  unused: u32,
+  color_step: u32,
 }
 
 @group(0) @binding(0) var<uniform> settings: Settings;

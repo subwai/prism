@@ -46,6 +46,10 @@ Build first after every change to the Rust code, or the scores are those of the 
 folder can also come from `PRISM_CALIBRATION_DIR`. Without `--out`, the page goes in `out/` here,
 which Git ignores. The originals are only read.
 
+`--cpu` runs the edits on the processor only, and `--gpu` on the graphics card, or the photo fails where
+none works. Without either, the engine chooses, as it does in the app. Both should score the same, so run
+each once after changing a step. The table and the page say which was used.
+
 The command prints a table and writes `report.html`, a single file with the original, Lightroom's
 export, Prism's output and a heatmap of where they differ. It fails when a photo couldn't be scored,
 but not for a bad score: how close is close enough is for you to judge. To see what a change did,
@@ -82,7 +86,7 @@ can't load by itself. The files beside it are the steps, from finding the photos
 - `src/report/` holds what the command prints and writes. It takes scores and works out none.
 
 Photos are rendered one at a time, as a large RAW photo takes hundreds of megabytes. Tests here cover
-the arithmetic only. Never add one that decodes a photo, as CI runs them on every change.
+the arithmetic, the command line and the page's text. Never add one that decodes a photo, as CI runs them on every change.
 
 No other package may depend on this one. Turborepo counts what `@prism/photo-engine` depends on as part
 of the root package, so with this harness or the XMP parser among it, every change to them would run

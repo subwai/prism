@@ -11,11 +11,11 @@ use crate::{
 use color::{color_changes, hue_bands};
 use wgpu::Device;
 
-const SETTINGS: SourceFile = SourceFile {
+pub const SETTINGS: SourceFile = SourceFile {
   text: include_str!("settings.wgsl"),
   constants: &[],
 };
-const CURVE_TABLE: SourceFile = SourceFile {
+pub const CURVE_TABLE: SourceFile = SourceFile {
   text: include_str!("shared/curve_table.wgsl"),
   constants: &[("CURVE_STEPS", curve_table::STEPS as f64)],
 };
@@ -23,11 +23,15 @@ const UNPACK: SourceFile = SourceFile {
   text: include_str!("shared/unpack_srgb_p3.wgsl"),
   constants: &[],
 };
-const SCENE_LIGHT: SourceFile = SourceFile {
-  text: include_str!("shared/scene_light.wgsl"),
+pub const WHITE_BALANCE: SourceFile = SourceFile {
+  text: include_str!("shared/white_balance.wgsl"),
   constants: &[("NEARLY_BLOWN_OUT", white_balance::NEARLY_BLOWN_OUT as f64)],
 };
-const LUMINANCE: SourceFile = SourceFile {
+const SCENE_LIGHT: SourceFile = SourceFile {
+  text: include_str!("shared/scene_light.wgsl"),
+  constants: &[],
+};
+pub const LUMINANCE: SourceFile = SourceFile {
   text: include_str!("shared/luminance.wgsl"),
   constants: &[
     ("RED_LUMINANCE", LUMINANCE_WEIGHTS[0] as f64),
@@ -35,11 +39,11 @@ const LUMINANCE: SourceFile = SourceFile {
     ("BLUE_LUMINANCE", LUMINANCE_WEIGHTS[2] as f64),
   ],
 };
-const BRIGHTNESS_STOPS: SourceFile = SourceFile {
+pub const BRIGHTNESS_STOPS: SourceFile = SourceFile {
   text: include_str!("shared/brightness_stops.wgsl"),
   constants: &[("DARKEST_STOPS", brightness_stops::DARKEST_STOPS as f64)],
 };
-const OKLAB: SourceFile = SourceFile {
+pub const OKLAB: SourceFile = SourceFile {
   text: include_str!("shared/oklab.wgsl"),
   constants: &[
     ("STRONGEST_CHROMA", color_changes::STRONGEST_CHROMA as f64),
@@ -47,16 +51,12 @@ const OKLAB: SourceFile = SourceFile {
     ("MOST_BRIGHTENING", color_changes::MOST_BRIGHTENING as f64),
   ],
 };
-const FIND_AREAS: SourceFile = SourceFile {
-  text: include_str!("find_areas.wgsl"),
-  constants: &[("DETAIL_STOPS", tone::DETAIL_STOPS as f64)],
-};
-const AVERAGE_WINDOWS: SourceFile = SourceFile {
-  text: include_str!("average_windows.wgsl"),
+pub const NEAREST_CELLS: SourceFile = SourceFile {
+  text: include_str!("shared/nearest_cells.wgsl"),
   constants: &[],
 };
-const GLOBAL_ADJUSTMENTS: SourceFile = SourceFile {
-  text: include_str!("global_adjustments.wgsl"),
+pub const TONE: SourceFile = SourceFile {
+  text: include_str!("shared/tone.wgsl"),
   constants: &[
     ("SHADOWS_STOPS", tone::SHADOWS_STOPS as f64),
     ("SHADOWS_RANGE_START", tone::SHADOWS_RANGE.0 as f64),
@@ -65,6 +65,23 @@ const GLOBAL_ADJUSTMENTS: SourceFile = SourceFile {
     ("HIGHLIGHTS_RANGE_START", tone::HIGHLIGHTS_RANGE.0 as f64),
     ("HIGHLIGHTS_RANGE_END", tone::HIGHLIGHTS_RANGE.1 as f64),
     ("HIGHLIGHTS_AT_WHITE", tone::HIGHLIGHTS_AT_WHITE as f64),
+  ],
+};
+pub const MEASURE_CELLS: SourceFile = SourceFile {
+  text: include_str!("areas/measure_cells.wgsl"),
+  constants: &[],
+};
+const AVERAGE_WINDOWS: SourceFile = SourceFile {
+  text: include_str!("areas/average_windows.wgsl"),
+  constants: &[],
+};
+const FIT_TONE_LINES: SourceFile = SourceFile {
+  text: include_str!("areas/fit_lines.wgsl"),
+  constants: &[("DETAIL_STOPS", tone::DETAIL_STOPS as f64)],
+};
+const GLOBAL_ADJUSTMENTS: SourceFile = SourceFile {
+  text: include_str!("global_adjustments.wgsl"),
+  constants: &[
     ("HUE_STEPS", hue_bands::STEPS as f64),
     ("CLEAR_HUE_CHROMA", hue_bands::CLEAR_HUE_CHROMA as f64),
     (
@@ -88,8 +105,8 @@ const SHRINK_DOWN: SourceFile = SourceFile {
   text: include_str!("shrink_down.wgsl"),
   constants: &[],
 };
-const READ_STRAIGHTENED: SourceFile = SourceFile {
-  text: include_str!("read_straightened.wgsl"),
+const READ_CROPPED: SourceFile = SourceFile {
+  text: include_str!("read_cropped.wgsl"),
   constants: &[],
 };
 const ADJUST_FINISHED: SourceFile = SourceFile {
@@ -119,13 +136,16 @@ const FINISH_PHOTO: SourceFile = SourceFile {
 };
 
 /// Everything that `GLOBAL_ADJUSTMENTS` calls, and itself.
-const ADJUST: [SourceFile; 8] = [
+const ADJUST: [SourceFile; 11] = [
   SETTINGS,
   CURVE_TABLE,
   UNPACK,
+  WHITE_BALANCE,
   SCENE_LIGHT,
   LUMINANCE,
   BRIGHTNESS_STOPS,
+  NEAREST_CELLS,
+  TONE,
   OKLAB,
   GLOBAL_ADJUSTMENTS,
 ];
@@ -134,7 +154,7 @@ pub struct EditPrograms {
   /// The steps that find the areas highlights and shadows go by.
   pub measure_cells: Program,
   pub average_windows: Program,
-  pub fit_lines: Program,
+  pub fit_tone_lines: Program,
   /// White balance, tone, curves and colors.
   pub adjust_whole_photo: Program,
   /// Samples a turned crop.
@@ -145,42 +165,38 @@ pub struct EditPrograms {
   /// does what is left to do before those, as a program of its own for that would take one more large
   /// buffer. This one does the second step that shrinks an image.
   pub shrink_and_finish: Program,
-  /// The last program for a photo that is straightened and not shrunk, with nothing left to do.
-  pub finish_straightened: Program,
-  /// The last program for a photo that is neither. It does `adjust_whole_photo` too, so it is the only one.
+  /// The last program for a photo that isn't shrunk, with nothing left to do.
+  pub finish_cropped: Program,
+  /// The last program for a photo that is neither straightened nor shrunk, and has no masks. It does
+  /// `adjust_whole_photo` too, so it is the only one.
   pub adjust_and_finish: Program,
 }
 
 impl EditPrograms {
   pub fn compile(device: &Device) -> Self {
     let compile = |start: &str, files: &[SourceFile]| Program::compile(device, start, files);
-    let find_areas = [
+    let measure_cells = [
       SETTINGS,
       CURVE_TABLE,
       UNPACK,
+      WHITE_BALANCE,
       SCENE_LIGHT,
       LUMINANCE,
       BRIGHTNESS_STOPS,
-      FIND_AREAS,
+      MEASURE_CELLS,
     ];
     let shrink_and_finish = [SETTINGS, CURVE_TABLE, OKLAB, SHRINK_DOWN, FINISH_PHOTO];
-    let finish_straightened = [
-      SETTINGS,
-      CURVE_TABLE,
-      OKLAB,
-      READ_STRAIGHTENED,
-      FINISH_PHOTO,
-    ];
+    let finish_cropped = [SETTINGS, CURVE_TABLE, OKLAB, READ_CROPPED, FINISH_PHOTO];
     let adjust_and_finish = [&ADJUST[..], &[ADJUST_FINISHED, FINISH_PHOTO]].concat();
     Self {
-      measure_cells: compile("measure_cells", &find_areas),
+      measure_cells: compile("measure_cells", &measure_cells),
       average_windows: compile("average_windows", &[AVERAGE_WINDOWS]),
-      fit_lines: compile("fit_lines", &find_areas),
+      fit_tone_lines: compile("fit_lines", &[SETTINGS, FIT_TONE_LINES]),
       adjust_whole_photo: compile("adjust_whole_photo", &ADJUST),
       straighten: compile("straighten", &[SETTINGS, STRAIGHTEN]),
       shrink_across: compile("shrink_across", &[SETTINGS, SHRINK_ACROSS]),
       shrink_and_finish: compile("finish_photo", &shrink_and_finish),
-      finish_straightened: compile("finish_photo", &finish_straightened),
+      finish_cropped: compile("finish_photo", &finish_cropped),
       adjust_and_finish: compile("finish_photo", &adjust_and_finish),
     }
   }

@@ -7,15 +7,15 @@
 //! is made, nor a picture of the area. Clarity, highlights and shadows also need to know the photo's
 //! areas, which the guided filter keeps in a grid of limited size.
 
-mod brush;
-mod cie_lab;
-mod clarity;
-mod color_range;
-mod linear_gradient;
-mod local_change;
-mod luminance_range;
-mod radial_gradient;
-mod selection;
+pub mod brush;
+pub mod cie_lab;
+pub mod clarity;
+pub mod color_range;
+pub mod linear_gradient;
+pub mod local_change;
+pub mod luminance_range;
+pub mod radial_gradient;
+pub mod selection;
 
 use crate::LinearImage;
 use crate::adjustments::MaskGroup;
@@ -25,14 +25,14 @@ use crate::image_rows::change_rows_with_room;
 use crate::slider::check_numbers;
 use color_range::ColorExtent;
 use local_change::LocalChange;
-use selection::Selection;
+use selection::{Area, Selection};
 use std::ops::Range;
 
 /// The strongest a whole group can be: twice its sliders.
 const MAX_AMOUNT: f64 = 2.0;
 /// This much light is added while mixing, so that black, which is endlessly many stops down, can be
 /// mixed too.
-const MIXING_FLOOR: f32 = 0.001;
+pub const MIXING_FLOOR: f32 = 0.001;
 
 /// Checks what can be checked without the photo.
 pub fn check_masks(groups: &[MaskGroup]) -> Result<(), String> {
@@ -48,8 +48,8 @@ pub fn check_masks(groups: &[MaskGroup]) -> Result<(), String> {
 
 /// A mask group, made ready for photos of one size.
 pub struct MaskChange<'a> {
-  selection: Selection<'a>,
-  change: LocalChange,
+  pub selection: Selection<'a>,
+  pub change: LocalChange,
 }
 
 impl<'a> MaskChange<'a> {
@@ -93,7 +93,7 @@ impl MaskRoom {
 pub fn apply_masks(image: &mut LinearImage, masks: &[MaskChange]) {
   // Measured before the first change, as a color range is described by the unchanged photo. Left
   // empty when no shape is one, as measuring takes a while.
-  let extent = if masks.iter().any(|mask| mask.selection.needs_color_extent()) {
+  let extent = if needs_color_extent(masks) {
     ColorExtent::measure(image)
   } else {
     ColorExtent::default()
@@ -101,6 +101,14 @@ pub fn apply_masks(image: &mut LinearImage, masks: &[MaskChange]) {
   for mask in masks {
     apply_group(image, mask, &extent);
   }
+}
+
+/// Whether a shape goes by the photo's colors, and so needs their extent.
+pub fn needs_color_extent(masks: &[MaskChange]) -> bool {
+  masks
+    .iter()
+    .flat_map(|mask| &mask.selection.shapes)
+    .any(|shape| matches!(shape.area, Area::Color(_)))
 }
 
 /// Applies the sliders of a group to `image` as far as each pixel is selected.

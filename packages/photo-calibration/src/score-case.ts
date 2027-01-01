@@ -3,7 +3,7 @@ import type { CalibrationCase } from '#find-cases';
 import { type PixelScores, scorePixels } from '#metrics/score-pixels';
 import { readAdjustments } from '#read-adjustments';
 import { drawHeatmap } from '#report/heatmap';
-import { renderPhoto, type RenderPhotoOptions } from '@prism/photo-engine';
+import { type RenderAcceleration, renderPhoto, type RenderPhotoOptions } from '@prism/photo-engine';
 import type { PhotoAdjustments } from '@prism/xmp-adjustments';
 import { readFile } from 'node:fs/promises';
 
@@ -59,24 +59,33 @@ function comparedSize({ height, width }: Size): Size {
   };
 }
 
-/** Renders a photo with its Lightroom edits, and compares it with Lightroom's own export. */
-export async function scoreCase(photo: CalibrationCase): Promise<CaseResult> {
+/**
+ * Renders a photo with its Lightroom edits, and compares it with Lightroom's own export. `acceleration`
+ * says what runs the edits.
+ */
+export async function scoreCase(
+  photo: CalibrationCase,
+  acceleration: RenderAcceleration,
+): Promise<CaseResult> {
   try {
-    return await compareWithReference(photo);
+    return await compareWithReference(photo, acceleration);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     return { kind: 'failed', name: photo.name, reason };
   }
 }
 
-async function compareWithReference(photo: CalibrationCase): Promise<ScoredCase> {
+async function compareWithReference(
+  photo: CalibrationCase,
+  acceleration: RenderAcceleration,
+): Promise<ScoredCase> {
   const reference = await prepareReference(await readFile(photo.reference));
   const original = await readFile(photo.original);
   const adjustments = await readAdjustments(photo, original);
 
   // Every edit is handed over, and the engine skips those it has no setting for yet. So a new step
   // in the engine is scored without a change here.
-  const options: RenderPhotoOptions = { ...adjustments, ...BEST_JPEG };
+  const options: RenderPhotoOptions = { ...adjustments, ...BEST_JPEG, acceleration };
   const rendered = await renderPhoto(original, options);
   const unedited = await renderPhoto(original, {
     ...BEST_JPEG,

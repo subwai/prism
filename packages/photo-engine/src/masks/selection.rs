@@ -15,20 +15,21 @@ use crate::slider::check_numbers;
 
 /// The area of a group, made ready for photos of one size.
 pub struct Selection<'a> {
-  shapes: Vec<Shape<'a>>,
+  pub shapes: Vec<Shape<'a>>,
   /// Whether the finished area is turned inside out.
-  inverted: bool,
+  pub inverted: bool,
 }
 
-struct Shape<'a> {
-  op: &'a MaskOp,
+/// A shape, and how it combines with the ones before it.
+pub struct Shape<'a> {
+  pub op: &'a MaskOp,
   /// Whether everything outside the shape counts, instead of the inside.
-  inverted: bool,
-  area: Area,
+  pub inverted: bool,
+  pub area: Area,
 }
 
 /// What a shape selects by itself.
-enum Area {
+pub enum Area {
   Linear(LinearGradient),
   Radial(RadialGradient),
   Brush(Brush),
@@ -94,14 +95,6 @@ impl<'a> Selection<'a> {
         .collect(),
       inverted: group.inverted,
     }
-  }
-
-  /// Whether a shape goes by the photo's colors, and so needs their extent.
-  pub fn needs_color_extent(&self) -> bool {
-    self
-      .shapes
-      .iter()
-      .any(|shape| matches!(shape.area, Area::Color(_)))
   }
 
   /// Writes how strongly each pixel of row `y` is selected, whose colors are `row`, in a photo whose
