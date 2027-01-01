@@ -1,13 +1,16 @@
 //! A luminance range: selects pixels by how bright they look.
 
-use super::cie_lab::lightness;
+use crate::fast_math::{fast_exp2, fast_log2};
 use crate::smooth_step::smooth_step;
 use crate::working_space::luminance;
 
+/// Which root of the light the brightnesses are. Adobe does not document its scale. This is measured on
+/// one photo that Lightroom exported, at both ends of a range.
+const BRIGHTNESS_ROOT: f32 = 3.3;
 /// The least fade at either end, so that a range without one has no jagged edge.
 const LEAST_FADE: f64 = 0.002;
 
-/// Brightnesses from 0, black, to 1, white, in even steps for the eye: middle grey is at 0.5.
+/// Brightnesses from 0, black, to 1, white, in about even steps for the eye: middle grey is at 0.6.
 pub struct LuminanceRange {
   /// Where the selection starts to fade in.
   fade_in_start: f32,
@@ -34,7 +37,7 @@ impl LuminanceRange {
   pub fn fill_row(&self, row: &[[f32; 3]], strengths: &mut [f32]) {
     for (color, strength) in row.iter().zip(strengths) {
       // Highlights that went over white count as white.
-      let brightness = lightness(luminance(*color)).min(1.0);
+      let brightness = fast_exp2(fast_log2(luminance(*color)) / BRIGHTNESS_ROOT).min(1.0);
       *strength = smooth_step(self.fade_in_start, self.min, brightness)
         * (1.0 - smooth_step(self.max, self.fade_out_end, brightness));
     }

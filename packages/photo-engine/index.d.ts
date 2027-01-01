@@ -12,8 +12,9 @@ export type RenderedPhotoType = 'image/webp' | 'image/jpeg';
  * the frame's own top left corner and `right, bottom` its bottom right one, where they lie on the
  * photo once the frame is turned by `angle`. The result is the frame turned back upright.
  *
- * The edges are fractions of the upright photo, from 0 at its top left to 1 at its bottom right,
- * after its EXIF orientation is applied.
+ * The edges are fractions of the photo as it is stored, from 0 at its top left to 1 at its bottom
+ * right, before its EXIF orientation turns it upright. That is how Lightroom records them. So for a
+ * photo taken with the camera turned, `left` can be the top of the photo as people see it.
  */
 export interface PhotoCrop {
   /** How far down the frame's top left corner is, from 0 to 1. */
@@ -38,7 +39,7 @@ export type WhiteBalanceAdjustment =
       kind: 'as-shot';
     }
   | {
-      /** Names the light. For RAW photos; others count as taken in daylight. */
+      /** Names the light. For RAW photos; others count as taken in daylight of 5000 K. */
       kind: 'absolute';
       /** The light's color temperature in kelvin, from 2000 to 50,000. Higher makes the photo warmer. */
       temperature: number;
@@ -249,10 +250,10 @@ export interface RenderedPhoto {
 export function extractRawPreview(rawBytes: Buffer): Promise<Buffer | null>;
 
 /**
- * Renders the RAW, JPEG, TIFF or PNG photo in `inputBytes`: turns it upright by its EXIF
- * orientation, adjusts its white balance, tone and colors, applies its masks, crops and straightens it,
- * shrinks it, adds its vignette, and encodes it in Display P3. Transparent parts turn white. Rejects when the photo
- * can't be decoded or an option is out of range.
+ * Renders the RAW, JPEG, TIFF or PNG photo in `inputBytes`: adjusts its white balance, tone and colors,
+ * applies its masks, crops and straightens it, shrinks it, adds its vignette and color grading, turns
+ * it upright by its EXIF orientation, and encodes it in Display P3. Transparent parts turn white.
+ * Rejects when the photo can't be decoded or an option is out of range.
  *
  * `inputBytes` must not change until the promise settles, as they are read on another thread.
  */

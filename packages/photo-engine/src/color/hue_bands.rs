@@ -3,17 +3,18 @@
 //! The bands overlap: a hue between the middles of two bands belongs partly to each, and the shares
 //! add up to 1. So a setting fades out smoothly instead of ending at an edge.
 
-use super::oklab::{Oklab, OklabConversion};
+use super::oklab::Oklab;
 use crate::smooth_step::smooth_step;
 use std::f32::consts::TAU;
 
-/// The middle of each band on Lightroom's color wheel, in degrees: red, orange, yellow, green, aqua,
-/// blue, purple and magenta.
-const MIDDLES: [f32; 8] = [0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 270.0, 300.0];
+/// The middle of each band, as the angle of its hue in Oklab, in degrees: red, orange, yellow, green,
+/// aqua, blue, purple and magenta. The first four are measured on photos Lightroom exported. The
+/// others are where a screen's colors with those names lie.
+const MIDDLES: [f32; 8] = [0.0, 50.0, 95.0, 140.0, 195.0, 264.0, 294.0, 328.0];
 
 /// How strong a color must be for its hue to count fully. Below this it counts less and less, down to
 /// nothing for grey, whose hue is only noise.
-const CLEAR_HUE_CHROMA: f32 = 0.06;
+const CLEAR_HUE_CHROMA: f32 = 0.1;
 
 /// Steps in a table over all hues. Each is under a third of a degree, too small to see.
 const STEPS: usize = 2048;
@@ -28,12 +29,9 @@ pub struct HueBands {
 }
 
 impl HueBands {
-  pub fn new(conversion: &OklabConversion) -> Self {
+  pub fn new() -> Self {
     Self {
-      middles: MIDDLES.map(|degrees| {
-        let hue = conversion.wheel_hue(degrees);
-        angle_of(hue.a, hue.b)
-      }),
+      middles: MIDDLES.map(f32::to_radians),
     }
   }
 

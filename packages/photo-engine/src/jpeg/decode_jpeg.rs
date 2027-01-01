@@ -26,8 +26,8 @@ const MAX_MARKER_LENGTH: c_uint = 0xFFFF;
 /// The width and height of a block, in pixels.
 const FULL_BLOCK: u32 = 8;
 
-/// A decoded JPEG, as it is stored: not turned upright yet.
-pub struct JpegPhoto {
+/// A decoded photo as its file stores it: not turned upright yet, and in the file's own colors.
+pub struct StoredPhoto {
   pub image: DynamicImage,
   /// How to turn it upright, if the file says.
   pub orientation: Option<Orientation>,
@@ -35,7 +35,7 @@ pub struct JpegPhoto {
 }
 
 /// Decodes the JPEG in `bytes` at the smallest size that `is_large_enough` accepts. It is asked about
-/// the width and height of the photo turned upright, before any pixel is decoded. `None` if only the
+/// the width and height of the photo as it is stored, before any pixel is decoded. `None` if only the
 /// full size will do: the `image` crate decodes that as fast as libjpeg with its assembly, and twice as
 /// fast as without it, as on Intel processors.
 ///
@@ -44,7 +44,7 @@ pub fn decode_smaller_jpeg(
   bytes: &[u8],
   max_pixels: u64,
   is_large_enough: impl Fn((u32, u32)) -> bool,
-) -> Result<Option<JpegPhoto>, String> {
+) -> Result<Option<StoredPhoto>, String> {
   let mut errors = unwinding_errors();
   // SAFETY: all of the struct's fields can be 0, which is how libjpeg wants it.
   let mut decoder = Decoder(unsafe { std::mem::zeroed() });
@@ -64,14 +64,13 @@ pub fn decode_smaller_jpeg(
       return Err("The JPEG is too large.".into());
     }
     info.out_color_space = output_colors(info.jpeg_color_space)?;
-    let orientation = read_orientation(info);
-    let Some(block) = smallest_block(full_size, orientation, is_large_enough) else {
+    let Some(block) = smallest_block(full_size, is_large_enough) else {
       return Ok(None);
     };
     info.scale_num = block;
     info.scale_denom = FULL_BLOCK;
-    Ok(Some(JpegPhoto {
-      orientation,
+    Ok(Some(StoredPhoto {
+      orientation: read_orientation(info),
       color_profile: read_color_profile(info),
       image: read_pixels(info)?,
     }))
@@ -100,27 +99,11 @@ fn output_colors(stored: J_COLOR_SPACE) -> Result<J_COLOR_SPACE, String> {
 /// How many pixels, from 1 to 7, to decode each block of 8 to, or `None` if it needs all 8.
 fn smallest_block(
   (width, height): (u32, u32),
-  orientation: Option<Orientation>,
   is_large_enough: impl Fn((u32, u32)) -> bool,
 ) -> Option<u32> {
-  let (width, height) = if orientation.is_some_and(lies_on_its_side) {
-    (height, width)
-  } else {
-    (width, height)
-  };
   // Rounded up, as libjpeg does.
   let decoded = |edge: u32, block: u32| (edge * block).div_ceil(FULL_BLOCK);
   (1..FULL_BLOCK).find(|&block| is_large_enough((decoded(width, block), decoded(height, block))))
-}
-
-fn lies_on_its_side(orientation: Orientation) -> bool {
-  matches!(
-    orientation,
-    Orientation::Rotate90
-      | Orientation::Rotate270
-      | Orientation::Rotate90FlipH
-      | Orientation::Rotate270FlipH
-  )
 }
 
 /// How to turn the photo upright, from its EXIF metadata.
@@ -195,7 +178,7 @@ mod tests {
   }
 
   /// Decodes `bytes` with at least `least_edge` pixels along the longer edge.
-  fn decode(bytes: &[u8], least_edge: u32) -> Result<Option<JpegPhoto>, String> {
+  fn decode(bytes: &[u8], least_edge: u32) -> Result<Option<StoredPhoto>, String> {
     decode_smaller_jpeg(bytes, u64::MAX, |(width, height)| {
       width.max(height) >= least_edge
     })

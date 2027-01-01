@@ -11,10 +11,10 @@ import {
 export const WIDTH = 96;
 const HEIGHT = 48;
 
-/** How bright a middle grey is once it is one stop brighter. */
-export const ONE_STOP_UP = 162;
-/** How bright it is half a stop brighter. */
-export const HALF_A_STOP_UP = 138;
+/** How bright a middle grey is once its scene gets one stop more light. */
+export const ONE_STOP_UP = 171;
+/** How bright it is with half a stop more. */
+export const HALF_A_STOP_UP = 144;
 /** How bright it is as it was. */
 export const [GREY_LEVEL] = GREY;
 

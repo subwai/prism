@@ -2,8 +2,10 @@
 //! and it wraps those calls in safe Rust.
 
 use crate::LinearImage;
+use crate::sensor_colors::SensorColors;
+use image::metadata::Orientation;
 use image::{DynamicImage, ImageBuffer};
-use moxcms::{Chromaticity, Matrix3d, Vector3d, Xyz};
+use moxcms::Matrix3d;
 use std::ffi::{CStr, c_char, c_int, c_void};
 use std::marker::PhantomData;
 use std::ptr;
@@ -21,6 +23,9 @@ const SRGB_TO_XYZ: Matrix3d = Matrix3d {
   ],
 };
 
+/// The most stops a file can ask for. The field holds 1 or 2 in real files.
+const MAX_BASELINE_EXPOSURE: f32 = 5.0;
+
 const SUCCESS: c_int = 0;
 /// LibRaw's `LIBRAW_FILE_UNSUPPORTED`: the bytes are not a RAW file it knows.
 const FILE_UNSUPPORTED: c_int = -2;
@@ -36,7 +41,13 @@ unsafe extern "C" {
     length: *mut usize,
   ) -> c_int;
   fn prism_libraw_free_preview(preview: *mut c_void);
-  fn prism_libraw_as_shot_white(raw: *const c_void, linear_srgb: *mut f32) -> bool;
+  fn prism_libraw_sensor_colors(
+    raw: *const c_void,
+    to_linear_srgb: *mut f32,
+    white_card: *mut f32,
+  ) -> bool;
+  fn prism_libraw_baseline_exposure(raw: *const c_void) -> f32;
+  fn prism_libraw_orientation(raw: *const c_void) -> c_int;
   fn prism_libraw_develop(
     raw: *mut c_void,
     half_size: bool,
@@ -92,31 +103,55 @@ impl<'bytes> RawPhoto<'bytes> {
     Ok(Some(bytes))
   }
 
-  /// The color of the light the camera set its white balance for, which `develop` shows as white.
-  /// `None` when the file doesn't say, or LibRaw doesn't know the camera's colors.
-  pub fn as_shot_white(&self) -> Option<Chromaticity> {
-    let mut linear_srgb = [0.0_f32; 3];
-    // SAFETY: the handle is open, and `linear_srgb` has room for the three values.
-    if !unsafe { prism_libraw_as_shot_white(self.handle, linear_srgb.as_mut_ptr()) } {
+  /// The sensor's colors, and the light the camera set its white balance for, which `develop` shows as
+  /// white. `None` when the file doesn't say, or LibRaw doesn't know the camera's colors.
+  pub fn sensor_colors(&self) -> Option<SensorColors> {
+    let mut to_linear_srgb = [[0.0_f32; 3]; 3];
+    let mut white_card = [0.0_f32; 3];
+    // SAFETY: the handle is open, and there is room for the nine values and the three.
+    let is_known = unsafe {
+      prism_libraw_sensor_colors(
+        self.handle,
+        to_linear_srgb.as_flattened_mut().as_mut_ptr(),
+        white_card.as_mut_ptr(),
+      )
+    };
+    if !is_known {
       return None;
     }
-    let [x, y, z] = SRGB_TO_XYZ
-      .mul_vector(Vector3d {
-        v: linear_srgb.map(f64::from),
-      })
-      .v;
-    // Damaged metadata can name a light no eye could see.
-    let is_visible = [x, y, z]
-      .iter()
-      .all(|value| value.is_finite() && *value > 0.0);
-    if !is_visible {
-      return None;
-    }
-    Chromaticity::try_from(Xyz::new(x as f32, y as f32, z as f32)).ok()
+    let to_linear_srgb = Matrix3d {
+      v: to_linear_srgb.map(|row| row.map(f64::from)),
+    };
+    SensorColors::new(
+      SRGB_TO_XYZ.mat_mul(to_linear_srgb),
+      white_card.map(f64::from),
+    )
   }
 
-  /// Develops the sensor's data into an upright image in the working space, at half its width and
-  /// height with `half_size`, which takes about a third of the time.
+  /// How many stops to brighten the photo by, as the file asks for.
+  pub fn baseline_exposure(&self) -> f32 {
+    // SAFETY: the handle is open.
+    let stops = unsafe { prism_libraw_baseline_exposure(self.handle) };
+    // Damaged metadata can hold anything.
+    if stops.is_finite() {
+      stops.clamp(-MAX_BASELINE_EXPOSURE, MAX_BASELINE_EXPOSURE)
+    } else {
+      0.0
+    }
+  }
+
+  /// How to turn the photo that `develop` gives upright.
+  pub fn orientation(&self) -> Orientation {
+    // SAFETY: the handle is open.
+    let exif_orientation = unsafe { prism_libraw_orientation(self.handle) };
+    u8::try_from(exif_orientation)
+      .ok()
+      .and_then(Orientation::from_exif)
+      .unwrap_or(Orientation::NoTransforms)
+  }
+
+  /// Develops the sensor's data into an image in the working space, at half its width and height with
+  /// `half_size`, which takes about a third of the time. It lies as the sensor did, not upright.
   pub fn develop(self, half_size: bool) -> Result<LinearImage, String> {
     let (mut width, mut height, mut channels) = (0, 0, 0);
     // SAFETY: the handle is open, and the other pointers are to the variables above.

@@ -163,7 +163,7 @@ test('a luminance range selects by brightness, and fades out beside it', async (
     Array.from({ length: 16 }, (): Color => [level, level, level]),
   );
   const colorAt = await renderMasks(row, [
-    maskGroup([{ ...ADDED, ...range, max: 0.52, min: 0.48 }]),
+    maskGroup([{ ...ADDED, ...range, max: 0.62, min: 0.57 }]),
   ]);
   const rises = await Promise.all(
     levels.map(async (level, index) => (await colorAt(index * 16 + 8, 24))[1] - level),

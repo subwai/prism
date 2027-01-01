@@ -87,7 +87,7 @@ describe('groups', () => {
     expect(Math.abs(top - HALF_A_STOP_UP)).toBeLessThanOrEqual(3);
 
     // The second group only finds pixels as bright as the first one made them.
-    const bright = { ...EVERYWHERE, min: 0.6 };
+    const bright = { ...EVERYWHERE, min: 0.7 };
     const [again = 0, dark = 0] = await brightnessAt(
       [maskGroup([LEFT_HALF]), maskGroup([bright], { adjustments: { exposure: -1 } })],
       quarters,

@@ -7,6 +7,7 @@ use crate::image_rows::{change_rows, change_rows_with_room};
 use crate::masks::apply_masks;
 use crate::prepared_pipeline::PreparedPipeline;
 use crate::resize::shrink_to;
+use crate::scene_light::restore_scene_light;
 
 /// Edits `photo`, which has the size `edits` were prepared for, and crops and shrinks it.
 pub fn run_on_cpu(mut photo: LinearImage, edits: &PreparedPipeline) -> Result<LinearImage, String> {
@@ -16,16 +17,30 @@ pub fn run_on_cpu(mut photo: LinearImage, edits: &PreparedPipeline) -> Result<Li
     photo = crop_and_straighten(&photo, frame);
   }
   let mut finished = shrink_to(photo, edits.finished_size)?;
-  if let Some(vignette) = &edits.vignette {
-    change_rows(&mut finished, |y, row| vignette.apply_to_row(y, row));
+  if edits.vignette.is_some() || edits.color_grading.is_some() {
+    change_rows(&mut finished, |y, row| {
+      if let Some(vignette) = &edits.vignette {
+        vignette.apply_to_row(y, row);
+      }
+      if let Some(color_grading) = &edits.color_grading {
+        color_grading.apply_to_row(row);
+      }
+    });
   }
   Ok(finished)
 }
 
 /// Applies the edits that aren't for a part of the photo: white balance, tone, curves and color.
 fn change_whole_photo(photo: &mut LinearImage, edits: &PreparedPipeline) {
-  if let Some(white_balance) = &edits.white_balance {
-    change_rows(photo, |_, row| white_balance.apply_to_row(row));
+  if edits.restores_scene_light || edits.white_balance.is_some() {
+    change_rows(photo, |_, row| {
+      if edits.restores_scene_light {
+        restore_scene_light(row);
+      }
+      if let Some(white_balance) = &edits.white_balance {
+        white_balance.apply_to_row(row);
+      }
+    });
   }
   if edits.tone.is_none() && edits.curves.is_none() && edits.color.is_none() {
     return;

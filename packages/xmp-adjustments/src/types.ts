@@ -24,7 +24,8 @@ export type UnsupportedAdjustment =
   | 'transform';
 
 /**
- * Normalized crop rectangle and straighten angle in the post-EXIF-orientation frame.
+ * Normalized crop rectangle and straighten angle on the photo as it is stored, before its
+ * EXIF orientation turns it upright.
  *
  * The edges are the crop's own top left and bottom right corners as they lie on the photo once the
  * crop is turned, so on a tall, strongly turned crop `left` can be greater than `right`.

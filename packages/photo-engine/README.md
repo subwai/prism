@@ -16,40 +16,47 @@ an unedited RAW photo.
 
 **Rendering a photo**, in this order:
 
-1. Decode it, and turn it upright by its EXIF orientation. LibRaw develops RAW files, at half their
+1. Decode it. LibRaw develops RAW files, at half their
    width and height when asked. That takes about a third of the time: 0.3 s rather than 0.9 s for a
    24-megapixel photo on an Apple silicon Mac, and far less than that for Fujifilm's X-Trans sensors,
    whose full size takes 8 s. libjpeg decodes a JPEG straight to a smaller size, down to an eighth,
    where the finished image needs no more.
-2. Change its white balance.
-3. Change its tone: exposure, highlights, shadows, whites, blacks and contrast.
-4. Put it through the tone curves.
-5. Change its colors: the color mixer, vibrance and saturation, or black and white instead, and then
-   color grading.
-6. Apply its masks: sliders for parts of the photo.
-7. Crop and straighten it.
-8. Shrink it to a longest edge.
-9. Add the vignette.
-10. Convert it to Display P3, and encode it as WebP or JPEG with that profile.
+2. Go back from the finished photo a JPEG, TIFF or PNG holds to the light of the scene, if step 3 or 4
+   changes it. A RAW file holds that light already.
+3. Change its white balance.
+4. Change its tone: exposure, highlights, shadows, whites, blacks and contrast. This ends with the
+   curve that makes a finished photo of the scene's light.
+5. Put it through the tone curves.
+6. Change its colors: the color mixer, vibrance and saturation, or black and white instead.
+7. Apply its masks: sliders for parts of the photo.
+8. Crop and straighten it.
+9. Shrink it to a longest edge.
+10. Add the vignette, and then color grading.
+11. Convert it to Display P3, turn it upright by its EXIF orientation, and encode it as WebP or JPEG
+    with that profile.
 
 A photo with edits that will be shown small is shrunk before them, to somewhat more than the finished
 image needs. It is left larger the tighter its crop, so the crop never runs out of pixels. A render
 at full size, to look at the photo up close, uses every pixel.
 
-Steps 1 to 9 work on 32-bit floating-point numbers in linear light, where twice the light is twice
+Steps 1 to 10 work on 32-bit floating-point numbers in linear light, where twice the light is twice
 the number. The colors are those of ProPhoto RGB, which holds nearly everything a camera records, so
 that nothing is cut off before the last step. This takes 12 bytes a pixel: about 290 MB for a
 24-megapixel photo. A step whose settings are left out or all 0 is skipped.
 
 Tone, colors and masks are applied before cropping, on the whole photo, so a crop never changes how
-the rest looks, and masks lie where Lightroom placed them. The vignette comes after, as it follows the frame of the finished photo, and there are
-fewer pixels left by then.
+the rest looks, and masks lie where Lightroom placed them. The vignette comes after, as it follows the
+frame of the finished photo, and there are fewer pixels left by then. Color grading tints each tone by
+how bright the vignette left it, as in Lightroom.
+
+The photo is turned upright last, because Lightroom measures crops and masks on the photo as it is
+stored.
 
 On an M3 Mac, decoding a 24-megapixel JPEG and encoding it again at full size takes 0.16 s. White
-balance and tone add 0.05 s, curves 0.02 s and all the color settings together 0.06 s. A linear
-gradient, a brush of 300 dabs and a luminance range add 0.11 s when each changes exposure, and 0.27 s
-with six sliders each, clarity among them. With every step in use, that photo takes 0.65 s at full
-size, 0.35 s as a 2560-pixel preview and 0.07 s as a thumbnail.
+balance and tone add 0.06 s, curves 0.02 s and all the color settings together 0.09 s. A linear
+gradient, a brush of 300 dabs and a luminance range add 0.17 s when each changes exposure, and 0.40 s
+with six sliders each, clarity among them. With every step in use, that photo takes 0.77 s at full
+size, 0.33 s as a 2560-pixel preview and 0.07 s as a thumbnail.
 
 ### Threads
 
@@ -68,30 +75,37 @@ with the standard library's. They change the finished image by at most one level
 
 ### White balance, tone, curves and colors
 
-The aim is to come close to Lightroom, not to match it exactly. The strengths of the sliders are
-estimates, kept as named constants at the top of each step's module, to be tuned against photos
-Lightroom exported.
+The aim is to come close to Lightroom, not to match it exactly. The strengths of the sliders are kept
+as named constants at the top of each step's module, tuned against photos Lightroom exported.
+`@prism/photo-calibration` measures how close they come.
 
+- **The scene's light and the finished photo.** A sensor records light that looks dark and flat on a
+  screen, and one curve makes a finished photo of it. White balance, exposure, highlights, shadows,
+  clarity and the vignette are about the light before that curve. For a photo that has such a curve
+  already, such as a JPEG, Lightroom takes it off first and puts it back after. So an exposure of -1
+  darkens a JPEG's middle tones by more than a stop, and its highlights by less.
 - **White balance** describes the light by its temperature and tint, and adapts the colors from the
   light the photo was made for. For a RAW file, that is the light the camera measured. Parts of a RAW
-  photo that are blown out stay white, as they hold no color to correct.
-- **Exposure** doubles the light for each stop. The brighter tones bend over smoothly towards white,
-  rather than being cut off there, which would shift their hues.
+  photo that are blown out stay white, as they hold no color to correct. The photo also gets brighter or
+  darker, so that the brightest white card the sensor can record in the new light is white.
+- **Exposure** doubles the scene's light for each stop. The brighter tones bend over smoothly towards
+  white, rather than being cut off there, which would shift their hues.
 - **Highlights and shadows** change the brightness of whole areas and keep the detail inside them. A
   guided filter, a kind of blur that stops at edges, finds the areas, so edges get no halos.
 - **Whites, blacks and contrast** bend the ends and the middle of the tones. No setting makes a dark
   area brighter than a light one.
 - **Tone curves** are drawn on the scale stored sRGB values have, as in Lightroom. A curve goes
   smoothly through its points and never swings past them. The curve for all channels keeps hues, and
-  the ones for red, green and blue change them.
+  the ones for red, green and blue change them. Each of the four sliders moves its own part of the tones
+  most, and fades out over the parts beside it.
 - **The color mixer, vibrance, saturation and color grading** work in Oklab, a color space made to
   match how people see, so a stronger color doesn't also look brighter. The mixer's eight bands of
   hues overlap, so a setting fades out between them. Vibrance changes pale colors most, and skin
   less. The stronger a color already is, the less it is strengthened, so it keeps its detail.
 - **Black and white** goes by how bright each color looks, and the mixer then brightens or darkens
   each band of hues.
-- **The vignette** darkens the corners as if less light fell on them, or mixes them with white. It
-  is always applied the way of Lightroom's "Highlight Priority" style.
+- **The vignette** darkens the corners as if less light had fallen on the scene there, or mixes them with
+  white. It is always applied the way of Lightroom's "Highlight Priority" style.
 
 ### Masks
 
@@ -103,13 +117,14 @@ The rows of the photo are masked one at a time. So a mask adds no copy of the ph
 picture of its area, however many groups, shapes and brush dabs there are.
 
 Adobe documents little of how masks are recorded. These are the assumptions, each explained where it
-is used and still to be checked against photos Lightroom exported:
+is used:
 
+- **Places** are fractions of the photo as it is stored, before its EXIF orientation and its crop.
 - **A brush's radius** is a fraction of the photo's width, both across and down.
 - **A radial gradient's edges** are two corners of the turned box around it, as with a crop below. So
   its `bottom` can be above its `top`.
-- **A luminance range** goes by lightness as CIE Lab measures it, of the photo as adjusted so far.
-  Lightroom may go by the photo before its edits.
+- **A luminance range** goes by how bright the photo is as adjusted so far, on a scale measured on a photo
+  Lightroom exported. Lightroom may go by the photo before its edits.
 - **A color range's samples** are in CIE Lab, between the least and the most of each number in the
   photo. This is the least certain one.
 - **Shapes that overlap** combine like chances, so adding two halves gives three quarters.
@@ -118,14 +133,24 @@ is used and still to be checked against photos Lightroom exported:
 
 Lightroom turns the crop's frame, not the photo, and records two of the frame's corners. So with an
 angle, the frame's width isn't `right - left`: `src/crop.rs` has a drawing and the arithmetic. The
-corners are fractions of the upright photo, after its EXIF orientation.
+corners are fractions of the photo as it is stored, before its EXIF orientation. So for a photo taken
+with the camera turned, the crop's left edge can be the top of the photo as people see it.
 
 ### How RAW photos look
 
-A RAW file is developed with the camera's white balance and nothing else. It comes out darker and
-flatter than the camera's preview, which has the maker's brightness and contrast applied. LibRaw can
-brighten each photo by its own histogram, but that is turned off: it would give every photo a
-different starting point for its exposure setting.
+A RAW file is developed with the camera's white balance, and then gets what Lightroom gives every RAW
+photo before its first edit:
+
+- **The brightness its file asks for.** Some cameras underexpose on purpose, to keep highlights, and
+  record by how much. Files also record how large a number the sensor gives at white.
+- **The curve of a finished photo.** One curve fits all the cameras it was measured on, so there is none
+  per camera.
+- **The frame the camera shows.** A sensor has a few rows and columns more than the camera's own JPEG.
+  Crops are measured on that JPEG's frame, so the rest is left out.
+
+It looks like Lightroom's "Adobe Standard" profile, so its colors can differ from the camera's preview.
+LibRaw can also brighten each photo by its own histogram, and take its brightest pixel for white. Both
+are turned off: they would give every photo a different starting point for its exposure setting.
 
 ### What it can't read
 

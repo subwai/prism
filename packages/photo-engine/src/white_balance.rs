@@ -4,11 +4,12 @@
 //! on the line from candle orange to sky blue that glowing objects follow, the Planckian locus. Its
 //! tint is how far it lies to the green side of that line. Telling Prism the light was bluer than
 //! the camera thought makes the photo warmer, and telling it the light was greener adds magenta.
+//!
+//! White balance is about the light of the scene, so it comes before the curve of a finished photo.
 
 use crate::adjustments::WhiteBalanceAdjustment;
-use crate::working_space::{
-  luminance, to_pixel_matrix, transform_color, transform_white, working_space_to_xyz,
-};
+use crate::sensor_colors::SensorColors;
+use crate::working_space::{to_pixel_matrix, transform_color, working_space_to_xyz};
 use moxcms::{Chromaticity, Matrix3d, adaption_matrix_d};
 
 /// The temperatures Lightroom's slider goes between, in kelvin.
@@ -20,11 +21,8 @@ const TINT_UNITS: f64 = 3000.0;
 
 /// The most a relative slider goes either way.
 const MAX_RELATIVE: f64 = 100.0;
-/// The temperature of daylight, which a JPEG's colors are made for.
-const DAYLIGHT_TEMPERATURE: f64 = 6504.0;
-/// How far one unit of relative temperature moves the light, in mireds: a million divided by the
-/// temperature. Equal steps in mireds look equally large, which steps in kelvin don't.
-const MIREDS_PER_UNIT: f64 = 1.0;
+/// The temperature of D50, the daylight the working space takes for white.
+const DAYLIGHT_TEMPERATURE: f64 = 5003.0;
 
 /// Where a pixel starts to count as blown out: all its channels are at least this bright.
 const NEARLY_BLOWN_OUT: f32 = 0.9;
@@ -59,14 +57,14 @@ pub struct WhiteBalanceChange {
 }
 
 impl WhiteBalanceChange {
-  /// For a photo whose colors were made for a light of `as_shot_white`. `None` if it keeps that.
-  pub fn new(white_balance: &WhiteBalanceAdjustment, as_shot_white: Chromaticity) -> Option<Self> {
+  /// For a photo that a sensor with these `colors` recorded. `None` if it keeps its white balance.
+  pub fn new(white_balance: &WhiteBalanceAdjustment, colors: &SensorColors) -> Option<Self> {
     match *white_balance {
       WhiteBalanceAdjustment::AsShot => None,
       WhiteBalanceAdjustment::Absolute { temperature, tint } => {
         let light = light_from_temperature(temperature, tint);
         Some(Self {
-          correction: correction_between(as_shot_white, light),
+          correction: correction_for(light, colors),
           spares_blown_out: true,
         })
       }
@@ -91,7 +89,10 @@ impl WhiteBalanceChange {
 
 /// The matrix for Lightroom's relative sliders, which shift the colors a photo has.
 pub fn relative_correction(temperature: f64, tint: f64) -> [[f32; 3]; 3] {
-  correction_between(Chromaticity::D65, shifted_daylight(temperature, tint))
+  correction_for(
+    shifted_daylight(temperature, tint),
+    &SensorColors::of_finished_photo(),
+  )
 }
 
 /// Applies the matrix of a white balance to a color.
@@ -114,14 +115,14 @@ fn correct_unless_blown_out(correction: &[[f32; 3]; 3], color: [f32; 3]) -> [f32
   })
 }
 
-/// The matrix that changes colors made for the light `assumed` into what they are if the light was
-/// `actual`. It keeps the brightness of grey.
-fn correction_between(assumed: Chromaticity, actual: Chromaticity) -> [[f32; 3]; 3] {
+/// The matrix that changes a photo that a sensor with these `colors` recorded into what it is if its
+/// light was `actual`.
+fn correction_for(actual: Chromaticity, colors: &SensorColors) -> [[f32; 3]; 3] {
   let to_xyz = working_space_to_xyz();
   let white = Chromaticity::D50.to_xyz();
   // The Bradford method, which scales colors as the eye's three kinds of cones do when they adapt to
   // a light: back to how the scene looked in its light, then to how it looks in white light.
-  let to_scene = adaption_matrix_d(white, assumed.to_xyz());
+  let to_scene = adaption_matrix_d(white, colors.as_shot_white().to_xyz());
   let to_white = adaption_matrix_d(actual.to_xyz(), white);
   let correction = to_xyz
     .inverse()
@@ -129,11 +130,9 @@ fn correction_between(assumed: Chromaticity, actual: Chromaticity) -> [[f32; 3];
     .mat_mul(to_scene)
     .mat_mul(to_xyz);
 
-  let brightness = f64::from(luminance(
-    transform_white(correction).map(|value| value as f32),
-  ));
+  let gain = colors.gain_for(actual);
   to_pixel_matrix(Matrix3d {
-    v: correction.v.map(|row| row.map(|value| value / brightness)),
+    v: correction.v.map(|row| row.map(|value| value * gain)),
   })
 }
 
@@ -151,11 +150,9 @@ fn light_from_temperature(temperature: f64, tint: f64) -> Chromaticity {
 /// The color of daylight moved by Lightroom's relative sliders for photos that aren't RAW, which
 /// have no temperature of their own.
 fn shifted_daylight(temperature: f64, tint: f64) -> Chromaticity {
-  let units = temperature.clamp(-MAX_RELATIVE, MAX_RELATIVE);
-  let mireds = 1e6 / DAYLIGHT_TEMPERATURE - units * MIREDS_PER_UNIT;
-  let shifted_temperature = 1e6 / mireds;
+  let shifted_temperature = relative_temperature(temperature);
 
-  let daylight = to_diagram(Chromaticity::D65);
+  let daylight = to_diagram(Chromaticity::D50);
   let from = glow_color(DAYLIGHT_TEMPERATURE);
   let to = glow_color(shifted_temperature);
   let to_green = direction_to_green(shifted_temperature);
@@ -166,6 +163,21 @@ fn shifted_daylight(temperature: f64, tint: f64) -> Chromaticity {
     u: daylight.u + (to.u - from.u) + to_green.u * distance,
     v: daylight.v + (to.v - from.v) + to_green.v * distance,
   })
+}
+
+/// The temperature, in kelvin, that the relative slider stands for. Its middle is daylight, and its ends
+/// are those of the slider in kelvin.
+///
+/// Between them it follows a parabola in mireds: a million divided by the temperature. Equal steps in
+/// mireds look equally large, which steps in kelvin don't. Lightroom's own export of a JPEG at 40 lies
+/// on it, at 8,900 K.
+fn relative_temperature(slider: f64) -> f64 {
+  let [coolest, daylight, hottest] =
+    [TEMPERATURES.0, DAYLIGHT_TEMPERATURE, TEMPERATURES.1].map(|kelvin| 1e6 / kelvin);
+  let place = slider.clamp(-MAX_RELATIVE, MAX_RELATIVE) / MAX_RELATIVE;
+  let slope = (hottest - coolest) / 2.0;
+  let bend = (hottest + coolest) / 2.0 - daylight;
+  1e6 / (daylight + slope * place + bend * place * place)
 }
 
 /// The color an object glows in at a temperature in kelvin, by Krystek's formula. It is within 0.0001

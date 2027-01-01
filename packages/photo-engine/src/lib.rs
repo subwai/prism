@@ -24,13 +24,16 @@ mod guided_filter;
 mod image_rows;
 mod jpeg;
 mod masks;
+mod monotone_spline;
 mod parallel_rows;
 mod prepared_pipeline;
 mod raw_photo;
 mod render_photo;
 mod resize;
 mod run_on_cpu;
+mod scene_light;
 mod screen_colors;
+mod sensor_colors;
 mod slider;
 mod smooth_step;
 mod srgb_curve;
@@ -48,7 +51,7 @@ use adjustments::{
 use raw_photo::RawPhoto;
 use render_photo::render;
 
-/// An upright image in the colors `working_space` describes. A channel is 0 for black and 1 for
+/// An image in the colors `working_space` describes. A channel is 0 for black and 1 for
 /// white, and can go over 1 between two steps, so no step loses detail the next one needs.
 type LinearImage = Rgb32FImage;
 

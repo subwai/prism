@@ -35,11 +35,6 @@ impl LabConversion {
   }
 }
 
-/// The lightness of a luminance, both from 0 for black to 1 for white.
-pub fn lightness(luminance: f32) -> f32 {
-  1.16 * even_steps(luminance) - 0.16
-}
-
 /// Puts light on a scale where equal steps look about equally large.
 fn even_steps(light: f32) -> f32 {
   if light > LINE_END {

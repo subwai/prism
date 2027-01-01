@@ -2,9 +2,9 @@
 //! It was published by Björn Ottosson in 2020, with the numbers in the two matrices here.
 
 use crate::fast_math::fast_cbrt;
-use crate::srgb_curve::decode_light;
+use crate::image_rows::PIXELS_AT_ONCE;
 use crate::working_space::{to_pixel_matrix, transform_color, whiten, working_space_to_xyz};
-use moxcms::{Chromaticity, ColorProfile, Matrix3d, adaption_matrix_d};
+use moxcms::{Chromaticity, Matrix3d, adaption_matrix_d};
 
 /// From CIE XYZ in daylight to how much each of the eye's three kinds of cones is stimulated.
 const XYZ_TO_CONES: Matrix3d = Matrix3d {
@@ -23,6 +23,11 @@ const CONE_ROOTS_TO_OKLAB: Matrix3d = Matrix3d {
   ],
 };
 
+/// The least and the most of a channel in the colors of the wheel, as ProPhoto RGB stores them.
+const PALE_CHANNEL: (f32, f32) = (0.4, 0.6);
+/// The power that turns a stored ProPhoto RGB value into light.
+const PRO_PHOTO_GAMMA: f32 = 1.8;
+
 /// A color by how it looks. `a` and `b` place it on a wheel around grey: the direction is its hue,
 /// and the distance its strength.
 #[derive(Clone, Copy)]
@@ -34,6 +39,12 @@ pub struct Oklab {
   /// From blue, below 0, to yellow.
   pub b: f32,
 }
+
+const BLACK: Oklab = Oklab {
+  lightness: 0.0,
+  a: 0.0,
+  b: 0.0,
+};
 
 impl Oklab {
   /// How strong the color is: 0 for grey, and about 0.3 for the strongest a screen shows.
@@ -87,15 +98,27 @@ impl OklabConversion {
     transform_color(&self.cones_to_light, cones).map(|value| value.max(0.0))
   }
 
+  /// Changes the colors of a row in Oklab. `change` gets a part of the row at a time, both as Oklab,
+  /// to change, and as the light it was.
+  pub fn change_row(&self, row: &mut [[f32; 3]], change: impl Fn(&mut [Oklab], &[[f32; 3]])) {
+    let mut colors = [BLACK; PIXELS_AT_ONCE];
+    for pixels in row.chunks_mut(PIXELS_AT_ONCE) {
+      let colors = &mut colors[..pixels.len()];
+      for (color, pixel) in colors.iter_mut().zip(&*pixels) {
+        *color = self.to_oklab(*pixel);
+      }
+      change(colors, pixels);
+      for (pixel, color) in pixels.iter_mut().zip(&*colors) {
+        *pixel = self.to_light(*color);
+      }
+    }
+  }
+
   /// The hue at an angle on Lightroom's color wheel, in degrees, as a color with a strength of 1.
-  /// Red is at 0, yellow at 60, green at 120 and blue at 240, as in HSL, the simple way to describe
-  /// screen colors that Lightroom's sliders use.
+  /// Red is at 0, yellow at 60, green at 120 and blue at 240, as in HSL, a simple way to describe
+  /// colors by mixing three of them. Lightroom mixes those of ProPhoto RGB, not of a screen.
   pub fn wheel_hue(&self, degrees: f32) -> Oklab {
-    let to_working_space = to_pixel_matrix(
-      ColorProfile::new_srgb().transform_matrix(&ColorProfile::new_pro_photo_rgb()),
-    );
-    let light = transform_color(&to_working_space, strongest_srgb_color(degrees));
-    let color = self.to_oklab(light);
+    let color = self.to_oklab(pale_wheel_color(degrees));
     let chroma = color.chroma();
     Oklab {
       a: color.a / chroma,
@@ -105,13 +128,16 @@ impl OklabConversion {
   }
 }
 
-/// The strongest sRGB color of a hue in degrees, in linear light.
-fn strongest_srgb_color(degrees: f32) -> [f32; 3] {
-  // Each channel is at its full a third of the way around the wheel, and at 0 for another third.
-  [0.0, 120.0, 240.0].map(|full_at| {
-    let around = (degrees - full_at).rem_euclid(360.0);
+/// A pale color of a hue in degrees, as light. Pale, as the wheel is for tints, and the strongest blue
+/// of ProPhoto RGB is beyond what anyone can see.
+fn pale_wheel_color(degrees: f32) -> [f32; 3] {
+  // Each channel is at its most a third of the way around the wheel, and at its least for another
+  // third.
+  [0.0, 120.0, 240.0].map(|most_at| {
+    let around = (degrees - most_at).rem_euclid(360.0);
     let away = around.min(360.0 - around);
-    let stored = (2.0 - away / 60.0).clamp(0.0, 1.0);
-    decode_light(f64::from(stored)) as f32
+    let part = (2.0 - away / 60.0).clamp(0.0, 1.0);
+    let stored = PALE_CHANNEL.0 + (PALE_CHANNEL.1 - PALE_CHANNEL.0) * part;
+    stored.powf(PRO_PHOTO_GAMMA)
   })
 }

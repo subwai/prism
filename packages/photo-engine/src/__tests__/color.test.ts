@@ -149,7 +149,7 @@ describe('color grading', () => {
 
   test.for([false, true])('tints each range of tones, in black and white: %s', async (isGrey) => {
     const [black = GREY, dark = GREY, middle = GREY, bright = GREY, white = GREY] =
-      await renderPatches([BLACK, DARK, [105, 105, 105], BRIGHT, WHITE], {
+      await renderPatches([BLACK, DARK, [140, 140, 140], BRIGHT, WHITE], {
         color: {
           colorGrading: {
             highlightHue: 40,
@@ -162,9 +162,9 @@ describe('color grading', () => {
           convertToGrayscale: isGrey,
         },
       });
-    expect(warmthOf(dark)).toBeLessThan(-15);
+    expect(warmthOf(dark)).toBeLessThan(-12);
     expect(middle[1]).toBeGreaterThan(Math.max(middle[0], middle[2]) + 10);
-    expect(warmthOf(bright)).toBeGreaterThan(15);
+    expect(warmthOf(bright)).toBeGreaterThan(12);
     // Black and white stay clean.
     expect(Math.max(strengthOf(black), strengthOf(white))).toBeLessThanOrEqual(2);
   });

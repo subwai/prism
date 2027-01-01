@@ -4,20 +4,19 @@
 //! A curve is drawn on a grid whose scale is that of stored sRGB values, where equal steps look
 //! equally large. So light is put on that scale, through the curve, and back.
 
-mod monotone_spline;
-
 use crate::adjustments::{CurvePoint, CurvesAdjustment, ParametricCurve};
 use crate::curve_table::CurveTable;
+use crate::monotone_spline::MonotoneSpline;
 use crate::slider::{check_numbers, read_one_way_slider, read_slider};
 use crate::srgb_curve::{decode_light, encode_light};
-use monotone_spline::MonotoneSpline;
 
 /// The end of the grid points are placed on.
 const GRID_END: f64 = 255.0;
 
-/// How far a slider at 100 moves the middle of its part of the tones, as a fraction of the way to
-/// the middle of the next part. Under half, so two sliders pulled together never cross.
-const SLIDER_REACH: f64 = 0.45;
+/// How far a slider at 100 moves the tone it changes most, as a fraction of the grid.
+const SLIDER_STRENGTH: f64 = 0.22;
+/// How many steps the curve the sliders make is drawn with.
+const SLIDER_CURVE_STEPS: usize = 32;
 /// Where the parts of the tones meet, in percent, when the photo doesn't say.
 const DEFAULT_SPLITS: [f64; 3] = [25.0, 50.0, 75.0];
 
@@ -115,8 +114,8 @@ fn to_fraction(grid_value: f64) -> f64 {
 
 /// The curve the sliders make, or `None` if they are all at 0.
 ///
-/// The three splits divide the tones into four parts, one for each slider. A slider moves the middle
-/// of its part up or down, and the curve goes smoothly through the four middles.
+/// The three splits divide the tones into four parts, one for each slider. A slider moves the tones
+/// of its part most, and fades out over the parts beside it, down to nothing at black and white.
 fn curve_from_sliders(parametric: &ParametricCurve) -> Option<MonotoneSpline> {
   let sliders = [
     parametric.shadows,
@@ -130,24 +129,70 @@ fn curve_from_sliders(parametric: &ParametricCurve) -> Option<MonotoneSpline> {
   }
 
   let [first, second, third] = splits(parametric);
-  let middles = [
-    first / 2.0,
-    (first + second) / 2.0,
-    (second + third) / 2.0,
-    (third + 1.0) / 2.0,
+  let reaches = [
+    Reach {
+      start: 0.0,
+      most: first / 2.0,
+      end: second,
+    },
+    Reach {
+      start: 0.0,
+      most: first,
+      end: third,
+    },
+    Reach {
+      start: first,
+      most: third,
+      end: 1.0,
+    },
+    Reach {
+      start: second,
+      most: (third + 1.0) / 2.0,
+      end: 1.0,
+    },
   ];
-  let mut points = vec![(0.0, 0.0)];
-  for (part, slider) in sliders.into_iter().enumerate() {
-    let middle = middles[part];
-    let below = if part == 0 { 0.0 } else { middles[part - 1] };
-    let above = middles.get(part + 1).copied().unwrap_or(1.0);
-    let room = (middle - below).min(above - middle);
-    points.push((middle, middle + slider * SLIDER_REACH * room));
-  }
-  points.push((1.0, 1.0));
-  // Splits at the same place, or at an end, leave a part without any tones.
-  points.dedup_by_key(|(input, _)| *input);
+  let mut last_output = 0.0_f64;
+  let points: Vec<(f64, f64)> = (0..=SLIDER_CURVE_STEPS)
+    .map(|step| {
+      let tone = step as f64 / SLIDER_CURVE_STEPS as f64;
+      let moved: f64 = sliders
+        .iter()
+        .zip(&reaches)
+        .map(|(slider, reach)| slider * SLIDER_STRENGTH * reach.strength_at(tone))
+        .sum();
+      // Two sliders pulled together could otherwise make a tone darker than the one below it.
+      last_output = (tone + moved).clamp(last_output, 1.0);
+      (tone, last_output)
+    })
+    .collect();
   Some(MonotoneSpline::through(&points))
+}
+
+/// The tones a slider changes, on the grid from 0 to 1.
+struct Reach {
+  /// Where it starts to change them.
+  start: f64,
+  /// The tone it changes most.
+  most: f64,
+  /// Where it no longer does.
+  end: f64,
+}
+
+impl Reach {
+  /// How strongly the slider changes a tone, from 0 to 1.
+  fn strength_at(&self, tone: f64) -> f64 {
+    let (from, to) = if tone < self.most {
+      (self.start, self.most)
+    } else {
+      (self.end, self.most)
+    };
+    // Splits at the same place, or at an end, leave nothing between the two.
+    if from == to {
+      return 0.0;
+    }
+    let part = ((tone - from) / (to - from)).clamp(0.0, 1.0);
+    part * part * (3.0 - 2.0 * part)
+  }
 }
 
 /// Where the parts of the tones meet, from 0 to 1, in order.
